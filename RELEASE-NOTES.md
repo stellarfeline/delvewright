@@ -81,43 +81,12 @@ The entry leaves out documentation, tests and release machinery, which change no
 
 The entry leaves out the release machinery itself, which changes nothing in what a creator does.
 
-## delvewright-dsl 0.89.0
+## delvewright-dsl 0.90.0
 
 ### Highlights
 
-- An objective can carry a time limit: the task is done in time or lost, and the story goes on either way.
-- A boat, a minecart or a saddled mount can be placed for players to ride, and a crossing nobody can walk can be ridden.
-- A character standing in the world can hop, crouch, turn, hold something and change size, alone or as a crowd in a rolling wave.
+- An item stack can carry the game's own components beyond the ones the format names: its look, its sound, its swing and its tooltip.
 
 ### Added
 
-- A place's side takes `sheer` beside `wall` and `open`: no wall stands there and the ground beyond is left as the terrain has it. Every other unwalled side of a ground place is met by the land in steps, at the place's `grade: {rise, run}` (one block per two columns when absent).
-- Every objective kind takes `limit {ticks, from, on_expire}`: a window in game ticks, started at the objective's activation, its quest's start or an earlier objective's activation, whose expiry fires `on_expire` in place of the completion.
-- The `despawn-wave` verb removes a wave's standing bodies unseen.
-- The `fail-objective` verb settles a task as failed from any effect bundle — a goat killed fails the goats task, and the day goes on.
-- Every objective kind takes `record`, what the task was, and the `record-outcome` verb — in any effect bundle and on a dialogue option — writes a way the task went; the journal keeps a finished task with every line its play wrote.
-- A wave mob's `count` takes `{base, per_player}`: one player meets `base`, and each further player present at the spawn adds `per_player`.
-- A `loot` fill can wait for its beat: `filled: "by-effect"` with the `fill-loot` verb.
-- A `collect` takes `gathered`: the party gets the item by an act the game already has — a fish off a line, a creature in a bucket — and the engine places nothing.
-- An `interact` takes `region` in place of `prop`: a use anywhere over an area — the water of a pond, the soil of a field, the stones of a hearth — completes it, its answers, held item and taken item as for a block, and nothing is placed.
-- A firework rocket stack in a `loot` fill, a `give-item` or a class kit carries its stars as `fireworks`.
-- Every body the story places — a character, an actor, a wave's creature, its mount, a ride — takes `variant`: its coat, colour, collar, kind or trade in the game's own words (a tabby cat, a taiga librarian, a black horse with white dots), where it would otherwise always stand as the type's plain default.
-- An effect's `audience` can name a wave's or an actor's bodies (`{"wave": id}`, `{"actor": id}`) on `give-effect`, `clear-effect` and `damage`; `damage` takes `by: "actor"` to credit the acting player.
-- `vehicles[]` on stage 5: `{id, entity, at, facing?, bounds, name?, equipment?, attributes?}`, the kind (boat, minecart, mount), seats and steering item read from the pinned game; the `seat-vehicle` and `despawn-vehicle` verbs.
-- Every objective kind takes `ride`: the leg to it is ridden on the named vehicle.
-- A ridden objective whose act a rider can do — a container opened, a lever or button pressed, a hitbox or an NPC clicked — is done from the seat of a boat, a raft or a pig, and the next objective ridden on the same vehicle goes on without getting off.
-- A census counts a vehicle's riders: `state[].counts.of: {"riders": id}`.
-- A vehicle takes `seated` (`at-load` or `by-story`: first placed by a `seat-vehicle`) and `left` (`at-its-mark` or `where-left`: a riderless body stays where its rider left it).
-- Six verbs move a staged body: `hop {height?}`, `pose {pose}`, `turn {by}`, `face {to}`, `hold {slot, item?}`, `resize {scale}`. The body is the effect's `audience`, which can name an NPC (`{"npc": id}`) or a cast (`{"bodies": [...]}`).
-- A `particle` and a `play-sound` can happen at staged bodies: `at: {"bodies": [...], "up"?}` and `at: {"at": "bodies", "bodies": [...]}`.
-- A body's move, a `particle` and a `play-sound` take `repeat {times, every_ticks}` and `stagger_ticks`.
-- `modes[]` on stage 5: `{id, keeps}` — a state of the map in which every quest but the ones it keeps is held: not told, not completable, its clocks standing still; the `enter-mode` and `leave-mode` verbs; a mode leaves by itself when none of its kept quests is in progress.
-- `races[]` on stage 5: `{id, checkpoints, laps?, racers?, board?, grace_ticks?, missed, passed?}` — a course of checkpoints every racer, a player or a listed actor, is credited in order; the `start-race` and `end-race` verbs; every objective kind takes `course`, and `move-actor` takes `along`.
-- A `teleport` takes `from: "party"`: every player in the party is carried to the mark wherever they stand, each onto a spot of their own beside it.
-- Every objective kind and a trigger take `clues`: what tells the player the step's answer — a task's `record` or `hint` in the journal, or a thing in sight. A step that states a clue is judged by it instead of by being in sight or hinted: on the main line a build confirms each stated clue is presented before the party reaches the step, and an optional step's clue is owed nothing.
-
-### Changed
-
-- The `damage-players` verb is named `damage`.
-- `play-sound` `at: {"at": "actor"}`, which every build refused, is replaced by `at: {"at": "bodies"}`.
-- A limited task's clock settles it when it runs out whatever the task's own gate says, so a task whose gate a lost body holds shut no longer hangs.
+- Every item stack — a class kit entry, a `loot` fill, a `give-item`, a worn piece, a drop — takes `components`: a component id of the pinned game mapped to its value in the game's own JSON form, `!<id>` removing one the item has by default. Only a component that changes how a stack looks, sounds, reads or strikes is admitted; a component whose fact one of the stack's own fields already holds is refused, and names that field.

@@ -415,6 +415,14 @@ fn validate_loaded_with(
             // its volumes (DW0929), an atmosphere declared against itself or
             // against nothing (DW0930). No-op for a campaign that declares none.
             diags.extend(delvec::compiler::atmosphere::check(&campaign));
+            // spec-0144 §7: every stack's authored `components`, judged by key —
+            // the pinned registry (DW1148), a typed field's fact (DW1152) and the
+            // component table's class (DW1149) — with what it examined.
+            {
+                let (cd, cbind) = delvec::compiler::authored::components::check(&campaign);
+                examined.push(cbind.line());
+                diags.extend(cd);
+            }
             // On-screen narrate text that overruns the title/subtitle/art width
             // budget (DW0330). Advisory tier — see `textfit` for why this warns
             // rather than rejects. Runs over the English source and every

@@ -56,6 +56,17 @@ pub struct Stack {
     /// `DW1095`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fireworks: Option<StackFireworks>,
+    /// **Any other component, in the game's own JSON form** (DSL v0.90,
+    /// spec-0144 §7): a map from a component id of the pinned
+    /// `data_component_type` registry (`minecraft:` taken when no namespace is
+    /// written; `!<id>` with the value `{}` removes a component the item has by
+    /// default) to its value. The key is held to the registry (`DW1148`), to
+    /// the component table's class (`DW1149`: only a component that changes
+    /// how a stack looks, sounds, reads or strikes is admitted), and to the
+    /// typed fields above, which own their facts (`DW1152`). Whether the game
+    /// accepts the value is judged by the pinned server.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub components: BTreeMap<String, serde_json::Value>,
 }
 
 fn one_u32() -> u32 {
@@ -72,6 +83,7 @@ pub const STACK_FIELDS: &[&str] = &[
     "enchantments",
     "contents",
     "fireworks",
+    "components",
 ];
 
 impl Stack {
@@ -84,6 +96,7 @@ impl Stack {
             enchantments: BTreeMap::new(),
             contents: None,
             fireworks: None,
+            components: BTreeMap::new(),
         }
     }
 
