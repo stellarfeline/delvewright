@@ -66,8 +66,7 @@ use std::sync::LazyLock;
 use delvewright_dsl::wave::MAX_PARTY;
 use delvewright_dsl::{DwCode, ExitTier};
 
-use crate::compiler::affordance::selector_terms;
-use crate::compiler::commands::{CommandTree, tokenize};
+use crate::compiler::commands::{Clause, ClauseEnd, CommandTree, Parse, Selector};
 use crate::compiler::emit::BuildOutput;
 
 delvewright_dsl::dw_code! {
@@ -209,26 +208,17 @@ pub fn selector_fork(token: &str) -> Option<Fork> {
             "`{token}` is a macro argument, which names its entities at run time"
         )));
     }
-    let Some(kind) = token.get(..2).filter(|k| k.starts_with('@')) else {
-        // A player name or a UUID: one entity.
-        return None;
-    };
-    let args = token[2..]
-        .strip_prefix('[')
-        .and_then(|a| a.strip_suffix(']'))
-        .unwrap_or("");
-    let limit = selector_terms(args)
-        .find_map(|t| t.strip_prefix("limit="))
-        .and_then(|n| n.parse::<u64>().ok());
-    let player = selector_terms(args).any(|t| t == "type=player" || t == "type=minecraft:player");
-    let fork = match kind {
+    // A player name or a UUID: one entity.
+    let sel = Selector::read(token)?;
+    let limit = sel.limit();
+    let fork = match sel.kind {
         "@s" => return None,
         "@p" | "@r" => Fork::Players {
             limit: Some(limit.unwrap_or(1)),
         },
         "@a" => Fork::Players { limit },
         "@n" => Fork::AtMost(limit.unwrap_or(1)),
-        "@e" if player => Fork::Players { limit },
+        "@e" if sel.is_player_type() => Fork::Players { limit },
         "@e" => match limit {
             Some(n) => Fork::AtMost(n),
             None => Fork::AtTheForkLimit(format!(
@@ -241,36 +231,23 @@ pub fn selector_fork(token: &str) -> Option<Fork> {
     (fork != Fork::AtMost(1)).then_some(fork)
 }
 
-/// The forks the `execute` sub-commands `subs` make, in order: `as`, `at`,
-/// `positioned as`, `rotated as` and `facing entity` fork over their entity
-/// argument, `on passengers` over every passenger; every other stage keeps
-/// one source per source.
-fn forks_of(subs: &[String]) -> Vec<Fork> {
-    let mut forks = Vec::new();
-    let mut j = 0usize;
-    let at = |k: usize| subs.get(k).map(String::as_str);
-    while j < subs.len() {
-        let (arg, step) = match (at(j), at(j + 1)) {
-            (Some("positioned" | "rotated"), Some("as")) | (Some("facing"), Some("entity")) => {
-                (at(j + 2), 3)
-            }
-            (Some("as" | "at"), _) => (at(j + 1), 2),
-            (Some("on"), Some("passengers")) => {
-                forks.push(Fork::AtTheForkLimit(
-                    "`on passengers` forks over every passenger, which no reading bounds"
-                        .to_string(),
-                ));
-                j += 2;
-                continue;
-            }
-            _ => (None, 1),
-        };
-        if let Some(fork) = arg.and_then(selector_fork) {
-            forks.push(fork);
+/// The fork one `execute` sub-command clause makes: `as`, `at`, `positioned
+/// as`, `rotated as` and `facing entity` fork over their entity argument, `on
+/// passengers` over every passenger; every other stage keeps one source per
+/// source.
+fn fork_of(clause: &Clause) -> Option<Fork> {
+    let path = clause.path();
+    match path.as_slice() {
+        ["execute", "as" | "at", "targets"]
+        | ["execute", "positioned" | "rotated", "as", "targets"]
+        | ["execute", "facing", "entity", "targets", ..] => {
+            clause.arg("targets").and_then(selector_fork)
         }
-        j += step;
+        ["execute", "on", "passengers"] => Some(Fork::AtTheForkLimit(
+            "`on passengers` forks over every passenger, which no reading bounds".to_string(),
+        )),
+        _ => None,
     }
-    forks
 }
 
 /// One command line's cost: the quota its `execute` stages take, the forks
@@ -316,58 +293,76 @@ impl LineCost {
     }
 }
 
-/// The cost of one line; `None` for a blank line or a comment.
-pub fn line_cost(line: &str) -> Option<LineCost> {
-    let t = line.trim();
-    if t.is_empty() || t.starts_with('#') {
-        return None;
-    }
-    let tokens = tokens_of(t);
+/// The cost of one parse of a line.
+///
+/// Each `execute` sub-command clause that ends in a redirect is one stage
+/// (`BuildContexts.execute` charges a stage once, whatever it forks into), and
+/// so is a `return run`; a terminal `execute if …` clause is the command the
+/// line ends in. The line calls a function when its last clause is `function`.
+fn cost_of(parse: &Parse) -> LineCost {
     let mut stages = 0u64;
     let mut forks = Vec::new();
-    let mut i = 0usize;
-    loop {
-        match tokens.get(i).map(String::as_str) {
-            Some("execute") => {
-                let run = tokens[i + 1..].iter().position(|t| t == "run");
-                let end = run.map_or(tokens.len(), |r| i + 1 + r);
-                let subs = tokens[i + 1..end]
-                    .iter()
-                    .filter(|t| EXECUTE_STAGES.contains(t.as_str()))
-                    .count() as u64;
-                forks.extend(forks_of(&tokens[i + 1..end]));
-                match run {
-                    Some(_) => {
-                        stages += subs;
-                        i = end + 1;
-                    }
-                    // A terminal `execute if …`: its last stage is the
-                    // command itself, run once per source.
-                    None => {
-                        return Some(LineCost {
-                            stages: stages + subs.saturating_sub(1),
-                            forks,
-                            calls: None,
-                        });
-                    }
-                }
-            }
-            Some("return") if tokens.get(i + 1).map(String::as_str) == Some("run") => {
+    for clause in &parse.clauses {
+        match clause.end {
+            ClauseEnd::Redirect if clause.is_execute() => {
                 stages += 1;
-                i += 2;
+                forks.extend(fork_of(clause));
             }
-            _ => break,
+            ClauseEnd::Run if clause.is(&["return", "run"]) => stages += 1,
+            _ => {}
         }
     }
-    let calls = match tokens.get(i).map(String::as_str) {
-        Some("function") => tokens.get(i + 1).cloned(),
-        _ => None,
-    };
-    Some(LineCost {
+    let last = parse.last();
+    let calls = (last.path().first() == Some(&"function"))
+        .then(|| last.arg("name").map(str::to_string))
+        .flatten();
+    LineCost {
         stages,
         forks,
         calls,
+    }
+}
+
+/// One line read through the walk: its cost, and the parse it was taken
+/// from — the most adverse of the line's parses, the one whose tail runs for
+/// the most sources at a full party, then the one with the most stages. A
+/// line the pinned tree does not parse (a PackTest-only command in the
+/// validation overlay) is one command, with no fork and no call. `None` for a
+/// blank line or a comment.
+fn read_line(line: &str) -> Option<Line> {
+    let parses = match CommandTree::pinned().parse_line(line) {
+        Ok(p) if p.is_empty() => return None,
+        Ok(p) => p,
+        Err(_) => {
+            return Some(Line {
+                cost: LineCost {
+                    stages: 0,
+                    forks: Vec::new(),
+                    calls: None,
+                },
+                parse: None,
+            });
+        }
+    };
+    let mut best: Option<(LineCost, Parse)> = None;
+    for parse in parses {
+        let cost = cost_of(&parse);
+        let worse = best
+            .as_ref()
+            .is_none_or(|(b, _)| (cost.sources(PARTY), cost.stages) > (b.sources(PARTY), b.stages));
+        if worse {
+            best = Some((cost, parse));
+        }
+    }
+    best.map(|(cost, parse)| Line {
+        cost,
+        parse: Some(parse),
     })
+}
+
+/// The cost of one line; `None` for a blank line or a comment.
+pub fn line_cost(line: &str) -> Option<LineCost> {
+    read_line(line).map(|l| l.cost)
 }
 
 /// Pack a one-shot sequence of lines that call no function into steps, each
@@ -572,25 +567,60 @@ fn tag_id(path: &str) -> Option<String> {
     (!ns.contains('/')).then(|| format!("#{ns}:{name}"))
 }
 
-/// A line's tokens, as the command validator splits them.
-fn tokens_of(line: &str) -> Vec<String> {
-    let t = line.trim();
-    let t = t.strip_prefix('$').unwrap_or(t);
-    let t = t.strip_prefix('/').unwrap_or(t);
-    match tokenize(t) {
-        Ok((tokens, _)) => tokens,
-        Err(_) => t.split_whitespace().map(str::to_string).collect(),
+/// One measured line: its cost and the parse it was read from.
+struct Line {
+    cost: LineCost,
+    parse: Option<Parse>,
+}
+
+impl Line {
+    /// The tokens the parse took, empty for a line the tree does not parse.
+    fn tokens(&self) -> Vec<&str> {
+        self.parse
+            .as_ref()
+            .map(|p| p.tokens().collect())
+            .unwrap_or_default()
+    }
+
+    /// The line as one clause at `path`, with the tokens of its arguments
+    /// `args` — `None` for any other line.
+    fn only<'a>(&'a self, path: &[&str], args: &[&str]) -> Option<Vec<&'a str>> {
+        let parse = self.parse.as_ref()?;
+        let [clause] = parse.clauses.as_slice() else {
+            return None;
+        };
+        if !clause.is(path) {
+            return None;
+        }
+        args.iter().map(|a| clause.arg(a)).collect()
+    }
+
+    /// The `if score <h> <o> matches <range>` stage before the line's first
+    /// `run`, as `(h, o, range)`.
+    fn score_guard(&self) -> Option<(&str, &str, &str)> {
+        let parse = self.parse.as_ref()?;
+        parse
+            .clauses
+            .iter()
+            .take_while(|c| c.end != ClauseEnd::Run)
+            .find(|c| {
+                c.end == ClauseEnd::Redirect
+                    && c.is(&[
+                        "execute",
+                        "if",
+                        "score",
+                        "target",
+                        "targetObjective",
+                        "matches",
+                        "range",
+                    ])
+            })
+            .and_then(|c| Some((c.arg("target")?, c.arg("targetObjective")?, c.arg("range")?)))
     }
 }
 
-/// One measured line: its cost and its tokens.
-struct Line {
-    cost: LineCost,
-    tokens: Vec<String>,
-}
-
 /// Does the line name the score `h o` anywhere?
-fn touches(tokens: &[String], h: &str, o: &str) -> bool {
+fn touches(tokens: &[&str], h: &str, o: &str) -> bool {
     tokens.windows(2).any(|w| w[0] == h && w[1] == o)
 }
 
@@ -607,42 +637,48 @@ fn counted_loops(bodies: &BTreeMap<String, Vec<Line>>) -> BTreeMap<String, u64> 
             continue;
         };
         // The guard: `if score <h> <o> matches ..<n>`, the same on every self call.
-        let guard = |t: &[String]| -> Option<(String, String, i64)> {
-            let run = t.iter().position(|x| x == "run")?;
-            t[..run].windows(6).find_map(|w| {
-                (w[0] == "if" && w[1] == "score" && w[4] == "matches")
-                    .then(|| w[5].strip_prefix(".."))
-                    .flatten()
-                    .and_then(|n| n.parse::<i64>().ok())
-                    .map(|n| (w[2].clone(), w[3].clone(), n))
-            })
+        let guard = |l: &Line| -> Option<(String, String, i64)> {
+            let (h, o, range) = l.score_guard()?;
+            let n = range.strip_prefix("..")?.parse::<i64>().ok()?;
+            Some((h.to_string(), o.to_string(), n))
         };
-        let Some((h, o, n)) = guard(&body[first_call].tokens) else {
+        let Some((h, o, n)) = guard(&body[first_call]) else {
             continue;
         };
         if self_calls
             .iter()
-            .any(|&i| guard(&body[i].tokens) != Some((h.clone(), o.clone(), n)))
+            .any(|&i| guard(&body[i]) != Some((h.clone(), o.clone(), n)))
         {
             continue;
         }
         // The count: one unconditional `add <h> <o> 1` before the first call,
         // and no other line of the body writes the score.
-        let is_add = |t: &[String]| {
-            t.len() == 6
-                && t[..3] == ["scoreboard", "players", "add"]
-                && t[3] == h
-                && t[4] == o
-                && t[5] == "1"
+        const ADD: [&str; 6] = [
+            "scoreboard",
+            "players",
+            "add",
+            "targets",
+            "objective",
+            "score",
+        ];
+        const SET: [&str; 6] = [
+            "scoreboard",
+            "players",
+            "set",
+            "targets",
+            "objective",
+            "score",
+        ];
+        let is_add = |l: &Line| {
+            l.only(&ADD, &["targets", "objective", "score"])
+                .is_some_and(|a| a == [h.as_str(), o.as_str(), "1"])
         };
-        let adds: Vec<usize> = (0..body.len())
-            .filter(|&i| is_add(&body[i].tokens))
-            .collect();
+        let adds: Vec<usize> = (0..body.len()).filter(|&i| is_add(&body[i])).collect();
         if adds.len() != 1 || adds[0] > first_call {
             continue;
         }
         if (0..body.len()).any(|i| {
-            touches(&body[i].tokens, &h, &o) && !is_add(&body[i].tokens) && !self_calls.contains(&i)
+            touches(&body[i].tokens(), &h, &o) && !is_add(&body[i]) && !self_calls.contains(&i)
         }) {
             continue;
         }
@@ -660,15 +696,11 @@ fn counted_loops(bodies: &BTreeMap<String, Vec<Line>>) -> BTreeMap<String, u64> 
                 let last = cbody[..i]
                     .iter()
                     .rev()
-                    .find(|l| touches(&l.tokens, &h, &o))
-                    .map(|l| &l.tokens);
-                let k = last.and_then(|t| {
-                    (t.len() == 6
-                        && t[..3] == ["scoreboard", "players", "set"]
-                        && t[3] == h
-                        && t[4] == o)
-                        .then(|| t[5].parse::<i64>().ok())
-                        .flatten()
+                    .find(|l| touches(&l.tokens(), &h, &o));
+                let k = last.and_then(|l| {
+                    l.only(&SET, &["targets", "objective", "score"])
+                        .filter(|a| a[0] == h && a[1] == o)
+                        .and_then(|a| a[2].parse::<i64>().ok())
                 });
                 match k {
                     Some(k) => start = Some(start.map_or(k, |s| s.min(k))),
@@ -703,12 +735,7 @@ pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
             bodies
                 .entry(id)
                 .or_default()
-                .extend(body.lines().filter_map(|l| {
-                    line_cost(l).map(|cost| Line {
-                        cost,
-                        tokens: tokens_of(l),
-                    })
-                }));
+                .extend(body.lines().filter_map(read_line));
         } else if let Some(id) = tag_id(path)
             && let Ok(v) = serde_json::from_slice::<serde_json::Value>(bytes)
         {
@@ -783,9 +810,9 @@ fn declared(out: &BuildOutput, bodies: &BTreeMap<String, Vec<Line>>) -> Option<u
         .iter()
         .filter_map(|f| bodies.get(f))
         .flatten()
-        .filter_map(|l| match l.tokens.as_slice() {
-            [g, r, n] if g == "gamerule" && r == SEQUENCE_RULE => n.parse::<u64>().ok(),
-            _ => None,
+        .filter_map(|l| {
+            l.only(&["gamerule", SEQUENCE_RULE, "value"], &["value"])
+                .and_then(|v| v[0].parse::<u64>().ok())
         })
         .rfind(|n| *n <= RULE_MAX)
 }
