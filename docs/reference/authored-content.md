@@ -96,3 +96,330 @@ The two boots hold one datapack: `control` (`say`), `level2` (`gamemode adventur
 So spec-0144's statement holds on the server a delve ships, and does not hold on the server the ladder boots. Three things follow. The engine's static read of the tree's `permissions` is the only place a line above the level is refused before a player meets a missing function, for an emitted line as for an authored one. The load check above is silent about level by construction. A macro line above the level is never a load refusal on any server. The plants for this reading are not kept: vanilla behaviour is established once and is not a recurring check.
 
 **U1 — the resource-location grammar.** Established from the same jar: `Identifier.validPathChar` admits `_`, `-`, `a` to `z`, `0` to `9`, `/` and `.`, and `Identifier.validNamespaceChar` the same without `/`. The path rule spec-0144 §2 states is that grammar.
+
+## Record: what each row of the command write table rests on
+
+`crates/delvec/data/command-writes-1.21.11.tsv` (spec-0144 §5.2) classes every clause of the pinned command tree; a clause no row reaches is `any`. Each row below states its class, the class that registers its root, the handler method(s) the row reaches, and the call(s) in their bytecode that make the class what it is (U5, for these rows).
+
+<!-- read-command-writes: begin -->
+
+Read by `tools/maintenance/read-command-writes.py` against the pinned server jar (`versions.toml [minecraft]`, sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the server mappings piston-meta publishes for the version (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), with `javap -p -c`. 314 of 314 row(s) read; for a `none` row, no handler named calls any of the 75 write calls the other rows cite.
+
+| Row | Class | Registered by | Read site | Calls that make it so |
+|-----|-------|---------------|-----------|-----------------------|
+| `advancement grant targets everything` | `engine` | `AdvancementCommands.register` | `AdvancementCommands$Action$1` (every method) | `PlayerAdvancements.award` |
+| `advancement grant targets from` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$1` (every method) | `PlayerAdvancements.award` |
+| `advancement grant targets only` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$1` (every method) | `PlayerAdvancements.award` |
+| `advancement grant targets through` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$1` (every method) | `PlayerAdvancements.award` |
+| `advancement grant targets until` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$1` (every method) | `PlayerAdvancements.award` |
+| `advancement revoke targets everything` | `engine` | `AdvancementCommands.register` | `AdvancementCommands$Action$2` (every method) | `PlayerAdvancements.revoke` |
+| `advancement revoke targets from` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$2` (every method) | `PlayerAdvancements.revoke` |
+| `advancement revoke targets only` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$2` (every method) | `PlayerAdvancements.revoke` |
+| `advancement revoke targets through` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$2` (every method) | `PlayerAdvancements.revoke` |
+| `advancement revoke targets until` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$2` (every method) | `PlayerAdvancements.revoke` |
+| `attribute` | `bodies` | `AttributeCommand.register` | `AttributeCommand.setAttributeBase,addModifier,removeModifier` | `AttributeInstance.setBaseValue`, `AttributeInstance.addPermanentModifier`, `AttributeInstance.removeModifier` |
+| `attribute target attribute base get` | `none` | `AttributeCommand.register` | `AttributeCommand.getAttributeBase` | `LivingEntity.getAttributeBaseValue` |
+| `attribute target attribute get` | `none` | `AttributeCommand.register` | `AttributeCommand.getAttributeValue` | `LivingEntity.getAttributeValue` |
+| `attribute target attribute modifier value get` | `none` | `AttributeCommand.register` | `AttributeCommand.getAttributeModifier` | `LivingEntity.getAttributes` |
+| `ban` | `server` | `BanPlayerCommands.register` | `BanPlayerCommands.banPlayers` | `UserBanListEntry."<init>"` |
+| `ban-ip` | `server` | `BanIpCommands.register` | `BanIpCommands.banIp` | `IpBanListEntry."<init>"` |
+| `banlist` | `server` | `BanListCommands.register` | `BanListCommands` (every method) | registration only (a command above a function's level) |
+| `bossbar add` | `store` | `BossBarCommands.register` | `BossBarCommands.createBar` | `CustomBossEvents.create` |
+| `bossbar get` | `none` | `BossBarCommands.register` | `BossBarCommands.getValue,getMax,getVisible,getPlayers` | `CustomBossEvent.getValue` |
+| `bossbar list` | `none` | `BossBarCommands.register` | `BossBarCommands.listBars` | `CustomBossEvents.getEvents` |
+| `bossbar remove` | `store` | `BossBarCommands.register` | `BossBarCommands.removeBar` | `CustomBossEvents.remove` |
+| `bossbar set` | `store` | `BossBarCommands.register` | `BossBarCommands.setValue,setMax,setColor,setStyle,setName,setPlayers,setVisible` | `CustomBossEvent.setValue` |
+| `clear` | `holdings` | `ClearInventoryCommands.register` | `ClearInventoryCommands.clearInventory` | `Inventory.clearOrCountMatchingItems` |
+| `clone` | `space` | `CloneCommands.register` | `CloneCommands.clone` | `Level.setBlock` |
+| `damage` | `harm` | `DamageCommand.register` | `DamageCommand.damage` | `Entity.hurtServer` |
+| `data get` | `none` | `DataCommands.register` | `DataCommands.getData` | `DataAccessor.getData` |
+| `data merge block` | `space` | `DataCommands.register` | `BlockDataAccessor.setData` | `BlockEntity.loadWithComponents` |
+| `data merge entity` | `bodies` | `DataCommands.register` | `EntityDataAccessor.setData` | `Entity.load` |
+| `data merge storage` | `store` | `DataCommands.register` | `StorageDataAccessor.setData` | `CommandStorage.set` |
+| `data modify block` | `space` | `DataCommands.register` | `BlockDataAccessor.setData` | `BlockEntity.loadWithComponents` |
+| `data modify entity` | `bodies` | `DataCommands.register` | `EntityDataAccessor.setData` | `Entity.load` |
+| `data modify storage` | `store` | `DataCommands.register` | `StorageDataAccessor.setData` | `CommandStorage.set` |
+| `data remove block` | `space` | `DataCommands.register` | `BlockDataAccessor.setData` | `BlockEntity.loadWithComponents` |
+| `data remove entity` | `bodies` | `DataCommands.register` | `EntityDataAccessor.setData` | `Entity.load` |
+| `data remove storage` | `store` | `DataCommands.register` | `StorageDataAccessor.setData` | `CommandStorage.set` |
+| `datapack` | `server` | `DataPackCommand.register` | `DataPackCommand.enablePack,disablePack` | `ReloadCommand.reloadPacks` |
+| `datapack list` | `none` | `DataPackCommand.register` | `DataPackCommand.listEnabledPacks,listAvailablePacks` | `PackRepository.getSelectedPacks` |
+| `debug` | `server` | `DebugCommand.register` | `DebugCommand.start` | `MinecraftServer.startTimeProfiler` |
+| `defaultgamemode` | `engine` | `DefaultGameModeCommands.register` | `DefaultGameModeCommands.setMode` | `MinecraftServer.setDefaultGameType` |
+| `deop` | `server` | `DeOpCommands.register` | `DeOpCommands.deopPlayers` | `MinecraftServer.kickUnlistedPlayers` |
+| `dialog` | `engine` | `DialogCommand.register` | `DialogCommand.showDialog` | `ServerPlayer.openDialog` |
+| `difficulty` | `none` | `DifficultyCommand.register` | `DifficultyCommand.lambda$register$3` | `LevelAccessor.getDifficulty` |
+| `difficulty easy` | `engine` | `DifficultyCommand.register` | `DifficultyCommand.setDifficulty` | `MinecraftServer.setDifficulty` |
+| `difficulty hard` | `engine` | `DifficultyCommand.register` | `DifficultyCommand.setDifficulty` | `MinecraftServer.setDifficulty` |
+| `difficulty normal` | `engine` | `DifficultyCommand.register` | `DifficultyCommand.setDifficulty` | `MinecraftServer.setDifficulty` |
+| `difficulty peaceful` | `engine` | `DifficultyCommand.register` | `DifficultyCommand.setDifficulty` | `MinecraftServer.setDifficulty` |
+| `effect` | `bodies` | `EffectCommands.register` | `EffectCommands.giveEffect,clearEffect,clearEffects` | `LivingEntity.addEffect`, `LivingEntity.removeEffect` |
+| `enchant` | `holdings` | `EnchantCommand.register` | `EnchantCommand.enchant` | `ItemStack.enchant` |
+| `execute align` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$12` | `CommandSourceStack.withPosition` |
+| `execute anchored` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$13` | `CommandSourceStack.withAnchor` |
+| `execute as` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$3` | `CommandSourceStack.withEntity` |
+| `execute at` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$4` | `CommandSourceStack.withLevel`, `CommandSourceStack.withPosition`, `CommandSourceStack.withRotation` |
+| `execute facing` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$10,lambda$register$11` | `CommandSourceStack.facing` |
+| `execute if biome` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$36` | `LevelReader.getBiome` |
+| `execute if block` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$35` | `BlockInWorld."<init>"` |
+| `execute if blocks` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkRegions` | `BoundingBox.fromCorners` |
+| `execute if data` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkMatchingData` | `NbtPathArgument$NbtPath.countMatching` |
+| `execute if dimension` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$38` | `DimensionArgument.getDimension` |
+| `execute if entity` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$50,lambda$addConditionals$51` | `EntityArgument.getOptionalEntities` |
+| `execute if function` | `call` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `CallFunction."<init>"` |
+| `execute if items` | `none` | `ExecuteCommand.register` | `ExecuteCommand.countItems` | `SlotAccess.get` |
+| `execute if loaded` | `none` | `ExecuteCommand.register` | `ExecuteCommand.isChunkLoaded` | `ServerLevel.areEntitiesLoaded` |
+| `execute if predicate` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkCustomPredicate` | `LootContext$Builder.create` |
+| `execute if score` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkScore` | `Scoreboard.getPlayerScoreInfo` |
+| `execute if stopwatch` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkStopwatch` | `Stopwatch.elapsedSeconds` |
+| `execute in` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$14` | `CommandSourceStack.withLevel` |
+| `execute on` | `none` | `ExecuteCommand.register` | `ExecuteCommand.createRelationOperations` | `LiteralArgumentBuilder.fork` |
+| `execute positioned` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$5,lambda$register$6,lambda$register$7` | `CommandSourceStack.withPosition` |
+| `execute rotated` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$8,lambda$register$9` | `CommandSourceStack.withRotation` |
+| `execute run` | `call` | `ExecuteCommand.register` | `ExecuteCommand.register` | `CommandDispatcher.getRoot` |
+| `execute store result block` | `space` | `ExecuteCommand.register` | `BlockDataAccessor.setData` | `BlockEntity.loadWithComponents` |
+| `execute store result bossbar` | `store` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `CustomBossEvent.setValue`, `CustomBossEvent.setMax` |
+| `execute store result entity` | `bodies` | `ExecuteCommand.register` | `EntityDataAccessor.setData` | `Entity.load` |
+| `execute store result score` | `store` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `Scoreboard.getOrCreatePlayerScore`, `ScoreAccess.set` |
+| `execute store result storage` | `store` | `ExecuteCommand.register` | `StorageDataAccessor.setData` | `CommandStorage.set` |
+| `execute store success block` | `space` | `ExecuteCommand.register` | `BlockDataAccessor.setData` | `BlockEntity.loadWithComponents` |
+| `execute store success bossbar` | `store` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `CustomBossEvent.setValue`, `CustomBossEvent.setMax` |
+| `execute store success entity` | `bodies` | `ExecuteCommand.register` | `EntityDataAccessor.setData` | `Entity.load` |
+| `execute store success score` | `store` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `Scoreboard.getOrCreatePlayerScore`, `ScoreAccess.set` |
+| `execute store success storage` | `store` | `ExecuteCommand.register` | `StorageDataAccessor.setData` | `CommandStorage.set` |
+| `execute summon` | `bodies` | `ExecuteCommand.register` | `ExecuteCommand.spawnEntityAndRedirect` | `SummonCommand.createEntity` |
+| `execute unless biome` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$36` | `LevelReader.getBiome` |
+| `execute unless block` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$35` | `BlockInWorld."<init>"` |
+| `execute unless blocks` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkRegions` | `BoundingBox.fromCorners` |
+| `execute unless data` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkMatchingData` | `NbtPathArgument$NbtPath.countMatching` |
+| `execute unless dimension` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$38` | `DimensionArgument.getDimension` |
+| `execute unless entity` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$50,lambda$addConditionals$51` | `EntityArgument.getOptionalEntities` |
+| `execute unless function` | `call` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `CallFunction."<init>"` |
+| `execute unless items` | `none` | `ExecuteCommand.register` | `ExecuteCommand.countItems` | `SlotAccess.get` |
+| `execute unless loaded` | `none` | `ExecuteCommand.register` | `ExecuteCommand.isChunkLoaded` | `ServerLevel.areEntitiesLoaded` |
+| `execute unless predicate` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkCustomPredicate` | `LootContext$Builder.create` |
+| `execute unless score` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkScore` | `Scoreboard.getPlayerScoreInfo` |
+| `execute unless stopwatch` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkStopwatch` | `Stopwatch.elapsedSeconds` |
+| `experience` | `holdings` | `ExperienceCommand.register` | `ExperienceCommand$Type` (every method) | `ServerPlayer.setExperiencePoints`, `ServerPlayer.setExperienceLevels` |
+| `experience query` | `none` | `ExperienceCommand.register` | `ExperienceCommand.queryExperience` | registration only (a command above a function's level) |
+| `fetchprofile` | `server` | `FetchProfileCommand.register` | `FetchProfileCommand.resolveName,resolveId` | `Services.profileResolver` |
+| `fill` | `space` | `FillCommand.register` | `FillCommand.fillBlocks` | `BlockInput.place` |
+| `fillbiome` | `space` | `FillBiomeCommand.register` | `FillBiomeCommand` (every method) | `ChunkAccess.fillBiomesFromNoise` |
+| `forceload` | `engine` | `ForceLoadCommand.register` | `ForceLoadCommand.changeForceLoad` | `ServerLevel.setChunkForced` |
+| `forceload query` | `none` | `ForceLoadCommand.register` | `ForceLoadCommand.queryForceLoad,listForceLoad` | `ServerLevel.getForceLoadedChunks` |
+| `function` | `call` | `FunctionCommand.register` | `FunctionCommand` (every method) | `CallFunction."<init>"` |
+| `gamemode` | `engine` | `GameModeCommand.register` | `GameModeCommand.setGameMode` | `ServerPlayer.setGameMode` |
+| `gamerule` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule advance_time value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule advance_weather value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule allow_entering_nether_using_portals value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule block_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule block_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule command_block_output value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule command_blocks_work value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule drowning_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule elytra_movement_check value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule ender_pearls_vanish_on_death value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule entity_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule fall_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule fire_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule fire_spread_radius_around_player value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule forgive_dead_players value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule freeze_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule global_sound_events value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule immediate_respawn value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule keep_inventory value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule lava_source_conversion value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule limited_crafting value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule locator_bar value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule log_admin_commands value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule max_block_modifications value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule max_command_forks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule max_command_sequence_length value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule max_entity_cramming value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule max_minecart_speed value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule max_snow_accumulation_height value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:advance_time value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:advance_weather value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:allow_entering_nether_using_portals value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:block_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:block_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:command_block_output value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:command_blocks_work value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:drowning_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:elytra_movement_check value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:ender_pearls_vanish_on_death value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:entity_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:fall_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:fire_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:fire_spread_radius_around_player value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:forgive_dead_players value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:freeze_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:global_sound_events value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:immediate_respawn value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:keep_inventory value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:lava_source_conversion value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:limited_crafting value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:locator_bar value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:log_admin_commands value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:max_block_modifications value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:max_command_forks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:max_command_sequence_length value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:max_entity_cramming value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:max_minecart_speed value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:max_snow_accumulation_height value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:mob_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:mob_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:mob_griefing value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:natural_health_regeneration value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:player_movement_check value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:players_nether_portal_creative_delay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:players_nether_portal_default_delay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:players_sleeping_percentage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:projectiles_can_break_blocks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:pvp value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:raids value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:random_tick_speed value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:reduced_debug_info value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:respawn_radius value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:send_command_feedback value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:show_advancement_messages value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:show_death_messages value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:spawn_mobs value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:spawn_monsters value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:spawn_patrols value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:spawn_phantoms value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:spawn_wandering_traders value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:spawn_wardens value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:spawner_blocks_work value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:spectators_generate_chunks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:spread_vines value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:tnt_explodes value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:tnt_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:universal_anger value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule minecraft:water_source_conversion value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule mob_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule mob_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule mob_griefing value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule natural_health_regeneration value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule player_movement_check value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule players_nether_portal_creative_delay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule players_nether_portal_default_delay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule players_sleeping_percentage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule projectiles_can_break_blocks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule pvp value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule raids value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule random_tick_speed value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule reduced_debug_info value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule respawn_radius value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule send_command_feedback value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule show_advancement_messages value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule show_death_messages value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule spawn_mobs value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule spawn_monsters value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule spawn_patrols value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule spawn_phantoms value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule spawn_wandering_traders value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule spawn_wardens value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule spawner_blocks_work value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule spectators_generate_chunks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule spread_vines value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule tnt_explodes value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule tnt_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule universal_anger value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule water_source_conversion value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `give` | `holdings` | `GiveCommand.register` | `GiveCommand.giveItem` | `Inventory.add` |
+| `help` | `none` | `HelpCommand.register` | `HelpCommand` (every method) | `CommandSourceStack.sendSuccess` |
+| `item` | `holdings` | `ItemCommands.register` | `ItemCommands.setEntityItem,setBlockItem` | `SlotAccess.set`, `Container.setItem` |
+| `jfr` | `server` | `JfrCommand.register` | `JfrCommand.startJfr` | `JvmProfiler.start` |
+| `kick` | `server` | `KickCommand.register` | `KickCommand.kickPlayers` | `ServerCommonPacketListenerImpl.disconnect` |
+| `kill` | `harm` | `KillCommand.register` | `KillCommand.kill` | `Entity.kill` |
+| `list` | `none` | `ListPlayersCommand.register` | `ListPlayersCommand` (every method) | `CommandSourceStack.sendSuccess` |
+| `locate` | `none` | `LocateCommand.register` | `LocateCommand` (every method) | `CommandSourceStack.sendSuccess` |
+| `loot` | `holdings` | `LootCommand.register` | `LootCommand.playerGive,setSlots,blockReplace` | `Inventory.add`, `SlotAccess.set`, `Container.setItem` |
+| `me` | `none` | `EmoteCommands.register` | `EmoteCommands` (every method) | `ChatType.bind` |
+| `msg` | `none` | `MsgCommand.register` | `MsgCommand.sendMessage` | `ServerPlayer.sendChatMessage` |
+| `op` | `server` | `OpCommand.register` | `OpCommand.opPlayers` | `MinecraftServer.getPlayerList` |
+| `pardon` | `server` | `PardonCommand.register` | `PardonCommand.pardonPlayers` | `MinecraftServer.getPlayerList` |
+| `pardon-ip` | `server` | `PardonIpCommand.register` | `PardonIpCommand.unban` | `MinecraftServer.getPlayerList` |
+| `particle` | `none` | `ParticleCommand.register` | `ParticleCommand.sendParticles` | `ServerLevel.sendParticles` |
+| `perf` | `server` | `PerfCommand.register` | `PerfCommand.startProfilingDedicatedServer` | `MinecraftServer.startRecordingMetrics` |
+| `place` | `space` | `PlaceCommand.register` | `PlaceCommand.placeTemplate,placeFeature,placeJigsaw,placeStructure` | `StructureTemplate.placeInWorld`, `ConfiguredFeature.place`, `JigsawPlacement.generateJigsaw` |
+| `playsound` | `none` | `PlaySoundCommand.register` | `PlaySoundCommand.playSound` | `ClientboundSoundPacket."<init>"` |
+| `publish` | `server` | `PublishCommand.register` | `PublishCommand.publish` | `MinecraftServer.publishServer` |
+| `random reset` | `engine` | `RandomCommand.register` | `RandomCommand.resetSequence,resetAllSequences` | `RandomSequences.reset`, `RandomSequences.clear` |
+| `random roll` | `none` | `RandomCommand.register` | `RandomCommand.randomSample` | `Level.getRandom`; `ServerLevel.getRandomSequence` only on the branch another row classes (read by hand) |
+| `random roll range sequence` | `engine` | `RandomCommand.register` | `RandomCommand.randomSample` | `ServerLevel.getRandomSequence` |
+| `random value` | `none` | `RandomCommand.register` | `RandomCommand.randomSample` | `Level.getRandom`; `ServerLevel.getRandomSequence` only on the branch another row classes (read by hand) |
+| `random value range sequence` | `engine` | `RandomCommand.register` | `RandomCommand.randomSample` | `ServerLevel.getRandomSequence` |
+| `recipe` | `holdings` | `RecipeCommand.register` | `RecipeCommand.giveRecipes,takeRecipes` | `ServerPlayer.awardRecipes`, `ServerPlayer.resetRecipes` |
+| `reload` | `server` | `ReloadCommand.register` | `ReloadCommand.reloadPacks` | `MinecraftServer.reloadResources` |
+| `return` | `none` | `ReturnCommand.register` | `ReturnCommand` (every method) | `ReturnCommand$ReturnValueCustomExecutor."<init>"` |
+| `return run` | `call` | `ReturnCommand.register` | `ReturnCommand` (every method) | `ReturnCommand$ReturnFromCommandCustomModifier."<init>"` |
+| `ride` | `bodies` | `RideCommand.register` | `RideCommand.mount,dismount` | `Entity.startRiding`, `Entity.stopRiding` |
+| `rotate` | `bodies` | `RotateCommand.register` | `RotateCommand.rotate` | `Entity.forceSetRotation` |
+| `save-all` | `server` | `SaveAllCommand.register` | `SaveAllCommand.saveAll` | `MinecraftServer.saveEverything` |
+| `save-off` | `server` | `SaveOffCommand.register` | `SaveOffCommand` (every method) | registration only (a command above a function's level) |
+| `save-on` | `server` | `SaveOnCommand.register` | `SaveOnCommand` (every method) | registration only (a command above a function's level) |
+| `say` | `none` | `SayCommand.register` | `SayCommand` (every method) | `ChatType.bind` |
+| `schedule clear` | `call` | `ScheduleCommand.register` | `ScheduleCommand.remove` | `TimerQueue.remove` |
+| `schedule function` | `call` | `ScheduleCommand.register` | `ScheduleCommand` (every method) | `TimerQueue.schedule` |
+| `scoreboard objectives add` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.addObjective` | `Scoreboard.addObjective` |
+| `scoreboard objectives list` | `none` | `ScoreboardCommand.register` | `ScoreboardCommand.listObjectives` | `Scoreboard.getObjectives` |
+| `scoreboard objectives modify` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.setDisplayName,setRenderType,setDisplayAutoUpdate,setObjectiveFormat` | `Objective.setDisplayName`, `Objective.setRenderType` |
+| `scoreboard objectives remove` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.removeObjective` | `Scoreboard.removeObjective` |
+| `scoreboard objectives setdisplay` | `engine` | `ScoreboardCommand.register` | `ScoreboardCommand.setDisplaySlot,clearDisplaySlot` | `Scoreboard.setDisplayObjective` |
+| `scoreboard players add` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.addScore` | `ScoreAccess.set` |
+| `scoreboard players display` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.setScoreDisplay,setScoreNumberFormat` | `ScoreAccess.display`, `ScoreAccess.numberFormatOverride` |
+| `scoreboard players enable` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.enableTrigger` | `ScoreAccess.unlock` |
+| `scoreboard players get` | `none` | `ScoreboardCommand.register` | `ScoreboardCommand.getScore` | `Scoreboard.getPlayerScoreInfo` |
+| `scoreboard players list` | `none` | `ScoreboardCommand.register` | `ScoreboardCommand.listTrackedPlayers,listTrackedPlayerScores` | `Scoreboard.getTrackedPlayers` |
+| `scoreboard players operation` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.performOperation` | `Scoreboard.getOrCreatePlayerScore`, `OperationArgument$Operation.apply` |
+| `scoreboard players remove` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.removeScore` | `ScoreAccess.set` |
+| `scoreboard players reset` | `engine` | `ScoreboardCommand.register` | `ScoreboardCommand.resetScores` | `Scoreboard.resetAllPlayerScores` |
+| `scoreboard players reset targets objective` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.resetScore` | `Scoreboard.resetSinglePlayerScore` |
+| `scoreboard players set` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.setScore` | `Scoreboard.getOrCreatePlayerScore`, `ScoreAccess.set` |
+| `seed` | `none` | `SeedCommand.register` | `SeedCommand` (every method) | `ServerLevel.getSeed` |
+| `setblock` | `space` | `SetBlockCommand.register` | `SetBlockCommand.setBlock` | `BlockInput.place` |
+| `setidletimeout` | `server` | `SetPlayerIdleTimeoutCommand.register` | `SetPlayerIdleTimeoutCommand.setIdleTimeout` | `MinecraftServer.setPlayerIdleTimeout` |
+| `setworldspawn` | `engine` | `SetWorldSpawnCommand.register` | `SetWorldSpawnCommand.setSpawn` | `ServerLevel.setRespawnData` |
+| `spawnpoint` | `engine` | `SetSpawnCommand.register` | `SetSpawnCommand.setSpawn` | `ServerPlayer.setRespawnPosition` |
+| `spectate` | `bodies` | `SpectateCommand.register` | `SpectateCommand.spectate` | `ServerPlayer.setCamera` |
+| `spreadplayers` | `bodies` | `SpreadPlayersCommand.register` | `SpreadPlayersCommand.setPlayerPositions` | `Entity.teleportTo` |
+| `stop` | `server` | `StopCommand.register` | `StopCommand` (every method) | `MinecraftServer.halt` |
+| `stopsound` | `none` | `StopSoundCommand.register` | `StopSoundCommand.stopSound` | `ServerCommonPacketListenerImpl.send` |
+| `stopwatch create` | `store` | `StopwatchCommand.register` | `StopwatchCommand.createStopwatch` | `Stopwatches.add` |
+| `stopwatch query` | `none` | `StopwatchCommand.register` | `StopwatchCommand.queryStopwatch` | `Stopwatch.elapsedSeconds` |
+| `stopwatch remove` | `store` | `StopwatchCommand.register` | `StopwatchCommand.removeStopwatch` | `Stopwatches.remove` |
+| `stopwatch restart` | `store` | `StopwatchCommand.register` | `StopwatchCommand.restartStopwatch` | `Stopwatches.update` |
+| `summon` | `bodies` | `SummonCommand.register` | `SummonCommand.createEntity` | `EntityType.loadEntityRecursive` |
+| `tag targets add` | `store` | `TagCommand.register` | `TagCommand.addTag` | `Entity.addTag` |
+| `tag targets list` | `none` | `TagCommand.register` | `TagCommand.listTags` | `Entity.getTags` |
+| `tag targets remove` | `store` | `TagCommand.register` | `TagCommand.removeTag` | `Entity.removeTag` |
+| `team` | `engine` | `TeamCommand.register` | `TeamCommand.createTeam,joinTeam` | `Scoreboard.addPlayerTeam`, `Scoreboard.addPlayerToTeam` |
+| `team list` | `none` | `TeamCommand.register` | `TeamCommand.listTeams,listMembers` | `Scoreboard.getPlayerTeams` |
+| `teammsg` | `none` | `TeamMsgCommand.register` | `TeamMsgCommand.sendMessage` | `ServerPlayer.sendChatMessage` |
+| `teleport` | `bodies` | `TeleportCommand.register` | `TeleportCommand.performTeleport` | `Entity.teleportTo` |
+| `tell` | `none` | `MsgCommand.register` | `MsgCommand` (every method) | `LiteralArgumentBuilder.redirect` |
+| `tellraw` | `none` | `TellRawCommand.register` | `TellRawCommand` (every method) | `ServerPlayer.sendSystemMessage` |
+| `test` | `server` | `TestCommand.register` | `TestCommand` (every method) | registration only (a command above a function's level) |
+| `tick` | `server` | `TickCommand.register` | `TickCommand.setTickingRate,setFreeze` | `ServerTickRateManager.setTickRate` |
+| `time add` | `engine` | `TimeCommand.register` | `TimeCommand.addTime` | `ServerLevel.setDayTime` |
+| `time query` | `none` | `TimeCommand.register` | `TimeCommand.getDayTime` | `Level.getDayTime` |
+| `time set` | `engine` | `TimeCommand.register` | `TimeCommand.setTime` | `ServerLevel.setDayTime` |
+| `title` | `none` | `TitleCommand.register` | `TitleCommand` (every method) | `ServerCommonPacketListenerImpl.send` |
+| `tm` | `none` | `TeamMsgCommand.register` | `TeamMsgCommand` (every method) | `LiteralArgumentBuilder.redirect` |
+| `tp` | `bodies` | `TeleportCommand.register` | `TeleportCommand.performTeleport` | `Entity.teleportTo` |
+| `transfer` | `server` | `TransferCommand.register` | `TransferCommand.transfer` | `ClientboundTransferPacket."<init>"` |
+| `trigger` | `store` | `TriggerCommand.register` | `TriggerCommand.addValue,setValue,simpleTrigger` | `ScoreAccess.add`, `ScoreAccess.set` |
+| `version` | `none` | `VersionCommand.register` | `VersionCommand` (every method) | `WorldVersion.id` |
+| `w` | `none` | `MsgCommand.register` | `MsgCommand` (every method) | `LiteralArgumentBuilder.redirect` |
+| `waypoint` | `engine` | `WaypointCommand.register` | `WaypointCommand.mutateIcon` | `ServerWaypointManager.trackWaypoint` |
+| `waypoint list` | `none` | `WaypointCommand.register` | `WaypointCommand.listWaypoints` | `ServerWaypointManager.transmitters` |
+| `weather` | `engine` | `WeatherCommand.register` | `WeatherCommand.setClear,setRain,setThunder` | `ServerLevel.setWeatherParameters` |
+| `whitelist` | `server` | `WhitelistCommand.register` | `WhitelistCommand.addPlayers,enableWhitelist` | `UserWhiteListEntry."<init>"`, `MinecraftServer.setUsingWhitelist` |
+| `worldborder` | `engine` | `WorldBorderCommand.register` | `WorldBorderCommand.setSize,setCenter` | `WorldBorder.setSize`, `WorldBorder.setCenter` |
+| `worldborder get` | `none` | `WorldBorderCommand.register` | `WorldBorderCommand.getSize` | `WorldBorder.getSize` |
+| `xp` | `none` | `ExperienceCommand.register` | `ExperienceCommand.register` | `LiteralArgumentBuilder.redirect` |
+
+<!-- read-command-writes: end -->

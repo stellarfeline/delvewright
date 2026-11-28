@@ -61,6 +61,7 @@ mod clue_presented;
 mod codes;
 mod cohabit;
 mod combat;
+mod command_walk;
 mod continuity;
 mod crosshair;
 mod cutscene_rejoin;

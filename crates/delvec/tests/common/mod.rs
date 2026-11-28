@@ -376,6 +376,37 @@ pub fn gallery_primary_at(dir: &Path) -> (PathBuf, PathBuf) {
     (dir.to_path_buf(), pieces)
 }
 
+/// **The gallery's primary, built**, once per run in whichever process asks
+/// first ([`built`]): the output directory of `delvec build` over
+/// [`gallery_primary_at`].
+#[allow(dead_code)]
+pub fn gallery_primary_built() -> &'static Path {
+    static OUT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    OUT.get_or_init(|| {
+        let root = repo_root();
+        built::built(
+            "press-agreement-gallery",
+            built::Inputs::new()
+                .text("the gallery primary, built")
+                .tracked(&root, "gallery"),
+            |dir| {
+                let (campaign, prefabs) = gallery_primary_at(&dir.join("gallery"));
+                let r = std::process::Command::new(env!("CARGO_BIN_EXE_delvec"))
+                    .arg("build")
+                    .arg(&campaign)
+                    .arg("-o")
+                    .arg(dir.join("build"))
+                    .arg("--prefabs")
+                    .arg(&prefabs)
+                    .output()
+                    .unwrap();
+                assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+            },
+        )
+        .join("build")
+    })
+}
+
 /// Materialize a full campaign directory at `dst` = the valid hello-world base
 /// with each stage in `patch["documents"]` overwritten by its replacement
 /// envelope. Returns nothing; panics on IO error (tests).
