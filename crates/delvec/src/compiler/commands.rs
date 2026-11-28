@@ -68,6 +68,7 @@
 //! still grow past the bound at run time.
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use serde::Deserialize;
 
@@ -86,6 +87,44 @@ struct Node {
     properties: Option<serde_json::Value>,
     #[serde(default)]
     redirect: Option<Vec<String>>,
+    /// The requirement a source must meet to pass this node, as the tree
+    /// states it (`{"type": "minecraft:require", "permission": {"type":
+    /// "minecraft:command_level", "level": "gamemasters"}}`); `None` for a node
+    /// every source passes.
+    #[serde(default)]
+    permissions: Option<serde_json::Value>,
+}
+
+/// The command levels the pinned tree spells, lowest first [read:
+/// `commands-1.21.11.json` holds `gamemasters`, `admins` and `owners`; the
+/// two below them are the game's own names for levels 0 and 1].
+const COMMAND_LEVELS: [&str; 5] = ["all", "moderators", "gamemasters", "admins", "owners"];
+
+/// The level a delve's functions run at: `function-permission-level=2`, the
+/// world setting `docs/reference/compiler.md` records, which the tree spells
+/// `gamemasters`.
+pub const FUNCTION_PERMISSION_LEVEL: &str = "gamemasters";
+
+impl Node {
+    /// Whether a function, running at [`FUNCTION_PERMISSION_LEVEL`], may pass
+    /// this node. A requirement of a shape the tree does not otherwise use is
+    /// not one the walk can show is met, so it is not passed.
+    fn permitted(&self) -> bool {
+        let Some(req) = &self.permissions else {
+            return true;
+        };
+        let level = (req.get("type").and_then(|t| t.as_str()) == Some("minecraft:require"))
+            .then(|| req.get("permission"))
+            .flatten()
+            .filter(|p| p.get("type").and_then(|t| t.as_str()) == Some("minecraft:command_level"))
+            .and_then(|p| p.get("level"))
+            .and_then(|l| l.as_str());
+        let rank = |l: &str| COMMAND_LEVELS.iter().position(|x| *x == l);
+        match (level.and_then(rank), rank(FUNCTION_PERMISSION_LEVEL)) {
+            (Some(need), Some(have)) => need <= have,
+            _ => false,
+        }
+    }
 }
 
 /// The loaded command tree.
@@ -103,12 +142,271 @@ pub struct CommandError {
     pub reason: String,
 }
 
+/// What one node of a clause is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StepKind {
+    /// A literal node: the token is the node's own name.
+    Literal,
+    /// An argument node, with the parser the tree names for it.
+    Argument {
+        /// The parser (`minecraft:entity`, `brigadier:string`, …).
+        parser: String,
+    },
+}
+
+/// One node a clause passed, with the tokens it took.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    /// The node's name as the tree keys it: a literal's text, an argument's
+    /// declared name.
+    pub name: String,
+    /// Literal or argument.
+    pub kind: StepKind,
+    /// The tokens the node took: one, or a fixed arity's (`vec3` takes three),
+    /// or the rest of the line for a greedy argument.
+    pub tokens: Vec<String>,
+}
+
+impl Step {
+    /// The argument's parser, `None` for a literal.
+    pub fn parser(&self) -> Option<&str> {
+        match &self.kind {
+            StepKind::Literal => None,
+            StepKind::Argument { parser } => Some(parser),
+        }
+    }
+
+    /// The node's single token (the first of a multi-token argument).
+    pub fn token(&self) -> &str {
+        self.tokens.first().map(String::as_str).unwrap_or("")
+    }
+}
+
+/// Where a clause stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClauseEnd {
+    /// The line ends at an executable node.
+    Line,
+    /// The last node redirects: the next clause starts at the redirect's
+    /// target (`execute as <targets>` → `execute`, `tp` → `teleport`).
+    Redirect,
+    /// The last node runs another command (`execute … run`, `return run`):
+    /// the next clause starts at the root.
+    Run,
+}
+
+/// One clause of a parse: the path of tree nodes from the root, or from a
+/// redirect's target, to the node where the line ends, redirects, or runs
+/// another command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clause {
+    /// The path of the node the clause starts at: empty for the root,
+    /// `["execute"]` after an `execute` sub-command's redirect.
+    pub start: Vec<String>,
+    /// The nodes the clause passed, in order.
+    pub steps: Vec<Step>,
+    /// Where it stops.
+    pub end: ClauseEnd,
+}
+
+impl Clause {
+    /// The clause's whole path of node names: its start, then its steps.
+    pub fn path(&self) -> Vec<&str> {
+        self.start
+            .iter()
+            .map(String::as_str)
+            .chain(self.steps.iter().map(|s| s.name.as_str()))
+            .collect()
+    }
+
+    /// Whether the clause's path begins with `prefix`.
+    pub fn starts_with(&self, prefix: &[&str]) -> bool {
+        let path = self.path();
+        path.len() >= prefix.len() && path[..prefix.len()] == *prefix
+    }
+
+    /// Whether the clause's path is exactly `path`.
+    pub fn is(&self, path: &[&str]) -> bool {
+        self.path() == path
+    }
+
+    /// The step named `name`, if the clause passed one.
+    pub fn step(&self, name: &str) -> Option<&Step> {
+        self.steps.iter().find(|s| s.name == name)
+    }
+
+    /// The single token the step named `name` took.
+    pub fn arg(&self, name: &str) -> Option<&str> {
+        self.step(name).map(Step::token)
+    }
+
+    /// Whether this clause is an `execute` sub-command (its path begins at
+    /// `execute`).
+    pub fn is_execute(&self) -> bool {
+        self.path().first() == Some(&"execute")
+    }
+}
+
+/// One way the pinned tree parses a line: its clauses, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Parse {
+    /// The clauses, left to right.
+    pub clauses: Vec<Clause>,
+}
+
+impl Parse {
+    /// Every step of every clause, left to right, with its clause.
+    pub fn steps(&self) -> impl Iterator<Item = (&Clause, &Step)> {
+        self.clauses
+            .iter()
+            .flat_map(|c| c.steps.iter().map(move |s| (c, s)))
+    }
+
+    /// Every token the parse took, left to right.
+    pub fn tokens(&self) -> impl Iterator<Item = &str> {
+        self.steps()
+            .flat_map(|(_, s)| s.tokens.iter().map(String::as_str))
+    }
+
+    /// The clause the line ends in.
+    pub fn last(&self) -> &Clause {
+        self.clauses
+            .last()
+            .expect("a parse has at least one clause")
+    }
+
+    /// Every entity selector the line holds (`@a[…]`, `@s`, …): the tokens of
+    /// its entity and score-holder arguments, and of a chat message, which the
+    /// game reads selectors out of. A player name or a UUID is not a selector.
+    pub fn selectors(&self) -> impl Iterator<Item = Selector<'_>> {
+        self.steps()
+            .filter(|(_, s)| {
+                matches!(
+                    s.parser(),
+                    Some("minecraft:entity" | "minecraft:score_holder" | "minecraft:message")
+                )
+            })
+            .flat_map(|(_, s)| s.tokens.iter().filter_map(|t| Selector::read(t)))
+    }
+
+    /// The function every `minecraft:function` argument of the line names, as
+    /// written (`ns:path`, or `#ns:path` for a tag), left to right: `function`,
+    /// `schedule function`, `execute if|unless function`, at any depth of
+    /// `execute … run` and `return run`.
+    pub fn functions_named(&self) -> impl Iterator<Item = &str> {
+        self.steps()
+            .filter(|(_, s)| s.parser() == Some("minecraft:function"))
+            .map(|(_, s)| s.token())
+    }
+}
+
+/// An entity selector, read the one way every consumer reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Selector<'a> {
+    /// The whole token, `@a[tag=x]`.
+    pub token: &'a str,
+    /// The variable, `@a`, `@e`, `@s`, `@p`, `@r`, `@n`.
+    pub kind: &'a str,
+    /// The text between the brackets, empty when there are none.
+    pub args: &'a str,
+}
+
+impl<'a> Selector<'a> {
+    /// The selector a token spells, or `None` when it is not one.
+    pub fn read(token: &'a str) -> Option<Selector<'a>> {
+        let kind = token.get(..2).filter(|k| k.starts_with('@'))?;
+        let args = token[2..]
+            .strip_prefix('[')
+            .and_then(|a| a.strip_suffix(']'))
+            .unwrap_or("");
+        Some(Selector { token, kind, args })
+    }
+
+    /// The selector's top-level `key=value` terms, nested blocks whole.
+    pub fn terms(&self) -> impl Iterator<Item = &'a str> {
+        crate::compiler::affordance::selector_terms(self.args)
+    }
+
+    /// The selector's stated `limit`.
+    pub fn limit(&self) -> Option<u64> {
+        self.terms()
+            .find_map(|t| t.strip_prefix("limit="))
+            .and_then(|n| n.parse::<u64>().ok())
+    }
+
+    /// Whether the selector states `type=player`.
+    pub fn is_player_type(&self) -> bool {
+        self.terms()
+            .any(|t| t == "type=player" || t == "type=minecraft:player")
+    }
+
+    /// Every `scores={…}` block, as its `(objective, range)` clauses.
+    pub fn score_blocks(&self) -> Vec<Vec<(String, String)>> {
+        self.terms()
+            .filter_map(|t| t.strip_prefix("scores="))
+            .filter_map(|b| b.strip_prefix('{').and_then(|b| b.strip_suffix('}')))
+            .map(|block| {
+                block
+                    .split(',')
+                    .filter_map(|pair| pair.split_once('='))
+                    .map(|(o, spec)| (o.trim().to_string(), spec.trim().to_string()))
+                    .collect::<Vec<_>>()
+            })
+            .filter(|b| !b.is_empty())
+            .collect()
+    }
+
+    /// The tags the selector requires or forbids (`tag=x`, `tag=!x`), by name.
+    pub fn tags(&self) -> impl Iterator<Item = &'a str> {
+        self.terms()
+            .filter_map(|t| t.strip_prefix("tag="))
+            .map(|t| t.strip_prefix('!').unwrap_or(t))
+            .filter(|t| !t.is_empty())
+    }
+
+    /// The teams the selector names (`team=x`, `team=!x`).
+    pub fn teams(&self) -> impl Iterator<Item = &'a str> {
+        self.terms()
+            .filter_map(|t| t.strip_prefix("team="))
+            .map(|t| t.strip_prefix('!').unwrap_or(t))
+            .filter(|t| !t.is_empty())
+    }
+}
+
+/// The pinned command tree, loaded once.
+static PINNED: LazyLock<CommandTree> = LazyLock::new(CommandTree::v1_21_11);
+
+/// What the walk ignores, for the second pass that says why a line failed.
+#[derive(Clone, Copy)]
+struct Leniency {
+    /// Treat every separator as one space.
+    loose: bool,
+    /// Pass every node whatever its permission.
+    permissions: bool,
+}
+
+/// The walk's state across one line.
+struct Walk<'t> {
+    tokens: &'t [String],
+    loose: &'t [bool],
+    lenient: Leniency,
+    /// The longest chat message a failed branch met, for the reason.
+    too_long: Option<usize>,
+    /// Every complete parse, in the order the walk found them.
+    out: Vec<Parse>,
+}
+
 impl CommandTree {
     /// Load the vendored 1.21.11 command tree (embedded at compile time).
     pub fn v1_21_11() -> Self {
         let raw = include_str!("../../data/commands-1.21.11.json");
         let root: Node = serde_json::from_str(raw).expect("vendored command tree is valid JSON");
         Self { root }
+    }
+
+    /// The vendored 1.21.11 tree, loaded once for the process.
+    pub fn pinned() -> &'static CommandTree {
+        &PINNED
     }
 
     /// The **literal** children of the node a path of node names reaches, in
@@ -134,12 +432,54 @@ impl CommandTree {
         )
     }
 
-    /// Validate a single command line. `Ok(())` if it is structurally valid, an
-    /// [`CommandError`] otherwise. Blank lines and `#` comments are accepted.
-    pub fn validate_line(&self, line: &str) -> Result<(), CommandError> {
+    /// Whether a path of node names, from the root, is one the tree holds.
+    pub fn holds_path(&self, path: &[&str]) -> bool {
+        let mut node = &self.root;
+        for seg in path {
+            match node.children.get(*seg) {
+                Some(child) => node = child,
+                None => return false,
+            }
+        }
+        true
+    }
+
+    /// Every clause end the tree holds — each node that is executable,
+    /// redirects, or is a `run` leaf — as its path of node names from the
+    /// root, in the tree's own order.
+    pub fn clause_ends(&self) -> Vec<Vec<String>> {
+        fn walk(node: &Node, path: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+            for (name, child) in &node.children {
+                path.push(name.clone());
+                let run_leaf =
+                    child.children.is_empty() && !child.executable && child.redirect.is_none();
+                if child.executable || child.redirect.is_some() || run_leaf {
+                    out.push(path.clone());
+                }
+                walk(child, path, out);
+                path.pop();
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.root, &mut Vec::new(), &mut out);
+        out
+    }
+
+    /// Every way the pinned tree parses a line, at the level a function runs
+    /// at ([`FUNCTION_PERMISSION_LEVEL`]): empty for a blank line or a `#`
+    /// comment, an [`CommandError`] when there is none. This is the one walk:
+    /// [`CommandTree::validate_line`] is it with the parse discarded, and every
+    /// reading of a line — its calls, its score reads, its forks, its writes —
+    /// is taken from what it returns.
+    ///
+    /// Where a line has more than one parse (`teleport @s 5 65 2` is both
+    /// `<targets> <location>` and two destinations of no arity), each is
+    /// returned, in the order the walk finds them: a literal before an
+    /// argument, arguments in the tree's order.
+    pub fn parse_line(&self, line: &str) -> Result<Vec<Parse>, CommandError> {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
-            return Ok(());
+            return Ok(Vec::new());
         }
         // A leading `$` marks a macro line (`$say [DelveNote] pos=$(x) …`). The
         // structural skeleton must still match the command tree after expansion;
@@ -148,57 +488,76 @@ impl CommandTree {
         let trimmed = trimmed.strip_prefix('$').unwrap_or(trimmed);
         // mcfunction lines carry no leading slash; tolerate one anyway.
         let body = trimmed.strip_prefix('/').unwrap_or(trimmed);
-        let (tokens, loose) = tokenize(body).map_err(|reason| CommandError {
+        let fail = |reason: String| CommandError {
             line: line.to_string(),
             reason,
-        })?;
+        };
+        let (tokens, loose) = tokenize(body).map_err(fail)?;
+        if tokens.is_empty() {
+            return Err(fail("a macro marker with no command".to_string()));
+        }
         if let Some(reason) = snbt_range_error(body) {
-            return Err(CommandError {
-                line: line.to_string(),
-                reason,
-            });
+            return Err(fail(reason));
         }
         if let Some(reason) = forceload_area_error(&tokens) {
-            return Err(CommandError {
-                line: line.to_string(),
-                reason,
-            });
+            return Err(fail(reason));
         }
         if let Some(reason) = sound_position_error(&tokens) {
-            return Err(CommandError {
-                line: line.to_string(),
-                reason,
-            });
+            return Err(fail(reason));
         }
-        let mut too_long = None;
-        if self.matches(&self.root, &tokens, &loose, 0, &mut too_long) {
-            Ok(())
-        } else if let Some(k) = loose.iter().position(|&l| l)
-            && self.matches(&self.root, &tokens, &vec![false; loose.len()], 0, &mut None)
-        {
-            Err(format!(
+        let strict = Leniency {
+            loose: false,
+            permissions: false,
+        };
+        let walk = self.walk(&tokens, &loose, strict);
+        if !walk.out.is_empty() {
+            return Ok(walk.out);
+        }
+        let passes = |lenient: Leniency| !self.walk(&tokens, &loose, lenient).out.is_empty();
+        let reason = if let Some(k) = loose.iter().position(|&l| l)
+            && passes(Leniency {
+                loose: true,
+                ..strict
+            }) {
+            format!(
                 "the separator before `{}` is not exactly one space: 1.21.11 parses one \
                  ' ' between arguments, and any other separator (a second space, a tab) \
                  refuses the whole function (\"Incorrect argument for command\")",
                 tokens[k]
-            ))
-        } else if let Some(chars) = too_long {
-            Err(format!(
+            )
+        } else if let Some(chars) = walk.too_long {
+            format!(
                 "a chat message of {chars} characters: the 1.21.11 message argument takes at \
                  most {MESSAGE_MAX_CHARS}, and the server refuses to load the whole function \
                  (\"Chat message was too long ({chars} > maximum {MESSAGE_MAX_CHARS} \
                  characters)\"). Stamp one message per entry"
-            ))
+            )
+        } else if passes(Leniency {
+            loose: false,
+            permissions: true,
+        }) {
+            format!(
+                "passes a node above the level a function runs at: a delve's functions run at \
+                 `function-permission-level=2`, which the 1.21.11 tree spells \
+                 `{FUNCTION_PERMISSION_LEVEL}`, and this line needs `{}` or higher (root `{}`)",
+                self.level_needed(&tokens).unwrap_or("admins"),
+                tokens.first().map(String::as_str).unwrap_or("")
+            )
         } else {
-            Err(format!(
+            format!(
                 "does not match the 1.21.11 command tree (root `{}`)",
                 tokens.first().map(String::as_str).unwrap_or("")
-            ))
-        }
-        .map_err(|reason| CommandError {
-            line: line.to_string(),
-            reason,
-        })
+            )
+        };
+        Err(fail(reason))
+    }
+
+    /// Validate a single command line. `Ok(())` if the pinned tree parses it
+    /// at the level a function runs at, an [`CommandError`] otherwise. Blank
+    /// lines and `#` comments are accepted. It is [`CommandTree::parse_line`]
+    /// with the parse discarded.
+    pub fn validate_line(&self, line: &str) -> Result<(), CommandError> {
+        self.parse_line(line).map(|_| ())
     }
 
     /// Validate every line of an mcfunction body, returning all failures.
@@ -208,39 +567,91 @@ impl CommandTree {
             .collect()
     }
 
-    /// Backtracking match: does `node` accept `tokens[i..]`? Brigadier tries the
-    /// literal first, then each argument branch (order-independent), succeeding
-    /// on any complete parse. Handles ambiguity like `teleport @s 5 65 2`
-    /// (targets+location) vs `teleport <destination>`.
+    /// The highest level a node on the leading literal path of `tokens` asks,
+    /// for the reason a line above a function's level is refused.
+    fn level_needed(&self, tokens: &[String]) -> Option<&str> {
+        let mut node = &self.root;
+        let mut need: Option<&str> = None;
+        for tok in tokens {
+            let Some(child) = node.children.get(tok) else {
+                break;
+            };
+            if !child.permitted() {
+                need = child
+                    .permissions
+                    .as_ref()
+                    .and_then(|p| p.get("permission"))
+                    .and_then(|p| p.get("level"))
+                    .and_then(|l| l.as_str());
+            }
+            node = child;
+        }
+        need
+    }
+
+    /// Walk a line's tokens through the tree, collecting every complete parse.
+    fn walk<'t>(&self, tokens: &'t [String], loose: &'t [bool], lenient: Leniency) -> Walk<'t> {
+        let mut w = Walk {
+            tokens,
+            loose,
+            lenient,
+            too_long: None,
+            out: Vec::new(),
+        };
+        self.descend(
+            &self.root.children,
+            &[],
+            &mut Vec::new(),
+            &mut Vec::new(),
+            0,
+            &mut w,
+        );
+        w
+    }
+
+    /// Match `tokens[i..]` against `kids`, the children of the node the
+    /// current clause stands at. `done` holds the clauses already closed,
+    /// `steps` the open clause's nodes so far, `start` the path it began at.
+    ///
+    /// Brigadier tries the literal first, then each argument branch
+    /// (order-independent), and the walk keeps every branch that completes —
+    /// so an ambiguous line like `teleport @s 5 65 2` yields both parses.
     ///
     /// `loose[k]` says the separator before `tokens[k]` was not exactly one
     /// space (see [`tokenize`]). Brigadier skips one `' '` between nodes and
     /// nothing else, so a loose separator may stand before no literal and
     /// inside no fixed-arity argument — only within a greedy tail, which reads
     /// the rest of the line verbatim.
-    fn matches(
+    fn descend(
         &self,
-        node: &Node,
-        tokens: &[String],
-        loose: &[bool],
+        kids: &BTreeMap<String, Node>,
+        start: &[String],
+        done: &mut Vec<Clause>,
+        steps: &mut Vec<Step>,
         i: usize,
-        too_long: &mut Option<usize>,
-    ) -> bool {
-        if i >= tokens.len() {
-            return node.executable;
-        }
-        let tok = &tokens[i];
-        let kids = self.effective_children(node);
+        w: &mut Walk<'_>,
+    ) {
+        let tok = &w.tokens[i];
+        let loose_ok = |w: &Walk<'_>, k: usize| w.lenient.loose || !w.loose[k];
         // 1) exact literal.
         if let Some(child) = kids.get(tok)
             && child.node_type == "literal"
-            && !loose[i]
-            && self.matches(child, tokens, loose, i + 1, too_long)
+            && loose_ok(w, i)
+            && (w.lenient.permissions || child.permitted())
         {
-            return true;
+            steps.push(Step {
+                name: tok.clone(),
+                kind: StepKind::Literal,
+                tokens: vec![tok.clone()],
+            });
+            self.after(child, start, done, steps, i + 1, w);
+            steps.pop();
         }
-        // 2) any argument branch.
-        for child in kids.values().filter(|n| n.node_type == "argument") {
+        // 2) every argument branch.
+        for (name, child) in kids.iter().filter(|(_, n)| n.node_type == "argument") {
+            if !(w.lenient.permissions || child.permitted()) {
+                continue;
+            }
             // Single-entity arity (round-7, live-server proven): a
             // `minecraft:entity` argument whose tree properties say
             // `amount: "single"` REJECTS a multi-entity selector. `/damage @a[…]
@@ -252,49 +663,93 @@ impl CommandTree {
             if single_entity_violation(child, tok) {
                 continue;
             }
+            let parser = child.parser.clone().unwrap_or_default();
             match arity(child) {
                 Arity::Greedy => {
                     // A chat message longer than the parser takes is a parse
                     // failure (see the module docs).
                     if child.parser.as_deref() == Some("minecraft:message") {
-                        let chars = message_chars(&tokens[i..]);
+                        let chars = message_chars(&w.tokens[i..]);
                         if chars > MESSAGE_MAX_CHARS {
-                            *too_long = Some(chars);
+                            w.too_long = Some(chars);
                             continue;
                         }
                     }
                     // Consumes the rest of the line.
                     if child.executable {
-                        return true;
+                        steps.push(Step {
+                            name: name.clone(),
+                            kind: StepKind::Argument { parser },
+                            tokens: w.tokens[i..].to_vec(),
+                        });
+                        let mut clauses = done.clone();
+                        clauses.push(Clause {
+                            start: start.to_vec(),
+                            steps: steps.clone(),
+                            end: ClauseEnd::Line,
+                        });
+                        w.out.push(Parse { clauses });
+                        steps.pop();
                     }
                 }
                 Arity::Fixed(n) => {
-                    if i + n <= tokens.len()
-                        && !loose[i..i + n].iter().any(|&l| l)
-                        && self.matches(child, tokens, loose, i + n, too_long)
-                    {
-                        return true;
+                    if i + n <= w.tokens.len() && (i..i + n).all(|k| loose_ok(w, k)) {
+                        steps.push(Step {
+                            name: name.clone(),
+                            kind: StepKind::Argument { parser },
+                            tokens: w.tokens[i..i + n].to_vec(),
+                        });
+                        self.after(child, start, done, steps, i + n, w);
+                        steps.pop();
                     }
                 }
             }
         }
-        false
     }
 
-    /// The children to match the next token against: a node's own children, or
-    /// its redirect target's children, or (for the `run` leaf) the tree root.
-    fn effective_children<'a>(&'a self, node: &'a Node) -> &'a BTreeMap<String, Node> {
+    /// The walk has just passed `node`, with `tokens[i..]` left: close the
+    /// parse, close the clause and follow a redirect or a `run`, or go on
+    /// into the node's children.
+    fn after(
+        &self,
+        node: &Node,
+        start: &[String],
+        done: &mut Vec<Clause>,
+        steps: &mut Vec<Step>,
+        i: usize,
+        w: &mut Walk<'_>,
+    ) {
+        if i >= w.tokens.len() {
+            if node.executable {
+                let mut clauses = done.clone();
+                clauses.push(Clause {
+                    start: start.to_vec(),
+                    steps: steps.clone(),
+                    end: ClauseEnd::Line,
+                });
+                w.out.push(Parse { clauses });
+            }
+            return;
+        }
         if !node.children.is_empty() {
-            return &node.children;
+            self.descend(&node.children, start, done, steps, i, w);
+            return;
         }
-        if let Some(path) = &node.redirect {
-            return &self.resolve(path).children;
-        }
-        // A non-executable leaf with no children is a root redirect (`execute … run`).
-        if !node.executable {
-            return &self.root.children;
-        }
-        &node.children
+        // The node ends the clause: a redirect to its target, or — for a
+        // non-executable leaf with no children, `execute … run` — the root.
+        let (end, next_start, target): (ClauseEnd, Vec<String>, &Node) = match &node.redirect {
+            Some(path) => (ClauseEnd::Redirect, path.clone(), self.resolve(path)),
+            None if !node.executable => (ClauseEnd::Run, Vec::new(), &self.root),
+            None => return,
+        };
+        done.push(Clause {
+            start: start.to_vec(),
+            steps: std::mem::take(steps),
+            end,
+        });
+        self.descend(&target.children, &next_start, done, &mut Vec::new(), i, w);
+        let closed = done.pop().expect("the clause pushed above");
+        *steps = closed.steps;
     }
 
     /// Resolve a redirect path (e.g. `["execute"]`) from the root.
@@ -772,6 +1227,166 @@ mod tests {
                 err.reason
             );
         }
+    }
+
+    /// A parse is its clauses: each a path of tree nodes, from the root or a
+    /// redirect's target, to where the line ends, redirects or runs.
+    #[test]
+    fn a_parse_is_its_clauses() {
+        let t = tree();
+        let p = t
+            .parse_line("execute as @a at @s if score @s dw.x matches 1.. run function g:f")
+            .unwrap();
+        assert_eq!(p.len(), 1);
+        let shape: Vec<(Vec<&str>, ClauseEnd)> =
+            p[0].clauses.iter().map(|c| (c.path(), c.end)).collect();
+        assert_eq!(
+            shape,
+            vec![
+                (vec!["execute", "as", "targets"], ClauseEnd::Redirect),
+                (vec!["execute", "at", "targets"], ClauseEnd::Redirect),
+                (
+                    vec![
+                        "execute",
+                        "if",
+                        "score",
+                        "target",
+                        "targetObjective",
+                        "matches",
+                        "range"
+                    ],
+                    ClauseEnd::Redirect
+                ),
+                (vec!["execute", "run"], ClauseEnd::Run),
+                (vec!["function", "name"], ClauseEnd::Line),
+            ]
+        );
+        assert_eq!(p[0].clauses[2].arg("targetObjective"), Some("dw.x"));
+        assert_eq!(p[0].functions_named().collect::<Vec<_>>(), vec!["g:f"]);
+        // An alias redirects to the root it names.
+        let tp = t.parse_line("tp @s 0 64 0").unwrap();
+        assert!(tp.iter().all(|p| p.clauses[0].is(&["tp"])
+            && p.clauses[0].end == ClauseEnd::Redirect
+            && p.clauses[1].start == ["teleport"]));
+        // A blank line and a comment have no parse, and are not refused.
+        assert_eq!(t.parse_line("   ").unwrap(), Vec::<Parse>::new());
+        assert_eq!(t.parse_line("# function g:f").unwrap(), Vec::<Parse>::new());
+    }
+
+    /// Where the tree parses a line two ways, the walk returns both. The walk
+    /// reads structure, not values, so `test runfailed 1` is both
+    /// `<numberOfTimes>` and `<onlyRequiredTests>`; `teleport @s 5 65 2` has one
+    /// complete parse (`<targets> <location>`), since `<location>` over `@s 5 65`
+    /// leaves `2` that nothing under it takes.
+    #[test]
+    fn an_ambiguous_line_yields_every_parse() {
+        let t = tree();
+        let p = t.parse_line("test runfailed 1").unwrap();
+        let paths: Vec<Vec<&str>> = p.iter().map(|p| p.last().path()).collect();
+        assert_eq!(
+            paths,
+            vec![
+                vec!["test", "runfailed", "numberOfTimes"],
+                vec!["test", "runfailed", "onlyRequiredTests"]
+            ]
+        );
+        let p = t.parse_line("teleport @s 5 65 2").unwrap();
+        let paths: Vec<Vec<&str>> = p.iter().map(|p| p.last().path()).collect();
+        assert_eq!(paths, vec![vec!["teleport", "targets", "location"]]);
+    }
+
+    /// A node the tree asks `admins` or `owners` for is not one a function,
+    /// at `gamemasters`, passes: the line does not parse, and the reason says
+    /// so. Every requirement the pinned tree states is one the walk reads.
+    #[test]
+    fn a_line_above_a_functions_level_does_not_parse() {
+        let t = tree();
+        for line in [
+            "stop",
+            "op Steve",
+            "save-all",
+            "debug function g:f",
+            "datapack create g \"pack\"",
+            "tick freeze",
+        ] {
+            let err = t.parse_line(line).unwrap_err();
+            assert!(
+                err.reason.contains("above the level a function runs at"),
+                "{line}: {}",
+                err.reason
+            );
+        }
+        for line in [
+            "random reset * 1",
+            "random value 1..6 g:dice",
+            "datapack list",
+            "say hi",
+        ] {
+            assert!(t.parse_line(line).is_ok(), "a function may run: {line}");
+        }
+        // Every requirement the tree holds names a level the walk ranks.
+        fn walk(n: &Node, levels: &mut BTreeMap<String, usize>) {
+            for child in n.children.values() {
+                if let Some(p) = &child.permissions {
+                    let level = p["permission"]["level"].as_str().unwrap_or("?").to_string();
+                    assert!(COMMAND_LEVELS.contains(&level.as_str()), "{p}");
+                    *levels.entry(level).or_default() += 1;
+                }
+                walk(child, levels);
+            }
+        }
+        let mut levels = BTreeMap::new();
+        walk(&t.root, &mut levels);
+        println!("permission requirements in the pinned tree: {levels:?}");
+        assert_eq!(
+            levels.values().sum::<usize>(),
+            85,
+            "80 roots and 5 inner nodes"
+        );
+    }
+
+    /// A word inside a quoted string or a chat payload is not a call.
+    #[test]
+    fn a_function_in_text_is_not_named() {
+        let t = tree();
+        for line in [
+            "tellraw @a {\"text\":\"run function g:x\"}",
+            "say function g:x",
+        ] {
+            let p = t.parse_line(line).unwrap();
+            assert!(
+                p.iter().all(|p| p.functions_named().next().is_none()),
+                "{line}"
+            );
+        }
+        let p = t
+            .parse_line("execute if function g:a run schedule function g:b 1t")
+            .unwrap();
+        assert_eq!(
+            p[0].functions_named().collect::<Vec<_>>(),
+            vec!["g:a", "g:b"]
+        );
+    }
+
+    /// A selector is read one way: its kind, its limit, its tags and its
+    /// `scores={…}` blocks.
+    #[test]
+    fn a_selector_is_read_once() {
+        let s =
+            Selector::read("@e[type=player,tag=dw_a,tag=!dw_b,limit=3,scores={dw.x=1..,dw.y=0}]")
+                .unwrap();
+        assert_eq!(s.kind, "@e");
+        assert_eq!(s.limit(), Some(3));
+        assert!(s.is_player_type());
+        assert_eq!(s.tags().collect::<Vec<_>>(), vec!["dw_a", "dw_b"]);
+        assert_eq!(
+            s.score_blocks(),
+            vec![vec![
+                ("dw.x".to_string(), "1..".to_string()),
+                ("dw.y".to_string(), "0".to_string())
+            ]]
+        );
+        assert!(Selector::read("Steve").is_none());
     }
 
     #[test]

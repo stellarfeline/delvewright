@@ -18,10 +18,7 @@
 use crate::common;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
-use std::process::Command;
-
-const BIN: &str = env!("CARGO_BIN_EXE_delvec");
+use std::path::Path;
 
 /// A score range as `matches` writes it: `N`, `..N`, `N..`, `A..B`.
 fn in_range(v: i64, r: &str) -> bool {
@@ -144,33 +141,9 @@ fn read(dir: &Path, name: &str) -> String {
         .unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
-/// The gallery's primary, built once for every test below in whichever
-/// process asks first (`common::built`): its output directory.
+/// The gallery's primary, built once per run: its output directory.
 fn gallery() -> &'static Path {
-    static OUT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    OUT.get_or_init(|| {
-        let root = common::repo_root();
-        common::built::built(
-            "press-agreement-gallery",
-            common::built::Inputs::new()
-                .text("the gallery primary, built")
-                .tracked(&root, "gallery"),
-            |dir| {
-                let (campaign, prefabs) = common::gallery_primary_at(&dir.join("gallery"));
-                let r = Command::new(BIN)
-                    .arg("build")
-                    .arg(&campaign)
-                    .arg("-o")
-                    .arg(dir.join("build"))
-                    .arg("--prefabs")
-                    .arg(&prefabs)
-                    .output()
-                    .unwrap();
-                assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-            },
-        )
-        .join("build")
-    })
+    common::gallery_primary_built()
 }
 
 fn advancement(name: &str) -> serde_json::Value {

@@ -424,6 +424,12 @@ not third-party reconstructions.
 - **`commands-1.21.11.json`** — the Brigadier command tree from `commands/data.min.json`,
   re-serialized deterministically (`json.dumps(sort_keys=True, indent=2)`) so it is
   diffable and byte-stable. Semantically identical to the source (key order only).
+- **`command-writes-1.21.11.tsv`** — authored, not extracted (spec-0144 §5.2): the
+  write class of every clause of `commands-1.21.11.json`, read by `compiler::writes`.
+  Its unit tests hold it to that tree in both directions (every row a path the tree
+  holds, every clause end reached by a row); every row is read against the pinned
+  server jar by `tools/maintenance/read-command-writes.py`, whose record of each
+  reading is in `docs/reference/authored-content.md`.
 - **`entities-1.21.11.json`** — the `entity_type` registry array from
   `registries/data.min.json`, each id namespaced (`minecraft:<id>`), de-duplicated
   and sorted (same transform as the item registry). 157 entity types. Validates
