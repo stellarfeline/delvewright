@@ -414,7 +414,7 @@ pub fn for_each_stack<'a>(c: &'a Campaign, f: &mut dyn FnMut(StackAt<'a>)) {
                     stage: "quests",
                     path: format!("{base}/{n}"),
                     bare: false,
-                    stack: Cow::Borrowed(s),
+                    stack: Cow::Borrowed(&**s),
                 });
             }
         }
