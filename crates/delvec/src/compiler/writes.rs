@@ -19,76 +19,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::LazyLock;
 
+pub use crate::compiler::authored::WriteClass;
 use crate::compiler::commands::{Clause, CommandTree};
-
-/// What a clause writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum WriteClass {
-    /// Nothing the proofs or the engine hold: what is shown, said, heard or
-    /// drawn; a query; control flow.
-    None,
-    /// One named store the engine and the content share by name: a score, a
-    /// tag, a bossbar, a command storage, an advancement, a stopwatch.
-    Store,
-    /// Nothing itself: it runs a function now or later.
-    Call,
-    /// The world's blocks.
-    Space,
-    /// A body: where it is, what it is, what it carries on it.
-    Bodies,
-    /// What a player holds.
-    Holdings,
-    /// What a body survives.
-    Harm,
-    /// A rule of the world the engine sets and its proofs read.
-    Engine,
-    /// The server and not the world.
-    Server,
-    /// Unknown: it may write every fact.
-    Any,
-}
-
-impl WriteClass {
-    /// Every class, in the table's order.
-    pub const ALL: [WriteClass; 10] = [
-        WriteClass::None,
-        WriteClass::Store,
-        WriteClass::Call,
-        WriteClass::Space,
-        WriteClass::Bodies,
-        WriteClass::Holdings,
-        WriteClass::Harm,
-        WriteClass::Engine,
-        WriteClass::Server,
-        WriteClass::Any,
-    ];
-
-    /// The class's name as the table spells it.
-    pub fn name(self) -> &'static str {
-        match self {
-            WriteClass::None => "none",
-            WriteClass::Store => "store",
-            WriteClass::Call => "call",
-            WriteClass::Space => "space",
-            WriteClass::Bodies => "bodies",
-            WriteClass::Holdings => "holdings",
-            WriteClass::Harm => "harm",
-            WriteClass::Engine => "engine",
-            WriteClass::Server => "server",
-            WriteClass::Any => "any",
-        }
-    }
-
-    fn parse(s: &str) -> Option<WriteClass> {
-        WriteClass::ALL.into_iter().find(|c| c.name() == s)
-    }
-}
-
-impl fmt::Display for WriteClass {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
-    }
-}
 
 /// The kind of named store a `store` row writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -233,7 +165,7 @@ impl WriteTable {
                 .ok_or_else(|| format!("line {line}: no class `{}`", cols[1]))?;
             if class == WriteClass::Any {
                 return Err(format!(
-                    "line {line}: `any` is what no row means; a row states a class"
+                    "line {line}: `any` is what no row reaches; a row states a class"
                 ));
             }
             let store_args: Vec<String> = cols
@@ -382,7 +314,7 @@ mod tests {
             c.left_to_any.len(),
             c.by_class
                 .iter()
-                .map(|(k, n)| format!("{k} {n}"))
+                .map(|(k, n)| format!("{} {n}", k.word()))
                 .collect::<Vec<_>>()
                 .join(", ")
         );
