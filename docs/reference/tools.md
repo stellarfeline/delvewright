@@ -1444,8 +1444,8 @@ shows an empty stand; the item is not drawn by this renderer revision either way
 delvec build <campaign> -o <out> --prefabs <dir>      # writes validation/worlds/<key>/, review-frames.json and the ledgers (validation/grade.json among them)
 delvec frames <out>                                   # every review frame -> <out>/frames/
 delvec frames <out> --shot pov/leg2/wp0 --labels      # one frame, its targets outlined
-delvec panorama <out> -o <dir>                        # the release panorama, hq
-delvec cameras <out> --campaign <campaign> -o <dir>   # the showcase cameras, hq
+delvec panorama <out> -o <dir> --hq                   # the release panorama, hq
+delvec cameras <out> --campaign <campaign> -o <dir> --hq  # the showcase cameras, hq
 ```
 
 **The cross-check, objects.** `tools/ci/check-written-world.py` reads the
