@@ -150,7 +150,8 @@ impl Reserved {
     }
 
     fn note(&mut self, held: Held, name: &str) {
-        if name.is_empty() {
+        // A macro argument names its store at run time.
+        if name.is_empty() || name.contains("$(") {
             return;
         }
         let key = if held.namespaced() {

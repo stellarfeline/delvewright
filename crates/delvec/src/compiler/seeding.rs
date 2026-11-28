@@ -254,6 +254,10 @@ fn resolve(holder: &str, binding: Option<&str>) -> String {
 /// pinned tree does not parse (a PackTest-only command) does nothing this check
 /// reads.
 ///
+/// A read or a write whose holder or objective is a macro argument (`$(h)`)
+/// names its entry at run time, so it is neither evidence nor a comparison this
+/// check can judge, and is not read.
+///
 /// Where a line has more than one parse, the most adverse reading stands: every
 /// read any parse makes, the writes every parse makes, and a call only when
 /// every parse makes it.
@@ -261,7 +265,13 @@ fn parse_line(ns: &str, raw: &str) -> Line {
     let Ok(parses) = CommandTree::pinned().parse_line(raw) else {
         return Line::default();
     };
-    let mut lines = parses.iter().map(|p| read_parse(ns, p));
+    let literal = |k: &Key| !k.0.contains("$(") && !k.1.contains("$(");
+    let mut lines = parses.iter().map(|p| {
+        let mut l = read_parse(ns, p);
+        l.reads.retain(|r| literal(r.key()));
+        l.writes.retain(|w| literal(&w.key));
+        l
+    });
     let Some(mut line) = lines.next() else {
         return Line::default();
     };

@@ -343,7 +343,7 @@ impl WriteTable {
                 let named = ends.iter().any(|end| {
                     end.len() >= path.len()
                         && end[..path.len()] == row.path[..]
-                        && end[path.len()..].contains(arg)
+                        && end.contains(arg)
                 });
                 if !named {
                     c.stores_naming_nothing.push(format!(

@@ -117,8 +117,10 @@ pub struct CallSite {
 /// run`, on a macro line too. So the word inside a `tellraw` payload or a
 /// quoted string is never a call, and no call form is missed because nobody
 /// wrote it down. A function tag (`#ns:tag`) is not a function, and a line the
-/// tree does not parse (a PackTest-only command) calls nothing. Where a line
-/// has more than one parse, the calls of every parse are read, once each.
+/// tree does not parse (a PackTest-only command) calls nothing. A macro
+/// argument (`$function ns:x_$(k)`) names its function at run time, so it is
+/// not a name this check can resolve and is not read. Where a line has more
+/// than one parse, the calls of every parse are read, once each.
 pub fn call_sites(ns: &str, body: &str) -> Vec<CallSite> {
     let tree = CommandTree::pinned();
     let mut out = Vec::new();
@@ -129,8 +131,9 @@ pub fn call_sites(ns: &str, body: &str) -> Vec<CallSite> {
         let mut seen: BTreeSet<&str> = BTreeSet::new();
         for parse in &parses {
             for named in parse.functions_named() {
-                // `function #ns:tag` names a function TAG, not a function.
-                if named.starts_with('#') {
+                // `function #ns:tag` names a function TAG, not a function; a
+                // macro argument names nothing until it runs.
+                if named.starts_with('#') || named.contains("$(") {
                     continue;
                 }
                 let Some((arg_ns, name)) = named.split_once(':') else {
@@ -369,6 +372,24 @@ mod tests {
         ]);
         let e = check_functions("isle", &m).expect_err("the overlay cannot reach the suite");
         assert_eq!(e.code, "DW0497");
+    }
+
+    /// The call forms the walk reads: `execute if function` runs its function,
+    /// so it is a call; a macro argument names nothing until it runs; a word in
+    /// a chat payload is never a call.
+    #[test]
+    fn every_function_argument_is_a_call_and_nothing_else_is() {
+        let body = "execute if function isle:a run say hi\n\
+                    $function isle:b_$(k)\n\
+                    $execute as @a run function isle:c\n\
+                    tellraw @a {\"text\":\"run function isle:d\"}\n\
+                    say function isle:e\n\
+                    return run function isle:f\n";
+        let targets: Vec<String> = call_sites("isle", body)
+            .into_iter()
+            .map(|c| c.target)
+            .collect();
+        assert_eq!(targets, vec!["a", "c", "f"]);
     }
 
     #[test]

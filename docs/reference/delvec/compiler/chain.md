@@ -10,7 +10,7 @@ What the pinned game charges against one execution context's quota [cited — th
 
 | Charged by | When | Counted as |
 |------------|------|------------|
-| `BuildContexts.execute` | once per `execute` sub-command stage that carries a redirect modifier, however many sources the stage forks into | every `execute` sub-command keyword before `run`, as the pinned command tree names them, once per line — an upper bound, since a keyword can also be an argument's literal (`positioned as`) |
+| `BuildContexts.execute` | once per `execute` sub-command stage that carries a redirect modifier, however many sources the stage forks into | every `execute` sub-command clause of the line's parse that ends in a redirect (`compiler::commands`, `CommandTree::parse_line`), once per line, and each `return run`; `positioned as` is one stage. Where a line has more than one parse, the one whose tail runs for the most sources, then the one with the most stages |
 | `ExecuteCommand.execute` | once per executing source, for the command a chain ends in | one per source the line's forks leave |
 | `CallFunction.execute` | once per executing source, for a function call | per source the line's forks leave: one for the call, then the callee's body |
 

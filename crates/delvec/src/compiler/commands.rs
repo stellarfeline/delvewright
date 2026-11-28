@@ -1273,16 +1273,26 @@ mod tests {
         assert_eq!(t.parse_line("# function g:f").unwrap(), Vec::<Parse>::new());
     }
 
-    /// Where the tree parses a line two ways, the walk returns both.
+    /// Where the tree parses a line two ways, the walk returns both. The walk
+    /// reads structure, not values, so `test runfailed 1` is both
+    /// `<numberOfTimes>` and `<onlyRequiredTests>`; `teleport @s 5 65 2` has one
+    /// complete parse (`<targets> <location>`), since `<location>` over `@s 5 65`
+    /// leaves `2` that nothing under it takes.
     #[test]
     fn an_ambiguous_line_yields_every_parse() {
-        let p = tree().parse_line("teleport @s 5 65 2").unwrap();
+        let t = tree();
+        let p = t.parse_line("test runfailed 1").unwrap();
         let paths: Vec<Vec<&str>> = p.iter().map(|p| p.last().path()).collect();
-        assert!(
-            paths.contains(&vec!["teleport", "targets", "location"]),
-            "{paths:?}"
+        assert_eq!(
+            paths,
+            vec![
+                vec!["test", "runfailed", "numberOfTimes"],
+                vec!["test", "runfailed", "onlyRequiredTests"]
+            ]
         );
-        assert!(p.len() >= 2, "{paths:?}");
+        let p = t.parse_line("teleport @s 5 65 2").unwrap();
+        let paths: Vec<Vec<&str>> = p.iter().map(|p| p.last().path()).collect();
+        assert_eq!(paths, vec![vec!["teleport", "targets", "location"]]);
     }
 
     /// A node the tree asks `admins` or `owners` for is not one a function,

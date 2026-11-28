@@ -128,6 +128,44 @@ Methodology; CI enforces the DW-code subset — see `tools/ci/check-dw-codes.py`
   path; what it does not judge is numeric coordinates, well-formed NBT/JSON, or
   whether a block or item id exists — those are mecha's cross-check and the DSL
   item/block registries.
+  **One walk, which yields a parse** (spec-0144 §5.1). `CommandTree::parse_line`
+  returns every parse of a line — every complete branch of the backtracking, so
+  `teleport @s 5 65 2` has two — and a parse is a list of **clauses**: the path of
+  tree nodes from the root, or from a redirect's target, to the node where the
+  line ends, redirects (`execute as <targets>` → `execute`, `tp` → `teleport`) or
+  runs another command (`execute … run`, `return run`), with the tokens each node
+  took. `validate_line` is `parse_line` with the parse discarded; no second
+  matcher exists. The finished tree's own checks take their readings from the
+  parse and read no line's text: the call sites `DW0497` closes
+  (`compiler::integrity`), the score reads and writes `DW0495` judges
+  (`compiler::seeding`), and the stages and forks `DW0984` counts
+  (`compiler::chain`); a selector is read by one `commands::Selector`.
+  **The permission read.** The tree states a requirement on each root and on
+  five inner nodes (`datapack create`, `debug function`, `random reset`, and the
+  two `sequence` nodes of `random`), each one of `gamemasters`, `admins` and
+  `owners` (the unit test prints how many of each). A function runs at `function-permission-level=2`
+  (`commands::FUNCTION_PERMISSION_LEVEL`, which the tree spells `gamemasters`),
+  so the walk does not pass a node that asks `admins` or `owners`, and a line
+  through one is refused, the reason naming the level it needs.
+  **What a clause writes** (spec-0144 §5.2). `crates/delvec/data/command-writes-1.21.11.tsv`
+  gives every clause of the pinned tree a class — `none`, `store`, `call`,
+  `space`, `bodies`, `holdings`, `harm`, `engine`, `server` — and, for a `store`,
+  the argument(s) naming it and the kind of store (objective, tag, bossbar,
+  storage, advancement, stopwatch). A clause takes the class of the longest row
+  that is a prefix of its path; a clause no row reaches is `any`
+  (`compiler::writes`). A unit test holds the table to the tree: every row names
+  a path the tree holds, every store argument is a node under its row, and every
+  clause end of the tree (each node that is executable, redirects, or is a `run`
+  leaf) is reached by a row, none left to `any`; it prints the counts with their
+  denominator.
+  **The engine's own names** (spec-0144 §5.3). `compiler::reserved` answers
+  whether a store name is the engine's: an objective under `dw.`, a tag or team
+  under `dw_`, a storage or bossbar in the namespace `dw`, or any name an emitted
+  line of the build names, read from the parse (store clauses, objective and team
+  arguments, bossbar, storage, stopwatch and advancement ids, and the tags, teams
+  and objectives of selectors). A test over the gallery's emitted tree holds the
+  two halves together: every objective, tag and team an emitted line names
+  carries its prefix.
   **Single-entity arity** (spec-0018): an entity argument
   the tree marks `amount: "single"` rejects `@a`/`@e` without `limit=1`.
   `damage @a[…] 40 minecraft:generic` is a well-shaped command that 1.21.11
