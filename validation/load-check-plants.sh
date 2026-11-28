@@ -6,7 +6,9 @@
 #   EULA=TRUE validation/load-check-plants.sh --project <id-prefix> --output <build-tree>
 #
 # A plant is a directory of `validation/load-check-plants/`: `data/dwplant/...`
-# holds the one broken resource, and `EXPECT` holds `batch` or `alone` on its
+# holds the one broken resource, each file under a `.plant` suffix that is taken
+# off as it is laid (a broken JSON document cannot sit in the tree as `.json`: the
+# repository's canonical-form sweep reads every one), and `EXPECT` holds `batch` or `alone` on its
 # first line and, on each line after it, a `<what>|<id>` the shared rule
 # (`tools/lib/load-check.sh`) must read out of the server's log. `alone` is a
 # plant that ends the server (a registry that does not load), so it boots by
@@ -59,6 +61,17 @@ done
 first_test="$(find "$base/packtest-datapack/data" -path '*/test/*' -type f | LC_ALL=C sort | sed -n '1p')"
 [ -n "$first_test" ] || { echo "load-check-plants: the build ships no test to keep" >&2; exit 2; }
 find "$base/packtest-datapack/data" -path '*/test/*' -type f ! -path "$first_test" -delete
+
+# lay <plant-dir> <datapack-dir> — the plant's resource into <datapack-dir>/data/dwplant,
+# its `.plant` suffix taken off.
+lay() {
+  local f dest
+  while IFS= read -r f; do
+    dest="$2/data/dwplant/${f#"$1"/data/dwplant/}"
+    mkdir -p "$(dirname "$dest")"
+    cp "$f" "${dest%.plant}"
+  done < <(find "$1/data/dwplant" -type f | LC_ALL=C sort)
+}
 
 misses=0
 boots=0
@@ -117,14 +130,13 @@ for p in "$plants"/*/; do
   mode="$(sed -n '1p' "$p/EXPECT")"
   case "$mode" in
     batch)
-      cp -R "$p/data/dwplant" "$batch/datapack/data/" 2>/dev/null || { mkdir -p "$batch/datapack/data"; cp -R "$p/data/dwplant" "$batch/datapack/data/"; }
+      lay "$p" "$batch/datapack"
       sed -n '2,$p' "$p/EXPECT" >>"$work/batch.expect"
       ;;
     alone)
       tree="$work/alone-$(basename "$p")"
       cp -R "$base" "$tree"
-      mkdir -p "$tree/datapack/data"
-      cp -R "$p/data/dwplant" "$tree/datapack/data/"
+      lay "$p" "$tree/datapack"
       sed -n '2,$p' "$p/EXPECT" >"$work/$(basename "$p").expect"
       boot "$(basename "$p")" "$tree" 1 "$work/$(basename "$p").expect"
       rm -rf "$tree"

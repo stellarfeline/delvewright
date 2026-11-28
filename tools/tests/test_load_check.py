@@ -100,7 +100,8 @@ def test_every_admitted_kind_and_a_broken_component_have_a_plant():
         rel = files[0].relative_to(plant / "data" / "dwplant").parent.as_posix()
         kinds.add(rel)
         # The resource is named by its plant, so the server's line names the plant.
-        assert files[0].stem == plant.name.replace("-", "_"), plant.name
+        assert files[0].name.endswith(".plant"), plant.name
+        assert pathlib.Path(files[0].name.removesuffix(".plant")).stem == plant.name.replace("-", "_"), plant.name
     assert ADMITTED_KINDS <= kinds, f"no plant for {sorted(ADMITTED_KINDS - kinds)}"
     # One broken component in a function (a command line) and one in a JSON resource.
     assert (PLANTS / "function-bad-component").is_dir()
