@@ -1229,6 +1229,156 @@ mod tests {
         }
     }
 
+    /// A parse is its clauses: each a path of tree nodes, from the root or a
+    /// redirect's target, to where the line ends, redirects or runs.
+    #[test]
+    fn a_parse_is_its_clauses() {
+        let t = tree();
+        let p = t
+            .parse_line("execute as @a at @s if score @s dw.x matches 1.. run function g:f")
+            .unwrap();
+        assert_eq!(p.len(), 1);
+        let shape: Vec<(Vec<&str>, ClauseEnd)> =
+            p[0].clauses.iter().map(|c| (c.path(), c.end)).collect();
+        assert_eq!(
+            shape,
+            vec![
+                (vec!["execute", "as", "targets"], ClauseEnd::Redirect),
+                (vec!["execute", "at", "targets"], ClauseEnd::Redirect),
+                (
+                    vec![
+                        "execute",
+                        "if",
+                        "score",
+                        "target",
+                        "targetObjective",
+                        "matches",
+                        "range"
+                    ],
+                    ClauseEnd::Redirect
+                ),
+                (vec!["execute", "run"], ClauseEnd::Run),
+                (vec!["function", "name"], ClauseEnd::Line),
+            ]
+        );
+        assert_eq!(p[0].clauses[2].arg("targetObjective"), Some("dw.x"));
+        assert_eq!(p[0].functions_named().collect::<Vec<_>>(), vec!["g:f"]);
+        // An alias redirects to the root it names.
+        let tp = t.parse_line("tp @s 0 64 0").unwrap();
+        assert!(tp.iter().all(|p| p.clauses[0].is(&["tp"])
+            && p.clauses[0].end == ClauseEnd::Redirect
+            && p.clauses[1].start == ["teleport"]));
+        // A blank line and a comment have no parse, and are not refused.
+        assert_eq!(t.parse_line("   ").unwrap(), Vec::<Parse>::new());
+        assert_eq!(t.parse_line("# function g:f").unwrap(), Vec::<Parse>::new());
+    }
+
+    /// Where the tree parses a line two ways, the walk returns both.
+    #[test]
+    fn an_ambiguous_line_yields_every_parse() {
+        let p = tree().parse_line("teleport @s 5 65 2").unwrap();
+        let paths: Vec<Vec<&str>> = p.iter().map(|p| p.last().path()).collect();
+        assert!(
+            paths.contains(&vec!["teleport", "targets", "location"]),
+            "{paths:?}"
+        );
+        assert!(p.len() >= 2, "{paths:?}");
+    }
+
+    /// A node the tree asks `admins` or `owners` for is not one a function,
+    /// at `gamemasters`, passes: the line does not parse, and the reason says
+    /// so. Every requirement the pinned tree states is one the walk reads.
+    #[test]
+    fn a_line_above_a_functions_level_does_not_parse() {
+        let t = tree();
+        for line in [
+            "stop",
+            "op Steve",
+            "save-all",
+            "debug function g:f",
+            "datapack create g \"pack\"",
+            "tick freeze",
+        ] {
+            let err = t.parse_line(line).unwrap_err();
+            assert!(
+                err.reason.contains("above the level a function runs at"),
+                "{line}: {}",
+                err.reason
+            );
+        }
+        for line in [
+            "random reset * 1",
+            "random value 1..6 g:dice",
+            "datapack list",
+            "say hi",
+        ] {
+            assert!(t.parse_line(line).is_ok(), "a function may run: {line}");
+        }
+        // Every requirement the tree holds names a level the walk ranks.
+        fn walk(n: &Node, levels: &mut BTreeMap<String, usize>) {
+            for child in n.children.values() {
+                if let Some(p) = &child.permissions {
+                    let level = p["permission"]["level"].as_str().unwrap_or("?").to_string();
+                    assert!(COMMAND_LEVELS.contains(&level.as_str()), "{p}");
+                    *levels.entry(level).or_default() += 1;
+                }
+                walk(child, levels);
+            }
+        }
+        let mut levels = BTreeMap::new();
+        walk(&t.root, &mut levels);
+        println!("permission requirements in the pinned tree: {levels:?}");
+        assert_eq!(
+            levels.values().sum::<usize>(),
+            85,
+            "80 roots and 5 inner nodes"
+        );
+    }
+
+    /// A word inside a quoted string or a chat payload is not a call.
+    #[test]
+    fn a_function_in_text_is_not_named() {
+        let t = tree();
+        for line in [
+            "tellraw @a {\"text\":\"run function g:x\"}",
+            "say function g:x",
+        ] {
+            let p = t.parse_line(line).unwrap();
+            assert!(
+                p.iter().all(|p| p.functions_named().next().is_none()),
+                "{line}"
+            );
+        }
+        let p = t
+            .parse_line("execute if function g:a run schedule function g:b 1t")
+            .unwrap();
+        assert_eq!(
+            p[0].functions_named().collect::<Vec<_>>(),
+            vec!["g:a", "g:b"]
+        );
+    }
+
+    /// A selector is read one way: its kind, its limit, its tags and its
+    /// `scores={…}` blocks.
+    #[test]
+    fn a_selector_is_read_once() {
+        let s =
+            Selector::read("@e[type=player,tag=dw_a,tag=!dw_b,limit=3,scores={dw.x=1..,dw.y=0}]")
+                .unwrap();
+        assert_eq!(s.kind, "@e");
+        assert_eq!(s.limit(), Some(3));
+        assert!(s.is_player_type());
+        assert_eq!(s.tags().collect::<Vec<_>>(), vec!["dw_a", "dw_b"]);
+        assert_eq!(
+            s.score_blocks(),
+            vec![vec![
+                ("dw.x".to_string(), "1..".to_string()),
+                ("dw.y".to_string(), "0".to_string())
+            ]]
+        );
+        assert!(Selector::read("Steve").is_none());
+    }
+
     #[test]
     fn accepts_known_commands() {
         let t = tree();

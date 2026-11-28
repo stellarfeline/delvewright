@@ -39,7 +39,7 @@
 //! - [`clue`]: a step's stated clue is presented before the step on the main line (`DW1137`, `DW1136`; spec-0143).
 //! - [`cohabit`]: one mark, one body — two bodies whose lifetimes overlap may not be declared on one cell (`DW0896`).
 //! - [`combat`]: compile-time combat winnability — the arithmetic half of the combat proofs.
-//! - [`commands`]: the vendored 1.21.11 Brigadier command-tree validator.
+//! - [`commands`]: the vendored 1.21.11 Brigadier command tree and its one walk — every parse of a line, as clauses of tree nodes.
 //! - [`continuity`]: the NPC location-continuity lint (`DW0351`).
 //! - [`cost`]: the build's computed cost, stated before the whole-map stages start and
 //!   written as `validation/resource-cost.json` (ADR-0037 §3); nothing measured.
@@ -105,6 +105,7 @@
 //! - [`region_fill`]: what one region write of a block leaves in each cell — a two-high block's halves by course.
 //! - [`registry`]: the full pinned-MC item registry and the prefab/anchor metadata.
 //! - [`rehearsal`]: the compile-time inventory of every rehearsable cutscene beat and every shot inside it.
+//! - [`reserved`]: the engine's own store names — its prefixes, and every name its emitted lines name (spec-0144 §5.3).
 //! - [`render_plan`]: `render-plan.json` emission.
 //! - [`resourcepack`]: the per-delve skin resource pack.
 //! - [`respawn`]: what separates a retry from a soft-lock — the evidence `DW0478` accepts.
@@ -137,6 +138,7 @@
 //! - [`waypoints`]: the compiler-proven critical-path waypoint polyline, as validation metadata.
 //! - [`ways`]: what a campaign does with a piece's contingent ways.
 //! - [`wrongside`]: which side of a sealed shortcut door a player is standing on.
+//! - [`writes`]: what each clause of the pinned command tree writes — the write-class table and its completeness over the tree (spec-0144 §5.2).
 
 pub mod absent;
 pub mod acts;
@@ -237,6 +239,7 @@ pub mod region_fill;
 pub mod registry;
 pub mod rehearsal;
 pub mod render_plan;
+pub mod reserved;
 pub mod resourcepack;
 pub mod respawn;
 pub mod resting;
@@ -267,6 +270,7 @@ pub mod watch;
 pub mod watching;
 pub mod waypoints;
 pub mod ways;
+pub mod writes;
 pub mod wrongside;
 
 /// This compiler's version (reported by `--version`, stamped in `manifest.json`).

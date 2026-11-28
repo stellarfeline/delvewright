@@ -20,9 +20,9 @@
 //!
 //! [`measure`] reads the shipped tree and states, for every function, its
 //! **chain**: one for the call, plus every line's cost, where a line costs its
-//! `execute` stages once (every `execute` sub-command keyword before `run`, as
-//! the pinned command tree names them — an upper bound, since a keyword can
-//! also be an argument's literal), and its final command, or a called
+//! `execute` stages once (every `execute` sub-command clause of the line's
+//! parse that ends in a redirect, as [`CommandTree::parse_line`] walks it), and
+//! its final command, or a called
 //! function's chain, once per source its forks leave. The chain is measured at
 //! a full party ([`PARTY`]): a fork over the players (`execute as @a …`) runs
 //! its tail once per player, a fork over other entities once per entity its
@@ -61,7 +61,6 @@
 //! context it runs in.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::LazyLock;
 
 use delvewright_dsl::wave::MAX_PARTY;
 use delvewright_dsl::{DwCode, ExitTier};
@@ -141,18 +140,6 @@ fn is_build_step(name: &str) -> bool {
                 .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
     })
 }
-
-/// The `execute` sub-commands of the pinned command tree, `run` excluded: each
-/// one before `run` is a stage that costs a unit.
-static EXECUTE_STAGES: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
-    CommandTree::v1_21_11()
-        .literals_under(&["execute"])
-        .expect("the pinned command tree has `execute`")
-        .into_iter()
-        .filter(|l| *l != "run")
-        .map(str::to_string)
-        .collect()
-});
 
 /// The party every chain is measured at: the most players a delve is made
 /// for ([`MAX_PARTY`]), so a quota measured here holds for every party.
