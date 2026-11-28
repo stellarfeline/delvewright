@@ -2,12 +2,15 @@
 
 import type { Bot } from "mineflayer";
 import type { Entity } from "prismarine-entity";
+import { componentText, lodestoneTarget, nbtPlain } from "../heard.ts";
 import type { StageName } from "../report.ts";
 import { respawnReseats } from "../combat.ts";
 import { createHarnessBot, type HarnessBot } from "../client-loaded.ts";
 import type { PackPush } from "../resource-pack.ts";
 import { traceLoadWindows, type LoadWindowRecord, type TracedBot } from "../load-window.ts";
 import { serverAge } from "./death.ts";
+import { ServerView } from "../sound-heard.ts";
+import { ServerDeadline } from "../server-deadline.ts";
 import { answersTrigger } from "./trigger.ts";
 import { chunkKey } from "../shot-subjects.ts";
 import { WARDEN_DARKNESS_RANGE } from "../sculk.ts";
@@ -279,6 +282,19 @@ export const methods = {
     });
     // The quest cues: every sound packet naming one, in arrival order beside the
     // markers above, so each is judged against the marker that owed it.
+    // Where the server holds the bot: every position the bot sends or the server
+    // sets, and the server's clock packets that bound how stale its hold can be.
+    this.serverView = new ServerView();
+    const tell = (): void => {
+      const p = bot.entity?.position;
+      if (p) this.serverView.tell(performance.now(), [p.x, p.y, p.z]);
+    };
+    bot.on("move", tell);
+    bot.on("forcedMove", tell);
+    bot.on("time", () => {
+      const age = serverAge(bot);
+      if (age !== undefined) this.serverView.clockRead(performance.now(), age);
+    });
     bot.on(
       "soundEffectHeard",
       (name: string, pos: { x: number; y: number; z: number }, volume: number, pitch: number) =>
@@ -331,6 +347,51 @@ export const methods = {
     bot.on("entityHurt", (entity: Entity, source?: Entity) => {
       if (!entity || entity.id !== bot.entity?.id) return;
       this.onBotDamaged(source?.id);
+    });
+    // A hit's damage TYPE, which names a hit no entity dealt (starvation, a
+    // fall, fire): the configuration phase's damage-type registry, and the
+    // index each `damage_event` on the bot carries — read before mineflayer's
+    // own listener turns the packet into `entityHurt`.
+    const typeClient = (bot as unknown as {
+      _client?: {
+        on?: (e: string, f: (p: unknown) => void) => void;
+        prependListener?: (e: string, f: (p: unknown) => void) => void;
+      };
+    })._client;
+    typeClient?.on?.("registry_data", (packet: unknown) => this.damageTypes.observe(packet));
+    // What the bot is shown (`heard.ts`), written into the log when it
+    // changes: the action-bar line — a race's credit, a missed checkpoint —
+    // and where the engine's compass points.
+    {
+      let lastBar = "";
+      typeClient?.on?.("action_bar", (packet: unknown) => {
+        const text = componentText(nbtPlain((packet as { text?: unknown })?.text));
+        if (text === lastBar) return;
+        lastBar = text;
+        process.stderr.write(`[shown] action bar during step ${this.currentStep}: ${text}\n`);
+      });
+      let lastAim = "";
+      // The inventory window exists once the bot has logged in, not when it is
+      // created: hooked at the first spawn, once.
+      bot.once("spawn", () => {
+      const inv = (bot as unknown as {
+        inventory?: { on?: (e: string, f: (slot: number, old: unknown, item: unknown) => void) => void };
+      }).inventory;
+      inv?.on?.("updateSlot", (_slot: number, _old: unknown, item: unknown) => {
+        const it = item as { name?: string; components?: unknown } | null;
+        if (it?.name !== "compass") return;
+        const at = lodestoneTarget(it.components);
+        const aim = at ? JSON.stringify(at) : "nothing (spinning)";
+        if (aim === lastAim) return;
+        lastAim = aim;
+        process.stderr.write(`[shown] compass aims at ${aim} during step ${this.currentStep}\n`);
+      });
+      });
+    }
+    typeClient?.prependListener?.("damage_event", (packet: unknown) => {
+      const p = packet as { entityId?: unknown; sourceTypeId?: unknown };
+      if (p.entityId !== bot.entity?.id) return;
+      this.lastBotDamageType = { type: this.damageTypes.name(p.sourceTypeId), at: Date.now() };
     });
     // FALLBACK: `sourceCauseId` is 0 when the server names no responsible entity (and
     // the lookup misses if that entity is not tracked client-side), so a hit can arrive
@@ -558,10 +619,31 @@ export const methods = {
   },
 
   /**
+   * A deadline of `ms` on a server answer, started now: over once `ms` has
+   * passed on the wall AND on the server's own clock (`server-deadline.ts`), so
+   * a server whose tick stands still holds the wait open rather than failing it.
+   */
+  serverDeadline(this: MineflayerExecutor, ms: number): ServerDeadline {
+    return new ServerDeadline(ms, performance.now(), serverAge(this.bot));
+  },
+
+  /** Whether `deadline` ({@link serverDeadline}) is over now. */
+  deadlineOver(this: MineflayerExecutor, deadline: ServerDeadline): boolean {
+    return deadline.over(performance.now(), serverAge(this.bot));
+  },
+
+  /** The span `deadline` ran, in words, for a failure that names it. */
+  deadlineSpent(this: MineflayerExecutor, deadline: ServerDeadline): string {
+    return deadline.spent(performance.now(), serverAge(this.bot));
+  },
+
+  /**
    * Poll `predicate` every `pollMs` until it holds (→ true) or `timeoutMs` elapses
-   * (→ false). Death-aware: throws the recorded {@link BotDeathError} the moment the
-   * bot dies, so a transport/footing wait never outlives a death. A pure timing helper
-   * — no game logic.
+   * on the wall and on the server's clock ({@link serverDeadline}) (→ false).
+   * Death-aware: throws the recorded {@link BotDeathError} the moment the bot dies,
+   * so a transport/footing wait never outlives a death; and a lost connection ends
+   * it the same way, since a server that is gone answers nothing. A pure timing
+   * helper — no game logic.
    */
   async waitFor(
     this: MineflayerExecutor,
@@ -569,11 +651,12 @@ export const methods = {
     timeoutMs: number,
     pollMs: number,
   ): Promise<boolean> {
-    const deadline = Date.now() + timeoutMs;
+    const deadline = this.serverDeadline(timeoutMs);
     for (;;) {
       if (this.death) throw this.death;
       if (predicate()) return true;
-      if (Date.now() >= deadline) return false;
+      if (this.deadlineOver(deadline)) return false;
+      if (this.lostConnection !== undefined) this.requireBot();
       await delay(pollMs);
     }
   },

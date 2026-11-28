@@ -45,6 +45,7 @@
 //! | `actor.<actor>.answers.struck` / `.touched` | what an actor's body answers a blow / a touch (spec-0119, only if set) |
 //! | `quest.<quest>.goal` | each stage-4 planned-quest `goal` |
 //! | `obj.<quest>.<obj>.title` / `.hint` | a stage-5 objective's `title`/`hint` (only if set) |
+//! | `obj.<quest>.<obj>.record` | what the task was, on its finished journal page (spec-0137, only if set) |
 //! | `obj.<quest>.<obj>.answers.not_yet` / `.missing_item` / `.done` | what a stage-5 `interact` answers a press outside its window (spec-0117, only if set) |
 //! | `trigger.<id>.answers.not_yet` / `.done` | what a stage-5 trigger answers a press outside its window (spec-0117, only if set) |
 //! | `shortcut.<id>.answers.not_yet` / `.done` | what a shortcut's sealed door says from the far side / its thrown unlock says (spec-0117, only if set) |
@@ -53,10 +54,13 @@
 //! | `dlg.<npc>.<node>.text` | each stage-6 dialogue node `text` |
 //! | `dlg.<npc>.<node>.opt.<i>.label` | each dialogue option `label` |
 //! | `dlg.<npc>.<node>.opt.<i>.tooltip` | that option's hover `tooltip` (v0.8, only if set) |
+//! | `dlg.<npc>.<node>.opt.<i>.fx.<j>.outcome` | a `record-outcome` line on that option (spec-0137) |
 //! | `wave.<wave>.mob.<i>.name` | a wave mob's custom `name` (only if set) |
 //! | `wave.<wave>.mob.<i>.drop.<n>.name` | a declared quest-item drop's display `name` (v0.9, only if set) |
 //! | `actor.<actor>.drop.<n>.name` | an actor's declared quest-item drop `name` (v0.9, only if set) |
+//! | `wave.<wave>.mob.<i>.equipment.<slot>.name` / `actor.<actor>.equipment.<slot>.name` | a worn piece's display `name` (v0.73, spec-0134 §5, only if set) |
 //! | `fx.…​.narrate` / `fx.…​.give` | a `narrate` line / named `give-item` in an effect list |
+//! | `fx.…​.outcome` | a `record-outcome` line in an effect list (spec-0137) |
 //! | `fx.…​.rest_prompt` / `.rest_label` / `.save_label` | a `bonfire`'s authored rest-dialog strings (v0.8, only if set) |
 //! | `fx.…​.rest_tooltip` / `.save_tooltip` | a `bonfire` button's hover tooltip (spec-0078, only if set) |
 //! | `fx.…​.answers.not_yet` | what a `bonfire` answers a press before its arming beat (spec-0117, only if set) |
@@ -126,7 +130,12 @@ use crate::{NarrateStyle, QuestEffect};
 fn effect_strings(eff: &mut QuestEffect, keybase: &str, f: &mut dyn FnMut(&str, &mut String)) {
     match &mut eff.verb {
         Verb::Narrate(crate::Narration { text, .. }) => f(&format!("{keybase}.narrate"), text),
-        Verb::GiveItem { name: Some(n), .. } => f(&format!("{keybase}.give"), n),
+        // spec-0137: the way an objective ended, read on its finished page.
+        Verb::RecordOutcome { line, .. } => f(&format!("{keybase}.outcome"), line),
+        Verb::GiveItem {
+            source: crate::GiveSource::Stack(crate::Stack { name: Some(n), .. }),
+            ..
+        } => f(&format!("{keybase}.give"), n),
         // spec-0016 §1: the bonfire's rest dialog is
         // read by the player like any other on-screen line, so its authored
         // strings translate like any other. Unauthored fields are absent from the
@@ -402,6 +411,10 @@ pub fn each_string(c: &mut Campaign, f: &mut dyn FnMut(&str, &mut String)) {
             if let Some(hint) = o.hint_mut().as_mut() {
                 f(&format!("obj.{ql}.{ol}.hint"), hint);
             }
+            // spec-0137: what the task was, read on its finished page.
+            if let Some(record) = o.record_mut().as_mut() {
+                f(&format!("obj.{ql}.{ol}.record"), record);
+            }
             // Stage 5 — spec-0117: what an `interact` answers a press outside
             // its window, read off the presser's action bar. Absent → no key.
             if let crate::Objective::Interact {
@@ -453,6 +466,12 @@ pub fn each_string(c: &mut Campaign, f: &mut dyn FnMut(&str, &mut String)) {
                 if let Some(tip) = opt.tooltip.as_mut() {
                     f(&format!("dlg.{np}.{nd}.opt.{i}.tooltip"), tip);
                 }
+                // spec-0137: the way an answer ends an objective.
+                for (j, de) in opt.effects.iter_mut().enumerate() {
+                    if let crate::DialogueEffect::RecordOutcome { line, .. } = de {
+                        f(&format!("dlg.{np}.{nd}.opt.{i}.fx.{j}.outcome"), line);
+                    }
+                }
             }
         }
     }
@@ -472,6 +491,18 @@ pub fn each_string(c: &mut Campaign, f: &mut dyn FnMut(&str, &mut String)) {
                     f(&format!("wave.{wl}.mob.{i}.drop.{n}.name"), name);
                 }
             }
+            // A worn piece is a stack, and a named one is read off the body
+            // and off the ground it drops to (spec-0134 §5).
+            if let Some(eq) = mob.equipment.as_mut() {
+                for (slot, piece) in eq.pieces_mut() {
+                    if let Some(name) = piece.name_mut() {
+                        f(
+                            &format!("wave.{wl}.mob.{i}.equipment.{}.name", slot.field()),
+                            name,
+                        );
+                    }
+                }
+            }
         }
         // Stage 5 — a wave's stated health-bar title (DSL v0.31, spec-0073). A
         // DERIVED title is not a string of its own: it is the one mob entry's
@@ -479,6 +510,15 @@ pub fn each_string(c: &mut Campaign, f: &mut dyn FnMut(&str, &mut String)) {
         // once and the bar cannot call it something else.
         if let Some(t) = w.health_bar.as_mut().and_then(|b| b.title.as_mut()) {
             f(&format!("wave.{wl}.health_bar.title"), t);
+        }
+    }
+    // Stage 5 — vehicles (spec-0135): the nameplate over the body, shared
+    // with an identical NPC or actor name as theirs are.
+    for v in &mut c.quests.content.vehicles {
+        let vl = local(v.id.as_str()).to_string();
+        if let Some(name) = v.name.as_mut() {
+            let key = entity_name_key(&mut entity_names, name, format!("vehicle.{vl}.name"));
+            f(&key, name);
         }
     }
     // Stage 5 — actors: the nameplate over the puppet, then its v0.9 drops,
@@ -502,6 +542,13 @@ pub fn each_string(c: &mut Campaign, f: &mut dyn FnMut(&str, &mut String)) {
         for (n, dr) in a.drops.iter_mut().enumerate() {
             if let Some(name) = dr.name_mut() {
                 f(&format!("actor.{al}.drop.{n}.name"), name);
+            }
+        }
+        if let Some(eq) = a.equipment.as_mut() {
+            for (slot, piece) in eq.pieces_mut() {
+                if let Some(name) = piece.name_mut() {
+                    f(&format!("actor.{al}.equipment.{}.name", slot.field()), name);
+                }
             }
         }
         // An actor's stated health-bar title (spec-0073); a derived one is the
@@ -565,6 +612,19 @@ pub fn each_string(c: &mut Campaign, f: &mut dyn FnMut(&str, &mut String)) {
         let sl = local(st.id.as_str()).to_string();
         if let Some(name) = st.name.as_mut() {
             f(&format!("state.{sl}.name"), name);
+        }
+    }
+    // Stage 5 — a board's heading (spec-0135 §13), read in the sidebar.
+    for b in &mut c.quests.content.boards {
+        let bl = local(b.id.as_str()).to_string();
+        f(&format!("board.{bl}.title"), &mut b.title);
+    }
+    // Stage 5 — a race's two action-bar lines (spec-0139).
+    for r in &mut c.quests.content.races {
+        let rl = local(r.id.as_str()).to_string();
+        f(&format!("race.{rl}.missed"), &mut r.missed);
+        if let Some(p) = r.passed.as_mut() {
+            f(&format!("race.{rl}.passed"), p);
         }
     }
     // Stage 5 — shops (v0.10, spec-0032): the dialog's title, and each button's
@@ -796,6 +856,8 @@ pub fn key_kind(key: &str) -> Option<TextKind> {
         "quest" if n == 3 && last == "goal" => Objective,
         "obj" if n == 4 => match last {
             "title" | "hint" => Objective,
+            // spec-0137: what the task was, on its finished page.
+            "record" => Narration,
             "item_name" => ItemName,
             _ => return None,
         },
@@ -814,14 +876,28 @@ pub fn key_kind(key: &str) -> Option<TextKind> {
             (4, "text") => Dialogue,
             (6, "label") if segs[3] == "opt" => OptionLabel,
             (6, "tooltip") if segs[3] == "opt" => ButtonTooltip,
+            // spec-0137: an answer's line on the journal's finished page.
+            (8, "outcome") if segs[3] == "opt" && segs[5] == "fx" => Narration,
             _ => return None,
         },
         "wave" | "actor" => match last {
-            "name" if segs.contains(&"drop") => ItemName,
+            // spec-0074 × spec-0137: a fight's `on_kill` bundle says what an
+            // effect root's bundle says.
+            "narrate" | "outcome" if segs.contains(&"on_kill") => Narration,
+            "give" if segs.contains(&"on_kill") => ItemName,
+            "name" if segs.contains(&"drop") || segs.contains(&"equipment") => ItemName,
             "name" => Name,
             "title" if segs[n - 2] == "health_bar" => Title,
             _ => return None,
         },
+        // spec-0135: a vehicle's nameplate.
+        "vehicle" if n == 3 && last == "name" => Name,
+        // spec-0135 §13: a board's heading over the sidebar.
+        "board" if n == 3 && last == "title" => Title,
+        // spec-0139: a race's two action-bar lines — a checkpoint that did not
+        // count says what is wrong and what fixes it; a credit is narration.
+        "race" if n == 3 && last == "missed" => Refusal,
+        "race" if n == 3 && last == "passed" => Narration,
         "loot" if n == 5 && last == "name" => ItemName,
         "sign" if n == 4 && matches!(segs[2], "front" | "back") => Sign,
         "lethal" if n == 3 && last == "message" => Narration,
@@ -841,6 +917,8 @@ pub fn key_kind(key: &str) -> Option<TextKind> {
         },
         "fx" => match last {
             "narrate" => Narration,
+            // spec-0137: a way an objective ended, on its finished page.
+            "outcome" => Narration,
             "give" => ItemName,
             "rest_prompt" => Prompt,
             "rest_label" | "save_label" => OptionLabel,
@@ -1444,9 +1522,8 @@ fn effect_roots_mut(c: &mut Campaign) -> Vec<(&'static str, String, String, &mut
 /// diagnostic can point at the real site; `keybase` is its l10n key prefix, derived
 /// by the **same** position-keying as [`each_string`]/[`effect_strings_deep`] (so an
 /// art narrate's key matches its inventory key). Shared by [`art_narrates`],
-/// [`on_screen_narrates`], [`bonfire_option_labels`], [`sound_refs`] and
-/// [`play_sound_actor_refs`], so the consumer checks
-/// (`DW0326`/`DW0328`/`DW0330`/`DW0331`/`DW0335`) see exactly the strings the
+/// [`on_screen_narrates`], [`bonfire_option_labels`] and [`sound_refs`], so the
+/// consumer checks (`DW0326`/`DW0328`/`DW0330`/`DW0331`) see exactly the strings the
 /// inventory demands a translation for.
 fn each_effect_ref<'a>(
     c: &'a Campaign,
@@ -1524,24 +1601,6 @@ pub fn sound_refs(c: &Campaign) -> Vec<SoundRef> {
             sound: p.sound.clone(),
         });
     }
-    out
-}
-
-/// Every `play-sound` effect using the unsupported `at: actor` target, in a fixed
-/// order, as `(path, actor-id)` pairs. The actor variant is accepted by the
-/// schema and rejected (`DW0335`) by the compiler, which resolves no position for
-/// a live actor. `SoundRef::sound` carries the actor id.
-pub fn play_sound_actor_refs(c: &Campaign) -> Vec<SoundRef> {
-    let mut out = Vec::new();
-    each_effect_ref(c, &mut |stage, path, _key, eff| {
-        if let Some(actor) = eff.play_sound_actor() {
-            out.push(SoundRef {
-                stage,
-                path: format!("{path}/at/actor"),
-                sound: actor.to_string(),
-            });
-        }
-    });
     out
 }
 

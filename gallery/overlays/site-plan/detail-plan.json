@@ -92,6 +92,16 @@
         },
         "piece": "prefab/gallery-perch",
         "place": "node/perch"
+      },
+      {
+        "anchors": {},
+        "piece": "prefab/gallery-crag",
+        "place": "node/crag"
+      },
+      {
+        "anchors": {},
+        "piece": "prefab/gallery-dais",
+        "place": "node/dais"
       }
     ],
     "palette": {
@@ -100,6 +110,6 @@
       "role/wall": "minecraft:polished_blackstone_bricks"
     }
   },
-  "dsl_version": "0.71.0",
+  "dsl_version": "0.89.0",
   "stage": "detail-plan"
 }

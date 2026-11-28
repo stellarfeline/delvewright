@@ -20,13 +20,53 @@ pub(super) fn loot_setup(
 ) -> Vec<String> {
     let mut out = Vec::new();
     for l in loot {
-        // A fill of a holder ENTITY is the holder setup's (spec-0111 §4.1).
-        if holders
-            .iter()
-            .any(|o| o.loot.as_deref() == Some(l.id.as_str()))
+        // A fill of a holder ENTITY is the holder setup's (spec-0111 §4.1),
+        // and a fill that waits for its beat is its own function's (§6).
+        if l.by_effect
+            || holders
+                .iter()
+                .any(|o| o.loot.as_deref() == Some(l.id.as_str()))
         {
             continue;
         }
+        out.extend(block_fill_lines(l));
+    }
+    out
+}
+
+/// The name of a `by-effect` fill's own function (spec-0134 §6):
+/// `fill_<loot>`, called by `fill-loot`.
+pub(crate) fn fill_fn(loot_id: &str) -> String {
+    format!("fill_{}", crate::compiler::plan::safe_local(loot_id))
+}
+
+/// **Every `by-effect` fill's own function** (spec-0134 §6): the same lines
+/// the fill would have run in `setup_finish` — a container's `item replace
+/// block`, a holder entity's `item replace entity` — run when a `fill-loot`
+/// fires. Empty for a campaign with none, so its function set is unchanged.
+pub(super) fn loot_fill_fns(
+    loot: &[crate::compiler::plan::LootPlan],
+    holders: &[crate::compiler::holders::OwnedHolder],
+) -> Vec<(String, String)> {
+    loot.iter()
+        .filter(|l| l.by_effect)
+        .map(|l| {
+            let body = match holders
+                .iter()
+                .find(|o| o.loot.as_deref() == Some(l.id.as_str()))
+            {
+                Some(o) => super::holders::holder_loot_lines(o),
+                None => block_fill_lines(l),
+            };
+            (fill_fn(&l.id), lines(&body))
+        })
+        .collect()
+}
+
+/// One container fill's `item replace block` lines.
+fn block_fill_lines(l: &crate::compiler::plan::LootPlan) -> Vec<String> {
+    let mut out = Vec::new();
+    {
         let c = l.cell;
         for (n, it) in l.items.iter().enumerate() {
             // A named slot is the stack's own (spec-0111 §3.3); an unnamed
@@ -38,61 +78,12 @@ pub(super) fn loot_setup(
                 c[1],
                 c[2],
                 it.item,
-                container_stack_components(&it.item, it.name.as_deref(), &it.enchantments),
+                super::stack::command_suffix(&it.stack, vec![]),
                 it.count
             ));
         }
     }
     out
-}
-
-/// The `[custom_name=…,enchantments=…]` component suffix a container-fill stack
-/// carries in `item replace … with <item><suffix> <count>`, or `""` when it
-/// carries neither — which is what keeps every unnamed, unenchanted fill
-/// byte-identical to the emission that predates both fields.
-///
-/// ONE renderer for every container fill: spec-0021 `loot` and the DSL v0.8
-/// `collect` `item_name`. A quest item named on one surface and
-/// unnamed on the other would be the same defect the wave-arming table taught —
-/// two places describing one stack, drifting apart the moment either moves.
-/// Enchantment order is the `BTreeMap`'s id order, never hash order (ADR-0006).
-pub(super) fn container_stack_components(
-    item: &str,
-    name: Option<&str>,
-    ench: &std::collections::BTreeMap<String, u32>,
-) -> String {
-    let mut comps: Vec<String> = Vec::new();
-    if let Some(n) = name {
-        comps.push(format!(
-            "custom_name={}",
-            tr_with(n, &[("italic", json!(false))])
-        ));
-    }
-    if !ench.is_empty() {
-        let body = ench
-            .iter()
-            .map(|(id, lvl)| format!("\"{id}\":{lvl}"))
-            .collect::<Vec<_>>()
-            .join(",");
-        // The component the item writes them to: an enchanted book stores them.
-        let comp = delvewright_dsl::enchantment_component(item);
-        comps.push(format!(
-            "{}={{{body}}}",
-            comp.strip_prefix("minecraft:").unwrap_or(comp)
-        ));
-    }
-    if comps.is_empty() {
-        return String::new();
-    }
-    format!("[{}]", comps.join(","))
-}
-
-/// The component suffix a v0.8 `collect` stack carries: its `item_name`, or `""`
-/// when the objective declares none. A thin alias over
-/// [`container_stack_components`] — a collect stack is a container fill, and is
-/// rendered by the container fill's renderer.
-pub(super) fn item_component_tail(item: &str, name: Option<&str>) -> String {
-    container_stack_components(item, name, &std::collections::BTreeMap::new())
 }
 
 #[cfg(test)]
@@ -105,13 +96,10 @@ mod loot_emit_tests {
     }
 
     fn item(item: &str, count: u32, name: Option<&str>, ench: &[(&str, u32)]) -> LootItemPlan {
-        LootItemPlan {
-            item: item.to_string(),
-            count,
-            name: name.map(str::to_string),
-            enchantments: ench.iter().map(|(k, v)| ((*k).to_string(), *v)).collect(),
-            slot: None,
-        }
+        let mut stack = delvewright_dsl::Stack::counted(item, count);
+        stack.name = name.map(str::to_string);
+        stack.enchantments = ench.iter().map(|(k, v)| ((*k).to_string(), *v)).collect();
+        LootItemPlan { stack, slot: None }
     }
 
     fn plan_of(items: Vec<LootItemPlan>) -> Vec<LootPlan> {
@@ -120,7 +108,50 @@ mod loot_emit_tests {
             anchor: "anchor/stores".to_string(),
             cell: [10, 64, -3],
             items,
+            by_effect: false,
         }]
+    }
+
+    /// spec-0134 §6: a `by-effect` fill writes nothing in `setup_finish`
+    /// and its own `fill_<loot>` function carries exactly the lines the
+    /// at-load fill would have; an at-load fill has no function.
+    #[test]
+    fn a_fill_that_waits_is_its_own_function() {
+        let at_load = plan_of(vec![item("minecraft:bread", 3, None, &[])]);
+        let at_load_lines = loot_setup_none(&at_load);
+        assert_eq!(at_load_lines.len(), 1);
+        assert!(loot_fill_fns(&at_load, &[]).is_empty());
+        let mut waits = at_load.clone();
+        waits[0].by_effect = true;
+        assert!(loot_setup_none(&waits).is_empty(), "nothing at load");
+        let fns = loot_fill_fns(&waits, &[]);
+        assert_eq!(fns.len(), 1);
+        assert_eq!(fns[0].0, "fill_stores");
+        assert_eq!(fns[0].1, lines(&at_load_lines));
+    }
+
+    /// spec-0134 §5: a rocket stack in a fill carries its stars as the
+    /// `fireworks` component, through the renderer `give-item` shares.
+    #[test]
+    fn a_rocket_in_a_fill_carries_its_stars() {
+        let mut rocket = item("minecraft:firework_rocket", 2, None, &[]);
+        rocket.stack.fireworks = Some(delvewright_dsl::StackFireworks {
+            flight: None,
+            explosions: vec![delvewright_dsl::FireworkExplosion {
+                shape: delvewright_dsl::FireworkShape::Burst,
+                colors: vec!["#ff0000".to_string()],
+                fade_colors: vec!["#0000ff".to_string()],
+                trail: false,
+                twinkle: true,
+            }],
+        });
+        let out = loot_setup_none(&plan_of(vec![rocket]));
+        assert!(
+            out.iter().any(|l| l.ends_with(
+                "with minecraft:firework_rocket[fireworks={flight_duration:1b,explosions:[{shape:\"burst\",colors:[I;16711680],fade_colors:[I;255],has_twinkle:1b}]}] 2"
+            )),
+            "{out:#?}"
+        );
     }
 
     /// Slots are positional and deterministic: nth declared stack -> container.n.
@@ -217,15 +248,17 @@ mod loot_emit_tests {
             "{}",
             out[0]
         );
-        let mut ench = std::collections::BTreeMap::new();
-        ench.insert("minecraft:mending".to_string(), 1);
+        let mut book = delvewright_dsl::Stack::of("minecraft:enchanted_book");
+        book.enchantments.insert("minecraft:mending".to_string(), 1);
         assert_eq!(
-            enchantment_component_tail("minecraft:enchanted_book", &ench),
-            r#",components:{"minecraft:stored_enchantments":{"minecraft:mending":1}}"#
+            super::super::stack::nbt(&book),
+            r#"{id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{"minecraft:mending":1}}}"#
         );
+        let mut sword = book.clone();
+        sword.item = "minecraft:iron_sword".to_string();
         assert_eq!(
-            enchantment_component_tail("minecraft:iron_sword", &ench),
-            r#",components:{"minecraft:enchantments":{"minecraft:mending":1}}"#
+            super::super::stack::nbt(&sword),
+            r#"{id:"minecraft:iron_sword",count:1,components:{"minecraft:enchantments":{"minecraft:mending":1}}}"#
         );
         let tree = crate::compiler::commands::CommandTree::v1_21_11();
         for line in &out {
@@ -276,6 +309,7 @@ mod loot_emit_tests {
             entity: "minecraft:wither_skeleton".to_string(),
             name: None,
             skin: None,
+            variant: None,
             anchor: delvewright_dsl::AnchorId("anchor/stage".to_string()),
             offset: [0, 0, 0],
             facing: None,
@@ -294,25 +328,28 @@ mod loot_emit_tests {
     }
 
     fn full_kit() -> delvewright_dsl::MobEquipment {
-        use delvewright_dsl::{EnchantedItem, EquipItem};
+        use delvewright_dsl::EquipItem;
+        let enchanted = |item: &str, e: &str, lvl: u32| {
+            let mut s = delvewright_dsl::Stack::of(item);
+            s.enchantments.insert(e.to_string(), lvl);
+            EquipItem::Stack(s)
+        };
         delvewright_dsl::MobEquipment {
-            head: Some(EquipItem::Enchanted(EnchantedItem {
-                item: "minecraft:netherite_helmet".to_string(),
-                enchantments: [("minecraft:protection".to_string(), 4)]
-                    .into_iter()
-                    .collect(),
-            })),
+            head: Some(enchanted(
+                "minecraft:netherite_helmet",
+                "minecraft:protection",
+                4,
+            )),
             chest: Some(EquipItem::Plain(
                 "minecraft:netherite_chestplate".to_string(),
             )),
             legs: None,
             feet: None,
-            main_hand: Some(EquipItem::Enchanted(EnchantedItem {
-                item: "minecraft:netherite_sword".to_string(),
-                enchantments: [("minecraft:sharpness".to_string(), 5)]
-                    .into_iter()
-                    .collect(),
-            })),
+            main_hand: Some(enchanted(
+                "minecraft:netherite_sword",
+                "minecraft:sharpness",
+                5,
+            )),
             off_hand: None,
             body: None,
             saddle: None,

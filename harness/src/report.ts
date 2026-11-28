@@ -97,6 +97,7 @@ export const STAGES = [
   "die-retry",
   "death-loop",
   "crush-death",
+  "party",
 ] as const;
 export type StageName = (typeof STAGES)[number];
 
@@ -143,6 +144,7 @@ export class RunReport {
   private readonly trials: DeathTrial[] = [];
   private readonly muster: string[] = [];
   private readonly pulseStations: import("./pulse.ts").StationRecord[] = [];
+  private readonly rides: import("./executor/ride.ts").RideRecord[] = [];
   /** The arrival notice's verdict (spec-0105 §5.3), when the build wrote a ledger. */
   private containerNotice: import("./containers.ts").NoticeVerdict | null = null;
   private readonly shotSubjects: import("./shot-subjects.ts").BodyRecord[] = [];
@@ -153,6 +155,8 @@ export class RunReport {
   /** spec-0108 §6.3: what the bot read of the world the ending left. */
   private aftermath: import("./aftermath.ts").AftermathResult[] | undefined;
   private mocks: import("./mock.ts").MockResult[] = [];
+  private censuses: import("./census.ts").CensusResult[] = [];
+  private shots: { trigger: string; arrows: number }[] = [];
   private branchTier: string | undefined;
   private drivenBranch: string | undefined;
   /** Every walk into a lethal volume, and what the stage examined. */
@@ -203,6 +207,9 @@ export class RunReport {
     | { inRecord: number; withinReach: number; asserted: number; judgements: number; line: string }
     | undefined;
 
+  /** The party run's record (spec-0141 §6); absent on a run walked alone. */
+  private party: Record<string, unknown> | undefined;
+
   constructor(campaignId: string, difficulty: string) {
     this.campaignId = campaignId;
     this.difficulty = difficulty;
@@ -241,6 +248,15 @@ export class RunReport {
     this.mocks = [...results];
   }
 
+  /** spec-0134 §1/§2: the censuses performed and the shots that landed. */
+  recordSmallSurfaces(
+    censuses: readonly import("./census.ts").CensusResult[],
+    shots: readonly { trigger: string; arrows: number }[],
+  ): void {
+    this.censuses = [...censuses];
+    this.shots = [...shots];
+  }
+
   recordAftermath(results: readonly import("./aftermath.ts").AftermathResult[]): void {
     this.aftermath = [...results];
   }
@@ -271,6 +287,11 @@ export class RunReport {
   /** Every framed body watched through its cutscene (spec-0110 §7). */
   recordShotSubjects(rows: readonly import("./shot-subjects.ts").BodyRecord[]): void {
     this.shotSubjects.push(...rows);
+  }
+
+  /** Every ride step's verdicts (spec-0135 §6). */
+  recordRides(rows: readonly import("./executor/ride.ts").RideRecord[]): void {
+    this.rides.push(...rows);
   }
 
   /** What every pulse station heard (spec-0102 §5.3). */
@@ -432,6 +453,11 @@ export class RunReport {
     this.journalBinding = binding;
   }
 
+  /** What the party run established, beside its stage row. */
+  recordParty(record: Record<string, unknown>): void {
+    this.party = record;
+  }
+
   /** The resource pack the client was sent, judged against the build's manifest. */
   recordResourcePack(verdict: ResourcePackVerdict): void {
     this.resourcePack = verdict;
@@ -526,12 +552,19 @@ export class RunReport {
               })),
             },
           };
+    // spec-0134 §1/§2: present only when the path performed one.
+    const counted = this.censuses.length === 0 ? {} : { census: this.censuses };
+    const shot = this.shots.length === 0 ? {} : { shots: this.shots };
+    const party = this.party === undefined ? {} : { party: this.party };
     return {
       version: 1,
       campaign_id: this.campaignId,
       ...branches,
       ...aftermath,
       ...mocked,
+      ...counted,
+      ...shot,
+      ...party,
       // The difficulty the run was verified AT: spec-0023 §3 proves orchestration
       // end-to-end at the SHIPPED difficulty, so the number it ran under belongs
       // in the artifact next to the assists that made it survivable.
@@ -827,6 +860,8 @@ export class RunReport {
                 sound: v.sound,
                 heard: v.heard && [...v.heard],
                 bot: v.bot && [...v.bot],
+                held: v.held,
+                held_at: v.heldAt && [...v.heldAt],
                 from_spawn: v.fromSpawn,
                 ok: v.ok,
                 detail: v.detail,
@@ -845,6 +880,8 @@ export class RunReport {
               done_before_read: this.journalBinding.doneBeforeRead,
               baked: this.journalBinding.baked,
               gated: this.journalBinding.gated,
+              held_at_start: this.journalBinding.heldAtStart,
+              still_held: this.journalBinding.stillHeld,
               line: this.journalBinding.line,
               verdicts: this.journalBinding.verdicts.map((v) => ({ ...v })),
             },
@@ -856,8 +893,9 @@ export class RunReport {
               engaged: this.dieRetryBinding.engaged,
               deaths_scripted: this.dieRetryBinding.deathsScripted,
               trials_completed: this.dieRetryBinding.trialsCompleted,
-              skipped_no_checkpoint: this.dieRetryBinding.skippedNoCheckpoint,
               skipped_unarmed_checkpoint: this.dieRetryBinding.skippedUnarmed,
+              skipped_unholdable: this.dieRetryBinding.skippedUnholdable,
+              held: this.dieRetryBinding.held,
               unbound: this.dieRetryBinding.unbound,
               reason: this.dieRetryBinding.reason ?? null,
             },
@@ -911,6 +949,21 @@ export class RunReport {
       // Every pulse station the walk stood at (spec-0102 §5.3), with the beats
       // it heard; empty for a build that declares no pulse or stations none.
       pulse_stations: this.pulseStations.map((s) => ({ ...s, cell: [...s.cell] })),
+      // Every ride (spec-0135 §6): the vehicle, its kind, the medium, the
+      // distance reported and the distance the server saw, where the rider
+      // arrived and the cell left at; empty for a path that rides nothing.
+      rides: this.rides.map((r) => ({
+        vehicle: r.vehicle,
+        kind: r.kind,
+        medium_cells: r.mediumCells,
+        reported: r.reported,
+        server_seen: r.serverSeen,
+        seat: r.seat === null ? null : [...r.seat],
+        leave: [...r.leave],
+        left: r.left,
+        passed: r.passed,
+        ...(r.why === undefined ? {} : { why: r.why }),
+      })),
       // The arrival notice (spec-0105 §5.3): its verdict and the sound packet
       // as it arrived — name and position — or null when no ledger was read or
       // no class was selected.

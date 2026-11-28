@@ -78,6 +78,31 @@ fn every_verb_answers_the_census() {
             Some("wave/muster"),
         ),
         (
+            "despawn-wave",
+            serde_json::json!({"type":"despawn-wave","wave":"wave/muster"}),
+            Some("wave/muster"),
+        ),
+        (
+            "fill-loot",
+            serde_json::json!({"type":"fill-loot","loot":"loot/supplies"}),
+            None,
+        ),
+        (
+            "apply-edits",
+            serde_json::json!({"type":"apply-edits","batch":"batch/bunting"}),
+            None,
+        ),
+        (
+            "record-outcome",
+            serde_json::json!({"type":"record-outcome","objective":"obj/talk","line":"We asked."}),
+            None,
+        ),
+        (
+            "fail-objective",
+            serde_json::json!({"type":"fail-objective","objective":"obj/talk"}),
+            None,
+        ),
+        (
             "narrate",
             serde_json::json!({"type":"narrate","text":"The hall answers."}),
             None,
@@ -143,8 +168,8 @@ fn every_verb_answers_the_census() {
             None,
         ),
         (
-            "damage-players",
-            serde_json::json!({"type":"damage-players","amount":2}),
+            "damage",
+            serde_json::json!({"type":"damage","amount":2}),
             None,
         ),
         (
@@ -259,6 +284,88 @@ fn every_verb_answers_the_census() {
             serde_json::json!({"type":"lightning","at":{"anchor":"anchor/court"}}),
             Some("anchor/court"),
         ),
+        // spec-0135: a vehicle is not a story subject (no `happening` is
+        // demanded of its verbs), so neither resolves one.
+        (
+            "seat-vehicle",
+            serde_json::json!({"type":"seat-vehicle","vehicle":"vehicle/gull"}),
+            None,
+        ),
+        (
+            "despawn-vehicle",
+            serde_json::json!({"type":"despawn-vehicle","vehicle":"vehicle/gull"}),
+            None,
+        ),
+        // spec-0139: a race is not a story subject.
+        (
+            "start-race",
+            serde_json::json!({"type":"start-race","race":"race/dash"}),
+            None,
+        ),
+        (
+            "end-race",
+            serde_json::json!({"type":"end-race","race":"race/dash"}),
+            None,
+        ),
+        // spec-0140: a mode is not a story subject.
+        (
+            "enter-mode",
+            serde_json::json!({"type":"enter-mode","mode":"mode/aside"}),
+            None,
+        ),
+        (
+            "leave-mode",
+            serde_json::json!({"type":"leave-mode","mode":"mode/aside"}),
+            None,
+        ),
+        // spec-0135 §13: a board is not a story subject.
+        (
+            "show-board",
+            serde_json::json!({"type":"show-board","board":"board/race"}),
+            None,
+        ),
+        (
+            "hide-board",
+            serde_json::json!({"type":"hide-board","board":"board/race"}),
+            None,
+        ),
+        (
+            "place-on-board",
+            serde_json::json!({"type":"place-on-board","board":"board/race"}),
+            None,
+        ),
+        // spec-0136: a move is not a story subject (no `happening` is
+        // demanded of one), so none resolves one.
+        (
+            "hop",
+            serde_json::json!({"type":"hop","audience":{"npc":"npc/keeper"}}),
+            None,
+        ),
+        (
+            "pose",
+            serde_json::json!({"type":"pose","pose":"crouching","audience":{"npc":"npc/keeper"}}),
+            None,
+        ),
+        (
+            "turn",
+            serde_json::json!({"type":"turn","by":20,"audience":{"npc":"npc/keeper"}}),
+            None,
+        ),
+        (
+            "face",
+            serde_json::json!({"type":"face","to":90,"audience":{"npc":"npc/keeper"}}),
+            None,
+        ),
+        (
+            "hold",
+            serde_json::json!({"type":"hold","slot":"main_hand","audience":{"npc":"npc/keeper"}}),
+            None,
+        ),
+        (
+            "resize",
+            serde_json::json!({"type":"resize","scale":1.25,"audience":{"npc":"npc/keeper"}}),
+            None,
+        ),
     ];
     // The binding: the table answers for every verb the schema declares, and
     // for no name the schema does not.
@@ -305,8 +412,8 @@ fn every_verb_answers_the_census() {
 fn a_verb_whose_object_is_optional_answers_per_instance() {
     for (what, effect, want) in [
         (
-            "damage-players with an `in` filter",
-            serde_json::json!({"type":"damage-players","amount":2,"in":{"anchor":"anchor/lane","extent":[3,2,3]}}),
+            "damage with an `in` filter",
+            serde_json::json!({"type":"damage","amount":2,"in":{"anchor":"anchor/lane","extent":[3,2,3]}}),
             Some("anchor/lane"),
         ),
         (

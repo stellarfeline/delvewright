@@ -5,12 +5,13 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::moves::{BodyKey, BodyPose, FaceTo};
 use crate::serde_fields::{is_zero3, present};
 use crate::{
     ActorId, AnchorId, AssemblyId, AtmosphereId, CameraShot, CameraSubject, Carrier, CutsceneParty,
-    DamageKind, DespawnStyle, EndingId, FireworkExplosion, FlagId, Mark, NpcId, PlaceRef, PrefabId,
-    QuestEffect, SequenceStep, SoundCategory, StakeId, StateId, StealthZone, WaveId, WorldTime,
-    WorldWeather,
+    DamageKind, DespawnStyle, EndingId, EquipSlot, FireworkExplosion, FlagId, Mark, NpcId,
+    ObjectiveId, PlaceRef, PrefabId, QuestEffect, SequenceStep, SoundCategory, StakeId, StateId,
+    StealthZone, WaveId, WorldTime, WorldWeather,
 };
 
 #[cfg(doc)]
@@ -52,28 +53,20 @@ pub enum Verb {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ending: Option<EndingId>,
     },
-    /// Gives the party an item (v0.3; party-wide since v0.6/spec-0018).
+    /// Gives the party an item (v0.3; party-wide since v0.6/spec-0018): the one
+    /// [`crate::Stack`] every item site writes, or — `from: {actor, slot}`
+    /// (spec-0134 §8) — the stack an actor holds in a slot, emptied from the
+    /// actor in the same bundle.
     GiveItem {
-        /// Vanilla item id to give (validated against the registry).
-        item: String,
-        /// How many to give.
-        count: u32,
-        /// Optional display name (DSL v0.4), matching [`KitItem::name`].
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        name: Option<String>,
+        /// The stack given, written out or taken off an actor.
+        #[serde(flatten)]
+        source: crate::GiveSource,
         /// Who receives it (DSL v0.6, spec-0018). Absent = [`Carrier::All`] — every
         /// party member. `one` hands a single copy to the player whose action fired
         /// the effect; it is rejected in a scheduler-only bundle (`DW0371`), which
         /// has no acting player.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         carrier: Option<Carrier>,
-        /// Enchantments on the given stack (`{"minecraft:sharpness": 2}`) —
-        /// the field a `loot` stack and an equipped piece carry, under the same
-        /// checks (`DW0433`/`DW0434`) and written by the same rule
-        /// ([`enchantment_component`]): on a `minecraft:enchanted_book` they are
-        /// the book's stored enchantments, the ones an anvil applies.
-        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-        enchantments: BTreeMap<String, u32>,
     },
     /// Sets a campaign flag, enabling flag-gated objectives (v0.3).
     SetFlag {
@@ -125,6 +118,125 @@ pub enum Verb {
         /// The wave (stage-5 `waves` ref) to spawn.
         wave: WaveId,
     },
+    /// Removes every standing body of a stage-5 wave, unseen (spec-0133 §2):
+    /// the goats not herded by dusk are taken home. Emission is the removal
+    /// the wave's re-seat performs — any declared `drops` stripped first, so
+    /// nothing is seen to die and nothing is left behind. A wave no beat seats
+    /// cannot be despawned (`DW0913`).
+    DespawnWave {
+        /// The wave (stage-5 `waves` ref) to remove.
+        wave: WaveId,
+    },
+    /// Puts a stage-5 board in the sidebar (spec-0135 §13): its title over
+    /// the rows placed on it, for every player. A board shown takes the
+    /// sidebar from whatever stood there.
+    ShowBoard {
+        /// The board (stage-5 `boards` ref).
+        board: crate::BoardId,
+    },
+    /// Takes a stage-5 board off the sidebar (spec-0135 §13), and puts back
+    /// the datum that stands there (spec-0076) when the campaign has one.
+    HideBoard {
+        /// The board (stage-5 `boards` ref).
+        board: crate::BoardId,
+    },
+    /// **Gives each body the effect addresses the next place on a board**
+    /// (spec-0135 §13): the acting player, the party, or a named NPC or
+    /// actor — the envelope's `audience`. A body already placed keeps its
+    /// place, so the event that fires it may fire again. The first placed is
+    /// first; the board lists them in that order, each with its place.
+    PlaceOnBoard {
+        /// The board (stage-5 `boards` ref).
+        board: crate::BoardId,
+    },
+    /// **Starts a stage-5 race** (spec-0139 §3): every player and every
+    /// actor the race lists stands at no checkpoint passed, and the race
+    /// credits them from this tick on. A race started again starts over.
+    StartRace {
+        /// The race (stage-5 `races` ref).
+        race: crate::RaceId,
+    },
+    /// **Ends a stage-5 race** (spec-0139 §3) as its own end does: it is
+    /// over, nobody is credited a checkpoint of it or told of one missed
+    /// until it is started again, and what was placed on its board stays.
+    /// Nothing happens to a race that is not running.
+    EndRace {
+        /// The race (stage-5 `races` ref).
+        race: crate::RaceId,
+    },
+    /// **Puts the map in a stage-5 mode** (spec-0140 §3): every quest the
+    /// mode does not keep is held — not told, not completable, its clocks
+    /// standing still — until the mode is left. The map is in one mode at a
+    /// time: entering one leaves whichever was on. A mode none of whose kept
+    /// quests is in progress is left the moment it is entered.
+    EnterMode {
+        /// The mode (stage-5 `modes` ref).
+        mode: crate::ModeId,
+    },
+    /// **Leaves a stage-5 mode** (spec-0140 §3) before its kept quests are
+    /// done: every quest it held is told and completable again, and each
+    /// held clock goes on from the second it showed. Nothing happens when
+    /// the map is not in that mode.
+    LeaveMode {
+        /// The mode (stage-5 `modes` ref).
+        mode: crate::ModeId,
+    },
+    /// Seats a stage-5 vehicle at its mark (spec-0135 §2): the body the
+    /// vehicle's seat function places, by the function every load runs. A
+    /// vehicle already standing is removed first, so a seat is one body.
+    SeatVehicle {
+        /// The vehicle (stage-5 `vehicles` ref) to seat.
+        vehicle: crate::VehicleId,
+    },
+    /// Removes a stage-5 vehicle's body, unseen (spec-0135 §2), by the
+    /// removal a wave's re-seat performs. A rider is set down first.
+    DespawnVehicle {
+        /// The vehicle (stage-5 `vehicles` ref) to remove.
+        vehicle: crate::VehicleId,
+    },
+    /// Fills a `loot` holder whose fill waits for its beat (spec-0134 §6): the
+    /// `loot[]` entry declares `filled: "by-effect"`, and this verb runs its
+    /// fill — the supply chest is filled at dusk. Naming an `at-load` fill, and
+    /// a `by-effect` fill no bundle fires, are `DW1093`.
+    FillLoot {
+        /// The fill (stage-5 `loot` ref) to run.
+        loot: crate::LootId,
+    },
+    /// Applies a world-edits batch that waits for its beat (spec-0134 §6): the
+    /// batch declares `applied: "by-effect"`, is resolved at build like any
+    /// batch, and this verb writes its cells — the bunting is hung at night.
+    /// Naming an `at-build` batch, and a `by-effect` batch no bundle applies,
+    /// are `DW1094`.
+    ApplyEdits {
+        /// The batch (stage-7 `batches` ref) to apply.
+        batch: crate::EditBatchId,
+    },
+    /// **Writes the way an objective ended** (spec-0137 §2.2): `line` is the
+    /// sentence the journal's finished page of `objective` shows, held from the
+    /// moment this fires until a later `record-outcome` of the same objective
+    /// replaces it. It addresses no player and changes nothing a proof reads;
+    /// it sits in any effect bundle, behind the envelope's `when`. An
+    /// objective no quest declares is `DW0112`; a line no story world can show
+    /// is `DW1104`.
+    RecordOutcome {
+        /// The objective whose way this writes (any quest's).
+        objective: ObjectiveId,
+        /// The sentence: what the party did, in the span grammar.
+        line: String,
+    },
+    /// **Settles an objective as failed** (spec-0133 §1 as amended): the
+    /// story lost the task — a goat the party was to pen was killed. The
+    /// objective is settled at once, whatever its own gates say and whether or
+    /// not it has opened: its `after`-dependents and its quest go on as for any
+    /// settlement, nothing of its completion bundle or its `on_expire` fires,
+    /// its clock stops, and its journal entry shows the lines the story wrote
+    /// (the bundle carrying this verb writes the way it was lost). An objective
+    /// already settled — done, expired, lapsed or failed — is left alone. An
+    /// objective no quest declares is `DW0112`; one in a quorum is `DW1111`.
+    FailObjective {
+        /// The objective to fail (any quest's).
+        objective: ObjectiveId,
+    },
     /// Narrates a player-visible line (DSL v0.4, spec-0008 §3). `text` enters the
     /// l10n key inventory like any player-visible string. The payload is the
     /// one [`Narration`] type every player-facing line declares.
@@ -162,7 +274,7 @@ pub enum Verb {
         /// The volume to fill, as an anchor-centred box (`anchor ± extent`).
         ///
         /// Deliberately the existing [`StealthZone`] — the engine's one
-        /// anchor-centred box object class, already shared by `damage-players`'s
+        /// anchor-centred box object class, already shared by `damage`'s
         /// `in` filter, `collapse`'s `region_anchor`, a `volley` kill zone and a
         /// `lethal_volumes[]` region, and resolved through the single
         /// `Plan::zone_box`. A private twin with the same two fields would be
@@ -443,12 +555,21 @@ pub enum Verb {
     /// **not** bypass totems (no `out_of_world`/`generic_kill`); default `generic`.
     /// (The field is `damage_type`, not `type`, because the effect enum is
     /// internally tagged on `type`.)
-    DamagePlayers {
+    ///
+    /// **Whom it damages is its audience** (spec-0134 §9): players by default;
+    /// `audience: {"wave": id}` or `{"actor": id}` damages those bodies, and
+    /// `by: "actor"` there credits the acting player as the source, so the
+    /// body is knocked back from them (`DW0503` where there is none).
+    Damage {
         /// Damage dealt, in half-hearts (1 = 1 HP; ≥ 40 is effectively lethal).
         amount: u32,
         /// The damage type (default [`DamageKind::Generic`]).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         damage_type: Option<DamageKind>,
+        /// The source the damage is credited to (spec-0134 §9): `actor`, the
+        /// acting player — admitted on a body audience only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<crate::DamageBy>,
     },
     /// Sets the party-wide respawn checkpoint (DSL v0.6, spec-0012). Emits
     /// `spawnpoint @a` at the anchor cell and mirrors the coords into
@@ -587,6 +708,12 @@ pub enum Verb {
         actor: ActorId,
         /// The destination mark: an anchor and an optional offset (spec-0066).
         to: Mark,
+        /// **The walk runs a race's course** (spec-0139 §5): through one
+        /// cell of each of the named race's checkpoints, in order and for
+        /// every lap, and on to `to`. The actor is one of that race's
+        /// `racers` (`DW1117`). Absent, the walk goes straight to `to`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        along: Option<crate::RaceId>,
         /// Optional travel speed in blocks/tick (defaults to ~0.15).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         speed: Option<f64>,
@@ -669,7 +796,7 @@ pub enum Verb {
         /// must be clear (a projectile spawned inside a wall never leaves it).
         from_anchor: AnchorId,
         /// The zone the volley must blanket, as an anchor-centred box
-        /// (`anchor ± extent`) — the same shape `damage-players`'s `in` and
+        /// (`anchor ± extent`) — the same shape `damage`'s `in` and
         /// `begin-stealth`'s `zones` use. Every standable cell in it receives
         /// fire each salvo.
         ///
@@ -766,8 +893,13 @@ pub enum Verb {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         effect: Option<String>,
     },
-    /// Teleports **everything inside a declared volume** to an anchor (DSL v0.10,
-    /// spec-0031).
+    /// Teleports **everything inside a declared volume**, or **every member of
+    /// the party** wherever they stand, to a mark (DSL v0.10, spec-0031; the
+    /// party subject DSL v0.88).
+    ///
+    /// `from` names what moves: a box, or the keyword `"party"`
+    /// ([`TeleportFrom`]). The rest of this note is the box; the party subject
+    /// is described on [`TeleportFrom::Party`].
     ///
     /// **The selector is a region, never a block.** "Whoever is standing on this
     /// block" has three different answers for a player half a foot over the edge,
@@ -808,15 +940,9 @@ pub enum Verb {
     /// what *does* reset it was explicitly not measured, and inventing a
     /// mechanism from recall is the folklore this project forbids.
     Teleport {
-        /// The volume whose contents are moved, as an anchor-centred box
-        /// (`anchor ± extent`) — the same shape a `begin-stealth` zone, a
-        /// `damage-players` `in` filter and a `lethal_volumes[]` region take.
-        ///
-        /// Deliberately NOT a bare prefab `region` anchor, for the reason
-        /// [`Verb::Collapse`] records: the assembled model clears every
-        /// gate-region anchor's cells, so a volume described that way would
-        /// delete the geometry it names.
-        from: StealthZone,
+        /// What moves: the bodies inside an anchor-centred box, or every member
+        /// of the party ([`TeleportFrom`]).
+        from: TeleportFrom,
         /// The destination mark (spec-0066). Resolved to a literal cell at build
         /// time, so the emitted `tp` carries absolute coordinates and no runtime
         /// search.
@@ -913,6 +1039,64 @@ pub enum Verb {
         /// The mark the bolt strikes — the cell's centre, at the mark's plane.
         at: Mark,
     },
+    // --- spec-0136: a body the story moves ---
+    /// **A staged body hops** (spec-0136 §3.1): it rises and falls along the
+    /// game's own jump arc and lands where it stood.
+    ///
+    /// The bodies are the effect's `audience` (`{"npc": …}`, `{"actor": …}`
+    /// or `{"bodies": […]}`). The arc is walked by one relative teleport per
+    /// tick ([`crate::moves::hop_arc`]) while the body stays `immovable`: it
+    /// is never released, so nothing can push it and it ends on the exact
+    /// height it left. A body asked to hop while it is in the air, or while a
+    /// `move-npc` / `move-actor` walks it, does not hop; a walk that starts
+    /// under a hop ends the hop.
+    Hop {
+        /// The hop's peak above where the body stands, in blocks
+        /// (0.25–4). Absent = the game's own jump: 1.25 blocks, 12 ticks.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(range(min = 0.25, max = 4.0))]
+        height: Option<f64>,
+    },
+    /// **A staged body takes a pose** (spec-0136 §3.2) and keeps it until the
+    /// next `pose`. Only a skinned body — a mannequin — has poses (`DW1101`).
+    Pose {
+        /// The pose.
+        pose: BodyPose,
+    },
+    /// **A staged body turns** by a number of degrees from the way it faces
+    /// (spec-0136 §3.3), head and body together. A spin is a `turn` that
+    /// repeats. A body that watches gives up its watch to the turn; `face`
+    /// `to: "watch"` hands it back.
+    Turn {
+        /// Degrees, clockwise seen from above when positive; not 0, within
+        /// ±180.
+        #[schemars(range(min = -180.0, max = 180.0))]
+        by: f64,
+    },
+    /// **A staged body faces** a yaw, a mark, or its own watch again
+    /// (spec-0136 §3.3). Facing a mark tilts the head to it; a yaw levels it.
+    Face {
+        /// A yaw in degrees, a mark, or `"watch"`.
+        to: FaceTo,
+    },
+    /// **A staged body holds or wears an item** (spec-0136 §3.4), or empties
+    /// the slot. The item must be one the pinned game draws on that body in
+    /// that slot (`DW0898`).
+    Hold {
+        /// The slot.
+        slot: EquipSlot,
+        /// The item id (`minecraft:` prefix optional). Absent = the slot is
+        /// emptied.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<String>,
+    },
+    /// **A staged body changes size** (spec-0136 §3.5): the game's `scale`
+    /// attribute, kept until the next `resize`. 1 is the body's own size.
+    Resize {
+        /// The scale, 0.0625–16.
+        #[schemars(range(min = 0.0625, max = 16.0))]
+        scale: f64,
+    },
 }
 
 /// Where a [`Verb::Particle`] spawns (spec-0085 §4.3): a mark, or the literal
@@ -924,6 +1108,26 @@ pub enum ParticleAt {
     Players(PlayersKeyword),
     /// A mark — the cell's centre at the mark's plane.
     Mark(Mark),
+    /// Staged bodies (spec-0136 §3.6) — at each named body, wherever it
+    /// stands when the effect fires.
+    Bodies(ParticleAtBodies),
+}
+
+/// `{"bodies": […], "up": n}` — a [`Verb::Particle`] at staged bodies.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ParticleAtBodies {
+    /// The bodies, in stagger order.
+    #[schemars(length(min = 1))]
+    pub bodies: Vec<BodyKey>,
+    /// Blocks above each body's feet (default 0): 2 is over a standing
+    /// figure's head.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub up: f64,
+}
+
+fn is_zero_f64(v: &f64) -> bool {
+    *v == 0.0
 }
 
 /// The literal `players`, the one keyword [`ParticleAt`] admits.
@@ -955,9 +1159,8 @@ pub const MAX_VOLLEY_INTERVAL: u32 = 200;
 pub const DEFAULT_COLLAPSE_FALLING_BLOCK: &str = "minecraft:gravel";
 
 /// Where a [`Verb::PlaySound`] originates (DSL v0.6, spec-0014). A sound
-/// plays at fixed coordinates or at each listener's own position; the compiler
-/// resolves no position for a live actor, so the `actor` variant is accepted by
-/// the schema and rejected with `DW0335`.
+/// plays at fixed coordinates, at each listener's own position, or at staged
+/// bodies (spec-0136 §3.6), wherever each stands when the effect fires.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "at", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum SoundAt {
@@ -981,11 +1184,12 @@ pub enum SoundAt {
         #[serde(default, skip_serializing_if = "is_zero3")]
         offset: [i32; 3],
     },
-    /// Play the sound at a scripted actor's position (rejected — `DW0335`; no
-    /// actor position resolves at emission).
-    Actor {
-        /// The actor id (stage-5 `actors[]`).
-        actor: String,
+    /// Play the sound at each named staged body, audible to the effect's
+    /// audience (spec-0136 §3.6).
+    Bodies {
+        /// The bodies, in stagger order.
+        #[schemars(length(min = 1))]
+        bodies: Vec<BodyKey>,
     },
 }
 
@@ -1085,6 +1289,20 @@ impl Verb {
             Verb::ClearState { .. } => "clear-state",
             Verb::DropStake { .. } => "drop-stake",
             Verb::SpawnWave { .. } => "spawn-wave",
+            Verb::DespawnWave { .. } => "despawn-wave",
+            Verb::SeatVehicle { .. } => "seat-vehicle",
+            Verb::ShowBoard { .. } => "show-board",
+            Verb::HideBoard { .. } => "hide-board",
+            Verb::PlaceOnBoard { .. } => "place-on-board",
+            Verb::DespawnVehicle { .. } => "despawn-vehicle",
+            Verb::StartRace { .. } => "start-race",
+            Verb::EndRace { .. } => "end-race",
+            Verb::EnterMode { .. } => "enter-mode",
+            Verb::LeaveMode { .. } => "leave-mode",
+            Verb::FillLoot { .. } => "fill-loot",
+            Verb::ApplyEdits { .. } => "apply-edits",
+            Verb::RecordOutcome { .. } => "record-outcome",
+            Verb::FailObjective { .. } => "fail-objective",
             Verb::Narrate(..) => "narrate",
             Verb::SetBlock { .. } => "set-block",
             Verb::FillRegion { .. } => "fill-region",
@@ -1098,7 +1316,7 @@ impl Verb {
             Verb::SetWeather { .. } => "set-weather",
             Verb::PlaySound { .. } => "play-sound",
             Verb::StopSound { .. } => "stop-sound",
-            Verb::DamagePlayers { .. } => "damage-players",
+            Verb::Damage { .. } => "damage",
             Verb::SetCheckpoint { .. } => "set-checkpoint",
             Verb::Bonfire { .. } => "bonfire",
             Verb::BeginStealth { .. } => "begin-stealth",
@@ -1121,7 +1339,29 @@ impl Verb {
             Verb::ArmStrikes { .. } => "arm-strikes",
             Verb::Particle { .. } => "particle",
             Verb::Lightning { .. } => "lightning",
+            Verb::Hop { .. } => "hop",
+            Verb::Pose { .. } => "pose",
+            Verb::Turn { .. } => "turn",
+            Verb::Face { .. } => "face",
+            Verb::Hold { .. } => "hold",
+            Verb::Resize { .. } => "resize",
         }
+    }
+
+    /// **Can this verb address a body?** (spec-0134 §9) — `true` for the verbs
+    /// a wave's or an actor's bodies can be the audience of: a status effect
+    /// given or cleared, and damage. Every other player-facing verb reaches a
+    /// player only (a line, a sound, an item, a particle), so a body audience
+    /// on it is refused (`DW0942`).
+    pub fn addresses_bodies(&self) -> bool {
+        matches!(
+            self,
+            Verb::GiveEffect { .. }
+                | Verb::ClearEffect { .. }
+                | Verb::Damage { .. }
+                // spec-0135 §13: a named body takes a place as a player does.
+                | Verb::PlaceOnBoard { .. }
+        )
     }
 
     /// **Whether the emitter addresses this verb to players** (spec-0085 §3.3) —
@@ -1146,10 +1386,12 @@ impl Verb {
             | Verb::PlaySound { .. }
             // spec-0109: a cut is heard by the audience it addresses.
             | Verb::StopSound { .. }
-            | Verb::DamagePlayers { .. }
+            | Verb::Damage { .. }
             | Verb::GiveEffect { .. }
             | Verb::ClearEffect { .. }
-            | Verb::Particle { .. } => true,
+            | Verb::Particle { .. }
+            // spec-0135 §13: a place is given to whom the effect addresses.
+            | Verb::PlaceOnBoard { .. } => true,
             Verb::OpenGate { .. }
             | Verb::CloseGate { .. }
             | Verb::CampaignComplete { .. }
@@ -1159,6 +1401,24 @@ impl Verb {
             | Verb::ClearState { .. }
             | Verb::DropStake { .. }
             | Verb::SpawnWave { .. }
+            | Verb::DespawnWave { .. }
+            | Verb::SeatVehicle { .. }
+            | Verb::DespawnVehicle { .. }
+            // spec-0139: a race is started and ended for every racer.
+            | Verb::StartRace { .. }
+            | Verb::EndRace { .. }
+            // spec-0140: the map's mode is the party's.
+            | Verb::EnterMode { .. }
+            | Verb::LeaveMode { .. }
+            // spec-0135 §13: the sidebar is every player's.
+            | Verb::ShowBoard { .. }
+            | Verb::HideBoard { .. }
+            | Verb::FillLoot { .. }
+            | Verb::ApplyEdits { .. }
+            // spec-0137: the journal's page is the party's.
+            | Verb::RecordOutcome { .. }
+            // A task is the party's.
+            | Verb::FailObjective { .. }
             | Verb::SetBlock { .. }
             | Verb::FillRegion { .. }
             | Verb::ClearRegion { .. }
@@ -1184,6 +1444,13 @@ impl Verb {
             | Verb::Firework { .. }
             // spec-0092: the thunder is the game's to send; the bolt is a world fact.
             | Verb::Lightning { .. }
+            // spec-0136: a move is made by a body; no player is addressed.
+            | Verb::Hop { .. }
+            | Verb::Pose { .. }
+            | Verb::Turn { .. }
+            | Verb::Face { .. }
+            | Verb::Hold { .. }
+            | Verb::Resize { .. }
             // spec-0080: a biome repaint is a world fact (`fillbiome`).
             | Verb::SetAtmosphere { .. }
             // spec-0082: an assembly is a world object.
@@ -1213,7 +1480,7 @@ impl Verb {
             | Verb::CloseGate { .. }
             | Verb::OpenWay { .. }
             | Verb::Teleport { .. }
-            | Verb::DamagePlayers { .. }
+            | Verb::Damage { .. }
             | Verb::GiveEffect { .. }
             | Verb::ClearEffect { .. }
             | Verb::GiveItem { .. }
@@ -1228,6 +1495,17 @@ impl Verb {
             | Verb::MoveActor { .. }
             | Verb::UnleashActor { .. }
             | Verb::SpawnWave { .. }
+            | Verb::DespawnWave { .. }
+            | Verb::SeatVehicle { .. }
+            | Verb::DespawnVehicle { .. }
+            // spec-0139: whether a race runs is a score a proof reads.
+            | Verb::StartRace { .. }
+            | Verb::EndRace { .. }
+            // spec-0140: the mode the map is in is a score every guard reads.
+            | Verb::EnterMode { .. }
+            | Verb::LeaveMode { .. }
+            | Verb::FillLoot { .. }
+            | Verb::ApplyEdits { .. }
             | Verb::SpawnAssembly { .. }
             | Verb::DespawnAssembly { .. }
             | Verb::Volley { .. }
@@ -1237,13 +1515,31 @@ impl Verb {
             | Verb::AddState { .. }
             | Verb::ClearState { .. }
             | Verb::DropStake { .. }
+            // A settled task is a score a proof reads after the scene.
+            | Verb::FailObjective { .. }
             | Verb::SetCheckpoint { .. }
             | Verb::Bonfire { .. }
             | Verb::BeginStealth { .. }
             | Verb::EndStealth
             | Verb::ArmStrikes { .. }
-            | Verb::PlayClip { .. } => true,
-            Verb::Narrate { .. }
+            | Verb::PlayClip { .. }
+            // spec-0136: what a body is left holding, wearing, posed as, sized
+            // to or facing stays after the scene.
+            | Verb::Pose { .. }
+            | Verb::Turn { .. }
+            | Verb::Face { .. }
+            | Verb::Hold { .. }
+            | Verb::Resize { .. } => true,
+            // spec-0136: a hop ends where it began.
+            Verb::Hop { .. }
+            // spec-0135 §13: a board is shown to the players, not left in the
+            // world.
+            | Verb::ShowBoard { .. }
+            | Verb::HideBoard { .. }
+            | Verb::PlaceOnBoard { .. }
+            // spec-0137: a line in the journal is said, not left in the world.
+            | Verb::RecordOutcome { .. }
+            | Verb::Narrate { .. }
             | Verb::PlaySound { .. }
             | Verb::StopSound { .. }
             | Verb::Firework { .. }
@@ -1252,5 +1548,59 @@ impl Verb {
             | Verb::CampaignComplete { .. }
             | Verb::Sequence { .. } => false,
         }
+    }
+}
+
+/// **What a [`Verb::Teleport`] moves**: the bodies in a box, or the party.
+///
+/// One of two spellings of `from`, tried in order: the keyword `"party"`, or an
+/// anchor-centred box.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum TeleportFrom {
+    /// `"party"`: **every member present, wherever they stand.**
+    ///
+    /// A member is a player who has taken a class (every player, in a campaign
+    /// with no classes), alive, and not waiting out a respawn. Each lands on a
+    /// cell of their own: the mark's cell, then the nearest safe standing cells
+    /// a body walks to from it, one per member, up to the party's four
+    /// (`DW1141` refuses a mark with fewer). A member watching a cutscene is
+    /// not moved under the camera: the place the cutscene returns them to
+    /// becomes their seat. A member on a death screen, one waiting out a
+    /// respawn and one still choosing a class are not moved; each comes back
+    /// where a respawn or a class seats them. A member who was not in the
+    /// world on the tick it fires is not owed the move.
+    Party(PartyWord),
+    /// The bodies inside an anchor-centred box (`anchor ± extent`) — the same
+    /// shape a `begin-stealth` zone, a `damage` `in` filter and a
+    /// `lethal_volumes[]` region take.
+    ///
+    /// Deliberately NOT a bare prefab `region` anchor, for the reason
+    /// [`Verb::Collapse`] records: the assembled model clears every
+    /// gate-region anchor's cells, so a volume described that way would
+    /// delete the geometry it names.
+    Volume(StealthZone),
+}
+
+/// The keyword `"party"`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum PartyWord {
+    /// Every member of the party.
+    Party,
+}
+
+impl TeleportFrom {
+    /// The box, when the subject is one.
+    pub fn volume(&self) -> Option<&StealthZone> {
+        match self {
+            TeleportFrom::Volume(z) => Some(z),
+            TeleportFrom::Party(_) => None,
+        }
+    }
+
+    /// Whether the subject is the party.
+    pub fn is_party(&self) -> bool {
+        matches!(self, TeleportFrom::Party(_))
     }
 }

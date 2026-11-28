@@ -184,6 +184,7 @@ pub(super) fn emit_v04_packtests(
             "execute store result score #open_iclr dw.sys if entity @e[type=minecraft:interaction,tag={tag}]"
         ));
         b.push("assert score #open_iclr dw.sys matches 0".to_string());
+        b.push(super::super::quest::complete_latch_open(id.as_str()));
         b.push(format!(
             "execute as {sel} run function {ns}:complete_{}",
             safe_obj_fn(id.as_str())
@@ -527,7 +528,7 @@ pub(super) fn emit_v04_packtests(
                     && !killed.contains(wave.as_str())
                     && let Some(w) = plan::wave_of(c, wave.as_str())
                 {
-                    let total = plan::wave_total(w);
+                    let total = plan::wave_base_total(w);
                     let ws = plan::safe_local(wave.as_str());
                     let mut b = packtest_header(&format!(
                         "{}: kill-less spawn-wave `{wave}` spawns its mobs",
@@ -540,7 +541,7 @@ pub(super) fn emit_v04_packtests(
                     // exact-count assert needs a known-empty tag.
                     b.push(format!("kill @e[tag={}]", plan::wave_tag(wave.as_str())));
                     // No wave is live yet; the effect's driver spawns it.
-                    b.push(format!("function {ns}:spawn_{ws}"));
+                    b.extend(super::super::wave::packtest_spawn_lines(plan, &ws));
                     b.push(format!(
                         "execute store result score #kw_klwv dw.sys if entity @e[tag={}]",
                         plan::wave_tag(wave.as_str())

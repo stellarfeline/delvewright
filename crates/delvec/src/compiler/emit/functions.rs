@@ -40,6 +40,8 @@ pub(super) fn emit_functions(
                 format!("execute unless score #init dw.sys matches 1 run function {ns}:setup"),
             ]
             .into_iter()
+            // spec-0136: the objectives a hopping body counts in.
+            .chain(moves::load_lines(c))
             // spec-0109 §3.6: a paint that may have outlived its cutscene.
             .chain(cutscene_paint_load_marks(plan))
             .collect::<Vec<_>>(),
@@ -180,10 +182,13 @@ pub(super) fn emit_functions(
     // its value is painted the gold the action bar already paints it, and the
     // objective is put in the slot — once, at world init, which is the slot's
     // lifetime. Nothing per tick: the sidebar reads the objective's own scores,
-    // which `state_seed` seeds and every state verb moves. `DW0919` has already
-    // refused a second occupant, an unnamed datum and a `party` one, so this
-    // loop runs at most once and never over a `#party` holder. Empty for a
-    // campaign that declares no `display` → byte-identical.
+    // which `state_seed` seeds and every state verb moves. A `party` datum's
+    // value lives on `#party`, which the slot never draws: its one line is the
+    // visible holder `dw.party`, given the party value and the datum's name
+    // here, and moved by the datum's announcer on every change. `DW0919` has
+    // already refused a second occupant and an unnamed datum, so this loop runs
+    // at most once. Empty for a campaign that declares no `display` →
+    // byte-identical.
     for (st, display) in standing_states(plan) {
         let obj = plan::state_score(st.id.as_str());
         let name = st.name.as_deref().unwrap_or_default();
@@ -199,7 +204,23 @@ pub(super) fn emit_functions(
             "scoreboard objectives setdisplay {} {obj}",
             display.slot()
         ));
+        if let Some(copy) = party_line_copy(st) {
+            setup.push(copy);
+            setup.push(format!(
+                "scoreboard players display name {} {obj} {}",
+                plan::PARTY_LINE,
+                tr(name)
+            ));
+        }
     }
+    // spec-0135 §13: each board's objective, headed by its title; shown only
+    // when the story shows it. Empty without a board → byte-identical.
+    setup.extend(board_setup(plan));
+    // spec-0139: each race's scores, at rest. Empty without a race →
+    // byte-identical.
+    setup.extend(race_setup(plan));
+    // spec-0140: the map's mode. Empty without a mode → byte-identical.
+    setup.extend(mode_setup(plan));
     // spec-0032: a named datum's shadow score — the value it was last announced at.
     // Party-scoped ones are seeded here beside the datum itself, so a world that
     // has just loaded announces nothing.
@@ -220,6 +241,11 @@ pub(super) fn emit_functions(
     // spec-0032: the economy's objectives and constants. Empty for a campaign that
     // declares neither a shop nor a stake → byte-identical.
     setup.extend(economy_setup(plan));
+    // spec-0133: each limited objective's expired and settled scores. Empty for a
+    // campaign with no limit → byte-identical.
+    setup.extend(limit_setup_lines(plan));
+    setup.extend(super::quorum::quorum_setup_lines(plan));
+    setup.extend(super::limit::failure_setup_lines(plan));
     // spec-0073: every declared health bar is re-created from nothing at world
     // init. Empty for a campaign that declares none → byte-identical.
     let health_bars = crate::compiler::healthbar::bars(c);
@@ -230,8 +256,8 @@ pub(super) fn emit_functions(
     ));
     // v0.4: the per-player scratch bitmask used by display-gated dialogue choosers
     // (flag axis and/or objective-state axis). Declared only when a gated option
-    // exists, so v0.2/v0.3 setup is unchanged.
-    if has_gated_dialogue(c) {
+    // exists (a dialogue option or a shop offer), so v0.2/v0.3 setup is unchanged.
+    if has_gated_dialogue(c) || has_gated_offer(plan) {
         setup.push("scoreboard objectives add dw.dmask dummy".to_string());
     }
     // spec-0020: the per-player cast-scene selector. Declared only when some
@@ -266,6 +292,9 @@ pub(super) fn emit_functions(
     if has_collect_objective(c) {
         setup.push(format!("scoreboard objectives add {COLLECT_HOLD} dummy"));
     }
+    // spec-0141 §3.2: the grant counts. Empty for a campaign that hands no
+    // stack to the whole party → byte-identical.
+    setup.extend(grant_setup(plan));
     // v0.6 checkpoints (spec-0012): the active-checkpoint marker + the vanilla
     // `deathCount` respawn-detection scores. Emitted for EVERY campaign that
     // declares a checkpoint — the marker now also drives the respawn **re-seat**
@@ -307,6 +336,11 @@ pub(super) fn emit_functions(
         setup.push("scoreboard objectives add dw.st_grace dummy".to_string());
         setup.push("scoreboard objectives add dw.st_safe dummy".to_string());
     }
+    // Each player's own place across a cutscene (`cutscene::CS_ID`).
+    setup.extend(cutscene_place_objectives(plan));
+    // Every crossing the datapack performs (`cross_<area>`): a party carry.
+    let crossings = teleport::crossings(plan, branch_transport);
+    setup.extend(party_teleport_objectives(plan, &crossings));
     // Force-load the chunks covering each prefab. `forceload add` only MARKS
     // chunks; freshly-generated far chunks (found live: a fifth-level piece
     // straddling chunk z=-1) are not reliably loaded within the same tick, so
@@ -770,6 +804,14 @@ pub(super) fn emit_functions(
             setup.push(format!("schedule function {ns}:boundary_tick 20t"));
         }
     }
+    // spec-0134 §2: every `shot` trigger's target block. Empty for a
+    // campaign with no shot -> byte-identical.
+    for (_, [x, y, z], block) in plan.shot_targets() {
+        setup.push(format!("setblock {x} {y} {z} {block}"));
+    }
+    // spec-0134 §1: start the census. Empty for a campaign that counts
+    // nothing -> byte-identical.
+    setup.extend(census::census_setup(plan));
     // v0.6 night-vision mitigation: start the per-second `effect give` clock for the
     // areas that declare it. Empty otherwise → byte-identical.
     if has_night_vision_areas(plan) {
@@ -792,6 +834,7 @@ pub(super) fn emit_functions(
     // spec-0021: fill each declared container. Empty for a campaign with no
     // `loot` -> byte-identical.
     setup.extend(loot_setup(&plan.loot, holders));
+    fns.extend(loot_fill_fns(&plan.loot, holders));
     // spec-0128 §8: write each sign text into the sign the piece placed.
     // Empty for a campaign with no `signs` -> byte-identical.
     setup.extend(sign_setup(&plan.signs));
@@ -807,6 +850,9 @@ pub(super) fn emit_functions(
     // spec-0102: seed each gated pulse's latch, start each ungated pulse's
     // chain. Empty for a campaign that declares none → byte-identical.
     setup.extend(pulse_setup(plan, pulses));
+    // spec-0135: each vehicle seated and its re-seat chain started. Empty for
+    // a campaign that declares none → byte-identical.
+    setup.extend(vehicle_setup(plan));
     // Forceload lifecycle (map-editor audit finding 6, planner decision). The
     // edit-AABB forceloads exist for ONE reason — letting the one-shot
     // edit writes land — and `place_verify` above has now proven every
@@ -996,17 +1042,29 @@ pub(super) fn emit_functions(
         let area = plan.quest_area(q.id.as_str()).unwrap_or("");
         let qa = quest_active_score(q.id.as_str());
         for o in &q.objectives {
-            if activation_commands(plan, holders, area, o).is_empty() {
+            if activation_commands(plan, holders, area, o).is_empty()
+                && clocks_started_by_objective(c, o.id().as_str()).is_empty()
+            {
                 continue;
             }
+            // Activation is the tick the party is told of the objective
+            // (spec-0133 §3: "the tick its told guard first holds"): for an
+            // objective a press serves, before its own gate holds — the presses
+            // are the work its clock times.
             tick.push(format!(
                 "execute{} unless score {} dw.sys matches 1 run function {ns}:activate_{}",
-                pending_guard(plan, o, &qa),
+                told_guard(plan, o, &qa),
                 activation_flag(o.id().as_str()),
                 safe_obj_fn(o.id().as_str())
             ));
         }
     }
+    // spec-0133 §3: a quest that starts a clock runs its activation once, the
+    // tick it is active. Empty for a campaign with no `quest-start` limit.
+    tick.extend(quest_start_drivers(plan));
+    // spec-0133 §3: an objective whose clock ran out before it opened settles
+    // expired the tick it opens. Empty without such a limit.
+    tick.extend(born_expired_drivers(plan));
     // **The wave countdown is a MEASUREMENT of the living bodies, not a tally of
     // kills.** One line pair per spawned wave, recomputed every tick, ahead of
     // every gate that reads the countdown.
@@ -1123,6 +1181,21 @@ pub(super) fn emit_functions(
                     // `crate::compiler::reach::check_reach_completion` proves the party can
                     // get inside it. v0.2 keeps the sphere, so hello-world /
                     // keep-crawl stay byte-identical.
+                    //
+                    // spec-0139 §4, as amended: a reach that declares a course
+                    // is reached by that race being over — its anchor is where
+                    // the course ends, and a racer reaches it by finishing — so
+                    // the race's end completes it wherever the party stands. A
+                    // party still on the course when the grace runs out is not
+                    // owed a ride to the line before the story goes on.
+                    if o.course().is_some() {
+                        tick.push(format!(
+                            "execute as @a{} run function {ns}:complete_{}",
+                            pending_guard(plan, o, &qa),
+                            safe_obj_fn(id.as_str())
+                        ));
+                        continue;
+                    }
                     tick.push(format!(
                         "execute as @a{} if entity @s[{}] run function {ns}:complete_{}",
                         pending_guard(plan, o, &qa),
@@ -1171,26 +1244,36 @@ pub(super) fn emit_functions(
                         "execute as @a[scores={{{trigger}=1..}}] run scoreboard players reset @s {trigger}"
                     ));
                 }
-                Objective::Collect {
-                    id, item, count, ..
-                } => {
-                    // Complete for a player already holding the item (gap 13): a
+                Objective::Collect { id, count, .. } => {
+                    // Complete for a party already holding the item (gap 13): a
                     // `collect` normally completes via an `inventory_changed`
                     // advancement whose reward revokes-to-re-arm, and that will NOT
                     // re-fire while the item is merely held — so an item pocketed
                     // before the objective activated could leave it stuck open. This
-                    // per-tick held check closes it: store the held count, then
-                    // complete once the guards hold and the player carries >= the
-                    // required count — whether the item was taken before or after
-                    // activation. `store result … if items` captures the total
-                    // matching item count across the inventory.
+                    // per-tick held check closes it: store each player's held
+                    // count — `store result … if items` captures the total
+                    // matching item count across the inventory, of the stack its
+                    // holder placed when it adopts one (spec-0111 §4.2) — and
+                    // complete once the guards hold and the count is met.
+                    //
+                    // **The count is the party's** (spec-0141 §3.1): progress is
+                    // a fact about the party, so three of an item gathered by
+                    // three players is three. Each player's count is summed
+                    // into `#hold dw.sys`, and the objective completes as the
+                    // first player who carries one of them — the acting player
+                    // a `carrier: one` hand-off needs. The advancement keeps
+                    // reading one inventory, and this line is what it misses.
+                    let item = collect_predicate(o).expect("a collect has a predicate");
+                    let guard = pending_guard(plan, o, &qa);
+                    tick.push(format!("scoreboard players set {COLLECT_PARTY} dw.sys 0"));
                     tick.push(format!(
-                        "execute as @a{} store result score @s {COLLECT_HOLD} if items entity @s container.* {item}",
-                        pending_guard(plan, o, &qa)
+                        "execute as @a{guard} store result score @s {COLLECT_HOLD} if items entity @s container.* {item}"
                     ));
                     tick.push(format!(
-                        "execute as @a{} if score @s {COLLECT_HOLD} matches {count}.. run function {ns}:complete_{}",
-                        pending_guard(plan, o, &qa),
+                        "execute as @a{guard} run scoreboard players operation {COLLECT_PARTY} dw.sys += @s {COLLECT_HOLD}"
+                    ));
+                    tick.push(format!(
+                        "execute as @a{guard} if score @s {COLLECT_HOLD} matches 1.. if score {COLLECT_PARTY} dw.sys matches {count}.. run function {ns}:complete_{}",
                         safe_obj_fn(id.as_str())
                     ));
                 }
@@ -1266,6 +1349,18 @@ pub(super) fn emit_functions(
     // spec-0101: every watching body turns to the player it watches. Empty for
     // a campaign that declares no watcher → byte-identical.
     tick.extend(crate::compiler::watching::tick_lines(plan));
+    // spec-0136: every body in the air takes its tick's step of the arc. Empty
+    // for a campaign with no `hop` → byte-identical.
+    tick.extend(moves::tick_lines(plan));
+    // spec-0139: every racer of a running race is asked for its next
+    // checkpoint. Empty for a campaign with no race → byte-identical.
+    tick.extend(race_tick(plan));
+    // spec-0141 §3.2: a member behind the party's grants is handed the next
+    // one. Empty for a campaign that issues none → byte-identical.
+    tick.extend(grant_tick(plan));
+    // A member behind the party's crossings is carried to where the party
+    // is. Empty for a campaign that never crosses → byte-identical.
+    tick.extend(teleport::crossing_tick(plan, &crossings));
     tick.extend(named_state_tick(plan));
     tick.extend(economy_tick(plan));
     // spec-0104 §6–§8: the guidance scan, the highlight polls, the compass
@@ -1305,6 +1400,7 @@ pub(super) fn emit_functions(
     // --- The clickable body of each sealed shortcut door ---
     // Empty for a campaign with no shortcut → byte-identical output.
     fns.extend(pst_fns(plan));
+    fns.extend(super::press::area_fns(plan));
     // --- spec-0016 §4 timed-gate clock functions ---
     fns.extend(emit_timed_gate_functions(plan));
     // --- v0.6 stealth-beat functions (spec-0014) ---
@@ -1315,6 +1411,10 @@ pub(super) fn emit_functions(
     fns.extend(emit_loop_functions(plan));
     // --- spec-0102 pulse functions ---
     fns.extend(emit_pulse_functions(plan, pulses));
+    fns.extend(emit_vehicle_functions(plan));
+    fns.extend(board_fns(plan));
+    fns.extend(race_fns(plan, guide));
+    fns.extend(mode_fns(plan));
     // --- spec-0032 trade and recovery-stake functions ---
     fns.extend(emit_shop_functions(plan));
     fns.extend(emit_stake_functions(plan, stake_table));
@@ -1322,6 +1422,7 @@ pub(super) fn emit_functions(
 
     // --- cs_repair: rejoin-after-cutscene repair (see the `tick` driver above) ---
     fns.extend(cutscene_repair_fns(plan));
+    fns.extend(cutscene_place_fns(plan));
 
     // --- join_place: first-join placement (see the `tick` driver above) ---
     //
@@ -1431,6 +1532,11 @@ pub(super) fn emit_functions(
 
     // --- campaign_complete (shared by campaign-complete effect) ---
     fns.extend(campaign_complete_fns(plan, chrome));
+    // spec-0133: every limit's clock, settlement and countdown. Empty for a
+    // campaign with none → byte-identical.
+    fns.extend(limit_fns(plan, chrome, holders, guide));
+    fns.extend(super::quorum::quorum_fns(plan, chrome, holders, guide));
+    fns.extend(super::limit::failure_fns(plan, chrome, holders, guide));
 
     // --- v0.3: wave spawn functions + verb reward functions ---
     fns.extend(wave_fns(plan, wave_placements, lane_routes, &item_combat));
@@ -1447,9 +1553,18 @@ pub(super) fn emit_functions(
     // path names on each step it is loose on.
     fns.extend(actor_census_fns(plan));
     fns.extend(sequence_fns(plan));
+    // spec-0136: the hop driver and the functions of every cadenced effect.
+    fns.extend(moves::hop_fns(plan));
+    fns.extend(moves::cadence_fns(plan));
     fns.extend(teleport_fns(plan));
+    fns.extend(teleport::crossing_fns(plan, &crossings));
+    fns.extend(teleport::party_teleport_helper_fns(plan, &crossings));
+    fns.extend(grant_fns(plan));
     fns.extend(cutscene_fns(plan, moves, actor_moves));
     fns.extend(env_trigger_fns(plan, chrome));
+    // spec-0134 §1: the census tick and each `body-enters` dispatch. Empty
+    // for a campaign that counts nothing -> byte-identical.
+    fns.extend(census::census_fns(plan, chrome));
     fns.extend(trap_fns(plan, trap_gates));
     // spec-0022: the proven per-cell volley geometry and the settled collapse
     // debris. Empty for a campaign using neither verb (byte-identical).

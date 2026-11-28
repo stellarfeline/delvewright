@@ -7,13 +7,14 @@
 //! were the ones a reader happened to add. `the_module_list_names_every_module`
 //! (`tests/it/module_list.rs`) is what keeps it whole.
 //!
-//! - [`acts`]: the acts on every walked path — what the party must do, where, and from where it stands (spec-0104), read by `DW0863`.
+//! - [`absent`]: the party is every member, present or not — the census of lasting writes onto the present and of picks of one player (`DW1126`/`DW1127`).
+//! - [`acts`]: the acts on every walked path — what the party must do, where, and from where it stands (spec-0104), read by `DW0863` and by [`clue`].
 //! - [`affordance`]: the engine-fixture class tags and the region-selector exclusion (`DW0545`).
 //! - [`analyze`]: deep quest/objective reachability (`DW02xx`, exit 2).
 //! - [`approach`]: a body the party talks to faces their approach, or watches it (`DW1025`).
 //! - [`assembled`]: the shared assembled-world block model every geometric proof reads.
 //! - [`assembly`]: an assembly's hitbox, reach and strike judgements, and its emission (spec-0082).
-//! - [`atmos`]: sound-event validation (`DW0326`), the refused `play-sound at: actor` (`DW0335`), and the `delve:art` banner font (`DW0328`).
+//! - [`atmos`]: sound-event validation (`DW0326`) and the `delve:art` banner font (`DW0328`).
 //! - [`atmosphere`]: a campaign's declared skies (spec-0080) — the attribute, paint and declaration refusals (`DW0928`–`DW0930`), the biome each atmosphere ships as, and the one writer of `fillbiome`.
 //! - [`attached`]: every block the build writes is one the server keeps, by the jar's measured `canSurvive` (`DW1002`).
 //! - [`ballistics`]: the one-time ballistic instrument that measured the reach graph's simulator against the pinned jar (spec-0113 §8.2); no build emits it and no CI job runs it.
@@ -35,6 +36,7 @@
 //! - [`clearance`]: the body-vs-block proof — no body occupies the same space as block geometry (`DW0450`/`DW0451`).
 //! - [`clickbox`]: the one rule every compiler-placed click box is built by — each face near the block grid pushed one margin past it — and its proof over the shipped bytes that a box is strictly nearer than any block it stands in (`DW1013`).
 //! - [`clock`]: the clock binding line — every time value the campaign states, as the clock it resolves to (spec-0081 §5.5).
+//! - [`clue`]: a step's stated clue is presented before the step on the main line (`DW1137`, `DW1136`; spec-0143).
 //! - [`cohabit`]: one mark, one body — two bodies whose lifetimes overlap may not be declared on one cell (`DW0896`).
 //! - [`combat`]: compile-time combat winnability — the arithmetic half of the combat proofs.
 //! - [`commands`]: the vendored 1.21.11 Brigadier command-tree validator.
@@ -66,6 +68,7 @@
 //! - [`healthbar`]: a fight's health bar — its emission, and the colour/style vocabulary read from the pinned command tree (`DW0911`).
 //! - [`hold`]: how long a cutscene holds the party, per critical-path step — what a step's completion schedules and what its walk passes.
 //! - [`holders`]: the holder census — every container and holder entity is loot, a collect, a device, scenery or exempt (`DW1018`, `DW1024`) — and the holder entities a piece carries, owned, summoned and proven takeable (`DW1037`, `DW1038`).
+//! - [`hop`]: `DW1103` — a staged body's hop passes through no block at the cell it is placed on (spec-0136).
 //! - [`horizon`]: the one place a resolved `horizon` becomes the physical facts the rest of the compiler reads.
 //! - [`integrity`]: the emitted call graph is closed — every `function` call points at a function the compiler wrote (`DW0497`).
 //! - [`lethal`]: lethal volumes — the proofs a box that kills owes the completability model.
@@ -75,14 +78,17 @@
 //! - [`load`]: read a campaign directory into the DSL's `RawCampaign`, keeping the raw bytes for input hashing.
 //! - [`r#loop`]: an endless corridor (spec-0086) — the slab, the closed view, identical blocks and light, and the loop's seal and exercise (`DW0945`–`DW0950`).
 //! - [`loot`]: container-fill proofs over the assembled world (`DW0431`/`DW0438`).
+//! - [`loss`]: a task the story loses — where a `fail-objective` stands so the story worlds date it, an elective act that fails a task as a world of its own, and `DW1112` where no world can.
 //! - [`mark`]: a mark stays in the room its anchor names — an offset that leaves its anchor's piece is refused (`DW0897`).
 //! - [`massing`]: the L2 massing verbs — declarative control of a pool area's solved jigsaw layout.
+//! - [`mode`]: a mode over the path — a step that performs an objective the mode then on holds (`DW1124`), and the mode binding (spec-0140).
 //! - [`music`]: what every biome a camera can stand in plays, what each cutscene hears and what each `stop-sound` cuts — the music ledger and `DW1032`.
 //! - [`muster`]: what a wave declares, phrased as questions the live bodies are asked.
 //! - [`nav`]: compile-time navigation over the solved voxel grid.
 //! - [`notes`]: the build's binding notes, printed as said or held by a caller that writes them elsewhere.
 //! - [`observer`]: a watching player is out of play everywhere — the positional-selector census a respawn wait owes (`DW0926`).
 //! - [`onkill`]: whether a fight comes back, and the `on_kill.fires` judgement it owes (`DW0914`/`DW0915`).
+//! - [`owncells`]: a generated PackTest template lays down every world container it reads before it reads it.
 //! - [`placed`]: the placements ledger — every block, container item and body the datapack places outside the templates, and every removal, one record each, the command written from the record (spec-0112 §4).
 //! - [`plan`]: resolve a validated campaign into the placement + naming model emission reads.
 //! - [`plot`]: a plot is built as it was planned — its parts bound, judged (`DW1074`) and measured into `validation/plot-program.json` (spec-0125).
@@ -92,8 +98,10 @@
 //! - [`pressable`]: what a player's click reaches at an anchor — the one authority every `strike`/`use` trigger dispatches from.
 //! - [`promise`]: an objective keeps the promise its prompt makes (`DW0860`–`DW0863`).
 //! - [`pulse`]: a sound that beats over a place — its derived range and listening stations (`DW0994`, `DW0995`).
+//! - [`rail`]: rails as a medium — the rail cells of the assembled world joined by their shapes, and the run a pushed minecart takes (spec-0135).
 //! - [`raster`]: the shared RGBA canvas and bitmap-text primitives the blocking chart, the contact sheet and a labelled frame draw on.
 //! - [`reach`]: what completes a `reach` — the one authority for the volume a body has to be in.
+//! - [`recording`]: `DW1104` — a `record-outcome` some story world shows (spec-0137).
 //! - [`region_fill`]: what one region write of a block leaves in each cell — a two-high block's halves by course.
 //! - [`registry`]: the full pinned-MC item registry and the prefab/anchor metadata.
 //! - [`rehearsal`]: the compile-time inventory of every rehearsable cutscene beat and every shot inside it.
@@ -130,6 +138,7 @@
 //! - [`ways`]: what a campaign does with a piece's contingent ways.
 //! - [`wrongside`]: which side of a sealed shortcut door a player is standing on.
 
+pub mod absent;
 pub mod acts;
 pub mod affordance;
 pub mod analyze;
@@ -158,6 +167,7 @@ pub mod claims;
 pub mod clearance;
 pub mod clickbox;
 pub mod clock;
+pub mod clue;
 pub mod cohabit;
 pub mod combat;
 pub mod commands;
@@ -188,6 +198,7 @@ pub mod handback;
 pub mod healthbar;
 pub mod hold;
 pub mod holders;
+pub mod hop;
 pub mod horizon;
 pub mod integrity;
 pub mod lethal;
@@ -197,8 +208,10 @@ pub mod link;
 pub mod load;
 pub mod r#loop;
 pub mod loot;
+pub mod loss;
 pub mod mark;
 pub mod massing;
+pub mod mode;
 pub mod music;
 pub mod muster;
 pub mod nav;
@@ -206,6 +219,7 @@ pub(crate) mod nbtread;
 pub mod notes;
 pub mod observer;
 pub mod onkill;
+pub mod owncells;
 pub mod placed;
 pub mod plan;
 pub mod plot;
@@ -215,8 +229,10 @@ pub mod presence;
 pub mod pressable;
 pub mod promise;
 pub mod pulse;
+pub mod rail;
 pub mod raster;
 pub mod reach;
+pub mod recording;
 pub mod region_fill;
 pub mod registry;
 pub mod rehearsal;

@@ -199,9 +199,16 @@ fn completion_writes_the_party_holder_and_addresses_everyone() {
         &out,
         "datapack/data/keep-trial/function/complete_o_slay.mcfunction",
     );
-    assert!(
-        body.starts_with("scoreboard players set #party dw.o_slay 1"),
-        "the party score flips first: {body}"
+    let mut lines = body.lines();
+    assert_eq!(
+        lines.next(),
+        Some("execute if score #party dw.o_slay matches 1 run return 0"),
+        "a completion already run returns first: {body}"
+    );
+    assert_eq!(
+        lines.next(),
+        Some("scoreboard players set #party dw.o_slay 1"),
+        "then the party score flips, before any effect: {body}"
     );
     assert!(
         body.contains("tellraw @a ") && body.contains("playsound") && body.contains(" @a"),
@@ -253,9 +260,16 @@ fn give_item_carrier_selects_party_or_completing_player() {
         &out,
         "datapack/data/and-join/function/complete_o_talk.mcfunction",
     );
+    // spec-0141 §3.2: the default give-item arms the whole party as a grant,
+    // whose function gives every present player and counts the issue.
     assert!(
-        talk.contains("give @a minecraft:torch"),
-        "the default give-item arms the whole party: {talk}"
+        talk.lines().any(|l| l == "function and-join:grant_0"),
+        "the default give-item is issued as a grant: {talk}"
+    );
+    let grant = text(&out, "datapack/data/and-join/function/grant_0.mcfunction");
+    assert!(
+        grant.starts_with("give @a minecraft:torch"),
+        "the grant arms the whole party: {grant}"
     );
     // The class kit's `carrier: "one"` item enters the party exactly once.
     let kit = text(
@@ -550,4 +564,49 @@ fn a_declared_join_or_carrier_without_its_template_is_unbound() {
         b.line()
     );
     assert_eq!(b.to_json()["unbound"], true);
+}
+
+/// **A join template owns every score its assertions read**: with the two arms
+/// limited, the join's guard reads each arm's *settled* score, which a sibling
+/// template (a limit's `done`/`expires` template) leaves at 1. The template
+/// clears it, with the arm's expired score, before its first probe — never
+/// leaving the verdict to the order the batch happens to run in.
+#[test]
+fn a_join_template_clears_the_settled_scores_its_guard_reads() {
+    let dir = std::env::temp_dir().join(format!("dw-party-settled-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    common::copy_dir_all(&and_join_dir(), &dir);
+    common::patch_file(&dir.join("quests.json"), |v| {
+        for q in v["content"]["quests"].as_array_mut().unwrap() {
+            for o in q["objectives"].as_array_mut().unwrap() {
+                if matches!(
+                    o["id"].as_str(),
+                    Some("obj/ward-north") | Some("obj/ward-south")
+                ) {
+                    o["limit"] = serde_json::json!({"ticks": 1200, "on_expire": []});
+                }
+            }
+        }
+    });
+    let out = build_dir(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    let t = text(
+        &out,
+        "packtest-datapack/data/and-join/test/party_join_shrine.mcfunction",
+    );
+    let first_probe = t
+        .find("assert score #pj_")
+        .expect("the template probes its guard");
+    for arm in ["ward_north", "ward_south"] {
+        for score in [format!("dw.os_{arm}"), format!("dw.x_{arm}")] {
+            let clear = format!("scoreboard players set #party {score} 0");
+            let at = t
+                .find(&clear)
+                .unwrap_or_else(|| panic!("the template never clears `{score}`:\n{t}"));
+            assert!(
+                at < first_probe,
+                "`{score}` is cleared after the first probe"
+            );
+        }
+    }
 }

@@ -52,13 +52,35 @@ pub(in crate::compiler::nav) fn route_walked_legs(
         ) else {
             continue;
         };
-        if let Some(cells) = leg_world.find_path(start, goal) {
+        if let Some(cells) = leg_world.find_route(start, goal) {
+            let water = cells
+                .iter()
+                .copied()
+                .filter(|&c| leg_world.swims_in(c))
+                .collect();
             let use_gates = cells
                 .iter()
                 .copied()
                 .filter(|&c| leg_world.is_use_gate(c))
                 .collect();
             let climbs = leg_world.climb_runs(&cells);
+            // A pair of consecutive cells more than a step apart that no
+            // declared jump joins is a hop the route took.
+            let hops = cells
+                .windows(2)
+                .filter(|w| {
+                    (w[1][0] - w[0][0]).abs() + (w[1][2] - w[0][2]).abs() > 1
+                        && !leg_world.declared_jumps.contains(&(w[0], w[1]))
+                })
+                .map(|w| {
+                    (
+                        w[0],
+                        w[1],
+                        leg_world.hop_sprint(w[0], w[1]).unwrap_or(true),
+                        leg_world.run_up(w[0], w[1]),
+                    )
+                })
+                .collect();
             out.push((
                 LegRoute {
                     from: pair[0].pos,
@@ -68,6 +90,8 @@ pub(in crate::compiler::nav) fn route_walked_legs(
                     cells,
                     use_gates,
                     climbs,
+                    water,
+                    hops,
                     // The leg carries the world it was PROVEN over, not just the
                     // route. Anything that re-judges these cells has to ask this
                     // value for the world to judge them in — see
@@ -91,6 +115,35 @@ pub(in crate::compiler::nav) fn route_walked_legs(
 /// `, `, or the honest `(none — the volume set is empty)` when the counterfactual
 /// found a route that touches no declared volume, which would itself be a bug in
 /// this proof rather than in the campaign.
+/// What the keep-out volumes named by `ids` are, as a refusal says it: an
+/// armed objective's completion volume (due later; a body there completes it
+/// out of turn), and a walk-fired trigger's firing volume (its gate open and
+/// never performed by this world; a body there fires it). Each id once, in the
+/// order given; a trigger is told by its kind's `trigger/` prefix.
+fn keep_out_what(ids: &[&str]) -> String {
+    let mut seen = BTreeSet::new();
+    let ids: Vec<&str> = ids.iter().copied().filter(|i| seen.insert(*i)).collect();
+    let (triggers, objectives): (Vec<&str>, Vec<&str>) =
+        ids.iter().partition(|i| i.starts_with("trigger/"));
+    let mut parts = Vec::new();
+    if !objectives.is_empty() || triggers.is_empty() {
+        parts.push(format!(
+            "the completion volume of {}, armed while the party walks this leg and due only \
+             later on the path — a body there completes it out of turn",
+            names_of(&objectives)
+        ));
+    }
+    if !triggers.is_empty() {
+        parts.push(format!(
+            "the firing volume of {}, whose gate holds while the party walks this leg and which \
+             this path never performs — a body there fires it, and the world played is \
+             not the one planned",
+            names_of(&triggers)
+        ));
+    }
+    parts.join("; and ")
+}
+
 fn names_of(ids: &[&str]) -> String {
     if ids.is_empty() {
         return "(none — the counterfactual route touches no declared volume; this is a \
@@ -159,7 +212,31 @@ pub(crate) struct Carries<'p> {
     pub(in crate::compiler::nav) gathers: &'p [crate::compiler::link::GatherPlan],
     pub(in crate::compiler::nav) live: &'p [Vec<usize>],
     pub(in crate::compiler::nav) steps: &'p [Step],
+    /// The plan's vehicles (spec-0135 §4): a ride carries a leg no walk and no
+    /// link crosses.
+    pub(in crate::compiler::nav) vehicles: &'p [crate::compiler::nav::vehicle::VehiclePlan],
+    /// The legs the campaign declares ridden: objective id → vehicle index.
+    pub(in crate::compiler::nav) declared: &'p BTreeMap<String, usize>,
+    /// The ridden objectives that wait for their own rider
+    /// ([`crate::compiler::plan::Plan::rides_aboard`]).
+    pub(in crate::compiler::nav) aboard: &'p BTreeSet<String>,
+    /// The legs the campaign declares run as a race's course (spec-0139 §4):
+    /// objective id → the checkpoints' boxes, in the order passed.
+    pub(in crate::compiler::nav) courses:
+        &'p BTreeMap<String, Vec<crate::compiler::nav::race::CellBox>>,
 }
+
+/// The declared courses of a proof that carries none.
+#[cfg(test)]
+static NO_COURSES: BTreeMap<String, Vec<crate::compiler::nav::race::CellBox>> = BTreeMap::new();
+
+/// The declared rides of a proof that carries none.
+#[cfg(test)]
+static NO_RIDES: BTreeMap<String, usize> = BTreeMap::new();
+
+/// The riders-gated objectives of a proof that carries none.
+#[cfg(test)]
+static NO_ABOARD: BTreeSet<String> = BTreeSet::new();
 
 impl<'p> Carries<'p> {
     /// Nothing to be carried by: the walk proof alone.
@@ -170,6 +247,10 @@ impl<'p> Carries<'p> {
             gathers: &[],
             live: &[],
             steps: &[],
+            vehicles: &[],
+            declared: &NO_RIDES,
+            aboard: &NO_ABOARD,
+            courses: &NO_COURSES,
         }
     }
 
@@ -180,6 +261,10 @@ impl<'p> Carries<'p> {
             gathers: &plan.gathers,
             live: &plan.critical_path_live_links,
             steps: &plan.critical_path,
+            vehicles: &plan.vehicles,
+            declared: &plan.declared_rides,
+            aboard: &plan.rides_aboard,
+            courses: &plan.declared_courses,
         }
     }
 
@@ -204,6 +289,9 @@ pub struct RouteBinding {
     pub carried: usize,
     /// Of those, legs a loop's exercise move carries (spec-0086 §5.2).
     pub looped: usize,
+    /// Of those, legs a vehicle carries (spec-0135 §4). Read by the vehicle
+    /// binding, not by this line.
+    pub ridden: usize,
     /// Links the campaign declares.
     pub links: usize,
     /// Of those, links live at the end of some leg.
@@ -428,12 +516,24 @@ pub fn interaction_stances(
 /// `body` — [`crate::compiler::strand::eye_reaches_box`]'s measure with the
 /// reach a parameter.
 fn eye_within(w: &World, p: [i32; 3], body: &BodyBox, reach: f64) -> bool {
+    eye_point_within(standing_eye(w, p), body, reach)
+}
+
+/// The eye of a body standing in `p`.
+fn standing_eye(w: &World, p: [i32; 3]) -> [f64; 3] {
     use delvewright_dsl::metrics::PLAYER_EYE_HEIGHT;
-    let eye = [
+    [
         f64::from(p[0]) + 0.5,
         w.feet_y(p) + PLAYER_EYE_HEIGHT,
         f64::from(p[2]) + 0.5,
-    ];
+    ]
+}
+
+/// Whether the eye at `eye` is within `reach` of the nearest point of `body`
+/// — the measure the server reads a block use and an entity interaction by
+/// (`Player.isWithinBlockInteractionRange`, `isWithinEntityInteractionRange`:
+/// the eye position to the target's box).
+pub fn eye_point_within(eye: [f64; 3], body: &BodyBox, reach: f64) -> bool {
     let gap = |e: f64, lo: f64, hi: f64| (lo - e).max(e - hi).max(0.0);
     let d = [
         gap(eye[0], body.lo[0], body.hi[0]),
@@ -450,12 +550,19 @@ fn eye_within(w: &World, p: [i32; 3], body: &BodyBox, reach: f64) -> bool {
 /// press: the client's pick stops at the first block it meets. The eye's own
 /// cell and the cells the box stands in never block.
 fn sees_body(w: &World, p: [i32; 3], body: &BodyBox) -> bool {
-    use delvewright_dsl::metrics::PLAYER_EYE_HEIGHT;
-    let eye = [
-        f64::from(p[0]) + 0.5,
-        w.feet_y(p) + PLAYER_EYE_HEIGHT,
-        f64::from(p[2]) + 0.5,
-    ];
+    sees_from(w, standing_eye(w, p), Some(p), body)
+}
+
+/// [`sees_body`] from an eye at `eye` that stands in no cell of its own — a
+/// rider's (spec-0135 §5): the cell the eye is in never blocks.
+pub fn eye_point_sees(w: &World, eye: [f64; 3], body: &BodyBox) -> bool {
+    sees_from(w, eye, None, body)
+}
+
+/// The sight rule, from `eye`; `feet` is the cell a standing body's ray may
+/// pass through as its own.
+fn sees_from(w: &World, eye: [f64; 3], feet: Option<[i32; 3]>, body: &BodyBox) -> bool {
+    let p = feet.unwrap_or_else(|| eye.map(|v| v.floor() as i32));
     let own = body.cells();
     let mid = |i: usize| (body.lo[i] + body.hi[i]) / 2.0;
     let inset = |i: usize| (0.1f64).min((body.hi[i] - body.lo[i]) / 4.0);
@@ -552,7 +659,7 @@ fn nearest_stand(w: &World, from: &VisitedPos, cands: &[[i32; 3]]) -> Option<[i3
     let start = w.snap_endpoint(from.pos, false)?;
     cands
         .iter()
-        .filter_map(|c| w.find_path(start, *c).map(|p| (p.len(), *c)))
+        .filter_map(|c| w.find_route(start, *c).map(|p| (p.len(), *c)))
         .min()
         .map(|(_, c)| c)
 }
@@ -664,6 +771,296 @@ fn decompose(
     false
 }
 
+impl Carries<'_> {
+    /// **Whether the party arrives at step `k`'s position carried by a vehicle**
+    /// (spec-0135 §4, §5): `k` is a `ride` step, or an act done from the
+    /// seat of the `stays` ride directly in front of it.
+    fn ridden_into(&self, k: usize) -> bool {
+        matches!(self.steps.get(k), Some(Step::Ride { .. }))
+            || (k > 0 && matches!(self.steps.get(k - 1), Some(Step::Ride { stays: true, .. })))
+    }
+
+    /// **The vehicle the leg ending at step `k` is declared ridden on**
+    /// (spec-0135 §4): the `ride` of the objective the step performs. `None`
+    /// for a step that performs no objective, one that lets its objective
+    /// lapse, and one whose ride is already in the path — a `ride` step stands
+    /// directly in front of it.
+    fn declared_ride(&self, k: usize) -> Option<usize> {
+        let step = self.steps.get(k)?;
+        if matches!(step, Step::Expire { .. }) {
+            return None;
+        }
+        if k > 0 && matches!(self.steps.get(k - 1), Some(Step::Ride { .. })) {
+            return None;
+        }
+        self.declared.get(step.objective()?).copied()
+    }
+}
+
+/// **The ride that carries `from → end`** (spec-0135 §4), over the leg's own
+/// world, on vehicle `vi` — the one the leg is declared ridden on: the party
+/// walks from `from` to a boarding cell of it, rides, and leaves at a cell it
+/// walks to `end` from. Beside it, the seats of every vehicle that carries
+/// the leg.
+#[allow(clippy::too_many_arguments)]
+fn ride_leg(
+    world: &World,
+    from: &VisitedPos,
+    end: &VisitedPos,
+    region_events: &RegionEvents,
+    ancestor: &dyn Fn(usize, usize) -> bool,
+    carries: &Carries<'_>,
+    vi: usize,
+    on: RideOn<'_>,
+) -> Result<(crate::compiler::nav::vehicle::RideTake, u32), crate::compiler::nav::vehicle::RideMiss>
+{
+    let mut st =
+        world.walked_leg_region_state(region_events, ancestor, from.src_step, end.src_step);
+    // The ride is its own step in front of the one that performs the
+    // objective, so the objective's completion volume is armed and not yet due
+    // while the party rides: the ride keeps out of it as of every other armed
+    // volume, and the walk that follows is the one that enters it.
+    if let Some(Step::Reach {
+        objective_id,
+        completion,
+        ..
+    }) = carries.steps.get(end.src_step)
+        // …unless the objective waits for its own rider (a `riders` census of
+        // this vehicle in its gate): it completes under the rider and nowhere
+        // else, so the ride goes into its volume.
+        && !carries.aboard.contains(objective_id)
+    {
+        st.keep_out.push((
+            objective_id.clone(),
+            crate::compiler::reach::KeepOut::objective(objective_id.clone(), *completion).bounds(),
+        ));
+    }
+    let owned;
+    let leg: &World = if st.is_empty() {
+        world
+    } else {
+        owned = world.with_region_state(&st);
+        &owned
+    };
+    let at = |pos: [i32; 3], src: &VisitedPos| VisitedPos {
+        pos,
+        transport_before: false,
+        talk_to: false,
+        by_link: false,
+        by_loop: false,
+        ..*src
+    };
+    // The walk to the boarding cell goes round the vehicle's body, never
+    // through it: the world model holds no entity, so the cells it stands in
+    // are sealed for that walk (and named on the step, for the bot's).
+    let round_the_body = world.with_sealed(&carries.vehicles[vi].body_cells());
+    let walks = |a: [i32; 3], b: [i32; 3]| {
+        let (pa, pb) = if a == from.pos {
+            (*from, at(b, end))
+        } else if b == end.pos {
+            (at(a, end), *end)
+        } else {
+            (at(a, end), at(b, end))
+        };
+        let over = if a == from.pos {
+            &round_the_body
+        } else {
+            world
+        };
+        judge_leg(over, &[pa, pb], region_events, ancestor).is_ok()
+    };
+    use crate::compiler::nav::vehicle::{RideFrom, eye_acts_on};
+    let v = &carries.vehicles[vi];
+    // The act the leg ends in, where a rider can do it from the seat: asked
+    // of a medium cell by the rider's eye there (spec-0135 §5). A ride that
+    // only carries the party off its vehicle (`RideOn::Leave`) acts nowhere.
+    let target = match on {
+        RideOn::Leave(_) => None,
+        RideOn::Foot(_) | RideOn::Aboard(_) => carries
+            .steps
+            .get(end.src_step)
+            .and_then(|s| seat_target(leg, s)),
+    };
+    let acts_on = |w: &crate::compiler::nav::vehicle::VehiclePlan, m: [i32; 3]| {
+        target.is_some_and(|(body, reach)| {
+            w.rider_eye(leg, m)
+                .is_some_and(|eye| eye_acts_on(leg, eye, &body, reach))
+        })
+    };
+    let acts = |m: [i32; 3]| acts_on(v, m);
+    let seat_act: Option<&dyn Fn([i32; 3]) -> bool> = target.is_some().then_some(&acts as _);
+    let start = match on {
+        RideOn::Foot(_) => RideFrom::Foot(from.pos),
+        RideOn::Aboard(_) | RideOn::Leave(_) => RideFrom::Aboard(from.pos),
+    };
+    let onward = |a: [i32; 3], b: [i32; 3]| match on {
+        RideOn::Leave(onward) if b == end.pos => onward(a),
+        _ => walks(a, b),
+    };
+    // spec-0139 §6: a leg that runs a race's course is ridden through its
+    // checkpoints first. A ride that only carries the party off a vehicle it
+    // sat in for another leg's act runs none.
+    let course: &[crate::compiler::nav::race::CellBox] = match on {
+        RideOn::Leave(_) => &[],
+        RideOn::Foot(_) | RideOn::Aboard(_) => carries
+            .steps
+            .get(end.src_step)
+            .and_then(Step::objective)
+            .and_then(|o| carries.courses.get(o))
+            .map_or(&[], Vec::as_slice),
+    };
+    let ride = crate::compiler::nav::vehicle::ride_of(
+        leg, vi, v, start, &onward, end.pos, seat_act, course,
+    )?;
+    let seats = match on {
+        // Aboard, the party is the one the boarding seated.
+        RideOn::Aboard(seats) => seats,
+        RideOn::Leave(_) => crate::compiler::nav::vehicle::PARTY_SEATS,
+        RideOn::Foot(false) => crate::compiler::nav::vehicle::PARTY_SEATS,
+        RideOn::Foot(true) => crate::compiler::nav::vehicle::boardable_seats(
+            leg,
+            carries.vehicles,
+            vi,
+            from.pos,
+            &walks,
+            end.pos,
+            target.is_some().then_some(&acts_on as _),
+        ),
+    };
+    Ok((ride, seats))
+}
+
+/// How a ride leg starts and what it ends in (spec-0135 §4, §5).
+#[derive(Clone, Copy)]
+enum RideOn<'a> {
+    /// On foot: board the vehicle at its mark — counting the seats every
+    /// vehicle boardable there carries (`DW1099`) when asked.
+    Foot(bool),
+    /// Aboard at the leg's start, the party the boarding seated (its seats).
+    Aboard(u32),
+    /// Aboard at the leg's start, and the leg is not the vehicle's: ride on
+    /// to a leaving cell from which the rest of the leg goes on (`onward`).
+    Leave(&'a dyn Fn([i32; 3]) -> bool),
+}
+
+/// **What a leg's act is done on, where a rider can do it from the seat**
+/// (spec-0135 §5): the box the act is aimed at and the reach it is judged at.
+/// A container a `collect` opens, and a lever or a button an `interact`
+/// presses, are a block used at the block reach; an `interact`'s hitbox and
+/// a `talk-to`'s NPC are a body clicked at the entity reach. Every other act
+/// is done on foot: a fight takes the body where the fight goes, a drop is
+/// picked up off the floor, a gathered item (DSL v0.81) is got standing at
+/// its anchor, a frame or a stand is taken from the stance its
+/// own pass proved (`DW1037`), and a `reach-anchor` is entered, not reached
+/// for.
+fn seat_target(world: &World, step: &Step) -> Option<(BodyBox, f64)> {
+    use crate::compiler::crosshair::{BLOCK_INTERACTION_REACH, INTERACTION_REACH};
+    match step {
+        Step::Collect {
+            pos,
+            dropped: None,
+            gathered: false,
+            ..
+        } if !world.holder_stances.contains_key(pos) => {
+            Some((BodyBox::block(*pos), BLOCK_INTERACTION_REACH))
+        }
+        Step::Interact {
+            area: Some((lo, hi)),
+            ..
+        } => Some((
+            BodyBox {
+                lo: lo.map(f64::from),
+                hi: [
+                    f64::from(hi[0]) + 1.0,
+                    f64::from(hi[1]) + 1.0,
+                    f64::from(hi[2]) + 1.0,
+                ],
+            },
+            INTERACTION_REACH,
+        )),
+        Step::Interact {
+            pos,
+            block: Some(_),
+            ..
+        } => Some((BodyBox::block(*pos), BLOCK_INTERACTION_REACH)),
+        Step::Interact {
+            pos, block: None, ..
+        }
+        | Step::TalkTo { pos, .. } => Some((BodyBox::interaction(*pos), INTERACTION_REACH)),
+        _ => None,
+    }
+}
+
+/// `DW0311` for a leg declared ridden that its vehicle does not carry
+/// (spec-0135 §4) — `aboard` when the party sat in it at the leg's start.
+fn unridden(
+    cur: &VisitedPos,
+    next: &VisitedPos,
+    v: &crate::compiler::nav::vehicle::VehiclePlan,
+    miss: crate::compiler::nav::vehicle::RideMiss,
+    aboard: bool,
+    walks: bool,
+) -> Failure {
+    Failure {
+        code: DW_CRITICAL_UNROUTABLE,
+        message: if aboard {
+            format!(
+                "critical path: the party sits in `{}` (a {}) at {:?} after an act done from \
+                 its seat, and that vehicle carries it no further toward {:?}: {}. Move the \
+                 vehicle's `bounds` or build its medium through, so the ride goes on to a \
+                 cell the next act is done from or a shore the party walks on from.",
+                v.id,
+                v.kind.token(),
+                cur.pos,
+                next.pos,
+                miss.words(),
+            )
+        } else {
+            format!(
+                "critical path: the leg from {:?} to {:?} is declared ridden on `{}` \
+                 (a {}, seated at {:?}), and that ride does not carry it: {}. {} Move \
+                 the vehicle's mark or its `bounds`, build its medium through to the \
+                 leg's end, or drop the objective's `ride` so the leg is walked.",
+                cur.pos,
+                next.pos,
+                v.id,
+                v.kind.token(),
+                v.seat,
+                miss.words(),
+                if walks {
+                    "The party can walk this leg; it is the ride that has no route."
+                } else {
+                    "The party cannot walk this leg either."
+                },
+            )
+        },
+    }
+}
+
+/// `DW1099`'s last arm: a ride the party has no walk around seats too few.
+fn too_few_seats(
+    from: &VisitedPos,
+    end: &VisitedPos,
+    v: &crate::compiler::nav::vehicle::VehiclePlan,
+    seats: u32,
+) -> Failure {
+    Failure {
+        code: crate::compiler::nav::vehicle::DW_VEHICLE_UNBOARDABLE,
+        message: format!(
+            "critical path: the party cannot walk from {:?} to {:?}, and the ride that carries \
+             the leg — `{}`, a {} — and every other vehicle boardable there seat {seats} of the \
+             party's {}: a required ride carries the whole party, and the engine never proves a \
+             party split. Seat more vehicles there (a boat seats {}), or give the leg a walk.",
+            from.pos,
+            end.pos,
+            v.id,
+            v.kind.token(),
+            crate::compiler::nav::vehicle::PARTY_SEATS,
+            v.seats
+        ),
+    }
+}
+
 /// The link a performed `trigger` step stands for, and the cell the party
 /// stands on to perform it from `from` — `None` when the step's trigger is no
 /// link, or no stand cell of its volume is reachable from `from` (the press
@@ -761,6 +1158,9 @@ fn keep_out_stance(
     else {
         return Ok(None);
     };
+    if s.pos().is_none() {
+        return Ok(None);
+    }
     let keep = region_events.keep_out_at(step);
     let reach = match (*on, range) {
         ("approach", Some(r)) => f64::from(*r),
@@ -824,7 +1224,7 @@ fn keep_out_stance(
                 if best.is_some_and(|(bd, _, _)| bd < d2) {
                     continue;
                 }
-                let Some(route) = leg.find_path(start, c) else {
+                let Some(route) = leg.find_route(start, c) else {
                     continue;
                 };
                 let key = (d2, route.len(), c);
@@ -839,19 +1239,13 @@ fn keep_out_stance(
         None => Err(Failure {
             code: DW_CRITICAL_UNROUTABLE,
             message: format!(
-                "critical path: trigger `{trigger_id}` at {pos:?} is performed beside the \
-                 completion volume of {names}, armed while the party performs it and due only \
-                 later on the path, and no cell the party can walk to performs it from outside \
-                 that volume — whoever presses it completes the armed objective out of turn, so \
+                "critical path: trigger `{trigger_id}` at {pos:?} is performed beside {what}, \
+                 and no cell the party can walk to performs it from outside that volume, so \
                  the path the proof walks is not the path the party plays. Move the trigger or \
-                 the armed objective's anchor apart, shrink the objective's `radius`, or arm it \
-                 after the trigger is performed; do NOT reorder the path to dodge the proof.",
-                names = names_of(
-                    &near
-                        .iter()
-                        .map(|k| k.objective.as_str())
-                        .collect::<Vec<_>>()
-                ),
+                 the other act's anchor apart, shrink the objective's `radius` or the trigger's \
+                 `range`, or arm it after the trigger is performed; do NOT reorder the path to \
+                 dodge the proof.",
+                what = keep_out_what(&near.iter().map(|k| k.act.as_str()).collect::<Vec<_>>()),
             ),
         }),
     }
@@ -961,14 +1355,22 @@ pub(in crate::compiler::nav) fn route_with_links(
     };
     let mut cur = *first;
     let mut result = Ok(());
+    // The vehicle the party sits in at `cur`, and the seats its boarding
+    // counted, after a ride that stayed aboard for its act (spec-0135 §5).
+    let mut aboard: Option<(usize, u32)> = None;
     for next in &positions[1..] {
         live.extend(carries.live_at(next.src_step).iter().copied());
         if next.transport_before {
+            // A teleport unseats a rider (the record §5); a ride already in
+            // the path says where it leaves the party.
+            aboard = None;
             if next.by_link {
                 b.carried += 1;
                 if let Some(Step::Trigger { trigger_id, .. }) = carries.steps.get(next.src_step) {
                     taken.insert(format!("{trigger_id}{:?}", next.pos));
                 }
+            } else if next.by_loop && carries.ridden_into(next.src_step) {
+                b.ridden += 1;
             } else if next.by_loop {
                 b.looped += 1;
             } else {
@@ -976,6 +1378,149 @@ pub(in crate::compiler::nav) fn route_with_links(
             }
             cur = *next;
             continue;
+        }
+        // Aboard after an act done from the seat (spec-0135 §5): a leg ridden
+        // on the same vehicle goes on from where the party sits; any other
+        // leg starts with a ride on to a leaving cell, from which the rest of
+        // it is judged as every leg is.
+        if let Some((vi, seated)) = aboard.take() {
+            // A lapse walks nowhere (spec-0133 §8): the party waits where it
+            // sits, aboard, and the step's wait is that seat — not the cell
+            // the act before it named, which a rider acting from the seat
+            // never stood in.
+            if matches!(carries.steps.get(next.src_step), Some(Step::Expire { .. })) {
+                aboard = Some((vi, seated));
+                b.legs += 1;
+                b.ridden += 1;
+                takes.aboard.insert(next.src_step, vi);
+                if cur.pos != next.pos {
+                    takes.stood.insert(next.src_step, cur.pos);
+                }
+                cur = VisitedPos {
+                    pos: cur.pos,
+                    ..*next
+                };
+                continue;
+            }
+            if carries.declared_ride(next.src_step) == Some(vi) {
+                match ride_leg(
+                    world,
+                    &cur,
+                    next,
+                    region_events,
+                    ancestor,
+                    carries,
+                    vi,
+                    RideOn::Aboard(seated),
+                ) {
+                    Ok((ride, seats)) => {
+                        b.legs += 1;
+                        b.ridden += 1;
+                        if ride.stays {
+                            aboard = Some((vi, seats));
+                            cur = VisitedPos {
+                                pos: ride.leave,
+                                ..*next
+                            };
+                        } else {
+                            b.legs += 1;
+                            b.walked += 1;
+                            cur = *next;
+                        }
+                        takes.rides.insert(next.src_step, ride);
+                        continue;
+                    }
+                    Err(miss) => {
+                        result = Err(unridden(
+                            &cur,
+                            next,
+                            &carries.vehicles[vi],
+                            miss,
+                            true,
+                            false,
+                        ));
+                        break;
+                    }
+                }
+            }
+            // Off the vehicle, toward whatever the leg needs next: the walk
+            // to its end, or the boarding of the vehicle it is declared
+            // ridden on.
+            let onward = |l: [i32; 3]| {
+                let at = VisitedPos {
+                    pos: l,
+                    transport_before: false,
+                    talk_to: false,
+                    by_link: false,
+                    by_loop: false,
+                    ..*next
+                };
+                match carries.declared_ride(next.src_step) {
+                    Some(w) => ride_leg(
+                        world,
+                        &at,
+                        next,
+                        region_events,
+                        ancestor,
+                        carries,
+                        w,
+                        RideOn::Foot(false),
+                    )
+                    .is_ok(),
+                    None => judge_leg(world, &[at, *next], region_events, ancestor).is_ok(),
+                }
+            };
+            let off = ride_leg(
+                world,
+                &cur,
+                next,
+                region_events,
+                ancestor,
+                carries,
+                vi,
+                RideOn::Leave(&onward),
+            )
+            // No leaving cell goes on by a walk alone: leave nearest the
+            // leg's end, and let the leg's own proof judge the rest — links
+            // and all — and name what it lacks.
+            .or_else(|_| {
+                ride_leg(
+                    world,
+                    &cur,
+                    next,
+                    region_events,
+                    ancestor,
+                    carries,
+                    vi,
+                    RideOn::Leave(&|_| true),
+                )
+            });
+            match off {
+                Ok((ride, _)) => {
+                    b.legs += 1;
+                    b.ridden += 1;
+                    cur = VisitedPos {
+                        pos: ride.leave,
+                        transport_before: false,
+                        talk_to: false,
+                        by_link: false,
+                        by_loop: false,
+                        ..*next
+                    };
+                    takes.leaves.insert(next.src_step, ride);
+                }
+                Err(miss) => {
+                    result = Err(unridden(
+                        &cur,
+                        next,
+                        &carries.vehicles[vi],
+                        miss,
+                        true,
+                        false,
+                    ));
+                    break;
+                }
+            }
         }
         // A trigger the path performs that is a link the party can stand in:
         // the leg into it ends at the stand cell, and the party goes on from
@@ -1037,6 +1582,58 @@ pub(in crate::compiler::nav) fn route_with_links(
             Ok(None) => {}
         }
         let walked = judge_leg(world, &[cur, *next], region_events, ancestor);
+        // A leg the campaign declares ridden (spec-0135 §4): the proof routes
+        // it through the vehicle's medium whether or not a walk crosses, and
+        // refuses it when the vehicle does not carry it.
+        if let Some(vi) = carries.declared_ride(next.src_step) {
+            let v = &carries.vehicles[vi];
+            match ride_leg(
+                world,
+                &cur,
+                next,
+                region_events,
+                ancestor,
+                carries,
+                vi,
+                // The seats a party boards here are asked only of a leg no
+                // walk crosses (`DW1099`).
+                RideOn::Foot(walked.is_err()),
+            ) {
+                Ok((_, seats))
+                    if walked.is_err() && seats < crate::compiler::nav::vehicle::PARTY_SEATS =>
+                {
+                    result = Err(too_few_seats(&cur, next, v, seats));
+                    break;
+                }
+                Ok((ride, seats)) => {
+                    b.ridden += 1;
+                    if ride.stays {
+                        // Board, ride, and the act from the seat.
+                        b.legs += 1;
+                        b.walked += 1;
+                        aboard = Some((vi, seats));
+                        cur = VisitedPos {
+                            pos: ride.leave,
+                            ..*next
+                        };
+                    } else {
+                        b.legs += 2;
+                        b.walked += 2;
+                        cur = *next;
+                    }
+                    takes.rides.insert(next.src_step, ride);
+                    continue;
+                }
+                // A vehicle out of its medium or its bounds is refused as that
+                // (`DW1097`, `DW1099`) by the proofs over the class, which run
+                // on every build; the leg is judged here as the walk it is.
+                Err(crate::compiler::nav::vehicle::RideMiss::Unseated) => {}
+                Err(miss) => {
+                    result = Err(unridden(&cur, next, v, miss, false, walked.is_ok()));
+                    break;
+                }
+            }
+        }
         let Err(e) = walked else {
             b.walked += 1;
             cur = *next;
@@ -1105,7 +1702,7 @@ pub(in crate::compiler::nav) fn route_with_links(
                     if let (Some(a), Some(b)) = (
                         credited.snap_endpoint(at, false),
                         credited.snap_endpoint(stand, talk),
-                    ) && let Some(path) = credited.find_path(a, b)
+                    ) && let Some(path) = credited.find_route(a, b)
                     {
                         cells.extend(path);
                     }
@@ -1375,7 +1972,7 @@ fn judge_leg(
             None
         };
         let keep_out_failure = |cells: &[[i32; 3]], what: &str| -> Failure {
-            let names = names_of(
+            let inside = keep_out_what(
                 &leg_world
                     .keep_out_over(cells)
                     .iter()
@@ -1385,13 +1982,12 @@ fn judge_leg(
             Failure {
                 code: DW_CRITICAL_UNROUTABLE,
                 message: format!(
-                    "critical path: {what} lies inside the completion volume of {names}, armed \
-                     while the party walks this leg and due only later on the path — a body \
-                     there completes it out of turn, so the path the proof walks is not the \
-                     path the party plays. Move the anchor of this step or of the armed \
-                     objective so a body can get to this step without entering that volume, \
-                     arm the objective later, or shrink its `radius`; do NOT reorder the path \
-                     to dodge the proof."
+                    "critical path: {what} lies inside {inside}, so the path the proof walks is \
+                     not the path the party plays. Move the anchor of this step or of the other \
+                     act so a body can get to this step without entering that volume, arm the \
+                     objective later, shrink its `radius` or the trigger's `range`, or make the \
+                     act that opens the trigger's gate perform the trigger's effects itself; do \
+                     NOT reorder the path to dodge the proof."
                 ),
             }
         };
@@ -1463,12 +2059,12 @@ fn judge_leg(
                 });
             }
         };
-        if leg_world.find_path(start, goal).is_none() {
+        if leg_world.find_route(start, goal).is_none() {
             // An armed objective first: the most specific answer there is — the
             // geometry and every premise carry the party, and only the order
             // the path walks its objectives in does not.
             if let Some(free) = unkept
-                && let Some(cells) = free.find_path(start, goal)
+                && let Some(cells) = free.find_route(start, goal)
             {
                 return Err(keep_out_failure(
                     &cells,
@@ -1485,7 +2081,7 @@ fn judge_leg(
                     free.snap_endpoint(from, false),
                     free.snap_endpoint(to, pair[1].talk_to),
                 )
-                && let Some(cells) = free.find_path(s2, g2)
+                && let Some(cells) = free.find_route(s2, g2)
             {
                 let held = held_blame_over(&held_regions, &cells).join("; ");
                 return Err(Failure {
@@ -1509,7 +2105,7 @@ fn judge_leg(
                     open.snap_endpoint(from, false),
                     open.snap_endpoint(to, pair[1].talk_to),
                 )
-                && let Some(cells) = open.find_path(s2, g2)
+                && let Some(cells) = open.find_route(s2, g2)
             {
                 let volumes = leg_world.lethal_volumes_over(&cells);
                 let tables = leg_world.furniture_over(&cells);
@@ -1547,7 +2143,7 @@ fn judge_leg(
                     dry.snap_endpoint(from, false),
                     dry.snap_endpoint(to, pair[1].talk_to),
                 )
-                && let Some(cells) = dry.find_path(s2, g2)
+                && let Some(cells) = dry.find_route(s2, g2)
             {
                 let boxes = boxes_of(&leg_world.flood_regions_over(&cells));
                 return Err(Failure {
@@ -1576,7 +2172,7 @@ fn judge_leg(
                     credited.snap_endpoint(from, false),
                     credited.snap_endpoint(to, pair[1].talk_to),
                 )
-                && let Some(cells) = credited.find_path(s2, g2)
+                && let Some(cells) = credited.find_route(s2, g2)
             {
                 let boxes = unforced_blame_over(&unforced_regions, &cells).join("; ");
                 return Err(Failure {
@@ -1605,7 +2201,7 @@ fn judge_leg(
                     ungated.snap_endpoint(from, false),
                     ungated.snap_endpoint(to, pair[1].talk_to),
                 )
-                && let Some(cells) = ungated.find_path(s2, g2)
+                && let Some(cells) = ungated.find_route(s2, g2)
             {
                 let blamed = gate_blame(
                     &world.gate_seals_over(&cells),
@@ -1639,7 +2235,7 @@ fn judge_leg(
                 if let (Some(s2), Some(g2)) = (
                     credited.snap_endpoint(from, false),
                     credited.snap_endpoint(to, pair[1].talk_to),
-                ) && let Some(cells) = credited.find_path(s2, g2)
+                ) && let Some(cells) = credited.find_route(s2, g2)
                 {
                     let named = leg_world.unheld_climbs_words(&cells);
                     return Err(Failure {

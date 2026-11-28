@@ -22,13 +22,38 @@ use super::*;
 use crate::compiler::pressable::{AnswerPlan, Owner, PressPlan, State, box_tags};
 
 /// The engine's refusal cue: the sound the pinned game pairs with its own
-/// refused use (a locked container pressed without its key), played to the one
-/// player whose press was refused (spec-0117 §5.2).
+/// refused use (a locked container pressed without its key), played where the
+/// thing pressed stands, to every player near it, as the pinned game plays it
+/// (`docs/reference/sound-audience.md`). The line on the action bar is the
+/// presser's alone; the sound is the place's.
 pub(super) const CUE_REFUSED: &str = "minecraft:block.chest.locked";
 
-/// The line the refusal cue is played by: at the presser, to the presser.
-pub(super) fn refusal_cue_line() -> String {
-    format!("execute at @s run playsound {CUE_REFUSED} player @s")
+/// The `dw.sys` holder answer `a`'s refusal cue writes the number of players it
+/// reached to (`#heard_<answer>`) — `playsound`'s own result — so a PackTest with
+/// several players can read who heard a refusal; no game state records a sound.
+/// One per answer, so two templates never share it.
+pub(super) fn cue_heard_holder(a: &AnswerPlan) -> String {
+    format!("#heard_{}", plan::safe_local(&a.id()))
+}
+
+/// The line the refusal cue is played by: at the centre of the pressed body's
+/// cell, in the `block` category, to `@a` — every player within the sound's
+/// range hears it there. A press whose body is a creature, a step or a far
+/// side has no cell of its own and sounds at the presser.
+pub(super) fn refusal_cue_line(plan: &Plan, a: &AnswerPlan) -> String {
+    let at = match a.press.and_then(|i| plan.presses().get(i)) {
+        Some(p) => format!(
+            "positioned {} {} {} ",
+            center(p.cell[0]),
+            center(p.cell[1]),
+            center(p.cell[2])
+        ),
+        None => "at @s ".to_string(),
+    };
+    format!(
+        "execute {at}store result score {} dw.sys run playsound {CUE_REFUSED} block @a ~ ~ ~",
+        cue_heard_holder(a)
+    )
 }
 
 /// The `dw.sys` holder of an owner's state (`#pst_<owner>`).
@@ -242,9 +267,38 @@ fn reconciled(p: &PressPlan) -> bool {
 }
 
 /// The summon of `p`'s click box with every rider's tag, or nothing for a
-/// block pressed on its own.
+/// block pressed on its own. An area's box is its tiles, summoned together by
+/// its own function ([`area_fns`]), so one command still stands them all.
 pub(super) fn box_summon(plan: &Plan, p: &PressPlan) -> Option<String> {
+    if p.area.is_some() {
+        return Some(format!(
+            "function {}:{}",
+            plan.namespace,
+            area_fn(&p.owner.safe())
+        ));
+    }
     p.box_summon(&box_tags(plan, p))
+}
+
+/// The name of the function that summons an area's tiles (`area_<owner>`).
+pub(super) fn area_fn(owner_safe: &str) -> String {
+    format!("area_{owner_safe}")
+}
+
+/// The `area_<owner>` functions: each area press's tiles
+/// ([`crate::compiler::clickbox::ClickBox::tiling`]) with every rider's tag,
+/// in [`Plan::presses`] order.
+pub(super) fn area_fns(plan: &Plan) -> Vec<(String, String)> {
+    plan.presses()
+        .iter()
+        .filter(|p| p.area.is_some())
+        .map(|p| {
+            (
+                area_fn(&p.owner.safe()),
+                lines(&p.tile_summons(&box_tags(plan, p))),
+            )
+        })
+        .collect()
 }
 
 /// The guarded summon of `p`'s box: never a second one over the same block.
@@ -257,17 +311,28 @@ pub(super) fn box_kill(p: &PressPlan) -> String {
     format!("kill @e[tag={}]", p.tag)
 }
 
-/// **`setup_finish`**: every pressable's block (a door's two halves), then
+/// **`setup_finish`**: every pressable's block (a door's two halves), once per
+/// shared box, then
 /// every click box that stands in its pressable's first state. A gate's own
 /// answer places no block — the gate's is there — and its box goes up with the
 /// seal ([`gate_arm_fns`]).
 pub(super) fn press_setup(plan: &Plan) -> Vec<String> {
     let mut out = Vec::new();
     for p in plan.presses() {
+        // Presses that share one box stand on one block of one cell
+        // (`PressPlan::shares_box_with`): the press that summons the box
+        // places it, and the rest place nothing.
+        if crate::compiler::pressable::box_summoned_by_another(plan, p) {
+            continue;
+        }
         out.extend(p.setblocks());
     }
     for p in plan.presses() {
-        if matches!(p.owner, Owner::GateAnswer { .. }) {
+        // A shared box is summoned once, by the first press that rides it,
+        // wearing every rider's tag (`pressable::box_tags`).
+        if matches!(p.owner, Owner::GateAnswer { .. })
+            || crate::compiler::pressable::box_summoned_by_another(plan, p)
+        {
             continue;
         }
         if p.boxed_in(p.initial())
@@ -448,14 +513,14 @@ pub(super) fn answer_guard_of(plan: &Plan, a: &AnswerPlan) -> (String, String) {
 
 /// The two lines an answer's own bundle carries after its line: the trace and
 /// the refusal cue.
-pub(super) fn answer_body_tail(a: &AnswerPlan) -> Vec<String> {
+pub(super) fn answer_body_tail(plan: &Plan, a: &AnswerPlan) -> Vec<String> {
     vec![
         format!(
             "scoreboard players set {} dw.sys {}",
             ans_holder(&a.owner_safe),
             a.state.trace()
         ),
-        refusal_cue_line(),
+        refusal_cue_line(plan, a),
     ]
 }
 

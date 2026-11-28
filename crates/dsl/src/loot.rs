@@ -37,28 +37,39 @@ pub struct Loot {
     /// `contents`), the second in `container.1`, and so on (ADR-0006: no RNG,
     /// no loot tables); a stack that names its `slot` lands there.
     pub items: Vec<LootItem>,
+    /// **When the holder is filled** (DSL v0.73, spec-0134 §6): `at-load` (the
+    /// default) in `setup_finish` at world init; `by-effect` by the
+    /// `fill-loot` verb from whichever bundle the story fires it in.
+    #[serde(default, skip_serializing_if = "LootFilled::is_at_load")]
+    pub filled: LootFilled,
 }
 
-/// One stack inside a [`Loot`] container.
+/// When a [`Loot`] fill runs (spec-0134 §6).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum LootFilled {
+    /// At world init, in `setup_finish` (the default).
+    #[default]
+    AtLoad,
+    /// By a `fill-loot` effect.
+    ByEffect,
+}
+
+impl LootFilled {
+    fn is_at_load(&self) -> bool {
+        *self == LootFilled::AtLoad
+    }
+}
+
+/// One stack inside a [`Loot`] container: the one [`crate::Stack`] every item
+/// site writes, beside the slot it lands in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LootItem {
-    /// Item id (e.g. `minecraft:cooked_cod`). Validated against the pinned
-    /// 1.21.11 item registry (`DW0143`).
-    pub item: String,
-    /// Stack size. Defaults to 1.
-    #[serde(default = "one_u32")]
-    pub count: u32,
-    /// Optional custom item name. Enters the l10n string inventory exactly like
-    /// a class kit item's name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Enchantments on this stack (`{"minecraft:sharpness": 3}`), emitted as the
-    /// 1.21 `minecraft:enchantments` item component — or, on a
-    /// `minecraft:enchanted_book`, `minecraft:stored_enchantments`
-    /// ([`enchantment_component`]).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub enchantments: BTreeMap<String, u32>,
+    /// The stack (`item`, `count`, `name`, `enchantments`, `contents`,
+    /// `fireworks`).
+    #[serde(flatten)]
+    pub stack: crate::Stack,
     /// **The slot this stack lands in** (DSL v0.49, spec-0111 §3.3), in the
     /// holder family's vocabulary — which is also vanilla's `item replace`
     /// spelling: `container.<n>` on a container, `contents` on an item frame,
@@ -69,6 +80,19 @@ pub struct LootItem {
     /// author's judgement. A fill names every slot or none (`DW1035`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<String>,
+}
+
+impl std::ops::Deref for LootItem {
+    type Target = crate::Stack;
+    fn deref(&self) -> &crate::Stack {
+        &self.stack
+    }
+}
+
+impl std::ops::DerefMut for LootItem {
+    fn deref_mut(&mut self) -> &mut crate::Stack {
+        &mut self.stack
+    }
 }
 
 /// **The container class's home in stage 5** (DSL v0.43, spec-0105).
@@ -98,10 +122,6 @@ impl Containers {
     }
 }
 
-fn one_u32() -> u32 {
-    1
-}
-
 // ---------------------------------------------------------------------------
 // Validation
 // ---------------------------------------------------------------------------
@@ -112,7 +132,6 @@ use crate::diagnostic::{Diagnostic, DwCode, ExitTier, codes};
 use crate::envelope::Campaign;
 use crate::registry::{AnchorRegistry, ItemRegistry};
 use crate::validate::{AnchorProviders, station_kind_diag};
-use crate::wave::check_enchantments;
 
 crate::dw_code! {
     /// (spec-0021) Two `loot` entries target the same anchor, so one would
@@ -273,6 +292,7 @@ pub(crate) fn collect_slot_checks(c: &Campaign, items: &dyn ItemRegistry, d: &mu
                 slot: Some(slot),
                 holder,
                 dropped_by,
+                gathered,
                 ..
             } = o
             else {
@@ -283,6 +303,8 @@ pub(crate) fn collect_slot_checks(c: &Campaign, items: &dyn ItemRegistry, d: &mu
             if holder.is_none() {
                 let source = if dropped_by.is_some() {
                     "its item drops from a wave (`dropped_by`), so it lands on the ground"
+                } else if *gathered {
+                    "the world supplies its item (`gathered`), so the engine places it nowhere"
                 } else {
                     "it conjures the compiler's own chest at `anchor`, whose one slot the \
                      compiler fills"
@@ -389,6 +411,77 @@ pub(crate) fn container_declaration_checks(c: &Campaign, d: &mut Vec<Diagnostic>
             });
         }
     });
+}
+
+crate::dw_code! {
+    /// (DSL v0.81) A `collect` whose item the world supplies (`gathered`)
+    /// also declares a field that places the item — a `holder` fill, a
+    /// wave's `dropped_by`, an `item_name` stamped on a stack, `fill_count`
+    /// padding: the engine places nothing for a gathered item, so the field
+    /// would bind to nothing. Validation tier (exit 1).
+    pub const DW_GATHERED_PLACED: DwCode = DwCode::new("DW1121", ExitTier::Build);
+}
+
+/// `DW1121` over every `collect` declaring `gathered` (DSL v0.81): no field
+/// that places the item stands beside it. A `slot` is `DW1035`'s
+/// ([`collect_slot_checks`]).
+pub(crate) fn collect_gathered_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
+    for (i, q) in c.quests.content.quests.iter().enumerate() {
+        for (j, o) in q.objectives.iter().enumerate() {
+            let crate::Objective::Collect {
+                id,
+                item,
+                holder,
+                dropped_by,
+                item_name,
+                fill_count,
+                gathered: true,
+                ..
+            } = o
+            else {
+                continue;
+            };
+            let placed: [(&str, bool, &str); 4] = [
+                (
+                    "holder",
+                    holder.is_some(),
+                    "a `holder` is filled with the item at activation",
+                ),
+                (
+                    "dropped_by",
+                    dropped_by.is_some(),
+                    "`dropped_by` makes the item a wave's drop",
+                ),
+                (
+                    "item_name",
+                    item_name.is_some(),
+                    "an `item_name` is stamped on the stack the engine places",
+                ),
+                (
+                    "fill_count",
+                    *fill_count > 0,
+                    "`fill_count` pads the container the engine fills",
+                ),
+            ];
+            for (field, set, does) in placed {
+                if !set {
+                    continue;
+                }
+                d.push(Diagnostic::error(
+                    DW_GATHERED_PLACED,
+                    "quests",
+                    format!("/content/quests/{i}/objectives/{j}/{field}"),
+                    format!(
+                        "collect objective `{id}` declares `gathered` — the world supplies \
+                         `{item}` and the engine places none — and `{field}`: {does}, and \
+                         a gathered item is placed nowhere, so `{field}` would bind to \
+                         nothing. Delete `{field}` to keep the item the world's, or delete \
+                         `gathered` to have the engine place it."
+                    ),
+                ));
+            }
+        }
+    }
 }
 
 /// Exclusive ownership of an adopted container (DSL v0.8, `DW0435`).
@@ -501,7 +594,6 @@ pub(crate) fn loot_checks(
     if quests.loot.is_empty() {
         return;
     }
-    let ench_reg = crate::registry::VendoredEnchantmentRegistry::v1_21_11();
 
     let providers = AnchorProviders::build(c, anchors);
 
@@ -585,32 +677,12 @@ pub(crate) fn loot_checks(
             ));
         }
         for (k, it) in l.items.iter().enumerate() {
-            if !items.contains(&it.item) {
-                d.push(Diagnostic::error(
-                    codes::ITEM_UNKNOWN,
-                    "quests",
-                    format!("/content/loot/{i}/items/{k}/item"),
-                    format!(
-                        "loot item `{}` is not in the pinned 1.21.11 item registry — use a \
-                         valid namespaced item id (e.g. `minecraft:cooked_cod`)",
-                        it.item
-                    ),
-                ));
-            }
             check_stack_count(
                 &it.item,
                 it.count,
                 &format!("loot `{}`", l.id),
                 format!("/content/loot/{i}/items/{k}/count"),
                 items,
-                d,
-            );
-            check_enchantments(
-                &it.enchantments,
-                &format!("loot `{}` item `{}`", l.id, it.item),
-                "quests",
-                &format!("/content/loot/{i}/items/{k}/enchantments"),
-                &ench_reg,
                 d,
             );
         }
@@ -621,5 +693,75 @@ pub(crate) fn loot_checks(
             items,
             d,
         );
+    }
+}
+
+crate::dw_code! {
+    /// (spec-0134 §5) A stack carries `fireworks` and its item is not
+    /// `minecraft:firework_rocket` — the game keeps the component on no other
+    /// item, so the stars are written and never seen.
+    pub const STACK_FIREWORKS_NOT_ROCKET: DwCode = DwCode::new("DW1095", ExitTier::Build);
+}
+
+crate::dw_code! {
+    /// (spec-0134 §6) A fill and its beat disagree: a `by-effect` fill no
+    /// bundle fires (it is declared and never emitted into the world), or a
+    /// `fill-loot` of an `at-load` fill (a second fill of a filled holder).
+    pub const LOOT_FILL_UNFIRED: DwCode = DwCode::new("DW1093", ExitTier::Build);
+}
+
+/// **A fill and the beat that fires it** (spec-0134 §6): every `fill-loot`, at
+/// every effect root and nesting depth, names a declared fill (`DW0112`) that
+/// waits for it (`DW1093`); every `by-effect` fill is named by at least one
+/// `fill-loot` (`DW1093`). One rule, two messages.
+pub(crate) fn loot_fill_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
+    let loot = &c.quests.content.loot;
+    let mut fired: BTreeSet<String> = BTreeSet::new();
+    crate::for_each_campaign_effect(c, &mut |path, _site, eff| {
+        let Some(id) = eff.fill_loot() else {
+            return;
+        };
+        let stage = if path.starts_with("/content/dialogues") {
+            "dialogue"
+        } else {
+            "quests"
+        };
+        fired.insert(id.as_str().to_string());
+        match loot.iter().find(|l| l.id == *id) {
+            None => d.push(Diagnostic::error(
+                codes::DANGLING_REF,
+                stage,
+                format!("{path}/loot"),
+                format!("`fill-loot` names `{id}`, which no `loot[]` entry declares."),
+            )),
+            Some(l) if l.filled == LootFilled::AtLoad => d.push(Diagnostic::error(
+                LOOT_FILL_UNFIRED,
+                stage,
+                format!("{path}/loot"),
+                format!(
+                    "`fill-loot` fills `{id}`, and `{id}` is already filled at load (`filled` is \
+                     `at-load`, the default), so this would write its holder a second time over \
+                     whatever the party left there. Declare `\"filled\": \"by-effect\"` on \
+                     `{id}` so the beat is its only fill, or remove the `fill-loot`."
+                ),
+            )),
+            Some(_) => {}
+        }
+    });
+    for (i, l) in loot.iter().enumerate() {
+        if l.filled == LootFilled::ByEffect && !fired.contains(l.id.as_str()) {
+            d.push(Diagnostic::error(
+                LOOT_FILL_UNFIRED,
+                "quests",
+                format!("/content/loot/{i}/filled"),
+                format!(
+                    "`{}` waits for its beat (`filled: by-effect`), and no bundle fires a \
+                     `fill-loot` of it, so its holder stays empty for the whole delve. Add a \
+                     `fill-loot` naming `{}` to the beat that fills it, or remove `filled` so it \
+                     is filled at load.",
+                    l.id, l.id
+                ),
+            ));
+        }
     }
 }

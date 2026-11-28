@@ -415,7 +415,7 @@ pub struct Station {
 /// else, and a piece anchor declaring a bare `region` with no `block` is read as
 /// a gate whose fill block is `minecraft:air`.
 ///
-/// Every volume-shaped consumer — a `lethal_volumes[]` region, `damage-players`'s
+/// Every volume-shaped consumer — a `lethal_volumes[]` region, `damage`'s
 /// `in`, a `volley` kill zone, `collapse`'s ceiling, `begin-stealth`,
 /// `fill-region`, `clear-region` — is a [`crate::StealthZone`], an
 /// **anchor-centred box** resolved from a *point* plus an extent. The engine
@@ -1129,7 +1129,11 @@ impl Grants {
         {
             let row = (flags_of(&p.requires), Grant::Flag(p.flag.to_string()));
             match p.site {
-                crate::producers::ProducerSite::ObjectiveComplete { quest, objective } => {
+                // An expiry settles the objective at the same beat its
+                // completion would: the graph places both where the
+                // objective is (spec-0133).
+                crate::producers::ProducerSite::ObjectiveComplete { quest, objective }
+                | crate::producers::ProducerSite::ObjectiveExpire { quest, objective } => {
                     on_objective
                         .entry((quest, objective))
                         .or_default()

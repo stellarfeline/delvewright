@@ -208,20 +208,63 @@ pub(super) fn armed_by<'a>(
 /// objective's [`pending_guard`] without its own gate, because the press may be
 /// what opens that gate (a puzzle whose presses count into the datum the
 /// objective reads), and a press held to the gate it feeds could never be made.
-pub(super) fn serving_guard(o: &Objective, quest_active: &str) -> String {
+pub(super) fn serving_guard(
+    c: &delvewright_dsl::Campaign,
+    o: &Objective,
+    quest_active: &str,
+) -> String {
     let p = plan::PARTY;
     let mut g = format!(" if score {p} {quest_active} matches 1");
-    for a in o.after() {
-        g.push_str(&format!(
-            " if score {p} {} matches 1",
-            obj_score(a.as_str())
-        ));
-    }
+    // spec-0140: a quest a mode holds is served by no press while it is on.
+    g.push_str(&super::mode::held_term_of_objective(c, o.id().as_str()));
+    g.push_str(&super::quorum::after_cond(c, o));
     g.push_str(&format!(
         " unless score {p} {} matches 1",
         obj_score(o.id().as_str())
     ));
+    g.push_str(&settlement_terms(c, o));
     g
+}
+
+/// **The settlement scores every guard of `o` reads**, besides its done
+/// score, in the order the guard reads them: its expired score when it
+/// carries a limit (spec-0133 §3 — once its clock has run out, nothing
+/// completes it), its settled score when it is a quorum member with no limit
+/// (spec-0134 §7 — once lapsed), its failed score when a `fail-objective`
+/// names it. One list, read by the guard ([`settlement_terms`]) and by every
+/// PackTest drive that opens the guard ([`settlement_drive`]), so a drive
+/// cannot clear fewer of them than the guard reads.
+pub(super) fn settlement_scores(c: &delvewright_dsl::Campaign, o: &Objective) -> Vec<String> {
+    let oid = o.id().as_str();
+    let mut v = Vec::new();
+    if o.limit().is_some() {
+        v.push(expired_score(oid));
+    }
+    if super::quorum::is_member(c, oid) && o.limit().is_none() {
+        v.push(settled_score(oid));
+    }
+    if super::limit::failable(c, oid) {
+        v.push(super::limit::failed_score(oid));
+    }
+    v
+}
+
+/// The guard terms of [`settlement_scores`]: `o` is refused once it has
+/// settled any way but done.
+pub(super) fn settlement_terms(c: &delvewright_dsl::Campaign, o: &Objective) -> String {
+    settlement_scores(c, o)
+        .iter()
+        .map(|s| format!(" unless score {} {s} matches 1", plan::PARTY))
+        .collect()
+}
+
+/// The lines that clear every one of [`settlement_scores`], as a fresh
+/// delve's are: what a PackTest drive writes to hold `o` pending.
+pub(super) fn settlement_drive(c: &delvewright_dsl::Campaign, o: &Objective) -> Vec<String> {
+    settlement_scores(c, o)
+        .iter()
+        .map(|s| format!("scoreboard players set {} {s} 0", plan::PARTY))
+        .collect()
 }
 
 /// Whether a trigger declares `serves: {objective: o}` (spec-0117 §4): the
@@ -240,31 +283,70 @@ pub(super) fn is_served(plan: &Plan, o: &Objective) -> bool {
 /// [`serving_guard`]; any other objective under its [`pending_guard`].
 pub(super) fn told_guard(plan: &Plan, o: &Objective, quest_active: &str) -> String {
     if is_served(plan, o) {
-        serving_guard(o, quest_active)
+        serving_guard(plan.campaign, o, quest_active)
     } else {
-        pending_guard(plan, o, quest_active)
+        window_guard(plan, o, quest_active, false)
     }
 }
 
 pub(super) fn pending_guard(plan: &Plan, o: &Objective, quest_active: &str) -> String {
+    window_guard(plan, o, quest_active, true)
+}
+
+/// **The first line of `complete_<obj>`**: a body already run for this
+/// objective returns before anything else. Its callers fork over players, and
+/// a fork's guard is read for every player before the body runs for any, so
+/// the guard on the caller is not enough (see `quest_completion_fns`).
+pub(super) fn complete_latch(objective_id: &str) -> String {
+    format!(
+        "execute if score {} {} matches 1 run return 0",
+        plan::PARTY,
+        obj_score(objective_id)
+    )
+}
+
+/// **The line a PackTest drives `complete_<obj>` behind**: the objective made
+/// not-done on the party holder, so [`complete_latch`] lets the drive through
+/// whatever a sibling template in the batch left on the shared `#party`.
+pub(super) fn complete_latch_open(objective_id: &str) -> String {
+    format!(
+        "scoreboard players set {} {} 0",
+        plan::PARTY,
+        obj_score(objective_id)
+    )
+}
+
+/// [`pending_guard`], with (`completes`) or without the term a declared
+/// `course` adds: the window an objective completes in, or the wider one the
+/// party is told of it in.
+fn window_guard(plan: &Plan, o: &Objective, quest_active: &str, completes: bool) -> String {
     let p = plan::PARTY;
     let mut g = format!(" if score {p} {quest_active} matches 1");
-    for a in o.after() {
-        g.push_str(&format!(
-            " if score {p} {} matches 1",
-            obj_score(a.as_str())
-        ));
-    }
+    // spec-0140: a quest a mode holds is neither told nor completed while
+    // it is on. One term, in the window an objective is told in and the one
+    // it completes in alike.
+    g.push_str(&super::mode::held_term_of_objective(
+        plan.campaign,
+        o.id().as_str(),
+    ));
+    g.push_str(&super::quorum::after_cond(plan.campaign, o));
     // The objective's whole gate, in gate field order: required flags, forbidden
     // flags, then (DSL v0.10) the numeric terms. Written through `gate_cond` so
     // this guard cannot end up knowing about two of the gate's three fields —
     // which is exactly how the numeric axis would have been missed. Empty terms
     // contribute nothing, so a pre-0.10 campaign's guard is byte-identical.
     g.push_str(&gate_cond(plan, o.gate()));
+    // spec-0139 §4: an objective that declares a course completes only once
+    // that race is over. Not a term of the window it is told
+    // in ([`told_guard`]): the party is told of the race before it is won.
+    if completes {
+        g.push_str(&super::race::course_term(o));
+    }
     g.push_str(&format!(
         " unless score {p} {} matches 1",
         obj_score(o.id().as_str())
     ));
+    g.push_str(&settlement_terms(plan.campaign, o));
     g
 }
 
@@ -278,6 +360,7 @@ pub(super) fn quest_completion_fns(
 ) -> Vec<(String, String)> {
     let ns = &plan.namespace;
     let c = plan.campaign;
+    let crossings = super::teleport::crossings(plan, branch_transport);
     let mut fns: Vec<(String, String)> = Vec::new();
     for q in &c.quests.content.quests {
         let q_area = plan.quest_area(q.id.as_str()).unwrap_or("");
@@ -287,12 +370,17 @@ pub(super) fn quest_completion_fns(
             // activates (driven from `tick`) — set the global once-flag, then place
             // the objective's prop(s). Emitted only for objectives with a prop.
             let cmds = activation_commands(plan, holders, q_area, o);
-            if !cmds.is_empty() {
+            // spec-0133 §3: the clocks this objective's activation starts.
+            let clocks = clocks_started_by_objective(c, oid);
+            if !cmds.is_empty() || !clocks.is_empty() {
                 let mut act = vec![format!(
                     "scoreboard players set {} dw.sys 1",
                     activation_flag(oid)
                 )];
                 act.extend(cmds);
+                for l in clocks {
+                    act.extend(start_lines(ns, l));
+                }
                 fns.push((format!("activate_{}", safe_obj_fn(oid)), lines(&act)));
             }
             // v0.3 objective-activation feedback (M2 fix 4): the announce function
@@ -345,6 +433,16 @@ pub(super) fn quest_completion_fns(
             }
 
             let mut body: Vec<String> = Vec::new();
+            // **A completion runs once, whatever dispatched it.** Every caller
+            // is a fork over players (`execute as @a … run function
+            // complete_<obj>`), and vanilla applies each of an `execute`'s
+            // conditions to every forked context before it runs the function
+            // for any of them: the caller's own `unless … dw.o_<obj> matches 1`
+            // admits every player present, so a party of `n` completed the
+            // objective `n` times in one tick — each run firing the whole
+            // bundle, a wave seated once per player. The latch is the body's
+            // own first line, so no caller can fire the bundle twice.
+            body.push(complete_latch(oid));
             // spec-0114 §6.3: an item laid at a place leaves the hand. The
             // function runs `as` the player the tick's hand guard found holding
             // the item, so `@s` is the one who presented it, and exactly one of
@@ -379,11 +477,10 @@ pub(super) fn quest_completion_fns(
                 })
             ));
             // v0.3 objective-completion feedback (M2 fix 4): a confirmation line +
-            // sound so progress is legible. Announced objectives only (spec-0093);
-            // v0.2 unchanged.
-            if o.announced(&c.quests.content.guidance)
-                && let Some(title) = o.title()
-            {
+            // sound so progress is legible. Every objective with a title
+            // (spec-0137 §3): a hidden task is hidden only before it starts,
+            // and its completion is told as any task's is.
+            if let Some(title) = o.title().filter(|t| !t.trim().is_empty()) {
                 body.push(format!(
                     "tellraw @a {}",
                     tr_with(
@@ -416,6 +513,9 @@ pub(super) fn quest_completion_fns(
             }
             // spec-0104 §7.3: the highlight goes out with the act.
             body.extend(guidance::completion_lines(guide, ns, oid));
+            // spec-0133 §3: a limited objective is settled, and its clock
+            // cleared, so a done objective is never expired.
+            body.extend(limit_completion_lines(ns, o));
             // `complete_<obj>` is dispatched `as @a` from `tick`, so this bundle
             // runs with the acting player as `@s` (see `Audience::Party`).
             body.extend(emit_effect_bundle(
@@ -423,23 +523,35 @@ pub(super) fn quest_completion_fns(
                 objective_effects(c, oid),
                 root_audience(delvewright_dsl::EffectRootKind::ObjectiveComplete),
             ));
-            // Inter-area transport: if completing this objective moves the player
-            // into a different area on the critical path, teleport them to that
-            // area's entry spawn (areas are AREA_SPACING apart across void). Runs
-            // after gate effects so the destination area is already unlocked.
-            if let Some(pos) = plan.transport.get(oid) {
-                body.push(format!("teleport @s {} {} {}", pos[0], pos[1], pos[2]));
+            // spec-0134 §7: a quorum member is settled, and every quorum naming
+            // it re-summed — the members not done lapse the moment it holds,
+            // after this completion's own bundle and before its quest is asked.
+            body.extend(super::quorum::member_completion_lines(plan, oid));
+            body.extend(super::limit::failure_completion_lines(c, oid));
+            // Inter-area transport: if completing this objective moves the party
+            // into a different area on the critical path, the crossing carries
+            // every member present to that area's entry point, each onto a seat
+            // of their own (`cross_<area>`; areas are AREA_SPACING apart across
+            // void). Runs after gate effects so the destination area is already
+            // unlocked.
+            if let Some(call) = plan
+                .transport
+                .get(oid)
+                .and_then(|pos| super::teleport::crossing_call(plan, &crossings, *pos))
+            {
+                body.push(call);
             }
             // A crossing that happens only on ONE branch. The exported
             // path never walks it, so it cannot be unconditional — it is gated on
             // exactly the flag assignment that selects its branch, the same
-            // `#party` predicate a branch-gated dialogue option uses. Prefix
-            // conditions do not rebind `@s`, so the acting player is still the
-            // one carried. Empty for every campaign whose branches cross only
-            // where the exported path already does (byte-identity).
+            // `#party` predicate a branch-gated dialogue option uses; the
+            // crossing carries the whole party. Empty for every campaign whose
+            // branches cross only where the exported path already does.
             let mut emitted: BTreeSet<String> = BTreeSet::new();
             for row in branch_transport.get(oid).into_iter().flatten() {
-                let tp = format!("teleport @s {} {} {}", row.pos[0], row.pos[1], row.pos[2]);
+                let Some(tp) = super::teleport::crossing_call(plan, &crossings, row.pos) else {
+                    continue;
+                };
                 let mut cmd = String::new();
                 for f in &row.set {
                     cmd.push_str(&format!(
@@ -480,10 +592,12 @@ pub(super) fn quest_completion_fns(
         let mut check: Vec<String> = Vec::new();
         let mut guard = "execute".to_string();
         for o in &q.objectives {
+            // A limited objective counts as settled done or expired
+            // (spec-0133 §1).
             guard.push_str(&format!(
                 " if score {} {} matches 1",
                 plan::PARTY,
-                obj_score(o.id().as_str())
+                after_score(c, o.id().as_str())
             ));
         }
         guard.push_str(&format!(
@@ -518,6 +632,10 @@ pub(super) fn quest_completion_fns(
                 quest_active_score(dep.id.as_str())
             ));
         }
+        // spec-0140: a mode that keeps this quest is left when nothing it
+        // keeps is in progress any more — after the quests this one arms
+        // have started.
+        done.extend(super::mode::quest_completion_lines(plan, q.id.as_str()));
         fns.push((
             format!("complete_q_{}", plan::safe_local(q.id.as_str())),
             lines(&done),

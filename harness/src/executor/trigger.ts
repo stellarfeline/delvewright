@@ -8,6 +8,15 @@ import { INTERACT_RANGE } from "./interact.ts";
 import { OBJECTIVE_TIMEOUT_MS, EFFECT_SETTLE_MS } from "./objective.ts";
 import { SCORE_POLL_MS } from "./score.ts";
 import type { MineflayerExecutor } from "../executor.ts";
+import {
+  SHOT_DRAW_TICKS,
+  SHOT_FLIGHT_MS,
+  SHOT_TRIES,
+  USE_ITEM_HOLD_MS,
+  shotAim,
+  shotOutOfReach,
+  shotSpent,
+} from "../shot.ts";
 
 /**
  * A `/trigger …` a step sent, and every chat line the server answered it with.
@@ -150,6 +159,69 @@ export const methods = {
    * proximity proposes, the ray decides — so a hitbox buried in a wall or behind
    * another body fails here, naming both, rather than as a silent miss.
    */
+  /**
+   * spec-0134 §2: one real hit — equip the bow, aim along the full-drawn
+   * arrow's arc through the target's centre (`shot.ts`, the pinned version's
+   * ballistics), draw past a full charge counted in the server's game ticks
+   * (`SHOT_DRAW_TICKS`), release, and pass on the trigger's
+   * fired marker; a miss looses again on the same arc, and the step fails by
+   * name once `SHOT_TRIES` arrows are spent, or at once when no arc reaches
+   * the target. Every arrow loosed is counted on the run log.
+   */
+  async loose(
+    this: MineflayerExecutor,
+    step: TriggerStep,
+    label: string,
+    arrivalsBefore: number,
+  ): Promise<void> {
+    const bot = this.requireBot();
+    const bow = bot.inventory.items().find((i) => i.name === "bow");
+    if (!bow) throw new Error(`${label}: the bot holds no bow`);
+    await bot.equip(bow, "hand");
+    let loosed = 0;
+    for (let k = 0; ; k++) {
+      if (k >= SHOT_TRIES) throw new Error(shotSpent(label, loosed));
+      const p = bot.entity.position;
+      const eye: [number, number, number] = [p.x, p.y + bot.entity.height * 0.9, p.z];
+      const aim = shotAim(eye, step.pos);
+      if (aim === undefined) throw new Error(shotOutOfReach(label));
+      await bot.lookAt(p.offset(aim[0] - p.x, aim[1] - p.y, aim[2] - p.z), true);
+      bot.activateItem();
+      // The draw is counted in the server's ticks: the reading is answered in
+      // a tick no earlier than the one the draw began in (packets are handled
+      // in the order sent), and the release is sent only after a reading
+      // SHOT_DRAW_TICKS later has come back.
+      const drawn = await this.readGameTime(`${label}: the draw`);
+      await this.waitForGameTicks(SHOT_DRAW_TICKS, `${label}: a full draw`, drawn.tick);
+      bot.deactivateItem();
+      loosed += 1;
+      const hit = await this.waitFor(
+        () => (this.markerArrivals.get(step.trigger) ?? 0) > arrivalsBefore,
+        SHOT_FLIGHT_MS,
+        SCORE_POLL_MS,
+      );
+      process.stderr.write(
+        `[shot] ${step.trigger}: arrow ${loosed} on the arc through the centre — ${hit ? "hit" : "missed"}\n`,
+      );
+      if (hit) {
+        this.shotsLoosed.push({ trigger: step.trigger, arrows: loosed });
+        return;
+      }
+    }
+  },
+
+  /** spec-0134 §3: hold the item in use inside the trigger's box. */
+  async raiseItem(this: MineflayerExecutor, step: TriggerStep, label: string): Promise<void> {
+    const bot = this.requireBot();
+    const want = (step.item ?? "").replace(/^minecraft:/, "");
+    const item = bot.inventory.items().find((i) => i.name === want);
+    if (!item) throw new Error(`${label}: the bot holds no ${step.item ?? "item"}`);
+    await bot.equip(item, "hand");
+    bot.activateItem();
+    await delay(USE_ITEM_HOLD_MS);
+    bot.deactivateItem();
+  },
+
   async fireTrigger(this: MineflayerExecutor, step: TriggerStep): Promise<void> {
     const bot = this.requireBot();
     const label = `trigger ${step.trigger} (${step.on})`;
@@ -163,6 +235,14 @@ export const methods = {
     // OUTSIDE it — the compiler names the cell either way. The bot walks there as a block
     // goal, and then acts without walking again; the sequencer awaits the
     // landing (`transport`) after the fired marker, as for every carried step.
+    // spec-0134 §2: the route proof's leg to a shot ends at its stance
+    // (`nav::route::positions_of`), the cell the build proved sees the
+    // target and exports as `stand`; the target itself may sit where no body
+    // stands. The bot walks to the stance alone, consuming that leg, and a
+    // shot with no stance has no cell to be loosed from.
+    if (step.on === "shot" && !step.stand) {
+      throw new Error(`${label}: the step names no stance to loose from (\`stand\`)`);
+    }
     if (step.stand) {
       await this.walkTo(step.stand, 0, `${label} — to its stand cell`, step.sneak);
       process.stderr.write(
@@ -170,29 +250,47 @@ export const methods = {
           ? `[trigger] ${step.trigger}: standing at [${step.stand.join(", ")}] to be carried to ` +
               `[${step.transport.join(", ")}]\n`
           : `[trigger] ${step.trigger}: standing at [${step.stand.join(", ")}], outside ` +
-              `${(step.keepOut ?? []).map((k) => k.objective).join(", ")}, to perform it\n`,
+              `${[...new Set((step.keepOut ?? []).map((k) => k.act))].join(", ")}, to perform it\n`,
       );
     }
-    if (step.on === "approach") {
+    if (step.on === "shot") {
+      await this.atStance();
+      await this.loose(step, label, arrivalsBefore);
+      await delay(EFFECT_SETTLE_MS);
+      return;
+    } else if (step.on === "use-item") {
+      await this.walkTo(step.pos, Math.max(0, (step.range ?? 1) - 1), label);
+      await this.atStance();
+      await this.raiseItem(step, label);
+    } else if (step.on === "body-enters") {
+      // spec-0134 §1: the body that enters was put in the box by the step's
+      // own census, placed here at its stance; the bot then only waits for
+      // the marker.
+      await this.atStance();
+    } else if (step.on === "approach") {
       if (!step.stand) {
         await this.walkTo(step.pos, approachGoalRange(step.range ?? 1), label, step.sneak);
       }
+      await this.atStance();
     } else if (step.on === "step") {
       // The tick fires on a body in the plate's own cell: a block goal on it.
       if (!step.stand) {
         await this.walkTo(step.pos, 0, label, step.sneak);
       }
+      await this.atStance();
     } else if (step.block !== undefined) {
       // spec-0093 §6.5: a `use` trigger whose prop a hand presses has no
       // hitbox; the bot right-clicks the block itself.
       if (!step.stand) {
         await this.walkTo(step.pos, INTERACT_RANGE, label, step.sneak);
       }
+      await this.atStance();
       await this.pressBlock(step.pos, step.block, label);
     } else {
       if (!step.stand) {
         await this.walkTo(step.pos, INTERACT_RANGE, label, step.sneak);
       }
+      await this.atStance();
       const acquired = this.requireCrosshair(step.pos, label, INTERACT_RANGE);
       const target = acquired ? bot.entities[acquired.target.id] : undefined;
       if (!acquired || !target) {

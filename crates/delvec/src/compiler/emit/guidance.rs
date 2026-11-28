@@ -42,6 +42,10 @@ const SEEDED_TAG: &str = "dw_guide_seeded";
 const EPOCH: &str = "#epoch";
 /// The twenty-tick clock that re-aims a compass following a body or a wave.
 const CLOCK: &str = "#gclock";
+/// The tag a race's credit puts on the player it credits, whose compass
+/// follows that race's course: the tick re-aims every player carrying it and
+/// takes it off.
+pub(super) const REAIM_TAG: &str = "dw_caim_next";
 /// The engine compass's `custom_data`.
 pub(super) const COMPASS_DATA: &str = "{dw_compass:1b}";
 /// The journal's `custom_data`.
@@ -79,8 +83,21 @@ pub(super) struct Watched {
     /// Its `told_guard` — the window the party is told of it in — a run of
     /// ` if …`/` unless …` clauses.
     pub guard: String,
-    /// Announced: listed in the journal.
+    /// Announced: told in chat, and its open page in the journal.
     pub announced: bool,
+    /// Has an open page while pending: announced, or a hidden task with a
+    /// `title` and a `hint` (spec-0137 §3), shown once it has started.
+    pub open_page: bool,
+    /// Kept in the journal once settled: it has an open page, or it is
+    /// recorded (spec-0137 §3).
+    pub journaled: bool,
+    /// Its `record`, when it states one (spec-0137 §2.1).
+    pub record: Option<String>,
+    /// Its outcome sites' ordinals, in display order (spec-0137 §4).
+    pub outcomes: Vec<usize>,
+    /// It carries a `limit` or a `fail-objective` names it: it settles done,
+    /// expired or failed (spec-0133).
+    pub limited: bool,
     /// Tracked: its ordinal on the compass, from 1, in document order.
     pub ordinal: Option<usize>,
     /// Where the compass points: a cell, a body's tag (a `talk-to`'s NPC), or
@@ -105,6 +122,43 @@ pub(super) enum Target {
         tag: String,
         anchor: Option<[i32; 3]>,
     },
+    /// An objective that declares a race its `course` (spec-0139 §4): while
+    /// the race runs and the player holding the compass is short of the
+    /// finish, the centre of that player's next checkpoint, read live from
+    /// its own count; otherwise `then`, the target the objective's kind
+    /// gives.
+    Course {
+        /// The race id.
+        race: String,
+        /// The checkpoints a racer is credited before it has finished.
+        total: u32,
+        /// Each checkpoint's centre, in course order (once round the lap).
+        centres: Vec<[i32; 3]>,
+        /// The aim before the race runs, once the player has finished, and
+        /// once it is over.
+        then: Box<Option<Target>>,
+    },
+}
+
+/// The checkpoint centres the compass of an objective running race `r`
+/// aims at, in course order: each box's middle cell.
+fn course_target(plan: &Plan, race: &delvewright_dsl::Race, then: Option<Target>) -> Target {
+    let centres = super::race::race_boxes(plan, race)
+        .iter()
+        .map(|(lo, hi)| {
+            [
+                (lo[0] + hi[0]).div_euclid(2),
+                (lo[1] + hi[1]).div_euclid(2),
+                (lo[2] + hi[2]).div_euclid(2),
+            ]
+        })
+        .collect();
+    Target::Course {
+        race: race.id.as_str().to_string(),
+        total: race.total(),
+        centres,
+        then: Box::new(then),
+    }
 }
 
 /// The tag a wave's nearest living body carries for the length of one aim.
@@ -177,9 +231,12 @@ pub(super) struct Guide {
     pub highlights: Vec<HlAct>,
     /// Whether the campaign carries a compass (any objective is tracked).
     pub compass: bool,
-    /// Whether the campaign carries a journal (any objective is announced, or a
-    /// manual is declared).
+    /// Whether the campaign carries a journal (any objective is journaled, or
+    /// a manual is declared).
     pub journal: bool,
+    /// Every `record-outcome` site: `(objective, ordinal, line)`, in walk
+    /// order (spec-0137 §2.2).
+    pub sites: Vec<(String, usize, String)>,
 }
 
 impl Guide {
@@ -193,9 +250,28 @@ impl Guide {
         self.watched.iter().filter(|w| w.announced)
     }
 
+    /// The objectives with an open page, in document order.
+    pub fn open_paged(&self) -> impl Iterator<Item = &Watched> {
+        self.watched.iter().filter(|w| w.open_page)
+    }
+
+    /// The objectives the journal keeps once settled, in document order.
+    pub fn journaled(&self) -> impl Iterator<Item = &Watched> {
+        self.watched.iter().filter(|w| w.journaled)
+    }
+
     /// Whether any guidance machinery is emitted at all.
     pub fn any(&self) -> bool {
         self.compass || self.journal || !self.highlights.is_empty()
+    }
+
+    /// Whether the compass follows an objective that runs race `race`: a
+    /// credit then re-aims the credited player's compass at once.
+    pub fn follows_course(&self, race: &str) -> bool {
+        self.compass
+            && self
+                .tracked()
+                .any(|w| matches!(&w.target, Some(Target::Course { race: r, .. }) if r == race))
     }
 
     /// The highlight declared on objective `oid`, if any.
@@ -294,12 +370,30 @@ pub(super) fn guide(
     let guidance = &c.quests.content.guidance;
     let mut g = Guide::default();
     let mut ordinal = 0usize;
+    // spec-0137: the recorded objectives and their lines, each objective's in
+    // the order the story enforces.
+    let flow = crate::compiler::flow::Flow::new(c);
+    let records = crate::compiler::recording::Records::ordered(c, &flow);
+    g.sites = records
+        .sites
+        .iter()
+        .map(|s| {
+            (
+                s.objective.as_str().to_string(),
+                s.ordinal,
+                s.line.to_string(),
+            )
+        })
+        .collect();
     for (qi, q) in c.quests.content.quests.iter().enumerate() {
         let qa = quest_active_score(q.id.as_str());
         for (oi, o) in q.objectives.iter().enumerate() {
             let announced = o.announced(guidance);
             let tracked = o.tracked(guidance);
-            if !announced && o.highlight().is_none() {
+            let recorded = records.objective(o.id().as_str());
+            let open_page = o.open_paged(guidance);
+            let journaled = open_page || recorded.is_some();
+            if !journaled && o.highlight().is_none() {
                 continue;
             }
             let ord = if tracked {
@@ -323,6 +417,15 @@ pub(super) fn guide(
             } else {
                 None
             };
+            // spec-0139 §4: an objective that runs a course points the
+            // compass at each racer's next checkpoint while the race runs.
+            let target = match (
+                target,
+                o.course().and_then(|r| c.quests.content.race(r.as_str())),
+            ) {
+                (Some(t), Some(race)) => Some(course_target(plan, race, Some(t))),
+                (t, _) => t,
+            };
             g.watched.push(Watched {
                 quest: qi,
                 objective: oi,
@@ -330,6 +433,13 @@ pub(super) fn guide(
                 safe: plan::safe_local(o.id().as_str()),
                 guard: told_guard(plan, o, &qa),
                 announced,
+                open_page,
+                journaled,
+                record: o.record().map(str::to_string),
+                outcomes: recorded
+                    .map(|r| r.order.iter().map(|&s| records.sites[s].ordinal).collect())
+                    .unwrap_or_default(),
+                limited: o.limit().is_some() || super::limit::failable(c, o.id().as_str()),
                 ordinal: ord,
                 target,
                 line: Vec::new(),
@@ -341,10 +451,51 @@ pub(super) fn guide(
         w.line = l;
     }
     g.compass = ordinal > 0;
-    g.journal = g.watched.iter().any(|w| w.announced) || guidance.manual.is_some();
+    g.journal = g.watched.iter().any(|w| w.journaled) || guidance.manual.is_some();
     g.highlights = highlight_acts(plan, blocks, holders, &g, world);
     g
 }
+
+/// The holder of one `record-outcome` site's line (spec-0137 §5): `1` once
+/// the story has written it, never cleared.
+pub(super) fn held(oid: &str, ordinal: usize) -> String {
+    format!("#jr_{}.{ordinal}", plan::safe_local(oid))
+}
+
+/// The two lines a `record-outcome` writes: its line held, and the epoch
+/// moved so every player's book is rewritten.
+pub(super) fn record_lines(oid: &str, ordinal: usize) -> Vec<String> {
+    vec![
+        format!("scoreboard players set {} {GUIDE} 1", held(oid, ordinal)),
+        format!("scoreboard players add {EPOCH} {GUIDE} 1"),
+    ]
+}
+
+/// The score a journaled objective's finished pages are written under: its
+/// settled score when it can settle other than done (expired or failed,
+/// spec-0133), else its completion score.
+pub(super) fn settle_score(w: &Watched) -> String {
+    if w.limited {
+        super::limit::settled_score(&w.id)
+    } else {
+        obj_score(&w.id)
+    }
+}
+
+/// The item modifier of line `ordinal` of `oid`'s finished entry.
+pub(super) fn line_modifier(safe: &str, ordinal: usize) -> String {
+    format!("journal_done_{safe}.{ordinal}")
+}
+
+/// Whether a journaled objective's finished entry opens with a page of its
+/// own: it has a title or a record to put on it.
+pub(super) fn has_head(w: &Watched, o: &Objective) -> bool {
+    o.title().is_some_and(|t| !t.trim().is_empty()) || w.record.is_some()
+}
+
+/// How far under an area's box its highlight looks, column by column, for
+/// the block a use over a column of water or air is seen against.
+const AREA_FLOOR_DEPTH: i32 = 8;
 
 fn highlight_acts(
     plan: &Plan,
@@ -365,6 +516,39 @@ fn highlight_acts(
     // A pressable's block: its cells and the state each draws, and the lit set
     // its highlight is tested against (spec-0117 §3b).
     let press_body = |p: &crate::compiler::pressable::PressPlan, within: u8| -> HlBody {
+        // An area glows as what a use over it is seen against: every block
+        // with an outline inside its box, and in a column that holds none
+        // (water, air) the first such block under it — a pond's floor seen
+        // through its water.
+        if let Some(a) = &p.area {
+            let (lo, hi) = a.region;
+            let outlined =
+                |c: [i32; 3]| block_at(c).filter(|b| delvewright_dsl::blockshape::has_outline(b));
+            let mut cells = Vec::new();
+            for x in lo[0]..=hi[0] {
+                for z in lo[2]..=hi[2] {
+                    let inside: Vec<_> = (lo[1]..=hi[1])
+                        .filter_map(|y| outlined([x, y, z]).map(|b| ([x, y, z], b)))
+                        .collect();
+                    if inside.is_empty() {
+                        if let Some(under) = (lo[1] - AREA_FLOOR_DEPTH..lo[1])
+                            .rev()
+                            .find_map(|y| outlined([x, y, z]).map(|b| ([x, y, z], b)))
+                        {
+                            cells.push(under);
+                        }
+                    } else {
+                        cells.extend(inside);
+                    }
+                }
+            }
+            return HlBody::Blocks {
+                cells,
+                at: p.cell,
+                staged: false,
+                lit: Some(lit_set(plan, world, p, within)),
+            };
+        }
         let mut cells = vec![(p.cell, p.block.clone())];
         if crate::compiler::pressable::is_door(&p.block) {
             cells.push((
@@ -559,8 +743,19 @@ pub(super) fn lit_set(
 ) -> Vec<([i32; 3], [i32; 3])> {
     use crate::compiler::pressable::Owner;
     let r = i32::from(within);
-    let target =
-        crate::compiler::framing::CellBox::spanning(p.cell, *p.cells().last().unwrap_or(&p.cell));
+    // An area is seen when any of its box is: the whole region is the target,
+    // and the lit set is searched around all of it.
+    let (search_lo, search_hi) = match &p.area {
+        Some(a) => a.region,
+        None => (p.cell, p.cell),
+    };
+    let target = match &p.area {
+        Some(a) => crate::compiler::framing::CellBox::spanning(a.region.0, a.region.1),
+        None => crate::compiler::framing::CellBox::spanning(
+            p.cell,
+            *p.cells().last().unwrap_or(&p.cell),
+        ),
+    };
     // The side the press is made from, where the press has one.
     let side: Option<(usize, i32, i32)> = match &p.owner {
         Owner::Shortcut { id } => plan
@@ -597,20 +792,23 @@ pub(super) fn lit_set(
         Some((axis, _, bound)) => c[axis] < bound,
         None => true,
     };
-    let centre = [
-        f64::from(p.cell[0]) + 0.5,
-        f64::from(p.cell[1]) + 0.5,
-        f64::from(p.cell[2]) + 0.5,
-    ];
+    // From a cell's centre to the nearest cell centre of the target (the
+    // press's own cell, or any cell of an area).
+    let gap = |c: [i32; 3]| {
+        (0..3)
+            .map(|i| {
+                let v = c[i].clamp(search_lo[i], search_hi[i]);
+                f64::from(c[i] - v).powi(2)
+            })
+            .sum::<f64>()
+            .sqrt()
+    };
     let mut cells: Vec<[i32; 3]> = Vec::new();
-    for x in p.cell[0] - r..=p.cell[0] + r {
-        for y in p.cell[1] - r..=p.cell[1] + r {
-            for z in p.cell[2] - r..=p.cell[2] + r {
+    for x in search_lo[0] - r..=search_hi[0] + r {
+        for y in search_lo[1] - r..=search_hi[1] + r {
+            for z in search_lo[2] - r..=search_hi[2] + r {
                 let c = [x, y, z];
-                let d = ((f64::from(x) + 0.5 - centre[0]).powi(2)
-                    + (f64::from(y) + 0.5 - centre[1]).powi(2)
-                    + (f64::from(z) + 0.5 - centre[2]).powi(2))
-                .sqrt();
+                let d = gap(c);
                 if d > f64::from(within) || !on_side(c) || !world.is_standable(c) {
                     continue;
                 }
@@ -916,6 +1114,13 @@ pub(super) fn setup_lines(g: &Guide) -> Vec<String> {
     }
     v.push(format!("scoreboard objectives add {GUIDE} dummy"));
     v.push(format!("scoreboard players set {EPOCH} {GUIDE} 0"));
+    // spec-0137 §5: every line the story can write starts unwritten.
+    for (oid, k, _) in &g.sites {
+        v.push(format!(
+            "scoreboard players set {} {GUIDE} 0",
+            held(oid, *k)
+        ));
+    }
     if g.compass || g.journal {
         for (o, kind) in [(SEEN, "dummy"), (DEATHS, "deathCount")] {
             v.push(format!("scoreboard objectives add {o} {kind}"));
@@ -971,12 +1176,25 @@ pub(super) fn tick_lines(g: &Guide, ns: &str) -> Vec<String> {
         v.push(format!(
             "scoreboard players remove @a[scores={{{USE_LATCH}=1..}}] {USE_LATCH} 1"
         ));
-        if g.tracked()
-            .any(|w| matches!(w.target, Some(Target::Body(_)) | Some(Target::Wave { .. })))
-        {
+        if g.tracked().any(|w| {
+            matches!(
+                w.target,
+                Some(Target::Body(_) | Target::Wave { .. } | Target::Course { .. })
+            )
+        }) {
             v.push(format!(
                 "execute if score {CLOCK} {GUIDE} matches 0 as @a[scores={{{ON_BODY}=1}}] run function {ns}:compass_aim_followed"
             ));
+        }
+        // spec-0139 §4: a player a race credited this tick turns to its next
+        // checkpoint now (`emit::race`).
+        if g.tracked()
+            .any(|w| matches!(w.target, Some(Target::Course { .. })))
+        {
+            v.push(format!(
+                "execute as @a[tag={REAIM_TAG}] run function {ns}:compass_aim_followed"
+            ));
+            v.push(format!("tag @a remove {REAIM_TAG}"));
         }
     }
     v
@@ -1315,7 +1533,7 @@ pub(super) fn functions(
         let mut write = vec![format!(
             "$item modify entity @s $(slot) {ns}:journal_prefix"
         )];
-        for w in g.announced() {
+        for w in g.open_paged() {
             match w.ordinal {
                 Some(k) => {
                     write.push(format!(
@@ -1333,18 +1551,109 @@ pub(super) fn functions(
                 )),
             }
         }
-        for w in g.announced() {
-            write.push(format!(
-                "$execute if score {} {} matches 1 run item modify entity @s $(slot) {ns}:journal_done_{}",
-                plan::PARTY,
-                obj_score(&w.id),
-                w.safe
-            ));
+        for w in g.journaled() {
+            let o = &c.quests.content.quests[w.quest].objectives[w.objective];
+            let settled = format!("if score {} {} matches 1", plan::PARTY, settle_score(w));
+            if has_head(w, o) {
+                write.push(format!(
+                    "$execute {settled} run item modify entity @s $(slot) {ns}:journal_done_{}",
+                    w.safe
+                ));
+            }
+            // spec-0137 §4: every line the story wrote, in display order.
+            for k in &w.outcomes {
+                write.push(format!(
+                    "$execute {settled} if score {} {GUIDE} matches 1 run item modify entity @s $(slot) {ns}:{}",
+                    held(&w.id, *k),
+                    line_modifier(&w.safe, *k)
+                ));
+            }
         }
         fns.push(("journal_write".to_string(), lines(&write)));
     }
     let _ = c;
     fns
+}
+
+/// **The command that aims the compass of the player it runs as at
+/// `target`**, unconditionally — pushing the function a target read live
+/// needs into `fns` — for the objective whose `safe_local` is `safe`.
+fn aim_call(
+    ns: &str,
+    safe: &str,
+    target: Option<&Target>,
+    fns: &mut Vec<(String, String)>,
+) -> String {
+    match target {
+        Some(Target::Cell(p)) => format!(
+            "function {ns}:compass_aim {{x:{},y:{},z:{}}}",
+            p[0], p[1], p[2]
+        ),
+        Some(Target::Body(tag)) => {
+            let sel = body_selector(tag, true).replace(']', ",limit=1]");
+            fns.push((
+                format!("compass_aim_body_{safe}"),
+                lines(&[
+                    format!(
+                        "execute store result storage {ns}:guide aim.x int 1 run data get entity {sel} Pos[0]"
+                    ),
+                    format!(
+                        "execute store result storage {ns}:guide aim.y int 1 run data get entity {sel} Pos[1]"
+                    ),
+                    format!(
+                        "execute store result storage {ns}:guide aim.z int 1 run data get entity {sel} Pos[2]"
+                    ),
+                    format!(
+                        "execute if entity {sel} run function {ns}:compass_aim with storage {ns}:guide aim"
+                    ),
+                    format!("execute unless entity {sel} run function {ns}:compass_spin"),
+                ]),
+            ));
+            format!("function {ns}:compass_aim_body_{safe}")
+        }
+        Some(Target::Wave { tag, anchor }) => {
+            fns.push((
+                format!("compass_aim_wave_{safe}"),
+                lines(&wave_aim_lines(ns, tag, *anchor)),
+            ));
+            format!("function {ns}:compass_aim_wave_{safe}")
+        }
+        // spec-0139 §4: the player's next checkpoint, from its own count,
+        // while the race runs and it is short of the finish; the kind's own
+        // target otherwise.
+        Some(Target::Course {
+            race,
+            total,
+            centres,
+            then,
+        }) => {
+            let then_call = aim_call(ns, safe, then.as_ref().as_ref(), fns);
+            let (on, done, next) = (
+                super::race::race_running(race),
+                super::race::race_progress(race),
+                super::race::race_next(race),
+            );
+            // The holder's two entries, created as the race's body creates
+            // them: a holder the race has not asked yet has passed nothing,
+            // and its first checkpoint is its next.
+            let mut body = vec![
+                format!("execute unless score {on} dw.sys matches 1 run return run {then_call}"),
+                format!("scoreboard players add @s {done} 0"),
+                format!("scoreboard players add @s {next} 0"),
+                format!("execute if score @s {done} matches {total}.. run return run {then_call}"),
+            ];
+            for (j, c) in centres.iter().enumerate() {
+                body.push(format!(
+                    "execute if score @s {next} matches {j} run return run function {ns}:compass_aim {{x:{},y:{},z:{}}}",
+                    c[0], c[1], c[2]
+                ));
+            }
+            body.push(then_call);
+            fns.push((format!("compass_aim_course_{safe}"), lines(&body)));
+            format!("function {ns}:compass_aim_course_{safe}")
+        }
+        None => format!("function {ns}:compass_spin"),
+    }
 }
 
 fn compass_functions(
@@ -1479,56 +1788,19 @@ fn compass_functions(
     ];
     for w in &tracked {
         let k = w.ordinal.expect("tracked");
-        match &w.target {
-            Some(Target::Cell(p)) => aim.push(format!(
-                "execute if score @s {TRACK} matches {k} run function {ns}:compass_aim {{x:{},y:{},z:{}}}",
-                p[0], p[1], p[2]
-            )),
-            Some(Target::Body(tag)) => {
-                aim.push(format!(
-                    "execute if score @s {TRACK} matches {k} run scoreboard players set @s {ON_BODY} 1"
-                ));
-                aim.push(format!(
-                    "execute if score @s {TRACK} matches {k} run function {ns}:compass_aim_body_{}",
-                    w.safe
-                ));
-                let sel = body_selector(tag, true).replace(']', ",limit=1]");
-                fns.push((
-                    format!("compass_aim_body_{}", w.safe),
-                    lines(&[
-                        format!(
-                            "execute store result storage {ns}:guide aim.x int 1 run data get entity {sel} Pos[0]"
-                        ),
-                        format!(
-                            "execute store result storage {ns}:guide aim.y int 1 run data get entity {sel} Pos[1]"
-                        ),
-                        format!(
-                            "execute store result storage {ns}:guide aim.z int 1 run data get entity {sel} Pos[2]"
-                        ),
-                        format!(
-                            "execute if entity {sel} run function {ns}:compass_aim with storage {ns}:guide aim"
-                        ),
-                        format!("execute unless entity {sel} run function {ns}:compass_spin"),
-                    ]),
-                ));
-            }
-            Some(Target::Wave { tag, anchor }) => {
-                aim.push(format!(
-                    "execute if score @s {TRACK} matches {k} run scoreboard players set @s {ON_BODY} 1"
-                ));
-                aim.push(format!(
-                    "execute if score @s {TRACK} matches {k} run function {ns}:compass_aim_wave_{}",
-                    w.safe
-                ));
-                fns.push((
-                    format!("compass_aim_wave_{}", w.safe),
-                    lines(&wave_aim_lines(ns, tag, *anchor)),
-                ));
-            }
-            None => aim.push(format!(
-                "execute if score @s {TRACK} matches {k} run function {ns}:compass_spin"
-            )),
+        // A target read live is re-aimed on the twenty-tick clock.
+        if matches!(
+            w.target,
+            Some(Target::Body(_) | Target::Wave { .. } | Target::Course { .. })
+        ) {
+            aim.push(format!(
+                "execute if score @s {TRACK} matches {k} run scoreboard players set @s {ON_BODY} 1"
+            ));
         }
+        let call = aim_call(ns, &w.safe, w.target.as_ref(), &mut fns);
+        aim.push(format!(
+            "execute if score @s {TRACK} matches {k} run {call}"
+        ));
     }
     fns.push(("compass_aim_followed".to_string(), lines(&aim)));
 
@@ -1696,9 +1968,14 @@ pub(super) fn item_modifiers(
         "journal_prefix".to_string(),
         json!({ "function": "minecraft:set_written_book_pages", "mode": "replace_all", "pages": prefix }),
     ));
-    for w in g.announced() {
+    for w in g.journaled() {
         let o = &c.quests.content.quests[w.quest].objectives[w.objective];
         let title = o.title().unwrap_or_default();
+        let page = |extra: &[Value]| json!({ "text": "", "extra": extra });
+        if !w.open_page {
+            out.extend(finished_modifiers(g, w, o, chrome));
+            continue;
+        }
         let mut open = vec![
             tr_with(
                 &chrome.get(ch::JOURNAL_OPEN),
@@ -1711,7 +1988,6 @@ pub(super) fn item_modifiers(
             open.push(gap());
             open.push(tr(hint));
         }
-        let page = |extra: &[Value]| json!({ "text": "", "extra": extra });
         out.push((
             format!("journal_open_{}", w.safe),
             json!({ "function": "minecraft:set_written_book_pages", "mode": "append", "pages": [page(&open)] }),
@@ -1728,17 +2004,50 @@ pub(super) fn item_modifiers(
                 json!({ "function": "minecraft:set_written_book_pages", "mode": "append", "pages": [page(&following)] }),
             ));
         }
-        let done = [
-            tr_with(
-                &chrome.get(ch::JOURNAL_DONE),
-                &[("color", json!("dark_gray"))],
-            ),
-            gap(),
-            tr_with(title, &[("strikethrough", json!(true))]),
-        ];
+        out.extend(finished_modifiers(g, w, o, chrome));
+    }
+    out
+}
+
+/// A journaled objective's finished entry (spec-0137 §5): its head page —
+/// the chrome heading, the title struck through, the `record` — when it has a
+/// title or a record, and one page per line the story can write, each its own
+/// modifier, appended under the line's held score.
+fn finished_modifiers(
+    g: &Guide,
+    w: &Watched,
+    o: &Objective,
+    chrome: &delvewright_dsl::Chrome,
+) -> Vec<(String, Value)> {
+    use delvewright_dsl::chrome as ch;
+    let gap = || json!({ "text": "\n\n" });
+    let page = |extra: &[Value]| json!({ "text": "", "extra": extra });
+    let mut out = Vec::new();
+    if has_head(w, o) {
+        let mut done = vec![tr_with(
+            &chrome.get(ch::JOURNAL_DONE),
+            &[("color", json!("dark_gray"))],
+        )];
+        if let Some(title) = o.title().filter(|t| !t.trim().is_empty()) {
+            done.push(gap());
+            done.push(tr_with(title, &[("strikethrough", json!(true))]));
+        }
+        if let Some(r) = &w.record {
+            done.push(gap());
+            done.push(tr(r));
+        }
         out.push((
             format!("journal_done_{}", w.safe),
             json!({ "function": "minecraft:set_written_book_pages", "mode": "append", "pages": [page(&done)] }),
+        ));
+    }
+    for k in &w.outcomes {
+        let Some((_, _, line)) = g.sites.iter().find(|(oid, n, _)| *oid == w.id && n == k) else {
+            continue;
+        };
+        out.push((
+            line_modifier(&w.safe, *k),
+            json!({ "function": "minecraft:set_written_book_pages", "mode": "append", "pages": [page(&[tr(line)])] }),
         ));
     }
     out
@@ -1758,6 +2067,11 @@ pub(super) fn item_modifiers(
 /// reads them and derives nothing. No player-facing string is written here. A
 /// `--lang` bake writes its hints as text with no key, so its `hint_key` is
 /// `null` and the bot counts the page unjudged.
+///
+/// `held` is the `#party dw.mode` ranges under which the quest is held
+/// (spec-0140), and `mode` the score they are read on — `null` for a campaign
+/// with no mode: a held quest is told nothing, so its pages are owed when the
+/// map leaves the mode, not at its start.
 pub(super) fn journal_ledger(plan: &Plan, g: &Guide) -> Option<Value> {
     if !g.journal {
         return None;
@@ -1772,7 +2086,7 @@ pub(super) fn journal_ledger(plan: &Plan, g: &Guide) -> Option<Value> {
         .map(|q| {
             let mut told = Vec::new();
             let mut gated = Vec::new();
-            for o in q.objectives.iter().filter(|o| o.after().is_empty()) {
+            for o in q.objectives.iter().filter(|o| o.after_terms().is_empty()) {
                 let Some(hint) = o.hint().filter(|_| o.announced(guidance)) else {
                     continue;
                 };
@@ -1794,10 +2108,99 @@ pub(super) fn journal_ledger(plan: &Plan, g: &Guide) -> Option<Value> {
                 "active": quest_active_score(q.id.as_str()),
                 "told": told,
                 "gated": gated,
+                "held": super::mode::held_ranges(c, q.id.as_str()),
             })
         })
         .collect();
-    Some(json!({ "party": plan::PARTY, "quests": quests }))
+    let mode = (!c.quests.content.modes.is_empty()).then_some(super::mode::MODE_SCORE);
+    Some(json!({ "party": plan::PARTY, "mode": mode, "quests": quests }))
+}
+
+/// `validation/journal-records.json` (spec-0137 §8): every recorded
+/// objective — its scores, the keys its finished entry carries, each line's
+/// site and held score — and, per coherent story world, how each recorded
+/// objective ends and which lines its walk leaves written (`null` where a
+/// site's firing is not modelled in order). Keys are `null` in a `--lang`
+/// bake, whose pages carry text with no key. Written exactly when the
+/// campaign records an objective.
+pub(super) fn journal_records_ledger(plan: &Plan) -> Option<Value> {
+    let c = plan.campaign;
+    let flow = crate::compiler::flow::Flow::new(c);
+    let records = crate::compiler::recording::Records::ordered(c, &flow);
+    if !records.any() {
+        return None;
+    }
+    let key = |s: Option<&str>| -> Value {
+        s.and_then(|t| delvewright_dsl::l10n::untag(t).map(|(k, _)| json!(k)))
+            .unwrap_or(Value::Null)
+    };
+    let guidance = &c.quests.content.guidance;
+    let objectives: Vec<Value> = records
+        .objectives
+        .iter()
+        .map(|r| {
+            let o = r.objective;
+            let id = r.id();
+            let outcomes: Vec<Value> = r
+                .order
+                .iter()
+                .map(|&si| {
+                    let s = &records.sites[si];
+                    json!({
+                        "ordinal": s.ordinal,
+                        "key": key(Some(s.line)),
+                        "site": s.place(),
+                        "held": held(id, s.ordinal),
+                    })
+                })
+                .collect();
+            json!({
+                "objective": id,
+                "announced": o.announced(guidance),
+                "done": obj_score(id),
+                "expired": o.limit().map(|_| super::limit::expired_score(id)),
+                "title_key": key(o.title()),
+                "record_key": key(o.record()),
+                "outcomes": outcomes,
+            })
+        })
+        .collect();
+    let worlds = records.worlds(c, &flow);
+    let mut rows = 0usize;
+    let mut nulls = 0usize;
+    let worlds_json: Vec<Value> = worlds
+        .iter()
+        .map(|w| {
+            let finished: Vec<Value> = w
+                .finished
+                .iter()
+                .map(|f| {
+                    rows += 1;
+                    if f.written.is_none() {
+                        nulls += 1;
+                    }
+                    json!({
+                        "objective": records.objectives[f.objective].id(),
+                        "settles": f.settles.token(),
+                        "written": f.written,
+                    })
+                })
+                .collect();
+            json!({ "world": format!("world/{}", w.world), "finished": finished })
+        })
+        .collect();
+    Some(json!({
+        "party": plan::PARTY,
+        "mainline": flow.mainline_story_world().map(|k| format!("world/{k}")),
+        "objectives": objectives,
+        "worlds": worlds_json,
+        "counts": {
+            "objectives": records.objectives.len(),
+            "sites": records.sites.len(),
+            "rows": rows,
+            "rows_null": nulls,
+        },
+    }))
 }
 
 #[cfg(test)]

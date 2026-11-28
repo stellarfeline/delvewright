@@ -12,8 +12,11 @@ mod triggers;
 pub(in crate::compiler::plan) use ancestors::*;
 pub use mock::mock_function;
 pub(crate) use mock::path_mocks;
-pub use pursuers::Pursuer;
-pub(crate) use pursuers::{check_outrun_loose, pursuers_by_step};
+pub use pursuers::{DW_DESPAWN_BEFORE_ARRIVAL, DespawnBinding, FreeBodyKey, Pursuer};
+pub(crate) use pursuers::{
+    check_courses_started, check_despawns_follow_arrivals, check_outrun_loose,
+    check_ridden_vehicles_stand, free_bodies_by_step, pursuers_by_step, walk_modes,
+};
 pub use region::*;
 pub(crate) use triggers::*;
 
@@ -41,16 +44,22 @@ pub enum Step {
         /// The chat command the bot sends.
         command: String,
     },
-    /// Talk to an NPC; `command` fires the objective-completing option.
+    /// Talk to an NPC; `command` fires the option the step takes — the one
+    /// completing `objective_id`, or, for a story world's **choice**
+    /// (`flow::StoryCtx::choices`), an option that completes no objective and
+    /// is proven by the flags it sets.
     TalkTo {
-        /// The `obj/<id>` this step proves complete.
-        objective_id: String,
+        /// The `obj/<id>` this step proves complete; `None` for a choice.
+        objective_id: Option<String>,
         /// NPC id.
         npc_id: String,
         /// Absolute NPC position.
         pos: [i32; 3],
         /// The chat command the bot sends.
         command: String,
+        /// A choice's proof: the scoreboard terms of the flags its option sets,
+        /// each held once it is taken. Empty for an objective's talk.
+        sets: Vec<GateTerm>,
     },
     /// Walk into the objective's completion volume at `pos`.
     Reach {
@@ -98,6 +107,10 @@ pub enum Step {
         /// walks the fight's ground and waits for the pickup instead of opening
         /// a block that is not there.
         dropped: Option<String>,
+        /// The world supplies the item (DSL v0.81): there is nothing at
+        /// `pos` to open, and the harness hands the party the item by command
+        /// there, standing in for the vanilla act a player performs.
+        gathered: bool,
     },
     /// Interact at `pos`: goto, then chat `command` (the same `/trigger` the
     /// interaction advancement fires). `requires_item` gates completion (v0.3).
@@ -116,6 +129,11 @@ pub enum Step {
         /// `prop` when it is a lever or a button, which the bot right-clicks
         /// instead of chatting `command`. `None` = the hitbox and the chat.
         block: Option<String>,
+        /// **The area the use is taken over** (an `interact`'s `region`), as
+        /// its inclusive corners: the act is done from anywhere within the
+        /// entity reach of it, and its click is the one `nav::area_click`
+        /// proves. `None` for a press of one block.
+        area: Option<([i32; 3], [i32; 3])>,
     },
     /// Perform an environment trigger the path depends on: do to its target
     /// what a player does — strike it, use it, walk within `range` of it, or
@@ -154,6 +172,9 @@ pub enum Step {
         /// `prop` when it is a lever or a button, which the bot right-clicks
         /// instead of a hitbox. `None` = the hitbox.
         block: Option<String>,
+        /// **The item a `use-item` trigger holds in use** (spec-0134 §3);
+        /// `None` for every other kind.
+        item: Option<String>,
     },
     /// **Exercise a loop** (spec-0086 §5.2): walk to `pos` on the approach, cross
     /// the slab at `cross`, be moved by exactly `offset`, and repeat `times`
@@ -190,6 +211,62 @@ pub enum Step {
         /// The same terms as the act leaves them.
         after: Vec<GateTerm>,
     },
+    /// **Let a limited objective lapse** (spec-0133 §8): walk to `pos`, perform
+    /// nothing, and pass on the objective's `[dw:expired …]` marker. Stands
+    /// where the objective's own step stands in the order, in a story world
+    /// that expires it.
+    Expire {
+        /// The `obj/<id>` this step lets expire.
+        objective_id: String,
+        /// The most ticks the harness waits for the marker: the window, a
+        /// ceiling on what is left of it when the step begins.
+        wait_ticks: u32,
+        /// Where the party waits: the cell the party already stands on, as the
+        /// path left it ([`Self::stand`] once the route proof has refined it).
+        pos: [i32; 3],
+        /// Volumes a body waiting here must stay out of: the objective's own
+        /// completion volume, when it has one.
+        avoid: Vec<crate::compiler::reach::KeepOut>,
+        /// For a `kill`: the wave's anchor and the range its bodies notice a
+        /// player from, which the wait stands outside.
+        aggro: Option<([i32; 3], f64)>,
+        /// The `vehicle/<id>` the party sits in while it waits — a lapse
+        /// after an act from the seat (spec-0135 §5), as the route proof
+        /// found it ([`LinkTakes::aboard`]); `None` for a wait on foot.
+        aboard: Option<String>,
+    },
+    /// **Ride a vehicle on a leg its objective declares ridden** (spec-0135 §4, §6):
+    /// walk to `pos` (the boarding cell), mount the vehicle, be carried along
+    /// `medium`, leave and stand at `transport` (the leaving cell). Spliced in
+    /// front of the step whose leg it carries. A ride that `stays` ends aboard
+    /// at its last medium cell (`transport`), and the step after it is done
+    /// from the seat; a ride that does not `board` starts aboard at `pos`, the
+    /// cell the last ride stayed at (spec-0135 §5).
+    Ride {
+        /// The `vehicle/<id>` ridden.
+        vehicle_id: String,
+        /// Its kind token (`boat`, `minecart`, `mount`).
+        kind: &'static str,
+        /// The boarding cell.
+        pos: [i32; 3],
+        /// The medium cells ridden, the seat first.
+        medium: Vec<[i32; 3]>,
+        /// The rate the harness drives at, blocks a second.
+        rate: f64,
+        /// The leaving cell, where the party goes on from.
+        transport: [i32; 3],
+        /// The item a rider holds to steer, where the kind needs one.
+        steering_item: Option<String>,
+        /// The cells the vehicle's body stands in at its mark: the walk to
+        /// the boarding cell goes round them.
+        body: Vec<[i32; 3]>,
+        /// The party walks to `pos` and mounts; `false` when it is aboard
+        /// already.
+        boards: bool,
+        /// The party stays aboard at the ride's end and does the next step's
+        /// act from the seat.
+        stays: bool,
+    },
     /// Assert a scoreboard objective value.
     AssertComplete {
         /// The objective (`dw.campaign`).
@@ -206,15 +283,17 @@ impl Step {
     /// which prove no objective of their own.
     pub fn objective(&self) -> Option<&str> {
         match self {
-            Step::TalkTo { objective_id, .. }
-            | Step::Reach { objective_id, .. }
+            Step::TalkTo { objective_id, .. } => objective_id.as_deref(),
+            Step::Reach { objective_id, .. }
             | Step::Kill { objective_id, .. }
             | Step::Collect { objective_id, .. }
-            | Step::Interact { objective_id, .. } => Some(objective_id.as_str()),
+            | Step::Interact { objective_id, .. }
+            | Step::Expire { objective_id, .. } => Some(objective_id.as_str()),
             Step::SelectClass { .. }
             | Step::AssertComplete { .. }
             | Step::Trigger { .. }
             | Step::Mock { .. }
+            | Step::Ride { .. }
             | Step::Loop { .. } => None,
         }
     }
@@ -228,12 +307,19 @@ impl Step {
     /// ground it put there.
     pub fn pos(&self) -> Option<[i32; 3]> {
         match self {
+            // spec-0134 §1: a body entering a census's box is placed there by
+            // command; the party is required nowhere.
+            Step::Trigger {
+                on: "body-enters", ..
+            } => None,
             Step::TalkTo { pos, .. }
             | Step::Reach { pos, .. }
             | Step::Kill { pos, .. }
             | Step::Collect { pos, .. }
             | Step::Interact { pos, .. }
             | Step::Trigger { pos, .. }
+            | Step::Expire { pos, .. }
+            | Step::Ride { pos, .. }
             | Step::Loop { pos, .. } => Some(*pos),
             Step::SelectClass { .. } | Step::AssertComplete { .. } | Step::Mock { .. } => None,
         }
@@ -266,6 +352,25 @@ impl Step {
         match self {
             Step::Reach { completion, .. } => completion.contains_cell(cell),
             Step::TalkTo { pos, .. } => within(*pos, INTERACTION_REACH),
+            // An area is used from where a standing eye is within the entity
+            // reach of its box.
+            Step::Interact {
+                area: Some((lo, hi)),
+                ..
+            } => {
+                let eye = [
+                    f64::from(cell[0]) + 0.5,
+                    f64::from(cell[1]) + delvewright_dsl::metrics::PLAYER_EYE_HEIGHT,
+                    f64::from(cell[2]) + 0.5,
+                ];
+                let d2: f64 = (0..3)
+                    .map(|i| {
+                        let (a, b) = (f64::from(lo[i]), f64::from(hi[i]) + 1.0);
+                        (a - eye[i]).max(eye[i] - b).max(0.0).powi(2)
+                    })
+                    .sum();
+                d2 <= INTERACTION_REACH * INTERACTION_REACH
+            }
             Step::Interact { pos, block, .. } => within(
                 *pos,
                 if block.is_some() {
@@ -274,6 +379,12 @@ impl Step {
                     INTERACTION_REACH
                 },
             ),
+            Step::Collect {
+                pos,
+                dropped: None,
+                gathered: true,
+                ..
+            } => within(*pos, INTERACTION_REACH),
             Step::Collect {
                 pos, dropped: None, ..
             } => within(*pos, BLOCK_INTERACTION_REACH),
@@ -284,7 +395,8 @@ impl Step {
                 block,
                 ..
             } => match (*on, range) {
-                ("approach", Some(r)) => within(*pos, f64::from(*r)),
+                ("body-enters", _) => false,
+                ("approach" | "use-item", Some(r)) => within(*pos, f64::from(*r)),
                 ("step", _) => within(*pos, STEP_REACH),
                 _ if block.is_some() => within(*pos, BLOCK_INTERACTION_REACH),
                 _ => within(*pos, INTERACTION_REACH),
@@ -294,6 +406,9 @@ impl Step {
             }
             | Step::Kill { .. }
             | Step::Loop { .. }
+            | Step::Ride { .. }
+            // A lapse completes nothing, wherever the party stands.
+            | Step::Expire { .. }
             | Step::SelectClass { .. }
             | Step::Mock { .. }
             | Step::AssertComplete { .. } => false,
@@ -307,6 +422,38 @@ impl Step {
             Step::Trigger { stand, .. } => *stand,
             _ => None,
         }
+    }
+}
+
+/// The indices of the `ride` steps of `steps` (spec-0135 §4): path acts whose
+/// arrival takes what precedes the objective each carries the party toward
+/// ([`compute_strict_ancestor_steps`]).
+pub(in crate::compiler::plan) fn ride_steps(steps: &[Step]) -> Vec<usize> {
+    steps
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s, Step::Ride { .. }))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// The `ride` step a ride the route proof took splices into the path
+/// (spec-0135 §4, §6).
+fn ride_step(
+    v: &crate::compiler::nav::vehicle::VehiclePlan,
+    r: &crate::compiler::nav::vehicle::RideTake,
+) -> Step {
+    Step::Ride {
+        vehicle_id: v.id.clone(),
+        kind: v.kind.token(),
+        pos: r.board,
+        medium: r.medium.clone(),
+        rate: v.rate(),
+        transport: r.leave,
+        steering_item: v.steering_item.clone(),
+        body: v.body_cells().into_iter().collect(),
+        boards: r.boards,
+        stays: r.stays,
     }
 }
 
@@ -337,6 +484,98 @@ pub fn completed_on_landing(walked: &[Step], transports: &[Option<[i32; 3]>], i:
     // carry puts it on a fixed point.
     let exact = !matches!(carrier, Step::Loop { .. });
     completion.completes_on_landing(*landing, exact)
+}
+
+/// **The choices a story world's path takes in front of path step `si`**
+/// (`flow::StoryCtx::choices`): one `talk-to` per option, with no objective,
+/// standing where the cast ledger stations the NPC for this beat, read with the
+/// flags held before the choice is made — a choice may move its speaker.
+#[allow(clippy::too_many_arguments)]
+fn choices_before(
+    campaign: &Campaign,
+    anchors: &AnchorTable,
+    npcs: &[NpcPlan],
+    path: &crate::compiler::flow::Playthrough,
+    si: usize,
+    area: &str,
+    begun: &BTreeSet<String>,
+    journal: &[crate::compiler::flow::JournalStep],
+) -> Result<Vec<Step>, PlanError> {
+    let Some(ctx) = &path.story else {
+        return Ok(Vec::new());
+    };
+    let due: Vec<&crate::compiler::flow::PathChoice> = ctx
+        .choices
+        .iter()
+        .filter(|(i, _)| *i == si)
+        .map(|(_, c)| c)
+        .collect();
+    if due.is_empty() {
+        return Ok(Vec::new());
+    }
+    let held: BTreeSet<String> = match si.checked_sub(1).and_then(|p| journal.get(p)) {
+        Some(prev) => prev.flags_after.clone(),
+        None => {
+            let mut f = journal
+                .get(si)
+                .map(|j| j.flags_before.clone())
+                .unwrap_or_default();
+            for c in &due {
+                for x in &c.sets {
+                    f.remove(x);
+                }
+            }
+            f
+        }
+    };
+    let qid = path.steps[si].quest.as_str();
+    let mut out = Vec::new();
+    for c in due {
+        let trigger = npcs
+            .iter()
+            .find(|n| n.npc_id == c.npc)
+            .map(|n| n.trigger_objective.clone())
+            .ok_or_else(|| {
+                PlanError::new(
+                    DW_BUILD,
+                    format!(
+                        "internal invariant violation: a story world's choice speaks to npc \
+                         `{}` with no build-time plan. This is a compiler bug; stop and escalate",
+                        c.npc
+                    ),
+                )
+            })?;
+        let Some((_, pos)) =
+            triggers::npc_beat_cell(campaign, anchors, &c.npc, qid, area, begun, &held)
+        else {
+            return Err(PlanError::new(
+                crate::compiler::flow::DW_PATH_INCOHERENT,
+                format!(
+                    "a story world's path takes option #{} of `{}` in front of its step for \
+                     `{}`, and the cast ledger stations no body for `{}` there to take it from",
+                    c.n, c.npc, path.steps[si].objective, c.npc
+                ),
+            ));
+        };
+        out.push(Step::TalkTo {
+            objective_id: None,
+            npc_id: c.npc.clone(),
+            pos,
+            command: format!("/trigger {trigger} set {}", c.n),
+            sets: c
+                .sets
+                .iter()
+                .map(|f| GateTerm {
+                    objective: flag_score(f),
+                    party: true,
+                    min: Some(1),
+                    max: Some(1),
+                    negate: false,
+                })
+                .collect(),
+        });
+    }
+    Ok(out)
 }
 
 /// Version of the `critical-path.json` **contract** (its `format_version` field),
@@ -381,9 +620,100 @@ pub fn completed_on_landing(walked: &[Step], transports: &[Option<[i32; 3]>], i:
 ///   is pursued cannot be walked under the pursuit rule, and a bot that guessed
 ///   would be the compiler's knowledge written where it cannot be right.
 ///
+/// * `7` — a step may be `expire` (spec-0133 §8): `{objective, wait_ticks,
+///   stand, pos}` — walk to `stand`, perform nothing, and pass on the
+///   objective's anchored `[dw:expired …]` marker within `wait_ticks` and the
+///   ordinary grace. `pos` is the critical position the path left the party
+///   on, where the proven leg into the step ends: the walk to `stand` is not
+///   that leg, so the leg is consumed unwalked. A format change for `6`'s reason: a format-6 bot handed one would
+///   refuse a step kind it does not know, and one that guessed would perform
+///   the act the step is there to let lapse.
+///
+/// * `8` — a step gated on a counted datum carries `census` (spec-0134 §1):
+///   `[{state, objective, select, region, count}]`, the bodies the harness
+///   teleports into the box before the step and the count it reads back; a
+///   `shot` trigger step carries `stand`, the cell the compiler proved sees the
+///   target. A format change for `7`'s reason: a format-7 bot handed a census
+///   step would wait on a count no body of its making raises.
+///
+/// * `9` — a step may be `ride` (spec-0135 §6): `{vehicle, kind, board,
+///   medium, rate, leave, body, boards, stays, steering_item?}` — walk to
+///   `board`, mount, be carried along `medium`, leave and stand at `leave`;
+///   a ride that does not `board` starts aboard at `board`, and one that
+///   `stays` ends aboard at `leave`, the last medium cell, where the next
+///   step's act is done from the seat (spec-0135 §5). A format change for
+///   `7`'s reason: an older bot handed one would refuse the kind.
+///
+/// * `10` — a step may be `choose`: `{npc, pos, command, sets}` — a story
+///   world's dialogue option that completes no objective (`flow::StoryCtx::choices`),
+///   walked to as a `talk-to` and passed on the flags it sets. A format change
+///   for `7`'s reason: an older bot handed one would refuse the kind.
+///
+/// * `11` — two additions, one format: a `keep_out` row may name the
+///   `trigger` whose volume it is, a trigger a story world leaves open and
+///   never fires; and an `expire` step waited out aboard, after an act from
+///   the seat, carries `aboard`, the vehicle the party sits in, and its
+///   `stand` is that seat (spec-0135 §5). A format change for `4`'s reason: a
+///   format-10 bot would refuse the key, and one that ignored `aboard` would
+///   walk from a seat no walk starts from.
+///
+/// * `12` — a `census` row the harness places by teleport carries `cells`,
+///   one standable cell of the box per body it places, no two rows of a step
+///   sharing one (spec-0134 §1). A format change for `4`'s reason: a format-11
+///   bot would refuse the key, and one that ignored it would put every body on
+///   the box's centre course — inside a block, or onto one another.
+///
+/// * `13` — a `kill` step may carry `unattended`: the world-writing triggers
+///   this path never performs that a body other than the party may fire while
+///   the fight is taken ([`PathFiring::unattended`]). The die-retry trial at
+///   such a fight holds still every body a census may count among the fight's
+///   (the `story_bodies` rows naming its wave): the party away, the fight's own
+///   bodies may fire one, and the run would leave the world it is judged
+///   against. A format change for `4`'s reason: a format-12 bot would refuse
+///   the key, and one that ignored it would die there and judge a world the
+///   run left.
+///
+/// * `14` — the path carries `story_bodies`
+///   ([`crate::compiler::combat::story_bodies_json`]): the bodies whose death
+///   the story reads — a wave's or an actor's `on_kill`, a census that counts
+///   it, every actor — each as the selector the harness asks the server about
+///   a body with. No act of the harness kills or harms one outside the path's
+///   own `kill` of its wave. A format change for `4`'s reason: a format-13 bot
+///   would refuse the key, and one that ignored it would stage a story body
+///   away and decide the outcome the path is proving.
+///
+/// * `15` — a `collect` step carries `gathered: true` when the world supplies
+///   its item (DSL v0.81): nothing stands at `pos` to open, and the harness
+///   hands the party the item by command there. A format change for `4`'s
+///   reason: a format-14 bot would refuse the key, and one that ignored it
+///   would open a chest that is not there.
+///
+/// * `16` — an `interact` step over an area (its `region`) carries `stand`,
+///   the stance the build proved clicks the area, and `area`: the cell of its
+///   top face and the point aimed at, and the tiles a click may land on, each
+///   the one press. The harness walks to `stand` and right-clicks the tile.
+///   A format change for `4`'s reason: a format-15 bot would refuse the keys,
+///   and one that ignored them would look for one box at the anchor.
+///
+/// * `17` — a gathered `collect` step whose item a use on a body yields
+///   carries `use: {item, on}` ([`crate::compiler::bodies::use_yielding`]):
+///   the harness holds `item` and right-clicks a body of kind `on` it acquires
+///   by the crosshair ray, instead of being handed the item. A format change
+///   for `4`'s reason: a format-16 bot would refuse the key, and one that
+///   ignored it would hand itself an item a player must earn by the act.
+///
+/// * `18` — a step whose objective runs a race's course carries
+///   `race_wait_ticks` (spec-0139 §3–§4, `emit::manifest::race_wait_ticks`):
+///   how long after its act the objective may wait for the race to be over —
+///   the race's grace, or the longest walk of a listed racer. The harness
+///   waits that long beyond its ordinary completion wait. A format change for
+///   `4`'s reason: a format-17 bot would refuse the key, and one that ignored
+///   it would give a race that ends by its grace a fixed wait no longer than
+///   the grace.
+///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.
-pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 6;
+pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 18;
 
 impl<'a> Plan<'a> {
     /// The EXECUTABLE critical path of one enumerated branch (spec-0025 §3).
@@ -455,8 +785,17 @@ impl<'a> Plan<'a> {
         &self,
         cp: &CriticalPath,
     ) -> (RegionEvents, BTreeMap<usize, BTreeSet<usize>>) {
-        let mut region_events =
-            collect_region_events(self.campaign, &self.anchors, &cp.firing, &self.ways);
+        let mut firings = Vec::new();
+        let mut region_events = collect_region_events(
+            self.campaign,
+            &self.anchors,
+            &cp.firing,
+            &self.ways,
+            &mut firings,
+        );
+        // spec-0134 §6: a by-effect batch's cells, dated at this branch's own
+        // `apply-edits` firings.
+        region_events.extend(edit_events(&firings, &self.edit_writes));
         region_events.extend(self.shortcuts.iter().map(|sc| {
             RegionEvent::forced(sc.gate_region, RegionWrite::of_block(&sc.gate_block), 0)
         }));
@@ -468,6 +807,7 @@ impl<'a> Plan<'a> {
             self.campaign,
             &cp.firing.obj_step,
             &cp.firing.trigger_step,
+            &ride_steps(&cp.steps),
             cp.steps.len(),
         );
         (
@@ -748,6 +1088,15 @@ pub(crate) struct PathFiring {
     /// path's steps; empty for a step that stands nowhere. Read by `DW0863`
     /// through [`RegionEvents::armed`].
     pub armed: Vec<BTreeSet<String>>,
+    /// Per step, every trigger this path does not perform by then whose bundle writes
+    /// the world (a flag, a datum, a recorded outcome) and whose event a body
+    /// other than the party raises — a `body-enters` on a census of a wave,
+    /// an actor, an NPC or a mob kind — with its gate possibly holding while
+    /// the step is taken ([`crate::compiler::flow::Walk::unattended_triggers`]).
+    /// A party away from the step, as a death takes it, leaves those bodies
+    /// free to fire one, and the run then leaves this path's world. Aligned
+    /// 1:1 with the path's steps; exported on a `kill` step as `unattended`.
+    pub unattended: Vec<BTreeSet<String>>,
 }
 
 impl PathFiring {
@@ -785,6 +1134,7 @@ pub(super) fn build_critical_path(
     carry: PathLinks<'_>,
 ) -> Result<CriticalPath, PlanError> {
     let PathLinks { links, takes } = carry;
+    let vehicles = crate::compiler::nav::vehicle::vehicle_plans(campaign, anchors);
     let mut steps = Vec::new();
     // `(path step index, first critical step it produced)`, in path order — how
     // a critical step is mapped back to the flags and data the party holds
@@ -797,6 +1147,14 @@ pub(super) fn build_critical_path(
     let mut armed_at: Vec<(BTreeSet<String>, BTreeSet<String>)> = Vec::new();
     // The same, with a term on an undatable datum read as open (`DW0863`).
     let mut armed_open_at: Vec<(BTreeSet<String>, BTreeSet<String>)> = Vec::new();
+    // The same for the environment triggers whose gate holds there
+    // ([`crate::compiler::flow::Walk::gate_open_triggers`]): what a trigger
+    // keep-out is read from, once the path's own triggers are known.
+    let mut triggers_open_at: Vec<(BTreeSet<String>, BTreeSet<String>)> = Vec::new();
+    // The same for the triggers a body other than the party may fire
+    // ([`crate::compiler::flow::Walk::unattended_triggers`]): what a step's
+    // `unattended` is read from, once the path's own triggers are known.
+    let mut unattended_at: Vec<(BTreeSet<String>, BTreeSet<String>)> = Vec::new();
     let mut guaranteed = flow.walk_for_performing(path);
     // (objective id, physical area, step index) in critical-path order, for the
     // transport map and the per-step transport marker.
@@ -863,11 +1221,8 @@ pub(super) fn build_critical_path(
     // NPC's cast row — the same journal `crate::compiler::branch`'s `DW0483` reads, so the
     // placement the ladder walks to and the placement the proofs check are chosen
     // by ONE model (see [`crate::compiler::cast::station`]).
-    let flags_at: Vec<BTreeSet<String>> = flow
-        .journal(path)
-        .into_iter()
-        .map(|s| s.flags_before)
-        .collect();
+    let journal = flow.journal(path);
+    let flags_at: Vec<BTreeSet<String>> = journal.iter().map(|s| s.flags_before.clone()).collect();
     let begun: BTreeSet<String> = path.quests.iter().cloned().collect();
 
     // Which objective needs each flag-paying trigger: the first reader of the
@@ -965,15 +1320,27 @@ pub(super) fn build_critical_path(
                 .armed_objectives_unless_shut()
                 .into_iter()
                 .collect();
+            let before_triggers: BTreeSet<String> =
+                guaranteed.gate_open_triggers().into_iter().collect();
+            let before_unattended: BTreeSet<String> =
+                guaranteed.unattended_triggers().into_iter().collect();
             for t in due.get(&si).into_iter().flatten().filter_map(Step::trigger) {
                 guaranteed = guaranteed.performing(t);
             }
-            let ahead = guaranteed.with_due_deeds();
+            let ahead = guaranteed.with_due_deeds(st);
             let taking: BTreeSet<String> = ahead.armed_objectives().into_iter().collect();
             let taking_open: BTreeSet<String> =
                 ahead.armed_objectives_unless_shut().into_iter().collect();
             armed_at.push((before, taking));
             armed_open_at.push((before_open, taking_open));
+            triggers_open_at.push((
+                before_triggers,
+                ahead.gate_open_triggers().into_iter().collect(),
+            ));
+            unattended_at.push((
+                before_unattended,
+                ahead.unattended_triggers().into_iter().collect(),
+            ));
             guaranteed.take(st);
         }
         let qid = st.quest.as_str();
@@ -994,6 +1361,21 @@ pub(super) fn build_critical_path(
             Some(ResolvedAnchor::Point { pos, .. }) => Some(*pos),
             _ => None,
         };
+        // A story world's choices due here (`flow::StoryCtx::choices`): each
+        // option taken as a `talk-to` with no objective, before the triggers
+        // due here, whose gates a choice may be what opens.
+        for step in choices_before(campaign, anchors, npcs, path, si, area, &begun, &journal)? {
+            if let Some(pos) = step.pos()
+                && !loops.is_empty()
+            {
+                loops.before(&mut steps, &mut trigger_step, pos, area, entry, anchors);
+            }
+            steps.push(step.clone());
+            loops.record();
+            if let Some(pos) = step.pos() {
+                loops.stand(area, pos);
+            }
+        }
         for step in due.get(&si).into_iter().flatten() {
             if let Some(pos) = step.pos()
                 && !loops.is_empty()
@@ -1025,7 +1407,53 @@ pub(super) fn build_critical_path(
             continue;
         };
         let before = steps.len();
-        {
+        // A story world that fails this objective performs the loss in front
+        // of it (its entry deed); the objective itself is no act of the
+        // party's, so it has no step.
+        let fails = walk.failed(&st.objective)
+            || (path.story.is_some() && walk.with_due_deeds(st).failed(&st.objective));
+        if fails {
+        } else if path.expires(&st.objective) {
+            // spec-0133 §8: in a story world that expires this objective, the step
+            // is a wait where the party already stands, passed on the expiry marker.
+            // A shot's `pos` is the target it hits, never where the party
+            // stands (it stands at the stance, `nav::shot::fix_stances`): the
+            // wait is where the party last stood by any other step.
+            let pos = steps
+                .iter()
+                .rev()
+                .filter(|s| !matches!(s, Step::Trigger { on: "shot", .. }))
+                .find_map(Step::pos)
+                .or_else(|| start.map(|(_, p)| *p))
+                .unwrap_or([0, 0, 0]);
+            let avoid = match obj {
+                Objective::ReachAnchor { anchor, radius, .. } => {
+                    let at = point_of(anchors, area, anchor.as_str())?;
+                    vec![crate::compiler::reach::KeepOut::objective(
+                        st.objective.clone(),
+                        reach_completion(at, *radius),
+                    )]
+                }
+                _ => Vec::new(),
+            };
+            let aggro = match obj {
+                Objective::Kill { wave, .. } => wave_of(campaign, wave.as_str()).and_then(|w| {
+                    point_of(anchors, area, w.anchor.as_str())
+                        .ok()
+                        .map(|at| (at, crate::compiler::nav::follow::wave_perception(w).0))
+                }),
+                _ => None,
+            };
+            steps.push(Step::Expire {
+                objective_id: st.objective.clone(),
+                wait_ticks: obj.limit().map_or(0, |l| l.ticks),
+                pos,
+                avoid,
+                aggro,
+                aboard: None,
+            });
+            obj_areas.push((st.objective.clone(), area.to_string(), steps.len() - 1));
+        } else {
             match obj {
                 Objective::TalkTo { id, npc, .. } => {
                     let npc_plan =
@@ -1257,10 +1685,11 @@ pub(super) fn build_critical_path(
                         }
                     };
                     steps.push(Step::TalkTo {
-                        objective_id: id.as_str().to_string(),
+                        objective_id: Some(id.as_str().to_string()),
                         npc_id: npc.as_str().to_string(),
                         pos,
                         command: format!("/trigger {} set {}", npc_plan.trigger_objective, opt.n),
+                        sets: Vec::new(),
                     });
                     obj_areas.push((id.as_str().to_string(), npc_area, steps.len() - 1));
                 }
@@ -1295,7 +1724,7 @@ pub(super) fn build_critical_path(
                         wave_id: wave.as_str().to_string(),
                         pos,
                         tag: wave_tag(wave.as_str()),
-                        count: wave_total(w),
+                        count: crate::compiler::plan::wave_base_total(w),
                     });
                     obj_areas.push((id.as_str().to_string(), area.to_string(), steps.len() - 1));
                 }
@@ -1306,6 +1735,7 @@ pub(super) fn build_critical_path(
                     anchor,
                     holder: container,
                     dropped_by,
+                    gathered,
                     ..
                 } => {
                     // The step position is the CONTAINER the bot opens: the
@@ -1342,6 +1772,7 @@ pub(super) fn build_critical_path(
                         count: *count as i32,
                         pos,
                         dropped: dropped_by.as_ref().map(|w| w.as_str().to_string()),
+                        gathered: *gathered,
                     });
                     obj_areas.push((id.as_str().to_string(), area.to_string(), steps.len() - 1));
                 }
@@ -1349,9 +1780,13 @@ pub(super) fn build_critical_path(
                     id,
                     anchor,
                     requires_item,
+                    region,
                     ..
                 } => {
                     let pos = point_of(anchors, area, anchor.as_str())?;
+                    let region = region
+                        .as_ref()
+                        .and_then(|z| crate::compiler::plan::zone_box_in(anchors, z));
                     steps.push(Step::Interact {
                         objective_id: id.as_str().to_string(),
                         anchor_id: anchor.as_str().to_string(),
@@ -1363,6 +1798,7 @@ pub(super) fn build_critical_path(
                         block: delvewright_dsl::press_site(campaign, id.as_str())
                             .filter(|s| s.open_unboxed())
                             .and_then(|s| s.prop.map(|p| p.block.clone())),
+                        area: region,
                     });
                     obj_areas.push((id.as_str().to_string(), area.to_string(), steps.len() - 1));
                 }
@@ -1445,10 +1881,10 @@ pub(super) fn build_critical_path(
             .find(|q| q.id.as_str() == qid)
             .map(|q| q.area.as_str())?;
         let pos = point_of(anchors, area, anchor.as_str()).ok()?;
-        Some(crate::compiler::reach::KeepOut {
-            objective: obj.to_string(),
-            completion: reach_completion(pos, *radius),
-        })
+        Some(crate::compiler::reach::KeepOut::objective(
+            obj,
+            reach_completion(pos, *radius),
+        ))
     };
     // Per step, the armed set in front of it: `taking` at the step of the
     // objective the replay takes there, `before` at every other.
@@ -1475,11 +1911,76 @@ pub(super) fn build_critical_path(
             })
             .collect()
     };
+    // A walk-fired trigger's firing volume ([`crate::compiler::reach::trigger_keep_out`]),
+    // for every trigger whose gate holds in front of the step and whose firing
+    // would change what the world is: its bundle, at any depth, writes a flag
+    // or a datum or records an outcome — what a story world is told apart by
+    // and judged on. A trigger that only presents (a cutscene, a line, a
+    // sound) fires on any walk past it and leaves the world the one planned.
+    // The ones the path performs are dropped once its step list is final.
+    let writes_the_world = |t: &delvewright_dsl::EnvTrigger| {
+        let mut writes = false;
+        for e in &t.effects {
+            e.visit_deep(&mut |x| {
+                writes |= matches!(
+                    x.verb,
+                    delvewright_dsl::Verb::SetFlag { .. }
+                        | delvewright_dsl::Verb::SetState { .. }
+                        | delvewright_dsl::Verb::AddState { .. }
+                        | delvewright_dsl::Verb::ClearState { .. }
+                        | delvewright_dsl::Verb::RecordOutcome { .. }
+                );
+            });
+        }
+        writes
+    };
+    let trigger_volume = |id: &str| -> Vec<crate::compiler::reach::KeepOut> {
+        campaign
+            .quests
+            .content
+            .triggers
+            .iter()
+            .find(|t| t.id.as_str() == id)
+            .filter(|t| writes_the_world(t))
+            .and_then(|t| {
+                Some((
+                    t,
+                    crate::compiler::plan::anchors::point_any_in(anchors, t.at_anchor()?)?,
+                ))
+            })
+            .map(|(t, at)| crate::compiler::reach::trigger_keep_out(id, &t.on, at))
+            .unwrap_or_default()
+    };
     let mut armed_by_step: Vec<Vec<crate::compiler::reach::KeepOut>> = per_step(&armed_at)
         .iter()
-        .map(|armed| armed.iter().filter_map(|o| reach_volume(o)).collect())
+        .zip(per_step(&triggers_open_at))
+        .map(|(armed, open)| {
+            armed
+                .iter()
+                .filter_map(|o| reach_volume(o))
+                .chain(open.iter().flat_map(|t| trigger_volume(t)))
+                .collect()
+        })
         .collect();
     let mut armed_ids_by_step: Vec<BTreeSet<String>> = per_step(&armed_open_at);
+    // Per step, the world-writing triggers a body other than the party may
+    // fire while the step is taken — every one of them, until the path's own
+    // are dropped below.
+    let mut unattended_by_step: Vec<BTreeSet<String>> = per_step(&unattended_at)
+        .into_iter()
+        .map(|ts| {
+            ts.into_iter()
+                .filter(|id| {
+                    campaign
+                        .quests
+                        .content
+                        .triggers
+                        .iter()
+                        .any(|t| t.id.as_str() == id && writes_the_world(t))
+                })
+                .collect()
+        })
+        .collect();
 
     // ---- the legs the party must cross ----
     //
@@ -1508,6 +2009,19 @@ pub(super) fn build_critical_path(
     // Per-step transport marker, aligned with `steps`. Filled from `transport` via
     // each objective's recorded step index (gap 8).
     let mut transport_by_step: Vec<Option<[i32; 3]>> = vec![None; steps.len()];
+    // A **party carry** a step's completion fires with no `when` on the way
+    // (DSL v0.88, `link::party_landing`): every member is put on its mark, so
+    // the party goes on from there, in the mark's area. Its seat is the step's
+    // transport, and the area the next leg starts in is the mark's.
+    let party_at: Vec<Option<(String, [i32; 3])>> = steps
+        .iter()
+        .map(|s| {
+            crate::compiler::hold::completion_bundles(campaign, s)
+                .into_iter()
+                .rev()
+                .find_map(|b| crate::compiler::link::party_landing(anchors, b))
+        })
+        .collect();
     // Where the party stands as it sets off for the next objective: the area,
     // and the objective whose completion can carry it out of there — `None` at
     // the campaign spawn, which is the whole of `DW0873`. `None` overall when
@@ -1581,10 +2095,42 @@ pub(super) fn build_critical_path(
                     ),
                 ));
             };
+            if let Some((landed, cell)) = &party_at[prev_idx] {
+                return Err(PlanError::new(
+                    DW_PARTY_CARRY_CROSSED,
+                    format!(
+                        "completing objective `{prev_id}` carries the whole party to \
+                         [{}, {}, {}] in area `{landed}` (a `teleport` with `from: \"party\"` \
+                         in its bundle), and the next objective on the critical path, `{id}`, \
+                         stands in area `{area}` — areas sit {sp} blocks apart across the void, \
+                         so the compiler would also carry the party across to `{area}`'s entry \
+                         point from the same completion, and one step cannot put the party in \
+                         two places. Fault: a party carry and a crossing on one step. Remedy: \
+                         put the teleport's mark in `{area}`, where the party is going, or \
+                         remove the teleport and let the crossing carry the party",
+                        cell[0],
+                        cell[1],
+                        cell[2],
+                        sp = AREA_SPACING,
+                    ),
+                ));
+            }
             transport.insert(prev_id.to_string(), *pos);
             transport_by_step[prev_idx] = Some(*pos);
         }
-        from = Some((area.as_str(), Some((id.as_str(), *idx))));
+        let here = party_at[*idx]
+            .as_ref()
+            .map_or(area.as_str(), |(a, _)| a.as_str());
+        from = Some((here, Some((id.as_str(), *idx))));
+    }
+    // Every other party carry a step performs: its landing is the step's
+    // transport. A step a crossing already carries was refused above.
+    for (k, landing) in party_at.iter().enumerate() {
+        if let Some((_, cell)) = landing
+            && transport_by_step[k].is_none()
+        {
+            transport_by_step[k] = Some(*cell);
+        }
     }
 
     // DSL v0.4 per-step harness hint `sneak` (a stealth objective). The
@@ -1660,10 +2206,19 @@ pub(super) fn build_critical_path(
     // A trigger the route proof performs from a cell of its own choosing,
     // outside every volume the step keeps out of (`DW0311`).
     for (&k, &cell) in &takes.stood {
-        if let Some(Step::Trigger { stand: at, .. }) = steps.get_mut(k)
-            && at.is_none()
-        {
-            *at = Some(cell);
+        match steps.get_mut(k) {
+            Some(Step::Trigger { stand: at, .. }) if at.is_none() => *at = Some(cell),
+            // A lapse waited out aboard (spec-0135 §5): the wait is where the
+            // party sits, as the route proof found it.
+            Some(Step::Expire { pos, .. }) => *pos = cell,
+            _ => {}
+        }
+    }
+    // A lapse waited out aboard names the vehicle the route proof seated the
+    // party in (spec-0135 §5).
+    for (&k, &vi) in &takes.aboard {
+        if let (Some(Step::Expire { aboard, .. }), Some(v)) = (steps.get_mut(k), vehicles.get(vi)) {
+            *aboard = Some(v.id.clone());
         }
     }
     for (&k, &(li, stand)) in &takes.performed {
@@ -1673,7 +2228,7 @@ pub(super) fn build_critical_path(
             transport_by_step[k] = Some(l.to);
         }
     }
-    if !takes.spliced.is_empty() {
+    if !takes.spliced.is_empty() || !takes.rides.is_empty() || !takes.leaves.is_empty() {
         let n = steps.len();
         let mut new_steps = Vec::with_capacity(n);
         let mut new_transport = Vec::with_capacity(n);
@@ -1681,9 +2236,24 @@ pub(super) fn build_critical_path(
         let mut new_live = Vec::with_capacity(n);
         let mut new_armed = Vec::with_capacity(n);
         let mut new_armed_ids = Vec::with_capacity(n);
+        let mut new_unattended = Vec::with_capacity(n);
         let mut moved: Vec<usize> = Vec::with_capacity(n);
         let mut spliced_at: Vec<(String, usize)> = Vec::new();
         for (k, step) in steps.into_iter().enumerate() {
+            // A ride on off the vehicle the party sat in for the act before
+            // (spec-0135 §5) leads the leg: every link and ride it takes
+            // starts where that ride leaves the party.
+            if let Some(r) = takes.leaves.get(&k)
+                && let Some(v) = vehicles.get(r.vehicle)
+            {
+                new_steps.push(ride_step(v, r));
+                new_transport.push(None);
+                new_sneak.push(false);
+                new_live.push(live_links_by_step[k].clone());
+                new_armed.push(armed_by_step[k].clone());
+                new_armed_ids.push(armed_ids_by_step[k].clone());
+                new_unattended.push(unattended_by_step[k].clone());
+            }
             for &(li, stand) in takes.spliced.get(&k).into_iter().flatten() {
                 let Some(l) = links.get(li) else { continue };
                 spliced_at.push((l.trigger_id.clone(), new_steps.len()));
@@ -1697,12 +2267,25 @@ pub(super) fn build_critical_path(
                     range: l.range,
                     stand: Some(stand),
                     block: pressed_block(campaign, &l.trigger_id),
+                    item: None,
                 });
                 new_transport.push(Some(l.to));
                 new_sneak.push(false);
                 new_live.push(live_links_by_step[k].clone());
                 new_armed.push(armed_by_step[k].clone());
                 new_armed_ids.push(armed_ids_by_step[k].clone());
+                new_unattended.push(unattended_by_step[k].clone());
+            }
+            if let Some(r) = takes.rides.get(&k)
+                && let Some(v) = vehicles.get(r.vehicle)
+            {
+                new_steps.push(ride_step(v, r));
+                new_transport.push(None);
+                new_sneak.push(false);
+                new_live.push(live_links_by_step[k].clone());
+                new_armed.push(armed_by_step[k].clone());
+                new_armed_ids.push(armed_ids_by_step[k].clone());
+                new_unattended.push(unattended_by_step[k].clone());
             }
             moved.push(new_steps.len());
             new_steps.push(step);
@@ -1711,6 +2294,7 @@ pub(super) fn build_critical_path(
             new_live.push(std::mem::take(&mut live_links_by_step[k]));
             new_armed.push(std::mem::take(&mut armed_by_step[k]));
             new_armed_ids.push(std::mem::take(&mut armed_ids_by_step[k]));
+            new_unattended.push(std::mem::take(&mut unattended_by_step[k]));
         }
         for idx in obj_step.values_mut() {
             *idx = moved[*idx];
@@ -1735,6 +2319,7 @@ pub(super) fn build_critical_path(
         live_links_by_step = new_live;
         armed_by_step = new_armed;
         armed_ids_by_step = new_armed_ids;
+        unattended_by_step = new_unattended;
     }
 
     // A trigger performed in front of an objective is walked as part of the
@@ -1757,12 +2342,18 @@ pub(super) fn build_critical_path(
     // before it left the party on, a carry's landing, the spawn — is no volume
     // the step's walk can keep out of: whether it completes there was the
     // earlier step's, and the walk only leaves it.
+    //
+    // A trigger's volume is not dropped so: a body standing in it as its gate
+    // opens fires it on the next tick, so a world that never performs it
+    // cannot be walked from there, and the leg's proof says so.
     let mut at: Option<[i32; 3]> = start.map(|(_, p)| *p);
     for (k, s) in steps.iter().enumerate() {
         if let Some(cell) = at {
             armed_by_step[k].retain(|v| {
-                !v.completion
-                    .possibly_completes_from(cell, f64::from(cell[1]))
+                v.is_trigger()
+                    || !v
+                        .completion
+                        .possibly_completes_from(cell, f64::from(cell[1]))
             });
         }
         if let Some(p) = transport_by_step[k].or(s.stand()).or(s.pos()) {
@@ -1773,16 +2364,46 @@ pub(super) fn build_critical_path(
     // An armed volume that meets a reach's own completes WITH it on arrival,
     // in the same tick, and not before it: the party arriving is the beat both
     // were authored for, so it is not one the walk keeps out of.
+    //
+    // A trigger the path performs — a `trigger` step, a mock of it — is the
+    // path's to fire, and walked into where the path performs it: only the
+    // triggers the path never performs are kept out of, at every step their
+    // gate holds.
+    let performed: BTreeSet<&str> = steps
+        .iter()
+        .filter_map(|s| match s {
+            Step::Trigger { trigger_id, .. } => Some(trigger_id.as_str()),
+            Step::Mock { act, .. } => Some(act.as_str()),
+            _ => None,
+        })
+        .collect();
+    // A trigger the path performs is the path's to fire from the step that
+    // performs it on; before that step a body other than the party could
+    // still fire it first, out of the order the path walks.
+    let mut first_performed: BTreeMap<&str, usize> = BTreeMap::new();
+    for (k, s) in steps.iter().enumerate() {
+        if let Step::Trigger { trigger_id: t, .. } | Step::Mock { act: t, .. } = s {
+            first_performed.entry(t.as_str()).or_insert(k);
+        }
+    }
+    for (k, u) in unattended_by_step.iter_mut().enumerate() {
+        u.retain(|t| first_performed.get(t.as_str()).is_none_or(|&at| k < at));
+    }
     let keep_out: Vec<Vec<crate::compiler::reach::KeepOut>> = steps
         .iter()
         .zip(armed_by_step)
         .map(|(s, armed)| {
             armed
                 .into_iter()
-                .filter(|v| Some(v.objective.as_str()) != s.objective())
-                .filter(|v| match s {
-                    Step::Reach { completion, .. } => !v.completion.meets(completion),
-                    _ => true,
+                .filter(|v| {
+                    if v.is_trigger() {
+                        return !performed.contains(v.act.as_str());
+                    }
+                    Some(v.act.as_str()) != s.objective()
+                        && match s {
+                            Step::Reach { completion, .. } => !v.completion.meets(completion),
+                            _ => true,
+                        }
                 })
                 .collect()
         })
@@ -1807,6 +2428,7 @@ pub(super) fn build_critical_path(
             branch_excluded,
             keep_out,
             armed: armed_ids_by_step,
+            unattended: unattended_by_step,
         },
         loops: spliced,
     })

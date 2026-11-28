@@ -16,6 +16,18 @@ fn floored_with_furniture(
     extra: &[[i32; 3]],
     region: Option<([i32; 3], [i32; 3])>,
 ) -> World {
+    floored_holding(w, d, y, extra, region, Vec::new())
+}
+
+/// [`floored_with_furniture`] with `seals` as the gates it was built holding.
+fn floored_holding(
+    w: i32,
+    d: i32,
+    y: i32,
+    extra: &[[i32; 3]],
+    region: Option<([i32; 3], [i32; 3])>,
+    seals: Vec<crate::compiler::assembled::GateSeal>,
+) -> World {
     let mut solid = BTreeSet::new();
     for x in 0..w {
         for z in 0..d {
@@ -36,9 +48,11 @@ fn floored_with_furniture(
             unheld_climb: Default::default(),
             material: Default::default(),
             footprints: Default::default(),
+            tipping: Default::default(),
             leaves: Default::default(),
             hiding: Default::default(),
             hurting: Default::default(),
+            rails: Default::default(),
         },
         Premises {
             ambient: Ambient::Void,
@@ -50,13 +64,52 @@ fn floored_with_furniture(
             furniture_regions: region
                 .map(|r| vec![("anchor/table".to_string(), r)])
                 .unwrap_or_default(),
-            world_load_seals: Vec::new(),
+            world_load_seals: seals,
             clocked_gates: BTreeSet::new(),
             objective_cells: Vec::new(),
             unbounded_fall: false,
             declared_jumps: Vec::new(),
         },
     )
+}
+
+/// **A gate seal is blamed where the body meets it, not only where the feet
+/// stand** (`DW0317`). A walk down a ladder through a hole in a floor stands
+/// its feet below the hole while its head is in it; the town's cellar way was
+/// refused with no gate named, the counterfactual route's feet cells all
+/// clear of the cover in the hole. The seal one cell over a route cell is
+/// named; one two cells over, clear of a player's height, is not.
+#[test]
+fn a_gate_seal_at_the_head_of_a_route_cell_is_blamed() {
+    let seal = |anchor: &str, at: [i32; 3]| crate::compiler::assembled::GateSeal {
+        area: "area/a".to_string(),
+        anchor: anchor.to_string(),
+        region: (at, at),
+        cells: 1,
+        blocked: 1,
+        foreign: 0,
+        open_footprints: Vec::new(),
+        hiding: Vec::new(),
+        stand: None,
+    };
+    let feet = [3, 65, 3];
+    let w = floored_holding(
+        8,
+        8,
+        65,
+        &[],
+        None,
+        vec![
+            seal("anchor/hole", [3, 66, 3]),
+            seal("anchor/over", [3, 67, 3]),
+        ],
+    );
+    let named: Vec<&str> = w
+        .gate_seals_over(&[feet])
+        .iter()
+        .map(|s| s.anchor.as_str())
+        .collect();
+    assert_eq!(named, ["anchor/hole"]);
 }
 
 /// **A body may not be proven to stand ON furniture** (spec-0065 §4.1, §9.3).
@@ -1009,4 +1062,55 @@ fn a_confined_walk_keeps_off_the_top_of_the_wall_it_laid() {
         !kept.contains(&far),
         "kept off the wall's top, it does not cross"
     );
+}
+
+/// A bank at y = 63 round a one-cell pit at x 3, z 2 whose floor is y = 62,
+/// the pit's cell at y 63 holding `stone` (the stepping stone) — what Pip's
+/// pond is to the body: a leaf flush with its rim.
+fn stepping_stone_in_a_pit(stone: &str) -> World {
+    let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+    for x in 0..7 {
+        for z in 0..5 {
+            cells.push(([x, 62, z], "minecraft:stone"));
+            cells.push((
+                [x, 63, z],
+                if [x, z] == [3, 2] {
+                    stone
+                } else {
+                    "minecraft:moss_block"
+                },
+            ));
+        }
+    }
+    crate::compiler::nav::testkit::blocks_world(&cells)
+}
+
+/// **No body is proven to stand on a big dripleaf.** The leaf stops a body and
+/// catches it for a moment, then tips it off (`blockshape::tips_body`): a body
+/// over it in game is in the pit a second later. The walk, the reach graph's
+/// rest states and every landing read one standing rule, so none of them
+/// proves a stand there; the same cell in moss is a floor all three hold.
+#[test]
+fn no_body_is_proven_to_stand_on_a_big_dripleaf() {
+    let over = [3, 64, 2];
+    let beside = [2, 64, 2];
+    let moss = stepping_stone_in_a_pit("minecraft:moss_block");
+    assert!(moss.is_standable(over), "moss holds a body");
+    assert!(moss.body_edge_cells(beside).contains(&over));
+    assert!(moss.rest_kind(over).is_some());
+    for tilt in ["none", "unstable", "partial", "full"] {
+        let leaf = format!("minecraft:big_dripleaf[facing=east,tilt={tilt},waterlogged=false]");
+        let w = stepping_stone_in_a_pit(&leaf);
+        assert!(
+            w.is_solid([3, 63, 2]),
+            "{leaf}: the leaf stops a body walking into it"
+        );
+        assert!(!w.is_standable(over), "{leaf}: no body stands on the leaf");
+        assert!(
+            !w.body_edge_cells(beside).contains(&over),
+            "{leaf}: no step onto the leaf: {:?}",
+            w.body_edge_cells(beside)
+        );
+        assert_eq!(w.rest_kind(over), None, "{leaf}: no rest on the leaf");
+    }
 }

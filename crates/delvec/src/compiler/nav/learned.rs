@@ -61,6 +61,11 @@ pub(crate) struct OpeningList {
     pub(crate) list: String,
     /// The index in the list of the `cutscene` that shows the seam.
     pub(crate) shot: Option<usize>,
+    /// The indices after the shot whose effect fires only in a firing of the
+    /// list that played the shot: the shot is unguarded, or the effect carries
+    /// the shot's own guard and nothing between them writes a flag or a state.
+    /// A line there is read after the shot, whenever the list fires.
+    pub(crate) after: BTreeSet<usize>,
 }
 
 impl OpeningList {
@@ -113,15 +118,39 @@ pub(crate) fn opening_lists(c: &delvewright_dsl::Campaign, anchor: &str) -> Vec<
                 |(_, e)| matches!(e.gate_region_write(), Some((a, false)) if a.as_str() == anchor),
             )
         })
-        .map(|(list, effs)| OpeningList {
-            shot: effs
+        .map(|(list, effs)| {
+            let shot = effs
                 .iter()
                 .filter(|(_, e)| shows(e, anchor))
                 .map(|(i, _)| *i)
-                .min(),
-            list,
+                .min();
+            let after = shot.map_or_else(BTreeSet::new, |s| after_shot(&effs, s));
+            OpeningList { list, shot, after }
         })
         .collect()
+}
+
+/// The indices of `effs` (one list, by index) after the shot at `s` whose
+/// effect fires only when the shot has fired in the same firing of the list.
+fn after_shot(effs: &[(usize, &delvewright_dsl::QuestEffect)], s: usize) -> BTreeSet<usize> {
+    let by: BTreeMap<usize, &delvewright_dsl::QuestEffect> = effs.iter().copied().collect();
+    let Some(shot) = by.get(&s) else {
+        return BTreeSet::new();
+    };
+    fn writes(e: &delvewright_dsl::QuestEffect) -> bool {
+        e.set_flag().is_some()
+            || e.writes_state().is_some()
+            || e.nested_effect_lists().iter().any(|l| l.iter().any(writes))
+    }
+    let mut out = BTreeSet::new();
+    let mut written = writes(shot);
+    for (&j, e) in by.range(s + 1..) {
+        if shot.when.is_none() || (!written && e.when == shot.when) {
+            out.insert(j);
+        }
+        written |= writes(e);
+    }
+    out
 }
 
 /// One gated connection declared `learned: hidden`, as the text check reads
@@ -237,8 +266,10 @@ struct Met {
     length: usize,
     rise: i32,
     seen: SeenFinding,
-    reward: RewardFinding,
-    cut: Cut,
+    /// What the branch ground holds, and where it is cut off the route;
+    /// `None` for a way declared `hidden`, whose verdict and words read no
+    /// branch ground.
+    reward: Option<(RewardFinding, Cut)>,
 }
 
 /// Where the branch ground is cut off the open route (spec-0118 §5.2).
@@ -279,8 +310,10 @@ struct HiddenFinding {
     reach: usize,
     /// Distinct targets the eye was tried against.
     targets: usize,
-    /// Sight lines walked.
+    /// (Eye, target) pairs examined, a line cast or culled for each.
     lines: usize,
+    /// Of them, the lines cast: the pairs the sight culls let through.
+    cast: usize,
     /// The first line that sees, by moves from the route then by cell.
     seen: Option<EyeLine>,
 }
@@ -322,8 +355,11 @@ pub struct ShutWayBinding {
     pub hidden_ways: usize,
     /// (Hidden way, configuration it is shut in) pairs judged.
     pub hidden_configurations: usize,
-    /// Sight lines walked for the hidden ways.
+    /// (Eye, target) pairs examined for the hidden ways, a line cast or
+    /// culled for each.
     pub eye_lines: usize,
+    /// Of them, the lines cast ([`SightRooms`], [`Shell`]).
+    pub eye_lines_cast: usize,
     /// The ledger rows, one per triple.
     pub rows: Vec<serde_json::Value>,
     /// The hidden ways' rows, one per configuration each is shut in.
@@ -344,7 +380,7 @@ impl ShutWayBinding {
              shut way(s) met — {} at a face, {} by the eye alone — {} declared ({} seen, {} told, \
              {} rewarded, {} hidden), {} undeclared, {} declaration(s) not confirmed; {} declared \
              and never met shut; {} hidden way(s) judged over {} configuration(s), {} eye line(s) \
-             examined",
+             examined, {} of them cast",
             self.gated,
             self.configurations,
             self.met,
@@ -361,6 +397,7 @@ impl ShutWayBinding {
             self.hidden_ways,
             self.hidden_configurations,
             self.eye_lines,
+            self.eye_lines_cast,
         )
     }
 
@@ -386,6 +423,7 @@ impl ShutWayBinding {
             "hidden_ways": self.hidden_ways,
             "hidden_configurations": self.hidden_configurations,
             "eye_lines": self.eye_lines,
+            "eye_lines_cast": self.eye_lines_cast,
             "inert_ways": self.inert_ways,
             "rows": self.rows,
             "hidden_rows": self.hidden_rows,
@@ -745,7 +783,10 @@ fn cut_branch(
     let path: Vec<[i32; 3]> = std::iter::once(junction)
         .chain(branch.iter().copied())
         .collect();
-    let ground = branch_ground(w, face, route, &path, &BTreeSet::new());
+    // The closure from the face is the cut's to subtract from, the same for
+    // every cut tried.
+    let behind = w.body_flood(face, &Confinement::none());
+    let ground = branch_ground(w, &behind, route, &path, &BTreeSet::new());
     if !ground.is_empty() {
         return (ground, Cut::Path);
     }
@@ -761,7 +802,7 @@ fn cut_branch(
         (a.0, a.1, &a.2.way, &a.2.station).cmp(&(b.0, b.1, &b.2.way, &b.2.station))
     });
     for (_, _, s) in walked {
-        let ground = branch_ground(w, face, route, &path, &s.cells);
+        let ground = branch_ground(w, &behind, route, &path, &s.cells);
         if !ground.is_empty() {
             return (
                 ground,
@@ -779,7 +820,7 @@ fn cut_branch(
 /// **The ground behind one cut**: the cells a body reaches from the shut
 /// way's face that it cannot reach from the open route without passing the
 /// cut — the junction, the branch path, and the cross-section `across` when
-/// one is given. The open side is the reach graph's closure of the route cells
+/// one is given — out of `behind`, the closure from the face. The open side is the reach graph's closure of the route cells
 /// ([`World::body_flood`]) over the world with the cut walled up
 /// ([`World::walls_over`], the one rule a walk over the graph takes floor out
 /// of a body's reach by); the ground is the unconfined closure
@@ -791,7 +832,7 @@ fn cut_branch(
 /// an open floor is not a branch, and nothing on it pays for one.
 fn branch_ground(
     w: &World,
-    face: &[[i32; 3]],
+    behind: &BTreeSet<[i32; 3]>,
     route: &BTreeSet<[i32; 3]>,
     path: &[[i32; 3]],
     across: &BTreeSet<[i32; 3]>,
@@ -818,8 +859,9 @@ fn branch_ground(
             .iter()
             .any(|e| (leaps || e.yaw.is_none()) && open.contains(&e.to))
     };
-    w.body_flood(face, &Confinement::none())
-        .into_iter()
+    behind
+        .iter()
+        .copied()
         .filter(|c| !open.contains(c) && !route.contains(c) && !beside(*c))
         .collect()
 }
@@ -920,7 +962,7 @@ fn judge_hidden(
     axis: usize,
     order: &[[i32; 3]],
     eye_height: f64,
-) -> (usize, usize, Option<EyeLine>) {
+) -> (usize, usize, usize, Option<EyeLine>) {
     let region = way.gate.region;
     let gate: Vec<[i32; 3]> = crate::compiler::assembled::region_cells(region.0, region.1)
         .filter(|c| !w.hides(*c))
@@ -951,60 +993,458 @@ fn judge_hidden(
     };
     let reached_low = order.iter().any(|c| inside(low_box, c));
     let reached_high = order.iter().any(|c| inside(high_box, c));
-    let mut lines = 0usize;
-    for e in order {
-        let eye = eye_of(*e, eye_height);
-        // `Some(true)`: the eye looks for the high side's place.
-        let looks_high: Option<bool> = if inside(low_box, e) {
-            Some(true)
-        } else if inside(high_box, e) {
-            Some(false)
-        } else if reached_low != reached_high {
-            Some(reached_low)
-        } else {
-            side_of(*e, region, axis).map(|high| !high)
-        };
-        let far: Vec<(&[i32; 3], bool)> = match looks_high {
-            Some(true) => high_cells.iter().map(|c| (c, true)).collect(),
-            Some(false) => low_cells.iter().map(|c| (c, false)).collect(),
-            None => low_cells
-                .iter()
-                .map(|c| (c, false))
-                .chain(high_cells.iter().map(|c| (c, true)))
-                .collect(),
-        };
-        for t in &gate {
-            lines += 1;
-            if eye_meets(w, eye, *t).is_none() {
-                return (
-                    targets,
-                    lines,
-                    Some(EyeLine {
-                        eye: *e,
-                        target: *t,
-                        what: format!("`{}`", way.bar_block),
-                        shutter: true,
-                    }),
-                );
+    // `Some(true)`: the eye looks for the high side's place.
+    let looks: Vec<Option<bool>> = order
+        .iter()
+        .map(|e| {
+            if inside(low_box, e) {
+                Some(true)
+            } else if inside(high_box, e) {
+                Some(false)
+            } else if reached_low != reached_high {
+                Some(reached_low)
+            } else {
+                side_of(*e, region, axis).map(|high| !high)
             }
+        })
+        .collect();
+    let eye_cells: Vec<[i32; 3]> = order
+        .iter()
+        .map(|e| cell_of(eye_of(*e, eye_height)))
+        .collect();
+    // The runs are flooded from the targets some eye looks for, and from no
+    // other: the gate's cells, and each side's place where an eye looks there.
+    let wants = |high: bool| looks.iter().any(|l| *l != Some(!high));
+    let empty: Vec<[i32; 3]> = Vec::new();
+    let low_t = if wants(false) { &low_cells } else { &empty };
+    let high_t = if wants(true) { &high_cells } else { &empty };
+    let flooded: Vec<[i32; 3]> = gate.iter().chain(low_t).chain(high_t).copied().collect();
+    let rooms = SightRooms::new(w, &eye_cells, &flooded);
+    // Each list of targets indexed by the runs around its cells, so an eye
+    // asks only the targets [`SightRooms::may_see`] lets through, in the
+    // list's own order, and the lines the cull refuses are counted without
+    // being visited: the work is the eyes plus the lines cast, not the eyes
+    // times the targets.
+    let gate_by = ByRun::new(w, &rooms, &gate);
+    let low_by = ByRun::new(w, &rooms, low_t);
+    let high_by = ByRun::new(w, &rooms, high_t);
+    let mut lines = 0usize;
+    // The lines cast: the work, beside the pairs counted.
+    let cast = std::cell::Cell::new(0usize);
+    for ((e, ec), looks_high) in order.iter().zip(&eye_cells).zip(&looks) {
+        let eye = eye_of(*e, eye_height);
+        let run = rooms.run(*ec);
+        let clear = |t: [i32; 3]| {
+            cast.set(cast.get() + 1);
+            eye_meets(w, eye, t).is_none()
+        };
+        if let Some(i) = gate_by.first(eye, *ec, run, clear) {
+            lines += i + 1;
+            return (
+                targets,
+                lines,
+                cast.get(),
+                Some(EyeLine {
+                    eye: *e,
+                    target: gate[i],
+                    what: format!("`{}`", way.bar_block),
+                    shutter: true,
+                }),
+            );
         }
-        for (t, high) in far {
-            lines += 1;
-            if eye_meets(w, eye, *t).is_none() {
+        lines += gate.len();
+        let far: Vec<(bool, &[[i32; 3]], &ByRun)> = match looks_high {
+            Some(true) => vec![(true, high_t.as_slice(), &high_by)],
+            Some(false) => vec![(false, low_t.as_slice(), &low_by)],
+            None => vec![
+                (false, low_t.as_slice(), &low_by),
+                (true, high_t.as_slice(), &high_by),
+            ],
+        };
+        for (high, cells, by) in far {
+            if let Some(i) = by.first(eye, *ec, run, clear) {
+                lines += i + 1;
                 return (
                     targets,
                     lines,
+                    cast.get(),
                     Some(EyeLine {
                         eye: *e,
-                        target: *t,
+                        target: cells[i],
                         what: place(high),
                         shutter: false,
                     }),
                 );
             }
+            lines += cells.len();
         }
     }
-    (targets, lines, None)
+    (targets, lines, cast.get(), None)
+}
+
+/// **One list of sight targets, indexed for the two exact culls**: for every
+/// run, the targets that run lies around, in list order
+/// ([`SightRooms::may_see`]), each target's place in the list by its cell, and
+/// the [`Shell`] round the list where it has few openings. [`Self::first`]
+/// answers what a walk of the whole list asking `may_see` and then
+/// [`eye_meets`] of each target would answer, visiting only the targets both
+/// culls let through.
+struct ByRun {
+    cells: Vec<[i32; 3]>,
+    by_run: BTreeMap<u32, Vec<usize>>,
+    /// The runs around each target, by its place in the list.
+    runs: Vec<Vec<u32>>,
+    at: BTreeMap<[i32; 3], usize>,
+    shell: Option<Shell>,
+}
+
+impl ByRun {
+    fn new(w: &World, rooms: &SightRooms, cells: &[[i32; 3]]) -> ByRun {
+        let mut by_run: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+        let mut at = BTreeMap::new();
+        let mut runs = Vec::with_capacity(cells.len());
+        for (i, t) in cells.iter().enumerate() {
+            let around = rooms.runs_around(*t);
+            for r in &around {
+                by_run.entry(*r).or_default().push(i);
+            }
+            runs.push(around);
+            at.entry(*t).or_insert(i);
+        }
+        ByRun {
+            cells: cells.to_vec(),
+            by_run,
+            runs,
+            at,
+            shell: Shell::round(w, cells),
+        }
+    }
+
+    /// The first target, by its place in the list, that an eye at `eye`,
+    /// standing in cell `ec` of run `run`, may see ([`SightRooms::may_see`])
+    /// and `clear` finds seen.
+    fn first(
+        &self,
+        eye: [f64; 3],
+        ec: [i32; 3],
+        run: u32,
+        mut clear: impl FnMut([i32; 3]) -> bool,
+    ) -> Option<usize> {
+        let in_run: &[usize] = if run == 0 {
+            &[]
+        } else {
+            self.by_run.get(&run).map_or(&[], Vec::as_slice)
+        };
+        // Through the shell's openings, where the eye stands outside it: the
+        // targets of the eye's run among them, ascending.
+        if let Some(through) = self
+            .shell
+            .as_ref()
+            .and_then(|sh| sh.through(eye, ec, &self.at))
+        {
+            return through
+                .into_iter()
+                .filter(|i| run != 0 && self.runs[*i].contains(&run))
+                .find(|i| clear(self.cells[*i]));
+        }
+        // The run's targets ascend; the eye's own cell is merged in at its place.
+        let own = self.at.get(&ec).copied();
+        let mut own = own.filter(|i| in_run.binary_search(i).is_err());
+        let mut rest = in_run.iter().copied().peekable();
+        loop {
+            let next = match (own, rest.peek().copied()) {
+                (Some(o), Some(r)) if o < r => own.take(),
+                (Some(_), None) => own.take(),
+                (_, Some(_)) => rest.next(),
+                (None, None) => return None,
+            };
+            let i = next.expect("a candidate is taken");
+            if clear(self.cells[i]) {
+                return Some(i);
+            }
+        }
+    }
+}
+
+/// **The shell round a list of targets, and its openings** — an exact cull
+/// for [`eye_meets`] from an eye outside it. The shell is the one-cell layer
+/// round the targets' box. A sight line (`walk_cells`) visits a face-connected
+/// run of cells from the eye's cell to the target's, so a line from an eye
+/// outside the shell to a target inside it visits a cell of the shell, and is
+/// clear only where that cell does not hide (a shell cell is never the
+/// target's own, the one cell a line is not stopped by). The shell's cells
+/// that do not hide are its **openings**; a clear line passes through one.
+/// So a target is asked only where its cell meets the cone from the eye
+/// through an opening, grown by [`Shell::GROW`] against the walk's float
+/// error, and every other target is answered "blocked" without a line.
+///
+/// The cull is kept only where the openings are few beside the targets
+/// ([`Shell::FEW`]); a shell with many is no cull, and every target is asked.
+struct Shell {
+    /// The targets' box: the shell lies one cell outside it.
+    lo: [i32; 3],
+    hi: [i32; 3],
+    openings: Vec<[i32; 3]>,
+}
+
+impl Shell {
+    /// How far an opening's cube is grown before the cone is taken through
+    /// it: far past the error of a walk's float arithmetic over a region the
+    /// size of a map, far short of a cell.
+    const GROW: f64 = 1e-4;
+    /// The most openings per target at which the shell is kept as a cull.
+    const FEW: usize = 16;
+
+    fn round(w: &World, cells: &[[i32; 3]]) -> Option<Shell> {
+        let mut lo = *cells.first()?;
+        let mut hi = lo;
+        for c in cells {
+            for a in 0..3 {
+                lo[a] = lo[a].min(c[a]);
+                hi[a] = hi[a].max(c[a]);
+            }
+        }
+        let (glo, ghi) = (lo.map(|v| v - 1), hi.map(|v| v + 1));
+        let mut openings = Vec::new();
+        for c in crate::compiler::assembled::region_cells(glo, ghi) {
+            let on = (0..3).any(|a| c[a] == glo[a] || c[a] == ghi[a]);
+            if on && !w.hides(c) {
+                openings.push(c);
+                if openings.len() * Self::FEW > cells.len() {
+                    return None;
+                }
+            }
+        }
+        Some(Shell { lo, hi, openings })
+    }
+
+    /// The places in the list, ascending, of the targets whose cells meet
+    /// the cone from `eye` through some opening; `None` where the eye's cell
+    /// `ec` is not outside the shell, or the eye stands in an opening's
+    /// grown cube, and the cull does not apply.
+    fn through(
+        &self,
+        eye: [f64; 3],
+        ec: [i32; 3],
+        at: &BTreeMap<[i32; 3], usize>,
+    ) -> Option<Vec<usize>> {
+        if (0..3).all(|a| self.lo[a] - 1 <= ec[a] && ec[a] <= self.hi[a] + 1) {
+            return None;
+        }
+        let mut out: Vec<usize> = Vec::new();
+        for o in &self.openings {
+            self.cone(eye, *o, at, &mut out)?;
+        }
+        out.sort_unstable();
+        out.dedup();
+        Some(out)
+    }
+
+    /// Push the places of the targets whose cells meet the cone from `eye`
+    /// through the grown cube of opening `o`: slab by slab of the targets'
+    /// box along the axis the eye is farthest from the cube on, the box
+    /// round the cone's two cross-sections at the slab's faces — each the
+    /// hull of the cube's eight corners projected from the eye, so the
+    /// box holds the cone's whole slab. `None` where the eye is in the cube.
+    fn cone(
+        &self,
+        eye: [f64; 3],
+        o: [i32; 3],
+        at: &BTreeMap<[i32; 3], usize>,
+        out: &mut Vec<usize>,
+    ) -> Option<()> {
+        let g = Self::GROW;
+        let qlo = o.map(|v| f64::from(v) - g);
+        let qhi = o.map(|v| f64::from(v) + 1.0 + g);
+        let sep = |a: usize| {
+            if eye[a] < qlo[a] {
+                qlo[a] - eye[a]
+            } else if eye[a] > qhi[a] {
+                eye[a] - qhi[a]
+            } else {
+                0.0
+            }
+        };
+        let a = (0..3).fold(0, |m, i| if sep(i) > sep(m) { i } else { m });
+        if sep(a) <= 0.0 {
+            return None;
+        }
+        let up = eye[a] < qlo[a];
+        let (b, d) = ((a + 1) % 3, (a + 2) % 3);
+        let corners: Vec<[f64; 3]> = (0..8)
+            .map(|i| [0, 1, 2].map(|k| if i >> k & 1 == 0 { qlo[k] } else { qhi[k] }))
+            .collect();
+        for k in self.lo[a]..=self.hi[a] {
+            let (mut c0, mut c1) = (f64::from(k), f64::from(k) + 1.0);
+            if up {
+                if c1 <= eye[a] {
+                    continue;
+                }
+                c0 = c0.max(eye[a]);
+            } else {
+                if c0 >= eye[a] {
+                    continue;
+                }
+                c1 = c1.min(eye[a]);
+            }
+            let (mut lb, mut hb, mut ld, mut hd) = (
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+            );
+            for c in [c0, c1] {
+                for q in &corners {
+                    let m = (c - eye[a]) / (q[a] - eye[a]);
+                    let pb = eye[b] + m * (q[b] - eye[b]);
+                    let pd = eye[d] + m * (q[d] - eye[d]);
+                    lb = lb.min(pb);
+                    hb = hb.max(pb);
+                    ld = ld.min(pd);
+                    hd = hd.max(pd);
+                }
+            }
+            // A cell [t, t + 1] meets [l, h] where t + 1 >= l and t <= h.
+            let span = |l: f64, h: f64, a: usize| {
+                let from = ((l - g).ceil() as i32 - 1).max(self.lo[a]);
+                let to = ((h + g).floor() as i32).min(self.hi[a]);
+                from..=to
+            };
+            for tb in span(lb, hb, b) {
+                for td in span(ld, hd, d) {
+                    let mut t = [0; 3];
+                    t[a] = k;
+                    t[b] = tb;
+                    t[d] = td;
+                    if let Some(i) = at.get(&t) {
+                        out.push(*i);
+                    }
+                }
+            }
+        }
+        Some(())
+    }
+}
+
+/// The cell a point stands in.
+fn cell_of(p: [f64; 3]) -> [i32; 3] {
+    [
+        p[0].floor() as i32,
+        p[1].floor() as i32,
+        p[2].floor() as i32,
+    ]
+}
+
+/// **Which eye cells can possibly see which targets** — an exact cull for
+/// [`eye_meets`], never a second sight rule. A sight line
+/// (`walk_cells`) visits a face-connected run of cells from
+/// the eye's own cell to its target, and is clear only when no cell of the
+/// run but the target hides. So an eye whose cell hides sees nothing, and an
+/// eye sees a target only when its cell lies in the same run of cells that
+/// do not hide (joined across faces, edges and corners) as some cell that
+/// does not hide around the target (the target and its 26 neighbours, which
+/// also covers a walk float error stops one boundary short). The runs are
+/// flooded from the targets only, inside the box of every eye cell and
+/// target (a walk never leaves the box of its two end cells), so a place
+/// walled in by blocks that hide is flooded at its own size and every eye
+/// outside it is answered without a line. Answers "no" only where every line
+/// is blocked; the lines it lets through are asked of [`eye_meets`].
+struct SightRooms {
+    lo: [i32; 3],
+    dims: [usize; 3],
+    /// The run each cell of the box belongs to, `0` for a cell no run from a
+    /// target reached (or one that hides).
+    label: Vec<u32>,
+}
+
+impl SightRooms {
+    fn new(w: &World, eyes: &[[i32; 3]], targets: &[[i32; 3]]) -> SightRooms {
+        let mut lo = [i32::MAX; 3];
+        let mut hi = [i32::MIN; 3];
+        for c in eyes.iter().chain(targets) {
+            for a in 0..3 {
+                lo[a] = lo[a].min(c[a] - 1);
+                hi[a] = hi[a].max(c[a] + 1);
+            }
+        }
+        if targets.is_empty() {
+            return SightRooms {
+                lo: [0; 3],
+                dims: [0; 3],
+                label: Vec::new(),
+            };
+        }
+        let dims = [0, 1, 2].map(|a| (hi[a] - lo[a] + 1) as usize);
+        let mut rooms = SightRooms {
+            lo,
+            dims,
+            label: vec![0; dims[0] * dims[1] * dims[2]],
+        };
+        let mut next = 0u32;
+        let mut stack: Vec<[i32; 3]> = Vec::new();
+        for t in targets {
+            for n in around(*t) {
+                let Some(i) = rooms.index(n) else { continue };
+                if rooms.label[i] != 0 || w.hides(n) {
+                    continue;
+                }
+                next += 1;
+                rooms.label[i] = next;
+                stack.push(n);
+                while let Some(c) = stack.pop() {
+                    for m in around(c) {
+                        let Some(j) = rooms.index(m) else { continue };
+                        if rooms.label[j] == 0 && !w.hides(m) {
+                            rooms.label[j] = next;
+                            stack.push(m);
+                        }
+                    }
+                }
+            }
+        }
+        rooms
+    }
+
+    fn index(&self, c: [i32; 3]) -> Option<usize> {
+        let mut idx = 0usize;
+        for ((&v, &lo), &dim) in c.iter().zip(&self.lo).zip(&self.dims) {
+            let d = i64::from(v) - i64::from(lo);
+            if d < 0 || d as u64 >= dim as u64 {
+                return None;
+            }
+            idx = idx * dim + d as usize;
+        }
+        Some(idx)
+    }
+
+    fn run(&self, c: [i32; 3]) -> u32 {
+        self.index(c).map_or(0, |i| self.label[i])
+    }
+
+    /// The runs around a target: of the target and its 26 neighbours, the
+    /// runs of those that do not hide, each once.
+    fn runs_around(&self, t: [i32; 3]) -> Vec<u32> {
+        let mut out: Vec<u32> = around(t).map(|n| self.run(n)).filter(|r| *r != 0).collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// Whether some line from an eye standing in cell `eye`, of run `run`,
+    /// may reach `t`, whose runs around it are `runs` ([`Self::runs_around`]):
+    /// `false` only where every line is blocked. [`ByRun`] is its index, and
+    /// the test of the cull asks it pair by pair.
+    #[cfg(test)]
+    fn may_see(eye: [i32; 3], run: u32, t: [i32; 3], runs: &[u32]) -> bool {
+        eye == t || (run != 0 && runs.contains(&run))
+    }
+}
+
+/// A cell and its 26 neighbours.
+fn around(c: [i32; 3]) -> impl Iterator<Item = [i32; 3]> {
+    (-1..=1).flat_map(move |dx| {
+        (-1..=1).flat_map(move |dy| (-1..=1).map(move |dz| [c[0] + dx, c[1] + dy, c[2] + dz]))
+    })
 }
 
 fn manhattan(a: [i32; 3], b: [i32; 3]) -> i32 {
@@ -1126,7 +1566,7 @@ fn verify_with_eye(
                 // A hidden way owes its eye in every configuration it is shut
                 // in, met or not; an undeclared one is judged for its message.
                 if matches!(ways[gi].learned, Some(Learned::Hidden) | None) {
-                    let (targets, lines, seen) =
+                    let (targets, lines, cast, seen) =
                         judge_hidden(w, &ways[gi], f.axis, &order, eye_height);
                     hidden.push(HiddenFinding {
                         way: gi,
@@ -1134,6 +1574,7 @@ fn verify_with_eye(
                         reach: reach.len(),
                         targets,
                         lines,
+                        cast,
                         seen,
                     });
                 }
@@ -1176,12 +1617,16 @@ fn verify_with_eye(
                         .max()
                         .map_or(0, |y| y - junction[1]);
                     // A way met by the eye alone pays for no walk: its ground
-                    // is empty.
-                    let (ground, cut) = if how == How::Face {
-                        cut_branch(w, &face, &route_set, junction, branch, sections)
-                    } else {
-                        (BTreeSet::new(), Cut::Path)
-                    };
+                    // is empty. A hidden way's verdict and words read no
+                    // branch ground, so none is measured for it.
+                    let reward = (ways[gi].learned != Some(Learned::Hidden)).then(|| {
+                        let (ground, cut) = if how == How::Face {
+                            cut_branch(w, &face, &route_set, junction, branch, sections)
+                        } else {
+                            (BTreeSet::new(), Cut::Path)
+                        };
+                        (reward_on(&ground, rewards), cut)
+                    });
                     out.push(Met {
                         way: gi,
                         config: *ci,
@@ -1192,8 +1637,7 @@ fn verify_with_eye(
                         length: branch.len(),
                         rise,
                         seen: sight(w, junction, region, eye_height),
-                        reward: reward_on(&ground, rewards),
-                        cut,
+                        reward,
                     });
                 }
             }
@@ -1262,7 +1706,7 @@ fn verify_with_eye(
                     }
                     Learned::Rewarded => {
                         binding.rewarded += 1;
-                        matches!(m.reward, RewardFinding::Rewarded(..))
+                        matches!(m.reward, Some((RewardFinding::Rewarded(..), _)))
                     }
                     Learned::Hidden => {
                         binding.hidden += 1;
@@ -1288,6 +1732,7 @@ fn verify_with_eye(
         shut_hidden.insert(h.way);
         binding.hidden_configurations += 1;
         binding.eye_lines += h.lines;
+        binding.eye_lines_cast += h.cast;
         if !met_ways.contains(&h.way) && (h.seen.is_some() || !shot_ok(&ways[h.way])) {
             binding.unconfirmed += 1;
             unconfirmed.entry(h.way).or_insert((None, 0)).1 += 1;
@@ -1427,11 +1872,14 @@ fn told_words(way: &ShutWay) -> String {
 
 fn reward_words(m: &Met) -> String {
     match &m.reward {
-        RewardFinding::Rewarded(a, kind) => format!("`{a}` ({kind}) stands on the branch"),
-        RewardFinding::Bare(n, nearest) => {
+        None => "the branch ground is not measured for a hidden way".to_string(),
+        Some((RewardFinding::Rewarded(a, kind), _)) => {
+            format!("`{a}` ({kind}) stands on the branch")
+        }
+        Some((RewardFinding::Bare(n, nearest), cut)) => {
             let mut s = format!(
                 "no pickup, interaction or fight within the branch's {n} cell(s) behind {}",
-                cut_words(&m.cut)
+                cut_words(cut)
             );
             if let Some((a, d)) = nearest {
                 s.push_str(&format!(" (the nearest is `{a}`, {d} block(s) from it)"));
@@ -1611,8 +2059,11 @@ fn row(
         None => serde_json::json!({ "answered_by": null, "at": way.seam }),
     };
     let reward = match &m.reward {
-        RewardFinding::Rewarded(a, kind) => serde_json::json!({ "rewarded_by": a, "kind": kind }),
-        RewardFinding::Bare(n, nearest) => serde_json::json!({
+        None => serde_json::Value::Null,
+        Some((RewardFinding::Rewarded(a, kind), _)) => {
+            serde_json::json!({ "rewarded_by": a, "kind": kind })
+        }
+        Some((RewardFinding::Bare(n, nearest), _)) => serde_json::json!({
             "rewarded_by": null,
             "ground_cells": n,
             "nearest": nearest.as_ref().map(|(a, d)| serde_json::json!({ "anchor": a, "distance": d })),
@@ -1635,7 +2086,7 @@ fn row(
         "junction": m.junction,
         "branch_length": m.length,
         "branch_rise": m.rise,
-        "branch_cut": cut_json(&m.cut),
+        "branch_cut": m.reward.as_ref().map(|(_, cut)| cut_json(cut)),
         "learned": way.learned.map(Learned::word),
         "confirmed": confirmed,
         "seen": seen,
@@ -1668,6 +2119,7 @@ fn hidden_row(
         "reach": h.reach,
         "targets": h.targets,
         "eye_lines": h.lines,
+        "eye_lines_cast": h.cast,
         "eye": eye,
         "shots": shots,
         "text": null,
@@ -2024,6 +2476,29 @@ mod learned_tests {
             "{}",
             err.message
         );
+    }
+
+    /// A way declared `hidden`, met at a face down a branch, measures no
+    /// branch ground — its verdict and its words read none — and its row
+    /// says so with `null`; the same way declared `rewarded` measures it.
+    #[test]
+    fn a_hidden_way_measures_no_branch_ground() {
+        let region = ([5, 1, 8], [5, 2, 8]);
+        let (base, shut) = (branch(7, 2, false, &[]), branch(7, 2, true, &[]));
+        let chest = [Reward {
+            anchor: "anchor/chest".to_string(),
+            kind: "a loot holder",
+            pos: [6, 1, 6],
+        }];
+        for (learned, measured) in [(Learned::Hidden, false), (Learned::Rewarded, true)] {
+            let ways = [way(region, 2, Some(learned))];
+            let (b, _) = judge(&shut, &base, &ways, &chest, PLAYER_EYE);
+            assert!(!b.rows.is_empty(), "the way is met at its face");
+            for r in &b.rows {
+                assert_eq!(!r["branch_cut"].is_null(), measured, "{r}");
+                assert_eq!(!r["rewarded"].is_null(), measured, "{r}");
+            }
+        }
     }
 
     /// Acceptance 6: a `reach-anchor` is not a reward; a `collect`, an
@@ -2397,7 +2872,7 @@ mod learned_tests {
              way(s) met — 0 at a face, 0 by the eye alone — 0 declared (0 seen, 0 told, 0 \
              rewarded, 0 hidden), 0 undeclared, 0 declaration(s) not confirmed; 0 declared and \
              never met shut; 0 hidden way(s) judged over 0 configuration(s), 0 eye line(s) \
-             examined"
+             examined, 0 of them cast"
         );
         assert_eq!(b.to_json()["met"], 0);
         assert_eq!(b.to_json()["hidden_rows"], serde_json::json!([]));
@@ -2549,6 +3024,7 @@ mod learned_tests {
             shots: vec![OpeningList {
                 list: "/content/quests/0/objectives/1/on_complete".to_string(),
                 shot,
+                after: BTreeSet::new(),
             }],
             ..way(([5, 1, 7], [5, 2, 7]), 2, learned)
         }
@@ -2617,6 +3093,7 @@ mod learned_tests {
             b.line()
         );
         assert!(b.eye_lines > 0, "{}", b.line());
+        assert!(b.eye_lines_cast <= b.eye_lines, "{}", b.line());
         assert_eq!(b.hidden_rows[0]["eye"], "hidden", "{:?}", b.hidden_rows);
 
         let bars = "minecraft:iron_bars[east=true,west=true]";
@@ -2822,5 +3299,240 @@ mod learned_tests {
             met_any += learned.met_triples.len();
         }
         assert!(met_any > 0, "the generator meets some face");
+    }
+
+    /// A chamber of air in a block of rock, `n` wide on each side, with
+    /// `holes` cells of its rock skin opened, and rock scattered round it:
+    /// the shape a cave under a hatch has. Returns the world and the
+    /// chamber's cells.
+    fn chamber(next: &mut impl FnMut(u64) -> u64, n: i32, holes: usize) -> (World, Vec<[i32; 3]>) {
+        let (lo, hi) = (10, 10 + n - 1);
+        let mut solid = BTreeSet::new();
+        for x in lo - 1..=hi + 1 {
+            for y in lo - 1..=hi + 1 {
+                for z in lo - 1..=hi + 1 {
+                    let inside = [x, y, z].iter().all(|v| (lo..=hi).contains(v));
+                    if !inside {
+                        solid.insert([x, y, z]);
+                    }
+                }
+            }
+        }
+        let skin: Vec<[i32; 3]> = solid.iter().copied().collect();
+        for _ in 0..holes {
+            let c = skin[next(skin.len() as u64) as usize];
+            solid.remove(&c);
+        }
+        for _ in 0..60 {
+            let c = [next(30) as i32, next(30) as i32, next(30) as i32];
+            if !(lo - 1..=hi + 1).contains(&c[0])
+                || !(lo - 1..=hi + 1).contains(&c[1])
+                || !(lo - 1..=hi + 1).contains(&c[2])
+            {
+                solid.insert(c);
+            }
+        }
+        let cells = crate::compiler::assembled::region_cells([lo; 3], [hi; 3]).collect();
+        (World::from_solid_cells(solid), cells)
+    }
+
+    /// **The indexed walk answers what the whole list answers**: over
+    /// generated chambers with a few openings, for eyes inside, outside and
+    /// in the skin, [`ByRun::first`] returns the first target, by list
+    /// order, that the walk asking [`SightRooms::may_see`] and [`eye_meets`]
+    /// of every target returns. Bound: the shell cull applies to some eyes,
+    /// some eyes see a target and some see none.
+    #[test]
+    fn the_indexed_eye_answers_what_the_whole_list_answers() {
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = |n: u64| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) % n
+        };
+        let (mut culled, mut seen, mut blind) = (0usize, 0usize, 0usize);
+        for case in 0..24 {
+            let (w, cells) = chamber(&mut next, 4 + (case % 3) as i32, 1 + case % 4);
+            let eyes: Vec<[i32; 3]> = (0..120)
+                .map(|_| [next(30) as i32, next(30) as i32, next(30) as i32])
+                .collect();
+            let eye_cells: Vec<[i32; 3]> = eyes
+                .iter()
+                .map(|e| cell_of(eye_of(*e, PLAYER_EYE)))
+                .collect();
+            let rooms = SightRooms::new(&w, &eye_cells, &cells);
+            let by = ByRun::new(&w, &rooms, &cells);
+            for (e, ec) in eyes.iter().zip(&eye_cells) {
+                let eye = eye_of(*e, PLAYER_EYE);
+                let run = rooms.run(*ec);
+                let whole = cells.iter().position(|t| {
+                    SightRooms::may_see(*ec, run, *t, &rooms.runs_around(*t))
+                        && eye_meets(&w, eye, *t).is_none()
+                });
+                let indexed = by.first(eye, *ec, run, |t| eye_meets(&w, eye, t).is_none());
+                assert_eq!(indexed, whole, "case {case}: eye {e:?}");
+                if by
+                    .shell
+                    .as_ref()
+                    .is_some_and(|sh| sh.through(eye, *ec, &by.at).is_some())
+                {
+                    culled += 1;
+                }
+                if whole.is_some() {
+                    seen += 1;
+                } else {
+                    blind += 1;
+                }
+            }
+        }
+        assert!(
+            culled > 0 && seen > 0 && blind > 0,
+            "bound: {culled} eye(s) culled by the shell, {seen} seeing, {blind} blind"
+        );
+    }
+
+    /// **The eye asks a cave's targets through its hatch, not one by one**:
+    /// from eyes outside a chamber whose one opening is a hatch, the lines
+    /// cast are bounded by the cone through the hatch, not by eyes times
+    /// targets. The red side is the shell cull switched off, which asks
+    /// every target the run cull lets through.
+    #[test]
+    fn a_cave_behind_one_hatch_is_asked_through_the_hatch() {
+        let n = 12;
+        let (lo, hi) = (10, 10 + n - 1);
+        let mut solid = BTreeSet::new();
+        for x in lo - 1..=hi + 1 {
+            for y in lo - 1..=hi + 1 {
+                for z in lo - 1..=hi + 1 {
+                    if ![x, y, z].iter().all(|v| (lo..=hi).contains(v)) {
+                        solid.insert([x, y, z]);
+                    }
+                }
+            }
+        }
+        // The hatch: one cell of the roof, open.
+        solid.remove(&[lo + 5, hi + 1, lo + 5]);
+        // A floor the eyes stand over, far above and beside the roof.
+        let w = World::from_solid_cells(solid);
+        let cells: Vec<[i32; 3]> =
+            crate::compiler::assembled::region_cells([lo; 3], [hi; 3]).collect();
+        let eyes: Vec<[i32; 3]> = (-20..=40)
+            .step_by(3)
+            .flat_map(|x| (-20..=40).step_by(3).map(move |z| [x, hi + 12, z]))
+            .collect();
+        let eye_cells: Vec<[i32; 3]> = eyes
+            .iter()
+            .map(|e| cell_of(eye_of(*e, PLAYER_EYE)))
+            .collect();
+        let rooms = SightRooms::new(&w, &eye_cells, &cells);
+        let count = |by: &ByRun| {
+            let mut asked = 0usize;
+            for (e, ec) in eyes.iter().zip(&eye_cells) {
+                let eye = eye_of(*e, PLAYER_EYE);
+                by.first(eye, *ec, rooms.run(*ec), |t| {
+                    asked += 1;
+                    eye_meets(&w, eye, t).is_none()
+                });
+            }
+            asked
+        };
+        let by = ByRun::new(&w, &rooms, &cells);
+        assert!(
+            by.shell.is_some(),
+            "one opening against {} target(s) is a shell",
+            cells.len()
+        );
+        let mut whole = ByRun::new(&w, &rooms, &cells);
+        whole.shell = None;
+        let (through, every) = (count(&by), count(&whole));
+        let pairs = eyes.len() * cells.len();
+        assert!(
+            every * 2 >= pairs,
+            "the run cull lets most pairs through a hatch: {every} of {pairs}"
+        );
+        assert!(
+            through * 20 <= every,
+            "{through} line(s) asked through the hatch, {every} without it, of {pairs} pair(s) ({} eye(s), {} target(s))",
+            eyes.len(),
+            cells.len()
+        );
+    }
+
+    /// **The sight cull agrees with the sight rule**: over generated worlds of
+    /// scattered blocks that hide, an eye the cull ([`SightRooms::may_see`])
+    /// answers "no" for is one every line of [`eye_meets`] finds blocked — so
+    /// the hidden-way judgment, which skips exactly those lines and counts
+    /// them, reaches the verdict and the count it reaches with every line
+    /// cast. Bound: the cull answers "no" for some pairs, and some pairs it
+    /// lets through are seen.
+    #[test]
+    fn the_sight_cull_answers_no_only_where_every_line_is_blocked() {
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = |n: u64| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) % n
+        };
+        let (mut culled, mut seen, mut pairs) = (0usize, 0usize, 0usize);
+        for case in 0..40 {
+            let density = 15 + next(50);
+            let mut solid = BTreeSet::new();
+            for x in 0..9 {
+                for y in 0..6 {
+                    for z in 0..9 {
+                        if next(100) < density {
+                            solid.insert([x, y, z]);
+                        }
+                    }
+                }
+            }
+            // A walled cell now and then, so a run sealed from the eyes exists.
+            if case % 3 == 0 {
+                for c in around([6, 3, 6]) {
+                    if c != [6, 3, 6] {
+                        solid.insert(c);
+                    }
+                }
+                solid.remove(&[6, 3, 6]);
+            }
+            let w = World::from_solid_cells(solid);
+            let cells: Vec<[i32; 3]> = (0..9)
+                .flat_map(|x| (0..6).flat_map(move |y| (0..9).map(move |z| [x, y, z])))
+                .collect();
+            let eyes: Vec<[i32; 3]> = cells.iter().copied().step_by(7).collect();
+            let targets: Vec<[i32; 3]> = cells
+                .iter()
+                .copied()
+                .filter(|c| !w.hides(*c))
+                .step_by(5)
+                .chain([[6, 3, 6]])
+                .collect();
+            let eye_cells: Vec<[i32; 3]> = eyes
+                .iter()
+                .map(|e| cell_of(eye_of(*e, PLAYER_EYE)))
+                .collect();
+            let rooms = SightRooms::new(&w, &eye_cells, &targets);
+            for (e, ec) in eyes.iter().zip(&eye_cells) {
+                for t in &targets {
+                    pairs += 1;
+                    let clear = eye_meets(&w, eye_of(*e, PLAYER_EYE), *t).is_none();
+                    if SightRooms::may_see(*ec, rooms.run(*ec), *t, &rooms.runs_around(*t)) {
+                        seen += usize::from(clear);
+                    } else {
+                        culled += 1;
+                        assert!(
+                            !clear,
+                            "case {case}: the cull refuses eye {e:?} -> {t:?}, and a line is clear"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            culled > 0 && seen > 0,
+            "bound: {culled} culled, {seen} seen of {pairs} pair(s)"
+        );
     }
 }

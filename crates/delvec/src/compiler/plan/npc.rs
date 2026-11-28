@@ -3,6 +3,7 @@
 use super::*;
 
 /// A dialogue plan for one NPC.
+#[derive(Clone)]
 pub struct NpcPlan {
     /// NPC id.
     pub npc_id: String,
@@ -19,6 +20,7 @@ pub struct NpcPlan {
 }
 
 /// One dialogue option and the `/trigger` value it fires.
+#[derive(Clone)]
 pub struct OptionPlan {
     /// Trigger value (`/trigger dw.dlg_<npc> set <n>`), 1-based across the NPC.
     pub n: i32,
@@ -96,6 +98,9 @@ pub(super) fn plan_npc(npc: &Npc, tree: &NpcDialogue) -> NpcPlan {
                     DialogueEffect::SpawnNpc { npc } => {
                         spawns_npcs.push(npc.as_str().to_string());
                     }
+                    // spec-0137: emitted from the option's own effect, which
+                    // the one numbering knows by identity.
+                    DialogueEffect::RecordOutcome { .. } => {}
                 }
             }
             options.push(OptionPlan {

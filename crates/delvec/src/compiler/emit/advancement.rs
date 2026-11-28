@@ -11,6 +11,9 @@ pub(super) fn emit_advancements(
     let c = plan.campaign;
     let mut advs = Vec::new();
 
+    // spec-0135 §3: boarding a cart or a mount, answered as the rider.
+    advs.extend(vehicle::boarding_advancement(plan));
+
     // spec-0016 §1: one advancement per bonfire, so a press opens the rest
     // dialog AS the player who pressed. `bonfire_open_<i>` revokes it, so the
     // bonfire is re-openable forever (a rest point is used, never consumed).
@@ -154,6 +157,20 @@ pub(super) fn emit_advancements(
     // so the advancement needs to know nothing about seals, doors, or any
     // future pressable object class.
     for t in &plan.emitted_triggers(chrome) {
+        // spec-0134 §2/§3: a shot and a raised item are dispatched by their own
+        // criteria, which name the shooter and the holder, whoever the trigger
+        // addresses.
+        if let Some(criterion) = super::trigger::act_criterion(plan, t) {
+            let id = plan::safe_local(t.id.as_str());
+            advs.push((
+                format!("press_{id}"),
+                json!({
+                    "criteria": { "act": criterion },
+                    "rewards": { "function": format!("{ns}:press_{id}") }
+                }),
+            ));
+            continue;
+        }
         // spec-0093 §6.5: a trigger whose prop a hand presses is dispatched by
         // vanilla's `default_block_use` at the block's cell, whoever it
         // addresses — the block is the body and nothing is polled. A presser
@@ -242,9 +259,7 @@ pub(super) fn emit_advancements(
                         }),
                     ));
                 }
-                Objective::Collect {
-                    id, item, count, ..
-                } => {
+                Objective::Collect { id, .. } => {
                     advs.push((
                         format!("c_{}", plan::safe_local(id.as_str())),
                         json!({
@@ -252,7 +267,7 @@ pub(super) fn emit_advancements(
                                 "got": {
                                     "trigger": "minecraft:inventory_changed",
                                     "conditions": {
-                                        "items": [ { "items": item, "count": { "min": count } } ]
+                                        "items": [ collect_advancement_item(o) ]
                                     }
                                 }
                             },

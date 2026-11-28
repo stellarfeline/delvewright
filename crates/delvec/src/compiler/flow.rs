@@ -24,9 +24,10 @@
 //!
 //! ## The model
 //!
-//! A **choice group** is a dialogue node with two or more options that each set
-//! at least one flag: taking one option means not taking its siblings, so the
-//! options are XOR alternatives. A **world** picks one alternative per group; a
+//! A **choice group** is a dialogue node's flag-setting options: taking one
+//! option means not taking its siblings, so the options are XOR alternatives;
+//! where no option of the node completes an objective, declining them all is an
+//! alternative too (a player may walk away). A **world** picks one alternative per group; a
 //! campaign has one world per point of the product (capped, see
 //! [`MAX_WORLDS`]).
 //!
@@ -106,7 +107,9 @@ use delvewright_dsl::Verb;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 mod story;
-pub use story::{Elective, StoryModel, StoryRun, StoryWorld, Target, WorldOrigin};
+pub use story::{
+    BranchSearch, Elective, SearchedBranch, StoryModel, StoryRun, StoryWorld, Target, WorldOrigin,
+};
 
 use delvewright_dsl::{
     Campaign, CompareOp, DialogueEffect, Objective, QuestEffect, StateCompare, StateScope,
@@ -235,6 +238,89 @@ struct Solution {
     /// `talk-to` objective id → the flat dialogue option index that completes it
     /// in this world.
     talk_option: BTreeMap<String, usize>,
+    /// The quorum members this world lapses (spec-0134 §7): settled when their
+    /// quorum holds, with no act and no completion bundle — no path step.
+    lapsed: BTreeSet<String>,
+}
+
+/// **Why a step cannot be completed now**: the first conjunct of the
+/// replay's per-step test ([`Walk::blocked`]) that fails.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Blocked {
+    /// Its quest does not exist.
+    NoQuest,
+    /// It is not an objective of its quest.
+    NoObjective,
+    /// Its quest is not running.
+    Inactive,
+    /// This plain `after` prerequisite is not settled.
+    After(String),
+    /// A quorum of its `after` does not hold; the members of its quorums.
+    Quorum(Vec<String>),
+    /// This flag of its gate is not held.
+    Requires(String),
+    /// This flag its gate forbids is held.
+    Forbids(String),
+    /// No option of this NPC completes it in the world.
+    NoOption(String),
+    /// The completing option of this NPC is not reachable.
+    Option(String),
+    /// This entry deed due in front of it cannot be performed.
+    Deed(String),
+}
+
+impl Blocked {
+    /// The words the replay's refusal says this in.
+    fn why(&self, st: &PathStep) -> String {
+        match self {
+            Blocked::NoQuest => format!("its quest `{}` does not exist", st.quest),
+            Blocked::NoObjective => "it is not an objective of its quest".to_string(),
+            Blocked::Inactive => format!(
+                "its quest `{}` is not active yet — nothing earlier on the path completes the \
+                 quest its trigger names",
+                st.quest
+            ),
+            Blocked::After(a) => {
+                format!("its `after` prerequisite `{a}` has not been completed at this point")
+            }
+            Blocked::Quorum(_) => "its `after` quorum does not hold at this point — too few of \
+                                   its members are done"
+                .to_string(),
+            Blocked::Requires(f) => format!(
+                "it requires `{f}`, which nothing earlier on the path sets (a mutually exclusive \
+                 branch produces it)"
+            ),
+            Blocked::Forbids(f) => {
+                format!("it forbids `{f}`, which an earlier step on the path has already set")
+            }
+            Blocked::NoOption(npc) => {
+                format!("no dialogue option of `{npc}` completes it in the chosen branch")
+            }
+            Blocked::Option(npc) => format!(
+                "the completing dialogue option of `{npc}` is not reachable at this point — a \
+                 node or option on the way to it is still flag-gated"
+            ),
+            Blocked::Deed(act) => format!(
+                "the entry deed `{act}` its world performs in front of it cannot be performed \
+                 here: the act's own gate is shut"
+            ),
+        }
+    }
+}
+
+/// What [`Flow::step_legality_reads`] answers: every input a step's legality reads.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StepReads {
+    /// Quests whose activity it reads.
+    pub quests: BTreeSet<String>,
+    /// Objectives whose status it reads (its own among them).
+    pub objectives: BTreeSet<String>,
+    /// Flags that must be held.
+    pub requires: BTreeSet<String>,
+    /// Flags that must not be held.
+    pub forbids: BTreeSet<String>,
+    /// Data a gate compares.
+    pub data: BTreeSet<String>,
 }
 
 /// One objective on the exported critical path.
@@ -270,6 +356,17 @@ pub struct Playthrough {
     pub story: Option<std::sync::Arc<StoryCtx>>,
 }
 
+impl Playthrough {
+    /// Whether this playthrough's story world expires `objective` (spec-0133
+    /// §5): the step for it is waited out, never performed.
+    pub fn expires(&self, objective: &str) -> bool {
+        self.story.as_ref().is_some_and(|s| {
+            s.performs
+                .contains(&delvewright_dsl::producers::expiry_act(objective))
+        })
+    }
+}
+
 /// A story world's run, as a playthrough carries it (spec-0108 §4.1, §4.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoryCtx {
@@ -278,6 +375,65 @@ pub struct StoryCtx {
     /// Each elective ambient act the run performs, with the index of the step
     /// it is performed in front of — the world's **entry deeds**.
     pub deeds: Vec<(usize, String)>,
+    /// Each dialogue option the path takes that completes no objective, with
+    /// the index of the step it is taken in front of: the option the world's
+    /// selection chose, and an option a step's flag is owed to
+    /// ([`Flow::story_debts`]).
+    pub choices: Vec<(usize, PathChoice)>,
+    /// Each environment trigger the path performs to pay a flag a step reads,
+    /// in path order — what [`Flow::trigger_debts`] answers for this world.
+    pub triggers: Vec<TriggerDebt>,
+    /// The path position of each objective on the path: what the index of a
+    /// deed or a choice names. A deed or a choice belongs to the STEP at that
+    /// index, so a walk in another order ([`Walk`]) performs it in front of
+    /// that objective's step, wherever the order puts it.
+    pub slots: BTreeMap<String, usize>,
+    /// The deeds a debt of the path performs ([`Flow::story_debts`]): proven
+    /// performable where they stand by the debt walk, so their own gate is not
+    /// read again ([`Flow::deed_performable`]).
+    pub owed: BTreeSet<String>,
+    /// Every act the run placed as a deed, performed or not: each writes
+    /// nothing until a walk performs it ([`Flow::deed_credit`]) — so one whose
+    /// gate was shut where it stands writes nothing at all.
+    pub held: BTreeSet<String>,
+}
+
+impl StoryCtx {
+    /// The entry deeds due in front of `step` (spec-0108 §4.1), in the order the
+    /// world performs them: those whose index is `step`'s place on the path.
+    pub fn deeds_before<'s>(&'s self, step: &str) -> impl Iterator<Item = &'s str> + 's {
+        let at = self.slots.get(step).copied();
+        self.deeds
+            .iter()
+            .filter(move |(i, _)| Some(*i) == at)
+            .map(|(_, a)| a.as_str())
+    }
+
+    /// Whether a deed or a choice is due in front of `step`.
+    pub fn fronts(&self, step: &str) -> bool {
+        self.deeds_before(step).next().is_some() || self.choices_before(step).next().is_some()
+    }
+
+    /// The dialogue choices due in front of `step`, as [`Self::deeds_before`].
+    pub fn choices_before<'s>(&'s self, step: &str) -> impl Iterator<Item = &'s PathChoice> + 's {
+        let at = self.slots.get(step).copied();
+        self.choices
+            .iter()
+            .filter(move |(i, _)| Some(*i) == at)
+            .map(|(_, c)| c)
+    }
+}
+
+/// A dialogue option a story world's path takes that completes no objective
+/// (a `talk-to` step with no objective of its own).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PathChoice {
+    /// The NPC whose tree holds the option.
+    pub npc: String,
+    /// The option's flat 1-based index across that NPC's tree.
+    pub n: usize,
+    /// The flags the option sets.
+    pub sets: Vec<String>,
 }
 
 /// The evolving state of one playthrough replay: which flags are set, which
@@ -292,6 +448,17 @@ struct ReplayState {
     /// Quests a story world does not perform (spec-0108 §4.1): never
     /// activated, so nothing of them fires. Empty outside a story world.
     barred: BTreeSet<String>,
+    /// The limited objectives a story world expires (spec-0133 §5): settled at
+    /// their step by the clock, firing `on_expire` instead of their completion
+    /// bundle. Empty outside a story world.
+    expired: BTreeSet<String>,
+    /// The quorum members this walk has lapsed (spec-0134 §7): settled the
+    /// moment their quorum held, their completion bundle never fired.
+    lapsed: BTreeSet<String>,
+    /// The objectives a `fail-objective` this walk fired has failed: settled
+    /// by the story, their completion bundle and their `on_expire` never
+    /// fired. Their step is a step the party does not perform.
+    failed: BTreeSet<String>,
     /// What the party held the moment each final scene began to fire
     /// (spec-0108 §4.2), keyed by the scene list's pointer — the flags and
     /// every datum's value, read before the scene's own lines run.
@@ -534,6 +701,9 @@ pub struct Walk<'f, 'a> {
     /// The story world this walk plays (spec-0108 §4.1): what it credits, and
     /// the entry deeds it performs in front of which steps. `None` outside one.
     story: Option<std::sync::Arc<StoryCtx>>,
+    /// The entry deeds this walk has performed so far: a deed's producers are
+    /// credited from the step it is performed at, never before.
+    deeds_done: BTreeSet<String>,
 }
 
 impl Walk<'_, '_> {
@@ -548,8 +718,12 @@ impl Walk<'_, '_> {
             // A story world credits what it performs (spec-0108 §4.1): an
             // elective act's producer only when the act is in its participation,
             // a forced one wherever its gate holds, as today.
+            // A deed's producers are credited from the step it is performed
+            // at, never before (`Flow::run_story`).
             Some(ctx) => match &self.performed {
-                None => self.flow.story_credit(g, &ctx.performs),
+                None => self
+                    .flow
+                    .deed_credit(g, &ctx.performs, &ctx.held, &self.deeds_done),
                 Some(_) => stance,
             },
         }
@@ -569,30 +743,117 @@ impl Walk<'_, '_> {
         self.st.flags = flags;
     }
 
-    /// Why `step` cannot be completed now, the entry deeds due in front of it
-    /// performed first (on a clone) — the replay's own per-step test.
-    fn blocked_after_deeds(&self, step: &PathStep) -> Option<String> {
-        match &self.story {
-            Some(ctx) if ctx.deeds.iter().any(|(i, _)| *i == self.taken) => {
-                let mut ahead = self.clone();
-                for (_, act) in ctx.deeds.iter().filter(|(i, _)| *i == self.taken) {
-                    self.flow.perform_act(&mut ahead.st, act, self.taken + 1);
-                }
-                let mut flags = std::mem::take(&mut ahead.st.flags);
-                self.flow
-                    .saturate_ambient_with(&mut flags, &|g: &GatedFlag| ahead.credits(g));
-                ahead.st.flags = flags;
-                self.flow.step_blocked(&ahead.st, step)
-            }
-            _ => self.flow.step_blocked(&self.st, step),
+    /// The dialogue options the path takes in front of `step`
+    /// ([`StoryCtx::choices`]): their flags set, then every producer this walk
+    /// credits saturated.
+    fn take_choices(&mut self, ctx: &StoryCtx, step: &PathStep) {
+        let mut any = false;
+        for c in ctx.choices_before(&step.objective) {
+            self.st.flags.extend(c.sets.iter().cloned());
+            any = true;
+        }
+        if any {
+            let mut flags = std::mem::take(&mut self.st.flags);
+            self.flow
+                .saturate_ambient_with(&mut flags, &|g: &GatedFlag| self.credits(g));
+            self.st.flags = flags;
         }
     }
 
-    /// Can `step` be completed now — the replay's own per-step test, and not
+    /// The choices and entry deeds due in front of `step` — the place on the
+    /// path the world gave them, whatever order this walk is in — performed
+    /// here, each deed once and only where its own gate holds
+    /// ([`Flow::deed_performable`], the rule the story run placed it by).
+    /// Returns each deed performed with the pointer of every effect its bundle
+    /// fired, and the first deed whose gate is shut here, if one is.
+    fn perform_due(&mut self, step: &PathStep) -> (Vec<(String, Vec<String>)>, Option<String>) {
+        let mut deeds: Vec<(String, Vec<String>)> = Vec::new();
+        let mut shut = None;
+        let Some(ctx) = self.story.clone() else {
+            return (deeds, shut);
+        };
+        self.take_choices(&ctx, step);
+        for act in ctx.deeds_before(&step.objective) {
+            if self.deeds_done.contains(act) {
+                continue;
+            }
+            match self.perform_deed(act) {
+                Some(fired) => deeds.push((act.to_string(), fired)),
+                None => {
+                    shut.get_or_insert_with(|| act.to_string());
+                }
+            }
+        }
+        self.saturate();
+        (deeds, shut)
+    }
+
+    /// **Perform ambient act `act` here, if its gate lets it fire**
+    /// ([`Flow::deed_performable`], a debt of the world's path counted): its
+    /// bundle fired through the replay's one gate test, the act marked done
+    /// and, under the guaranteed stance, performed. `None`, and nothing
+    /// changed, where its gate is shut. The one place a walk fires an act:
+    /// [`Self::take`], [`Self::with_due_deeds`] and [`Self::performing`] all
+    /// come through it.
+    fn perform_deed(&mut self, act: &str) -> Option<Vec<String>> {
+        let owed = self.story.as_ref().is_some_and(|c| c.owed.contains(act));
+        if !self.flow.deed_performable(act, &self.st, owed) {
+            return None;
+        }
+        let from = self.st.fired.len();
+        self.flow
+            .perform_act_ending(&mut self.st, act, self.taken + 1, &mut self.complete_at);
+        self.deeds_done.insert(act.to_string());
+        if let Some(done) = self.performed.as_mut() {
+            done.insert(act.to_string());
+        }
+        Some(self.st.fired[from..].to_vec())
+    }
+
+    /// Every producer this walk credits, saturated into the flags held.
+    fn saturate(&mut self) {
+        let mut flags = std::mem::take(&mut self.st.flags);
+        self.flow
+            .saturate_ambient_with(&mut flags, &|g: &GatedFlag| self.credits(g));
+        self.st.flags = flags;
+    }
+
+    /// Whether this walk has performed ambient act `act`.
+    pub fn performed_deed(&self, act: &str) -> bool {
+        self.deeds_done.contains(act)
+    }
+
+    /// Why `step` cannot be completed now, the choices and entry deeds due in
+    /// front of it performed first (on a clone) — the replay's own per-step
+    /// test. A deed due in front of it whose own gate is shut blocks it: the
+    /// world performs that deed there, so an order that reaches the step with
+    /// the deed unperformable is not an order this world plays.
+    fn blocked_after_deeds(&self, step: &PathStep) -> Option<String> {
+        self.blocked(step).map(|b| b.why(step))
+    }
+
+    /// [`Self::legal`]'s test for a step not yet done, answered as the first
+    /// conjunct that fails: the choices and entry deeds due in front of it
+    /// performed first (on a clone), a deed whose own gate is shut, then the
+    /// replay's per-step test.
+    pub fn blocked(&self, step: &PathStep) -> Option<Blocked> {
+        match &self.story {
+            Some(ctx) if ctx.fronts(&step.objective) => {
+                let mut ahead = self.clone();
+                if let (_, Some(act)) = ahead.perform_due(step) {
+                    return Some(Blocked::Deed(act));
+                }
+                self.flow.step_block(&ahead.st, step)
+            }
+            _ => self.flow.step_block(&self.st, step),
+        }
+    }
+
+    /// Can `step` be completed now — the replay's own per-step test, the
+    /// choices and entry deeds due in front of it performed first, and not
     /// already done.
     pub fn legal(&self, step: &PathStep) -> bool {
-        !self.st.done_obj.contains(&step.objective)
-            && self.flow.step_blocked(&self.st, step).is_none()
+        !self.st.done_obj.contains(&step.objective) && self.blocked_after_deeds(step).is_none()
     }
 
     /// Complete `step` (its guards are the caller's to have checked) and
@@ -600,20 +861,17 @@ impl Walk<'_, '_> {
     pub fn take(&mut self, step: &PathStep) -> JournalStep {
         // A story world's entry deeds due in front of this step (spec-0108
         // §4.1): each elective ambient act it performs, fired once, here.
-        let mut deeds: Vec<(String, Vec<String>)> = Vec::new();
-        if let Some(ctx) = self.story.clone() {
-            for (_, act) in ctx.deeds.iter().filter(|(i, _)| *i == self.taken) {
-                let from = self.st.fired.len();
-                self.flow.perform_act(&mut self.st, act, self.taken + 1);
-                deeds.push((act.clone(), self.st.fired[from..].to_vec()));
-            }
-            if self.performed.is_none() {
-                let mut flags = std::mem::take(&mut self.st.flags);
-                self.flow
-                    .saturate_ambient_with(&mut flags, &|g: &GatedFlag| self.credits(g));
-                self.st.flags = flags;
-            }
-        }
+        let (deeds, _) = self.perform_due(step);
+        self.take_after_due(step, deeds)
+    }
+
+    /// Complete `step` once [`Self::perform_due`] has performed what is due in
+    /// front of it (`deeds`, what that returned).
+    fn take_after_due(
+        &mut self,
+        step: &PathStep,
+        deeds: Vec<(String, Vec<String>)>,
+    ) -> JournalStep {
         let before = self.st.clone();
         self.taken += 1;
         let mut st = std::mem::take(&mut self.st);
@@ -683,6 +941,11 @@ impl Walk<'_, '_> {
         self.complete_at.is_some()
     }
 
+    /// Has a `fail-objective` this walk fired failed `objective`?
+    pub fn failed(&self, objective: &str) -> bool {
+        self.st.failed.contains(objective)
+    }
+
     /// Has `objective` been completed on this walk?
     pub fn done(&self, objective: &str) -> bool {
         self.st.done_obj.contains(objective)
@@ -744,28 +1007,100 @@ impl Walk<'_, '_> {
             .iter()
             .flat_map(|q| q.objectives.iter())
             .filter(|o| self.flow.objective_armed(o.id().as_str(), &self.st))
-            .filter(|o| {
-                o.requires_state()
-                    .iter()
-                    .all(|c| match self.st.state.get(c.state.as_str()) {
-                        Some(Datum::Known(v)) => i32::try_from(*v).is_ok_and(|v| c.holds(v)),
-                        _ => undated_open,
-                    })
-            })
+            .filter(|o| self.state_terms_hold(o.requires_state(), undated_open))
             .map(|o| o.id().as_str().to_string())
             .collect()
     }
 
-    /// This walk with the entry deeds its story world performs in front of the
-    /// next step performed — the state the party holds as it takes that step.
+    /// Whether every numeric term holds against the value this walk knows; a
+    /// term on a datum the walk cannot date reads as `undated_open`.
+    fn state_terms_hold(&self, terms: &[StateCompare], undated_open: bool) -> bool {
+        terms
+            .iter()
+            .all(|c| match self.st.state.get(c.state.as_str()) {
+                Some(Datum::Known(v)) => i32::try_from(*v).is_ok_and(|v| c.holds(v)),
+                _ => undated_open,
+            })
+    }
+
+    /// **Every environment trigger whose gate holds now** — the ones the
+    /// datapack's poll would fire this instant for a body that did what the
+    /// event asks, had it not fired yet: its flag gate holding
+    /// (`requires_flags` held, no `forbids_flags` held), every numeric term
+    /// holding against the value this walk knows (a term on a datum the walk
+    /// cannot date reads as SHUT, as in [`Self::armed_objectives`]), and the
+    /// objective it `serves` still open — its quest running and the objective
+    /// not done (`emit::trigger::trigger_poll_guards`). A trigger that serves a
+    /// gate reads as open. Whether it has already fired is not read: the caller
+    /// asks about the triggers its path never performs. In declaration order.
+    pub fn gate_open_triggers(&self) -> Vec<String> {
+        self.gate_open_where(false)
+            .map(|t| t.id.as_str().to_string())
+            .collect()
+    }
+
+    /// **Every trigger a body other than the party may fire now** — a
+    /// `body-enters` on a census of a set that is not the party's
+    /// ([`delvewright_dsl::CensusOf::counts_the_party`]), whose gate may hold
+    /// here: [`Self::gate_open_triggers`]'s gate, with a term on a datum the
+    /// walk cannot date read as OPEN, because a census is written by the
+    /// bodies in its box and no walk dates it. Whether it has already fired is
+    /// not read: the caller asks about the triggers its path never performs.
+    /// In declaration order.
+    pub fn unattended_triggers(&self) -> Vec<String> {
+        let census_of = |state: &str| {
+            self.flow
+                .c
+                .quests
+                .content
+                .state_decl(state)
+                .and_then(|d| d.counts.as_ref())
+        };
+        self.gate_open_where(true)
+            .filter(|t| match &t.on {
+                delvewright_dsl::TriggerOn::BodyEnters { state } => {
+                    census_of(state.as_str()).is_some_and(|k| !k.of.counts_the_party())
+                }
+                _ => false,
+            })
+            .map(|t| t.id.as_str().to_string())
+            .collect()
+    }
+
+    /// The triggers whose gate holds now, a term on an undatable datum read
+    /// as `undated_open` ([`Self::gate_open_triggers`]).
+    fn gate_open_where(
+        &self,
+        undated_open: bool,
+    ) -> impl Iterator<Item = &delvewright_dsl::EnvTrigger> + '_ {
+        self.flow.c.quests.content.triggers.iter().filter(move |t| {
+            t.requires_flags
+                .iter()
+                .all(|f| self.st.flags.contains(f.as_str()))
+                && !t
+                    .forbids_flags
+                    .iter()
+                    .any(|f| self.st.flags.contains(f.as_str()))
+                && self.state_terms_hold(&t.requires_state, undated_open)
+                && match &t.serves {
+                    Some(delvewright_dsl::Serves::Objective(o)) => {
+                        !self.st.done_obj.contains(o.as_str())
+                            && self
+                                .flow
+                                .objective_quest(o.as_str())
+                                .is_some_and(|q| self.st.active.contains(q))
+                    }
+                    _ => true,
+                }
+        })
+    }
+
+    /// This walk with the entry deeds its story world performs in front of
+    /// `step` performed — the state the party holds as it takes that step.
     /// The walk itself when none is due there.
-    pub fn with_due_deeds(&self) -> Self {
+    pub fn with_due_deeds(&self, step: &PathStep) -> Self {
         let mut ahead = self.clone();
-        if let Some(ctx) = &self.story {
-            for (_, act) in ctx.deeds.iter().filter(|(i, _)| *i == self.taken) {
-                ahead = ahead.performing(act);
-            }
-        }
+        ahead.perform_due(step);
         ahead
     }
 
@@ -783,14 +1118,9 @@ impl Walk<'_, '_> {
     /// the replay's one gate test, its producers then credited.
     pub fn performing(&self, act: &str) -> Self {
         let mut ahead = self.clone();
-        self.flow.perform_act(&mut ahead.st, act, self.taken + 1);
-        if let Some(done) = ahead.performed.as_mut() {
-            done.insert(act.to_string());
+        if ahead.perform_deed(act).is_some() {
+            ahead.saturate();
         }
-        let mut flags = std::mem::take(&mut ahead.st.flags);
-        self.flow
-            .saturate_ambient_with(&mut flags, &|g: &GatedFlag| ahead.credits(g));
-        ahead.st.flags = flags;
         ahead
     }
 
@@ -976,6 +1306,9 @@ pub struct StateWalk {
     /// none, print the same `gates` figure, and the second is the one where a
     /// green means nothing. The pair is what separates them.
     pub undated: usize,
+    /// Gate terms on a counted datum, answered by the census the step itself
+    /// performs ([`delvewright_dsl::StateCompare::census_bodies`]).
+    pub census: usize,
 }
 
 impl StateWalk {
@@ -989,6 +1322,7 @@ impl StateWalk {
         self.writes += other.writes;
         self.withheld += other.withheld;
         self.undated += other.undated;
+        self.census += other.census;
     }
 }
 
@@ -1009,6 +1343,10 @@ pub struct Flow<'a> {
     /// Producers with no DAG position: environment triggers and trap disarms.
     ambient: Vec<GatedFlag>,
     obj_flags: BTreeMap<String, Vec<GatedFlag>>,
+    /// The producers of each limited objective's `on_expire` (spec-0133 §5):
+    /// credited in place of its completion producers, and only in a world
+    /// that expires it.
+    expire_flags: BTreeMap<String, Vec<GatedFlag>>,
     quest_flags: BTreeMap<String, Vec<GatedFlag>>,
     worlds: Vec<World>,
     /// Every declared datum's starting value — what it holds before anything
@@ -1018,6 +1356,11 @@ pub struct Flow<'a> {
     /// is ever refused against. See [`Datum::Undatable`] for the reasoning; the
     /// three sources are named where the set is built.
     undatable: BTreeSet<String>,
+    /// The censuses that read zero until a wave is seated
+    /// ([`census_feeds`]): each counted datum whose every body can only be
+    /// put in the world by a `spawn-wave` the replay dates, with the waves
+    /// that can feed it.
+    census_feed: BTreeMap<String, BTreeSet<String>>,
     /// Every final scene's list pointer (spec-0108 §3.2): the replay notes what
     /// the party held the moment each began to fire.
     scene_roots: BTreeSet<String>,
@@ -1036,6 +1379,7 @@ impl<'a> Flow<'a> {
         let mut ambient = Vec::new();
         let mut obj_flags: BTreeMap<String, Vec<GatedFlag>> = BTreeMap::new();
         let mut quest_flags: BTreeMap<String, Vec<GatedFlag>> = BTreeMap::new();
+        let mut expire_flags: BTreeMap<String, Vec<GatedFlag>> = BTreeMap::new();
         // The producer model is the ONE table `delvewright_dsl::producers`
         // holds — the layout graph's closure reads the same rows — so this
         // model and the graph cannot disagree about which effects set a flag.
@@ -1053,6 +1397,12 @@ impl<'a> Flow<'a> {
                 delvewright_dsl::producers::ProducerSite::ObjectiveComplete {
                     objective, ..
                 } => obj_flags.entry(objective.to_string()).or_default().push(g),
+                delvewright_dsl::producers::ProducerSite::ObjectiveExpire { objective, .. } => {
+                    expire_flags
+                        .entry(objective.to_string())
+                        .or_default()
+                        .push(g)
+                }
                 delvewright_dsl::producers::ProducerSite::QuestComplete { quest } => {
                     quest_flags.entry(quest.to_string()).or_default().push(g);
                 }
@@ -1065,7 +1415,13 @@ impl<'a> Flow<'a> {
             }
         }
 
-        let worlds = enumerate_worlds(&groups, &gate_flags(c));
+        // A declared fork's flags are read by the branch proofs, whatever else
+        // reads them: a group that sets one is a choice every proof must see.
+        let mut read = gate_flags(c);
+        for bp in &c.quest_plan.content.branch_points {
+            read.extend(bp.forks_on.iter().map(|f| f.as_str().to_string()));
+        }
+        let worlds = enumerate_worlds(&groups, &read);
         let initial: BTreeMap<String, i64> = c
             .quests
             .content
@@ -1081,10 +1437,12 @@ impl<'a> Flow<'a> {
             cast_roots: cast_roots(c),
             ambient,
             obj_flags,
+            expire_flags,
             quest_flags,
             worlds,
             initial,
             undatable: undatable_state(c),
+            census_feed: census_feeds(c),
             scene_roots: crate::compiler::ending::Scenes::of(c).scene_paths(),
             acts: std::sync::OnceLock::new(),
             story: std::sync::OnceLock::new(),
@@ -1181,11 +1539,20 @@ impl<'a> Flow<'a> {
         } else {
             finale_order(self.c, &keep)
         };
+        // spec-0134 §7: a member this world lapses is settled by its quorum,
+        // with no act — it is no step of the path.
+        let lapsed = match &sol {
+            Some(s) => s.lapsed.clone(),
+            None => default_lapsed(self.c),
+        };
         let mut steps = Vec::new();
         for qid in &order {
             let Some(q) = self.quest(qid) else { continue };
             for obj in objectives_in_order(&q.objectives) {
                 let oid = obj.id().as_str().to_string();
+                if lapsed.contains(&oid) {
+                    continue;
+                }
                 let talk_option = match (&sol, obj) {
                     (Some(s), Objective::TalkTo { .. }) => s.talk_option.get(&oid).copied(),
                     _ => None,
@@ -1238,30 +1605,22 @@ impl<'a> Flow<'a> {
     /// replay (`DW0204`) owns every flag nothing produces.
     ///
     /// Returned in path order; `step` indexes `p.steps`.
+    ///
+    /// A story world's playthrough carries its own answer: the triggers its
+    /// debt walk performs ([`Self::story_debts`]), which also takes the
+    /// world's dialogue choices and entry deeds, so the trigger a flag is owed
+    /// to may be one whose gate only a choice opens.
     pub fn trigger_debts(&self, p: &Playthrough) -> Vec<TriggerDebt> {
+        if let Some(ctx) = &p.story {
+            return ctx.triggers.clone();
+        }
         let mut performed: BTreeSet<String> = BTreeSet::new();
         let mut complete_at: Option<(usize, String)> = None;
         let mut st =
             self.initial_state_with(&|g: &GatedFlag| g.trigger.is_none() && default_credit(g));
         let mut out: Vec<TriggerDebt> = Vec::new();
         for (i, step) in p.steps.iter().enumerate() {
-            let mut reads: Vec<String> = self
-                .objective(&step.objective)
-                .map(|o| {
-                    o.requires_flags()
-                        .iter()
-                        .map(|f| f.as_str().to_string())
-                        .collect()
-                })
-                .unwrap_or_default();
-            if let (Some(n), Some(Objective::TalkTo { npc, .. })) =
-                (step.talk_option, self.objective(&step.objective))
-                && let Some(t) = self.trees.iter().find(|t| t.npc == npc.as_str())
-                && let Some(o) = t.options.iter().find(|o| o.n == n)
-            {
-                reads.extend(o.requires.iter().cloned());
-            }
-            for flag in reads {
+            for flag in self.step_reads(step) {
                 if st.flags.contains(&flag) {
                     continue;
                 }
@@ -1290,6 +1649,131 @@ impl<'a> Flow<'a> {
             });
         }
         out
+    }
+
+    /// **The items `p` presents that nothing on it has handed the party** —
+    /// the item half of the path-performs-what-it-reads rule, beside the
+    /// flags [`Self::story_debts`] and [`Self::trigger_debts`] pay.
+    ///
+    /// An `interact` with `requires_item` completes only for a player holding
+    /// the item, so the item must reach the party's hands on the path, in
+    /// front of the step: in every class's kit (the party starts with what
+    /// every class carries), a `collect` of it the path takes, a `kill` the
+    /// path takes whose wave drops it ([`delvewright_dsl::wave_drop_items`]),
+    /// a `give-item` the walk of `p` fires (an objective's or a quest's bundle,
+    /// an entry deed — a purchase, an elective trigger), or a `give-item` of a
+    /// trigger the path performs to pay a flag ([`Self::trigger_debts`]). A
+    /// `loot` container is no supply: no step of any path opens one. The
+    /// direction is generous: a gated `give-item` of a performed trigger
+    /// counts, and an item presented once stays held.
+    ///
+    /// Each entry is `(step index, sentence)`; empty when every presented
+    /// item has a supply on the path. `DW0204` on the path that carries one.
+    pub fn item_debts(&self, p: &Playthrough) -> Vec<(usize, String)> {
+        use delvewright_dsl::{EffectSite, ns_item};
+        let c = self.c;
+        let mut gives: BTreeMap<String, String> = BTreeMap::new();
+        let mut trigger_gives: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        delvewright_dsl::for_each_campaign_effect(c, &mut |path, site, eff| {
+            let Some(item) = eff.give_item() else { return };
+            gives.insert(path.to_string(), ns_item(item));
+            if let EffectSite::Trigger { trigger } = site {
+                trigger_gives
+                    .entry(trigger.clone())
+                    .or_default()
+                    .insert(ns_item(item));
+            }
+        });
+        let classes = &c.classes.content.classes;
+        let mut held: BTreeSet<String> = classes
+            .first()
+            .map(|first| {
+                first
+                    .kit
+                    .iter()
+                    .map(|k| ns_item(&k.item))
+                    .filter(|it| {
+                        classes
+                            .iter()
+                            .all(|cl| cl.kit.iter().any(|k| ns_item(&k.item) == *it))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let debts = self.trigger_debts(p);
+        let mut w = self.walk_for(p);
+        let mut out: Vec<(usize, String)> = Vec::new();
+        for (i, step) in p.steps.iter().enumerate() {
+            for d in debts.iter().filter(|d| d.step == i) {
+                held.extend(trigger_gives.get(&d.trigger).into_iter().flatten().cloned());
+            }
+            // An objective the story settles (failed, or lapsed by its clock)
+            // is never presented: the party performs nothing at it.
+            let settled =
+                w.st.failed.contains(&step.objective) || w.st.expired.contains(&step.objective);
+            let j = w.take(step);
+            for (_, fired) in &j.deeds {
+                held.extend(fired.iter().filter_map(|f| gives.get(f)).cloned());
+            }
+            let obj = self.objective(&step.objective);
+            if let Some(Objective::Interact {
+                requires_item: Some(raw),
+                ..
+            }) = obj
+                && !settled
+                && !held.contains(&ns_item(raw))
+            {
+                out.push((
+                    i,
+                    format!(
+                        "step {} (`{}`) presents `{raw}` (its `requires_item`), and nothing \
+                         earlier on the path puts one in the party's hands — no `collect` of it, \
+                         no `kill` whose wave drops it, no `give-item` the path fires, and not \
+                         every class's kit; a `loot` fill is no supply, since no step of the path \
+                         takes from it",
+                        i + 1,
+                        step.objective
+                    ),
+                ));
+            }
+            held.extend(j.fired.iter().filter_map(|f| gives.get(f)).cloned());
+            match obj {
+                Some(Objective::Collect { item, .. }) => {
+                    held.insert(ns_item(item));
+                }
+                Some(Objective::Kill { wave, .. }) => {
+                    if let Some(wv) = c.quests.content.waves.iter().find(|x| x.id == *wave) {
+                        held.extend(delvewright_dsl::wave_drop_items(wv));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// **The flags taking `step` reads**: its objective's `requires_flags`,
+    /// and for a `talk-to` the taken option's own `requires` — the reads a path
+    /// owes an act for when nothing on it sets them ([`Self::trigger_debts`],
+    /// [`Self::story_debts`]).
+    fn step_reads(&self, step: &PathStep) -> Vec<String> {
+        let mut reads: Vec<String> = self
+            .objective(&step.objective)
+            .map(|o| {
+                o.requires_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let (Some(n), Some(Objective::TalkTo { npc, .. })) =
+            (step.talk_option, self.objective(&step.objective))
+            && let Some(t) = self.trees.iter().find(|t| t.npc == npc.as_str())
+            && let Some(o) = t.options.iter().find(|o| o.n == n)
+        {
+            reads.extend(o.requires.iter().cloned());
+        }
+        reads
     }
 
     /// Replay `p`'s step sequence through the flag/objective/quest state machine.
@@ -1344,66 +1828,145 @@ impl<'a> Flow<'a> {
     /// its `requires_flags` held and its `forbids_flags` clear, and for a
     /// `talk-to` the completing option this world takes reachable now. The one
     /// definition of "legal at this position", read by [`Self::replay`] and by
-    /// every [`Walk`].
+    /// every [`Walk`]; [`Self::step_block`] is the same test, answered as the
+    /// first conjunct that fails.
     fn step_blocked(&self, st8: &ReplayState, st: &PathStep) -> Option<String> {
+        self.step_block(st8, st).map(|b| b.why(st))
+    }
+
+    /// [`Self::step_blocked`], as the first conjunct that fails.
+    fn step_block(&self, st8: &ReplayState, st: &PathStep) -> Option<Blocked> {
         let Some(quest) = self.quest(&st.quest) else {
-            return Some(format!("its quest `{}` does not exist", st.quest));
+            return Some(Blocked::NoQuest);
         };
         let Some(obj) = quest
             .objectives
             .iter()
             .find(|o| o.id().as_str() == st.objective)
         else {
-            return Some("it is not an objective of its quest".to_string());
+            return Some(Blocked::NoObjective);
         };
+        // A failed objective's step is no act of the party's: the story has
+        // already settled it, so nothing about the step can be blocked.
+        if st8.failed.contains(&st.objective) {
+            return None;
+        }
         if !st8.active.contains(&st.quest) {
-            return Some(format!(
-                "its quest `{}` is not active yet — nothing earlier on the path completes the \
-                 quest its trigger names",
-                st.quest
-            ));
+            return Some(Blocked::Inactive);
         }
-        for a in obj.after() {
-            if !st8.done_obj.contains(a.as_str()) {
-                return Some(format!(
-                    "its `after` prerequisite `{}` has not been completed at this point",
-                    a.as_str()
-                ));
-            }
+        if !self.after_open(obj, st8) {
+            return Some(
+                match obj
+                    .after_required()
+                    .into_iter()
+                    .find(|a| !st8.done_obj.contains(a.as_str()))
+                {
+                    Some(a) => Blocked::After(a.as_str().to_string()),
+                    None => Blocked::Quorum(
+                        obj.after_quorums()
+                            .into_iter()
+                            .flat_map(|q| q.any.iter().map(|m| m.as_str().to_string()))
+                            .collect(),
+                    ),
+                },
+            );
         }
-        for f in obj.requires_flags() {
+        // spec-0133 §3 as amended: a clock settles its objective whatever the
+        // objective's gate says, so an expiry is never held by the gate.
+        let gated = !st8.expired.contains(&st.objective);
+        for f in obj.requires_flags().iter().filter(|_| gated) {
             if !st8.flags.contains(f.as_str()) {
-                return Some(format!(
-                    "it requires `{}`, which nothing earlier on the path sets (a mutually \
-                     exclusive branch produces it)",
-                    f.as_str()
-                ));
+                return Some(Blocked::Requires(f.as_str().to_string()));
             }
         }
-        for f in obj.forbids_flags() {
+        for f in obj.forbids_flags().iter().filter(|_| gated) {
             if st8.flags.contains(f.as_str()) {
-                return Some(format!(
-                    "it forbids `{}`, which an earlier step on the path has already set",
-                    f.as_str()
-                ));
+                return Some(Blocked::Forbids(f.as_str().to_string()));
             }
         }
-        if let Objective::TalkTo { npc, .. } = obj {
+        if let Objective::TalkTo { npc, .. } = obj
+            && !st8.expired.contains(&st.objective)
+        {
             let Some(n) = st.talk_option else {
-                return Some(format!(
-                    "no dialogue option of `{}` completes it in the chosen branch",
-                    npc.as_str()
-                ));
+                return Some(Blocked::NoOption(npc.as_str().to_string()));
             };
             if !self.option_takeable_now(npc.as_str(), n, st8) {
-                return Some(format!(
-                    "the completing dialogue option of `{}` is not reachable at this point — \
-                     a node or option on the way to it is still flag-gated",
-                    npc.as_str()
-                ));
+                return Some(Blocked::Option(npc.as_str().to_string()));
             }
         }
         None
+    }
+
+    /// **Every input [`Self::step_blocked`] and [`Walk::legal`] read for
+    /// `step`**, whatever the state: its quest's activity, every objective its
+    /// `after` names, its own status (a failed objective's step is legal
+    /// anywhere), its flag gate, for a `talk-to` every flag gate of its NPC's
+    /// tree and of the ledger roots that open it and the activity of the quests
+    /// those ledgers belong to, and for a story world the gate of every entry
+    /// deed due in front of it. A superset: a reader asks only "can a change
+    /// elsewhere move this step's legality", and naming more can only answer
+    /// yes more often.
+    pub fn step_legality_reads(&self, step: &PathStep, story: Option<&StoryCtx>) -> StepReads {
+        let mut r = StepReads::default();
+        r.quests.insert(step.quest.clone());
+        r.objectives.insert(step.objective.clone());
+        if let Some(o) = self.objective(&step.objective) {
+            r.objectives
+                .extend(o.after_edges().into_iter().map(|a| a.as_str().to_string()));
+            r.requires
+                .extend(o.requires_flags().iter().map(|f| f.as_str().to_string()));
+            r.forbids
+                .extend(o.forbids_flags().iter().map(|f| f.as_str().to_string()));
+            if let Objective::TalkTo { npc, .. } = o {
+                if let Some(t) = self.trees.iter().find(|t| t.npc == npc.as_str()) {
+                    for opt in &t.options {
+                        r.requires.extend(opt.requires.iter().cloned());
+                        r.forbids.extend(opt.forbids.iter().cloned());
+                    }
+                }
+                for cr in self.cast_roots.get(npc.as_str()).into_iter().flatten() {
+                    r.quests.insert(cr.quest.clone());
+                    r.requires.extend(cr.requires.iter().cloned());
+                }
+            }
+        }
+        for act in story
+            .into_iter()
+            .flat_map(|ctx| ctx.deeds_before(&step.objective))
+        {
+            let (requires, forbids, data) = self.act_gate(act);
+            r.requires.extend(requires);
+            r.forbids.extend(forbids);
+            r.data.extend(data);
+            // The deed fires before the step is judged, so what its own lines'
+            // gates read can move what the step finds.
+            fn gates(effs: &[QuestEffect], r: &mut StepReads) {
+                for e in effs {
+                    r.requires
+                        .extend(e.requires_flags().iter().map(|f| f.as_str().to_string()));
+                    r.forbids
+                        .extend(e.forbids_flags().iter().map(|f| f.as_str().to_string()));
+                    r.data.extend(
+                        e.requires_state()
+                            .iter()
+                            .map(|c| c.state.as_str().to_string()),
+                    );
+                    for list in e.nested_effect_lists() {
+                        gates(list, r);
+                    }
+                }
+            }
+            gates(self.act_effects(act), &mut r);
+        }
+        r
+    }
+
+    /// Every ambient producer, credited or not: the flag it sets, the flags
+    /// the chain that sets it requires, and the act that fires it.
+    pub fn ambient_chains(&self) -> impl Iterator<Item = (&str, &[String], Option<&str>)> {
+        self.ambient
+            .iter()
+            .map(|g| (g.flag.as_str(), g.requires.as_slice(), g.act.as_deref()))
     }
 
     /// Every ambient producer (environment trigger, trap payload, trap disarm):
@@ -1428,6 +1991,7 @@ impl<'a> Flow<'a> {
             taken: 0,
             performed: None,
             story: None,
+            deeds_done: BTreeSet::new(),
         }
     }
 
@@ -1447,6 +2011,7 @@ impl<'a> Flow<'a> {
             taken: 0,
             performed: Some(BTreeSet::new()),
             story: None,
+            deeds_done: BTreeSet::new(),
         }
     }
 
@@ -1498,6 +2063,22 @@ impl<'a> Flow<'a> {
                 for cmp in obj.requires_state() {
                     walk.gates += 1;
                     let id = cmp.state.as_str();
+                    // A census gate is answered by the census its step
+                    // performs: the bodies the term needs, put in the box.
+                    if self
+                        .c
+                        .quests
+                        .content
+                        .state_decl(id)
+                        .is_some_and(|d| d.counts.is_some())
+                    {
+                        if cmp.holds(cmp.census_bodies()) {
+                            walk.census += 1;
+                        } else {
+                            walk.undated += 1;
+                        }
+                        continue;
+                    }
                     let held = st.state.get(id).copied().unwrap_or(Datum::Undatable);
                     match held.satisfies(cmp) {
                         Some(true) => continue,
@@ -1736,10 +2317,13 @@ impl<'a> Flow<'a> {
         let mut out = Vec::new();
         for q in &self.c.quests.content.quests {
             for o in &q.objectives {
-                if o.after().len() >= 2 {
+                // An AND-join is two or more prerequisites ALL of which must
+                // be done; a quorum's members are not one (spec-0134 §7).
+                let required = o.after_required();
+                if required.len() >= 2 {
                     out.push((
                         o.id().as_str().to_string(),
-                        o.after().iter().map(|a| a.as_str().to_string()).collect(),
+                        required.iter().map(|a| a.as_str().to_string()).collect(),
                     ));
                 }
             }
@@ -1763,9 +2347,10 @@ impl<'a> Flow<'a> {
             return false;
         }
         if obj
-            .after()
+            .after_edges()
             .iter()
-            .any(|a| siblings.iter().any(|s| s == a.as_str()) || !st.done_obj.contains(a.as_str()))
+            .any(|a| siblings.iter().any(|s| s == a.as_str()))
+            || !self.after_open(obj, st)
         {
             return false;
         }
@@ -1815,15 +2400,36 @@ impl<'a> Flow<'a> {
             }
         }
         for (id, v) in &self.initial {
-            let d = if self.undatable.contains(id) {
-                Datum::Undatable
-            } else {
-                Datum::Known(*v)
-            };
-            st.state.insert(id.clone(), d);
+            st.state
+                .insert(id.clone(), self.datum_at_start(id, *v, &self.undatable));
         }
         self.saturate_ambient_with(&mut st.flags, allow);
         st
+    }
+
+    /// **What datum `id` holds in a walk's first state**, `undatable` the
+    /// data that walk cannot date: its declared `initial` where the walk dates
+    /// it; for a census no body can stand in yet ([`census_feeds`]), zero,
+    /// until a wave that feeds it is seated ([`Self::feed_censuses`]); else
+    /// undatable. The one answer every walk's first state takes.
+    fn datum_at_start(&self, id: &str, initial: i64, undatable: &BTreeSet<String>) -> Datum {
+        if !undatable.contains(id) {
+            Datum::Known(initial)
+        } else if self.census_feed.contains_key(id) {
+            Datum::Known(0)
+        } else {
+            Datum::Undatable
+        }
+    }
+
+    /// Wave `wave` is seated here: every census it can feed may count a body
+    /// from now on, at a moment no walk dates.
+    fn feed_censuses(&self, st: &mut ReplayState, wave: &str) {
+        for (id, feeders) in &self.census_feed {
+            if feeders.contains(wave) {
+                st.state.insert(id.clone(), Datum::Undatable);
+            }
+        }
     }
 
     /// Apply one path step: complete its objective, fire its effect bundles,
@@ -1850,15 +2456,41 @@ impl<'a> Flow<'a> {
         complete_at: &mut Option<(usize, String)>,
         allow: &dyn Fn(&GatedFlag) -> bool,
     ) {
+        // A failed objective's step settles nothing new and fires nothing:
+        // the bundle that failed it was the story's account (`fail-objective`).
+        let fails = st.failed.contains(&step.objective);
         st.done_obj.insert(step.objective.clone());
         st.fired.clear();
         st.undecided.clear();
-        if let Some(n) = step.talk_option {
+        let expires = st.expired.contains(&step.objective) && !fails;
+        if let Some(n) = step.talk_option
+            && !expires
+            && !fails
+        {
             for f in self.option_sets(&step.objective, n) {
                 st.flags.insert(f);
             }
         }
-        if let Some(quest) = self.quest(&step.quest)
+        // spec-0133 §5: an objective this world expires settles here by the
+        // clock — its `on_expire` fires, its completion bundle does not.
+        if fails {
+        } else if expires {
+            if let Some((qi, oi, o)) = self.objective_site(&step.objective)
+                && let Some(l) = o.limit()
+            {
+                let beat = Beat::Objective(step.objective.clone());
+                let base = format!("/content/quests/{qi}/objectives/{oi}/limit/on_expire");
+                self.fire(
+                    l.on_expire(),
+                    &base,
+                    st,
+                    complete_at,
+                    pos,
+                    &step.objective,
+                    &beat,
+                );
+            }
+        } else if let Some(quest) = self.quest(&step.quest)
             && let Some(effs) = quest
                 .on_objective_complete
                 .get(&delvewright_dsl::ObjectiveId(step.objective.clone()))
@@ -1871,6 +2503,10 @@ impl<'a> Flow<'a> {
             );
             self.fire(effs, &base, st, complete_at, pos, &step.objective, &beat);
         }
+        // spec-0134 §7: a quorum that holds now lapses every member not done —
+        // settled, its completion bundle never fired — before its quest is
+        // asked whether it is complete.
+        self.lapse(st);
         // Quest completion cascade.
         loop {
             let mut progressed = false;
@@ -1915,6 +2551,36 @@ impl<'a> Flow<'a> {
         self.saturate_ambient_with(&mut st.flags, allow);
     }
 
+    /// **Whether `o`'s `after` holds in this walk** (spec-0134 §7): through
+    /// [`Objective::after_holds`], the one definition — a plain prerequisite
+    /// settled (done, expired or lapsed), a quorum's members counted done only
+    /// when completed by their act.
+    fn after_open(&self, o: &Objective, st: &ReplayState) -> bool {
+        o.after_holds(&|a| st.done_obj.contains(a), &|a| completed(st, a))
+    }
+
+    /// Whether some quorum naming `member` holds by `done`.
+    fn quorum_holds_for(&self, member: &str, done: &dyn Fn(&str) -> bool) -> bool {
+        quorums(self.c)
+            .into_iter()
+            .any(|(_, q)| q.any.iter().any(|m| m.as_str() == member) && q.holds(done))
+    }
+
+    /// Lapse every member of every quorum that holds and is not yet done
+    /// (spec-0134 §7).
+    fn lapse(&self, st: &mut ReplayState) {
+        for (_, q) in quorums(self.c) {
+            if !q.holds(&|a| completed(st, a)) {
+                continue;
+            }
+            for m in &q.any {
+                if st.done_obj.insert(m.as_str().to_string()) {
+                    st.lapsed.insert(m.as_str().to_string());
+                }
+            }
+        }
+    }
+
     /// The objective with this id, anywhere in the campaign.
     fn objective(&self, id: &str) -> Option<&'a Objective> {
         self.c
@@ -1924,6 +2590,25 @@ impl<'a> Flow<'a> {
             .iter()
             .flat_map(|q| &q.objectives)
             .find(|o| o.id().as_str() == id)
+    }
+
+    /// The objective with this id, with its quest's index and its own index
+    /// in that quest — the coordinates its `limit.on_expire` pointer is built
+    /// from.
+    fn objective_site(&self, id: &str) -> Option<(usize, usize, &'a Objective)> {
+        self.c
+            .quests
+            .content
+            .quests
+            .iter()
+            .enumerate()
+            .find_map(|(qi, q)| {
+                q.objectives
+                    .iter()
+                    .enumerate()
+                    .find(|(_, o)| o.id().as_str() == id)
+                    .map(|(oi, o)| (qi, oi, o))
+            })
     }
 
     /// The quest that owns `id`.
@@ -1952,6 +2637,29 @@ impl<'a> Flow<'a> {
         }
     }
 
+    /// **Whether objectives `a` and `b` can both be pending at one moment**, as
+    /// far as the emitter shows it: both declared by one quest (one quest is
+    /// active as a whole), neither in the other's transitive `after` closure
+    /// ([`Self::completes_before_armed`]), and no flag one requires the other
+    /// forbids. Across quests it answers `false`: co-presence there needs a
+    /// quest-co-activation model this compiler does not have, and the
+    /// direction that withholds is the one that cannot invent a defect. The one
+    /// answer every proof that asks "open together" reads (`DW0878`, `DW1110`).
+    pub(crate) fn can_be_open_together(&self, a: &str, b: &str) -> bool {
+        let (Some(oa), Some(ob)) = (self.objective(a), self.objective(b)) else {
+            return false;
+        };
+        let (ga, gb) = (oa.gate(), ob.gate());
+        let exclusive = |r: &[delvewright_dsl::FlagId], f: &[delvewright_dsl::FlagId]| {
+            r.iter().any(|x| f.contains(x))
+        };
+        matches!((self.objective_quest(a), self.objective_quest(b)), (Some(qa), Some(qb)) if qa == qb)
+            && !exclusive(ga.requires_flags, gb.forbids_flags)
+            && !exclusive(gb.requires_flags, ga.forbids_flags)
+            && !self.completes_before_armed(a, b)
+            && !self.completes_before_armed(b, a)
+    }
+
     /// The transitive `after` closure of `id` — every beat the DSL declares must
     /// precede it.
     fn after_closure(&self, id: &str) -> BTreeSet<String> {
@@ -1961,7 +2669,8 @@ impl<'a> Flow<'a> {
             let Some(o) = self.objective(&cur) else {
                 continue;
             };
-            for a in o.after() {
+            // What the DSL declares MUST precede: a quorum's member may lapse.
+            for a in o.after_required() {
                 if seen.insert(a.as_str().to_string()) {
                     stack.push(a.as_str().to_string());
                 }
@@ -2006,7 +2715,7 @@ impl<'a> Flow<'a> {
                 .objective_quest(obj)
                 .is_some_and(|q| st.active.contains(q))
             && self.objective(obj).is_none_or(|ob| {
-                ob.after().iter().all(|a| st.done_obj.contains(a.as_str()))
+                self.after_open(ob, st)
                     && ob
                         .requires_flags()
                         .iter()
@@ -2332,9 +3041,16 @@ impl<'a> Flow<'a> {
                         *complete_at = Some((pos, objective.to_string()));
                     }
                 }
+                // The objective is lost here, unless it has already settled.
+                Verb::FailObjective { objective: o } => {
+                    if !st.done_obj.contains(o.as_str()) {
+                        st.failed.insert(o.as_str().to_string());
+                    }
+                }
                 Verb::SetCheckpoint { .. } | Verb::Bonfire { .. } | Verb::BeginStealth { .. } => {
                     continue;
                 }
+                Verb::SpawnWave { wave } => self.feed_censuses(st, wave.as_str()),
                 _ => {}
             }
             if let Some((id, w)) = e.writes_state() {
@@ -2374,7 +3090,14 @@ impl<'a> Flow<'a> {
 
     /// The monotone fixpoint, restricted to one branch world.
     fn solve(&self, world: &World) -> Solution {
-        self.solve_with(world, &default_credit, &BTreeSet::new())
+        self.solve_with(
+            world,
+            &default_credit,
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            &default_lapsed(self.c),
+            &BTreeSet::new(),
+        )
     }
 
     /// [`Self::solve`] crediting only the ambient producers `credit` admits and
@@ -2385,8 +3108,14 @@ impl<'a> Flow<'a> {
         world: &World,
         credit: &dyn Fn(&GatedFlag) -> bool,
         barred: &BTreeSet<String>,
+        expired: &BTreeSet<String>,
+        lapsed: &BTreeSet<String>,
+        failed: &BTreeSet<String>,
     ) -> Solution {
-        let mut s = Solution::default();
+        let mut s = Solution {
+            lapsed: lapsed.clone(),
+            ..Solution::default()
+        };
         loop {
             let mut changed = false;
             self.saturate_ambient_tracked(&mut s.flags, &mut changed, credit);
@@ -2443,28 +3172,59 @@ impl<'a> Flow<'a> {
                     if s.completable.contains(oid) {
                         continue;
                     }
-                    if !obj
-                        .after()
-                        .iter()
-                        .all(|a| s.completable.contains(a.as_str()))
+                    let by_act = |a: &str| {
+                        s.completable.contains(a)
+                            && !expired.contains(a)
+                            && !lapsed.contains(a)
+                            && !failed.contains(a)
+                    };
+                    if !obj.after_holds(&|a| s.completable.contains(a), &by_act) {
+                        continue;
+                    }
+                    // spec-0134 §7: a member this world lapses settles when its
+                    // quorum holds, with no act — and produces nothing.
+                    if lapsed.contains(oid) {
+                        if self.quorum_holds_for(oid, &by_act) {
+                            s.completable.insert(oid.to_string());
+                            changed = true;
+                        }
+                        continue;
+                    }
+                    // A failed objective is settled by the story's
+                    // `fail-objective`, with no act and nothing produced.
+                    if failed.contains(oid) {
+                        s.completable.insert(oid.to_string());
+                        changed = true;
+                        continue;
+                    }
+                    // spec-0133 §5: an objective this world expires settles by
+                    // the clock, with no act — no option needed, its gate not
+                    // read (§3 as amended), and its `on_expire` producers
+                    // credited instead of its completion's.
+                    let expires = expired.contains(oid);
+                    if !expires
+                        && !obj
+                            .requires_flags()
+                            .iter()
+                            .all(|f| s.flags.contains(f.as_str()))
                     {
                         continue;
                     }
-                    if !obj
-                        .requires_flags()
-                        .iter()
-                        .all(|f| s.flags.contains(f.as_str()))
+                    if let Objective::TalkTo { .. } = obj
+                        && !expires
                     {
-                        continue;
-                    }
-                    if let Objective::TalkTo { .. } = obj {
                         let Some(&n) = dlg_completes.get(oid) else {
                             continue;
                         };
                         s.talk_option.insert(oid.to_string(), n);
                     }
                     s.completable.insert(oid.to_string());
-                    produce(self.obj_flags.get(oid), &mut s.flags, &mut changed);
+                    let producers = if expires {
+                        self.expire_flags.get(oid)
+                    } else {
+                        self.obj_flags.get(oid)
+                    };
+                    produce(producers, &mut s.flags, &mut changed);
                     changed = true;
                 }
             }
@@ -2645,13 +3405,21 @@ fn reachable_from(
     seen
 }
 
-/// The XOR choice groups: dialogue nodes with ≥2 flag-setting options.
+/// The flat option index of a group's **decline** alternative: no option of the
+/// node is taken. Flat indices are 1-based, so no option is ever this one.
+const DECLINE: usize = 0;
+
+/// The XOR choice groups: a dialogue node's flag-setting options, one
+/// alternative each, and — where no option of the node completes an objective —
+/// a **decline** alternative that takes none of them: a player may leave a
+/// conversation, or never open it, and a choice that completes nothing is one
+/// nobody is made to take. A node with fewer than two alternatives is no group.
 fn choice_groups(trees: &[TreeModel]) -> (Vec<ChoiceGroup>, BTreeMap<(String, usize), usize>) {
     let mut groups = Vec::new();
     let mut map = BTreeMap::new();
     for t in trees {
-        for (ni, node_id) in t.node_ids.iter().enumerate() {
-            let alts: Vec<Alt> = t
+        for ni in 0..t.node_ids.len() {
+            let mut alts: Vec<Alt> = t
                 .options
                 .iter()
                 .filter(|o| o.node == ni && !o.sets.is_empty())
@@ -2660,12 +3428,24 @@ fn choice_groups(trees: &[TreeModel]) -> (Vec<ChoiceGroup>, BTreeMap<(String, us
                     flags: o.sets.clone(),
                 })
                 .collect();
+            if alts.is_empty() {
+                continue;
+            }
+            let free = !t
+                .options
+                .iter()
+                .any(|o| o.node == ni && !o.completes.is_empty());
+            if free {
+                alts.push(Alt {
+                    n: DECLINE,
+                    flags: Vec::new(),
+                });
+            }
             if alts.len() < 2 {
                 continue;
             }
-            let _ = node_id;
             let g = groups.len();
-            for a in &alts {
+            for a in alts.iter().filter(|a| a.n != DECLINE) {
                 map.insert((t.npc.clone(), a.n), g);
             }
             groups.push(ChoiceGroup { alts });
@@ -2724,6 +3504,14 @@ fn undatable_state(c: &Campaign) -> BTreeSet<String> {
             out.insert(counts.as_str().to_string());
         }
     }
+    // A census (spec-0134 §1) is written by the engine from the bodies in its
+    // box, never by the path; at a step whose own gate reads it, the census the
+    // step performs answers the term (`StateCompare::census_bodies`).
+    for s in &c.quests.content.state {
+        if s.counts.is_some() {
+            out.insert(s.id.as_str().to_string());
+        }
+    }
     if crate::compiler::plan::min_players(c) >= 2 {
         for s in &c.quests.content.state {
             if s.scope == StateScope::Player {
@@ -2754,6 +3542,89 @@ fn collect_undated_writes(effs: &[QuestEffect], all: bool, out: &mut BTreeSet<St
         }
         for list in e.nested_effect_lists() {
             collect_undated_writes(list, all || reaction, out);
+        }
+    }
+}
+
+/// **The censuses that read zero until a wave is seated** (spec-0134 §1),
+/// each with the waves that can feed it. The census is written by the engine
+/// from the bodies in its box (`emit::census`), and the world is sealed
+/// against every natural spawn (`gamerule spawn_mobs false`,
+/// `spawn-monsters=false`), so a body it counts stands in the world only
+/// once something the campaign declares has seated one. A counted datum is
+/// here when every such seat is a wave the replay dates:
+///
+/// * a census of a wave counts that wave's tagged bodies, fed by its spawn;
+/// * a census of a kind other than the party's counts every body of the kind,
+///   fed by each wave that seats one ([`delvewright_dsl::CensusOf::may_count_wave`]),
+///   and only when no actor, NPC or vehicle wears that kind — a declared body
+///   of the kind may stand in the box from the world's first state on.
+///
+/// A feeder's every `spawn-wave` must sit where the replay fires it — an
+/// objective's or a quest's completion, not inside a reaction bundle
+/// ([`collect_undated_writes`]'s descent) — or no walk could date the feed,
+/// and the census is left undatable from the start, as is every census not
+/// here: the party's own, a vehicle's riders, an actor's or an NPC's body.
+fn census_feeds(c: &Campaign) -> BTreeMap<String, BTreeSet<String>> {
+    use delvewright_dsl::CensusOf;
+    let content = &c.quests.content;
+    let mut undated: BTreeSet<String> = BTreeSet::new();
+    crate::compiler::plan::for_each_effect_root(c, &mut |site, effs| {
+        let dated = matches!(
+            site.root,
+            crate::compiler::plan::EffectRoot::ObjectiveComplete { .. }
+                | crate::compiler::plan::EffectRoot::QuestComplete(_)
+        );
+        collect_undated_spawns(effs, !dated, &mut undated);
+    });
+    let worn: BTreeSet<String> = content
+        .actors
+        .iter()
+        .map(crate::compiler::nav::actor_body_entity)
+        .chain(
+            c.npcs
+                .content
+                .npcs
+                .iter()
+                .map(crate::compiler::nav::npc_body_entity),
+        )
+        .chain(content.vehicles.iter().map(|v| v.entity.clone()))
+        .collect();
+    let mut out = BTreeMap::new();
+    for s in &content.state {
+        let Some(k) = &s.counts else { continue };
+        let feeders: BTreeSet<String> = match &k.of {
+            CensusOf::Wave(w) => std::iter::once(w.as_str().to_string()).collect(),
+            CensusOf::Kind(kind) if !k.of.counts_the_party() && !worn.contains(kind) => content
+                .waves
+                .iter()
+                .filter(|w| k.of.may_count_wave(w))
+                .map(|w| w.id.as_str().to_string())
+                .collect(),
+            _ => continue,
+        };
+        if feeders.is_empty() || feeders.iter().any(|w| undated.contains(w)) {
+            continue;
+        }
+        out.insert(s.id.as_str().to_string(), feeders);
+    }
+    out
+}
+
+/// The waves `effs` seats that no replay dates: every `spawn-wave` when
+/// `all`, otherwise only those inside a reaction bundle the replay does not
+/// fire — [`collect_undated_writes`]'s descent.
+fn collect_undated_spawns(effs: &[QuestEffect], all: bool, out: &mut BTreeSet<String>) {
+    for e in effs {
+        let reaction = matches!(
+            &e.verb,
+            Verb::SetCheckpoint { .. } | Verb::Bonfire { .. } | Verb::BeginStealth { .. }
+        );
+        if all && let Verb::SpawnWave { wave } = &e.verb {
+            out.insert(wave.as_str().to_string());
+        }
+        for list in e.nested_effect_lists() {
+            collect_undated_spawns(list, all || reaction, out);
         }
     }
 }
@@ -2871,56 +3742,195 @@ fn enumerate_worlds(groups: &[ChoiceGroup], read: &BTreeSet<String>) -> Vec<Worl
 }
 
 /// The finale quest and its transitive stage-4 `depends_on`, restricted to
-/// `keep` (the quests that complete in the chosen world) and topologically
-/// sorted. Returns `(order, cyclic)`.
+/// `keep` (the quests that complete in the chosen world), in the order
+/// [`quest_order`] walks them. Returns `(order, cyclic)`.
 fn finale_order(c: &Campaign, keep: &BTreeSet<String>) -> (Vec<String>, bool) {
     let plan = &c.quest_plan.content;
-    let deps: BTreeMap<&str, Vec<&str>> = plan
-        .quests
-        .iter()
-        .map(|q| {
-            (
-                q.id.as_str(),
-                q.depends_on.iter().map(|d| d.as_str()).collect(),
-            )
-        })
-        .collect();
-
     let mut needed: BTreeSet<&str> = BTreeSet::new();
     let mut stack = vec![plan.finale.as_str()];
     while let Some(q) = stack.pop() {
         if !keep.contains(q) || !needed.insert(q) {
             continue;
         }
-        if let Some(ds) = deps.get(q) {
-            stack.extend(ds.iter().copied());
+        if let Some(x) = plan.quests.iter().find(|x| x.id.as_str() == q) {
+            stack.extend(x.depends_on.iter().map(|d| d.as_str()));
         }
     }
+    quest_order(c, &needed, false)
+}
 
-    let mut indeg: BTreeMap<&str, usize> = needed.iter().map(|q| (*q, 0)).collect();
-    for q in &needed {
-        if let Some(ds) = deps.get(q) {
+/// **Every** quest in `keep`, in the order [`quest_order`] walks them, rather
+/// than only the finale's dependency closure — the branch playthrough's
+/// ordering (spec-0025). A quest that can end the delve is walked as late as
+/// its dependants allow: `campaign-complete` belongs to the path's last step,
+/// so every other quest this world completes (an optional strand included) is
+/// walked before it.
+fn dag_order(c: &Campaign, keep: &BTreeSet<String>) -> (Vec<String>, bool) {
+    let needed: BTreeSet<&str> = c
+        .quest_plan
+        .content
+        .quests
+        .iter()
+        .map(|q| q.id.as_str())
+        .filter(|q| keep.contains(*q))
+        .collect();
+    quest_order(c, &needed, true)
+}
+
+/// **The order a path walks the quests of `needed` in**: Kahn over stage-4
+/// `depends_on`, a quest becoming ready once every dependency in `needed` is
+/// walked, ties in the order quests became ready. Returns `(order, cyclic)`.
+///
+/// Three preferences break the ties, each only ever choosing among quests the
+/// dependency order already allows:
+///
+/// * With `endings_last`, a quest that can end the delve
+///   ([`quest_can_end_the_delve`]) waits until nothing else is ready.
+/// * **A mode is entered after what it would hold** (spec-0140 §5): a quest
+///   whose own bundles enter a mode that keeps some other quest — a mode that
+///   can outlast the quest — waits while a ready quest that mode does not
+///   keep could be walked first. Walked after the entry, that quest's
+///   objectives would be held, and the path would stop there (`DW1124`).
+/// * **While a mode is on, what it keeps is walked first**: the map's mode is
+///   replayed over the walk as [`crate::compiler::plan::walk_modes`] replays
+///   it over the path — entered and left by the `enter-mode`/`leave-mode`
+///   lines of a walked quest's `on_objective_complete` and `on_complete`
+///   (reaction bundles excepted), left by the settlement once no quest it
+///   keeps is started and not complete — and a ready quest it keeps goes
+///   before one it holds, so the held one is walked once the mode is left.
+///
+/// Where no order puts a held quest outside its mode, none is invented: the
+/// path walks it inside, and `DW1124` refuses the build.
+fn quest_order<'c>(
+    c: &'c Campaign,
+    needed: &BTreeSet<&'c str>,
+    endings_last: bool,
+) -> (Vec<String>, bool) {
+    let plan = &c.quest_plan.content;
+    let q = &c.quests.content;
+    let deps: BTreeMap<&str, Vec<&str>> = plan
+        .quests
+        .iter()
+        .map(|x| {
+            (
+                x.id.as_str(),
+                x.depends_on.iter().map(|d| d.as_str()).collect(),
+            )
+        })
+        .collect();
+    let mut indeg: BTreeMap<&str, usize> = needed.iter().map(|x| (*x, 0)).collect();
+    for x in needed {
+        if let Some(ds) = deps.get(x) {
             for d in ds {
                 if needed.contains(d) {
-                    *indeg.get_mut(q).unwrap() += 1;
+                    *indeg.get_mut(x).unwrap() += 1;
                 }
             }
         }
     }
-    let mut queue: VecDeque<&str> = indeg
+    let ending: BTreeSet<&str> = if endings_last {
+        q.quests
+            .iter()
+            .filter(|x| quest_can_end_the_delve(x))
+            .map(|x| x.id.as_str())
+            .collect()
+    } else {
+        BTreeSet::new()
+    };
+    // Per quest, the mode lines its own bundles fire, in walk order:
+    // `(enters, mode)`.
+    let lines: BTreeMap<&str, Vec<(bool, &str)>> = q
+        .quests
         .iter()
-        .filter(|&(_, &d)| d == 0)
-        .map(|(q, _)| *q)
+        .map(|x| (x.id.as_str(), mode_lines(x)))
         .collect();
+    // The modes a quest enters that keep some other quest.
+    let outlasting = |x: &str| -> Vec<&delvewright_dsl::Mode> {
+        lines
+            .get(x)
+            .into_iter()
+            .flatten()
+            .filter(|(enters, _)| *enters)
+            .filter_map(|(_, m)| q.mode(m))
+            .filter(|m| m.keeps.iter().any(|k| k.as_str() != x))
+            .collect()
+    };
+    let mut walked: BTreeSet<&str> = BTreeSet::new();
+    let in_progress = |k: &str, walked: &BTreeSet<&str>, current: Option<&str>| -> bool {
+        let Some(x) = q.quests.iter().find(|x| x.id.as_str() == k) else {
+            return false;
+        };
+        let started = Some(k) == current
+            || match &x.trigger {
+                Trigger::CampaignStart => true,
+                Trigger::QuestComplete { quest } => walked.contains(quest.as_str()),
+            };
+        started && !walked.contains(k)
+    };
+    let mut on: Option<&delvewright_dsl::Mode> = None;
+    let mut ready: Vec<&'c str> = Vec::new();
+    let mut held: VecDeque<&'c str> = VecDeque::new();
+    let queue = |x: &'c str, ready: &mut Vec<&'c str>, held: &mut VecDeque<&'c str>| {
+        if ending.contains(x) {
+            held.push_back(x);
+        } else {
+            ready.push(x);
+        }
+    };
+    for (x, _) in indeg.iter().filter(|&(_, &d)| d == 0) {
+        queue(x, &mut ready, &mut held);
+    }
     let mut order = Vec::new();
-    while let Some(q) = queue.pop_front() {
-        order.push(q.to_string());
-        for r in &needed {
-            if deps.get(r).is_some_and(|ds| ds.contains(&q)) {
+    loop {
+        let pick = if ready.is_empty() {
+            held.pop_front()
+        } else {
+            let kept = on.and_then(|m| ready.iter().position(|x| m.keeps(x)));
+            let waits = |x: &str| {
+                outlasting(x)
+                    .iter()
+                    .any(|m| ready.iter().any(|r| *r != x && !m.keeps(r)))
+            };
+            let i = kept
+                .or_else(|| ready.iter().position(|x| !waits(x)))
+                .unwrap_or(0);
+            Some(ready.remove(i))
+        };
+        let Some(x) = pick else { break };
+        // The mode over the quest's own walk, then its completion.
+        for &(enters, m) in lines.get(x).into_iter().flatten() {
+            let Some(m) = q.mode(m) else { continue };
+            match (enters, on) {
+                (true, Some(cur)) if cur.id == m.id => {}
+                (true, _) => on = Some(m),
+                (false, Some(cur)) if cur.id == m.id => on = None,
+                (false, _) => {}
+            }
+            if let Some(cur) = on
+                && !cur
+                    .keeps
+                    .iter()
+                    .any(|k| in_progress(k.as_str(), &walked, Some(x)))
+            {
+                on = None;
+            }
+        }
+        walked.insert(x);
+        if let Some(cur) = on
+            && !cur
+                .keeps
+                .iter()
+                .any(|k| in_progress(k.as_str(), &walked, None))
+        {
+            on = None;
+        }
+        order.push(x.to_string());
+        for r in needed {
+            if deps.get(r).is_some_and(|ds| ds.contains(&x)) {
                 let e = indeg.get_mut(*r).unwrap();
                 *e -= 1;
                 if *e == 0 {
-                    queue.push_back(r);
+                    queue(r, &mut ready, &mut held);
                 }
             }
         }
@@ -2929,79 +3939,34 @@ fn finale_order(c: &Campaign, keep: &BTreeSet<String>) -> (Vec<String>, bool) {
     (order, cyclic)
 }
 
-/// Topologically order **every** quest in `keep` by `depends_on` (Kahn), rather
-/// than only the finale's dependency closure — the branch playthrough's ordering
-/// (spec-0025). Same algorithm as [`finale_order`], different root set.
-fn dag_order(c: &Campaign, keep: &BTreeSet<String>) -> (Vec<String>, bool) {
-    let plan = &c.quest_plan.content;
-    let deps: BTreeMap<&str, Vec<&str>> = plan
-        .quests
-        .iter()
-        .map(|q| {
-            (
-                q.id.as_str(),
-                q.depends_on.iter().map(|d| d.as_str()).collect(),
-            )
-        })
-        .collect();
-    let needed: BTreeSet<&str> = plan
-        .quests
-        .iter()
-        .map(|q| q.id.as_str())
-        .filter(|q| keep.contains(*q))
-        .collect();
-    let mut indeg: BTreeMap<&str, usize> = needed.iter().map(|q| (*q, 0)).collect();
-    for q in &needed {
-        if let Some(ds) = deps.get(q) {
-            for d in ds {
-                if needed.contains(d) {
-                    *indeg.get_mut(q).unwrap() += 1;
+/// The `enter-mode` (`true`) and `leave-mode` (`false`) lines quest `x`'s
+/// own bundles fire, in the order its walk fires them: each objective's
+/// `on_objective_complete` in [`objectives_in_order`], then `on_complete`,
+/// every nested list but a reaction bundle's (`on_respawn`, `on_rest`,
+/// `on_caught`), which no walk dates.
+fn mode_lines(x: &delvewright_dsl::Quest) -> Vec<(bool, &str)> {
+    fn walk<'e>(list: &'e [QuestEffect], out: &mut Vec<(bool, &'e str)>) {
+        for e in list {
+            match &e.verb {
+                Verb::EnterMode { mode } => out.push((true, mode.as_str())),
+                Verb::LeaveMode { mode } => out.push((false, mode.as_str())),
+                _ => {}
+            }
+            for (seg, _, nested) in e.nested_effect_lists_labeled() {
+                if !matches!(seg.as_str(), "on_respawn" | "on_rest" | "on_caught") {
+                    walk(nested, out);
                 }
             }
         }
     }
-    // A quest that can end the delve is walked as late as its dependants allow:
-    // `campaign-complete` belongs to the path's last step, so every other quest
-    // this world completes (an optional strand included) is walked before it.
-    // Without this the tie between a ready ending and a ready strand fell to the
-    // id order, and a strand whose id sorts after the ending was exported past
-    // the end of the delve, where no player can walk it.
-    let ending: BTreeSet<&str> = c
-        .quests
-        .content
-        .quests
-        .iter()
-        .filter(|q| quest_can_end_the_delve(q))
-        .map(|q| q.id.as_str())
-        .collect();
-    let mut ready: VecDeque<&str> = VecDeque::new();
-    let mut held: VecDeque<&str> = VecDeque::new();
-    for (q, _) in indeg.iter().filter(|&(_, &d)| d == 0) {
-        if ending.contains(q) {
-            held.push_back(q);
-        } else {
-            ready.push_back(q);
+    let mut out = Vec::new();
+    for o in objectives_in_order(&x.objectives) {
+        if let Some(list) = x.on_objective_complete.get(o.id()) {
+            walk(list, &mut out);
         }
     }
-    let mut order = Vec::new();
-    while let Some(q) = ready.pop_front().or_else(|| held.pop_front()) {
-        order.push(q.to_string());
-        for r in &needed {
-            if deps.get(r).is_some_and(|ds| ds.contains(&q)) {
-                let e = indeg.get_mut(*r).unwrap();
-                *e -= 1;
-                if *e == 0 {
-                    if ending.contains(r) {
-                        held.push_back(r);
-                    } else {
-                        ready.push_back(r);
-                    }
-                }
-            }
-        }
-    }
-    let cyclic = order.len() != needed.len();
-    (order, cyclic)
+    walk(&x.on_complete, &mut out);
+    out
 }
 
 /// Whether any effect list `q` declares (its own `on_complete`, any objective's
@@ -3024,7 +3989,7 @@ pub fn objectives_in_order(objectives: &[Objective]) -> Vec<&Objective> {
     let ids: Vec<&str> = objectives.iter().map(|o| o.id().as_str()).collect();
     let mut indeg: BTreeMap<&str, usize> = ids.iter().map(|i| (*i, 0)).collect();
     for o in objectives {
-        for a in o.after() {
+        for a in o.after_edges() {
             if indeg.contains_key(a.as_str()) {
                 *indeg.get_mut(o.id().as_str()).unwrap() += 1;
             }
@@ -3037,7 +4002,7 @@ pub fn objectives_in_order(objectives: &[Objective]) -> Vec<&Objective> {
     while let Some(id) = queue.pop_front() {
         order.push(by_id[id]);
         for o in objectives {
-            if o.after().iter().any(|a| a.as_str() == id) {
+            if o.after_edges().iter().any(|a| a.as_str() == id) {
                 let e = indeg.get_mut(o.id().as_str()).unwrap();
                 *e -= 1;
                 if *e == 0 {
@@ -3050,4 +4015,36 @@ pub fn objectives_in_order(objectives: &[Objective]) -> Vec<&Objective> {
         return objectives.iter().collect();
     }
     order
+}
+
+/// Whether `id` is done by its own act in `st`: settled, and neither expired,
+/// lapsed (spec-0134 §7) nor failed — what a quorum counts.
+fn completed(st: &ReplayState, id: &str) -> bool {
+    st.done_obj.contains(id)
+        && !st.expired.contains(id)
+        && !st.lapsed.contains(id)
+        && !st.failed.contains(id)
+}
+
+/// Every quorum of the campaign with the objective that waits on it, in
+/// document order (spec-0134 §7).
+pub fn quorums(c: &delvewright_dsl::Campaign) -> Vec<(&Objective, &delvewright_dsl::Quorum)> {
+    c.quests
+        .content
+        .quests
+        .iter()
+        .flat_map(|q| &q.objectives)
+        .flat_map(|o| o.after_quorums().into_iter().map(move |q| (o, q)))
+        .collect()
+}
+
+/// The members the default world lapses (spec-0134 §7): of every quorum,
+/// every member past its first `at_least` by id order.
+pub fn default_lapsed(c: &delvewright_dsl::Campaign) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for (_, q) in quorums(c) {
+        let chosen = q.default_completers();
+        out.extend(q.lapsing(&chosen).map(str::to_string));
+    }
+    out
 }

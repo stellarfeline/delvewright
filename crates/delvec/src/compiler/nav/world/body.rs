@@ -116,6 +116,101 @@ pub fn actor_body_entity(a: &delvewright_dsl::Actor) -> String {
     delvewright_dsl::BodyRef::Actor(a).worn_entity().to_string()
 }
 
+/// **Where a carrier seats its first rider**, over the carrier's feet, at
+/// rest: `Entity.getPassengerAttachmentPoint` on the pinned jar
+/// (`docs/reference/vehicles-animals-and-targets.md` §17). A type whose
+/// builder states `passengerAttachments` seats there; a class that overrides
+/// the method seats where its rest value says (a boat at its height over 3, a
+/// raft at its height × 0.8888889, a camel standing at its height less
+/// 0.375); every other type, the strider among them, takes the attachment's
+/// fallback, `AT_HEIGHT` — the top of its box.
+fn passenger_point(carrier: &str) -> f64 {
+    let (_, h) = entity_dims(carrier);
+    let id = carrier.strip_prefix("minecraft:").unwrap_or(carrier);
+    match id {
+        "pig" => 0.868_75,
+        "horse" => 1.443_75,
+        "donkey" => 1.1125,
+        "mule" => 1.2125,
+        "skeleton_horse" | "zombie_horse" => 1.318_75,
+        "camel" | "camel_husk" => h - 0.375,
+        "minecart" => 0.1875,
+        "nautilus" | "zombie_nautilus" => 1.1375,
+        _ if id.ends_with("_raft") => h * 0.888_888_9,
+        _ if id.ends_with("_boat") => h / 3.0,
+        _ => h,
+    }
+}
+
+/// **How far over its own feet a rider is held at its carrier's passenger
+/// point**: `Entity.getVehicleAttachmentPoint` on the pinned jar (the record
+/// §17) — the player and the mannequin `Avatar.DEFAULT_VEHICLE_ATTACHMENT`
+/// (0.6); a type whose builder states `ridingOffset(f)` the attachment `-f`;
+/// a spider or cave spider on a carrier no wider than itself its override
+/// (0.3125, 0.21875); every other type the fallback, `AT_FEET` (zero).
+fn vehicle_attachment(rider: &str, carrier: &str) -> f64 {
+    let id = rider.strip_prefix("minecraft:").unwrap_or(rider);
+    let narrower = || entity_dims(carrier).0 <= entity_dims(rider).0;
+    match id {
+        "player" | "mannequin" => 0.6,
+        "zombie" | "husk" | "drowned" | "zombie_villager" | "zombified_piglin" | "piglin"
+        | "piglin_brute" | "skeleton" | "stray" | "bogged" | "parched" => 0.7,
+        "evoker" | "illusioner" | "pillager" | "vindicator" => 0.6,
+        "wither_skeleton" => 0.875,
+        "giant" => 3.75,
+        "phantom" => 0.125,
+        "allay" | "vex" => -0.04,
+        "ghast" | "happy_ghast" => -0.5,
+        "spider" if narrower() => 0.3125,
+        "cave_spider" if narrower() => 0.218_75,
+        _ => 0.0,
+    }
+}
+
+/// **Where a rider's feet stand over its carrier's feet** (spec-0135 §13):
+/// the carrier's passenger point less the rider's vehicle attachment —
+/// `Entity.positionRider` on the pinned jar (the record §15, §17). The one
+/// answer every stacked body reads: the box an actor rider routes at
+/// ([`ridden_dims`]) and the eye of a player riding a vehicle
+/// ([`player_eye_over`]).
+pub fn rider_feet_over(rider: &str, carrier: &str) -> f64 {
+    passenger_point(carrier) - vehicle_attachment(rider, carrier)
+}
+
+/// **Where the eye of a player riding `carrier` is**, over the carrier's
+/// feet: [`rider_feet_over`] plus the standing eye — a rider keeps the
+/// standing pose (the record §15). The server judges a rider's use and
+/// interaction from this eye, and hurts the rider while it is in a block
+/// (`Entity.isInWall` asks the eye alone, the record §17).
+pub fn player_eye_over(carrier: &str) -> f64 {
+    rider_feet_over("minecraft:player", carrier) + delvewright_dsl::metrics::PLAYER_EYE_HEIGHT
+}
+
+/// **The box a body occupies with the body it rides** (spec-0135 §13): the
+/// wider of the two widths, and from the carrier's feet to the higher of the
+/// carrier's top and the rider's, the rider's feet at [`rider_feet_over`].
+/// A body that rides nothing (`carrier` `None`) is its own [`entity_dims`].
+pub fn ridden_dims(entity: &str, carrier: Option<&str>) -> (f64, f64) {
+    let (w, h) = entity_dims(entity);
+    match carrier {
+        None => (w, h),
+        Some(m) => {
+            let (mw, mh) = entity_dims(m);
+            (w.max(mw), mh.max(rider_feet_over(entity, m) + h))
+        }
+    }
+}
+
+/// [`ridden_dims`] of the body a stage-5 actor ships as, seated on the
+/// vehicle whose `rider` it is (`dsl::vehicle_of_rider`): the box every
+/// geometric proof of an actor reads.
+pub fn actor_body_dims(c: &delvewright_dsl::Campaign, a: &delvewright_dsl::Actor) -> (f64, f64) {
+    ridden_dims(
+        &actor_body_entity(a),
+        delvewright_dsl::vehicle_of_rider(c, a.id.as_str()).map(|v| v.entity.as_str()),
+    )
+}
+
 /// The hitbox footprint for a vanilla entity id (spec-0014 per-entity dims table).
 /// Standing hitboxes for the 1.21.11 mobs an actor is likely to puppet; anything
 /// unlisted falls back to the humanoid default (0.6 × 1.95). Width only matters
@@ -188,7 +283,7 @@ use delvewright_dsl::metrics::{FULL_16, step_allowed, unarmoured_survivable_fall
 /// `LivingEntity.jumpOutOfFluid`, spec-0113 §4.3); this is only the cheap edge
 /// the mob relation and the graph's first pass take, and the curbed-pool tests
 /// of `DW0921` hold the two to the same answer.
-const AFLOAT_CLIMB_OUT_CELLS: i32 = 1;
+pub(in crate::compiler::nav) const AFLOAT_CLIMB_OUT_CELLS: i32 = 1;
 
 impl World {
     /// Whether a cell is a valid standing position (feet + head passable, solid
@@ -781,9 +876,11 @@ impl World {
             let base = [c[0] + dx, c[1], c[2] + dz];
             let support = [base[0], base[1] - 1, base[2]];
             // A floor is a block that HOLDS the body: a sieve — bars laid
-            // through a floor, a pane — is a block a body falls between.
+            // through a floor, a pane — is a block a body falls between, and a
+            // big dripleaf's leaf tips a body standing on it off.
             self.is_solid(support)
                 && !self.is_sieve(support)
+                && !self.floors.tipping.contains(&support)
                 && (0..fp.height).all(|dy| !self.is_occupied([base[0], base[1] + dy, base[2]]))
         })
     }
@@ -1189,7 +1286,10 @@ impl World {
 
     /// Water, not lava: a flooded cell a body could float in.
     pub(in crate::compiler::nav) fn is_water(&self, c: [i32; 3]) -> bool {
-        self.flooded.contains(&c) && !self.lava.contains(&c) && !self.lethal.contains(&c)
+        self.flooded.contains(&c)
+            && !self.lava.contains(&c)
+            && !self.lethal.contains(&c)
+            && !self.unswum.contains(&c)
     }
 
     /// A **surface cell** of water: water with open air over it, where a body

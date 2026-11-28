@@ -103,6 +103,8 @@ impl Ambush {
                 happening: if i == 0 { self.happening.clone() } else { None },
                 audience: None,
                 within: None,
+                repeat: None,
+                stagger_ticks: None,
                 verb: Verb::SpawnActor {
                     actor: (*a).clone(),
                 },
@@ -132,6 +134,7 @@ impl Ambush {
             release: false,
             serves: None,
             highlight: None,
+            clues: Vec::new(),
             on: self.trigger.clone(),
             requires_flags: Vec::new(),
             forbids_flags: Vec::new(),

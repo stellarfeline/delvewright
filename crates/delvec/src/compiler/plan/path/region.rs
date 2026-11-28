@@ -123,7 +123,8 @@ impl RegionWrite {
             Collision::PartialFloor(_)
             | Collision::FullCube
             | Collision::TallBarrier
-            | Collision::OpensByHand => RegionWrite::Fill,
+            | Collision::OpensByHand
+            | Collision::Tips => RegionWrite::Fill,
         }
     }
 
@@ -367,14 +368,13 @@ pub struct ClockEvent {
 /// ([`for_each_gate_effect`]). A dialogue's `set-time` is no effect root of the
 /// quest graph and is not dated here: no configuration lays it.
 pub(crate) fn collect_clock_events(campaign: &Campaign, path: &PathFiring) -> Vec<ClockEvent> {
-    let optional = campaign.quest_plan.content.optional();
     let mut out = Vec::new();
     for_each_gate_effect(campaign, &mut |site, e| {
         let (time, weather) = (e.set_time(), e.set_weather());
         if time.is_none() && weather.is_none() {
             return;
         }
-        let (fire_step, forced) = firing_of(site, path, &optional);
+        let (fire_step, forced) = firing_of(site, path);
         out.push(ClockEvent {
             fire_step,
             forced,
@@ -548,22 +548,108 @@ impl std::ops::DerefMut for RegionEvents {
 /// A **flood** needs no such split and gets none: a flooded cell is impassable and
 /// never floor, which is already the pointwise-worst of "the water is there" and "it
 /// is not", so an unforced flood is exactly as conservative as a forced one.
+/// **One firing's writes, dated** — the one rule every runtime write of the
+/// region model is registered by. A trigger's FILL keeps the treatment it has
+/// always had — fired at step 0 and forced, which seals every leg against it;
+/// only its openings are dated by the step that performs it: a wall is assumed
+/// up from the start, never assumed down before somebody strikes it. An
+/// optional firing may make a region impassable, never passable.
+fn dated_writes(
+    resolved: Vec<ResolvedWrite>,
+    fire_step: usize,
+    forced: bool,
+    by_trigger: bool,
+    blame: &dyn Fn() -> String,
+) -> Vec<RegionEvent> {
+    let mut out = Vec::new();
+    for (region, write, laid) in resolved {
+        let pressed = write.closes() && by_trigger;
+        let (fire_step, forced) = if pressed {
+            (0, true)
+        } else {
+            (fire_step, forced)
+        };
+        if !write.closes() && !forced {
+            continue;
+        }
+        let ev = if forced {
+            RegionEvent::forced(region, write, fire_step)
+        } else {
+            RegionEvent::unforced(region, write, fire_step, blame())
+        };
+        let ev = if pressed { ev.pressed() } else { ev };
+        out.push(match &laid {
+            Some(b) => ev.laying(b),
+            None => ev,
+        });
+    }
+    out
+}
+
+/// **An `apply-edits` firing** (spec-0134 §6): the batch, and how the path
+/// fires it — dated by the region model's own rule, its cells added once the
+/// edit replay has resolved them ([`edit_events`]).
+#[derive(Clone, Debug)]
+pub struct EditFiring {
+    /// The batch it applies.
+    pub batch: String,
+    /// The critical-path step it fires at.
+    pub fire_step: usize,
+    /// Whether the party is certain to cause it.
+    pub forced: bool,
+    /// Whether a trigger fires it.
+    pub by_trigger: bool,
+    /// The beat it hangs off, in words, when it is unforced.
+    pub blame: String,
+}
+
+/// **A by-effect batch's cells as dated runtime writes** (spec-0134 §6): for
+/// every firing of `apply-edits`, the cells the replay resolved for its batch
+/// (`writes`: batch id → cell → block), registered as one-cell writes under the
+/// rule every runtime write takes ([`dated_writes`]), each with its block's
+/// collision class ([`RegionWrite::of_block`]).
+pub fn edit_events(
+    firings: &[EditFiring],
+    writes: &BTreeMap<String, BTreeMap<[i32; 3], String>>,
+) -> Vec<RegionEvent> {
+    let mut out = Vec::new();
+    for f in firings {
+        let Some(cells) = writes.get(&f.batch) else {
+            continue;
+        };
+        let resolved: Vec<ResolvedWrite> = cells
+            .iter()
+            .map(|(cell, block)| {
+                let write = RegionWrite::of_block(block);
+                let laid = (write != RegionWrite::Clear).then(|| block.clone());
+                ((*cell, *cell), write, laid)
+            })
+            .collect();
+        let blame = f.blame.clone();
+        out.extend(dated_writes(
+            resolved,
+            f.fire_step,
+            f.forced,
+            f.by_trigger,
+            &|| blame.clone(),
+        ));
+    }
+    out
+}
+
 pub(in crate::compiler::plan) fn collect_region_events(
     campaign: &Campaign,
     anchors: &BTreeMap<(String, String), ResolvedAnchor>,
     path: &PathFiring,
     ways: &crate::compiler::ways::WayStaging,
+    edit_firings: &mut Vec<EditFiring>,
 ) -> Vec<RegionEvent> {
-    // spec-0051 §8.6: the skippable-root class, widened. A bundle rooted in an
-    // OPTIONAL quest is one the party may never fire, so it seals like a trap
-    // payload and lays no footing the forced path may stand on — the same rule
-    // with a wider denominator, read off the ONE authority
-    // (`QuestPlanContent::optional`) rather than a private `!q.mandatory`.
-    //
-    // This is the direction that ships if it is wrong: crediting an optional
-    // quest's `clear-region` as forced proves a leg walkable across a hole the
-    // party only opens by playing content nobody makes them play.
-    let optional = campaign.quest_plan.content.optional();
+    // spec-0051 §8.6: a bundle rooted in an OPTIONAL quest is one the party
+    // may never fire. The exported path plays the finale's closure alone, so
+    // there it is unforced and lays no footing; a story world that performs
+    // the quest has its steps on its own path, and there it fires
+    // ([`firing_of`]). Crediting it on a path that does not play it is the
+    // direction that ships if it is wrong.
     let mut out = Vec::new();
     for_each_gate_effect(campaign, &mut |site, e| {
         // How a firing is BLAMED when it turns out to be unforced. Worded off the
@@ -604,25 +690,23 @@ pub(in crate::compiler::plan) fn collect_region_events(
                  the path does not make",
                 l.id, site.path
             ),
-            // The two DAG roots reach this arm when their owning quest is
-            // OPTIONAL (spec-0051 §8.6), or when this path never plays the beat
-            // at all (a branch the path does not take) — on a path that plays a
-            // mandatory beat it is forced and a forced event carries no blame.
-            // Naming the quest is the whole value: "a beat nobody has to play" is
-            // unactionable, and "the completion of optional quest `quest/crypt`"
-            // sends the author to the strand that laid the footing.
+            EffectRoot::ObjectiveExpire { quest, objective } => format!(
+                "the `on_expire` bundle of `{objective}` in quest `{quest}`, which fires only in \
+                 a world where its clock runs out first"
+            ),
+            // The two DAG roots reach this arm when this path never plays the
+            // beat at all — an optional quest (spec-0051 §8.6) the exported path
+            // or a skipping world leaves out, or a branch the path does not take;
+            // on a path that plays the beat it is forced and a forced event
+            // carries no blame. Naming the quest is the whole value: "a beat
+            // nobody has to play" is unactionable, and "the completion of quest
+            // `quest/crypt`" sends the author to the strand that laid the footing.
             EffectRoot::ObjectiveComplete { quest, objective }
                 if !path.obj_step.contains_key(objective) =>
             {
                 format!("the `{objective}` bundle of quest `{quest}`, which this path never plays")
             }
-            EffectRoot::ObjectiveComplete { quest, objective } if optional.contains(quest) => {
-                format!(
-                    "the `{objective}` bundle of optional quest `{quest}`, which the party may \
-                     never play"
-                )
-            }
-            // On the path, mandatory, and still unforced: the line's own gate,
+            // On the path and still unforced: the line's own gate,
             // or one enclosing it, does not hold where the path reaches it (or
             // holds only on a value no ordered walk can date).
             EffectRoot::ObjectiveComplete { objective, .. } => format!(
@@ -632,10 +716,6 @@ pub(in crate::compiler::plan) fn collect_region_events(
             ),
             EffectRoot::QuestComplete(q) if !path.quests.contains(q.id.as_str()) => format!(
                 "the completion of quest `{}`, which this path never plays",
-                q.id
-            ),
-            EffectRoot::QuestComplete(q) if optional.contains(q.id.as_str()) => format!(
-                "the completion of optional quest `{}`, which the party may never play",
                 q.id
             ),
             EffectRoot::QuestComplete(q) => format!(
@@ -656,40 +736,34 @@ pub(in crate::compiler::plan) fn collect_region_events(
                 m.id, site.path
             ),
         };
-        let (fire_step, forced) = firing_of(site, path, &optional);
+        let (fire_step, forced) = firing_of(site, path);
+        let by_trigger = matches!(site.root, EffectRoot::Trigger(_));
+        // spec-0134 §6: a world-edits batch that waits for its beat is resolved
+        // against the assembled world, which the plan does not hold; its firing
+        // is dated here, by the same rule as every write, and its cells are
+        // added when the replay has resolved them ([`edit_events`]).
+        if let Some(batch) = e.apply_edits() {
+            edit_firings.push(EditFiring {
+                batch: batch.as_str().to_string(),
+                fire_step,
+                forced,
+                by_trigger,
+                blame: if forced { String::new() } else { blame() },
+            });
+            return;
+        }
         // The one reading of what this effect writes ([`effect_writes`]).
         let resolved = effect_writes(e, anchors, ways);
         if resolved.is_empty() {
             return; // an unresolvable anchor is DW0142/DW0343/DW0360's finding
         }
-        for (region, write, laid) in resolved {
-            // A trigger's FILL keeps the treatment it has always had — fired at
-            // step 0 and forced, which seals every leg against it. Only its
-            // openings are dated by the step that performs it: a wall is assumed
-            // up from the start, never assumed down before somebody strikes it.
-            let pressed = write.closes() && matches!(site.root, EffectRoot::Trigger(_));
-            let (fire_step, forced) = if pressed {
-                (0, true)
-            } else {
-                (fire_step, forced)
-            };
-            if !write.closes() && !forced {
-                // An optional firing may make a region impassable, never passable — a
-                // flood is credited for the same reason a fill is: the proof must
-                // survive it.
-                continue;
-            }
-            let ev = if forced {
-                RegionEvent::forced(region, write, fire_step)
-            } else {
-                RegionEvent::unforced(region, write, fire_step, blame())
-            };
-            let ev = if pressed { ev.pressed() } else { ev };
-            out.push(match &laid {
-                Some(b) => ev.laying(b),
-                None => ev,
-            });
-        }
+        out.extend(dated_writes(
+            resolved,
+            fire_step,
+            forced,
+            by_trigger,
+            &|| blame(),
+        ));
     });
     // The props an objective places when it ACTIVATES (gap 13): a conjured
     // `collect` chest — the one activation write left; an `interact`'s block
@@ -764,6 +838,7 @@ pub(crate) fn activation_prop(
             anchor, dropped_by, ..
         } => {
             if dropped_by.is_some()
+                || o.collect_gathered()
                 || o.collect_holder()
                     .is_some_and(|c| point_any_in(anchors, c.as_str()).is_some())
             {
@@ -802,7 +877,6 @@ pub(crate) fn region_events_of(
     path: &PathFiring,
     npcs: &[NpcPlan],
 ) -> RegionEvents {
-    let optional = campaign.quest_plan.content.optional();
     let mut flags: Vec<FlagEvent> = Vec::new();
     let mut unforced_writers: BTreeSet<String> = BTreeSet::new();
     for_each_gate_effect(campaign, &mut |site, e| {
@@ -825,7 +899,7 @@ pub(crate) fn region_events_of(
         if quest.is_some_and(|q| !path.quests.contains(q)) {
             return;
         }
-        let (fire_step, forced) = firing_of(site, path, &optional);
+        let (fire_step, forced) = firing_of(site, path);
         if let Some(flag) = set {
             flags.push(FlagEvent {
                 flag: flag.to_string(),
@@ -954,10 +1028,12 @@ pub(in crate::compiler::plan) fn with_loop_exercises(
 ///
 /// - a quest `on_objective_complete` fires at that objective's step, an
 ///   `on_complete` at the quest's completion step — the player is *forced*
-///   through both on a path that plays them; a path that never performs the
-///   objective, or never completes the quest (a branch it does not take), is
-///   unforced at step 0, whatever the quest's optionality says about the paths
-///   that do;
+///   through both on a path that plays them, an optional quest's included (a
+///   story world that performs it plays its steps, and every later leg of that
+///   path finds what they opened); a path that never performs the objective,
+///   or never completes the quest (an optional quest the exported path or a
+///   skipping world leaves out, a branch it does not take), is unforced at
+///   step 0;
 /// - an environment trigger fires at the `trigger` step the path performs it in,
 ///   forced; one the path never performs is unforced at step 0;
 /// - a trap payload and a dialogue-hosted `on_respawn` bundle have no step of
@@ -969,30 +1045,37 @@ pub(in crate::compiler::plan) fn with_loop_exercises(
 /// far side — are unforced: every shortcut gate is registered sealed at step 0 so
 /// the delve is proven completable with no shortcut ever taken, which is exactly
 /// "the party may never fire this bundle".
-pub(crate) fn firing_of(
-    site: &GateSite<'_>,
-    path: &PathFiring,
-    optional: &BTreeSet<&str>,
-) -> (usize, bool) {
+pub(crate) fn firing_of(site: &GateSite<'_>, path: &PathFiring) -> (usize, bool) {
     let fires = path.fires(&site.path);
     match &site.root {
         // Fired at the objective's own step on a path that performs it, and
         // forced there only for a line the path's replay fires with its whole
         // gate decided open. A path that never performs the objective never
         // fires its bundle, so it is unforced there — exactly a trigger the
-        // path never performs — whatever the quest's optionality says about the
-        // paths that do.
-        EffectRoot::ObjectiveComplete { quest, objective } => match path.obj_step.get(*objective) {
-            Some(&s) => (s, fires && !optional.contains(*quest)),
+        // path never performs. The quest's optionality is not read: a path
+        // that plays an optional quest's objective is a world whose party
+        // played it, and every later leg of that path finds what it opened;
+        // a world that skips the quest has no step for it, and the exported
+        // path plays the finale's closure alone.
+        EffectRoot::ObjectiveComplete { objective, .. } => match path.obj_step.get(*objective) {
+            Some(&s) => (s, fires),
             None => (0, false),
         },
         // The same rule over the quest: its completion fires on a path that
         // completes it, and on no other.
-        EffectRoot::QuestComplete(q) if path.quests.contains(q.id.as_str()) => (
-            quest_complete_step(q, &path.obj_step),
-            fires && !optional.contains(q.id.as_str()),
-        ),
+        EffectRoot::QuestComplete(q) if path.quests.contains(q.id.as_str()) => {
+            (quest_complete_step(q, &path.obj_step), fires)
+        }
         EffectRoot::QuestComplete(_) => (0, false),
+        // spec-0133 §6: an expiry is dated at its objective's own step, and
+        // fires only on a path whose replay expires the objective there — a
+        // story world's expiry witness. On every other path the replay never
+        // fires it, so it is unforced, exactly as a completion bundle is on a
+        // path that expires the objective instead.
+        EffectRoot::ObjectiveExpire { objective, .. } => match path.obj_step.get(*objective) {
+            Some(&s) => (s, fires),
+            None => (0, false),
+        },
         // Performed by the path at its own `trigger` step, or not at all: a
         // trigger nobody on the path fires is as optional as a trap nobody
         // springs. A line of it is forced only where its gate holds at that step.
@@ -1036,15 +1119,12 @@ pub(crate) fn collect_way_openings(
     campaign: &Campaign,
     path: &PathFiring,
 ) -> Vec<crate::compiler::ways::WayOpening> {
-    // The same widening as `collect_region_events`, for the same reason: an
-    // `open-way` fired from an optional quest is a way the party may never open.
-    let optional = campaign.quest_plan.content.optional();
     let mut out = Vec::new();
     for_each_gate_effect(campaign, &mut |site, e| {
         let Some((piece, name)) = e.way_write() else {
             return;
         };
-        let (fire_step, forced) = firing_of(site, path, &optional);
+        let (fire_step, forced) = firing_of(site, path);
         out.push(crate::compiler::ways::WayOpening {
             prefab_id: piece.as_str().to_string(),
             way: name.to_string(),
@@ -1090,6 +1170,65 @@ impl Plan<'_> {
                     ev.laying(&p.block)
                 }
             })
+            .chain(self.shot_targets().into_iter().map(|(_, cell, block)| {
+                RegionEvent::forced((cell, cell), RegionWrite::of_block(&block), 0).laying(&block)
+            }))
             .collect()
+    }
+
+    /// **The target blocks a `shot` trigger places** (spec-0134 §2): each
+    /// `shot` trigger's prop at its anchor's cell, `(trigger id, cell, block)`,
+    /// in declaration order. Laid at load like every prop, and stood in the
+    /// region model as a forced write at step 0.
+    pub(crate) fn shot_targets(&self) -> Vec<(String, [i32; 3], String)> {
+        self.campaign
+            .quests
+            .content
+            .triggers
+            .iter()
+            .filter(|t| matches!(t.on, delvewright_dsl::TriggerOn::Shot))
+            .filter_map(|t| {
+                let cell = self.point_any(t.at_anchor()?)?;
+                let block = t.prop.as_ref()?.block.clone();
+                Some((t.id.as_str().to_string(), cell, block))
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **A shut trapdoor bar stops a body.** The pinned jar's collision box of
+    /// a closed trapdoor is its plate across the whole cell, 0..3/16 at the
+    /// bottom half and 13..16/16 at the top, whatever its facing
+    /// (`collision-tops-1.21.11.tsv`; facing only places an open panel). A body
+    /// passes through neither plate, so a region write laying one, or the
+    /// world's own bar of one, walls its cell: an iron trapdoor (a hand does
+    /// not open it) is a [`RegionWrite::Fill`] in every closed state, never a
+    /// pass, and a body cannot drop through it into the cell below. A wooden
+    /// trapdoor is a door a hand opens: the static model passes a body through
+    /// its cell in either state.
+    #[test]
+    fn a_shut_trapdoor_bar_is_a_fill_in_every_closed_state() {
+        use delvewright_dsl::blockshape::passes_body;
+        let mut judged = 0usize;
+        for half in ["bottom", "top"] {
+            for facing in ["north", "south", "east", "west"] {
+                let iron = format!(
+                    "minecraft:iron_trapdoor[facing={facing},half={half},open=false,\
+                     powered=false,waterlogged=false]"
+                );
+                assert_eq!(RegionWrite::of_block(&iron), RegionWrite::Fill, "{iron}");
+                assert!(RegionWrite::of_block(&iron).closes(), "{iron}");
+                assert!(!passes_body(&iron), "{iron}");
+                let oak = iron.replace("iron_trapdoor", "oak_trapdoor");
+                assert_eq!(RegionWrite::of_block(&oak), RegionWrite::Fill, "{oak}");
+                assert!(passes_body(&oak), "a hand opens {oak}");
+                judged += 1;
+            }
+        }
+        assert_eq!(judged, 8, "two halves, four facings");
     }
 }

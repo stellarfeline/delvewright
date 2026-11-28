@@ -82,6 +82,21 @@ fn beat<'a>(c: &'a mut Campaign, objective: &str) -> &'a mut Vec<delvewright_dsl
         .unwrap_or_else(|| panic!("`{objective}` has a bundle"))
 }
 
+/// The bundle an objective's completion fires, opened empty when it has none.
+fn new_beat<'a>(c: &'a mut Campaign, objective: &str) -> &'a mut Vec<delvewright_dsl::QuestEffect> {
+    let key: delvewright_dsl::ObjectiveId =
+        serde_json::from_value(json!(objective)).expect("objective id parses");
+    c.quests
+        .content
+        .quests
+        .iter_mut()
+        .find(|q| q.objectives.iter().any(|o| o.id().as_str() == objective))
+        .unwrap_or_else(|| panic!("`{objective}` is declared"))
+        .on_objective_complete
+        .entry(key)
+        .or_default()
+}
+
 /// Every error validation raises (warnings are advisory).
 fn validation_errors(c: &Campaign) -> Vec<delvewright_dsl::Diagnostic> {
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
@@ -309,6 +324,13 @@ fn the_wither_twin_charges_up() {
             for (k, x) in extra.as_object().unwrap() {
                 a[k] = x.clone();
             }
+            // A wither keeps a target to its species' 40 blocks, and the
+            // vantage is 22.6 from the lectern's respawn point (`DW0478`); the
+            // case judges the twin's charge, so the twin is staged to reach 20.
+            if a.get("attributes").is_none() {
+                a["attributes"] = json!({});
+            }
+            a["attributes"]["follow_range"] = json!(20.0);
             v["content"]["actors"].as_array_mut().unwrap().push(a);
             let q = v["content"]["quests"]
                 .as_array_mut()
@@ -479,7 +501,10 @@ fn pursuers_are_the_outrun_bodies_loose_while_a_step_is_walked() {
     // the rest between them included.
     let (out, _) = build(&base());
     let cp = critical_path(&out);
-    assert_eq!(cp["format_version"], json!(6));
+    assert_eq!(
+        cp["format_version"],
+        json!(delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION)
+    );
     let mine: Vec<(String, bool)> = pursued(&cp)
         .into_iter()
         .map(|(what, who)| (what, who == vec![SLEEPER.to_string()]))
@@ -567,9 +592,12 @@ fn pursuers_are_the_outrun_bodies_loose_while_a_step_is_walked() {
         assert_eq!(first["pursuers"][0]["undated"], json!(true));
     }
 
-    // An undated unleash — a trap-free trigger the path never performs.
+    // An undated unleash — a trap-free trigger the path never performs. It may
+    // fire at any step (spec-0132 §5.3), after the dated despawn at
+    // `obj/door` too, so that despawn does not end it: only the step whose
+    // completion fires the despawn is walked beside nobody. The beat's own
+    // unleash at `obj/talk` stays, so the despawn follows an arrival (DW1140).
     let mut c = base();
-    beat(&mut c, "obj/talk").retain(|e| e.actor_ref().is_none_or(|a| a.as_str() != SLEEPER));
     let hum = c
         .quests
         .content
@@ -596,12 +624,13 @@ fn pursuers_are_the_outrun_bodies_loose_while_a_step_is_walked() {
             ("rest", true),
             ("obj/key", true),
             ("obj/door", false),
-            ("obj/shrine", false),
+            ("obj/shrine", true),
             ("assert-complete", false),
         ],
-        "undated from the first standing step, until the dated despawn"
+        "undated from the first standing step on; a dated despawn does not cancel it"
     );
     assert_eq!(cp["steps"][1]["pursuers"][0]["undated"], json!(true));
+    assert_eq!(cp["steps"][6]["pursuers"][0]["undated"], json!(true));
 }
 
 /// Criterion 9's perturbation, and DW1082's second arm: an `outrun` actor
@@ -629,6 +658,44 @@ fn an_outrun_body_loose_on_no_step_is_refused_at_build() {
     let err = try_build(&c).err().expect("refused");
     assert!(err.starts_with("DW1082:"), "{err}");
     assert!(err.contains(SLEEPER), "{err}");
+}
+
+/// `DW1140`: the sleeper unleashed at `obj/key`'s completion and despawned at
+/// `obj/shrine`'s is a despawn after its arrival; despawned at `obj/slay`'s,
+/// two steps before anything places it, the despawn removes nothing on the
+/// path and is refused, naming the actor, the line and the steps.
+#[test]
+fn a_despawn_the_path_fires_before_its_actor_can_stand_is_dw1140() {
+    let shaped = |despawn_at: &str| {
+        let mut c = base();
+        for o in ["obj/talk", "obj/door"] {
+            beat(&mut c, o).retain(|e| e.actor_ref().is_none_or(|a| a.as_str() != SLEEPER));
+        }
+        new_beat(&mut c, "obj/key").push(effect(json!({
+            "type": "unleash-actor",
+            "actor": SLEEPER,
+            "happening": { "verb": "arrives", "text": "the sleeper digs out of the floor" }
+        })));
+        new_beat(&mut c, despawn_at).push(effect(json!({
+            "type": "despawn-actor",
+            "actor": SLEEPER,
+            "style": "vanish",
+            "happening": { "verb": "departs", "text": "the sleeper sinks away" }
+        })));
+        c
+    };
+    let after = shaped("obj/shrine");
+    try_build(&after).unwrap_or_else(|e| panic!("a despawn after the arrival builds: {e}"));
+    let before = shaped("obj/slay");
+    let err = try_build(&before).err().expect("refused");
+    assert!(err.contains("DW1140"), "{err}");
+    for needle in [
+        SLEEPER,
+        "(`obj/slay`) of the path",
+        "(`obj/key`), after the despawn",
+    ] {
+        assert!(err.contains(needle), "{needle}: {err}");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -837,7 +904,11 @@ fn every_branch_world_path_names_the_bodies_it_is_walked_beside() {
     );
     for k in worlds {
         let cp: Value = serde_json::from_str(&text(&out, k)).unwrap();
-        assert_eq!(cp["format_version"], json!(6), "{k}");
+        assert_eq!(
+            cp["format_version"],
+            json!(delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION),
+            "{k}"
+        );
         let rows = pursued(&cp);
         let fork = rows
             .iter()

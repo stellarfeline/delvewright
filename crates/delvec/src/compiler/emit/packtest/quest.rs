@@ -199,10 +199,32 @@ const CAMPAIGN_PHASE_MARGIN_TICKS: u32 = 20;
 /// `pt_camp_drive` in the scheduled-ending shape, `pt_camp_run_<i>` in the
 /// branch shape. Vanilla runs a function to completion before any other
 /// function, so no sibling can observe the zeroed intermediate state.
+/// [`campaign_progression_baseline`] for a template that is not the
+/// campaign's own: the whole party ledger at the campaign's start, under the
+/// completion objective the critical path asserts on.
+pub(super) fn fresh_ledger(plan: &Plan) -> Vec<String> {
+    let comp_obj = plan
+        .critical_path
+        .iter()
+        .find_map(|s| match s {
+            Step::AssertComplete { objective, .. } => Some(objective.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "dw.campaign".to_string());
+    campaign_progression_baseline(plan.campaign, &comp_obj)
+}
+
 fn campaign_progression_baseline(c: &delvewright_dsl::Campaign, comp_obj: &str) -> Vec<String> {
     let party = plan::PARTY;
     let mut b: Vec<String> = Vec::new();
     b.push(format!("scoreboard players set {party} {comp_obj} 0"));
+    // spec-0140: the map in no mode, as a fresh delve's is.
+    if !c.quests.content.modes.is_empty() {
+        b.push(format!(
+            "scoreboard players set {party} {} 0",
+            super::super::mode::MODE_SCORE
+        ));
+    }
     for f in declared_flags(c) {
         b.push(format!(
             "scoreboard players set {party} {} 0",
@@ -223,6 +245,26 @@ fn campaign_progression_baseline(c: &delvewright_dsl::Campaign, comp_obj: &str) 
                 "scoreboard players set {party} {} 0",
                 obj_score(o.id().as_str())
             ));
+            // spec-0133: a limited objective's two settlement scores start
+            // clear, as a fresh delve's do.
+            if o.limit().is_some() {
+                for s in [
+                    expired_score(o.id().as_str()),
+                    settled_score(o.id().as_str()),
+                ] {
+                    b.push(format!("scoreboard players set {party} {s} 0"));
+                }
+            } else if super::super::quorum::is_member(c, o.id().as_str()) {
+                // spec-0134 §7: a quorum member's settlement score starts
+                // clear, as a fresh delve's does.
+                b.push(format!(
+                    "scoreboard players set {party} {} 0",
+                    settled_score(o.id().as_str())
+                ));
+            }
+            // A failable objective's failure starts clear, as a fresh
+            // delve's does.
+            b.extend(super::super::limit::failure_clear_lines(c, o.id().as_str()));
         }
     }
     for qid in campaign_start_quests(c) {

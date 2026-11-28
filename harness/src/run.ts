@@ -14,6 +14,12 @@ import {
   journalBindingLine,
   journalFailures,
   loadJournalLedgerForCriticalPath,
+  loadRecordsLedgerForCriticalPath,
+  recordsBinding,
+  recordsBindingLine,
+  recordsFailures,
+  worldOfPath,
+  walkedPathFile,
 } from "./journal.ts";
 import {
   ShotSubjectObserver,
@@ -24,7 +30,9 @@ import {
 import { readFile } from "node:fs/promises";
 import nodePath from "node:path";
 import { parseCriticalPathJson } from "./critical-path.ts";
-import { runSequence, StepExecutionError } from "./sequencer.ts";
+import { completionDue, runSequence, StepExecutionError } from "./sequencer.ts";
+import { MEMBERS, partyFromEnv, scheduleParty } from "./party.ts";
+import { PartyRun, type PartyResult } from "./party-live.ts";
 import { botConfigFromEnv, MineflayerExecutor } from "./executor.ts";
 import { BotDeathError } from "./death.ts";
 import { classifyNamedEntityDeaths } from "./teardown.ts";
@@ -36,10 +44,10 @@ import {
 } from "./waypoints.ts";
 import {
   dieRetryBinding,
-  dieRetryCoverageFailures,
+  dieRetryStageFailures,
   dieRetryFidelityGaps,
-  dieRetryFindings,
   loadCombatPlanForCriticalPath,
+  fieldedEncounters,
 } from "./combat.ts";
 import {
   deathLoopBinding,
@@ -63,6 +71,8 @@ import { runHatchStand } from "./hatch-stand.ts";
 import { CLIENT_WAIT_TIMEOUT_MS, SERVER_LOAD_TIMEOUT_TICKS } from "./client-loaded.ts";
 import { unreportedWindows } from "./load-window.ts";
 import { judgeResourcePack } from "./resource-pack.ts";
+import { placementTimeoutFromEnv } from "./placement.ts";
+import { budgetFromEnv, describeBudget, runBudget } from "./run-budget.ts";
 import {
   assertEntryChoicesOnPath,
   assertEntryDeedsOnPath,
@@ -95,25 +105,6 @@ function isBotDeath(err: unknown): boolean {
 function retryOnDeathFromEnv(env = process.env): boolean {
   const raw = env["DELVEWRIGHT_RETRY_ON_DEATH"];
   return raw === "1" || raw === "true";
-}
-
-/**
- * Hard wall-clock budget for the whole run (spec-0003: 20 min for M1).
- * Override with DELVEWRIGHT_RUN_TIMEOUT_MS. A run exceeding this fails red — a
- * hung bot must not hang CI.
- */
-function runTimeoutMs(env = process.env): number {
-  const raw = env["DELVEWRIGHT_RUN_TIMEOUT_MS"];
-  if (raw === undefined || raw.length === 0) {
-    return 20 * 60 * 1000;
-  }
-  const ms = Number.parseInt(raw, 10);
-  if (!Number.isInteger(ms) || ms <= 0) {
-    throw new Error(
-      `DELVEWRIGHT_RUN_TIMEOUT_MS must be a positive integer, got ${JSON.stringify(raw)}`,
-    );
-  }
-  return ms;
 }
 
 /**
@@ -294,10 +285,9 @@ async function main(): Promise<number> {
   );
 
   const config = botConfigFromEnv();
-  const budgetMs = runTimeoutMs();
   process.stderr.write(
     `connecting to ${config.host}:${config.port} as ${config.username} ` +
-      `(mc ${config.version}, auth ${config.auth}, budget ${budgetMs}ms)\n`,
+      `(mc ${config.version}, auth ${config.auth})\n`,
   );
 
   const executor = new MineflayerExecutor(config);
@@ -419,6 +409,21 @@ async function main(): Promise<number> {
   }
   const combatPlan = await loadCombatPlanForCriticalPath(pathArg);
   const dieRetry = combatPlan !== undefined && dieRetryFromEnv();
+  // The encounters THIS world fields: the plan is the main path's, and a story
+  // world whose story takes a fight off its path carries no `kill` step for it.
+  // On the main path every plan entry is one of its own kills by construction,
+  // so an entry it does not carry is a broken build, never a skip.
+  const fielding = combatPlan
+    ? fieldedEncounters(combatPlan.encounters, criticalPath.steps)
+    : { fielded: [], unfielded: [] };
+  const fielded = fielding.fielded;
+  if (fielding.unfielded.length > 0 && driven === undefined) {
+    throw new Error(
+      `combat plan: the main path carries no kill step for ${fielding.unfielded
+        .map((e) => `${e.wave} (${e.objective})`)
+        .join(", ")} — the plan and the path it was laid out from disagree`,
+    );
+  }
   const report = new RunReport(criticalPath.campaignId, combatPlan?.difficulty ?? "unknown");
   // From here a crash writes THIS report — with everything the run had already
   // established in it — rather than the placeholder.
@@ -434,6 +439,13 @@ async function main(): Promise<number> {
   // anything can fight: the executor refuses to classify a body without it,
   // because the only alternative is a list of entity names in the harness.
   executor.useNonCombatants(criticalPath.nonCombatants.kinds);
+  // Whose death the story reads (format 14): no harness act harms one.
+  executor.useStoryBodies(criticalPath.storyBodies.bodies);
+  process.stderr.write(
+    `story bodies: ${criticalPath.storyBodies.bodies.length} row(s) over ` +
+      `${criticalPath.storyBodies.examined} wave(s), actor(s) and census(es) examined` +
+      `${criticalPath.storyBodies.bodies.length === 0 ? " — none: no harness act is withheld from any body" : ""}\n`,
+  );
   // spec-0101 §5.4: the watching bodies the walk judges at its waypoints. The
   // record's count is stated before the run, zero included.
   executor.useWatchers(criticalPath.watchers);
@@ -467,6 +479,16 @@ async function main(): Promise<number> {
         `difficulty '${combatPlan.difficulty}'; die-retry ${dieRetry ? "ON" : "SKIPPED"}; ` +
         `the muster checks ${declaredFacts} declared fact(s) against the live bodies\n`,
     );
+    process.stderr.write(
+      `combat plan: this path fields ${fielded.length}/${combatPlan.encounters.length} ` +
+        `encounter(s): ${fielded.map((e) => e.wave).join(", ") || "none"}` +
+        (fielding.unfielded.length > 0
+          ? `; its story fields no kill step for ${fielding.unfielded
+              .map((e) => e.wave)
+              .join(", ")}`
+          : "") +
+        `\n`,
+    );
     if (combatPlan.encounters.length > 0 && declaredFacts === 0) {
       process.stderr.write(
         `combat plan: the muster is UNBOUND — ${combatPlan.encounters.length} encounter(s) and ` +
@@ -474,6 +496,39 @@ async function main(): Promise<number> {
       );
     }
   }
+
+  // The run's wall-clock budget, derived from the path being walked and the
+  // stages this build turns on; an explicit DELVEWRIGHT_RUN_TIMEOUT_MS
+  // overrides it, said so.
+  const derivedBudget = runBudget({
+    steps: criticalPath.steps,
+    legs: waypoints?.legs,
+    placementMs: placementTimeoutFromEnv(process.env),
+    dieRetryEncounters: dieRetry ? fielded.length : 0,
+    lethalVolumes: deathLoop ? deathPlan!.volumes.length : 0,
+    crushGates: crush ? deathPlan!.crushGates.length : 0,
+  });
+  const budget = budgetFromEnv(derivedBudget);
+  const budgetMs = budget.ms;
+  process.stderr.write(`${describeBudget(derivedBudget, budget)}\n`);
+
+  // spec-0141 §6: the party run — three members beside the walker, laid on the
+  // path's step boundaries. A path too short to separate their acts is a party
+  // run that binds nothing, and the stage says so rather than passing.
+  const partyOn = partyFromEnv();
+  const partySchedule = partyOn
+    ? scheduleParty(criticalPath.steps, completionDue(criticalPath.steps), deathPlan?.seats ?? [])
+    : undefined;
+  if (partyOn) {
+    process.stderr.write(
+      partySchedule === undefined
+        ? `party run: UNBOUND — the path has fewer than three step boundaries before its completion\n`
+        : `party run: ON — ${deathPlan?.seats.length ?? 0} seat(s) from the death plan\n`,
+    );
+  }
+  let party: PartyRun | undefined;
+  let partyResult: PartyResult | undefined;
+  let partyError: string | undefined;
 
   try {
     let failure: unknown;
@@ -510,6 +565,22 @@ async function main(): Promise<number> {
               throw new Error(`resource pack: ${verdict.failures.join("; ")}`);
             }
           }
+          if (partySchedule !== undefined) {
+            party = new PartyRun({
+              connection: config,
+              campaignId: criticalPath.campaignId,
+              schedule: partySchedule,
+              seats: deathPlan?.seats ?? [],
+              transports: criticalPath.steps.map((st) => ("transport" in st ? st.transport : undefined)),
+              ask: (commands) => executor.bracketed(commands),
+              walker: executor.requireBot(),
+              log: (line) => process.stderr.write(`${line}\n`),
+            });
+            await party.start();
+            executor.partyCap = 1 + MEMBERS.length;
+            const run = party;
+            executor.boundaryHook = (index) => run.boundary(index);
+          }
           // From here the executor is the authority on which stage a crash is in.
           crashStage = "critical-path";
           // Each lethal volume is tried at the earliest step boundary from
@@ -535,6 +606,14 @@ async function main(): Promise<number> {
     } catch (err) {
       failure = err;
     }
+    // The party is judged over the whole walk, while the walker can still ask.
+    if (party !== undefined) {
+      try {
+        partyResult = await party.finish(pathProven);
+      } catch (err) {
+        partyError = err instanceof Error ? err.message : String(err);
+      }
+    }
     // Staging still in flight when the stages ended — a wave being read where its
     // body stood — is finished before anything is judged, so a reading the run
     // took is a reading the report carries.
@@ -557,22 +636,18 @@ async function main(): Promise<number> {
     // Two independent ways the stage can be red: a trial that reached a verdict
     // and failed it, and a trial (or a whole encounter) the run never proved at
     // all. The second is the one an empty `die_retry` array used to hide.
-    const dieRetryFailures = [
-      // A precondition gap comes FIRST: it explains why the trials below are
-      // missing, and reading the coverage failure without it sends a reader
-      // hunting a content bug that is not there.
-      ...executor.dieRetryPreconditionFindings(),
-      ...dieRetryFindings(trials),
-      ...(dieRetry
-        ? dieRetryCoverageFailures(
-            (combatPlan?.encounters ?? []).filter(
-              (e) => !executor.dieRetryPreconditionWaves().has(e.wave),
-            ),
-            executor.dieRetryEngagements(),
-            trials,
-          )
-        : []),
-    ];
+    // A precondition gap comes FIRST: it explains why the trials below are
+    // missing, and reading the coverage failure without it sends a reader
+    // hunting a content bug that is not there.
+    const dieRetryFailures = dieRetryStageFailures({
+      ran: dieRetry,
+      fielded,
+      engaged: executor.dieRetryEngagements(),
+      declined: executor.dieRetryPreconditionWaves(),
+      trials,
+      preconditionFindings: executor.dieRetryPreconditionFindings(),
+      unholdableFindings: executor.dieRetryUnholdableFindings(),
+    });
     // playtest-methodology rule 1, for the stage that most needed it. Measured
     // 2026-08-11: NO campaign or fixture in either repo exercises a scripted
     // death, and every one of those runs reported this stage green. A green that
@@ -581,11 +656,12 @@ async function main(): Promise<number> {
     // combat floor gate examined zero enemies for nineteen rounds.
     const retryBinding = dieRetryBinding(
       dieRetry,
-      combatPlan?.encounters.length ?? 0,
+      fielded.length,
       executor.dieRetryEngagements(),
       trials,
-      executor.dieRetryPreconditionAdvisories().length,
       executor.dieRetryPreconditionFindings().length,
+      executor.dieRetryUnholdableFindings().length,
+      executor.dieRetryHeldBodies().length,
     );
     if (retryBinding.unbound) {
       process.stderr.write(
@@ -594,11 +670,11 @@ async function main(): Promise<number> {
       );
     }
     report.recordTrials(trials);
-    // One row per planned encounter: what the muster read off its live bodies,
+    // One row per encounter this world fields: what the muster read off its live bodies,
     // how far the step got, and who was credited with felling them. A wave the
     // run never reached says so rather than leaving a gap a reader fills in.
     const musters = executor.waveMusters();
-    const encounterReports: EncounterReport[] = (combatPlan?.encounters ?? []).map(
+    const encounterReports: EncounterReport[] = fielded.map(
       (enc): EncounterReport => ({
         encounter: enc.objective,
         wave: enc.wave,
@@ -616,6 +692,7 @@ async function main(): Promise<number> {
     report.recordRests(executor.performedRests());
     report.recordAftermath(executor.aftermathResults);
     report.recordMocks(executor.mockResults);
+    report.recordSmallSurfaces(executor.censusResults, executor.shotsLoosed);
     report.recordLoadWindows(executor.loadWindows());
     for (const w of executor.loadWindows()) {
       process.stderr.write(
@@ -655,6 +732,7 @@ async function main(): Promise<number> {
     // at its silent one; a pulse with no station is reported, never passed.
     const pulseVerdicts = executor.pulseVerdicts();
     report.recordPulseStations(executor.pulseStations);
+    report.recordRides(executor.rides);
     if (containerLedger) {
       const v = executor.noticeVerdict;
       if (v) report.recordContainerNotice(v);
@@ -690,8 +768,28 @@ async function main(): Promise<number> {
     }
     // Every page a quest start owed was on the journal the bot held.
     const journalFails = journalFailures(executor.journalVerdicts);
+    // spec-0137 §8: the finished pages this world's walk leaves, read once the
+    // walk is over.
+    const recordsLedger = await loadRecordsLedgerForCriticalPath(pathArg);
+    if (recordsLedger && pathFailure === undefined) {
+      // The world this session walked: a branch run's own path file, never the
+      // critical path it was handed (which names the mainline).
+      const world = worldOfPath(walkedPathFile(pathArg, branchPathFile), recordsLedger);
+      const verdicts = world === null ? [] : await executor.judgeJournalRecords(recordsLedger, world);
+      const b = recordsBinding(verdicts);
+      process.stderr.write(`${recordsBindingLine(world, b)}\n`);
+      for (const f of recordsFailures(verdicts)) {
+        process.stderr.write(`[journal] FAIL ${f}\n`);
+        journalFails.push(f);
+      }
+    }
     if (journalLedger) {
-      const b = journalBinding(journalLedger, executor.journalStarted, executor.journalVerdicts);
+      const b = journalBinding(
+        journalLedger,
+        executor.journalStarted,
+        executor.journalVerdicts,
+        executor.journalHeld,
+      );
       const line = journalBindingLine(b);
       // A ledger that owes pages and a whole path that saw no quest start is the
       // reading failing, never a pass: a campaign-start quest starts on every run.
@@ -800,10 +898,8 @@ async function main(): Promise<number> {
       passed: dieRetry && dieRetryFailures.length === 0,
       findings: dieRetry
         ? // A zero binding is a FINDING, not a pass (playtest-methodology rule 1).
-          // Advisory rather than red on purpose: whether a campaign owes a
-          // checkpoint before a fight is `DW0379`/`DW0315`/`DW0316`'s judgement,
-          // not this stage's — but a stage that scripted no death may never read
-          // as one that proved dying is safe.
+          // Where the world fields an encounter, its coverage already reds;
+          // this line says the stage examined nothing either way.
           [
             ...(retryBinding.unbound
               ? [
@@ -812,12 +908,6 @@ async function main(): Promise<number> {
                     `${retryBinding.reason ?? "no reason given"}`,
                 ]
               : []),
-            // An encounter the campaign fires NO checkpoint before has its
-          // scripted death skipped, and the stage says so out loud rather than
-          // passing quietly. Advisory, not a failure — every death there is a full
-          // restart, which is a content staging fact the compiler's retry-cost and
-            // checkpoint rules judge, not this stage.
-            ...executor.dieRetryPreconditionAdvisories(),
             // …and every re-seat reading the return leg's own defence confounded.
             // Named here so a stage that judged no health reading can never be
             // read as one that judged them all and found the wave whole.
@@ -829,6 +919,48 @@ async function main(): Promise<number> {
               : "skipped via DELVEWRIGHT_DIE_RETRY=0",
           ],
       failures: dieRetryFailures,
+    });
+
+    // spec-0141 §6: the party run's verdict, beside the walk it judged.
+    if (partyResult !== undefined) {
+      process.stderr.write(`${partyResult.line}\n`);
+      report.recordParty({
+        line: partyResult.line,
+        schedule: {
+          late_join_after: partyResult.schedule.lateJoinAfter,
+          drop_after: partyResult.schedule.dropAfter,
+          rejoin_after: partyResult.schedule.rejoinAfter,
+          boundaries: partyResult.schedule.boundaries,
+        },
+        idler_readings: partyResult.idlerReadings,
+        arrival: partyResult.arrival ?? null,
+        owed: partyResult.owed,
+        tellings: partyResult.tellings,
+      });
+    }
+    report.stage({
+      stage: "party",
+      ran: partyOn,
+      passed:
+        partyOn &&
+        partySchedule !== undefined &&
+        partyError === undefined &&
+        (partyResult?.failures.length ?? 1) === 0,
+      findings: partyOn
+        ? partyResult === undefined
+          ? []
+          : [partyResult.line]
+        : ["walked alone (DELVEWRIGHT_PARTY unset): no member beside the walker"],
+      failures: [
+        ...(partyOn && partySchedule === undefined
+          ? ["the path has fewer than three step boundaries before its completion: no party act can be laid on it"]
+          : []),
+        ...(partyError === undefined ? [] : [`the party could not be judged: ${partyError}`]),
+        ...(partySchedule !== undefined && partyResult === undefined && partyError === undefined
+          ? ["the party never joined: the walker did not reach the server"]
+          : []),
+        ...(partyResult?.failures ?? []),
+      ],
     });
 
     // The bot told the server it had loaded after every join and respawn, or the
@@ -922,14 +1054,24 @@ async function main(): Promise<number> {
     // that is not what it declares, a broken retry loop or a broken death loop.
     const red = report.redStages();
     if (red.length > 0) throw new Error(redRunMessage(red));
+    // A gathered item with no act the path states is handed over by command:
+    // the run says so, every time, beside the acts it performed.
+    const gathered = criticalPath.steps.filter((s) => s.action === "collect" && s.gathered === true);
+    const handed = gathered.filter((s) => s.action === "collect" && s.use === undefined).length;
+    process.stderr.write(
+      `[collect] gathered acts: ${gathered.length - handed} performed; handed, not performed: ` +
+        `${handed} of ${gathered.length}\n`,
+    );
     process.stderr.write(
       `${driven === undefined ? "critical path" : `branch ${driven.id}`} ` +
         `'${criticalPath.campaignId}' PASSED (${criticalPath.steps.length} steps` +
+        `${handed > 0 ? `, handed, not performed: ${handed} of ${gathered.length} gathered act(s)` : ""}` +
         `${trials.length > 0 ? `, ${trials.length} scripted death(s) survived` : ""}` +
         `${report.findings().length > 0 ? `, ${report.findings().length} advisory finding(s)` : ""})\n`,
     );
     return 0;
   } finally {
+    party?.close();
     executor.close();
   }
 }

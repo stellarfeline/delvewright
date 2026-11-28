@@ -44,6 +44,8 @@ const LEDGER: &[&str] = &[
     "seal_arm_",
     "shortcut_open_",
     "holder_",
+    "vehicle_seat_",
+    "area_obj_",
 ];
 
 /// A placing function the ledger does not read, by class and prefix.
@@ -54,6 +56,10 @@ const REGION: &[&str] = &[
     "shortcut_",
     "world_build",
     "world_ground",
+    // A world-edits batch that waits for its beat (spec-0134 §6): its cells
+    // are the region model's dated writes from its `apply-edits`, which every
+    // frame after the beat is laid from.
+    "edit_",
 ];
 const PLAYED: &[&str] = &[
     "spawn_",
@@ -68,6 +74,14 @@ const PLAYED: &[&str] = &[
     // `hl_off_<a>`; no frame's world holds it.
     "hl_hold_",
     "hl_off_",
+    // A limit's expiry (spec-0133): runs only in a world whose clock ran out
+    // with the objective still open, which the mainline's frames never are.
+    "settle_expired_",
+    // A fill that waits for its beat (spec-0134 §6): its slots are written by
+    // `fill-loot` at play time. A container's contents are drawn by no frame;
+    // a frame or stand filled this way is not yet carried into the frames
+    // after its beat (a recorded debt of spec-0134).
+    "fill_",
 ];
 
 fn tmp(name: &str) -> PathBuf {

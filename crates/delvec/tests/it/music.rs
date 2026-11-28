@@ -1019,7 +1019,10 @@ fn the_score_is_painted_and_restored_by_the_bracket() {
             < at(&start, "gamemode spectator @a").unwrap()
     );
     let end = function(&out, &format!("cs_end_{bare}"));
-    let tp = end.iter().position(|l| l.starts_with("tp @a ")).unwrap();
+    let tp = end
+        .iter()
+        .position(|l| l.ends_with("run function hello-world:cs_return"))
+        .unwrap();
     assert!(at(&end, &format!("function hello-world:cs_unpaint_{bare}")).unwrap() > tp);
     let tick = function(&out, "tick");
     assert!(tick.contains(&"function hello-world:cs_unpaint_tick".to_string()));
@@ -1050,7 +1053,14 @@ fn the_score_is_painted_and_restored_by_the_bracket() {
             .iter()
             .any(|l| l.contains("cs_unpaint"))
     );
-    assert_eq!(function(&plain, "load").len(), 2);
+    // Two lines of its own, beside the quota the build declares.
+    assert_eq!(
+        function(&plain, "load")
+            .iter()
+            .filter(|l| !l.starts_with("gamerule max_command_sequence_length "))
+            .count(),
+        2
+    );
     let (shots_key, _) = bare.rsplit_once("_m").unwrap();
     function(&plain, &format!("cs_{shots_key}"));
 }
@@ -1216,7 +1226,10 @@ fn a_scored_cutscene_with_a_then_emits_the_score_and_the_world_change() {
             < at(&start, "gamemode spectator @a").unwrap()
     );
     let end = function(&out, &format!("cs_end_{bare}"));
-    let tp = end.iter().position(|l| l.starts_with("tp @a ")).unwrap();
+    let tp = end
+        .iter()
+        .position(|l| l.ends_with("run function hello-world:cs_return"))
+        .unwrap();
     let unpaint = at(&end, &format!("function hello-world:cs_unpaint_{bare}")).unwrap();
     let change = end
         .iter()

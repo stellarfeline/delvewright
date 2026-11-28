@@ -58,6 +58,8 @@ use delvewright_dsl::DSL_VERSION;
 const SURFACE: &[(&str, &str, Kind)] = &[
     ("<root>", "dsl_version", Machine),
     ("Actor", "entity", Reference),
+    ("CensusOf", "kind", Reference),
+    ("Clue", "by", Machine),
     ("Actor", "name", Inventoried),
     ("Area", "name", Inventoried),
     (
@@ -101,6 +103,8 @@ const SURFACE: &[(&str, &str, Kind)] = &[
     ("Class", "blurb", Inventoried),
     ("Class", "name", Inventoried),
     ("DialogueEffect", "type", Machine),
+    // spec-0137: an answer's `record-outcome` line.
+    ("DialogueEffect", "line", Inventoried),
     ("DialogueNode", "text", Inventoried),
     ("DialogueOption", "label", Inventoried),
     ("DialogueOption", "tooltip", Inventoried),
@@ -110,7 +114,6 @@ const SURFACE: &[(&str, &str, Kind)] = &[
         NotPlayerVisible("why an edit batch exists; machine-ignored authoring context (spec-0017)"),
     ),
     ("EditFrame", "kind", Machine),
-    ("EnchantedItem", "item", Reference),
     ("Happening", "subject", Reference),
     (
         "Happening",
@@ -123,8 +126,6 @@ const SURFACE: &[(&str, &str, Kind)] = &[
     ("HealthBar", "color", Reference),
     ("HealthBar", "style", Reference),
     ("HealthBar", "title", Inventoried),
-    ("ItemDrop", "item", Reference),
-    ("ItemDrop", "name", Inventoried),
     ("KitItem", "item", Reference),
     ("KitItem", "name", Inventoried),
     (
@@ -184,6 +185,8 @@ const SURFACE: &[(&str, &str, Kind)] = &[
     ("Manual", "title", Inventoried),
     ("Manual", "pages", Inventoried),
     ("LootItem", "item", Reference),
+    ("Stack", "item", Reference),
+    ("Stack", "name", Inventoried),
     ("LootItem", "name", Inventoried),
     ("LootItem", "slot", Machine),
     ("Sign", "front", Inventoried),
@@ -194,6 +197,8 @@ const SURFACE: &[(&str, &str, Kind)] = &[
     ("Npc", "name", Inventoried),
     ("NpcSkin", "texture_id", Reference),
     ("Objective", "hint", Inventoried),
+    // spec-0137: what the task was, on its finished journal entry.
+    ("Objective", "record", Inventoried),
     ("Objective", "item", Reference),
     ("Objective", "item_name", Inventoried),
     ("Objective", "requires_item", Reference),
@@ -249,6 +254,12 @@ const SURFACE: &[(&str, &str, Kind)] = &[
     ("Narration", "sound", Reference),
     ("Narration", "text", Inventoried),
     ("Pulse", "sound", Reference),
+    ("Vehicle", "entity", Reference),
+    ("Mount", "entity", Reference),
+    ("Board", "title", Inventoried),
+    ("Race", "missed", Inventoried),
+    ("Race", "passed", Inventoried),
+    ("Vehicle", "name", Inventoried),
     ("QuestEffect", "block", Reference),
     ("QuestEffect", "place", Reference),
     ("QuestEffect", "effect", Reference),
@@ -256,6 +267,8 @@ const SURFACE: &[(&str, &str, Kind)] = &[
     ("QuestEffect", "item", Reference),
     ("QuestEffect", "particle", Reference),
     ("QuestEffect", "name", Inventoried),
+    // spec-0137: a `record-outcome` line, on its objective's finished entry.
+    ("QuestEffect", "line", Inventoried),
     ("QuestEffect", "projectile", Reference),
     ("QuestEffect", "prompt", Inventoried),
     ("QuestEffect", "rest_label", Inventoried),
@@ -280,7 +293,6 @@ const SURFACE: &[(&str, &str, Kind)] = &[
                           for stage 6 (spec-0001)",
         ),
     ),
-    ("SoundAt", "actor", Reference),
     ("SoundAt", "at", Machine),
     ("StateDecl", "name", Inventoried),
     (
@@ -298,6 +310,7 @@ const SURFACE: &[(&str, &str, Kind)] = &[
     ("Trigger", "type", Machine),
     ("TriggerOn", "on", Machine),
     ("WaveMob", "entity", Reference),
+    ("TriggerOn", "item", Reference),
     ("WaveMob", "name", Inventoried),
     ("WorldContent", "languages", Reference),
     ("WorldContent", "outro", Inventoried),

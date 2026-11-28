@@ -16,10 +16,13 @@ import type {
   SelectClassStep,
   Step,
   TalkToStep,
+  ChooseStep,
   TriggerStep,
   MockStep,
+  ExpireStep,
+  RideStep,
 } from "./critical-path.ts";
-import { landingCarrier, pursuersOf } from "./critical-path.ts";
+import { landingCarrier, pursuersOf, censusOf } from "./critical-path.ts";
 import { BotDeathError } from "./death.ts";
 
 /**
@@ -30,6 +33,11 @@ import { BotDeathError } from "./death.ts";
 export interface StepExecutor {
   selectClass(step: SelectClassStep): Promise<void>;
   talkTo(step: TalkToStep): Promise<void>;
+  /** Take a dialogue option that completes no objective (format 10), passing
+   * on the flags it sets. Optional so existing fakes keep compiling; a path
+   * carrying a `choose` step against an executor without it is a hard failure,
+   * never a silent skip. */
+  choose?(step: ChooseStep): Promise<void>;
   reach(step: ReachStep): Promise<void>;
   kill(step: KillStep): Promise<void>;
   collect(step: CollectStep): Promise<void>;
@@ -58,6 +66,15 @@ export interface StepExecutor {
    * fakes keep compiling; a path carrying a `mock` step against an executor
    * without it is a hard failure, never a silent skip. */
   mock?(step: MockStep): Promise<void>;
+  /** Let a limited objective lapse (spec-0133 §8): walk to `stand`, perform
+   * nothing, pass on its expiry marker. Optional so existing fakes keep
+   * compiling; a path carrying one against an executor without it is a hard
+   * failure, never a silent skip. */
+  expire?(step: ExpireStep): Promise<void>;
+  /** Ride a vehicle on a leg its objective declares ridden (spec-0135 §6). Optional so
+   * existing fakes keep compiling; a path carrying one against an executor
+   * without it is a hard failure, never a silent skip. */
+  ride?(step: RideStep, leadsTo?: string): Promise<void>;
   assertComplete(step: AssertCompleteStep): Promise<void>;
   /**
    * Optional (gap 8): after a step whose completion teleports the player to
@@ -111,6 +128,14 @@ export interface StepExecutor {
    * retry loop, so a death during it is the step's death.
    */
   beforeStep?(step: Step): Promise<void>;
+  /**
+   * Optional (spec-0134 §1): perform `act` (the step, as every other is
+   * performed) with the bodies its gate counts put in their box by command at
+   * the act's stance — once the step's walk has arrived, in the same breath as
+   * the act — and the count read back. A step gated on a census against an
+   * executor without it is a hard error.
+   */
+  performCensus?(step: Step, act: () => Promise<void>): Promise<void>;
   /**
    * Optional: anything the run owes at the boundary AFTER step `index` has
    * completed and before the next step begins — the death loop's trial of
@@ -223,12 +248,20 @@ export function validateStepOrder(steps: readonly Step[]): void {
   }
 }
 
-async function dispatch(executor: StepExecutor, step: Step): Promise<void> {
+async function dispatch(executor: StepExecutor, step: Step, next?: Step): Promise<void> {
   switch (step.action) {
     case "select-class":
       return executor.selectClass(step);
     case "talk-to":
       return executor.talkTo(step);
+    case "choose":
+      if (!executor.choose) {
+        throw new Error(
+          `critical path takes ${step.command} of ${step.npc} but this executor cannot take a ` +
+            `choice — the world would walk on without the option that makes it this world`,
+        );
+      }
+      return executor.choose(step);
     case "reach":
       return executor.reach(step);
     case "kill":
@@ -272,9 +305,70 @@ async function dispatch(executor: StepExecutor, step: Step): Promise<void> {
         );
       }
       return executor.mock(step);
+    case "expire":
+      if (!executor.expire) {
+        throw new Error(
+          `critical path lets ${step.objective} lapse but this executor cannot wait one out — ` +
+            `the world would walk on without the expiry that makes it this world`,
+        );
+      }
+      return executor.expire(step);
+    case "ride":
+      if (!executor.ride) {
+        throw new Error(
+          `critical path rides ${step.vehicle} but this executor cannot ride — the leg it ` +
+            `carries has no walk`,
+        );
+      }
+      // The step a ride carries the party to: its objective's completion may
+      // end the ride while the bot is aboard (spec-0139 §4).
+      return executor.ride(step, next !== undefined && "objective" in next ? next.objective : undefined);
     case "assert-complete":
       return executor.assertComplete(step);
   }
+}
+
+/**
+ * The step during which the campaign's completion is due: the last step that
+ * stands for an objective, or the carry whose landing completes it. Every
+ * boundary before it gets {@link StepExecutor.afterStep}; none after it does.
+ */
+export function completionDue(steps: readonly Step[]): number {
+  // The last step that stands for an objective — `assert-complete` is terminal and
+  // proves nothing itself, so it is the step before it (validateStepOrder has
+  // already guaranteed exactly one assert-complete, last). Campaign completion is
+  // due at this step and nowhere earlier.
+  // …and a `rest` or `trigger` step stands for no objective at all, so a fire
+  // rested at (or a wall struck) just before the finale must not be mistaken for
+  // the beat the campaign marker is due at.
+  const finalObjectiveIndex = (() => {
+    for (let i = steps.length - 2; i >= 0; i--) {
+      const action = steps[i]!.action;
+      if (
+        action !== "rest" &&
+        action !== "trigger" &&
+        action !== "witness-strike" &&
+        action !== "loop" &&
+        action !== "mock" &&
+        action !== "choose" &&
+        action !== "ride"
+      ) {
+        return i;
+      }
+    }
+    return steps.length - 2;
+  })();
+  // …and when that step is a reach the previous carry's landing completes
+  // (`completed_on_landing`), the campaign marker is due during the carrying
+  // step: the landing is the beat, and the reach after it walks nothing.
+  const completionDueIndex = (() => {
+    const last = steps[finalObjectiveIndex];
+    if (last?.action === "reach" && last.completedOnLanding) {
+      return landingCarrier(steps, finalObjectiveIndex) ?? finalObjectiveIndex;
+    }
+    return finalObjectiveIndex;
+  })();
+  return completionDueIndex;
 }
 
 /**
@@ -290,38 +384,7 @@ export async function runSequence(
 ): Promise<void> {
   validateStepOrder(path.steps);
   let deathRetryUsed = false;
-  // The last step that stands for an objective — `assert-complete` is terminal and
-  // proves nothing itself, so it is the step before it (validateStepOrder has
-  // already guaranteed exactly one assert-complete, last). Campaign completion is
-  // due at this step and nowhere earlier.
-  // …and a `rest` or `trigger` step stands for no objective at all, so a fire
-  // rested at (or a wall struck) just before the finale must not be mistaken for
-  // the beat the campaign marker is due at.
-  const finalObjectiveIndex = (() => {
-    for (let i = path.steps.length - 2; i >= 0; i--) {
-      const action = path.steps[i]!.action;
-      if (
-        action !== "rest" &&
-        action !== "trigger" &&
-        action !== "witness-strike" &&
-        action !== "loop" &&
-        action !== "mock"
-      ) {
-        return i;
-      }
-    }
-    return path.steps.length - 2;
-  })();
-  // …and when that step is a reach the previous carry's landing completes
-  // (`completed_on_landing`), the campaign marker is due during the carrying
-  // step: the landing is the beat, and the reach after it walks nothing.
-  const completionDueIndex = (() => {
-    const last = path.steps[finalObjectiveIndex];
-    if (last?.action === "reach" && last.completedOnLanding) {
-      return landingCarrier(path.steps, finalObjectiveIndex) ?? finalObjectiveIndex;
-    }
-    return finalObjectiveIndex;
-  })();
+  const completionDueIndex = completionDue(path.steps);
 
   for (let i = 0; i < path.steps.length; i++) {
     const step = path.steps[i]!;
@@ -330,17 +393,30 @@ export async function runSequence(
     for (;;) {
       try {
         await executor.beforeStep?.(step);
-        if (pursuersOf(step).length > 0) {
-          if (!executor.pursue) {
-            throw new Error(
-              `step ${i} (${step.action}) is walked beside ${pursuersOf(step)
-                .map((p) => p.actor)
-                .join(", ")}, and this executor cannot walk a pursued step`,
-            );
-          }
-          await executor.pursue(i, step, () => dispatch(executor, step));
+        if (censusOf(step).length > 0 && !executor.performCensus) {
+          throw new Error(
+            `step ${i} (${step.action}) is gated on the census of ${censusOf(step)
+              .map((c) => c.state)
+              .join(", ")}, and this executor cannot perform a census`,
+          );
+        }
+        if (pursuersOf(step).length > 0 && !executor.pursue) {
+          throw new Error(
+            `step ${i} (${step.action}) is walked beside ${pursuersOf(step)
+              .map((p) => p.actor)
+              .join(", ")}, and this executor cannot walk a pursued step`,
+          );
+        }
+        const walked =
+          pursuersOf(step).length > 0
+            ? () => executor.pursue!(i, step, () => dispatch(executor, step, path.steps[i + 1]))
+            : () => dispatch(executor, step, path.steps[i + 1]);
+        // spec-0134 §1: a census is placed at the act's stance, inside the act —
+        // never before the walk to it, which a placed body would walk out of.
+        if (censusOf(step).length > 0) {
+          await executor.performCensus!(step, walked);
         } else {
-          await dispatch(executor, step);
+          await walked();
         }
         // Endgame discipline (AUDIT-P0): the campaign must not already be complete
         // while objective steps remain. Checked before the transport/cutscene waits

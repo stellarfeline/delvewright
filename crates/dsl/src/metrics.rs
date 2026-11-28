@@ -70,13 +70,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
+pub mod arrow;
 pub mod body;
-
-/// **The reach graph's work ceiling** (spec-0113 §5.3): launches simulated
-/// plus template arcs credited, per build, past which the graph is refused
-/// (`DW1042`) rather than truncated. Authored from the measurements of
-/// spec-0113 §7, with headroom; stated with them in the commit that sets it.
-pub const REACH_BUDGET_STATES: u64 = 200_000_000;
 
 /// **A declared jump's facing window** (spec-0113 §4.4, `authored`): every
 /// launch facing within this many degrees of the straight line between the two
@@ -147,7 +142,7 @@ crate::dw_code! {
 /// No document declares a metrics version and no surface is gated by one. What
 /// it needs is that the number cannot stand still while the table moves, and
 /// that is the digest test.
-pub const METRICS_VERSION: u32 = 5;
+pub const METRICS_VERSION: u32 = 6;
 
 /// Player collision-box width in blocks (`0.6 × 0.6 × 1.8` standing).
 pub const PLAYER_WIDTH: f64 = 0.6;
@@ -323,6 +318,40 @@ pub const SPRINT_SPEED_BLOCKS_PER_SECOND: f64 = 5.612;
 
 /// The wiki page [`SPRINT_SPEED_BLOCKS_PER_SECOND`] is read from.
 pub const SPRINT_SPEED_PAGE: &str = "Sprinting";
+
+/// **A player's sprint on the flat, in blocks per tick**, from the pinned
+/// jar's own rules: the engine's body simulator ([`body::Rules::Game`],
+/// `docs/reference/body-movement.md` §2–§3: `movement_speed` `0.1`, the sprint
+/// modifier `+0.3` `ADD_MULTIPLIED_TOTAL`, the ground acceleration
+/// `speed · 0.21600002 / f³` and the drag `f · 0.91` on default ground) run
+/// holding forward and sprint until the pace stops changing. `0.2806`; the
+/// wiki's [`SPRINT_SPEED_BLOCKS_PER_SECOND`] is the cross-check.
+#[must_use]
+pub fn sprint_blocks_per_tick() -> f64 {
+    let input = body::Input {
+        sprint: true,
+        ..body::Input::forward(0.0)
+    };
+    body::saturated_pace(
+        &body::Attributes::PLAYER,
+        body::Rules::Game,
+        body::Material::Plain,
+        &input,
+    )
+}
+
+/// How many of a player's sprints the fastest body the story moves may go
+/// (`DW1113`).
+pub const STORY_PACE_SPRINTS: f64 = 2.0;
+
+/// **The fastest a body the story moves may go, in blocks per tick**:
+/// [`STORY_PACE_SPRINTS`] times [`sprint_blocks_per_tick`]. A `move-npc` or
+/// `move-actor` `speed` above it is `DW1113`; the walk speed the engine picks
+/// when none is declared is under it.
+#[must_use]
+pub fn story_pace_cap_blocks_per_tick() -> f64 {
+    STORY_PACE_SPRINTS * sprint_blocks_per_tick()
+}
 
 /// Server ticks per second.
 pub const TICKS_PER_SECOND: f64 = 20.0;
@@ -1141,9 +1170,11 @@ impl Metrics {
                     MetricValue::Flag(false),
                     "none",
                     Provenance::VanillaRule,
-                    "Water and lava are impassable to every proof in this engine and are \
-                     never floor either: a body cannot stand on a fluid surface, so the \
-                     two sets are disjoint and both gate standability. Marked as a rule \
+                    "Water and lava are never floor: a body cannot stand on a fluid \
+                     surface, so the two sets are disjoint and both gate standability. \
+                     The route proof alone crosses a connected body of water by swimming \
+                     (spec-0134 §10, priced at `pacing.ticks-per-block-swimming`); lava \
+                     stays impassable everywhere. Marked as a rule \
                      rather than an engine constant deliberately — the navigation model \
                      encodes this as the SHAPE of its occupancy sets and not as a shared \
                      `const`, so there is no single definition for this row to be, and \
@@ -1333,6 +1364,17 @@ impl Metrics {
                  party achieves.",
             ),
             building(
+                "pacing.ticks-per-block-swimming",
+                MetricValue::Number(crate::metrics::body::swim_ticks_per_block()),
+                "ticks",
+                Provenance::Provisional,
+                "Ticks a player body takes per block across still water, holding \
+                 forward and jump: the body simulator under the game's rules over a \
+                 flat pool (`metrics::body::swim_ticks_per_block`), measured, never \
+                 typed (spec-0134 §10). The route proof prices a water step at this \
+                 rate against the sprint's. Provisional until the gym has swum it.",
+            ),
+            building(
                 "pacing.walk-only-blocks-per-minute",
                 MetricValue::Count((WALK_SPEED_BLOCKS_PER_SECOND * 60.0) as u32),
                 "blocks/minute",
@@ -1451,6 +1493,24 @@ impl Metrics {
                 named: named.to_string(),
                 defined: self.names_of(kind),
             })
+    }
+
+    /// **The swim rate** (spec-0134 §10): ticks a player body takes per block
+    /// across still water, `pacing.ticks-per-block-swimming`, read — so a
+    /// route that swims names the entry in its `DW0813` line. An accessor, as
+    /// [`Metrics::datum`] is, so the key lives here and nowhere else.
+    ///
+    /// `None` only if the table stopped defining it.
+    #[must_use]
+    pub fn swim_ticks_per_block(&self, reads: &mut Reads) -> Option<f64> {
+        match self
+            .building
+            .get("pacing.ticks-per-block-swimming")?
+            .value(reads)
+        {
+            MetricValue::Number(n) => Some(*n),
+            _ => None,
+        }
     }
 
     /// The datum convention that fixes what a declared floor `y` means.
@@ -1683,6 +1743,21 @@ pub fn export(metrics: &Metrics) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sprint pace is the jar's rules run through the simulator; the
+    /// wiki's figure, which shares nothing with it, agrees to the millimetre a
+    /// second, and the story's pace cap is twice it.
+    #[test]
+    fn the_sprint_pace_is_the_simulators_and_the_wiki_agrees() {
+        let pace = sprint_blocks_per_tick();
+        assert!(
+            (pace * TICKS_PER_SECOND - SPRINT_SPEED_BLOCKS_PER_SECOND).abs() < 0.001,
+            "simulated sprint {} blocks/s vs the wiki's {SPRINT_SPEED_BLOCKS_PER_SECOND}",
+            pace * TICKS_PER_SECOND
+        );
+        assert!((story_pace_cap_blocks_per_tick() - 2.0 * pace).abs() < 1e-12);
+        assert!((0.5611..0.5613).contains(&story_pace_cap_blocks_per_tick()));
+    }
 
     #[test]
     fn the_table_is_consistent_with_itself_and_with_the_player_half() {

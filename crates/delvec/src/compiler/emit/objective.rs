@@ -11,6 +11,11 @@ pub(super) fn safe_obj_fn(obj_id: &str) -> String {
 /// collect completion check (gap 13).
 pub(super) const COLLECT_HOLD: &str = "dw.hold";
 
+/// The `dw.sys` holder the party's held count of a `collect`'s item is summed
+/// into (spec-0141 §3.1): every player's [`COLLECT_HOLD`], added up on the tick
+/// that judges the objective.
+pub(super) const COLLECT_PARTY: &str = "#hold";
+
 /// The fake-player sentinel on `dw.sys` that guards an objective's activation
 /// placement so it runs exactly once, world-wide (gap 13).
 pub(super) fn activation_flag(obj_id: &str) -> String {
@@ -26,6 +31,65 @@ pub(super) fn has_collect_objective(c: &delvewright_dsl::Campaign) -> bool {
         .iter()
         .flat_map(|q| &q.objectives)
         .any(|o| matches!(o, Objective::Collect { .. }))
+}
+
+/// **The stack a `collect`'s holder is filled with** (spec-0111 §4.2), as a
+/// command's item argument with its count: the item, its `custom_name` when
+/// the collect names it, and — when the collect adopts a holder — the
+/// placement's identity ([`crate::compiler::holders::placement_mark`]) as a
+/// `custom_data` component. The one spelling every site that places, hands
+/// over or restores the stack writes, so the stack a holder carries and the
+/// stack a PackTest presents are one item.
+pub(super) fn collect_stack(o: &Objective) -> Option<String> {
+    let Objective::Collect {
+        item,
+        count,
+        item_name,
+        ..
+    } = o
+    else {
+        return None;
+    };
+    let mut s = delvewright_dsl::Stack::of(item);
+    s.name = item_name.clone();
+    let site = crate::compiler::holders::placement_mark(o)
+        .map(|m| super::stack::Component::site("minecraft:custom_data", m))
+        .into_iter()
+        .collect();
+    Some(format!(
+        "{item}{} {count}",
+        super::stack::command_suffix(&s, site)
+    ))
+}
+
+/// **What completes a `collect`, as an item predicate** (spec-0111 §4.2): the
+/// item id, narrowed to the stack its holder placed when it adopts one
+/// (`<item>[custom_data~<mark>]`). The per-tick held check and every PackTest
+/// count read it; the completion advancement reads the same mark through
+/// [`collect_advancement_item`].
+pub(super) fn collect_predicate(o: &Objective) -> Option<String> {
+    let Objective::Collect { item, .. } = o else {
+        return None;
+    };
+    Some(match crate::compiler::holders::placement_mark(o) {
+        Some(m) => format!("{item}[custom_data~{m}]"),
+        None => item.clone(),
+    })
+}
+
+/// The `inventory_changed` item predicate of a `collect`'s completion
+/// advancement: the item, the count and — for a holder's stack — the
+/// placement's `custom_data`, the predicate [`collect_predicate`] writes in
+/// command syntax.
+pub(super) fn collect_advancement_item(o: &Objective) -> Option<Value> {
+    let Objective::Collect { item, count, .. } = o else {
+        return None;
+    };
+    let mut v = json!({ "items": item, "count": { "min": count } });
+    if let Some(m) = crate::compiler::holders::placement_mark(o) {
+        v["predicates"] = json!({ "minecraft:custom_data": m });
+    }
+    Some(v)
 }
 
 /// The world-placement commands run when an objective ACTIVATES (gap 13): a
@@ -79,10 +143,7 @@ fn activation_lines(
     match o {
         Objective::Collect {
             id,
-            item,
-            count,
             anchor,
-            item_name,
             fill_count,
             dropped_by,
             ..
@@ -94,14 +155,23 @@ fn activation_lines(
             if dropped_by.is_some() {
                 return cmds;
             }
+            // v0.81: a gathered item comes from an act of the world (a line,
+            // a bucket); the engine places nothing for it. Where the act is a
+            // use on a boxed body, the box steps aside so the use is the
+            // body's own (`bodies::owed_uses`).
+            if o.collect_gathered() {
+                cmds.extend(
+                    owed_actors(plan, id.as_str())
+                        .into_iter()
+                        .filter_map(|a| super::actor::actor_answer_box_kill(plan.campaign, a)),
+                );
+                return cmds;
+            }
             // spec-0111 §3.4: an adopted holder ENTITY — a frame or a stand
             // the piece carries — is filled by `item replace entity` in its
             // first slot, a frame unfrozen to give it up; the engine summoned
             // the body at `setup_finish`.
-            let stack = format!(
-                "{item}{} {count}",
-                item_component_tail(item, item_name.as_deref())
-            );
+            let stack = collect_stack(o).expect("a collect has a stack");
             if let Some(lines) = collect_holder_activation(holders, id.as_str(), &stack) {
                 return lines;
             }
@@ -161,10 +231,25 @@ fn activation_lines(
     cmds
 }
 
+/// The actors whose answer box steps aside while gathered collect `oid` is
+/// open ([`crate::compiler::bodies::owed_uses`]), each once, in declaration
+/// order.
+fn owed_actors<'p>(plan: &'p Plan, oid: &str) -> Vec<&'p delvewright_dsl::Actor> {
+    let mut out: Vec<&delvewright_dsl::Actor> = Vec::new();
+    for u in crate::compiler::bodies::owed_uses(plan.campaign) {
+        if u.objective == oid && !out.iter().any(|a| a.id == u.actor.id) {
+            out.push(u.actor);
+        }
+    }
+    out
+}
+
 /// The commands run when an objective COMPLETES for the pressable it is: an
 /// `interact`'s click box returns over its settled block, or a retained box
-/// goes when the block is released. `collect`, `talk-to`, `kill` and
-/// `reach-anchor` place no pressable and contribute nothing.
+/// goes when the block is released; a gathered `collect` owed a use on a
+/// boxed body stands the box again over a body that still stands.
+/// `talk-to`, `kill`, `reach-anchor` and every other `collect` place no
+/// pressable and contribute nothing.
 pub(super) fn completion_cleanup(plan: &Plan, o: &Objective) -> Vec<String> {
     completion_lines(plan, o)
 }
@@ -175,6 +260,10 @@ pub(super) fn completion_cleanup(plan: &Plan, o: &Objective) -> Vec<String> {
 fn completion_lines(plan: &Plan, o: &Objective) -> Vec<String> {
     match o {
         Objective::Interact { id, .. } => super::press::interact_completion(plan, id.as_str()),
+        Objective::Collect { id, .. } if o.collect_gathered() => owed_actors(plan, id.as_str())
+            .into_iter()
+            .flat_map(|a| super::actor::actor_answer_box_stand(plan.campaign, a))
+            .collect(),
         Objective::ReachAnchor { .. }
         | Objective::Collect { .. }
         | Objective::TalkTo { .. }

@@ -39,7 +39,7 @@ import type { MineflayerExecutor } from "../executor.ts";
  * one tick away; this is a generous ceiling on "one tick", not a guess at how long
  * dying takes.
  */
-const LETHAL_DEATH_TIMEOUT_MS = 10_000;
+export const LETHAL_DEATH_TIMEOUT_MS = 10_000;
 
 /** How long to wait for the collected stake's hardware to be retired. */
 const MARKER_RETIRE_TIMEOUT_MS = 5_000;
@@ -232,6 +232,7 @@ export const methods = {
     // The journal at every quest this step started (`journal.ts`), read before
     // any trial moves the bot.
     await this.judgeJournalStarts(index);
+    await this.boundaryHook?.(index);
     const plan = this.deathPlan;
     if (plan === undefined) return;
     const volumesOn = this.deathLoopOnPath && !plan.binding.unbound;

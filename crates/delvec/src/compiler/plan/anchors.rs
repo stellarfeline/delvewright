@@ -4,6 +4,7 @@
 use super::*;
 
 /// A resolved anchor (absolute world coords).
+#[derive(Clone)]
 pub enum ResolvedAnchor {
     /// A point with optional facing.
     Point {
@@ -64,7 +65,7 @@ pub fn resolve_campaign_start(
 /// The index is keyed by role rather than shaped around the entry: a second
 /// role costs a variant of [`AnchorRole`] and nothing here, and its
 /// one-per-area refusal is the same refusal.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AnchorTable {
     at: BTreeMap<(String, String), ResolvedAnchor>,
     /// `(area, role)` → the name of the anchor that declared it. At most one
@@ -541,8 +542,13 @@ pub(crate) fn required_anchors_for_area(campaign: &Campaign, area_id: &str) -> V
                 Objective::ReachAnchor { anchor, .. } | Objective::Collect { anchor, .. } => {
                     set.insert(anchor.as_str().to_string());
                 }
-                Objective::Interact { anchor, .. } => {
+                Objective::Interact { anchor, region, .. } => {
                     set.insert(anchor.as_str().to_string());
+                    // An area's box is centred on its own anchor, which the
+                    // solver owes the area as it owes the objective's.
+                    if let Some(z) = region {
+                        set.insert(z.anchor.as_str().to_string());
+                    }
                 }
                 // Wave spawn anchors are registered below via `wave_area`, driven
                 // by the `spawn-wave` effect (the true spawn site) rather than the

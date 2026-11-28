@@ -78,9 +78,100 @@ import type { GateTerm } from "./death-loop.ts";
  *   that guessed would be the compiler's knowledge written where it cannot be
  *   right.
  *
+ * * `7` — a step may be `expire` (spec-0133 §8): `{objective, wait_ticks,
+ *   stand}` — walk to `stand`, perform nothing, and pass on the objective's
+ *   anchored `[dw:expired …]` marker. A format-6 bot would refuse the kind.
+ *
+ * * `8` — a step gated on a counted datum carries `census` (spec-0134 §1):
+ *   `[{state, objective, select, region, count}]` — the bodies the bot puts in
+ *   the box by command before the step, and the count it reads back. A
+ *   format-7 bot would wait on a count no body of its making raises.
+ *
+ * * `9` — a step may be `ride` (spec-0135 §6): `{vehicle, kind, board, medium,
+ *   rate, leave, steering_item?}` — walk to `board`, mount, be carried along
+ *   `medium` at `rate`, leave and stand at `leave`. A format-7 bot would refuse
+ *   the kind.
+ *
+ * * `10` — a step may be `choose`: `{npc, pos, command, sets}` — a story
+ *   world's dialogue option that completes no objective. Walk to the NPC as a
+ *   `talk-to` does, chat `command`, and pass when every `sets` term holds. A
+ *   format-9 bot would refuse the kind.
+ *
+ * * `11` — a `keep_out` row may name its `trigger`; an `expire` step waited
+ *   out aboard, after an act from the seat, carries `aboard`, the vehicle the
+ *   party sits in, and its `stand` is that seat (spec-0135 §5). A format-10
+ *   bot would refuse the key, or walk from the seat.
+ *
+ * * `12` — a `census` row with `select` carries `cells`: one standable cell
+ *   of the box per body it places, no two rows of a step sharing one
+ *   (spec-0134 §1). A format-11 bot would refuse the key.
+ *
+ * * `13` — a `kill` step may carry `unattended`: the world-writing triggers
+ *   the path never performs that the fight's own bodies may fire while it is
+ *   taken. The die-retry stage takes no death there. A format-12 bot would
+ *   refuse the key.
+ *
+ * * `14` — the path carries `story_bodies`: the bodies whose death the story
+ *   reads (an `on_kill`, a census that counts them, every actor), each as the
+ *   selector the bot asks the server about a body with. No act of the harness
+ *   kills or harms one outside the path's own `kill` of its wave. Required: a
+ *   bot without it would have to guess which bodies are story, and that guess
+ *   is the compiler's knowledge written where it cannot be right.
+ *
+ * * `15` — a `collect` step may carry `gathered: true`: the world supplies the
+ *   item, nothing stands at `pos` to open, and the bot is handed the item by
+ *   command there. A format-14 bot would refuse the key.
+ *
+ * * `16` — an `interact` step over an area carries `stand`, the stance the
+ *   build proved clicks it, and `area`: the cell of its top face, the point
+ *   aimed at and the tiles a click may land on, each the one press. A
+ *   format-15 bot would refuse the keys.
+ *
+ * * `17` — a gathered `collect` step whose item a use on a body yields carries
+ *   `use: {item, on}`: the bot holds `item` and right-clicks a body of kind
+ *   `on` it acquires by the crosshair ray, instead of being handed the item. A
+ *   format-16 bot would refuse the key.
+ *
+ * * `18` — a step whose objective runs a race's course may carry
+ *   `race_wait_ticks` (spec-0139 §3–§4): how long after its act the race may
+ *   still run; the completion wait is that much longer. A format-17 bot would
+ *   refuse the key.
+ *
  * Rebuild the delve with a current `delvec` to produce a supported path.
  */
-export const CRITICAL_PATH_FORMAT_VERSION = 6;
+export const CRITICAL_PATH_FORMAT_VERSION = 18;
+
+/**
+ * One census a step is gated on (spec-0134 §1): the datum, its scoreboard
+ * objective (read on `#party`), the selector terms that pick its bodies, the
+ * box, and the bodies the step's gate needs inside it.
+ */
+export interface CensusRow {
+  readonly state: string;
+  readonly objective: string;
+  /** The selector terms that pick the set's bodies — exactly one of this and
+   * `riders` is present. */
+  readonly select?: string;
+  /** spec-0135 §5: the tag of the vehicle whose riders the datum counts. A
+   * rider is placed by boarding, never by a teleport, so the row rides on the
+   * `ride` step that boards it, and the count is read at the ride's end. */
+  readonly riders?: string;
+  readonly region: readonly [Vec3Tuple, Vec3Tuple];
+  readonly count: number;
+  /** Format 12: with `select`, the cells of the box a body is placed on, in
+   * order: for a declared set, one per body placed, no cell one another row
+   * of the step or a body moved earlier on the path holds; for a census of a
+   * kind, every cell those leave, which its stand-ins are summoned into. */
+  readonly cells?: readonly Vec3Tuple[];
+  /** Format 12: a census of a kind — the entity the harness summons for the
+   * act and removes after, never a body some other object owns. */
+  readonly standIn?: string;
+}
+
+/** The censuses a step is gated on — empty for a step gated on none. */
+export function censusOf(step: Step): readonly CensusRow[] {
+  return step.census ?? [];
+}
 
 /**
  * One body a step is walked beside (spec-0132 §5.3): an `outrun` actor loose
@@ -106,6 +197,8 @@ export interface PursuerRow {
  */
 export interface Pursued {
   readonly pursuers?: readonly PursuerRow[];
+  /** The censuses the step is gated on (format 8); absent when none. */
+  readonly census?: readonly CensusRow[];
 }
 
 /** The bodies a step is walked beside — empty for a step walked beside none. */
@@ -117,6 +210,7 @@ export function pursuersOf(step: Step): readonly PursuerRow[] {
 export const STEP_ACTIONS = [
   "select-class",
   "talk-to",
+  "choose",
   "reach",
   "kill",
   "collect",
@@ -126,6 +220,8 @@ export const STEP_ACTIONS = [
   "witness-strike",
   "loop",
   "mock",
+  "expire",
+  "ride",
   "assert-complete",
 ] as const;
 
@@ -170,20 +266,61 @@ export interface PresentationMarkers {
   readonly cutsceneSeconds?: number;
   readonly enRouteCutsceneSeconds?: number;
   /**
-   * The completion volumes this step's walks keep out of (`keep_out`): every
-   * `reach` objective the compiler reads as armed while the step is performed
-   * and not the step's own. A body inside one completes it out of turn, so the
-   * bot's pathfinder prices every cell such a volume's selector reaches as it
-   * prices a lethal one. Absent when the step keeps out of none.
+   * Format 18 (spec-0139 §3–§4): the step's objective runs a race's course and
+   * completes when the race is over — up to this many ticks after the step's
+   * own act (the race's grace, or its slowest listed racer's walk). The bot's
+   * completion wait for the step is that much longer.
+   */
+  readonly raceWaitTicks?: number;
+  /**
+   * The volumes this step's walks keep out of (`keep_out`): every `reach`
+   * objective the compiler reads as armed while the step is performed and not
+   * the step's own, and every walk-fired trigger whose gate holds then and
+   * which the path never performs. A body inside one completes the objective
+   * out of turn, or fires the trigger and plays another world, so the bot's
+   * pathfinder prices every cell such a box's selector reaches as it prices a
+   * lethal one. Absent when the step keeps out of none.
    */
   readonly keepOut?: readonly KeepOut[];
 }
 
-/** One completion volume a step keeps out of: the armed objective, and its box. */
+/**
+ * One box a step keeps out of: the act it belongs to — an armed objective
+ * (`objective`) or a trigger the path never performs (`trigger`, whose firing
+ * volume may be several boxes under one id) — and the box.
+ */
 export interface KeepOut {
-  readonly objective: string;
+  readonly act: string;
+  readonly kind: "objective" | "trigger";
   readonly lo: Vec3Tuple;
   readonly hi: Vec3Tuple;
+}
+
+/**
+ * The one line a walk states its keep-out by: per act, in the order the step
+ * names them, what kind it is, how many boxes it is kept out of by and their
+ * bounding box — so a trigger's many-box firing volume reads as one volume.
+ */
+export function describeKeepOut(keepOut: readonly KeepOut[]): string {
+  const acts = new Map<string, { kind: KeepOut["kind"]; n: number; lo: number[]; hi: number[] }>();
+  for (const k of keepOut) {
+    const a = acts.get(k.act);
+    if (a === undefined) {
+      acts.set(k.act, { kind: k.kind, n: 1, lo: [...k.lo], hi: [...k.hi] });
+    } else {
+      a.n += 1;
+      for (let i = 0; i < 3; i++) {
+        a.lo[i] = Math.min(a.lo[i]!, k.lo[i]!);
+        a.hi[i] = Math.max(a.hi[i]!, k.hi[i]!);
+      }
+    }
+  }
+  const parts = [...acts].map(([act, a]) => {
+    const what = a.kind === "trigger" ? `the firing volume of ${act}` : `the completion volume of ${act}`;
+    const boxes = a.n === 1 ? "" : ` (${a.n} boxes within)`;
+    return `${what} [${a.lo.join(", ")}]..[${a.hi.join(", ")}]${boxes}`;
+  });
+  return `${acts.size} volume(s) excluded — ${parts.join("; ")}`;
 }
 
 /** Talk to an NPC at `pos`, then chat the compiler-assigned dialog `/trigger`. */
@@ -197,6 +334,23 @@ export interface TalkToStep extends PresentationMarkers, Pursued {
   readonly command: string;
   /** Cross-area teleport destination on completion, if any (gap 8). */
   readonly transport?: Transport;
+}
+
+/**
+ * Take a dialogue option that completes no objective — the choice a story
+ * world's selection makes, or the option a flag a later step reads is owed to.
+ * Walk to the NPC as {@link TalkToStep} does and chat `command`; the step passes
+ * when every `sets` term holds, read on the server as a mock step's terms are.
+ */
+export interface ChooseStep extends PresentationMarkers, Pursued {
+  readonly action: "choose";
+  readonly npc: string;
+  readonly pos: Vec3Tuple;
+  /** The exact chat command the bot sends. */
+  readonly command: string;
+  /** The flags the option sets, each a term that must hold once it is taken;
+   * never empty. */
+  readonly sets: readonly GateTerm[];
 }
 
 /**
@@ -257,6 +411,23 @@ export interface KillStep extends PresentationMarkers, Pursued {
   readonly tag: string;
   /** Total mob count in the wave. */
   readonly count: number;
+  /**
+   * The latest game tick, after the step opens, at which a beat an earlier
+   * completion fires seats the wave (`seat_ticks`, the compiler's
+   * `combat::seat_ticks`) — absent when nothing seats it later than at once.
+   * A muster that reads nothing at the step's open waits this long for the
+   * wave before it walks to the anchor.
+   */
+  readonly seatTicks?: number;
+  /**
+   * Format 13: the world-writing triggers this path never performs that the
+   * fight's own bodies may fire while it is taken (`unattended`, the
+   * compiler's `combat::fight_may_fire`) — absent when there is none. A party
+   * away from the fight, as a death takes it, leaves them free to fire one,
+   * and the run then leaves the world it is judged against, so the die-retry
+   * stage takes no death here.
+   */
+  readonly unattended?: readonly string[];
   /** Cross-area teleport destination on completion, if any (gap 8). */
   readonly transport?: Transport;
 }
@@ -296,10 +467,31 @@ export interface CollectStep extends PresentationMarkers, Pursued {
    * a block that is not there.
    */
   readonly droppedBy?: string;
+  /**
+   * The world supplies the item (DSL v0.81): a fish off a line, a creature in
+   * a bucket. Nothing stands at `pos` to open. With {@link CollectStep.use} the
+   * bot performs the act; without it, it is handed the item by command and the
+   * run says the act was handed, not performed.
+   */
+  readonly gathered?: boolean;
+  /**
+   * The act a gathered item is got by, where it is a use on a body (format
+   * 17): hold `item` and right-click a body of kind `on` near `pos`, acquired
+   * the way a player's crosshair acquires it.
+   */
+  readonly use?: GatheredUse;
   /** The holder entity the item is taken from (spec-0111, format 5). */
   readonly holder?: CollectHolder;
   /** Cross-area teleport destination on completion, if any (gap 8). */
   readonly transport?: Transport;
+}
+
+/** A use on a body that yields a gathered item (format 17): the held item and the kind. */
+export interface GatheredUse {
+  /** The item held in the hand, `minecraft:` id. */
+  readonly item: string;
+  /** The kind of body it is used on, `minecraft:` id. */
+  readonly on: string;
 }
 
 /** Interact at `pos`, then chat `command`; `requires_item` may gate it (v0.3). */
@@ -321,7 +513,30 @@ export interface InteractStep extends PresentationMarkers, Pursued {
   readonly block?: string;
   /** Cross-area teleport destination on completion, if any (gap 8). */
   readonly transport?: Transport;
+  /**
+   * Where the party stands to use an area (format 16): the stance the build
+   * proved clicks it, and where the route's leg ends. Present exactly with
+   * {@link InteractStep.area}.
+   */
+  readonly stand?: Vec3Tuple;
+  /** The area the use is taken over (format 16), when the interact has one. */
+  readonly area?: InteractArea;
 }
+
+/**
+ * An `interact` pressed over an area (format 16): the cell of its top face the
+ * build proved a click reaches from `stand`, the point aimed at, and every tile
+ * of the area's click boxes — each the one press, so a click on any of them is
+ * the act, and none occludes another.
+ */
+export interface InteractArea {
+  readonly cell: Vec3Tuple;
+  readonly aim: Vec3Like3;
+  readonly tiles: readonly { readonly min: Vec3Like3; readonly max: Vec3Like3 }[];
+}
+
+/** A point in world space as the export writes it: `[x, y, z]`, fractional. */
+export type Vec3Like3 = readonly [number, number, number];
 
 /**
  * Rest at bonfire `bonfire` (spec-0016 §1). A path EXPORT step: it
@@ -351,7 +566,17 @@ export interface RestStep extends PresentationMarkers, Pursued {
 }
 
 /** The environment-trigger events a `trigger` step performs — the DSL's `on` tags. */
-export const TRIGGER_KINDS = ["strike", "use", "approach", "step", "strike-npc", "strike-assembly"] as const;
+export const TRIGGER_KINDS = [
+  "strike",
+  "use",
+  "approach",
+  "step",
+  "strike-npc",
+  "strike-assembly",
+  "shot",
+  "use-item",
+  "body-enters",
+] as const;
 
 export type TriggerKind = (typeof TRIGGER_KINDS)[number];
 
@@ -400,6 +625,8 @@ export interface TriggerStep extends PresentationMarkers, Pursued {
    * or button, which the bot right-clicks instead of a hitbox.
    */
   readonly block?: string;
+  /** The item a `use-item` trigger holds in use (spec-0134 §3). */
+  readonly item?: string;
 }
 
 /**
@@ -507,9 +734,77 @@ export interface MockStep extends Pursued {
   readonly after: readonly GateTerm[];
 }
 
+/**
+ * spec-0133 §8: let a limited objective lapse. Walk to `stand`, a cell the
+ * compiler proved outside the objective's own volume, perform nothing, and pass
+ * on the objective's `[dw:expired …]` marker within `waitTicks` (a ceiling the
+ * harness converts to its own timeout with the ordinary grace). A
+ * `[dw:complete …]` for the same objective arriving first fails the step by name.
+ */
+export interface ExpireStep extends PresentationMarkers, Pursued {
+  readonly action: "expire";
+  /** The `obj/<id>` that must expire, never complete. */
+  readonly objective: string;
+  /** The most game ticks the wait can take. */
+  readonly waitTicks: number;
+  /** Where the bot waits. */
+  readonly stand: Vec3Tuple;
+  /** The critical position the path left the party on, where the proven leg
+   * into this step ends — as every positioned step names its leg. The walk
+   * to {@link stand} is not that leg, so the step consumes it unwalked. */
+  readonly pos: Vec3Tuple;
+  /** The `vehicle/<id>` the party sits in while it waits — a lapse after an
+   * act from the seat (spec-0135 §5); {@link stand} is then that seat, and
+   * the bot waits aboard. Absent for a wait on foot. */
+  readonly aboard?: string;
+}
+
+/** The kinds of vehicle a ride step names (spec-0135 §1). */
+export const VEHICLE_KINDS = ["boat", "minecart", "mount"] as const;
+export type VehicleKind = (typeof VEHICLE_KINDS)[number];
+
+/**
+ * spec-0135 §6: ride a vehicle on a leg its objective declares ridden. Walk to `board`,
+ * mount the vehicle by its body, be carried along `medium` (the seat first) —
+ * a boat or a mount by the rider's reported moves at `rate`, a minecart by its
+ * rails — then leave by the sneak input and stand at `leave`. Every verdict is
+ * read on the server.
+ */
+export interface RideStep extends PresentationMarkers, Pursued {
+  readonly action: "ride";
+  /** The `vehicle/<id>` ridden. */
+  readonly vehicle: string;
+  readonly kind: VehicleKind;
+  /** Where the bot stands to mount — or, for a ride that does not board, the
+   * medium cell the last ride stayed aboard at. */
+  readonly board: Vec3Tuple;
+  /** The same cell, as every positioned step names its place. */
+  readonly pos: Vec3Tuple;
+  /** The medium cells, the start first; at least two for a ride that boards,
+   * one for a ride that goes on from aboard. */
+  readonly medium: readonly Vec3Tuple[];
+  /** Blocks a second the harness drives at; positive. */
+  readonly rate: number;
+  /** Where the bot stands after leaving — or, for a ride that stays, the last
+   * medium cell, where it does the next step's act from the seat. */
+  readonly leave: Vec3Tuple;
+  /** The bot walks to `board` and mounts; `false` when it is aboard already
+   * (spec-0135 §5). */
+  readonly boards: boolean;
+  /** The bot stays aboard at the ride's end; the next step's act is done from
+   * the seat (spec-0135 §5). */
+  readonly stays: boolean;
+  /** The cells the vehicle's body stands in at its mark: the walk to `board`
+   * goes round them — a body that walks into a vehicle shoves it. */
+  readonly body: readonly Vec3Tuple[];
+  /** The item a rider holds to steer, where the kind needs one. */
+  readonly steeringItem?: string;
+}
+
 export type Step =
   | SelectClassStep
   | TalkToStep
+  | ChooseStep
   | ReachStep
   | KillStep
   | CollectStep
@@ -519,6 +814,8 @@ export type Step =
   | WitnessStrikeStep
   | LoopStep
   | MockStep
+  | ExpireStep
+  | RideStep
   | AssertCompleteStep;
 
 /**
@@ -555,6 +852,28 @@ export interface NonCombatants {
   readonly reason?: string;
 }
 
+/**
+ * One row of the compiler's statement of which bodies the story reads the
+ * death of (format 14, `combat::story_bodies_json`).
+ */
+export interface StoryBody {
+  /** The selector terms that pick the bodies, asked of the server with `@s[…]`. */
+  readonly select: string;
+  /** What the row stands for: a wave, an actor, an NPC or a kind. */
+  readonly of: string;
+  /** Every read of the death that makes it story, in the compiler's words. */
+  readonly reads: readonly string[];
+  /** The waves whose bodies the row can match. */
+  readonly waves: readonly string[];
+}
+
+/** The `story_bodies` block: the rows and the binding count. */
+export interface StoryBodies {
+  readonly bodies: readonly StoryBody[];
+  /** Waves, actors and censuses the statement was asked of. */
+  readonly examined: number;
+}
+
 export interface CriticalPath {
   readonly version: string;
   /** Contract version; see {@link CRITICAL_PATH_FORMAT_VERSION}. */
@@ -562,6 +881,8 @@ export interface CriticalPath {
   readonly campaignId: string;
   /** Who the bot may never swing at. Required — see the format-4 note. */
   readonly nonCombatants: NonCombatants;
+  /** Whose death the story reads. Required — see the format-14 note. */
+  readonly storyBodies: StoryBodies;
   readonly steps: readonly Step[];
   /**
    * Every watching body (spec-0101 §5.4). The compiler writes the key only for a
@@ -584,6 +905,13 @@ export class CriticalPathParseError extends Error {
     super(`critical-path${pointer} ${detail}`);
     this.pointer = pointer;
   }
+}
+
+/** A collect step's `use` (format 17): exactly `item` and `on`, both strings. */
+function parseGatheredUse(value: unknown, pointer: string): GatheredUse {
+  if (!isRecord(value)) fail(pointer, `must be an object, got ${describe(value)}`);
+  rejectUnknownKeys(value, ["item", "on"], pointer);
+  return { item: requireString(value, "item", pointer), on: requireString(value, "on", pointer) };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -674,6 +1002,50 @@ function requireVec3(
     return entry;
   });
   return [coords[0]!, coords[1]!, coords[2]!];
+}
+
+/**
+ * An `interact` step's area (format 16): `stand` and `area` together or
+ * neither — a click over an area is made from the stance the build proved, and
+ * a stance with no area to click is nothing to act on.
+ */
+function parseInteractArea(
+  obj: Record<string, unknown>,
+  pointer: string,
+): { stand: Vec3Tuple; area: InteractArea } | Record<string, never> {
+  const hasStand = obj["stand"] !== undefined;
+  const raw = obj["area"];
+  if (!hasStand && raw === undefined) return {};
+  if (!hasStand || raw === undefined) {
+    fail(
+      `${pointer}/${hasStand ? "area" : "stand"}`,
+      "an interact over an area names both the stance it is used from (`stand`) and the area " +
+        "(`area`)",
+    );
+  }
+  const stand = requireVec3(obj, "stand", pointer);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    fail(`${pointer}/area`, `must be an object, got ${describe(raw)}`);
+  }
+  const a = raw as Record<string, unknown>;
+  const at = `${pointer}/area`;
+  rejectUnknownKeys(a, ["cell", "aim", "tiles"], at);
+  const cell = requireVec3(a, "cell", at);
+  const aim = requireVec3(a, "aim", at);
+  const tiles = a["tiles"];
+  if (!Array.isArray(tiles) || tiles.length === 0) {
+    fail(`${at}/tiles`, `must be a non-empty array, got ${describe(tiles)}`);
+  }
+  const parsed = tiles.map((t, i) => {
+    const tp = `${at}/tiles/${i}`;
+    if (typeof t !== "object" || t === null || Array.isArray(t)) {
+      fail(tp, `must be an object, got ${describe(t)}`);
+    }
+    const o = t as Record<string, unknown>;
+    rejectUnknownKeys(o, ["min", "max"], tp);
+    return { min: requireVec3(o, "min", tp), max: requireVec3(o, "max", tp) };
+  });
+  return { stand, area: { cell, aim, tiles: parsed } };
 }
 
 /**
@@ -797,6 +1169,7 @@ function presentationFields(
     sneak?: boolean;
     cutsceneSeconds?: number;
     enRouteCutsceneSeconds?: number;
+    raceWaitTicks?: number;
     keepOut?: readonly KeepOut[];
   } = {};
   const sneak = obj["sneak"];
@@ -826,6 +1199,13 @@ function presentationFields(
     }
     out.enRouteCutsceneSeconds = enRoute;
   }
+  const raceWait = obj["race_wait_ticks"];
+  if (raceWait !== undefined) {
+    if (typeof raceWait !== "number" || !Number.isInteger(raceWait) || raceWait <= 0) {
+      fail(`${pointer}/race_wait_ticks`, `must be a positive integer, got ${describe(raceWait)}`);
+    }
+    out.raceWaitTicks = raceWait;
+  }
   const keepOut = obj["keep_out"];
   if (keepOut !== undefined) {
     if (!Array.isArray(keepOut) || keepOut.length === 0) {
@@ -837,14 +1217,28 @@ function presentationFields(
         fail(at, `must be an object, got ${describe(k)}`);
       }
       const row = k as Record<string, unknown>;
-      rejectUnknownKeys(row, ["objective", "lo", "hi"], at);
-      const objective = requireObjectiveId(row, at);
+      rejectUnknownKeys(row, ["objective", "trigger", "lo", "hi"], at);
+      if ((row["objective"] === undefined) === (row["trigger"] === undefined)) {
+        fail(at, "must name exactly one of `objective` and `trigger`");
+      }
+      let act: string;
+      let kind: KeepOut["kind"];
+      if (row["trigger"] !== undefined) {
+        act = requireString(row, "trigger", at);
+        if (!/^trigger\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(act)) {
+          fail(`${at}/trigger`, `must be a \`trigger/<kebab>\` trigger id, got ${JSON.stringify(act)}`);
+        }
+        kind = "trigger";
+      } else {
+        act = requireObjectiveId(row, at);
+        kind = "objective";
+      }
       const lo = requireVec3(row, "lo", at);
       const hi = requireVec3(row, "hi", at);
       if (lo.some((v, a) => v > hi[a]!)) {
         fail(at, `lo [${lo.join(", ")}] must not exceed hi [${hi.join(", ")}] on any axis`);
       }
-      return { objective, lo, hi };
+      return { act, kind, lo, hi };
     });
   }
   return out;
@@ -991,13 +1385,72 @@ function parsePursuers(value: unknown, pointer: string): PursuerRow[] {
   });
 }
 
+/** A step's `census` (format 8): optional, each row whole. */
+export function parseCensus(value: unknown, pointer: string): CensusRow[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    fail(pointer, `must be an array, got ${describe(value)}`);
+  }
+  return value.map((row, i) => {
+    const at = `${pointer}/${i}`;
+    if (!isRecord(row)) fail(at, `must be an object, got ${describe(row)}`);
+    rejectUnknownKeys(row, ["state", "objective", "select", "riders", "region", "count", "cells", "stand_in"], at);
+    const select = row["select"];
+    const riders = row["riders"];
+    if ((select === undefined) === (riders === undefined)) {
+      fail(at, "carries exactly one of `select` (bodies put in the box) and `riders` (a vehicle boarded)");
+    }
+    if (riders !== undefined && (typeof riders !== "string" || !/^dw_vehicle_[a-z0-9_]+$/.test(riders))) {
+      fail(`${at}/riders`, `must be a vehicle's tag (\`dw_vehicle_<id>\`), got ${describe(riders)}`);
+    }
+    const region = row["region"];
+    if (!Array.isArray(region) || region.length !== 2) {
+      fail(`${at}/region`, `must be [lo, hi], got ${describe(region)}`);
+    }
+    const count = requireInteger(row, "count", at);
+    if (count < 0) fail(`${at}/count`, `must not be negative, got ${count}`);
+    const rawCells = row["cells"];
+    if (select !== undefined && !Array.isArray(rawCells)) {
+      fail(`${at}/cells`, `a row placed by teleport carries its cells, got ${describe(rawCells)}`);
+    }
+    if (select === undefined && rawCells !== undefined) {
+      fail(`${at}/cells`, "a riders row is placed by boarding and carries no cells");
+    }
+    const cells: Vec3Tuple[] | undefined = Array.isArray(rawCells)
+      ? rawCells.map((c, k) => requireVec3({ c }, "c", `${at}/cells/${k}`))
+      : undefined;
+    return {
+      state: requireString(row, "state", at),
+      objective: requireString(row, "objective", at),
+      ...(select === undefined ? {} : { select: requireString(row, "select", at) }),
+      ...(riders === undefined ? {} : { riders: riders as string }),
+      region: [
+        requireVec3({ lo: region[0] }, "lo", `${at}/region`),
+        requireVec3({ hi: region[1] }, "hi", `${at}/region`),
+      ],
+      count,
+      ...(cells === undefined ? {} : { cells }),
+      ...(row["stand_in"] === undefined ? {} : { standIn: requireString(row, "stand_in", at) }),
+    };
+  });
+}
+
 function parseStep(value: unknown, pointer: string): Step {
   const obj = requireObject(value, pointer);
   const pursuers = parsePursuers(obj["pursuers"], `${pointer}/pursuers`);
+  const census = parseCensus(obj["census"], `${pointer}/census`);
   const body: Record<string, unknown> = { ...obj };
   delete body["pursuers"];
-  const step = parseStepBody(body, pointer);
-  return pursuers.length === 0 ? step : { ...step, pursuers };
+  delete body["census"];
+  let step = parseStepBody(body, pointer);
+  // spec-0134 §1: a `body-enters` deed is performed by its census — without
+  // one, nothing would put the body in the box.
+  if (step.action === "trigger" && step.on === "body-enters" && census.length === 0) {
+    fail(`${pointer}/census`, "a body-enters trigger is performed by its census, and this step carries none");
+  }
+  if (pursuers.length > 0) step = { ...step, pursuers };
+  if (census.length > 0) step = { ...step, census };
+  return step;
 }
 
 function parseStepBody(value: unknown, pointer: string): Step {
@@ -1018,7 +1471,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
     case "talk-to": {
       rejectUnknownKeys(
         obj,
-        ["action", "objective", "npc", "pos", "command", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
+        ["action", "objective", "npc", "pos", "command", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "race_wait_ticks", "keep_out"],
         pointer,
       );
       return {
@@ -1027,6 +1480,27 @@ function parseStepBody(value: unknown, pointer: string): Step {
         npc: requireString(obj, "npc", pointer),
         pos: requirePos(obj, pointer),
         command: requireString(obj, "command", pointer),
+        ...transportFields(obj, pointer),
+        ...presentationFields(obj, pointer),
+      };
+    }
+    case "choose": {
+      rejectUnknownKeys(
+        obj,
+        ["action", "npc", "pos", "command", "sets", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
+        pointer,
+      );
+      const raw = obj["sets"];
+      if (!Array.isArray(raw)) fail(`${pointer}/sets`, `must be an array, got ${describe(raw)}`);
+      if (raw.length === 0) {
+        fail(`${pointer}/sets`, "a choice that sets nothing proves nothing — the compiler exports none");
+      }
+      return {
+        action: "choose",
+        npc: requireString(obj, "npc", pointer),
+        pos: requirePos(obj, pointer),
+        command: requireString(obj, "command", pointer),
+        sets: raw.map((t, i) => requireTerm(t, `${pointer}/sets/${i}`)),
         ...transportFields(obj, pointer),
         ...presentationFields(obj, pointer),
       };
@@ -1045,7 +1519,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
           "completed_on_landing",
           "sneak",
           "cutscene_seconds",
-          "en_route_cutscene_seconds",
+          "en_route_cutscene_seconds", "race_wait_ticks",
           "keep_out",
         ],
         pointer,
@@ -1079,9 +1553,27 @@ function parseStepBody(value: unknown, pointer: string): Step {
     case "kill": {
       rejectUnknownKeys(
         obj,
-        ["action", "objective", "wave", "pos", "tag", "count", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
+        ["action", "objective", "wave", "pos", "tag", "count", "seat_ticks", "unattended", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "race_wait_ticks", "keep_out"],
         pointer,
       );
+      const seat = obj["seat_ticks"];
+      if (seat !== undefined && (typeof seat !== "number" || !Number.isInteger(seat) || seat <= 0)) {
+        fail(`${pointer}/seat_ticks`, `must be a positive integer when present, got ${describe(seat)}`);
+      }
+      const unattended = obj["unattended"];
+      if (
+        unattended !== undefined &&
+        !(
+          Array.isArray(unattended) &&
+          unattended.length > 0 &&
+          unattended.every((t) => typeof t === "string" && t.length > 0)
+        )
+      ) {
+        fail(
+          `${pointer}/unattended`,
+          `must be a non-empty list of trigger ids when present, got ${describe(unattended)}`,
+        );
+      }
       return {
         action: "kill",
         objective: requireObjectiveId(obj, pointer),
@@ -1089,6 +1581,8 @@ function parseStepBody(value: unknown, pointer: string): Step {
         pos: requirePos(obj, pointer),
         tag: requireString(obj, "tag", pointer),
         count: requireInteger(obj, "count", pointer),
+        ...(seat === undefined ? {} : { seatTicks: seat as number }),
+        ...(unattended === undefined ? {} : { unattended: unattended as string[] }),
         ...transportFields(obj, pointer),
         ...presentationFields(obj, pointer),
       };
@@ -1103,11 +1597,13 @@ function parseStepBody(value: unknown, pointer: string): Step {
           "count",
           "pos",
           "dropped_by",
+          "gathered",
+          "use",
           "holder",
           "transport",
           "sneak",
           "cutscene_seconds",
-          "en_route_cutscene_seconds",
+          "en_route_cutscene_seconds", "race_wait_ticks",
           "keep_out",
         ],
         pointer,
@@ -1115,6 +1611,14 @@ function parseStepBody(value: unknown, pointer: string): Step {
       const droppedBy = obj["dropped_by"];
       if (droppedBy !== undefined && typeof droppedBy !== "string") {
         fail(`${pointer}/dropped_by`, `must be a string, got ${describe(droppedBy)}`);
+      }
+      const gathered = obj["gathered"];
+      if (gathered !== undefined && gathered !== true) {
+        fail(`${pointer}/gathered`, `must be true when present, got ${describe(gathered)}`);
+      }
+      const use = obj["use"] === undefined ? undefined : parseGatheredUse(obj["use"], `${pointer}/use`);
+      if (use !== undefined && gathered !== true) {
+        fail(`${pointer}/use`, "is the act a gathered item is got by, and the step is not `gathered`");
       }
       const holder = obj["holder"] === undefined ? undefined : parseHolder(obj["holder"], `${pointer}/holder`);
       return {
@@ -1124,6 +1628,8 @@ function parseStepBody(value: unknown, pointer: string): Step {
         count: requireInteger(obj, "count", pointer),
         pos: requirePos(obj, pointer),
         ...(droppedBy === undefined ? {} : { droppedBy }),
+        ...(gathered === undefined ? {} : { gathered: true }),
+        ...(use === undefined ? {} : { use }),
         ...(holder === undefined ? {} : { holder }),
         ...transportFields(obj, pointer),
         ...presentationFields(obj, pointer),
@@ -1143,8 +1649,10 @@ function parseStepBody(value: unknown, pointer: string): Step {
           "transport",
           "sneak",
           "cutscene_seconds",
-          "en_route_cutscene_seconds",
+          "en_route_cutscene_seconds", "race_wait_ticks",
           "keep_out",
+          "stand",
+          "area",
         ],
         pointer,
       );
@@ -1157,6 +1665,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
         fail(`${pointer}/block`, `must be a block id or null, got ${describe(block)}`);
       }
       const pressed = typeof block === "string" ? { block } : {};
+      const area = parseInteractArea(obj, pointer);
       return {
         action: "interact",
         objective: requireObjectiveId(obj, pointer),
@@ -1165,6 +1674,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
         command: requireString(obj, "command", pointer),
         requiresItem: ri,
         ...pressed,
+        ...area,
         ...transportFields(obj, pointer),
         ...presentationFields(obj, pointer),
       };
@@ -1211,6 +1721,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
           "en_route_cutscene_seconds",
           "keep_out",
           "block",
+          "item",
           "sneak",
         ],
         pointer,
@@ -1228,7 +1739,9 @@ function parseStepBody(value: unknown, pointer: string): Step {
       // a character and no cell, a strike-assembly an assembly and no cell, an
       // approach has a radius and a click does not.
       const anchor = obj["anchor"];
-      const object = kind === "strike-npc" || kind === "strike-assembly";
+      // spec-0134 §1: a `body-enters` deed watches its census's box, which the
+      // step's own `census` row carries; it names no anchor either.
+      const object = kind === "strike-npc" || kind === "strike-assembly" || kind === "body-enters";
       if (object) {
         if (anchor !== undefined) fail(`${pointer}/anchor`, `a ${kind} trigger watches no anchor`);
       } else if (typeof anchor !== "string" || anchor.length === 0) {
@@ -1251,9 +1764,9 @@ function parseStepBody(value: unknown, pointer: string): Step {
         fail(`${pointer}/assembly`, `a ${kind} trigger watches no assembly`);
       }
       const range = obj["range"];
-      if (kind === "approach") {
+      if (kind === "approach" || kind === "use-item") {
         if (!Number.isInteger(range) || (range as number) <= 0) {
-          fail(`${pointer}/range`, `an approach trigger must carry a positive integer range, got ${describe(range)}`);
+          fail(`${pointer}/range`, `an ${kind} trigger must carry a positive integer range, got ${describe(range)}`);
         }
       } else if (range !== undefined) {
         fail(`${pointer}/range`, `a ${kind} trigger has no range`);
@@ -1270,7 +1783,15 @@ function parseStepBody(value: unknown, pointer: string): Step {
             "lands (`transport`)",
         );
       }
-      if (stand !== undefined && carried.transport === undefined && obj["keep_out"] === undefined) {
+      if (kind === "shot" && stand === undefined) {
+        fail(`${pointer}/stand`, "a shot trigger names the stance the compiler proved sees its target");
+      }
+      if (
+        stand !== undefined &&
+        carried.transport === undefined &&
+        obj["keep_out"] === undefined &&
+        kind !== "shot"
+      ) {
         fail(
           `${pointer}/stand`,
           "a trigger that carries nobody names a stand only when it keeps out of a volume " +
@@ -1315,7 +1836,8 @@ function parseStepBody(value: unknown, pointer: string): Step {
         ...(typeof npc === "string" ? { npc } : {}),
         ...(typeof assembly === "string" ? { assembly } : {}),
         pos: requirePos(obj, pointer),
-        ...(kind === "approach" ? { range: range as number } : {}),
+        ...(kind === "approach" || kind === "use-item" ? { range: range as number } : {}),
+        ...(kind === "use-item" ? { item: requireString(obj, "item", pointer) } : {}),
         ...(stand === undefined ? {} : { stand }),
         ...carried,
         ...presentationFields(obj, pointer),
@@ -1441,6 +1963,103 @@ function parseStepBody(value: unknown, pointer: string): Step {
         after,
       };
     }
+    case "expire": {
+      rejectUnknownKeys(
+        obj,
+        ["action", "objective", "wait_ticks", "stand", "pos", "aboard", "keep_out", "sneak", "cutscene_seconds", "en_route_cutscene_seconds"],
+        pointer,
+      );
+      const wait = obj["wait_ticks"];
+      if (typeof wait !== "number" || !Number.isInteger(wait) || wait <= 0) {
+        fail(`${pointer}/wait_ticks`, `must be a positive integer, got ${describe(wait)}`);
+      }
+      const stand = requireVec3(obj, "stand", pointer);
+      const pos = requirePos(obj, pointer);
+      let aboard: string | undefined;
+      if (obj["aboard"] !== undefined) {
+        aboard = requireString(obj, "aboard", pointer);
+        if (!/^vehicle\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(aboard)) {
+          fail(`${pointer}/aboard`, `must be a \`vehicle/<kebab>\` id, got ${JSON.stringify(aboard)}`);
+        }
+      }
+      return {
+        action: "expire",
+        objective: requireObjectiveId(obj, pointer),
+        waitTicks: wait as number,
+        stand,
+        pos,
+        ...(aboard !== undefined ? { aboard } : {}),
+        ...presentationFields(obj, pointer),
+      };
+    }
+    case "ride": {
+      rejectUnknownKeys(
+        obj,
+        ["action", "vehicle", "kind", "board", "pos", "medium", "rate", "leave", "body", "boards", "stays", "steering_item", "keep_out", "sneak", "cutscene_seconds", "en_route_cutscene_seconds"],
+        pointer,
+      );
+      const vehicle = requireString(obj, "vehicle", pointer);
+      if (!/^vehicle\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(vehicle)) {
+        fail(`${pointer}/vehicle`, `must be a \`vehicle/<kebab>\` id, got ${JSON.stringify(vehicle)}`);
+      }
+      const kind = obj["kind"];
+      if (typeof kind !== "string" || !(VEHICLE_KINDS as readonly string[]).includes(kind)) {
+        fail(`${pointer}/kind`, `must be one of ${VEHICLE_KINDS.join(", ")}, got ${describe(kind)}`);
+      }
+      const board = requireVec3(obj, "board", pointer);
+      const pos = requirePos(obj, pointer);
+      if (pos.some((c, i) => c !== board[i])) {
+        fail(`${pointer}/pos`, `must be the step's \`board\` (${JSON.stringify(board)}), got ${JSON.stringify(pos)}`);
+      }
+      const boards = obj["boards"];
+      if (typeof boards !== "boolean") {
+        fail(`${pointer}/boards`, `must be a boolean, got ${describe(boards)}`);
+      }
+      const stays = obj["stays"];
+      if (typeof stays !== "boolean") {
+        fail(`${pointer}/stays`, `must be a boolean, got ${describe(stays)}`);
+      }
+      const shortest = boards ? 2 : 1;
+      const raw = obj["medium"];
+      if (!Array.isArray(raw) || raw.length < shortest) {
+        fail(
+          `${pointer}/medium`,
+          `must be an array of at least ${shortest === 2 ? "two cells" : "one cell"}, got ${describe(raw)}`,
+        );
+      }
+      const medium = (raw as unknown[]).map((_, i) => requireVec3(raw as unknown as Record<string, unknown>, String(i), `${pointer}/medium`));
+      const rawBody = obj["body"];
+      if (!Array.isArray(rawBody) || rawBody.length < 1) {
+        fail(`${pointer}/body`, `must be an array of at least one cell, got ${describe(rawBody)}`);
+      }
+      const body = (rawBody as unknown[]).map((_, i) => requireVec3(rawBody as unknown as Record<string, unknown>, String(i), `${pointer}/body`));
+      if (boards && body.some((c) => c.every((v, i) => v === board[i]))) {
+        fail(`${pointer}/body`, `holds the boarding cell ${JSON.stringify(board)}: a body cannot be boarded from inside itself`);
+      }
+      const rate = obj["rate"];
+      if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) {
+        fail(`${pointer}/rate`, `must be a positive number of blocks a second, got ${describe(rate)}`);
+      }
+      const item = obj["steering_item"];
+      if (item !== undefined && typeof item !== "string") {
+        fail(`${pointer}/steering_item`, `must be an item id, got ${describe(item)}`);
+      }
+      return {
+        action: "ride",
+        vehicle,
+        kind: kind as VehicleKind,
+        board,
+        pos,
+        medium,
+        rate: rate as number,
+        leave: requireVec3(obj, "leave", pointer),
+        body,
+        boards: boards as boolean,
+        stays: stays as boolean,
+        ...(item === undefined ? {} : { steeringItem: item as string }),
+        ...presentationFields(obj, pointer),
+      };
+    }
     case "assert-complete": {
       rejectUnknownKeys(obj, ["action", "scoreboard", "ending_tail_ticks", "aftermath"], pointer);
       const board = requireScoreboard(obj, pointer);
@@ -1501,7 +2120,7 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
   const root = requireObject(raw, "");
   rejectUnknownKeys(
     root,
-    ["version", "format_version", "campaign_id", "non_combatants", "steps", "watchers"],
+    ["version", "format_version", "campaign_id", "non_combatants", "story_bodies", "steps", "watchers"],
     "",
   );
 
@@ -1544,6 +2163,7 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
   });
 
   const nonCombatants = parseNonCombatants(root["non_combatants"], "/non_combatants");
+  const storyBodies = parseStoryBodies(root["story_bodies"], "/story_bodies");
   const watchers = parseWatchers(root["watchers"], "/watchers");
 
   return {
@@ -1551,6 +2171,7 @@ export function parseCriticalPath(raw: unknown): CriticalPath {
     formatVersion: CRITICAL_PATH_FORMAT_VERSION,
     campaignId,
     nonCombatants,
+    storyBodies,
     steps,
     watchers,
   };
@@ -1688,6 +2309,41 @@ function parseNonCombatants(value: unknown, pointer: string): NonCombatants {
   };
 }
 
+/** The `story_bodies` block (format 14), or a refusal. Required whole. */
+function parseStoryBodies(value: unknown, pointer: string): StoryBodies {
+  const obj = requireObject(value, pointer);
+  rejectUnknownKeys(obj, ["bodies", "examined"], pointer);
+  const rawBodies = obj["bodies"];
+  if (!Array.isArray(rawBodies)) {
+    fail(`${pointer}/bodies`, `must be an array, got ${describe(rawBodies)}`);
+  }
+  const strings = (v: unknown, at: string): string[] => {
+    if (!Array.isArray(v)) fail(at, `must be an array, got ${describe(v)}`);
+    return v.map((x, i) => {
+      if (typeof x !== "string" || x.length === 0) {
+        fail(`${at}/${i}`, `must be a non-empty string, got ${describe(x)}`);
+      }
+      return x;
+    });
+  };
+  const bodies = rawBodies.map((b, i) => {
+    const at = `${pointer}/bodies/${i}`;
+    const row = requireObject(b, at);
+    rejectUnknownKeys(row, ["select", "of", "reads", "waves"], at);
+    const reads = strings(row["reads"], `${at}/reads`);
+    if (reads.length === 0) fail(`${at}/reads`, "a story body states what reads its death");
+    return {
+      select: requireString(row, "select", at),
+      of: requireString(row, "of", at),
+      reads,
+      waves: strings(row["waves"], `${at}/waves`),
+    };
+  });
+  const examined = requireInteger(obj, "examined", pointer);
+  if (examined < 0) fail(`${pointer}/examined`, "must be a non-negative integer");
+  return { bodies, examined };
+}
+
 /** Parse `critical-path.json` text: JSON.parse then structural validation. */
 export function parseCriticalPathJson(text: string): CriticalPath {
   let raw: unknown;
@@ -1751,6 +2407,10 @@ function parseAftermathEntry(value: unknown, pointer: string): AftermathEntry {
       };
     case "position": {
       const from = ob["from"] as Record<string, unknown> | undefined;
+      // Absent: a teleport of the party, which carries every member.
+      if (from === undefined) {
+        return { path, verb, observable: { kind, to: vec(ob["to"], `${pointer}/observable/to`) } };
+      }
       if (typeof from !== "object" || from === null) {
         fail(`${pointer}/observable/from`, "must be an object with min and max");
       }

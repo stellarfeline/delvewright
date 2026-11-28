@@ -724,7 +724,8 @@ bytes, so it is the one step a tiled zone does not have.
 `audit` is the gate that runs on the bytes rather than on the expansion:
 hard-forbidden blocks (`DW0731`), blocks the pinned version does not have
 (`DW0733`), block states that omit a property carrying the block's shape
-(`DW0735`), and the palette allowlist (`DW0730`). A grammar prefab passes it by
+(`DW0735`), and template entities that are not item holders (`DW0730`). A
+grammar prefab passes it by
 construction for both block checks — the export refuses an unknown state and an
 under-specified shape alike — but a *hand-built* or ingested piece does not, so
 `audit` is where those classes are caught for everything else.
@@ -895,8 +896,10 @@ region and a trap's pre-wired hardware, each writing only the keys it means.
 reader acts on it, and a piece that says what each of its anchors is for can be
 reviewed without the campaign that binds them in hand.
 `resolves_to` is which element of the piece's own contract the anchor lands in —
-`space:`, `no_body:`, `via:`, `bar:` or `way:` and the element's name — resolved
-by whoever wrote the document, never by the reader.
+`space:`, `no_body:`, `via:`, `bar:` or `way:` and the element's name, or
+`holder:<family>` (`container`, `frame`, `stand`) for an anchor on the item
+holder at a cell no declared element holds — resolved by whoever wrote the
+document, never by the reader.
 
 `role` is **what the anchor is for**, from a closed vocabulary the compiler owns,
 and a term it does not know is refused by name (`DW0346`). There are two terms:

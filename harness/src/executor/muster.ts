@@ -35,6 +35,10 @@ export const methods = {
     // different fact from a body the server never seated, and only the census
     // (`#wcred_<wave>`, zeroed by `spawn_<wave>`) can tell them apart.
     const credited = (await this.census(enc))?.summary.credited;
+    // A wave that scales with the party (spec-0134 §4) was seated for the
+    // players its spawn counted, into the plan's holder: read it beside the
+    // probe, so the bodies are judged at the size they were seated for.
+    const partySize = enc.muster.partySize === undefined ? undefined : await this.readPartySize(enc.muster.partySize);
     const deadline = Date.now() + CENSUS_TIMEOUT_MS;
     for (;;) {
       const sum = this.musterSummaries.get(enc.wave);
@@ -44,6 +48,7 @@ export const methods = {
           sum,
           this.musterBodies.get(sum.seq) ?? [],
           credited,
+          { size: partySize, cap: this.partyCap },
         );
         this.musters.set(enc.wave, verdict);
         // A reading of nothing at a step's open is provisional: an approach
@@ -92,19 +97,36 @@ export const methods = {
   },
 
   /**
+   * The value of a `dw.sys` holder a scaling wave's spawn wrote the party size
+   * to, or `undefined` when the server did not state one.
+   */
+  async readPartySize(this: MineflayerExecutor, holder: string): Promise<number | undefined> {
+    const marker = `[dw:muster-party ${holder} `;
+    const reply = await this.bracketed([
+      `/tellraw @s ${JSON.stringify([{ text: marker }, { score: { name: holder, objective: "dw.sys" } }, { text: "]" }])}`,
+    ]);
+    if (!reply.answered) return undefined;
+    const line = reply.lines.find((l) => l.includes(marker));
+    if (!line) return undefined;
+    const m = /^(-?\d+)\]/.exec(line.slice(line.indexOf(marker) + marker.length));
+    return m ? Number(m[1]) : undefined;
+  },
+
+  /**
    * Which planned wave a body is of, asked of the SERVER: the census of each
    * candidate wave, by its tag, matched to where the body stands.
    *
    * The body is loaded (it has just hit the bot), so its own census line exists
-   * wherever it has wandered. Candidates are the waves a reading or a die-retry
-   * stake could be riding on — the rest cannot change what happens to the body —
-   * nearest anchor first, and the first match ends the search. `undefined` when no
-   * candidate's census places a body there: an ambusher, an actor, a wave with
-   * nothing owed.
+   * wherever it has wandered. Candidates are the waves a reading could be riding
+   * on — the rest cannot change what happens to the body — nearest anchor first,
+   * and the first match ends the search. `undefined` when no candidate's census
+   * places a body there: an ambusher, an actor, a wave with nothing owed. The
+   * wave the die-retry stage protects is not a candidate: `stageAway` asks the
+   * server by UUID whether a body wears its tag (`bodyWears`).
    */
   async waveOfBody(this: MineflayerExecutor, pos: Vec3Tuple): Promise<Encounter | undefined> {
     const candidates = (this.combatPlan?.encounters ?? []).filter(
-      (enc) => this.protectedWave?.wave === enc.wave || this.readingOwed(enc),
+      (enc) => this.protectedWave?.wave !== enc.wave && this.readingOwed(enc),
     );
     const dist = (enc: Encounter): number =>
       Math.hypot(pos[0] - enc.pos[0], pos[1] - enc.pos[1], pos[2] - enc.pos[2]);

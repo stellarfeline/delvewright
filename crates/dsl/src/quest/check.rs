@@ -13,7 +13,6 @@ use crate::validate::{
     AnchorProviders, check_block_field, for_each_effect_deep, graph_has_cycle, produced_flags,
     station_kind_diag,
 };
-use crate::wave::check_enchantments;
 use crate::{Objective, PlannedQuest, QuestEffect, Verb};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -105,6 +104,250 @@ crate::dw_code! {
     pub const PARTY_CARRIER_SCHEDULED: DwCode = DwCode::new("DW0357", ExitTier::Build);
 }
 
+crate::dw_code! {
+    /// (spec-0133 §7) **A limit the player is not told about**: an objective
+    /// with a `limit` that is not announced (no `title`, or an `announcement`
+    /// resolving to `hidden`). The clock would run on something the player was
+    /// never told exists. Validation-tier (exit 1).
+    pub const LIMIT_UNANNOUNCED: DwCode = DwCode::new("DW1085", ExitTier::Build);
+}
+
+crate::dw_code! {
+    /// (spec-0133 §7) **A clock that starts after the thing it closes**: a
+    /// `limit.from` naming the limited objective itself, an objective of
+    /// another quest, or one that is not an `after`-ancestor of the limited
+    /// one. Validation-tier (exit 1).
+    pub const LIMIT_STARTS_AFTER: DwCode = DwCode::new("DW1086", ExitTier::Build);
+}
+
+/// The document-tier `limit` refusals (spec-0133 §2, §7): `DW0100` for a
+/// window outside `20..=720000` ticks or an empty `on_expire`, `DW1085` for a
+/// limit on an objective the party is not told about, `DW1086` for a clock
+/// started by an objective that is not one of the limited one's ancestors.
+pub(crate) fn limit_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
+    use crate::{LIMIT_MAX_TICKS, LIMIT_MIN_TICKS, LimitFrom};
+    let guidance = &c.quests.content.guidance;
+    for (qi, q) in c.quests.content.quests.iter().enumerate() {
+        for (oi, o) in q.objectives.iter().enumerate() {
+            let Some(limit) = o.limit() else { continue };
+            let path = format!("/content/quests/{qi}/objectives/{oi}/limit");
+            if !(LIMIT_MIN_TICKS..=LIMIT_MAX_TICKS).contains(&limit.ticks) {
+                d.push(Diagnostic::error(
+                    codes::SCHEMA,
+                    "quests",
+ format!("{path}/ticks"),
+                    format!(
+                        "`limit.ticks` on objective `{}` is {}: the window is {LIMIT_MIN_TICKS} to {LIMIT_MAX_TICKS} game ticks (one second to the ten-hour ceiling of a delve; 20 ticks are one second).",
+                        o.id(),
+                        limit.ticks
+                    ),
+                ));
+            }
+            if limit.on_expire.as_ref().is_some_and(Vec::is_empty) {
+                d.push(Diagnostic::error(
+                    codes::SCHEMA,
+                    "quests",
+ format!("{path}/on_expire"),
+                    format!(
+                        "`limit.on_expire` on objective `{}` has no effects. The schema requires at least one (`minItems: 1`): add what expiry does, or remove `on_expire`.",
+                        o.id()
+                    ),
+                ));
+            }
+            if !o.announced(guidance) {
+                let why = if o.title().is_none_or(|t| t.trim().is_empty()) {
+                    "it has no `title`"
+                } else {
+                    "its `announcement` resolves to `hidden`"
+                };
+                d.push(Diagnostic::error(
+                    LIMIT_UNANNOUNCED,
+                    "quests",
+                    path.clone(),
+                    format!(
+                        "objective `{}` carries a `limit` of {} tick(s) but the party is never told it exists: {why}. A clock the player cannot see is a hazard they cannot see. Give the objective a `title` and show its announcement, or remove the `limit`.",
+                        o.id(),
+                        limit.ticks
+                    ),
+                ));
+            }
+            if let LimitFrom::Objective(start) = &limit.from {
+                let in_quest = q.objectives.iter().any(|x| x.id() == start);
+                let why = if start == o.id() {
+                    Some("it names the limited objective itself".to_string())
+                } else if !in_quest {
+                    Some(format!(
+                        "`{start}` is not an objective of quest `{}` — a clock runs inside one quest",
+                        q.id
+                    ))
+                } else if !after_ancestors(q, o.id().as_str()).contains(start.as_str()) {
+                    Some(format!(
+                        "`{start}` is not an `after`-ancestor of `{}`, so the clock can start after the objective it closes is already open, or never",
+                        o.id()
+                    ))
+                } else {
+                    None
+                };
+                if let Some(why) = why {
+                    d.push(Diagnostic::error(
+                        LIMIT_STARTS_AFTER,
+                        "quests",
+ format!("{path}/from"),
+                        format!(
+                            "objective `{}`'s `limit.from` names `{start}`, a clock that starts after the thing it closes: {why}. Name one of `{}`'s `after` ancestors, or use `activation`.",
+                            o.id(),
+                            o.id()
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+}
+
+crate::dw_code! {
+    /// (spec-0133 §1 as amended) **A failure that never takes**: a
+    /// `fail-objective` in a bundle that can only fire once its objective is
+    /// already settled — the objective's own completion bundle, its own
+    /// `on_expire`, or its quest's `on_complete` — so it can fail nothing.
+    /// Validation-tier (exit 1).
+    pub const FAIL_NEVER_TAKES: DwCode = DwCode::new("DW1111", ExitTier::Build);
+}
+
+/// The document-tier `fail-objective` refusals: `DW0112` for an objective no
+/// quest declares, `DW1111` for a failure in a bundle that fires only once its
+/// objective has settled.
+pub(crate) fn failure_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
+    use crate::EffectRootOwner as O;
+    let mut quest_of: BTreeMap<&str, &str> = BTreeMap::new();
+    for q in &c.quests.content.quests {
+        for o in &q.objectives {
+            quest_of.insert(o.id().as_str(), q.id.as_str());
+        }
+    }
+    crate::for_each_effect_root(c, &mut |site, list| {
+        let mut sites: Vec<(String, &crate::ObjectiveId)> = Vec::new();
+        fn walk<'e>(
+            list: &'e [QuestEffect],
+            base: &str,
+            out: &mut Vec<(String, &'e crate::ObjectiveId)>,
+        ) {
+            for (i, e) in list.iter().enumerate() {
+                let path = format!("{base}/{i}");
+                if let Some(o) = e.fail_objective() {
+                    out.push((path.clone(), o));
+                }
+                for (label, _, nested) in e.nested_effect_lists_labeled() {
+                    walk(nested, &format!("{path}/{label}"), out);
+                }
+            }
+        }
+        walk(list, &site.path, &mut sites);
+        for (path, objective) in sites {
+            let oid = objective.as_str();
+            let Some(&quest) = quest_of.get(oid) else {
+                d.push(Diagnostic::error(
+                    codes::DANGLING_REF,
+                    site.stage,
+                    format!("{path}/objective"),
+                    format!(
+                        "`fail-objective` names `{oid}`, which no quest declares as an objective. Name the objective the story loses."
+                    ),
+                ));
+                continue;
+            };
+            let why = match &site.owner {
+                O::ObjectiveComplete { objective, .. } if *objective == oid => {
+                    Some("its own completion bundle, which fires only once it is done")
+                }
+                O::ObjectiveExpire { objective, .. } if *objective == oid => {
+                    Some("its own `on_expire`, which fires only once it has expired")
+                }
+                O::QuestComplete { quest: q } if q.id.as_str() == quest => Some(
+                    "its quest's `on_complete`, which fires only once every objective of the quest is settled",
+                ),
+                _ => None,
+            };
+            if let Some(why) = why {
+                d.push(Diagnostic::error(
+                    FAIL_NEVER_TAKES,
+                    site.stage,
+                    path,
+                    format!(
+                        "`fail-objective` on `{oid}` sits in {why}, so it can fail nothing. Put it in the bundle of the event that loses the task — a kill, a trigger, another objective's completion — or remove it."
+                    ),
+                ));
+            }
+        }
+    });
+}
+
+/// Every objective `id` is transitively `after`, inside quest `q`.
+pub(crate) fn after_ancestors<'a>(q: &'a crate::Quest, id: &str) -> BTreeSet<&'a str> {
+    let mut seen: BTreeSet<&'a str> = BTreeSet::new();
+    let mut stack: Vec<&str> = vec![id];
+    while let Some(cur) = stack.pop() {
+        let Some(o) = q.objectives.iter().find(|o| o.id().as_str() == cur) else {
+            continue;
+        };
+        // A clock starts at an objective that certainly comes first: a
+        // quorum's member may lapse and never be done.
+        for a in o.after_required() {
+            if seen.insert(a.as_str()) {
+                stack.push(a.as_str());
+            }
+        }
+    }
+    seen
+}
+
+/// **A quorum's shape** (spec-0134 §7), at the schema tier (`DW0100`): the
+/// schema states `at_least` in `1..=|any| − 1` and a member named once, and
+/// serde enforces neither. A quorum of every member is the plain list; a
+/// quorum of none is no requirement; a member named twice counts twice.
+pub(crate) fn quorum_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
+    for (i, q) in c.quests.content.quests.iter().enumerate() {
+        for (j, o) in q.objectives.iter().enumerate() {
+            for (m, t) in o.after_terms().iter().enumerate() {
+                let crate::AfterTerm::Quorum(qu) = t else {
+                    continue;
+                };
+                let base = format!("/content/quests/{i}/objectives/{j}/after/{m}");
+                let n = qu.any.len() as u32;
+                if qu.at_least == 0 || qu.at_least >= n {
+                    d.push(Diagnostic::error(
+                        codes::SCHEMA,
+                        "quests",
+                        format!("{base}/at_least"),
+                        format!(
+                            "objective `{}` waits for any {} of {n} objective(s): a quorum asks \
+                             for at least one and fewer than all of its members — of all of \
+                             them, list them as plain `after` ids; of none, remove the quorum",
+                            o.id(),
+                            qu.at_least
+                        ),
+                    ));
+                }
+                let mut seen = BTreeSet::new();
+                for (k, id) in qu.any.iter().enumerate() {
+                    if !seen.insert(id.as_str()) {
+                        d.push(Diagnostic::error(
+                            codes::SCHEMA,
+                            "quests",
+                            format!("{base}/any/{k}"),
+                            format!(
+                                "objective `{}`'s quorum names `{id}` twice — a member counts \
+                                 once; remove the repeat",
+                                o.id()
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub(crate) fn after_ordering(c: &Campaign, d: &mut Vec<Diagnostic>) {
     for (i, q) in c.quests.content.quests.iter().enumerate() {
         let local: BTreeSet<&str> = q.objectives.iter().map(|o| o.id().as_str()).collect();
@@ -112,9 +355,11 @@ pub(crate) fn after_ordering(c: &Campaign, d: &mut Vec<Diagnostic>) {
             .objectives
             .iter()
             .map(|o| {
+                // Every member of a quorum is an edge of the order (spec-0134
+                // §7): a cycle through one is a cycle.
                 let deps = o
-                    .after()
-                    .iter()
+                    .after_edges()
+                    .into_iter()
                     .map(|x| x.as_str())
                     .filter(|x| local.contains(x))
                     .collect();
@@ -129,7 +374,7 @@ pub(crate) fn after_ordering(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 format!("/content/quests/{i}/objectives"),
                 format!(
                     "objective `after` ordering in quest `{}` contains a cycle — the `after` \
-                     edges must form a DAG; remove one `after` entry to break the cycle",
+ edges must form a DAG; remove one `after` entry to break the cycle",
                     q.id
                 ),
             ));
@@ -332,14 +577,14 @@ fn check_one_status_effect(
             format!("{path}/seconds"),
             format!(
                 "`give-effect` duration {seconds}s is out of range — it must be between 1 and {} \
-                 seconds. {}",
+ seconds. {}",
                 crate::MAX_EFFECT_SECONDS,
                 if seconds == 0 {
                     "Zero grants nothing at all: the effect is applied and gone before the next \
-                     tick, so the beat reports green and the player sees nothing."
+ tick, so the beat reports green and the player sees nothing."
                 } else {
                     "The ceiling is vanilla's own field width (past the 10-hour delve ceiling), \
-                     so a value above it is a duration typed in ticks or milliseconds."
+ so a value above it is a duration typed in ticks or milliseconds."
                 }
             ),
         ));
@@ -351,7 +596,7 @@ fn check_one_status_effect(
             format!("{path}/amplifier"),
             format!(
                 "`give-effect` amplifier {amplifier} is out of range — vanilla stores it in an \
-                 unsigned byte, so {} is the end of the field, not a policy",
+ unsigned byte, so {} is the end of the field, not a policy",
                 crate::MAX_POTION_AMPLIFIER
             ),
         ));
@@ -450,43 +695,6 @@ fn check_carrier_one_not_scheduled(
     }
 }
 
-/// `give-item` enchantments (`DW0433`/`DW0434`) at **every effect root**, at
-/// any nesting depth: the same checks a `loot` stack and an equipped piece get,
-/// because it is the same field on the same object — an item stack.
-pub(crate) fn give_item_enchantment_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
-    let reg = crate::registry::VendoredEnchantmentRegistry::v1_21_11();
-    fn walk(
-        stage: &'static str,
-        path: &str,
-        list: &[QuestEffect],
-        reg: &dyn crate::registry::EnchantmentRegistry,
-        d: &mut Vec<Diagnostic>,
-    ) {
-        for (n, eff) in list.iter().enumerate() {
-            let p = format!("{path}/{n}");
-            if let Verb::GiveItem {
-                item, enchantments, ..
-            } = &eff.verb
-            {
-                check_enchantments(
-                    enchantments,
-                    &format!("`give-item` item `{item}`"),
-                    stage,
-                    &format!("{p}/enchantments"),
-                    reg,
-                    d,
-                );
-            }
-            for (seg, _key, inner) in eff.nested_effect_lists_labeled() {
-                walk(stage, &format!("{p}/{seg}"), inner, reg, d);
-            }
-        }
-    }
-    crate::effects::for_each_effect_root(c, &mut |site, list| {
-        walk(site.stage, &site.path, list, &reg, d);
-    });
-}
-
 /// Validate a v0.4-relevant [`QuestEffect`]'s refs: `set-block` block id
 /// (`DW0193`), `despawn-npc`/`move-npc` npc ids (`DW0112`), `move-npc` speed
 /// positivity, `cutscene` shape (`DW0199`). Item/wave/flag refs are covered by
@@ -539,7 +747,7 @@ pub(crate) fn check_effect_v04(
                 format!("{base_path}/npc"),
                 format!(
                     "`{verb}` references unknown npc `{npc}` — declare it in stage 2 or correct \
-                     the reference"
+ the reference"
                 ),
             ));
         }
@@ -585,10 +793,10 @@ fn anchor_resolves(
             format!("/content/quests/{qi}/objectives/{oi}/{field}"),
             format!(
                 "objective `{field}` anchor `{anchor}` is not provided by the prefab bound to \
-                 this quest's area — {remedy}",
+ this quest's area — {remedy}",
                 remedy = providers.anchor_remedy(
                     "use an anchor the prefab exposes (anchor names come from prefab metadata; \
-                     do NOT invent one)"
+ do NOT invent one)"
                 ),
             ),
         ));
@@ -719,7 +927,7 @@ pub(crate) fn cross_stage(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 format!("/content/quests/{i}"),
                 format!(
                     "stage-5 quest `{}` is not planned in stage 4 — add a stage-4 plan entry with \
-                     id `{}` (every quest must be planned), or remove this expansion",
+ id `{}` (every quest must be planned), or remove this expansion",
                     q.id, q.id
                 ),
             ));
@@ -811,7 +1019,7 @@ fn trigger_agrees_with_plan(c: &Campaign, d: &mut Vec<Diagnostic>) {
                          lists {} — nothing at runtime waits for {}, so the party can take this \
                          quest before the ones the plan puts first. Arm it with \
                          `{{\"type\": \"quest-complete\", \"quest\": \"{}\"}}` (a quest its \
-                         `depends_on` lists), or empty its `depends_on`",
+ `depends_on` lists), or empty its `depends_on`",
                         q.id,
                         deps.iter()
                             .map(|x| format!("`{x}`"))
@@ -890,10 +1098,10 @@ pub(crate) fn quest_anchor_checks(
                     format!("/content/quests/{i}/objectives/{j}/anchor"),
                     format!(
                         "objective anchor `{anchor}` is not provided by the prefab bound to \
-                         this quest's area — {}",
+ this quest's area — {}",
                         providers.anchor_remedy(
                             "use an anchor the prefab exposes (anchor names come from prefab \
-                             metadata; do NOT invent one)"
+ metadata; do NOT invent one)"
                         ),
                     ),
                 ));
@@ -948,7 +1156,7 @@ pub(crate) fn quest_anchor_checks(
                         "`{verb}` anchor `{anchor}` is not provided by {scope} — {}",
                         providers.anchor_remedy(
                             "use an anchor a prefab exposes (anchor names come from prefab \
-                             metadata; do NOT invent one)"
+ metadata; do NOT invent one)"
                         ),
                         verb = eff.verb.tag(),
                     ),
@@ -1010,7 +1218,7 @@ pub(crate) fn quest_reference_checks(
                             format!("/content/quests/{i}/objectives/{j}/wave"),
                             format!(
                                 "`kill` objective references unknown wave `{wave}` — declare it \
-                                 in the stage-5 `waves` section or correct the reference"
+ in the stage-5 `waves` section or correct the reference"
                             ),
                         ));
                     } else if !spawned_waves.contains(wave.as_str()) {
@@ -1155,8 +1363,8 @@ pub(crate) fn quest_reference_checks(
                         format!("/content/quests/{i}/objectives/{j}/requires_flags/{m}"),
                         format!(
                             "objective `requires_flags` references flag `{f}`, which no \
-                             `set-flag` effect ever produces — add a `set-flag {{ flag: \"{f}\" }}` \
-                             effect on an earlier objective/quest, or correct the flag name"
+ `set-flag` effect ever produces — add a `set-flag {{ flag: \"{f}\" }}` \
+ effect on an earlier objective/quest, or correct the flag name"
                         ),
                     ));
                 }
@@ -1174,7 +1382,7 @@ pub(crate) fn quest_reference_checks(
                             "objective `forbids_flags` references flag `{f}`, which no `set-flag` \
                              effect ever produces — the gate can never suppress anything; add the \
                              producing `set-flag {{ flag: \"{f}\" }}` effect, or correct the flag \
-                             name"
+ name"
                         ),
                     ));
                 }
@@ -1191,20 +1399,7 @@ pub(crate) fn quest_reference_checks(
                     format!("/content/quests/{i}/{path}/wave"),
                     format!(
                         "`spawn-wave` effect references unknown wave `{w}` — declare it in the \
-                         stage-5 `waves` section or correct the reference"
-                    ),
-                ));
-            }
-            if let Some(it) = eff.give_item()
-                && !items.contains(it)
-            {
-                d.push(Diagnostic::error(
-                    codes::ITEM_UNKNOWN,
-                    "quests",
-                    format!("/content/quests/{i}/{path}/item"),
-                    format!(
-                        "`give-item` item `{it}` is not in the pinned 1.21.11 item registry — use \
-                         a valid namespaced item id (e.g. `minecraft:golden_apple`)"
+ stage-5 `waves` section or correct the reference"
                     ),
                 ));
             }
@@ -1218,8 +1413,8 @@ pub(crate) fn quest_reference_checks(
                         format!("/content/quests/{i}/{path}/when/requires_flags/{n}"),
                         format!(
                             "effect `requires_flags` references flag `{f}`, which no `set-flag` \
-                             effect ever produces — add a `set-flag {{ flag: \"{f}\" }}` effect \
-                             earlier, or correct the flag name"
+ effect ever produces — add a `set-flag {{ flag: \"{f}\" }}` effect \
+ earlier, or correct the flag name"
                         ),
                     ));
                 }
@@ -1235,7 +1430,7 @@ pub(crate) fn quest_reference_checks(
                             "effect `forbids_flags` references flag `{f}`, which no `set-flag` \
                              effect ever produces — the gate can never suppress anything; add the \
                              producing `set-flag {{ flag: \"{f}\" }}` effect, or correct the flag \
-                             name"
+ name"
                         ),
                     ));
                 }
@@ -1267,7 +1462,7 @@ pub(crate) fn quest_prop_checks(c: &Campaign, blocks: &dyn BlockRegistry, d: &mu
                     d.push(Diagnostic::error(
                         INTERACT_PROP_STEPPED,
                         "quests",
-                        format!("/content/quests/{i}/objectives/{j}/prop/block"),
+ format!("/content/quests/{i}/objectives/{j}/prop/block"),
                         format!(
                             "`interact` objective `{}` uses `{}` as its prop, a block a player \
                              fires by stepping on it — but an `interact` completes on a \
@@ -1378,7 +1573,7 @@ pub(crate) fn quest_dangling_refs(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 format!("/content/quests/{i}/trigger/quest"),
                 format!(
                     "quest trigger `quest-complete` references unknown quest `{quest}` — declare \
-                     that quest in stage 5 or correct the reference"
+ that quest in stage 5 or correct the reference"
                 ),
             );
         }
@@ -1392,16 +1587,29 @@ pub(crate) fn quest_dangling_refs(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     format!("/content/quests/{i}/objectives/{j}/npc"),
                     format!(
                         "`talk-to` objective references unknown npc `{npc}` — declare it in \
-                         stage 2 or correct the reference"
+ stage 2 or correct the reference"
                     ),
                 );
             }
-            for (m, aft) in obj.after().iter().enumerate() {
+            let named = obj
+                .after_terms()
+                .iter()
+                .enumerate()
+                .flat_map(|(m, t)| match t {
+                    crate::AfterTerm::Objective(id) => vec![(format!("after/{m}"), id)],
+                    crate::AfterTerm::Quorum(q) => q
+                        .any
+                        .iter()
+                        .enumerate()
+                        .map(|(k, id)| (format!("after/{m}/any/{k}"), id))
+                        .collect(),
+                });
+            for (at, aft) in named {
                 dangling(
                     d,
                     local_objs.contains(aft.as_str()),
                     "quests",
-                    format!("/content/quests/{i}/objectives/{j}/after/{m}"),
+                    format!("/content/quests/{i}/objectives/{j}/{at}"),
                     format!(
                         "objective `after` references unknown objective `{aft}` — `after` may \
                          only name another objective in the same quest; declare it or correct \
@@ -1418,7 +1626,7 @@ pub(crate) fn quest_dangling_refs(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 format!("/content/quests/{i}/on_objective_complete/{key}"),
                 format!(
                     "`on_objective_complete` is keyed by unknown objective `{key}` — the key must \
-                     name an objective declared in this quest; declare it or correct the key"
+ name an objective declared in this quest; declare it or correct the key"
                 ),
             );
         }
@@ -1479,16 +1687,16 @@ impl ActivityBinding {
     /// quests are all unexpanded reads as a zero binding of this check.
     pub fn to_json(&self) -> serde_json::Value {
         serde_json::json!({
-            "code": ACTIVITY_NOT_CARRIED_OUT.id(),
-            "lines": self.lines,
-            "judged": self.judged,
-            "examined": self.judged,
-            "undeclared": self.undeclared.iter().map(|(q, acts)| serde_json::json!({
-                "quest": q,
-                "acts": acts.iter().map(|a| a.as_str()).collect::<Vec<_>>(),
-            })).collect::<Vec<_>>(),
-            "refused": self.refused,
-        })
+                   "code": ACTIVITY_NOT_CARRIED_OUT.id(),
+        "lines": self.lines,
+                   "judged": self.judged,
+        "examined": self.judged,
+                   "undeclared": self.undeclared.iter().map(|(q, acts)| serde_json::json!({
+        "quest": q,
+                       "acts": acts.iter().map(|a| a.as_str()).collect::<Vec<_>>(),
+                   })).collect::<Vec<_>>(),
+                   "refused": self.refused,
+               })
     }
 }
 

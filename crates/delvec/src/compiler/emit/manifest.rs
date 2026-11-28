@@ -275,6 +275,7 @@ pub(super) fn emit_critical_path(
         &fired,
         layout,
         witnesses,
+        routes,
     )
 }
 
@@ -298,6 +299,31 @@ pub(super) struct CutsceneHolds<'a> {
     pub(super) en_route: &'a [Option<u32>],
 }
 
+/// **How long after its own act an objective that runs a race's course may
+/// wait for that race to be over** (spec-0139 §3), in ticks: the race's
+/// `grace_ticks` — the race is over that long after its first finisher at the
+/// latest — or, for a race with no grace, the longest walk any of its listed
+/// racers is planned (a party's finish waits on them alone). `None` for an
+/// objective with no course, and for a race with neither, whose end is the
+/// party's own finish.
+pub(super) fn race_wait_ticks(
+    plan: &Plan,
+    objective: &str,
+    actor_moves: &[crate::compiler::nav::ActorMovePlan],
+) -> Option<u64> {
+    let (_, o) = plan::objective_quest(plan.campaign, objective)?;
+    let race = plan.campaign.quests.content.race(o.course()?.as_str())?;
+    if let Some(g) = race.grace_ticks {
+        return Some(u64::from(g));
+    }
+    actor_moves
+        .iter()
+        .filter(|m| race.racers.iter().any(|a| a.as_str() == m.actor))
+        .map(|m| m.ticks() as u64)
+        .max()
+        .filter(|t| *t > 0)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn critical_path_json(
     plan: &Plan,
@@ -311,6 +337,7 @@ pub(super) fn critical_path_json(
     fired: &BTreeSet<String>,
     layout: &plan::ExportedLayout,
     witnesses: &[(String, Vec<Value>)],
+    routes: &[crate::compiler::nav::LegRoute],
 ) -> Value {
     // spec-0108 §6.3: what the world the ending left looks like, for the bot to
     // read after the campaign marker and the tail — each aftermath line of the
@@ -336,6 +363,9 @@ pub(super) fn critical_path_json(
     let keep_out = &firing.keep_out;
     // spec-0132 §5.3: the `outrun` bodies loose while each step is walked.
     let pursuers = plan::pursuers_by_step(plan.campaign, &plan.namespace, walked, firing);
+    // The latest a `kill` step's wave is seated after the step opens, when an
+    // earlier completion seats it later than at once (`combat::seat_ticks`).
+    let seats = crate::compiler::combat::seat_ticks(plan.campaign, walked);
     let steps: Vec<Value> = walked
         .iter()
         .enumerate()
@@ -345,9 +375,19 @@ pub(super) fn critical_path_json(
                 Step::SelectClass { class_id, command } => json!({
                     "action": "select-class", "class": class_id, "command": command
                 }),
-                Step::TalkTo { objective_id, npc_id, pos, command } => json!({
+                Step::TalkTo { objective_id: Some(objective_id), npc_id, pos, command, .. } => json!({
                     "action": "talk-to", "objective": objective_id, "npc": npc_id,
                     "pos": pos, "command": command
+                }),
+                // A story world's choice (format 10): an option that completes
+                // no objective, passed on the flags it sets (`sets`), read as
+                // the mock step reads its terms.
+                Step::TalkTo { objective_id: None, npc_id, pos, command, sets } => json!({
+                    "action": "choose", "npc": npc_id, "pos": pos, "command": command,
+                    "sets": sets.iter().map(|t| json!({
+                        "objective": t.objective, "holder": t.holder(),
+                        "min": t.min, "max": t.max, "negate": t.negate,
+                    })).collect::<Vec<_>>(),
                 }),
                 // `completion` is the volume the server adjudicates in, not a
                 // second description of it: it comes off the same
@@ -358,11 +398,34 @@ pub(super) fn critical_path_json(
                     "action": "reach", "objective": objective_id, "anchor": anchor_id,
                     "pos": pos, "radius": radius, "completion": completion.to_json()
                 }),
-                Step::Kill { objective_id, wave_id, pos, tag, count } => json!({
-                    "action": "kill", "objective": objective_id, "wave": wave_id,
-                    "pos": pos, "tag": tag, "count": count
-                }),
-                Step::Collect { objective_id, item, count, pos, dropped } => {
+                Step::Kill { objective_id, wave_id, pos, tag, count } => {
+                    let mut v = json!({
+                        "action": "kill", "objective": objective_id, "wave": wave_id,
+                        "pos": pos, "tag": tag, "count": count
+                    });
+                    // Present only on a kill whose wave a beat seats later
+                    // than the completion before it, so every other path is
+                    // byte-identical.
+                    if let Some(t) = seats[i]
+                        && let Some(obj) = v.as_object_mut()
+                    {
+                        obj.insert("seat_ticks".to_string(), json!(t));
+                    }
+                    // Format 13: the world-writing triggers this path never
+                    // performs that the fight's own bodies may fire while it
+                    // is taken (`combat::fight_may_fire`). Present only when
+                    // there is one, so every other path is byte-identical.
+                    let away = firing.unattended.get(i).map_or_else(Vec::new, |u| {
+                        crate::compiler::combat::fight_may_fire(plan.campaign, wave_id, u)
+                    });
+                    if !away.is_empty()
+                        && let Some(obj) = v.as_object_mut()
+                    {
+                        obj.insert("unattended".to_string(), json!(away));
+                    }
+                    v
+                }
+                Step::Collect { objective_id, item, count, pos, dropped, gathered } => {
                     let mut v = json!({
                         "action": "collect", "objective": objective_id, "item": item,
                         "count": count, "pos": pos
@@ -374,18 +437,57 @@ pub(super) fn critical_path_json(
                     {
                         obj.insert("dropped_by".to_string(), json!(w));
                     }
+                    // v0.81: present only on a gathered collect, so every
+                    // other `critical-path.json` is byte-identical.
+                    if *gathered
+                        && let Some(obj) = v.as_object_mut()
+                    {
+                        obj.insert("gathered".to_string(), json!(true));
+                        // Format 17: the act, where it is a use on a body
+                        // (`bodies::use_yielding`) — the item held and the kind
+                        // used — so the bot performs it instead of being handed
+                        // the item.
+                        if let Some((tool, kind)) = crate::compiler::bodies::use_yielding(item) {
+                            obj.insert("use".to_string(), json!({ "item": tool, "on": kind }));
+                        }
+                    }
                     v
                 }
-                Step::Interact { objective_id, anchor_id, pos, command, requires_item, block } => json!({
-                    "action": "interact", "objective": objective_id, "anchor": anchor_id,
-                    "pos": pos, "command": command, "requires_item": requires_item,
-                    "block": block
-                }),
+                Step::Interact { objective_id, anchor_id, pos, command, requires_item, block, .. } => {
+                    let mut v = json!({
+                        "action": "interact", "objective": objective_id, "anchor": anchor_id,
+                        "pos": pos, "command": command, "requires_item": requires_item,
+                        "block": block
+                    });
+                    // An area: the stance the build proved clicks it (where
+                    // the route's leg ends), the cell of its top face and the
+                    // point the bot aims at, and the tiles it may land on —
+                    // every one of them the one press.
+                    if let (Some(c), Some(p)) = (
+                        plan.area_clicks.get().and_then(|m| m.get(objective_id.as_str())),
+                        crate::compiler::pressable::press_of_objective(plan, objective_id),
+                    ) && let (Some(obj), Some(a)) = (v.as_object_mut(), &p.area)
+                    {
+                        obj.insert("stand".to_string(), json!(c.stance));
+                        obj.insert(
+                            "area".to_string(),
+                            json!({
+                                "cell": c.cell,
+                                "aim": c.aim,
+                                "tiles": a.tiles.iter().map(|t| {
+                                    let (lo, hi) = t.aabb();
+                                    json!({"min": lo, "max": hi})
+                                }).collect::<Vec<_>>(),
+                            }),
+                        );
+                    }
+                    v
+                }
                 // A path act that proves no objective: it passes on the trigger's
                 // own fired marker (`[dw:complete <campaign> trigger/<id>]`,
                 // broadcast from its bundle), never on the click landing. `anchor`
                 // / `npc` / `range` are present exactly when the kind has one.
-                Step::Trigger { trigger_id, on, anchor_id, npc_id, assembly_id, pos, range, stand, block } => {
+                Step::Trigger { trigger_id, on, anchor_id, npc_id, assembly_id, pos, range, stand, block, item } => {
                     let mut v = json!({
                         "action": "trigger", "trigger": trigger_id, "on": on, "pos": pos
                     });
@@ -393,7 +495,14 @@ pub(super) fn critical_path_json(
                         // spec-0083 §4: a trigger that carries the party says
                         // where to stand to be carried; its `transport` is the
                         // link's `to`, written below like every carried step's.
-                        if let Some(c) = stand {
+                        // spec-0134 §2: a shot is loosed from the stance the
+                        // build proved sees its target.
+                        let shot = plan
+                            .act_stances
+                            .get()
+                            .and_then(|m| m.get(trigger_id.as_str()))
+                            .copied();
+                        if let Some(c) = stand.or(shot) {
                             obj.insert("stand".to_string(), json!(c));
                         }
                         if let Some(a) = anchor_id {
@@ -411,6 +520,9 @@ pub(super) fn critical_path_json(
                         if let Some(b) = block {
                             obj.insert("block".to_string(), json!(b));
                         }
+                        if let Some(i) = item {
+                            obj.insert("item".to_string(), json!(i));
+                        }
                     }
                     v
                 }
@@ -421,6 +533,22 @@ pub(super) fn critical_path_json(
                     "action": "loop", "loop": loop_id, "pos": pos, "cross": cross,
                     "offset": offset, "times": times, "transport": transport
                 }),
+                // spec-0135 §6: a ride — walk to `board`, mount, be carried
+                // along `medium` at `rate`, leave at `leave`.
+                Step::Ride {
+                    vehicle_id, kind, pos, medium, rate, transport, steering_item, body, boards,
+                    stays,
+                } => {
+                    let mut v = json!({
+                        "action": "ride", "vehicle": vehicle_id, "kind": kind,
+                        "board": pos, "pos": pos, "medium": medium, "rate": rate,
+                        "leave": transport, "body": body, "boards": boards, "stays": stays
+                    });
+                    if let (Some(item), Some(obj)) = (steering_item, v.as_object_mut()) {
+                        obj.insert("steering_item".to_string(), json!(item));
+                    }
+                    v
+                }
                 // spec-0108 §6.5: an act the bot runs as the engine's own bundle
                 // function, asserting the terms it changes before and after.
                 Step::Mock { act, kind, function, before, after } => {
@@ -434,6 +562,41 @@ pub(super) fn critical_path_json(
                         "before": before.iter().map(term).collect::<Vec<_>>(),
                         "after": after.iter().map(term).collect::<Vec<_>>(),
                     })
+                }
+                // spec-0133 §8: a lapse — walk to `stand`, do nothing, pass on
+                // the expiry marker. `stand` is a cell of the proven route.
+                Step::Expire { objective_id, wait_ticks, pos, avoid, aggro, aboard } => {
+                    let keep: &[crate::compiler::reach::KeepOut] =
+                        keep_out.get(i).map_or(&[], Vec::as_slice);
+                    // A body stands on every cell a `talk-to` walks to; the
+                    // world model holds no entity, so those cells are named.
+                    let bodies: BTreeSet<[i32; 3]> = walked
+                        .iter()
+                        .filter_map(|x| match x {
+                            Step::TalkTo { pos, .. } => Some(*pos),
+                            _ => None,
+                        })
+                        .collect();
+                    // A lapse waited out aboard, after an act from the seat
+                    // (spec-0135 §5), is waited where the party sits, in the
+                    // vehicle the route proof seated it in.
+                    let stand = if aboard.is_some() {
+                        *pos
+                    } else {
+                        expire_stand(i, *pos, avoid, keep, *aggro, &bodies, routes)
+                    };
+                    // `pos` is the critical position, where the path left the
+                    // party and the proven leg into this step ends, as every
+                    // positioned step names its leg; `stand` is the cell the
+                    // party waits on.
+                    let mut v = json!({
+                        "action": "expire", "objective": objective_id,
+                        "wait_ticks": wait_ticks, "stand": stand, "pos": pos
+                    });
+                    if let (Some(vehicle), Some(obj)) = (aboard, v.as_object_mut()) {
+                        obj.insert("aboard".to_string(), json!(vehicle));
+                    }
+                    v
                 }
                 Step::AssertComplete { objective, value } => {
                     let mut v = json!({
@@ -478,7 +641,23 @@ pub(super) fn critical_path_json(
             // `reach` armed while the party performs it and not its own. The bot
             // keeps every walk of the step out of them by the selector's hitbox
             // rule. Present only when non-empty.
-            if let Some(ko) = keep_out.get(i)
+            // A lapse keeps out of its own objective's volume as well as the
+            // armed ones (spec-0133 §8).
+            let own: Vec<crate::compiler::reach::KeepOut> = match s {
+                Step::Expire { avoid, .. } => avoid.clone(),
+                _ => Vec::new(),
+            };
+            let joined: Option<Vec<crate::compiler::reach::KeepOut>> =
+                (!own.is_empty()).then(|| {
+                    keep_out
+                        .get(i)
+                        .into_iter()
+                        .flatten()
+                        .cloned()
+                        .chain(own.iter().cloned())
+                        .collect()
+                });
+            if let Some(ko) = joined.as_ref().or(keep_out.get(i))
                 && !ko.is_empty()
                 && let Some(obj) = step.as_object_mut()
             {
@@ -496,6 +675,53 @@ pub(super) fn critical_path_json(
                 && let Some(obj) = step.as_object_mut()
             {
                 obj.insert("cutscene_seconds".to_string(), json!(secs));
+            }
+            // Format 8 (spec-0134 §1): a step gated on a counted datum carries
+            // the census the harness stands in for the mob's own walk —
+            // present only when the step's gate reads one.
+            let mut census = step_census(plan, s);
+            // spec-0135 §5: a ride whose objective waits for its own rider
+            // carries that census — the bot, aboard at the ride's end, is the
+            // body it counts.
+            if let Step::Ride { vehicle_id, .. } = s
+                && let Some(o) = walked.get(i + 1).and_then(|n| n.objective())
+                && let Some(obj) = plan
+                    .campaign
+                    .quests
+                    .content
+                    .quests
+                    .iter()
+                    .flat_map(|q| &q.objectives)
+                    .find(|x| x.id().as_str() == o)
+            {
+                for (decl, need) in crate::compiler::nav::vehicle::riders_gates(plan.campaign, obj)
+                {
+                    let Some((lo, hi)) = decl.counts.as_ref().and_then(|k| plan.zone_box(&k.region))
+                    else {
+                        continue;
+                    };
+                    census.push(json!({
+                        "state": decl.id.as_str(),
+                        "objective": plan::state_score(decl.id.as_str()),
+                        "riders": format!("dw_vehicle_{}", plan::safe_local(vehicle_id)),
+                        "region": [lo, hi],
+                        "count": need,
+                    }));
+                }
+            }
+            if !census.is_empty()
+                && let Some(obj) = step.as_object_mut()
+            {
+                obj.insert("census".to_string(), Value::Array(census));
+            }
+            // Format 18 (spec-0139 §3–§4): a step whose objective runs a
+            // race's course completes when that race is over, which is up to
+            // the race's grace after its first finisher — or, with no grace,
+            // when its slowest listed racer is in — whatever the party did.
+            if let Some(ticks) = s.objective().and_then(|o| race_wait_ticks(plan, o, actor_moves))
+                && let Some(obj) = step.as_object_mut()
+            {
+                obj.insert("race_wait_ticks".to_string(), json!(ticks));
             }
             // Format 6: every step says which bodies it is walked beside —
             // empty included, because a step that cannot say is one the
@@ -535,8 +761,46 @@ pub(super) fn critical_path_json(
         // bot must still know not to swing back at a quest-giver when a fall
         // takes its health. See `combat::non_combatants`.
         "non_combatants": crate::compiler::combat::non_combatants_json(plan.campaign),
+        // Format 14: the bodies whose death the story reads, which no act of
+        // the harness may kill or harm. See `combat::story_bodies_json`.
+        "story_bodies": crate::compiler::combat::story_bodies_json(plan),
         "steps": steps
     })
+}
+
+/// **Where a lapse waits** (spec-0133 §8): a cell of the route the walk proof
+/// proved into this step — or, walking back, into an earlier one — outside the
+/// objective's own completion volume, outside every volume armed at the step,
+/// and outside a wave's notice. The last such cell the party reaches, so the
+/// wait stands where the walk already is. `pos` when no route cell qualifies
+/// (a campaign that walks no world).
+fn expire_stand(
+    i: usize,
+    pos: [i32; 3],
+    avoid: &[crate::compiler::reach::KeepOut],
+    keep: &[crate::compiler::reach::KeepOut],
+    aggro: Option<([i32; 3], f64)>,
+    bodies: &BTreeSet<[i32; 3]>,
+    routes: &[crate::compiler::nav::LegRoute],
+) -> [i32; 3] {
+    let ok = |c: [i32; 3]| {
+        !bodies.contains(&c)
+            && !avoid
+                .iter()
+                .chain(keep)
+                .any(|k| k.completion.contains_cell(c))
+            && aggro.is_none_or(|(at, r)| {
+                let d2: i64 = (0..3).map(|a| i64::from(c[a] - at[a]).pow(2)).sum();
+                (d2 as f64) > r * r
+            })
+    };
+    let mut legs: Vec<&crate::compiler::nav::LegRoute> =
+        routes.iter().filter(|r| r.to_step <= i).collect();
+    legs.sort_by_key(|r| std::cmp::Reverse(r.to_step));
+    legs.into_iter()
+        .flat_map(|r| r.cells.iter().rev().copied())
+        .find(|c| ok(*c))
+        .unwrap_or(pos)
 }
 
 /// `manifest.json` — the compiler's SHA-256 index over what it READ and what it
@@ -628,7 +892,7 @@ pub(super) fn emit_manifest(
 /// ending whose `campaign-complete` the path's replay fires, every aftermath
 /// effect of its scene that fires too, with what the bot can observe of it —
 /// the §6.2 observable, or what a player's own body shows (`health` after
-/// `damage-players`, an `effect` given or cleared) — or `emission-only`.
+/// `damage`, an `effect` given or cleared) — or `emission-only`.
 pub(super) fn path_aftermath(plan: &Plan, fired: &BTreeSet<String>) -> Vec<Value> {
     let scenes = crate::compiler::ending::Scenes::of(plan.campaign);
     let mut by_path: BTreeMap<String, &QuestEffect> = BTreeMap::new();
@@ -649,7 +913,7 @@ pub(super) fn path_aftermath(plan: &Plan, fired: &BTreeSet<String>) -> Vec<Value
                 continue;
             };
             let observable = match &eff.verb {
-                Verb::DamagePlayers { amount, .. } => json!({"kind": "health", "amount": amount}),
+                Verb::Damage { amount, .. } => json!({"kind": "health", "amount": amount}),
                 Verb::GiveEffect { effect, .. } => json!({"kind": "effect", "effect": effect}),
                 Verb::ClearEffect { effect, .. } => {
                     json!({"kind": "no-effect", "effect": effect})
@@ -660,4 +924,117 @@ pub(super) fn path_aftermath(plan: &Plan, fired: &BTreeSet<String>) -> Vec<Value
         }
     }
     out
+}
+
+/// **The census a step is gated on** (spec-0134 §1): for every numeric term
+/// of the step's own gate (its objective's `requires_state`, or its trigger's)
+/// that names a counted datum, the row `{state, select, region, count}` the
+/// harness performs by command — `select` is the selector's body terms,
+/// `region` the box's corners, `count` the bodies the term needs. In
+/// declaration order; empty for a step whose gate reads no census.
+/// **One census per datum a step reads**, with the bodies it places: a
+/// `body-enters` deed's own term and the trigger's gate on the same datum are
+/// one census, and two rows would put two bodies in a box whose gate counts
+/// one. The row places the most any of its terms needs.
+fn census_needs<'a>(
+    terms: impl Iterator<Item = &'a delvewright_dsl::StateCompare>,
+) -> Vec<(&'a delvewright_dsl::StateCompare, i32)> {
+    let mut need: Vec<(&delvewright_dsl::StateCompare, i32)> = Vec::new();
+    for cmp in terms {
+        let n = cmp.census_bodies();
+        match need.iter_mut().find(|(c, _)| c.state == cmp.state) {
+            Some((_, m)) => *m = (*m).max(n),
+            None => need.push((cmp, n)),
+        }
+    }
+    need
+}
+
+pub(super) fn step_census(plan: &Plan, s: &plan::Step) -> Vec<Value> {
+    let q = &plan.campaign.quests.content;
+    // A `body-enters` deed (a story world's entry deed, spec-0134 §1) is
+    // performed by its own census: one body of the set put in the box, which
+    // the census tick counts and the trigger fires on.
+    let entered: Option<delvewright_dsl::StateCompare> = s
+        .trigger()
+        .and_then(|t| q.triggers.iter().find(|x| x.id.as_str() == t))
+        .and_then(|t| match &t.on {
+            delvewright_dsl::TriggerOn::BodyEnters { state } => {
+                Some(delvewright_dsl::StateCompare {
+                    state: state.clone(),
+                    op: delvewright_dsl::CompareOp::AtLeast,
+                    value: 1,
+                })
+            }
+            _ => None,
+        });
+    let terms: &[delvewright_dsl::StateCompare] = if let Some(o) = s.objective() {
+        q.quests
+            .iter()
+            .flat_map(|x| &x.objectives)
+            .find(|x| x.id().as_str() == o)
+            .map_or(&[], |x| x.requires_state())
+    } else if let Some(t) = s.trigger() {
+        q.triggers
+            .iter()
+            .find(|x| x.id.as_str() == t)
+            .map_or(&[], |x| x.requires_state.as_slice())
+    } else {
+        &[]
+    };
+    census_needs(terms.iter().chain(entered.iter()))
+        .into_iter()
+        .filter_map(|(cmp, count)| {
+            let decl = q.state_decl(cmp.state.as_str())?;
+            let k = decl.counts.as_ref()?;
+            let (lo, hi) = plan.zone_box(&k.region)?;
+            // A vehicle's riders are placed by no teleport: the count is
+            // raised by a body that boards, which the ride step does.
+            let select = super::census::census_terms(plan, &k.of)?;
+            let mut row = json!({
+                "state": cmp.state.as_str(),
+                "objective": plan::state_score(cmp.state.as_str()),
+                "select": select,
+                "region": [lo, hi],
+                "count": count,
+            });
+            // A census of a kind declares no body of its own: every body of
+            // the kind in the world is some other object's (a wave's, an
+            // actor's), and one taken out of its fight leaves the fight short
+            // — a named elite included. The harness places bodies of the kind
+            // it summons for the act and removes after.
+            if let delvewright_dsl::CensusOf::Kind(kind) = &k.of
+                && let Some(o) = row.as_object_mut()
+            {
+                o.insert("stand_in".to_string(), json!(kind));
+            }
+            Some(row)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod census_need_tests {
+    use super::*;
+
+    /// The cake's census: the trigger's gate (at least 1) and its own entry
+    /// deed (at least 1) on one datum are one row of one body; before, they
+    /// were two rows, two pillagers were put on the stage and the game read 2.
+    #[test]
+    fn a_deed_and_its_gate_on_one_datum_place_one_census() {
+        let cmp = |state: &str, value: i32| -> delvewright_dsl::StateCompare {
+            serde_json::from_value(json!({"state": state, "op": "at-least", "value": value}))
+                .expect("a term")
+        };
+        let (a, b, c) = (
+            cmp("state/cake", 1),
+            cmp("state/cake", 1),
+            cmp("state/pen", 3),
+        );
+        let need = census_needs([&a, &c, &b].into_iter());
+        let got: Vec<(&str, i32)> = need.iter().map(|(x, n)| (x.state.as_str(), *n)).collect();
+        assert_eq!(got, vec![("state/cake", 1), ("state/pen", 3)]);
+        let d = cmp("state/cake", 2);
+        assert_eq!(census_needs([&a, &d].into_iter())[0].1, 2);
+    }
 }

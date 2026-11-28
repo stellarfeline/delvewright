@@ -403,7 +403,7 @@ fn validate_loaded_with(
             );
             examined.push(sheets.line());
             // v0.6 sound + art-title surface (spec-0014): sound-event ids
-            // (DW0326), the unsupported `play-sound at: actor` gate (DW0335), and
+            // (DW0326) and
             // art-title glyph coverage against the `delve:art` font over the source
             // text and every declared-language sidecar (DW0328). Validation-tier
             // (exit 1) — no-op for a campaign that uses neither surface.
@@ -587,6 +587,12 @@ fn validate_loaded_with(
                 let (pd, pbind) = delvec::compiler::promise::check(&campaign);
                 examined.push(pbind.line());
                 diags.extend(pd);
+                // DW1136 (spec-0143 §3): a stated clue names a text that
+                // exists. Whether it is presented before its act is DW1137's,
+                // at the build.
+                let (kd, kbind) = delvec::compiler::clue::check(&campaign);
+                examined.push(kbind.line());
+                diags.extend(kd);
                 // DW1017 (spec-0104 §6.6): the compass follows only an announced
                 // objective. DW1016 (§7.5): a highlight lights a block or a body.
                 let (cd, cbind) = delvec::compiler::promise::check_compass(&campaign);
@@ -641,6 +647,7 @@ fn validate_loaded_with(
             {
                 let (bd, bbind) = delvec::compiler::branch::check_branches_bound(&campaign);
                 examined.push(bbind.line());
+                examined.push(bbind.search.line());
                 diags.extend(bd);
             }
             // spec-0108: an ending reads the run. What each ending's final scene
@@ -653,6 +660,26 @@ fn validate_loaded_with(
                 let (ed, ebind) = delvec::compiler::ending::check_bound(&campaign);
                 examined.extend(ebind.lines());
                 diags.extend(ed);
+            }
+            // spec-0137: every line the journal can keep is shown in some
+            // story world (`DW1104`). Bound in the one funnel; the binding line
+            // prints whenever the campaign records an objective.
+            {
+                let (rd, rbind) = delvec::compiler::recording::check(&campaign);
+                if rbind.objectives > 0 {
+                    examined.push(rbind.line());
+                }
+                diags.extend(rd);
+            }
+            // A task the story loses is lost where a story world dates it
+            // (`DW1112`). Bound in the one funnel; the binding line prints
+            // whenever the campaign fails an objective.
+            {
+                let (fd, fbind) = delvec::compiler::loss::check(&campaign);
+                if fbind.sites > 0 {
+                    examined.push(fbind.line());
+                }
+                diags.extend(fd);
             }
             // spec-0031 (DSL v0.10): a numeric gate is judged against the writes
             // the path performs before it (DW0879). The reachability model walks
@@ -706,8 +733,8 @@ fn validate_loaded_with(
             // built at noon. Bound in the one funnel every subcommand's
             // validation goes through, so a mismatch cannot reach a datapack by
             // skipping `delvec validate`. The binding line states what it
-            // examined, zeroes included: a campaign with no approved design is
-            // a measured zero here and a refusal at staging.
+            // examined, zeroes included: a campaign with no design record is
+            // a measured zero here and at staging.
             {
                 let (dd, dbind, _) =
                     delvec::compiler::design::check(&campaign, &loaded.design_files);
@@ -720,6 +747,11 @@ fn validate_loaded_with(
             // spec-0091: the served view distance and the site-plan lines judged
             // against it (the diagnostics were raised in `validate_campaign_with`).
             examined.push(delvewright_dsl::viewdistance::checks(&campaign, &mut Vec::new()).line());
+            // spec-0138 §8: what the grade did, on every campaign with a site
+            // plan, zeroes included.
+            if let Some(grade) = delvewright_dsl::siteplan::grade::GradeBinding::of(&campaign) {
+                examined.push(grade.line());
+            }
             print_diags(&diags, json);
             match notes {
                 Some(notes) => *notes = binding_notes(&campaign, &examined),
@@ -769,6 +801,12 @@ pub(crate) fn run_analyze(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -
     }
     let adiags = analyze_campaign(&v.campaign, &v.prefabs);
     print_diags(&adiags, json);
+    // spec-0137 §9: the reviewer's table of what the journal keeps.
+    if !json {
+        for line in delvec::compiler::recording::review_table(&v.campaign) {
+            eprintln!("{line}");
+        }
+    }
     if adiags.is_empty() {
         ExitCode::SUCCESS
     } else {
@@ -957,7 +995,7 @@ fn build_as(
     // after validation and analysis, before a piece is seated and before
     // anything is written under `-o` — because the two documents are already in
     // hand, and a refusal at this point leaves the creator's previous build tree
-    // on disk, which is what `delvec cameras --preview` needs to place the
+    // on disk, which is what `delvec cameras`' quick frames need to place the
     // camera the refusal asks for. Not at validation: every view command
     // validates first, so a validation-tier refusal would refuse the instrument.
     {

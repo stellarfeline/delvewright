@@ -172,6 +172,12 @@ pub fn rotate_state(name: &str, r: crate::compiler::solver::Rotation) -> String 
     format!("{}[{}]", &name[..open], body.join(","))
 }
 
+/// Whether a block state is **lava**: a free fluid a body burns in and never
+/// swims — the one rule the occupancy model and a runtime fluid fill read.
+pub fn is_lava(name: &str) -> bool {
+    collision_class(name) == Collision::Fluid && bare_id(name) == "lava"
+}
+
 /// Whether a block carries `waterlogged=true` — **the cell contains a water
 /// source** alongside the host block (MC 1.13+ waterlogging).
 ///
@@ -1366,11 +1372,40 @@ fn settle_column(
 /// the model re-settles and the same despawn rule applies. Same algorithm,
 /// same determinism as the assembly-time [`settle`].
 pub(crate) fn resettle(blocks: &mut BlockMap) -> Vec<Settled> {
-    settle(blocks)
+    let out = settle(blocks);
+    turn_unkept(blocks);
+    out
+}
+
+/// **The blocks a shape update turns** ([`delvewright_dsl::support::turned_under`]):
+/// a `dirt_path` or `farmland` under a solid block that is not a fence gate is
+/// dirt in the world the server keeps, whichever of the two was written first —
+/// every block a structure or a `setblock` writes takes the update. Applied
+/// wherever the world is settled, so the model every proof and every picture
+/// reads holds what the server holds. Returns the cells turned.
+pub(crate) fn turn_unkept(blocks: &mut BlockMap) -> usize {
+    let turned: Vec<([i32; 3], &'static str)> = blocks
+        .iter()
+        .filter(|(_, b)| {
+            let s = b.as_str();
+            s.starts_with("minecraft:dirt_path") || s.starts_with("minecraft:farmland")
+        })
+        .filter_map(|(c, b)| {
+            let above = blocks
+                .get(&[c[0], c[1] + 1, c[2]])
+                .map_or("minecraft:air", |a| a.as_str());
+            delvewright_dsl::support::turned_under(b.as_str(), above).map(|t| (c, t))
+        })
+        .collect();
+    for (c, t) in &turned {
+        blocks.insert(*c, BlockState::new(t));
+    }
+    turned.len()
 }
 
 /// The authoritative assembled-world model: the settled cell→block map plus the
 /// per-falling-block settle outcomes (for the gravity-despawn diagnostic).
+#[derive(Clone)]
 pub struct Assembled {
     /// The gravity-settled cell→block map (cells absent from it are air).
     ///
@@ -1601,6 +1636,7 @@ pub fn shipped_within(
 pub fn assemble(plan: &Plan, structures: &BTreeMap<String, Vec<u8>>) -> Assembled {
     let mut placed = placed_blocks(plan, structures);
     let settled = settle(&mut placed.blocks);
+    turn_unkept(&mut placed.blocks);
     Assembled {
         blocks: std::sync::Arc::new(placed.blocks),
         settled,
@@ -1855,6 +1891,12 @@ pub struct Occupancy {
     /// whether a body over it is held or falls between its boxes is the nav
     /// model's to judge from these and the cells around them.
     pub footprints: BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16>,
+    /// The `solid` cells whose block **tips a body standing on it off**
+    /// ([`delvewright_dsl::blockshape::Collision::Tips`]: a big dripleaf's
+    /// leaf). A subset of `solid`: the cell stops a body walking into it and a
+    /// falling body lands on it, but it is never a floor a body is proven to
+    /// rest on ([`crate::compiler::nav::World`]'s standing rule).
+    pub tipping: BTreeSet<[i32; 3]>,
     /// Cells whose block **hides** what stands behind it from the eye
     /// ([`delvewright_dsl::blockshape::hides`], the pinned jar's occlusion
     /// table). Not a collision class and not disjoint from them: a second
@@ -1875,6 +1917,11 @@ pub struct Occupancy {
     /// a body may be put down by declaration
     /// ([`crate::compiler::nav::World::is_safe_seat`]); routing never reads it.
     pub hurting: CellSet,
+    /// Every rail cell (spec-0135 §3), with its shape and its power as the
+    /// map holds them ([`crate::compiler::rail::rail_of`]). Not a collision
+    /// class: a rail is a thin floor decoration; this is the medium a minecart
+    /// moves in.
+    pub rails: BTreeMap<[i32; 3], crate::compiler::rail::Rail>,
 }
 
 /// **What keeps one climbable where it is** (spec-0099 §3.2), as the cells its
@@ -2147,8 +2194,10 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
     let mut waterloggable = CellSet::builder(lo, hi);
     let mut footprints: BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16> =
         BTreeMap::new();
+    let mut tipping: BTreeSet<[i32; 3]> = BTreeSet::new();
     let mut hiding = CellSet::builder(lo, hi);
     let mut hurting = CellSet::builder(lo, hi);
+    let mut rails: BTreeMap<[i32; 3], crate::compiler::rail::Rail> = BTreeMap::new();
     let mut leaves: BTreeMap<[i32; 3], delvewright_dsl::blockshape::Leaf> = BTreeMap::new();
     let mut material: CellMap<delvewright_dsl::metrics::body::Material> = CellMap::new();
     // Every reading below is a function of the block state alone, so it is
@@ -2156,6 +2205,9 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
     let mut classes = StateClasses::default();
     for (cell, name) in blocks {
         let k = classes.of(*name);
+        if let Some(r) = crate::compiler::rail::rail_of(name.as_str()) {
+            rails.insert(cell, r);
+        }
         if k.hurts {
             hurting.insert(cell);
         }
@@ -2225,6 +2277,14 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
                 barriers.insert(cell);
                 tall.insert(cell);
             }
+            // A leaf that tips a body off stops a body and catches a fall, as a
+            // full cube does; whether a body rests on it is the nav model's
+            // standing rule, which reads `tipping`.
+            Collision::Tips => {
+                barriers.insert(cell);
+                solid.insert(cell);
+                tipping.insert(cell);
+            }
             class @ (Collision::PartialFloor(_) | Collision::FullCube) => {
                 barriers.insert(cell);
                 solid.insert(cell);
@@ -2276,9 +2336,11 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
         unheld_climb,
         material,
         footprints,
+        tipping,
         hiding,
         leaves,
         hurting,
+        rails,
     }
 }
 
@@ -2313,7 +2375,7 @@ impl StateClass {
             waterlogged: is_waterlogged(name),
             material: delvewright_dsl::metrics::body::material_of_block(name),
             collision,
-            lava: collision == Collision::Fluid && bs::bare_id(name) == "lava",
+            lava: is_lava(name),
             ladder: collision == Collision::Climbable
                 && matches!(bs::climbable(name), Some(bs::Climbable::Ladder { .. })),
             footprint: match collision {
@@ -2597,6 +2659,46 @@ mod tests {
         let out = settle(&mut map);
         *blocks = map.into_iter().map(|(c, s)| (c, s.to_string())).collect();
         out
+    }
+
+    /// **A path under a solid block is dirt in the world the server keeps**
+    /// ([`turn_unkept`]): the town's four `dirt_path` cells under hay stooks
+    /// were dirt in the pinned server's save. A fence gate keeps a path, as
+    /// air and a non-solid block do; `farmland` turns by the same rule. Red
+    /// before: the model kept every path it was handed, and the written
+    /// world differed from the save at each (`DW0955`).
+    #[test]
+    fn a_path_under_a_solid_block_turns_to_dirt() {
+        let mut m = crate::compiler::blockstate::interned(BTreeMap::from([
+            ([0, 64, 0], "minecraft:dirt_path".to_string()),
+            ([0, 65, 0], "minecraft:hay_block[axis=y]".to_string()),
+            ([1, 64, 0], "minecraft:dirt_path".to_string()),
+            (
+                [1, 65, 0],
+                "minecraft:oak_fence_gate[facing=north,in_wall=false,open=false,powered=false]"
+                    .to_string(),
+            ),
+            ([2, 64, 0], "minecraft:dirt_path".to_string()),
+            ([3, 64, 0], "minecraft:dirt_path".to_string()),
+            ([3, 65, 0], "minecraft:torch".to_string()),
+            ([4, 64, 0], "minecraft:farmland[moisture=0]".to_string()),
+            ([4, 65, 0], "minecraft:stone".to_string()),
+        ]));
+        assert_eq!(turn_unkept(&mut m), 2);
+        let at = |c: [i32; 3]| m.get(&c).map(|b| b.as_str());
+        assert_eq!(at([0, 64, 0]), Some("minecraft:dirt"));
+        assert_eq!(
+            at([1, 64, 0]),
+            Some("minecraft:dirt_path"),
+            "a fence gate keeps it"
+        );
+        assert_eq!(at([2, 64, 0]), Some("minecraft:dirt_path"), "air keeps it");
+        assert_eq!(
+            at([3, 64, 0]),
+            Some("minecraft:dirt_path"),
+            "a torch is not solid"
+        );
+        assert_eq!(at([4, 64, 0]), Some("minecraft:dirt"));
     }
 
     /// A one-cell-thick gate anchor at `z`, spanning x 0..=1, y 64..=65.
@@ -3543,7 +3645,7 @@ mod tests {
         }
         // The lookalikes that DO collide keep a collision box a body cannot
         // walk through: a full cube, or the jar's own floor height (a cactus
-        // at 15, an upward dripstone tip at 11).
+        // at 15, an upward dripstone tip at 11, a dry sea pickle at 6).
         for id in [
             "minecraft:azalea",
             "minecraft:big_dripleaf",
@@ -3554,7 +3656,7 @@ mod tests {
             "minecraft:sea_pickle",
         ] {
             assert!(
-                collision_top_16(id) >= delvewright_dsl::blockshape::THIN_HEIGHT_16,
+                !delvewright_dsl::blockshape::passes_body(id),
                 "{id} must keep collision"
             );
             assert!(!is_thin_decoration(id), "{id} is not walked through");

@@ -25,9 +25,9 @@
 //! (`registry::ItemCombatRegistry`); whether a damage type is reduced by armour
 //! or scaled by difficulty comes from the vendored damage-type registry
 //! (`registry::DamageTypeRegistry`). Mojang publishes **no** per-entity default
-//! attributes, so a mob's base health simply is not knowable at build time — and
+//! attributes, so a mob's base health is not in any vendored table — and
 //! rather than invent a health table (the "invented precision" this codebase
-//! refuses for `nav::DEFAULT_FOLLOW_RANGE` and `clearance::MODEL_MARGIN`), the
+//! refuses for `clearance::MODEL_MARGIN`), the
 //! numeric TTK bound runs only where the campaign declares
 //! `attributes.max_health`, and [`DW_TTK_UNPROVEN`] names every stack that opted
 //! out. That is the whole reason "the bound failed" and "the bound could not be
@@ -39,7 +39,7 @@
 //! and reading only that would make this module wrong by 2× in the *lenient*
 //! direction. Difficulty scaling is a property of the DAMAGE TYPE: a type scales
 //! only when its `scaling` field says so for the attacker at hand, and
-//! `damage-players` emits a bare `/damage <target> <amount> <type>` with **no
+//! `damage` emits a bare `/damage <target> <amount> <type>` with **no
 //! attacker at all**. Eight of the nine types the DSL exposes are
 //! `when_caused_by_living_non_player` — i.e. unscaled here. Only
 //! `minecraft:explosion` (`always`) is scaled. The arithmetic states which rule
@@ -288,7 +288,7 @@ fn difficulty_scaled(amount: f64, difficulty: WorldDifficulty) -> f64 {
     }
 }
 
-/// What a declared `damage-players` amount actually lands as, and the one-line
+/// What a declared `damage` amount actually lands as, and the one-line
 /// statement of how that number was reached.
 ///
 /// Returns `None` when the compiler declines to adjudicate: an armour-respecting
@@ -322,7 +322,7 @@ pub fn incoming_damage(
             raw,
             format!(
                 "{raw}, UNSCALED: damage type {damage_type} has scaling=\"{}\", and \
-                 `damage-players` emits `/damage` with no attacker — so difficulty \
+                 `damage` emits `/damage` with no attacker — so difficulty \
                  ({}) does not touch it",
                 facts.scaling,
                 difficulty.token()
@@ -560,11 +560,15 @@ pub fn encounters(plan: &Plan) -> Vec<Encounter> {
         // over-generous claim here is a proof that measures the delve against a
         // rest point the player never had. An encounter with no governing
         // checkpoint reports none, and the ladder judges it for what it is.
-        let checkpoint = plan
-            .checkpoints
-            .iter()
-            .rfind(|cp| cp.fire_step < i)
-            .map(|cp| cp.index);
+        //
+        // "Last" is by the step that fires it, never by where the document
+        // writes it: `plan.checkpoints` is content-ordered, and a campaign
+        // whose quests are written in another order than the path walks them
+        // has an earlier checkpoint later in that list.
+        let checkpoint = governing_checkpoint(
+            plan.checkpoints.iter().map(|cp| (cp.fire_step, cp.index)),
+            i,
+        );
         out.push(Encounter {
             wave_id: wave_id.clone(),
             objective_id: objective_id.clone(),
@@ -898,7 +902,7 @@ fn undamageable_hostiles(waves: &[Wave], mandatory: &BTreeSet<String>) -> Vec<St
                 "  {} x{} in {} carries `{effect}` amplifier {amplifier} (level {}): \
                  100% damage reduction, i.e. total immunity",
                 mob.entity,
-                mob.count,
+                mob.count.max(),
                 wave.id.as_str(),
                 amplifier + 1,
             ));
@@ -1008,10 +1012,10 @@ pub fn time_to_kill(wave: &Wave, hit: f64, items: &ItemCombatRegistry) -> Encoun
         } else {
             u64::MAX
         };
-        swings = swings.saturating_add(u64::from(mob.count).saturating_mul(per_body));
+        swings = swings.saturating_add(u64::from(mob.count.base()).saturating_mul(per_body));
         stacks.push(StackTtk {
             entity: mob.entity.clone(),
-            count: mob.count,
+            count: mob.count.base(),
             max_health,
             defence,
             resistance,
@@ -1151,7 +1155,7 @@ pub fn check_winnability(
         if !undeclared.is_empty() && best.is_some() {
             let names: Vec<String> = undeclared
                 .iter()
-                .map(|m| format!("{} x{}", m.entity, m.count))
+                .map(|m| format!("{} x{}", m.entity, m.count.base()))
                 .collect();
             unproven.push(format!(
                 "  {}: {} declare no `attributes.max_health`",
@@ -1229,7 +1233,7 @@ pub fn check_winnability(
                  {PLAYER_MAX_HEALTH}, or move the consequence onto a beat the party can play \
                  around (a trap with a telegraph, a caught-in-stealth reaction). Note the \
                  arithmetic above states the damage type's own scaling rule — do NOT assume the \
-                 Easy halving applies: `damage-players` emits `/damage` with no attacker, so \
+                 Easy halving applies: `damage` emits `/damage` with no attacker, so \
                  only a `scaling=\"always\"` type is ever scaled.",
                 lethal.join("\n")
             ),
@@ -1239,7 +1243,7 @@ pub fn check_winnability(
     Ok(warnings)
 }
 
-/// Walk an effect bundle for `damage-players` hits the party cannot dodge.
+/// Walk an effect bundle for `damage` hits the party cannot dodge.
 ///
 /// Descends `sequence` steps (a timeline is still the same unconditional
 /// bundle), and deliberately stops at every reaction list — `on_respawn`,
@@ -1254,7 +1258,7 @@ fn collect_unconditional_damage(
 ) {
     for (i, e) in effects.iter().enumerate() {
         match &e.verb {
-            Verb::DamagePlayers {
+            Verb::Damage {
                 amount,
                 damage_type,
                 ..
@@ -1466,6 +1470,107 @@ pub fn non_combatants_json(c: &Campaign) -> Value {
     o
 }
 
+/// **The bodies whose death the campaign reads as story** — the
+/// `story_bodies` block of `critical-path.json` (format 14).
+///
+/// A body is one when its death writes something the story reads: a wave's
+/// or an actor's `on_kill`, a census that counts it (by its tag or by its
+/// kind: a body killed is a body that never walks into the box), and every
+/// actor, the cast the campaign places by name. No act of the harness — a
+/// staged removal, a staged clear outside the path's own `kill` of the
+/// wave, a defence while a step waits — may kill or harm one: the harness
+/// would be choosing a story outcome the path does not perform. The path's
+/// own `kill` step of a wave is its act, and the harness performs it.
+///
+/// Each row is a selector the harness asks the server about a body with
+/// (`select`, the terms the census itself counts by,
+/// `emit::census::census_terms`), what it stands for (`of`), every read
+/// that makes it story (`reads`), and the waves whose bodies it can match
+/// (`waves`, so a re-seated wave is judged by the same statement). Rows are
+/// keyed by selector, in selector order (ADR-0006). `examined` is the
+/// binding count: the waves, actors and censuses the statement was asked of.
+pub fn story_bodies_json(plan: &Plan) -> Value {
+    use delvewright_dsl::CensusOf;
+    let c = plan.campaign;
+    let content = &c.quests.content;
+    // select -> (of, reads, waves)
+    let mut rows: BTreeMap<String, (String, Vec<String>, BTreeSet<String>)> = BTreeMap::new();
+    let mut add = |select: String, of: &str, read: String, waves: &[&str]| {
+        let row = rows
+            .entry(select)
+            .or_insert_with(|| (of.to_string(), Vec::new(), BTreeSet::new()));
+        if !row.1.contains(&read) {
+            row.1.push(read);
+        }
+        row.2.extend(waves.iter().map(|w| w.to_string()));
+    };
+    for w in &content.waves {
+        if w.on_kill.is_some() {
+            add(
+                format!("tag={}", plan::wave_tag(w.id.as_str())),
+                w.id.as_str(),
+                "its `on_kill`".to_string(),
+                &[w.id.as_str()],
+            );
+        }
+    }
+    for a in &content.actors {
+        let of = CensusOf::Actor(a.id.clone());
+        let Some(select) = crate::compiler::emit::census::census_terms(plan, &of) else {
+            continue;
+        };
+        add(
+            select.clone(),
+            a.id.as_str(),
+            "an actor: a member of the cast the campaign places by name".to_string(),
+            &[],
+        );
+        if a.on_kill.is_some() {
+            add(select, a.id.as_str(), "its `on_kill`".to_string(), &[]);
+        }
+    }
+    let mut censuses = 0usize;
+    for s in &content.state {
+        let Some(k) = &s.counts else { continue };
+        censuses += 1;
+        if k.of.counts_the_party() {
+            continue;
+        }
+        let Some(select) = crate::compiler::emit::census::census_terms(plan, &k.of) else {
+            continue;
+        };
+        let of = match &k.of {
+            CensusOf::Wave(w) => w.as_str().to_string(),
+            CensusOf::Actor(a) => a.as_str().to_string(),
+            CensusOf::Npc(n) => n.as_str().to_string(),
+            CensusOf::Kind(kind) => kind.clone(),
+            CensusOf::Riders(v) => v.as_str().to_string(),
+        };
+        let waves: Vec<&str> = content
+            .waves
+            .iter()
+            .filter(|w| k.of.may_count_wave(w))
+            .map(|w| w.id.as_str())
+            .collect();
+        add(
+            select,
+            &of,
+            format!("`{}` counts it", s.id.as_str()),
+            &waves,
+        );
+    }
+    let bodies: Vec<Value> = rows
+        .into_iter()
+        .map(|(select, (of, reads, waves))| {
+            json!({ "select": select, "of": of, "reads": reads, "waves": waves })
+        })
+        .collect();
+    json!({
+        "bodies": bodies,
+        "examined": content.waves.len() + content.actors.len() + censuses,
+    })
+}
+
 /// The validation-only combat plan the bot ladder reads (spec-0023 §1/§3/§4).
 ///
 /// Lives under `validation/` like the waypoint export — excluded from the
@@ -1601,9 +1706,117 @@ pub fn combat_plan_json(
     })
 }
 
+/// Per step of `steps`, for a `kill`: the latest tick, counted from the
+/// completion of a step before it, at which a bundle that completion fires
+/// seats the step's wave (`spawn-wave`, dated along its own timeline as
+/// [`crate::compiler::hold`] dates a cutscene: a `sequence` step's effects
+/// play `at_ticks` after it, at any depth). `None` for every other step, and
+/// for a kill whose wave no earlier completion seats later than at once —
+/// one seated at the world's load, by an approach trigger the walk passes,
+/// or in the same tick as the completion that fires it.
+///
+/// The bound is read from the completion, and a step opens at or after the
+/// completion before it, so the wave stands at the latest this many ticks
+/// after the kill step opens. Gates (`when`, `requires_flags`) are not read:
+/// an over-statement is a longer ceiling on a wait the harness ends as soon
+/// as the wave stands, never a reading taken before it does. A spawn inside a
+/// list that fires on an arrival, a rest, a death or a capture is dated by no
+/// tick count and contributes nothing. Aligned 1:1 with `steps`.
+pub fn seat_ticks(c: &Campaign, steps: &[Step]) -> Vec<Option<u32>> {
+    fn dates(list: &[QuestEffect], wave: &str, t0: u32, best: &mut u32) {
+        for e in list {
+            if let Verb::SpawnWave { wave: w } = &e.verb
+                && w.as_str() == wave
+            {
+                *best = (*best).max(t0);
+            }
+            for (n, inner) in crate::compiler::hold::nested(e) {
+                if let crate::compiler::hold::Nesting::Timeline(at) = n {
+                    dates(inner, wave, t0.saturating_add(at), best);
+                }
+            }
+        }
+    }
+    steps
+        .iter()
+        .enumerate()
+        .map(|(k, s)| {
+            let Step::Kill { wave_id, .. } = s else {
+                return None;
+            };
+            let mut best = 0u32;
+            for before in &steps[..k] {
+                for b in crate::compiler::hold::completion_bundles(c, before) {
+                    dates(b, wave_id, 0, &mut best);
+                }
+            }
+            (best > 0).then_some(best)
+        })
+        .collect()
+}
+
+/// **What a fight's own bodies may fire while the party is away from it**:
+/// of `unattended` ([`crate::compiler::plan::PathFiring::unattended`] at the
+/// fight's step), the triggers whose census may count a body `wave` seats
+/// ([`delvewright_dsl::CensusOf::may_count_wave`]), in `unattended`'s order. A
+/// death takes the party off the fight and leaves those bodies free; where
+/// this is not empty, the die-retry trial holds still every body of the
+/// [`story_bodies_json`] rows whose `waves` name `wave` — every census of these
+/// triggers among them.
+pub fn fight_may_fire(c: &Campaign, wave: &str, unattended: &BTreeSet<String>) -> Vec<String> {
+    let content = &c.quests.content;
+    let Some(w) = content.waves.iter().find(|w| w.id.as_str() == wave) else {
+        return Vec::new();
+    };
+    unattended
+        .iter()
+        .filter(|id| {
+            content
+                .triggers
+                .iter()
+                .find(|t| t.id.as_str() == id.as_str())
+                .and_then(|t| match &t.on {
+                    delvewright_dsl::TriggerOn::BodyEnters { state } => content
+                        .state_decl(state.as_str())
+                        .and_then(|d| d.counts.as_ref()),
+                    _ => None,
+                })
+                .is_some_and(|k| k.of.may_count_wave(w))
+        })
+        .cloned()
+        .collect()
+}
+
+/// The checkpoint that governs a death at step `i`: of `(fire_step, index)`
+/// rows in any order, the one fired latest strictly before `i` (the later row
+/// of two fired at one step).
+fn governing_checkpoint(rows: impl Iterator<Item = (usize, usize)>, i: usize) -> Option<usize> {
+    rows.filter(|(fire, _)| *fire < i)
+        .max_by_key(|(fire, _)| *fire)
+        .map(|(_, index)| index)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The governing checkpoint is the latest fired before the step, wherever
+    /// the document writes it: the fire steps a campaign whose last-written
+    /// quest is walked second lists (the gallery's: 12, 26, 28, 39, 13, 1, 1).
+    #[test]
+    fn the_governing_checkpoint_is_the_latest_fired_not_the_last_written() {
+        let rows = [12, 26, 28, 39, 13, 1, 1];
+        let at = |i| governing_checkpoint(rows.iter().copied().zip(0..), i);
+        assert_eq!(at(19), Some(4), "the checkpoint fired at 13");
+        assert_eq!(
+            at(13),
+            Some(0),
+            "a checkpoint fired by the step itself does not govern"
+        );
+        assert_eq!(at(30), Some(2));
+        assert_eq!(at(2), Some(6), "of two fired at one step, the later row");
+        assert_eq!(at(1), None);
+    }
 
     #[test]
     fn easy_does_not_halve_a_scripted_generic_hit() {
@@ -1676,7 +1889,7 @@ mod tests {
     fn resistance_five_is_total_immunity() {
         let mob = WaveMob {
             entity: "minecraft:zombie".to_string(),
-            count: 1,
+            count: 1.into(),
             name: None,
             attributes: None,
             effects: vec![delvewright_dsl::MobEffect {
@@ -1685,6 +1898,8 @@ mod tests {
             }],
             equipment: None,
             drops: Vec::new(),
+            mount: None,
+            variant: None,
         };
         let (multiplier, source) = mob_damage_multiplier(&mob);
         assert_eq!(multiplier, 0.0);
@@ -1695,7 +1910,7 @@ mod tests {
     fn resistance_four_still_lets_damage_through() {
         let mob = WaveMob {
             entity: "minecraft:zombie".to_string(),
-            count: 1,
+            count: 1.into(),
             name: None,
             attributes: None,
             effects: vec![delvewright_dsl::MobEffect {
@@ -1704,6 +1919,8 @@ mod tests {
             }],
             equipment: None,
             drops: Vec::new(),
+            mount: None,
+            variant: None,
         };
         let (multiplier, _) = mob_damage_multiplier(&mob);
         assert!((multiplier - 0.2).abs() < 1e-9, "{multiplier}");
@@ -1723,9 +1940,11 @@ mod tests {
             unheld_climb: BTreeMap::new(),
             material: Default::default(),
             footprints: Default::default(),
+            tipping: Default::default(),
             leaves: Default::default(),
             hiding: Default::default(),
             hurting: Default::default(),
+            rails: Default::default(),
         }
     }
 
@@ -1741,12 +1960,14 @@ mod tests {
             anchor: delvewright_dsl::AnchorId("anchor/pit".to_string()),
             mobs: vec![WaveMob {
                 entity: entity.to_string(),
-                count: 1,
+                count: 1.into(),
                 name: None,
                 attributes: None,
                 effects,
                 equipment: None,
                 drops: Vec::new(),
+                mount: None,
+                variant: None,
             }],
             respawns_on_rest: false,
             lane: None,

@@ -2,7 +2,8 @@
 
 import type { Bot } from "mineflayer";
 import type { Entity } from "prismarine-entity";
-import type { CollectHolder, CollectStep, Vec3Tuple } from "../critical-path.ts";
+import type { CollectHolder, CollectStep, GatheredUse, Vec3Tuple } from "../critical-path.ts";
+import { INTERACTION_REACH, acquireFromStances, occlusionFailure } from "../crosshair.ts";
 import { BotDeathError } from "../death.ts";
 import { WAVE_ENGAGE_NEAR } from "../wave.ts";
 import { delay, fmt } from "./connection.ts";
@@ -11,12 +12,10 @@ import { REACH_POLL_MS, UNSTICK_BURST_MS } from "./walk.ts";
 import type { MineflayerExecutor } from "../executor.ts";
 
 /**
- * How far from a `collect` step's anchor a drop is still this fight's.
- *
- * `WAVE_ENGAGE_NEAR`'s 32, because a drop lies where the BODY fell and a wave
- * body chases the party across a room before it does. Narrowed to 12 by
- * inspection, the bell `wave/drowned-choir`'s Precentor leaves was outside the
- * search and `obj/take-the-tongue` timed out on vesperhold.
+ * How far from a search centre ({@link nearestDropOf}) a drop is still this
+ * fight's: `WAVE_ENGAGE_NEAR`'s 32, because a wave body chases the party
+ * across a room before it falls. The centres carry where the body was last
+ * read standing, so a body that fled farther than this is still found.
  */
 const DROP_SEARCH_NEAR = WAVE_ENGAGE_NEAR;
 
@@ -28,28 +27,69 @@ const DROP_SEARCH_NEAR = WAVE_ENGAGE_NEAR;
 const FRAME_CHECK_MS = 150;
 
 /**
- * The dropped `item` (unnamespaced id) nearest `anchor` within `radius` blocks,
- * off the item entities the client tracks, or `undefined` when none is in sight.
+ * How long a collect waits for an opened container's contents to reach the
+ * client before it reads the window as empty: the open resolves on the
+ * window's opening, and the stack can arrive after it.
  */
-function nearestDrop(
-  bot: Bot,
+const WINDOW_CONTENTS_MS = 3000;
+
+/** One item entity as the drop search reads it: its id, where it lies, and
+ * the unnamespaced id of the stack it carries. */
+export interface SeenDrop {
+  readonly id: number;
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+  readonly item: string | undefined;
+}
+
+/** A dropped stack the search chose, and its distance from the nearest centre. */
+export interface FoundDrop {
+  readonly id: number;
+  readonly position: SeenDrop["position"];
+  /** Blocks from the nearest search centre. */
+  readonly from: number;
+  /** Index into the centres it was measured from: 0 is the step's anchor. */
+  readonly centre: number;
+}
+
+/**
+ * **Where a drop is looked for** (pure): the dropped `item` nearest any of
+ * `centres` within `radius` blocks of it, or `undefined`. The centres are the
+ * step's anchor cell (its centre) first, then every position the server last
+ * read a body of the dropping wave standing at — a drop lies where the body
+ * FELL, and a body that fled the anchor (a struck hen, a wave left alone
+ * through a die-retry trial) falls where it fled to.
+ */
+export function nearestDropOf(
+  drops: Iterable<SeenDrop>,
   item: string,
   anchor: readonly [number, number, number],
+  stood: readonly (readonly [number, number, number])[],
   radius: number,
-): { id: number; position: Entity["position"]; fromAnchor: number } | undefined {
-  let best: { id: number; position: Entity["position"]; fromAnchor: number } | undefined;
-  for (const e of Object.values(bot.entities)) {
-    if (!e?.position || e.name !== "item") continue;
-    if (e.getDroppedItem()?.name !== item) continue;
-    const fromAnchor = Math.hypot(
-      e.position.x - (anchor[0] + 0.5),
-      e.position.y - anchor[1],
-      e.position.z - (anchor[2] + 0.5),
-    );
-    if (fromAnchor > radius) continue;
-    if (!best || fromAnchor < best.fromAnchor) best = { id: e.id, position: e.position, fromAnchor };
+): FoundDrop | undefined {
+  const centres: (readonly [number, number, number])[] = [
+    [anchor[0] + 0.5, anchor[1], anchor[2] + 0.5],
+    ...stood,
+  ];
+  let best: FoundDrop | undefined;
+  for (const d of drops) {
+    if (d.item !== item) continue;
+    for (const [i, c] of centres.entries()) {
+      const from = Math.hypot(d.position.x - c[0], d.position.y - c[1], d.position.z - c[2]);
+      if (from > radius) continue;
+      if (!best || from < best.from) best = { id: d.id, position: d.position, from, centre: i };
+    }
   }
   return best;
+}
+
+/** The item entities the client tracks, as {@link nearestDropOf} reads them. */
+function seenDrops(bot: Bot): SeenDrop[] {
+  const out: SeenDrop[] = [];
+  for (const e of Object.values(bot.entities)) {
+    if (!e?.position || e.name !== "item") continue;
+    out.push({ id: e.id, position: e.position, item: e.getDroppedItem()?.name });
+  }
+  return out;
 }
 
 /**
@@ -91,8 +131,22 @@ export const methods = {
    */
   async collect(this: MineflayerExecutor, step: CollectStep): Promise<void> {
     const bot = this.requireBot();
+    const seated = this.aboard;
+    if (
+      seated !== undefined &&
+      (step.holder !== undefined || step.droppedBy !== undefined || step.gathered === true)
+    ) {
+      throw new Error(
+        `collect ${step.item}: the bot sits in ${seated.vehicle}, and a take off a holder ` +
+          "or the floor, or an item the world supplies, is done on foot (spec-0135 §5)",
+      );
+    }
     if (step.holder !== undefined) {
       await this.takeFromHolder(step, step.holder);
+      return;
+    }
+    if (step.gathered === true) {
+      await this.gather(step);
       return;
     }
     if (step.droppedBy !== undefined) {
@@ -100,14 +154,25 @@ export const methods = {
         objective: step.objective,
         transport: step.transport,
       });
+      await this.atStance();
       await this.pickUpDrop(step);
       await this.requireObjective(step.objective, `collect ${step.item}`);
       return;
     }
-    await this.walkTo(step.pos, 2, `chest ${step.item}`, step.sneak, {
-      objective: step.objective,
-      transport: step.transport,
-    });
+    if (seated !== undefined) {
+      // spec-0135 §5: opened from the seat, at the eye the compiler proved
+      // has the container in reach and in sight.
+      process.stderr.write(
+        `[seat] collect ${step.item}: opening [${step.pos.join(", ")}] from ${seated.vehicle}'s seat at ` +
+          `${fmt(bot.entity.position)}\n`,
+      );
+    } else {
+      await this.walkTo(step.pos, 2, `chest ${step.item}`, step.sneak, {
+        objective: step.objective,
+        transport: step.transport,
+      });
+      await this.atStance();
+    }
     const here = bot.entity.position;
     const target = here.offset(
       step.pos[0] + 0.5 - here.x,
@@ -120,7 +185,32 @@ export const methods = {
     }
     const chest = await bot.openContainer(block);
     try {
-      for (const item of chest.containerItems()) {
+      let held = chest.containerItems();
+      if (held.length === 0) {
+        // The server's own reading of the block beside the client's: a window
+        // that shows nothing is told apart from a container that holds nothing.
+        const from = this.chatMark();
+        bot.chat(
+          `/tellraw @s ${JSON.stringify([{ text: "[dw:holds " }, { nbt: "Items", block: step.pos.join(" ") }, { text: "]" }])}`,
+        );
+        // mineflayer resolves the open on the window's opening, and its
+        // contents can come after: the gallery's crate opened from a boat's
+        // seat read empty, the server holding the stack, and full 600 ms on.
+        const by = Date.now() + WINDOW_CONTENTS_MS;
+        while (held.length === 0 && Date.now() < by) {
+          await delay(REACH_POLL_MS);
+          held = chest.containerItems();
+        }
+        process.stderr.write(
+          `[collect] ${step.item}: the window showed nothing at first; the server says ` +
+            `${this.chatSince(from).lines.join(" | ").slice(0, 400) || "nothing"}\n`,
+        );
+      }
+      process.stderr.write(
+        `[collect] ${step.item}: the ${block.name} at [${step.pos.join(", ")}] opened as window ` +
+          `${chest.id} holding ${held.map((i) => `${i.count} ${i.name}`).join(", ") || "nothing"}\n`,
+      );
+      for (const item of held) {
         await chest.withdraw(item.type, null, item.count);
       }
     } finally {
@@ -128,6 +218,104 @@ export const methods = {
     }
     // Holding the items is not the objective; the inventory_changed advancement
     // completing it is. Wait for that objective's own marker.
+    await this.requireObjective(step.objective, `collect ${step.item}`);
+  },
+
+  /**
+   * A **gathered** collect (DSL v0.81): the world supplies the item — a fish
+   * off a line, a creature in a bucket — and the engine places nothing. The
+   * bot walks to where the act is done
+   * and is handed the item by command there, as a census puts its bodies in:
+   * the vanilla act is the playtest's, and what the build proves is that
+   * possession completes the objective. The proof is the objective's marker.
+   */
+  async gather(this: MineflayerExecutor, step: CollectStep): Promise<void> {
+    await this.walkTo(step.pos, 2, `the place ${step.item} is got`, step.sneak, {
+      objective: step.objective,
+      transport: step.transport,
+    });
+    await this.atStance();
+    if (step.use !== undefined) {
+      await this.useOnBody(step, step.use);
+      return;
+    }
+    const command = `/give @s ${step.item} ${step.count}`;
+    process.stderr.write(
+      `[collect] ${step.item}: gathered — handed over by \`${command}\`; handed, not performed\n`,
+    );
+    const refused = await this.refusalOf(command);
+    if (refused !== undefined) {
+      throw new Error(`collect ${step.item}: handing the gathered item over was refused — ${refused}`);
+    }
+    await this.requireObjective(step.objective, `collect ${step.item}`);
+  },
+
+  /**
+   * Perform a gathered item's act where it is a use on a body (format 17): hold
+   * the use's item, put the crosshair on a body of its kind near the step's
+   * place the way a player does — the first box the ray meets, from a stance
+   * the step allows (`crosshair.ts`) — and right-click it. A box standing over
+   * the body takes the ray first, and the step fails naming both. The proof is
+   * the objective's own marker, as for every collect.
+   */
+  async useOnBody(this: MineflayerExecutor, step: CollectStep, use: GatheredUse): Promise<void> {
+    const bot = this.requireBot();
+    const bare = (id: string) => id.replace(/^minecraft:/, "");
+    const what = `${step.objective}: ${use.item} on a ${use.on}`;
+    for (let n = 0; n < step.count; n += 1) {
+      const tool = bot.inventory.items().find((i) => i.name === bare(use.item));
+      if (!tool) {
+        throw new Error(`${what}: the party holds no ${use.item}, so the act cannot be performed`);
+      }
+      await bot.equip(tool, "hand");
+      const bodies = this.hitboxesNear(step.pos, INTERACTION_REACH + 5);
+      const kind = bodies
+        .filter((b) => b.name === bare(use.on))
+        .sort(
+          (a, b) =>
+            Math.hypot(a.position.x - step.pos[0] - 0.5, a.position.y - step.pos[1], a.position.z - step.pos[2] - 0.5) -
+            Math.hypot(b.position.x - step.pos[0] - 0.5, b.position.y - step.pos[1], b.position.z - step.pos[2] - 0.5),
+        );
+      if (kind.length === 0) {
+        throw new Error(`${what}: no ${use.on} tracked within ${INTERACTION_REACH + 5} blocks of [${step.pos.join(", ")}]`);
+      }
+      const world = this.blockShapes();
+      const stances = this.stancesAround(step.pos, 2, bodies);
+      let done = false;
+      let last: string | undefined;
+      for (const target of kind) {
+        const others = bodies.filter((b) => b.id !== target.id);
+        const verdict = acquireFromStances(stances, target, others, INTERACTION_REACH, world.shapes, world.names);
+        if (!verdict.ok) {
+          last = occlusionFailure(what, target, verdict.blockers, verdict.triedStances, verdict.blocks);
+          continue;
+        }
+        const here = bot.entity.position;
+        const eye = verdict.eye;
+        if (Math.hypot(eye.x - here.x, eye.y - 1.62 - here.y, eye.z - here.z) > 0.5) {
+          await this.walkTo(
+            [Math.floor(eye.x), Math.round(eye.y - 1.62), Math.floor(eye.z)],
+            0,
+            `the stance ${what} is acquired from`,
+            step.sneak,
+          );
+        }
+        const entity = bot.entities[target.id];
+        if (!entity) {
+          last = `${what}: the ${use.on} #${target.id} left the client's tracking before the use`;
+          continue;
+        }
+        await bot.lookAt(entity.position.offset(verdict.aim.x - entity.position.x, verdict.aim.y - entity.position.y, verdict.aim.z - entity.position.z), true);
+        process.stderr.write(
+          `[collect] ${step.item}: performed — ${use.item} used on the ${use.on} #${target.id} ` +
+            `at ${fmt(entity.position)}\n`,
+        );
+        await bot.activateEntity(entity);
+        done = true;
+        break;
+      }
+      if (!done) throw new Error(last ?? `${what}: no ${use.on} could be acquired`);
+    }
     await this.requireObjective(step.objective, `collect ${step.item}`);
   },
 
@@ -160,6 +348,7 @@ export const methods = {
       undefined,
       step.pos,
     );
+    await this.atStance();
     const body = holderAt(bot, holder, step.pos);
     if (!body) {
       throw new Error(
@@ -203,14 +392,15 @@ export const methods = {
   },
 
   /**
-   * Walk onto the dropped `step.item` nearest the fight's anchor until the
-   * objective completes, the drop is gone, or the objective's own budget runs out.
+   * Walk onto the dropped `step.item` nearest the fight's anchor, or nearest
+   * where the server last read a body of the dropping wave standing
+   * ({@link nearestDropOf}), until the objective completes, the drop is gone,
+   * or the objective's own budget runs out.
    *
-   * What a player does: look at the floor of the room the fight was in, see the
-   * item, walk over it. The search is bounded by {@link WAVE_ENGAGE_NEAR}, the
-   * radius inside which this harness already counts a body as still part of a
-   * fight — a drop outside it is not one this fight left. Seeing none is not a failure here:
-   * the objective's marker decides, and its timeout names the step.
+   * What a player does: look at the floor where the fight ended, see the item,
+   * walk over it. The search is bounded by {@link WAVE_ENGAGE_NEAR} around each
+   * centre. Seeing none is not a failure here: the objective's marker decides,
+   * and its timeout names the step.
    */
   async pickUpDrop(this: MineflayerExecutor, step: CollectStep): Promise<void> {
     const bot = this.requireBot();
@@ -219,16 +409,22 @@ export const methods = {
     let reported = false;
     while (Date.now() < deadline && !this.completedObjectives.has(step.objective)) {
       if (this.death) throw this.death;
-      const drop = nearestDrop(bot, want, step.pos, DROP_SEARCH_NEAR);
+      const stood =
+        step.droppedBy === undefined ? [] : (this.waveLastStood.get(step.droppedBy) ?? []);
+      const drop = nearestDropOf(seenDrops(bot), want, step.pos, stood, DROP_SEARCH_NEAR);
       if (drop === undefined) {
         await delay(REACH_POLL_MS);
         continue;
       }
       if (!reported) {
         reported = true;
+        const where =
+          drop.centre === 0
+            ? "the anchor"
+            : `where the server last read ${step.droppedBy}'s body ${drop.centre} of ${stood.length} standing`;
         process.stderr.write(
           `[collect ${step.objective}] the ${want} lies at ${fmt(drop.position)}, ` +
-            `${drop.fromAnchor.toFixed(1)} blocks from the anchor — walking onto it\n`,
+            `${drop.from.toFixed(1)} blocks from ${where} — walking onto it\n`,
         );
       }
       const cell: Vec3Tuple = [

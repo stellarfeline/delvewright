@@ -105,9 +105,9 @@ pub struct WorldContent {
     /// is a declaration here, not a hope. Absent = the engine's floor
     /// ([`crate::viewdistance::FLOOR`], 10 chunks = 160 blocks), which every
     /// proof in the engine is written against; declared in
-    /// `FLOOR..=CEILING` (vanilla serves at most 32). A camera, a sightline, a
-    /// view or a cutscene shot aimed past the served radius is refused
-    /// (`DW0956`); the build states the heap the declared distance costs the
+    /// `FLOOR..=CEILING` (vanilla serves at most 32). A sightline, a view or a
+    /// cutscene shot aimed past the served radius is refused (`DW0956`); a
+    /// showcase camera is not a player's view and draws to its own distance; the build states the heap the declared distance costs the
     /// host at the player cap, and the hosting side meets it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view_distance: Option<u8>,
@@ -176,19 +176,20 @@ pub struct WorldContent {
     /// anchors a body stands at, one jump apart. The engine proves every one by
     /// flying the jump under a margin a body on cue makes (`DW1041`); the route
     /// takes a proven jump as a move between its two cells, the exported leg
-    /// carries it, and the bot drives it with its pathfinder's parkour move. A
+    /// carries it, and the bot drives it as the engine flew it. A
     /// gap nobody declares is judged only by where a body can be: the engine
     /// infers no intent from geometry. Absent or empty: no route jumps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub jumps: Vec<Jump>,
     /// **This campaign is a test level** (spec-0122 §7.2): a level built to try
     /// something, with no approved design record. The staging gate's
-    /// design-record rows measure zero over it, a camera of its record answers
+    /// design-record rows measure zero over it, as over every campaign that
+    /// carries no record, a camera of its record answers
     /// no `design.json` row (its `note` names what it frames), and `true` is
     /// written to `manifest.json` as `test_level: true`; nothing a player meets
     /// changes. A test level that also carries `design.json` is refused
     /// (`DW1061`). Absent or `false` = a campaign, which carries the design
-    /// record step 4 writes.
+    /// record step 4 writes when its design was approved with pictures.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub test_level: bool,
 }
@@ -744,6 +745,18 @@ pub enum Horizon {
     Spec(HorizonSpec),
 }
 
+/// **The sea level of the `ocean` horizon** (spec-0013): the pinned
+/// bedrock/stone/water superflat tops its water at `y` 62. The one statement
+/// of it; the compiler's `SEA_LEVEL` is this number.
+pub const OCEAN_SEA_LEVEL: i32 = 62;
+
+/// **The sea floor of the `ocean` horizon**: the `y` of the superflat's top
+/// stone course, under its eight courses of water. The server holds that
+/// stone in every cell no build write reaches, so ground under the sea stands
+/// no lower than it. The one statement of it; the compiler's
+/// `SEA_FLOOR_TOP_Y` is this number.
+pub const OCEAN_SEA_FLOOR: i32 = OCEAN_SEA_LEVEL - 8;
+
 /// What surrounds the map.
 ///
 /// **One enumeration of bases.** The authorable form is the object
@@ -781,6 +794,18 @@ impl HorizonBase {
             HorizonBase::Ocean => "ocean",
             HorizonBase::Valley => "valley",
         }
+    }
+
+    /// The `y` of the top water course of this base's sea, where it has one:
+    /// the `ocean` superflat's ([`OCEAN_SEA_LEVEL`]).
+    pub fn sea_level(self) -> Option<i32> {
+        matches!(self, HorizonBase::Ocean).then_some(OCEAN_SEA_LEVEL)
+    }
+
+    /// The `y` of the top course of this base's sea floor, where it has a
+    /// sea: the `ocean` superflat's ([`OCEAN_SEA_FLOOR`]).
+    pub fn sea_floor(self) -> Option<i32> {
+        matches!(self, HorizonBase::Ocean).then_some(OCEAN_SEA_FLOOR)
     }
 
     /// Whether this base generates a surround — compiler-built terrain outside

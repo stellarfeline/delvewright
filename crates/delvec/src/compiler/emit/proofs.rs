@@ -300,6 +300,19 @@ pub(super) fn prove_declarations(
         }
     })?;
 
+    // …and every take a player makes counts for the collect it belongs to
+    // (DW1110): two collects of one item open at once are told apart only by
+    // the stack their holders placed, so each must adopt one.
+    let (collects, marked, judged) = crate::compiler::holders::check_collect_attribution(plan)
+        .map_err(|e| BuildFailure::Diagnostic {
+            code: e.code,
+            message: e.message,
+        })?;
+    crate::note!(
+        "collect attribution: {collects} collect(s), {marked} carrying their holder's mark; \
+         {judged} same-item pair(s) open at once judged, 0 unattributable (DW1110)."
+    );
+
     // …and no two AFFORDANCES may stand on one cell either (DW0878). The three
     // proofs above each need one side of their pair to be something else — a
     // standing body for `DW0359`, a compiler-owned press set for `DW0422`, a cast
@@ -359,9 +372,10 @@ pub(super) fn check_finished_tree(
 
     // ---- one tick's command chain stays under the game's limit (DW0984) ----
     // Every shipped function, with every function it calls in the same tick,
-    // against `max_command_sequence_length`: past it the server stops the
-    // function part-way and nothing reads the log line. Feature-blind, read off
-    // the finished tree, run on every build.
+    // against the `max_command_sequence_length` of the context it runs in —
+    // the default inside a `load`, the delve's declared quota elsewhere: past
+    // it the server stops the function part-way and nothing reads the log
+    // line. Feature-blind, read off the finished tree, run on every build.
     let chains = crate::compiler::chain::check(out).map_err(|e| BuildFailure::Diagnostic {
         code: e.code,
         message: e.message,
@@ -424,6 +438,24 @@ pub(super) fn check_finished_tree(
     })?;
     crate::note!("{}", census.binding());
     put_json(out, "validation/observer-census.json", &census.to_json());
+
+    // ---- the party is every member, present or not (spec-0141 §4) ----
+    // Every lasting write onto the players present on one tick, and every pick
+    // of one player among several, stands at a site `crate::compiler::absent`
+    // names with its rule, or the build is refused (`DW1126`, `DW1127`: an
+    // engine self-check). Feature-blind, read off the shipped bytes, and run on
+    // every build.
+    let absent = match crate::compiler::absent::check(out) {
+        Ok(c) => c,
+        Err(e) => {
+            return Err(BuildFailure::Diagnostic {
+                code: e.code,
+                message: e.message,
+            });
+        }
+    };
+    crate::note!("{}", absent.binding());
+    put_json(out, "validation/absent-census.json", &absent.to_json());
 
     // ---- the effect-root walk's own binding ledger ----
     // Every other proof in this compiler publishes its binding as a

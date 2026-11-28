@@ -10,7 +10,7 @@
 use super::*;
 use crate::compiler::emit::guidance::{
     COMPASS_DATA, GUIDE, Guide, HlAct, HlBody, JOURNAL_DATA, PICK, TRACK, Target, Watched,
-    display_entity,
+    display_entity, has_head, held, settle_score,
 };
 
 /// Save, drive and restore `#party` scores for one template.
@@ -89,10 +89,37 @@ fn isolate(plan: &Plan, open: &[&Watched], d: &mut Drive) {
     for qi in &quests {
         let q = &c.quests.content.quests[*qi];
         d.put(&quest_active_score(q.id.as_str()), 1);
+        // spec-0140: every guard of a quest a mode holds reads the map's
+        // mode, so the template owns it (`DW0807`'s rule) — a sibling that
+        // left a mode on would otherwise decide what the journal, the compass
+        // and the highlight show.
+        if let Some((obj, v)) = super::super::mode::mode_drive_term(c, q.id.as_str()) {
+            d.put(obj, v);
+        }
         for o in &q.objectives {
-            let follows = o.after().iter().any(|a| open_ids.contains(a.as_str()));
+            let follows = o
+                .after_edges()
+                .iter()
+                .any(|a| open_ids.contains(a.as_str()));
             let keep_open = open_ids.contains(o.id().as_str()) || follows;
-            d.put(&obj_score(o.id().as_str()), if keep_open { 0 } else { 1 });
+            let v = if keep_open { 0 } else { 1 };
+            let oid = o.id().as_str();
+            d.put(&obj_score(oid), v);
+            // A limited objective, or a quorum member, settles on a score of
+            // its own that the `after` terms on it read, and a limited one's
+            // every guard reads its expired score (spec-0133 §3, spec-0134
+            // §7): the template owns both, or a sibling that left an
+            // objective expired decides which objectives are open.
+            let settled = super::super::limit::after_score(c, oid);
+            if settled != obj_score(oid) {
+                d.put(&settled, v);
+            }
+            // Every other settlement score its guard reads starts clear.
+            for s in super::super::quest::settlement_scores(c, o) {
+                if s != settled {
+                    d.put(&s, 0);
+                }
+            }
         }
     }
     for w in open {
@@ -121,7 +148,7 @@ fn follows(plan: &Plan, a: &Watched, b: &Watched) -> bool {
     let q = &plan.campaign.quests.content.quests[a.quest];
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut stack: Vec<String> = q.objectives[a.objective]
-        .after()
+        .after_edges()
         .iter()
         .map(|x| x.as_str().to_string())
         .collect();
@@ -133,7 +160,7 @@ fn follows(plan: &Plan, a: &Watched, b: &Watched) -> bool {
             continue;
         }
         if let Some(o) = q.objectives.iter().find(|o| o.id().as_str() == x) {
-            stack.extend(o.after().iter().map(|y| y.as_str().to_string()));
+            stack.extend(o.after_edges().iter().map(|y| y.as_str().to_string()));
         }
     }
     false
@@ -378,6 +405,111 @@ pub(super) fn emit_compass_packtests(plan: &Plan, out: &mut BuildOutput, g: &Gui
     );
 }
 
+/// **`guide_journal_record_<obj>`** (spec-0137 §8), one per recorded
+/// objective: as the dummy, the objective's settle score and its lines' held
+/// scores are set as the emitted functions set them, `journal_rewrite` runs,
+/// and the book holds that state's pages and no other page of the objective —
+/// unsettled with every line written (nothing shown), settled with none,
+/// settled with each one line alone, and settled with every line.
+fn emit_record_packtests(
+    plan: &Plan,
+    out: &mut BuildOutput,
+    g: &Guide,
+    chrome: &delvewright_dsl::Chrome,
+) {
+    let ns = &plan.namespace;
+    let c = plan.campaign;
+    let title = artifact_title(c);
+    let _ = chrome;
+    for w in g
+        .journaled()
+        .filter(|w| w.record.is_some() || !w.outcomes.is_empty())
+    {
+        let o = &c.quests.content.quests[w.quest].objectives[w.objective];
+        let settle = settle_score(w);
+        let head: Option<String> = if !has_head(w, o) {
+            None
+        } else if let Some(t) = o.title().filter(|t| !t.trim().is_empty()) {
+            Some(format!("{{strikethrough:1b,{}}}", match_of(&tr(t))))
+        } else {
+            w.record
+                .as_ref()
+                .map(|r| format!("{{{}}}", match_of(&tr(r))))
+        };
+        let lines_of: Vec<(usize, String)> = w
+            .outcomes
+            .iter()
+            .filter_map(|k| {
+                g.sites
+                    .iter()
+                    .find(|(oid, n, _)| *oid == w.id && n == k)
+                    .map(|(_, _, l)| (*k, format!("{{{}}}", match_of(&tr(l)))))
+            })
+            .collect();
+        let mut b = packtest_header(&format!(
+            "{title}: `{}`'s finished entry shows its head and exactly the lines the story wrote, once it settles (spec-0137 §5)",
+            w.id
+        ));
+        b.push(format!("function {ns}:setup"));
+        b.push("clear @s".to_string());
+        b.push(format!("function {ns}:guide_seed"));
+        let mut d = Drive::new("jrec");
+        d.put(&settle, 0);
+        b.extend(d.open());
+        let state = |b: &mut Vec<String>, settled: bool, written: &[usize]| {
+            b.push(format!(
+                "scoreboard players set {} {settle} {}",
+                plan::PARTY,
+                i32::from(settled)
+            ));
+            for (k, _) in &lines_of {
+                b.push(format!(
+                    "scoreboard players set {} {GUIDE} {}",
+                    held(&w.id, *k),
+                    i32::from(written.contains(k))
+                ));
+            }
+            b.push(format!("function {ns}:journal_rewrite"));
+            if let Some(h) = &head {
+                b.extend(count_pages("#jrec_h", std::slice::from_ref(h)));
+                b.push(format!(
+                    "assert score #jrec_h {GUIDE} matches {}",
+                    i32::from(settled)
+                ));
+            }
+            for (k, m) in &lines_of {
+                b.extend(count_pages("#jrec_l", std::slice::from_ref(m)));
+                b.push(format!(
+                    "assert score #jrec_l {GUIDE} matches {}",
+                    i32::from(settled && written.contains(k))
+                ));
+            }
+        };
+        let all: Vec<usize> = lines_of.iter().map(|(k, _)| *k).collect();
+        state(&mut b, false, &all);
+        state(&mut b, true, &[]);
+        for k in &all {
+            state(&mut b, true, &[*k]);
+        }
+        state(&mut b, true, &all);
+        for (k, _) in &lines_of {
+            b.push(format!(
+                "scoreboard players set {} {GUIDE} 0",
+                held(&w.id, *k)
+            ));
+        }
+        b.extend(d.close());
+        b.push("clear @s".to_string());
+        out.insert(
+            format!(
+                "packtest-datapack/data/{ns}/test/guide_journal_record_{}.mcfunction",
+                w.safe
+            ),
+            lines(&b).into_bytes(),
+        );
+    }
+}
+
 /// The journal's templates (§8): pages open and done, the mark, a dropped book
 /// removed and given back, and a joining player's book written from the state.
 pub(super) fn emit_journal_packtests(
@@ -398,6 +530,7 @@ pub(super) fn emit_journal_packtests(
         let o = &c.quests.content.quests[w.quest].objectives[w.objective];
         match_of(&tr(o.title().unwrap_or_default()))
     };
+    emit_record_packtests(plan, out, g, chrome);
     let Some(first) = g.announced().find(|w| drivable(plan, w)) else {
         return;
     };
@@ -406,7 +539,7 @@ pub(super) fn emit_journal_packtests(
         w.quest == first.quest
             && drivable(plan, w)
             && c.quests.content.quests[w.quest].objectives[w.objective]
-                .after()
+                .after_required()
                 .iter()
                 .any(|a| a.as_str() == first.id)
     });

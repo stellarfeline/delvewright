@@ -5,15 +5,17 @@
 // walk so turns/branches in jigsaw layouts are walkable).
 import pathfinderPkg from "mineflayer-pathfinder";
 import type { ReachStep, Transport, Vec3Tuple } from "../critical-path.ts";
-import { insideCompletion, reachGoal } from "../critical-path.ts";
+import { describeKeepOut, insideCompletion, reachGoal } from "../critical-path.ts";
 import { BotDeathError } from "../death.ts";
 import { lethalStepCost, sameBox, spanStepCost } from "../death-loop.ts";
 import {
   allowNonCollidingEntities,
   configureLeg,
   describeStuckNeighbours,
-  hopMovements,
+  installSwimMoves,
   isDoorByHand,
+  swimFor,
+  type SwimMovements,
 } from "../movement.ts";
 import {
   doorsCrossed,
@@ -25,7 +27,6 @@ import {
   walkGoals,
   type Climb,
   type Jump,
-  parkourGap,
   type GoalSpec,
   type StandUp,
   type TimedGate,
@@ -353,7 +354,7 @@ export const methods = {
    * **A `sneak` leg is exempt from all of it.** `sneak: true` is the delve
    * declaring that stealth, not combat, is the mechanic on this leg, and a stealth
    * section runs on a clock: nobodys-cave-island's `begin-stealth` gives 90 ticks
-   * of grace outside a safe zone and answers a miss with `damage-players 40` — an
+   * of grace outside a safe zone and answers a miss with `damage 40` — an
    * instant kill. The stealth damage itself carries NO source entity, so it is
    * attributed to the nearest hostile — the (Invulnerable) warden the delve wants
    * the player to creep past — and staging it away would be the harness answering
@@ -430,6 +431,8 @@ export const methods = {
         const landed = nextLegWaypoints(this.waypoints.legs, this.legCursor, reachGoal(step.completion).pos);
         this.legCursor = landed.cursor;
       }
+      // The landing put the party where it stands: that is the stance.
+      await this.atStance();
       const done = this.completedObjectives.get(step.objective);
       if (done !== undefined) {
         process.stderr.write(
@@ -456,6 +459,7 @@ export const methods = {
       objective: step.objective,
       transport: step.transport,
     });
+    await this.atStance();
     try {
       await this.requireObjective(step.objective, `reach ${step.anchor}`);
     } catch (err) {
@@ -501,20 +505,29 @@ export const methods = {
     sneak = false,
     completion?: StepCompletion,
     explicitWaypoints?: readonly Vec3Tuple[],
-    legTo?: Vec3Tuple,
+    legTo?: Vec3Tuple | null,
   ): Promise<void> {
     this.requireBot();
+    if (this.aboard !== undefined) {
+      // spec-0135 §5: the compiler leads every leg after an act from a seat
+      // with a ride on; a walk while seated is no move it proved.
+      throw new Error(
+        `${label}: the bot sits in ${this.aboard.vehicle}, and the step walks — ` +
+          "the path has no ride off the vehicle in front of it",
+      );
+    }
     // A range of exactly 0 is a block goal: a link's stand cell, which the bot
     // must be IN to be carried (spec-0083 §4). Every other range keeps its floor.
     const r = range === 0 ? 0 : Math.max(1, Math.floor(range));
-    // Every walk leg starts at full health and is held there (see
-    // `holdFullHealth`): whether the bot survives the walk is not what a walk
-    // leg is for.
+    // Every walk leg starts at full health and fed, and is held there (see
+    // `holdFullHealth`, `holdFed`): whether the bot survives the walk, or
+    // keeps its hunger, is not what a walk leg is for.
     this.walkLegs += 1;
     const outerLabel = this.walkLabel;
     this.walkLabel = label;
     try {
       await this.holdFullHealth("its start");
+      await this.holdFed("its start", true);
       await this.refreshStagedExclusion();
       const watch = !this.controlTaken();
       try {
@@ -552,11 +565,22 @@ export const methods = {
     sneak: boolean,
     completion: StepCompletion | undefined,
     explicitWaypoints: readonly Vec3Tuple[] | undefined,
-    legTo?: Vec3Tuple,
+    legTo?: Vec3Tuple | null,
   ): Promise<void> {
     const bot = this.requireBot();
     const movements = new Movements(bot);
     const restoreControls = configureLeg(bot, movements, sneak, () => this.crouchYielded);
+    // spec-0134 §10: on a leg whose liquid is admitted, the bot swims up and
+    // climbs out where the route proof does.
+    installSwimMoves(movements as unknown as SwimMovements);
+    // spec-0135 §6: a rider who leaves a boat is on its hull over open water
+    // (the vanilla record §5), and the walk to the leaving cell crosses the
+    // water between hull and shore.
+    const landing = this.landingSwims;
+    if (landing) {
+      swimFor(movements, true);
+      process.stderr.write(`[swim] ${label}: a boat's rider steps off into its water; liquid admitted\n`);
+    }
     // No cave-specific Movements override is needed — the compiler-proven
     // waypoints keep the bot on clear standable ground (the DW0311 A* treats water
     // and fences as impassable, so the route never crosses them, and gravity blocks
@@ -583,10 +607,16 @@ export const methods = {
     if (this.stepKeepOut.length > 0) {
       const boxes = this.stepKeepOut.map((k) => ({ lo: k.lo, hi: k.hi }));
       movements.exclusionAreasStep.push((block): number => lethalStepCost(block, boxes));
-      process.stderr.write(
-        `[keep-out] ${label}: ${boxes.length} armed completion volume(s) excluded — ` +
-          `${this.stepKeepOut.map((k) => `${k.objective} [${k.lo.join(", ")}]..[${k.hi.join(", ")}]`).join("; ")}\n`,
+      process.stderr.write(`[keep-out] ${label}: ${describeKeepOut(this.stepKeepOut)}\n`);
+    }
+    // spec-0135 §6: the walk to a vehicle goes round its body, as the proof's
+    // did — a body that walks into a vehicle shoves it off its mark.
+    if (this.rideBody.length > 0) {
+      const cells = this.rideBody;
+      movements.exclusionAreasStep.push((block): number =>
+        cells.reduce((cost, c) => Math.max(cost, spanStepCost(block, { lo: c, hi: c })), 0),
       );
+      process.stderr.write(`[ride] ${label}: ${cells.length} cell(s) of the vehicle's body walled for this walk\n`);
     }
     bot.pathfinder.setMovements(movements);
     // Long multi-level layouts (e.g. a 5-storey keep, ~90 blocks + 4 staircases)
@@ -634,13 +664,23 @@ export const methods = {
         // whose goal is not that position (a holder's stance, spec-0111 §5.2,
         // where the leg's last cell is the stance and its `to` the holder)
         // names the leg it walks with `legTo`.
+        // `legTo: null` is a walk that names no leg (an expire's walk to its
+        // stand): it is matched against none, so it can never take the next
+        // step's, and it is bound by the declared gate table as every
+        // unmatched walk is.
         const match = nextLegWaypoints(
-          this.waypoints.legs,
+          legTo === null ? [] : this.waypoints.legs,
           this.legCursor,
           legTo ?? [pos[0], pos[1], pos[2]],
           this.feetCell(),
         );
         legWaypoints = match.waypoints;
+        // spec-0134 §10: liquid is admitted on a leg the compiler proved swims.
+        if (swimFor(movements, landing || (match.matched && match.water.length > 0)) && !landing) {
+          process.stderr.write(
+            `[swim] ${label}: the proven leg swims ${match.water.length} water cell(s); liquid admitted\n`,
+          );
+        }
         legClimbs = match.climbs;
         legJumps = match.jumps;
         legStandUps = match.standUps;
@@ -793,23 +833,13 @@ export const methods = {
         legWaypoints = kept;
       }
       const goalsList = walkGoals(legWaypoints, [pos[0], pos[1], pos[2]], r, legClimbs, legJumps, legStandUps);
-      // spec-0113 §6: a declared jump the pathfinder's parkour move cannot
-      // express is a harness gap, refused by name before the walk starts.
-      for (const j of legJumps) {
-        const gap = parkourGap(j);
-        if (gap !== undefined) {
-          throw new Error(
-            `${label}: the proven leg's jump [${j.from.join(", ")}]→[${j.to.join(", ")}] is a harness ` +
-              `gap — ${gap}; mineflayer-pathfinder 2.4.5's parkour move is the only leap the bot ` +
-              `makes on cue`,
-          );
-        }
-      }
+      // spec-0113 §6: every proven jump on the leg is a hop the executor drives
+      // as the compiler flew it (`jumpHop`).
       const jumpHops = goalsList.filter((g) => g.jump !== undefined).length;
       if (legJumps.length > 0 || jumpHops > 0) {
         process.stderr.write(
           `[jump] ${label}: ${legJumps.length} jump(s) on the proven leg, ${jumpHops} driven ` +
-            `as a parkour hop\n`,
+            `as a jump hop\n`,
         );
       }
       const climbHops = goalsList.filter((g) => g.climb !== undefined).length;
@@ -854,10 +884,6 @@ export const methods = {
           if (door !== undefined && !spec.climb) {
             await this.openDoorBefore(door, spec, glabel, sneak);
           }
-          // The parkour move is on for a proven jump's hop and off for every
-          // other (spec-0113 §6): the bot walks what the proof proved. A sneak
-          // leg sprints only for a sprint jump it makes standing.
-          hopMovements(movements, sneak, spec);
           bot.pathfinder.setMovements(movements);
           // A move of a sneak leg a crouched body cannot make is made standing
           // (`stand_ups`, the compiler's answer).
@@ -865,9 +891,10 @@ export const methods = {
           try {
             await (spec.climb
               ? this.raceDeath(() => this.climbHop(spec, glabel))
-              : this.gotoStaged(spec, glabel, sneak));
+              : spec.jump
+                ? this.raceDeath(() => this.jumpHop(spec, glabel, sneak))
+                : this.gotoStaged(spec, glabel, sneak));
           } finally {
-            hopMovements(movements, sneak, {});
             this.crouchYielded = false;
           }
           await this.judgeWatchers(glabel);

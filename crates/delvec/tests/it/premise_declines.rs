@@ -183,9 +183,10 @@ fn the_graph_declines_are_enumerated() {
         // path performs, so the question is whether the party, walked on cue
         // to where the wave is seated, gets its feet wet there.
         ("compiler/engage.rs", ".walk_region(", 1, Question::BotRoute),
-        // The bot's own route. `holders::walk_world`: the stance a holder
-        // `collect` is taken from, where the critical path's leg ends and the
-        // bot takes the item (spec-0111 §5.2).
+        // The bot's own route. `holders::stance_walk`: the stance a holder
+        // `collect` is taken from (spec-0111 §5.2) and an area `interact` is
+        // clicked from (`nav::area`), where the critical path's leg ends and
+        // the bot acts.
         (
             "compiler/holders.rs",
             ".walk_region_rooted(",
@@ -211,12 +212,39 @@ fn the_graph_declines_are_enumerated() {
             2,
             Question::BotRoute,
         ),
+        // The bot's own route. A shot's stance (spec-0134 §2): the cell the
+        // route proof's leg to the shot ends at and the bot looses from, so it
+        // is a cell a leg's walk reaches from where the party begins — from
+        // the anchors only for a campaign with no start.
+        (
+            "compiler/nav/shot.rs",
+            ".walk_region(",
+            1,
+            Question::BotRoute,
+        ),
+        (
+            "compiler/nav/shot.rs",
+            ".walk_region_rooted(",
+            1,
+            Question::BotRoute,
+        ),
         // The bot's own route. `DW0327`: the party is walked to cover on the
         // stealth beat's sneak leg, and `DW0355` times that same walk (§4.5),
         // so the pair reads one relation.
         (
             "compiler/nav/stealth.rs",
             ".walk_region(",
+            1,
+            Question::BotRoute,
+        ),
+        // The bot's own route. `DW1098` (spec-0135 §4): whether the cell a
+        // rider leaves at is ground the party walks — the bot is walked on cue
+        // from a ride step's `leave`. A rider who could only fall back in is
+        // refused: the conservative half of the reach graph's answer. Asked
+        // once, by `judge_plan_vehicles`, for both doors that judge the class.
+        (
+            "compiler/nav/vehicle.rs",
+            ".walk_region_rooted(",
             1,
             Question::BotRoute,
         ),

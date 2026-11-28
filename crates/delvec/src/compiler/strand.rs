@@ -54,7 +54,7 @@ use delvewright_dsl::metrics::PLAYER_EYE_HEIGHT;
 use delvewright_dsl::{DwCode, ExitTier, Objective};
 
 use crate::compiler::failure::Failure;
-use crate::compiler::nav::{DEFAULT_FOLLOW_RANGE, Footprint, World, entity_footprint};
+use crate::compiler::nav::{Footprint, World, entity_footprint};
 use crate::compiler::plan::Plan;
 
 delvewright_dsl::dw_code! {
@@ -303,22 +303,16 @@ pub fn check(
         };
         let mut seat = 0usize;
         for mob in &w.mobs {
-            let roots: Vec<[i32; 3]> = (0..mob.count as usize)
+            let roots: Vec<[i32; 3]> = (0..mob.count.max() as usize)
                 .filter_map(|i| cells.get(seat + i).copied())
                 .collect();
-            seat += mob.count as usize;
+            seat += mob.count.max() as usize;
             if roots.is_empty() {
                 continue;
             }
             b.stacks += 1;
             b.seats += roots.len();
-            let radius = match &w.lane {
-                Some(l) => f64::from(l.aggro_radius),
-                None => mob
-                    .attributes
-                    .and_then(|a| a.follow_range)
-                    .unwrap_or(f64::from(DEFAULT_FOLLOW_RANGE)),
-            };
+            let radius = crate::compiler::nav::follow::mob_reach(w, mob).0;
             let fp = entity_footprint(&mob.entity);
             if let Some(s) = strand(mobs, &party, &roots, &fp, radius, &mut b) {
                 b.stranded.push(Stranding {

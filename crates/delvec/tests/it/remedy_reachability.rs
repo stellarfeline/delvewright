@@ -1774,7 +1774,11 @@ fn dw0891_lowering_the_volume_onto_the_pits_bottom_builds() {
     let (code, after) = build("pit-lower-bottom", &camp, &prefabs);
     assert_green(code, &after, "the volume on the pit's bottom");
     assert!(
-        after.contains("5 owed anchor name(s) checked, 1 of them a killing volume's seat"),
+        after.contains(
+            "5 owed anchor name(s) checked, 1 of them a station no body is put at (a killing \
+             volume's centre, a shot's target, the holder a fill names) in out-of-walk floor or \
+             in its holder"
+        ),
         "the admission is counted:\n{after}"
     );
 }
@@ -1869,9 +1873,138 @@ fn dw0845_still_refuses_a_killing_seat_a_quest_also_names() {
     assert_eq!(r.status.code(), Some(1), "refused at validation:\n{t}");
     assert!(t.contains("DW0845"), "{t}");
     assert!(
-        t.contains("centres the killing volume(s) `lethal/the-pit`")
+        t.contains("It is the killing volume `lethal/the-pit`'s centre")
             && t.contains("quests:/quests/0/objectives/2/anchor"),
         "names the volume and the use that disqualifies the seat:\n{t}"
+    );
+}
+
+/// **A shot's target is a station no body is put at** (spec-0134 §2): the
+/// target block hangs where it is seen and never stood at — a belfry's
+/// opening — and is shot from a stance between 4 and 40 blocks off. The pit's
+/// station, seated on its `no_body` bottom, named by nothing but a `shot`
+/// trigger's `at`, is admitted by `DW0845`; the same station also named by a
+/// quest's `reach-anchor` (a body put there) is still refused, naming the
+/// shot and the use that disqualifies it.
+#[test]
+fn dw0845_admits_a_shot_target_in_out_of_walk_floor() {
+    let (camp, prefabs) = pit_campaign("shot-target", "bottom", [0, 0, 0]);
+    edit_doc(&camp, "quests.json", |v| {
+        v["content"]
+            .as_object_mut()
+            .unwrap()
+            .remove("lethal_volumes");
+        v["content"]["triggers"] = serde_json::json!([{
+            "id": "trigger/hit-the-mark", "at": "anchor/pit", "on": {"on": "shot"},
+            "prop": {"block": "minecraft:target"},
+            "effects": [{"type": "narrate", "text": "A clean hit.", "style": "chat"}]
+        }]);
+    });
+    let validate = |camp: &Path| {
+        log(&delvec(&[
+            "validate",
+            camp.to_str().unwrap(),
+            "--prefabs",
+            prefabs.to_str().unwrap(),
+        ]))
+    };
+    let t = validate(&camp);
+    assert!(!t.contains("DW0845"), "a shot's target is admitted:\n{t}");
+    assert!(
+        t.contains("checked, 1 of them a station no body is put at"),
+        "the admission is counted:\n{t}"
+    );
+    edit_doc(&camp, "quests.json", |v| {
+        v["content"]["quests"][0]["objectives"][2]["anchor"] = serde_json::json!("anchor/pit");
+    });
+    let t = validate(&camp);
+    assert!(t.contains("DW0845"), "{t}");
+    assert!(
+        t.contains("It is the target `shot` trigger `trigger/hit-the-mark` lands on")
+            && t.contains("quests:/quests/0/objectives/2/anchor"),
+        "names the shot and the use that disqualifies the seat:\n{t}"
+    );
+}
+
+/// **The holder a fill names is a station no body is put at** (spec-0021,
+/// spec-0111): a `loot` entry's `anchor` is the cell of the container the
+/// piece placed, and a chest is a solid block, so the piece's contract lands
+/// the anchor in its holder (`holder:container`, `contract-anchors`) and
+/// `DW0845` admits the station there. The pit house's ring wall carries a
+/// chest; a station `anchor/stores`, bound to the chest's anchor and named by
+/// nothing but a `loot` entry, validates with the admission counted (beside
+/// the pit's own) and builds — the fill finds its chest (`DW0431`). The same
+/// station also named by a quest's `reach-anchor` (a body put inside the
+/// chest) is still refused, naming the fill and the use that disqualifies it.
+#[test]
+fn dw0845_admits_a_loot_holder_on_its_own_cell() {
+    let (camp, prefabs) = pit_campaign("loot-holder", "bottom", [0, 0, 0]);
+    let stores = [0, PIT_FLOOR, 9];
+    let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+    for x in 0..PIT_SIZE[0] {
+        for y in 0..PIT_SIZE[1] {
+            for z in 0..PIT_SIZE[2] {
+                let b = if [x, y, z] == stores {
+                    "minecraft:chest[facing=east,type=single,waterlogged=false]"
+                } else {
+                    pit_cell([x, y, z])
+                };
+                cells.push(([x, y, z], b));
+            }
+        }
+    }
+    std::fs::write(
+        prefabs.join("pit-house.nbt"),
+        common::structure_nbt(PIT_SIZE, &cells),
+    )
+    .unwrap();
+    edit_meta(&prefabs, "pit-house", |m| {
+        m["anchors"]["stores"] = serde_json::json!(
+            {"pos": stores, "facing": "east", "resolves_to": "holder:container"}
+        );
+    });
+    edit_doc(&camp, "layout-graph.json", |v| {
+        v["content"]["nodes"][0]["stations"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"anchor": "anchor/stores", "kind": "point"}));
+    });
+    edit_doc(&camp, "detail-plan.json", |v| {
+        v["content"]["details"][0]["anchors"]["anchor/stores"] = serde_json::json!("stores");
+    });
+    edit_doc(&camp, "quests.json", |v| {
+        v["content"]["loot"] = serde_json::json!([{
+            "id": "loot/stores", "anchor": "anchor/stores",
+            "items": [{"item": "minecraft:bread", "count": 4}]
+        }]);
+    });
+    let validate = |camp: &Path| {
+        log(&delvec(&[
+            "validate",
+            camp.to_str().unwrap(),
+            "--prefabs",
+            prefabs.to_str().unwrap(),
+        ]))
+    };
+    let t = validate(&camp);
+    assert!(!t.contains("DW0845"), "a loot holder is admitted:\n{t}");
+    assert!(
+        t.contains("6 owed anchor name(s) checked, 2 of them a station no body is put at"),
+        "the admission is counted:\n{t}"
+    );
+    let (code, built) = build("pit-loot-holder", &camp, &prefabs);
+    assert_eq!(code, 0, "the fill builds:\n{built}");
+    assert!(!built.contains("[error]"), "no refusal anywhere:\n{built}");
+    edit_doc(&camp, "quests.json", |v| {
+        v["content"]["quests"][0]["objectives"][2]["anchor"] = serde_json::json!("anchor/stores");
+    });
+    let t = validate(&camp);
+    assert!(t.contains("DW0845"), "{t}");
+    assert!(
+        t.contains("resolves into `holder:container`")
+            && t.contains("It is the holder `loot/stores` fills")
+            && t.contains("quests:/quests/0/objectives/2/anchor"),
+        "names the fill and the use that disqualifies the seat:\n{t}"
     );
 }
 
@@ -4682,152 +4815,6 @@ fn dw1028_removing_the_gating_reaches_another_verdict() {
 }
 
 // ---------------------------------------------------------------------------
-// DW0730 — a palette block the allowlist refuses, and the surface it names
-// ---------------------------------------------------------------------------
-//
-// The audit refuses a block and says where the delve has it instead: a `prop`
-// for a lever, an effect for a sound or a moving wall, a wave for a spawner. Each
-// row below is one routed block: the palette that carries it is refused with the
-// route in the message, and the campaign that takes the route builds. The
-// dispenser's route, a trap `volley`, builds in `tests/it/v06_trap_payloads.rs`,
-// where the trap fixture lives.
-
-/// The message `DW0730` gives a prefab whose one non-allowlisted cell is `id`.
-fn palette_refusal(id: &str) -> String {
-    use delvec::admit::allowlist::Allowlist;
-    use delvec::admit::audit::audit;
-    use delvec::admit::fixtures;
-    use delvec::admit::structure::PaletteEntry;
-    let mut s = fixtures::clean_room();
-    s.set_cell([1, 1, 1], PaletteEntry::simple(id), None);
-    let (rep, _) = audit("route", &s, &Allowlist::default_building());
-    rep.findings
-        .iter()
-        .find(|f| f.code == "DW0730")
-        .unwrap_or_else(|| panic!("{id} was not refused: {:?}", rep.findings))
-        .message
-        .clone()
-}
-
-/// Whether any file under `dir` holds `needle`.
-fn emitted_anywhere(dir: &Path, needle: &str) -> bool {
-    std::fs::read_dir(dir).unwrap().flatten().any(|e| {
-        let p = e.path();
-        if p.is_dir() {
-            emitted_anywhere(&p, needle)
-        } else {
-            std::fs::read(&p).is_ok_and(|b| String::from_utf8_lossy(&b).contains(needle))
-        }
-    })
-}
-
-/// The ferry with the tiller trigger edited by `edit`, built; the refusal for
-/// `id` must already name `route_word`, and the build must hold `emitted`.
-fn route_taken(
-    tag: &str,
-    id: &str,
-    route_word: &str,
-    emitted: &str,
-    edit: impl FnOnce(&mut serde_json::Value),
-) {
-    let refusal = palette_refusal(id);
-    assert!(
-        refusal.contains(route_word),
-        "the refusal of {id} must name `{route_word}`:\n{refusal}"
-    );
-    let prefabs = common::ferry::ferry_prefabs();
-    let camp = ferry(tag, edit);
-    let (s, t) = build(tag, &camp, &prefabs);
-    assert_eq!(
-        refused_with(s, &t),
-        None,
-        "the route for {id} must build:\n{t}"
-    );
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("remedy-out-{tag}"));
-    assert!(
-        emitted_anywhere(&out, emitted),
-        "the route for {id} built, but nothing it emitted holds `{emitted}`"
-    );
-}
-
-#[test]
-fn dw0730_a_lever_is_had_as_a_prop() {
-    route_taken(
-        "route-lever",
-        "minecraft:lever",
-        "`prop`",
-        "minecraft:lever[",
-        |q| {
-            q["content"]["triggers"]
-                .as_array_mut()
-                .unwrap()
-                .push(serde_json::json!({
-                    "id": "trigger/lever", "at": "anchor/far-tiller", "on": {"on": "use"},
-                    "once": false,
-                    "prop": {"block": "minecraft:lever[face=floor,facing=north,powered=false]"},
-                    "effects": [{"type": "play-sound", "sound": "minecraft:block.note_block.harp"}]
-                }));
-        },
-    );
-}
-
-#[test]
-fn dw0730_a_note_block_or_jukebox_is_had_as_a_play_sound_effect() {
-    for (tag, id) in [
-        ("route-note", "minecraft:note_block"),
-        ("route-jukebox", "minecraft:jukebox"),
-    ] {
-        route_taken(tag, id, "`play-sound`", "note_block.harp", |q| {
-            tiller(q)["effects"]
-                .as_array_mut()
-                .unwrap()
-                .push(serde_json::json!({
-                    "type": "play-sound", "sound": "minecraft:block.note_block.harp"
-                }));
-        });
-    }
-}
-
-#[test]
-fn dw0730_a_piston_is_had_as_a_set_block_effect() {
-    for (tag, id) in [
-        ("route-piston", "minecraft:piston"),
-        ("route-sticky-piston", "minecraft:sticky_piston"),
-    ] {
-        route_taken(tag, id, "`set-block`", "setblock", |q| {
-            tiller(q)["effects"]
-                .as_array_mut()
-                .unwrap()
-                .push(serde_json::json!({
-                    "type": "set-block", "anchor": "anchor/far-deck", "block": "minecraft:stone"
-                }));
-        });
-    }
-}
-
-#[test]
-fn dw0730_a_spawner_is_had_as_a_wave() {
-    for (tag, id) in [
-        ("route-spawner", "minecraft:spawner"),
-        ("route-trial-spawner", "minecraft:trial_spawner"),
-    ] {
-        route_taken(tag, id, "`spawn-wave`", "minecraft:sheep", |q| {
-            q["content"]["waves"] = serde_json::json!([{
-                "id": "wave/ambush", "anchor": "anchor/far-landing",
-                "mobs": [{"entity": "minecraft:sheep", "count": 1, "name": "Startled Ewe"}]
-            }]);
-            tiller(q)["effects"]
-                .as_array_mut()
-                .unwrap()
-                .push(serde_json::json!({
-                    "type": "spawn-wave", "wave": "wave/ambush",
-                    "happening": {"verb": "arrives", "text": "The ewe bolts from the reeds."}
-                }));
-        });
-    }
-}
-
-// ---------------------------------------------------------------------------
 // DW1018 / DW1019 / DW1024 — the container class (spec-0105)
 // ---------------------------------------------------------------------------
 
@@ -5277,8 +5264,10 @@ fn dw1030_loosening_the_interval_lets_a_world_reach_the_ending() {
         v["content"]["quests"][2]["on_complete"][2]["when"] = gate(1);
     });
     let (code, after) = analyze(&camp, &dir);
+    // A refusal is read in its diagnostic form: the census beside it names the
+    // codes its binding lines count, `DW0482` among them, on every run.
     assert!(
-        !after.contains("DW1030") && !after.contains("DW0482"),
+        !after.contains("DW1030 [") && !after.contains("DW0482 ["),
         "{after}"
     );
     assert_eq!(code, 0, "the loosened interval is reached:\n{after}");

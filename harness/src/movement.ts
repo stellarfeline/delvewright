@@ -4,6 +4,10 @@
 // vibration senses gate on. This helper centralises the movement/control-state
 // setup so it is pure enough to unit-test the flag plumbing without a server.
 
+import { createRequire } from "node:module";
+
+const requireCjs = createRequire(import.meta.url);
+
 /** The subset of a mineflayer Bot this helper drives. */
 export interface ControlBot {
   setControlState(control: "sneak", state: boolean): void;
@@ -18,10 +22,10 @@ export interface ControlBot {
  * and `allow1by1towers` are always locked off (adventure mode: never break or
  * pillar); `canOpenDoors` is turned ON (opening a door/fence-gate is a use
  * interaction vanilla permits in adventure mode — see {@link configureLeg});
- * `allowSprinting` is turned off for a sneak leg, except on the hop of a proven
- * sprint jump the leg makes standing ({@link hopMovements}); `allowParkour` is
- * turned off for every leg, and on only for the hop of a jump the compiler
- * proved (spec-0113 §6, {@link parkourFor}).
+ * `allowSprinting` is turned off for a sneak leg; `allowParkour` is turned off
+ * for every leg and every hop — a jump the compiler proved is driven by the
+ * executor as the compiler flew it (spec-0113 §6, `executor/jump.ts`), never
+ * by the pathfinder.
  */
 export interface LegMovements {
   canDig: boolean;
@@ -29,6 +33,10 @@ export interface LegMovements {
   canOpenDoors: boolean;
   allowSprinting: boolean;
   allowParkour: boolean;
+  /** mineflayer-pathfinder's `Movements.liquidCost` (present at runtime,
+   * absent from its typings). */
+  liquidCost?: number;
+  allowFreeMotion?: boolean;
 }
 
 /**
@@ -230,9 +238,12 @@ export function configureLeg(
   movements.allow1by1towers = false;
   movements.canOpenDoors = true; // open doors/fence-gates (adventure-legal use, not a mutation)
   // The library leaps gaps on its own (`allowParkour` defaults on). The bot
-  // walks what the compiler proved, so a leap is taken only on the hop of a
-  // declared jump the compiler proved makeable (spec-0113 §6).
+  // walks what the compiler proved: a leap is a proven jump's hop, which the
+  // executor drives itself (spec-0113 §6), so the library never leaps.
   movements.allowParkour = false;
+  // spec-0134 §10: the route proof crosses water only on a leg it exported a
+  // `water` stretch for; every other leg keeps out of it, as the proof did.
+  swimFor(movements, false);
   if (!sneak) {
     return () => {};
   }
@@ -247,47 +258,6 @@ export function configureLeg(
     bot.removeListener("physicsTick", hold);
     bot.setControlState("sneak", false);
   };
-}
-
-/**
- * Set the pathfinder's parkour move for one hop: on when the hop is a jump the
- * compiler proved (spec-0113 §6), off otherwise. Returns what it set, so the
- * caller can state it per hop.
- */
-export function parkourFor(movements: Pick<LegMovements, "allowParkour">, jump: boolean): boolean {
-  movements.allowParkour = jump;
-  return jump;
-}
-
-/** What {@link hopMovements} reads of one hop (a `GoalSpec`). */
-export interface HopKind {
-  /** The proven jump the hop is, when it is one; its `sprint` is the world's declaration. */
-  readonly jump?: { readonly sprint: boolean };
-  /** Set when the hop is one of a sneak leg's `stand_ups`. */
-  readonly standsUp?: true;
-}
-
-/**
- * Set the pathfinder's moves for one hop of a leg walked `sneak` or not, and
- * return them: the parkour move ({@link parkourFor}) and the sprint.
- *
- * A plain leg sprints wherever the pathfinder chooses. A sneak leg does not —
- * except on the hop of a proven jump declared `sprint` that the leg makes
- * standing (its `stand_ups`): mineflayer-pathfinder 2.4.5's parkour move lands
- * at most two cells forward with sprinting off (`getMoveParkourForward`,
- * `maxD`), so a sprint jump on a sneak leg is no neighbour of its take-off
- * cell and the hop answers `No path to the goal!`. Called with an empty hop,
- * it restores the leg's own moves.
- */
-export function hopMovements(
-  movements: Pick<LegMovements, "allowParkour" | "allowSprinting">,
-  sneak: boolean,
-  hop: HopKind,
-): { parkour: boolean; sprint: boolean } {
-  const parkour = parkourFor(movements, hop.jump !== undefined);
-  const sprint = !sneak || (hop.standsUp === true && hop.jump?.sprint === true);
-  movements.allowSprinting = sprint;
-  return { parkour, sprint };
 }
 
 /**
@@ -388,4 +358,167 @@ export function holdWalkedClimbableNodes(bot: ClimbHoldBot, log: (line: string) 
       log(`[ladder] ${held.length} ladder node(s) walked through on the floor, aimed at the feet: ${held.join(" ")}\n`);
     }
   });
+}
+
+/** The pathfinder's per-block cost of a liquid cell on a leg the compiler
+ * proved swims (spec-0134 §10): finite, so the leg's water is crossed. */
+export const SWIM_LIQUID_COST = 1;
+
+/**
+ * Admit liquid on a leg the compiler proved swims (its `water` stretch), and
+ * on no other (spec-0134 §10): `liquidCost` finite on a water leg and
+ * unreachable otherwise; free motion off either way, so the bot swims the
+ * cells the proof did. Returns whether the leg swims.
+ */
+export function swimFor(
+  movements: Pick<LegMovements, "liquidCost" | "allowFreeMotion">,
+  water: boolean,
+): boolean {
+  movements.liquidCost = water ? SWIM_LIQUID_COST : Number.POSITIVE_INFINITY;
+  movements.allowFreeMotion = false;
+  return water;
+}
+
+/** A cell of mineflayer-pathfinder 2.4.5's search: `Movements.getBlock`'s answer. */
+export interface SwimCell {
+  readonly name: string;
+  readonly boundingBox: string;
+  readonly physical: boolean;
+  readonly safe: boolean;
+  /** The block's collision boxes, each `[x0, y0, z0, x1, y1, z1]` in blocks
+   * of its own cell, as the library's `Block.shapes` gives them. */
+  readonly shapes?: readonly (readonly number[])[];
+  readonly position?: { readonly x: number; readonly y: number; readonly z: number } | null;
+}
+
+/** A node of the library's search (its `Move`). */
+export interface SwimNode {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly remainingBlocks: number;
+}
+
+/** The part of a mineflayer-pathfinder `Movements` {@link installSwimMoves} extends. */
+export interface SwimMovements {
+  liquidCost?: number;
+  getNeighbors(node: SwimNode): SwimNode[];
+  getBlock(node: SwimNode, dx: number, dy: number, dz: number): SwimCell;
+  exclusionStep(block: SwimCell): number;
+}
+
+/** How high a body in water climbs out, in cells over the cell it swims in:
+ * the route proof's `AFLOAT_CLIMB_OUT_CELLS` (`compiler/nav/world/body.rs`). */
+export const SWIM_CLIMB_OUT_CELLS = 1;
+
+/** The vanilla auto-step in blocks, `metrics::MAX_AUTO_STEP_16` (9/16): a
+ * floor in the cell one over the band whose collision top is no higher than
+ * this over that cell's bottom is one the route proof's flown climb out may
+ * land a body on (`World::flown_climb_outs`, a lily pad on the water). */
+export const SWIM_CLIMB_OUT_THIN_TOP = 9 / 16;
+
+/** A floor whose every collision box tops out within {@link SWIM_CLIMB_OUT_THIN_TOP}. */
+const thinFloor = (b: SwimCell): boolean =>
+  b.physical &&
+  b.shapes !== undefined &&
+  b.shapes.length > 0 &&
+  b.shapes.every((s) => (s[4] ?? Number.POSITIVE_INFINITY) <= SWIM_CLIMB_OUT_THIN_TOP + 1e-9);
+
+const { Move } = { Move: requireCjs("mineflayer-pathfinder/lib/move") } as {
+  Move: new (x: number, y: number, z: number, remainingBlocks: number, cost: number) => SwimNode;
+};
+
+const installed = new WeakSet<object>();
+
+/**
+ * **The water moves the route proof takes and mineflayer-pathfinder 2.4.5 does
+ * not** (spec-0134 §10). The library's search keeps a body in water at the
+ * height it is in: its `getMoveUp` refuses a node in liquid, and its
+ * `getMoveJumpUp` measures the rise from the floor block under the node, which
+ * in water is water whose height is its own cell's bottom, so a ledge one over
+ * the swim cell reads two blocks high and is refused. A body in water then has
+ * no way up and no way out onto a ledge flush with the surface, where a player
+ * swims up and steps out. The route proof (`World::swim_moves`,
+ * `compiler/nav/route/mod.rs`) crosses both: from a cell a body swims in, up
+ * to the swim cell over it, and out onto a standable cell beside it within
+ * {@link SWIM_CLIMB_OUT_CELLS}, or onto a thin floor (a lily pad) one course
+ * over it ({@link SWIM_CLIMB_OUT_THIN_TOP}), with open or water headroom in its
+ * own column for the lift. This adds exactly those moves to the library's own, on a leg
+ * whose liquid is admitted ({@link swimFor}) and on no other; the library's
+ * steering already holds the jump in water, which rises the body and makes
+ * the fluid jump over the rim. Lava is never swum. Installed once per
+ * `Movements`.
+ */
+export function installSwimMoves(movements: SwimMovements): void {
+  if (installed.has(movements)) return;
+  installed.add(movements);
+  const base = movements.getNeighbors.bind(movements);
+  movements.getNeighbors = (node: SwimNode): SwimNode[] => {
+    const out = base(node);
+    const liquid = movements.liquidCost;
+    if (liquid === undefined || !Number.isFinite(liquid)) return out;
+    out.push(...swimMoves(movements, node, liquid));
+    return out;
+  };
+}
+
+/** Water, never lava: a cell a body floats in. */
+const isWater = (b: SwimCell): boolean => b.name === "water";
+/** A cell a body's box passes through. */
+const open = (b: SwimCell): boolean => b.boundingBox === "empty";
+
+/** The moves {@link installSwimMoves} adds out of `node`, each priced as the
+ * library prices a step with its feet in liquid. */
+export function swimMoves(movements: SwimMovements, node: SwimNode, liquidCost: number): SwimNode[] {
+  const at = (dx: number, dy: number, dz: number): SwimCell => movements.getBlock(node, dx, dy, dz);
+  const swimsIn = (dx: number, dy: number, dz: number): boolean =>
+    isWater(at(dx, dy, dz)) && (isWater(at(dx, dy + 1, dz)) || open(at(dx, dy + 1, dz)));
+  if (!swimsIn(0, 0, 0)) return [];
+  const out: SwimNode[] = [];
+  const push = (dx: number, dy: number, dz: number, cost: number): void => {
+    const total = cost + liquidCost + movements.exclusionStep(at(dx, dy, dz));
+    if (total > 100) return;
+    out.push(new Move(node.x + dx, node.y + dy, node.z + dz, node.remainingBlocks, total));
+  };
+  // A swimmer rises.
+  if (swimsIn(0, 1, 0)) push(0, 1, 0, 1);
+  // And climbs out: the first standable cell beside it, lowest first.
+  for (const [dx, dz] of [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+  ] as const) {
+    for (let rise = 0; rise <= SWIM_CLIMB_OUT_CELLS; rise++) {
+      let headroom = true;
+      for (let y = 1; y <= rise + 1; y++) {
+        const b = at(0, y, 0);
+        if (!open(b) && !isWater(b)) headroom = false;
+      }
+      const floor = at(dx, rise - 1, dz);
+      const feet = at(dx, rise, dz);
+      const head = at(dx, rise + 1, dz);
+      if (headroom && floor.physical && feet.safe && !isWater(feet) && head.safe) {
+        push(dx, rise, dz, 1 + rise);
+        break;
+      }
+    }
+    // Or onto a thin floor in the cell one over the band's floor, a lily pad
+    // on the water, where the route proof's flown climb out lands a body
+    // (the route proof's standing cell is the one over the pad; the library's
+    // node is the cell the body's feet are in, the pad's own).
+    const rise = SWIM_CLIMB_OUT_CELLS;
+    let headroom = true;
+    for (let y = 1; y <= rise + 2; y++) {
+      const b = at(0, y, 0);
+      if (!open(b) && !isWater(b)) headroom = false;
+    }
+    const pad = at(dx, rise, dz);
+    const head = at(dx, rise + 1, dz);
+    const over = at(dx, rise + 2, dz);
+    if (headroom && thinFloor(pad) && head.safe && !isWater(head) && over.safe) {
+      push(dx, rise, dz, 2 + rise);
+    }
+  }
+  return out;
 }

@@ -169,7 +169,7 @@ mineflayer = "4.37.1"
 #
 # The number lives in the root Cargo.toml's `[workspace.package] version`, which
 # the engine crate inherits; check-versions.sh holds the two equal.
-version = "1.16.1"
+version = "1.17.0"
 
 # crates.io identity of the ONE binary (ADR-0023 §3) and of the whole engine
 # (ADR-0025): `cargo install` resolves by CRATE name, never by binary name, so
@@ -197,12 +197,12 @@ crates = [
 # Bound both ways by validation/check-versions.sh: to the crate manifest, and to
 # `DSL_VERSION` in crates/dsl/src/envelope.rs.
 dsl_crate = "delvewright-dsl"
-dsl_crate_version = "0.71.0"
+dsl_crate_version = "0.89.0"
 
 # The engine's `delvewright-dsl` requirement (`[workspace.dependencies]`)
 # is `=` and exactly this version, so one engine version on crates.io resolves
 # to exactly one `delvewright-dsl` build and no other.
-dsl_crate_req = "=0.71.0"
+dsl_crate_req = "=0.89.0"
 
 # `rust-version` in both published manifests, and the channel in
 # rust-toolchain.toml. They must be the same string: a `rust-version` looser than
@@ -326,7 +326,7 @@ nucleation_license = "MIT"
 # frame names is the one that drew it. Moved by a reviewed edit.
 # Consumed by: crates/delvec/Cargo.toml (`lumenwright = { version = "=…" }`),
 # crates/delvec/src/compiler/view/frames.rs + docs/reference/tools.md §4a.
-lumenwright_version = "0.4.0"
+lumenwright_version = "0.4.1"
 lumenwright_license = "GPL-3.0-or-later"
 
 # deepslate (MIT) — the rendering core of the prefab review page

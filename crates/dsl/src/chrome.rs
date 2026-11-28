@@ -203,10 +203,22 @@ chrome! {
     JOURNAL_FOLLOWING = 26, "delvewright.ui.journal.following", 0, "◆ You are following this.";
     /// The compass menu's title (spec-0104 §6.4).
     COMPASS_CHOOSE = 27, "delvewright.ui.compass.choose", 0, "Follow which task?";
+    /// A limited objective's countdown bar (spec-0133 §3). `%s` is its title,
+    /// then the time left as `m:ss`.
+    LIMIT_COUNTDOWN = 28, "delvewright.ui.limit.countdown", 2, "%s — %s";
+    /// The line a party reads when a limited objective's clock runs out
+    /// (spec-0133 §3). `%s` is its title.
+    LIMIT_EXPIRED = 29, "delvewright.ui.limit.expired", 1, "Objective expired: %s";
+    /// The line a party reads when a quorum holds and an objective it no
+    /// longer needs is settled lapsed (spec-0134 §7). `%s` is its title.
+    LIMIT_LAPSED = 30, "delvewright.ui.limit.lapsed", 1, "Objective lapsed: %s";
+    /// The line a party reads when the story fails an objective it was told
+    /// of (`fail-objective`). `%s` is its title.
+    LIMIT_FAILED = 31, "delvewright.ui.limit.failed", 1, "Objective failed: %s";
 }
 
 /// One language's rendition of [`ALL`], in slot order.
-type Table = [&'static str; 28];
+type Table = [&'static str; 32];
 
 // --- the tables ------------------------------------------------------------
 // Slot order is ALL's: objective.new, objective.complete, campaign.complete,
@@ -216,7 +228,7 @@ type Table = [&'static str; 28];
 // compass.nothing, journal.title, journal.compass.heading,
 // journal.compass.follows, journal.compass.switch, journal.compass.spin,
 // journal.compass.pages, journal.open, journal.done, journal.following,
-// compass.choose.
+// compass.choose, limit.countdown, limit.expired, limit.lapsed, limit.failed.
 
 const ZH_HANS: Table = [
     "新目标：%s",
@@ -247,6 +259,10 @@ const ZH_HANS: Table = [
     "已完成",
     "◆ 你正在追踪此任务。",
     "追踪哪个任务？",
+    "%s —— %s",
+    "目标超时：%s",
+    "目标已作罢：%s",
+    "目标失败：%s",
 ];
 
 const ZH_HANT: Table = [
@@ -278,6 +294,10 @@ const ZH_HANT: Table = [
     "已完成",
     "◆ 你正在追蹤此任務。",
     "追蹤哪個任務？",
+    "%s —— %s",
+    "目標超時：%s",
+    "目標已作罷：%s",
+    "目標失敗：%s",
 ];
 
 const JA: Table = [
@@ -309,6 +329,10 @@ const JA: Table = [
     "完了",
     "◆ これを追跡中。",
     "どのタスクを追跡する？",
+    "%s —— %s",
+    "目標の期限切れ：%s",
+    "目標は不要になった：%s",
+    "目標失敗：%s",
 ];
 
 const KO: Table = [
@@ -340,6 +364,10 @@ const KO: Table = [
     "완료",
     "◆ 이 임무를 추적 중이다.",
     "어떤 임무를 추적할까?",
+    "%s — %s",
+    "목표 시간 초과: %s",
+    "목표가 필요 없어짐: %s",
+    "목표 실패: %s",
 ];
 
 const DE: Table = [
@@ -371,6 +399,10 @@ const DE: Table = [
     "Erledigt",
     "◆ Du folgst dieser Aufgabe.",
     "Welcher Aufgabe folgen?",
+    "%s — %s",
+    "Ziel abgelaufen: %s",
+    "Ziel entfallen: %s",
+    "Ziel gescheitert: %s",
 ];
 
 const FR: Table = [
@@ -402,6 +434,10 @@ const FR: Table = [
     "Terminée",
     "◆ Vous suivez cette tâche.",
     "Suivre quelle tâche ?",
+    "%s — %s",
+    "Objectif expiré : %s",
+    "Objectif abandonné : %s",
+    "Objectif manqué : %s",
 ];
 
 const ES: Table = [
@@ -433,6 +469,10 @@ const ES: Table = [
     "Hecha",
     "◆ Estás siguiendo esta tarea.",
     "¿Qué tarea seguir?",
+    "%s — %s",
+    "Objetivo expirado: %s",
+    "Objetivo descartado: %s",
+    "Objetivo fallido: %s",
 ];
 
 const PT_BR: Table = [
@@ -464,6 +504,10 @@ const PT_BR: Table = [
     "Concluída",
     "◆ Você está seguindo esta tarefa.",
     "Seguir qual tarefa?",
+    "%s — %s",
+    "Objetivo expirado: %s",
+    "Objetivo dispensado: %s",
+    "Objetivo fracassado: %s",
 ];
 
 const PT_PT: Table = [
@@ -495,6 +539,10 @@ const PT_PT: Table = [
     "Concluída",
     "◆ Estás a seguir esta tarefa.",
     "Seguir que tarefa?",
+    "%s — %s",
+    "Objetivo expirado: %s",
+    "Objetivo dispensado: %s",
+    "Objetivo falhado: %s",
 ];
 
 const RU: Table = [
@@ -526,6 +574,10 @@ const RU: Table = [
     "Выполнена",
     "◆ Вы отслеживаете эту задачу.",
     "Какую задачу отслеживать?",
+    "%s — %s",
+    "Срок цели истёк: %s",
+    "Цель больше не нужна: %s",
+    "Цель провалена: %s",
 ];
 
 const IT: Table = [
@@ -557,6 +609,10 @@ const IT: Table = [
     "Completato",
     "◆ Stai seguendo questo incarico.",
     "Quale incarico seguire?",
+    "%s — %s",
+    "Obiettivo scaduto: %s",
+    "Obiettivo decaduto: %s",
+    "Obiettivo fallito: %s",
 ];
 
 const NL: Table = [
@@ -588,6 +644,10 @@ const NL: Table = [
     "Voltooid",
     "◆ Je volgt deze taak.",
     "Welke taak volgen?",
+    "%s — %s",
+    "Doel verlopen: %s",
+    "Doel vervallen: %s",
+    "Doel mislukt: %s",
 ];
 
 const PL: Table = [
@@ -619,6 +679,10 @@ const PL: Table = [
     "Ukończone",
     "◆ Śledzisz to zadanie.",
     "Które zadanie śledzić?",
+    "%s — %s",
+    "Cel wygasł: %s",
+    "Cel przestał być potrzebny: %s",
+    "Cel nieudany: %s",
 ];
 
 const TR: Table = [
@@ -650,6 +714,10 @@ const TR: Table = [
     "Tamamlandı",
     "◆ Bunu takip ediyorsun.",
     "Hangi görev takip edilsin?",
+    "%s — %s",
+    "Görevin süresi doldu: %s",
+    "Görev artık gerekmiyor: %s",
+    "Görev başarısız: %s",
 ];
 
 const UK: Table = [
@@ -681,6 +749,10 @@ const UK: Table = [
     "Виконане",
     "◆ Ви відстежуєте це завдання.",
     "Яке завдання відстежувати?",
+    "%s — %s",
+    "Термін цілі минув: %s",
+    "Ціль більше не потрібна: %s",
+    "Ціль провалено: %s",
 ];
 
 const CS: Table = [
@@ -712,6 +784,10 @@ const CS: Table = [
     "Splněný",
     "◆ Tento úkol sleduješ.",
     "Který úkol sledovat?",
+    "%s — %s",
+    "Cíl vypršel: %s",
+    "Cíl odpadl: %s",
+    "Cíl selhal: %s",
 ];
 
 const SK: Table = [
@@ -743,6 +819,10 @@ const SK: Table = [
     "Splnená",
     "◆ Túto úlohu sleduješ.",
     "Ktorú úlohu sledovať?",
+    "%s — %s",
+    "Cieľ vypršal: %s",
+    "Cieľ odpadol: %s",
+    "Cieľ zlyhal: %s",
 ];
 
 const SV: Table = [
@@ -774,6 +854,10 @@ const SV: Table = [
     "Klar",
     "◆ Du följer den här.",
     "Vilken uppgift ska följas?",
+    "%s — %s",
+    "Målet har gått ut: %s",
+    "Målet har bortfallit: %s",
+    "Målet misslyckades: %s",
 ];
 
 const DA: Table = [
@@ -805,6 +889,10 @@ const DA: Table = [
     "Fuldført",
     "◆ Du følger denne.",
     "Hvilken opgave skal følges?",
+    "%s — %s",
+    "Mål udløbet: %s",
+    "Mål bortfaldet: %s",
+    "Mål mislykket: %s",
 ];
 
 const NB: Table = [
@@ -836,6 +924,10 @@ const NB: Table = [
     "Fullført",
     "◆ Du følger denne.",
     "Hvilken oppgave skal følges?",
+    "%s — %s",
+    "Mål utløpt: %s",
+    "Mål bortfalt: %s",
+    "Mål mislyktes: %s",
 ];
 
 const FI: Table = [
@@ -867,6 +959,10 @@ const FI: Table = [
     "Valmis",
     "◆ Seuraat tätä.",
     "Mitä tehtävää seurataan?",
+    "%s — %s",
+    "Tavoite vanheni: %s",
+    "Tavoite raukesi: %s",
+    "Tavoite epäonnistui: %s",
 ];
 
 const HU: Table = [
@@ -898,6 +994,10 @@ const HU: Table = [
     "Kész",
     "◆ Ezt követed.",
     "Melyik feladatot kövesse?",
+    "%s — %s",
+    "Lejárt cél: %s",
+    "Okafogyott cél: %s",
+    "Sikertelen cél: %s",
 ];
 
 const RO: Table = [
@@ -929,6 +1029,10 @@ const RO: Table = [
     "Încheiată",
     "◆ Urmărești această sarcină.",
     "Ce sarcină urmărești?",
+    "%s — %s",
+    "Obiectiv expirat: %s",
+    "Obiectiv renunțat: %s",
+    "Obiectiv ratat: %s",
 ];
 
 const EL: Table = [
@@ -960,6 +1064,10 @@ const EL: Table = [
     "Ολοκληρώθηκε",
     "◆ Ακολουθείς αυτήν.",
     "Ποια αποστολή να ακολουθήσει;",
+    "%s — %s",
+    "Ο στόχος έληξε: %s",
+    "Ο στόχος δεν χρειάζεται πια: %s",
+    "Ο στόχος απέτυχε: %s",
 ];
 
 const BG: Table = [
@@ -991,6 +1099,10 @@ const BG: Table = [
     "Изпълнена",
     "◆ Следиш тази задача.",
     "Коя задача да следиш?",
+    "%s — %s",
+    "Целта изтече: %s",
+    "Целта отпадна: %s",
+    "Целта е провалена: %s",
 ];
 
 const TH: Table = [
@@ -1022,6 +1134,10 @@ const TH: Table = [
     "เสร็จแล้ว",
     "◆ คุณกำลังติดตามภารกิจนี้",
     "ติดตามภารกิจไหน?",
+    "%s — %s",
+    "วัตถุประสงค์หมดเวลา: %s",
+    "วัตถุประสงค์ไม่จำเป็นแล้ว: %s",
+    "วัตถุประสงค์ล้มเหลว: %s",
 ];
 
 const VI: Table = [
@@ -1053,6 +1169,10 @@ const VI: Table = [
     "Hoàn thành",
     "◆ Bạn đang theo dõi nhiệm vụ này.",
     "Theo dõi nhiệm vụ nào?",
+    "%s — %s",
+    "Mục tiêu đã hết hạn: %s",
+    "Mục tiêu không còn cần: %s",
+    "Mục tiêu thất bại: %s",
 ];
 
 const ID: Table = [
@@ -1084,6 +1204,10 @@ const ID: Table = [
     "Selesai",
     "◆ Kamu mengikuti tugas ini.",
     "Ikuti tugas yang mana?",
+    "%s — %s",
+    "Tujuan kedaluwarsa: %s",
+    "Tujuan tidak diperlukan lagi: %s",
+    "Tujuan gagal: %s",
 ];
 
 const MS: Table = [
@@ -1115,6 +1239,10 @@ const MS: Table = [
     "Selesai",
     "◆ Anda sedang mengikuti tugas ini.",
     "Ikut tugas yang mana?",
+    "%s — %s",
+    "Objektif tamat tempoh: %s",
+    "Objektif tidak diperlukan lagi: %s",
+    "Objektif gagal: %s",
 ];
 
 const AR: Table = [
@@ -1146,6 +1274,10 @@ const AR: Table = [
     "منجزة",
     "◆ أنت تتبع هذه المهمة.",
     "أيّ مهمة تتبع؟",
+    "%s — %s",
+    "انتهت مهلة الهدف: %s",
+    "لم يعد الهدف مطلوبًا: %s",
+    "فشل الهدف: %s",
 ];
 
 const HE: Table = [
@@ -1177,6 +1309,10 @@ const HE: Table = [
     "הושלמה",
     "◆ אתה עוקב אחר משימה זו.",
     "אחר איזו משימה לעקוב?",
+    "%s — %s",
+    "זמן המטרה פג: %s",
+    "המטרה כבר לא נדרשת: %s",
+    "המטרה נכשלה: %s",
 ];
 
 const HI: Table = [
@@ -1208,6 +1344,10 @@ const HI: Table = [
     "पूर्ण",
     "◆ आप इसका अनुसरण कर रहे हैं।",
     "किस कार्य का अनुसरण करें?",
+    "%s — %s",
+    "उद्देश्य का समय समाप्त: %s",
+    "उद्देश्य की अब ज़रूरत नहीं: %s",
+    "उद्देश्य विफल: %s",
 ];
 
 const CA: Table = [
@@ -1239,6 +1379,10 @@ const CA: Table = [
     "Feta",
     "◆ Estàs seguint aquesta tasca.",
     "Quina tasca vols seguir?",
+    "%s — %s",
+    "Objectiu caducat: %s",
+    "Objectiu descartat: %s",
+    "Objectiu fallit: %s",
 ];
 
 const FIL: Table = [
@@ -1270,6 +1414,10 @@ const FIL: Table = [
     "Tapos na",
     "◆ Sinusundan mo ito.",
     "Aling gawain ang susundan?",
+    "%s — %s",
+    "Nag-expire ang layunin: %s",
+    "Hindi na kailangan ang layunin: %s",
+    "Nabigo ang layunin: %s",
 ];
 
 /// Which Minecraft language file gets which table. Keyed on the client's own file
@@ -1512,7 +1660,7 @@ mod tests {
             );
             assert!(seen.insert(c.key), "duplicate chrome key `{}`", c.key);
         }
-        assert_eq!(ALL.len(), 28, "the chrome inventory changed size");
+        assert_eq!(ALL.len(), 32, "the chrome inventory changed size");
     }
 
     /// **The binding that makes `%s` safe.** Every language table renders every
@@ -1557,7 +1705,7 @@ mod tests {
     /// Chinese story is the exact defect this module exists to close.
     #[test]
     fn zh_cn_is_complete() {
-        assert_eq!(coverage("zh_cn"), (28, 28));
+        assert_eq!(coverage("zh_cn"), (32, 32));
         assert_eq!(lang_entries("zh_cn")[CLASS_TITLE.key], "选择你的职业");
     }
 
@@ -1565,9 +1713,9 @@ mod tests {
     /// masquerading as a translation.
     #[test]
     fn untabled_language_ships_no_chrome() {
-        assert_eq!(coverage("tlh_aa"), (0, 28));
+        assert_eq!(coverage("tlh_aa"), (0, 32));
         assert!(lang_entries("en_us").is_empty());
-        assert_eq!(english_entries().len(), 28);
+        assert_eq!(english_entries().len(), 32);
     }
 
     /// The multi-language build puts English on the component (the pack carries the

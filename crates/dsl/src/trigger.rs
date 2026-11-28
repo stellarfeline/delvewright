@@ -33,8 +33,10 @@ pub struct EnvTrigger {
     /// press and it changes nothing the world keeps); a lever is pressed on its
     /// own where every press acts; every other block, and every `strike`, is
     /// pressed through an invisible click box fitted to the block's outline.
-    /// Required there (`DW1059`); a `prop` on an event with no cell of its own —
-    /// an approach, a step, a `strike-npc`, a `strike-assembly` — is `DW0964`;
+    /// Required there (`DW1059`); on a `shot` it is the `minecraft:target` the
+    /// shot lands on (`DW1090`); a `prop` on an event with no cell of its own
+    /// ([`TriggerOn::places_prop`]) — an approach, a step, a `strike-npc`, a
+    /// `strike-assembly` — is `DW0964`;
     /// on a gate's own answer (a `serves: {gate}` trigger anchored inside the
     /// gate region) it is `DW1052`, because the gate names its block.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,6 +73,14 @@ pub struct EnvTrigger {
     /// `strike-assembly` have nothing to light (`DW1016`). Absent = none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub highlight: Option<crate::Highlight>,
+    /// **The clues this press's answer rests on** (spec-0143): what tells the
+    /// player the answer — a journal text or a thing seen. Where this trigger
+    /// belongs to a main-line objective, each is presented before the story
+    /// reaches it (`DW1137`), and the press is judged by that rule instead of
+    /// the find-the-act rule (`DW0863`); a trigger of no main-line objective
+    /// is owed nothing. Absent = no clue is stated.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clues: Vec<crate::Clue>,
     /// The event that fires it.
     pub on: TriggerOn,
     /// Flags that must be set before the trigger can fire (DSL v0.4).
@@ -233,6 +243,41 @@ pub enum TriggerOn {
         /// The assembly (stage-5 `assemblies` ref) whose hitbox is the target.
         assembly: AssemblyId,
     },
+    /// **A body enters a counted box** (spec-0134 §1): fires when the counted
+    /// datum `state` rises from zero — the first body of its set inside its
+    /// box. Named by the datum, so the one count has one home; the datum must
+    /// carry `counts` (`DW1088`). Polled by the census tick, with no acting
+    /// player; with `once: false` it re-arms when the count returns to 0.
+    BodyEnters {
+        /// The counted datum (stage-5 `state` ref carrying `counts`).
+        state: crate::StateId,
+    },
+    /// **A target block is shot** (spec-0134 §2): a projectile the player
+    /// launched lands on the `minecraft:target` the trigger's `prop` places at
+    /// `at` (`DW1090` otherwise). The shooter is the presser.
+    Shot,
+    /// **An item is raised** (spec-0134 §3): a player inside `range` blocks of
+    /// `at` holds `item` in use. `item` is held to the pinned registry
+    /// (`DW0143`); refusing an item the game never reports in use waits on the
+    /// use-duration table (spec-0134 §3, a recorded debt).
+    UseItem {
+        /// The item held in use (pinned registry id).
+        item: String,
+        /// The box's half-extent around the anchor, in blocks.
+        range: u32,
+    },
+    /// The player attacks (left-clicks) an **actor's body** (spec-0134 §8): the
+    /// actor's twin of [`TriggerOn::StrikeNpc`], riding the actor's answer box.
+    StrikeActor {
+        /// The actor (stage-5 `actors` ref) whose body is the target.
+        actor: crate::ActorId,
+    },
+    /// The player uses (right-clicks) an **actor's body** (spec-0134 §8),
+    /// riding the actor's answer box.
+    UseActor {
+        /// The actor (stage-5 `actors` ref) whose body is the target.
+        actor: crate::ActorId,
+    },
 }
 
 impl TriggerOn {
@@ -246,6 +291,11 @@ impl TriggerOn {
             TriggerOn::Step => "step",
             TriggerOn::StrikeNpc { .. } => "strike-npc",
             TriggerOn::StrikeAssembly { .. } => "strike-assembly",
+            TriggerOn::BodyEnters { .. } => "body-enters",
+            TriggerOn::Shot => "shot",
+            TriggerOn::UseItem { .. } => "use-item",
+            TriggerOn::StrikeActor { .. } => "strike-actor",
+            TriggerOn::UseActor { .. } => "use-actor",
         }
     }
 
@@ -260,7 +310,19 @@ impl TriggerOn {
                 | TriggerOn::Use
                 | TriggerOn::StrikeNpc { .. }
                 | TriggerOn::StrikeAssembly { .. }
+                | TriggerOn::StrikeActor { .. }
+                | TriggerOn::UseActor { .. }
         )
+    }
+
+    /// Whether this event happens **at a cell of its own** — a `use` or a
+    /// `strike` on the block at `at`, a `shot` landing on the target at `at` —
+    /// so the trigger's `prop` is the block placed there and read. Every other
+    /// event is a body's position, a character, an assembly or a box, with no
+    /// cell a prop could stand in (`DW0964`). The one table both the prop rule
+    /// and the shot's own target rule (`DW1090`) answer to.
+    pub fn places_prop(&self) -> bool {
+        matches!(self, TriggerOn::Use | TriggerOn::Strike | TriggerOn::Shot)
     }
 
     /// Whether this event needs an `at` anchor — true for everything that
@@ -269,7 +331,11 @@ impl TriggerOn {
     pub fn needs_anchor(&self) -> bool {
         !matches!(
             self,
-            TriggerOn::StrikeNpc { .. } | TriggerOn::StrikeAssembly { .. }
+            TriggerOn::StrikeNpc { .. }
+                | TriggerOn::StrikeAssembly { .. }
+                | TriggerOn::StrikeActor { .. }
+                | TriggerOn::UseActor { .. }
+                | TriggerOn::BodyEnters { .. }
         )
     }
 
@@ -277,7 +343,18 @@ impl TriggerOn {
     /// but an `approach`, which has no carrier entity. The one table
     /// [`EnvTrigger::attributes_its_actor`] reads.
     pub fn attributes_its_actor(&self) -> bool {
-        !matches!(self, TriggerOn::Approach { .. })
+        !matches!(
+            self,
+            TriggerOn::Approach { .. } | TriggerOn::BodyEnters { .. }
+        )
+    }
+
+    /// The actor whose body the trigger rides (spec-0134 §8).
+    pub fn actor_target(&self) -> Option<&crate::ActorId> {
+        match self {
+            TriggerOn::StrikeActor { actor } | TriggerOn::UseActor { actor } => Some(actor),
+            _ => None,
+        }
     }
 
     /// The assembly whose hitbox this event watches (`strike-assembly` only).
@@ -444,6 +521,34 @@ crate::dw_code! {
     /// (v0.4) An environment trigger id is malformed (`DW0110`-style) or
     /// duplicated within the stage-5 `triggers` namespace.
     pub const TRIGGER_INVALID: DwCode = DwCode::new("DW0194", ExitTier::Build);
+}
+
+crate::dw_code! {
+    /// (spec-0134 §2) A `shot` trigger with no `prop`, or a prop that is not
+    /// `minecraft:target` — the game records a shot on no other block — or one
+    /// before which no path puts a bow or a crossbow and arrows in a hand.
+    pub const SHOT_UNTARGETED: DwCode = DwCode::new("DW1090", ExitTier::Build);
+}
+
+crate::dw_code! {
+    /// (spec-0134 §3) A `use-item` trigger naming an item the pinned game never
+    /// reports in use — one whose use duration is zero, read from the table
+    /// `tools/maintenance/extract-item-use-duration.py` writes from the jar.
+    pub const USE_ITEM_NEVER_USED: DwCode = DwCode::new("DW1092", ExitTier::Build);
+}
+
+/// The pinned game's use duration of an item, in ticks: the vendored table
+/// `tools/maintenance/extract-item-use-duration.py` writes from the jar
+/// (`Item#getUseDuration` over the registry). An item absent from it is never
+/// reported in use (`minecraft:using_item` never fires for it).
+pub fn item_use_duration(item: &str) -> Option<u32> {
+    static T: std::sync::OnceLock<BTreeMap<String, u32>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        serde_json::from_str(include_str!("../data/item-use-duration-1.21.11.json"))
+            .expect("the vendored use-duration table parses")
+    })
+    .get(item)
+    .copied()
 }
 
 crate::dw_code! {
@@ -798,6 +903,69 @@ pub(crate) fn trigger_decl_checks(
                 ),
             ));
         }
+        // spec-0134 §8: an actor's twin of `strike-npc` names a declared
+        // actor, and never a `vulnerable` one, whose answer box would take the
+        // blows the body must take.
+        if let Some(actor) = t.on.actor_target() {
+            match quests.actors.iter().find(|a| a.id == *actor) {
+                None => d.push(Diagnostic::error(
+                    codes::DANGLING_REF,
+                    "quests",
+                    format!("/content/triggers/{i}/on/actor"),
+                    format!(
+                        "`{}` trigger `{}` targets actor `{actor}`, which stage 5 does not \
+                         declare — use a declared actor id",
+                        t.on.kind(),
+                        t.id
+                    ),
+                )),
+                Some(a) if a.vulnerable => d.push(Diagnostic::error(
+                    crate::body::BODY_ANSWER_UNSHOWABLE,
+                    "quests",
+                    format!("/content/triggers/{i}/on/actor"),
+                    format!(
+                        "`{}` trigger `{}` rides the answer box of actor `{actor}`, which is \
+                         `vulnerable` — a box over a body that must take blows takes every blow \
+                         meant for it. Make the actor invulnerable, or fire the trigger from a \
+                         place",
+                        t.on.kind(),
+                        t.id
+                    ),
+                )),
+                Some(_) => {}
+            }
+        }
+        // spec-0134 §2: a shot lands on the target block its prop places.
+        if matches!(t.on, TriggerOn::Shot) {
+            let target = t.prop.as_ref().map(|p| {
+                crate::blockshape::bare_id(crate::blockshape::base_id(&p.block)) == "target"
+            });
+            match target {
+                Some(true) => {}
+                Some(false) => d.push(Diagnostic::error(
+                    SHOT_UNTARGETED,
+                    "quests",
+                    format!("/content/triggers/{i}/prop/block"),
+                    format!(
+                        "`shot` trigger `{}` places `{}`, and the game records a shot only on a \
+                         `minecraft:target` — set the prop's block to `minecraft:target`",
+                        t.id,
+                        t.prop.as_ref().map_or("", |p| p.block.as_str())
+                    ),
+                )),
+                None => d.push(Diagnostic::error(
+                    SHOT_UNTARGETED,
+                    "quests",
+                    format!("/content/triggers/{i}"),
+                    format!(
+                        "`shot` trigger `{}` has no `prop` — the game records a shot only on a \
+                         `minecraft:target`, which the trigger places: add \
+                         `\"prop\": {{\"block\": \"minecraft:target\"}}`",
+                        t.id
+                    ),
+                )),
+            }
+        }
         if let TriggerOn::Approach { range } = &t.on
             && *range == 0
         {
@@ -904,7 +1072,8 @@ crate::dw_code! {
 
 crate::dw_code! {
     /// (spec-0117) **A press target that is not a real block**: an interaction
-    /// point with no `prop` where one is required, a `prop` whose blockstate
+    /// point with no `prop` where one is required (an `interact` may name a
+    /// `region` instead, and names one or the other, never both), a `prop` whose blockstate
     /// the pinned game gives no outline (or an outline that leaves its cell), a
     /// door named by its upper half, or a trigger anchored at a gate **region**
     /// (many cells; anchor it at the door's cell, where the gate's block is its
@@ -1059,6 +1228,10 @@ pub struct PressSite<'c> {
     pub path: String,
     /// The block, if declared.
     pub prop: Option<&'c Prop>,
+    /// The area an `interact` is pressed over instead of a block (its
+    /// `region`), if declared: boxed in every state, as a block the game
+    /// reports no press of is.
+    pub area: Option<&'c crate::StealthZone>,
     /// Whether a `prop` is owed here (`DW1059` (a)).
     pub prop_owed: bool,
     /// The declared answers, if any.
@@ -1082,8 +1255,13 @@ pub struct PressSite<'c> {
 }
 
 impl PressSite<'_> {
-    /// The form its block is pressed in, when it names one.
+    /// The form its block is pressed in, when it names one. An area (no
+    /// block, one declared `region`) is boxed in every state, so it is
+    /// pressed as a block the game reports no press of is.
     pub fn form(&self) -> Option<PressForm> {
+        if self.prop.is_none() && self.area.is_some() {
+            return Some(PressForm::Unobservable);
+        }
         let prop = self.prop?;
         if self.struck {
             return outline_in_cell(&prop.block).then_some(PressForm::Unobservable);
@@ -1244,6 +1422,7 @@ pub fn press_sites(c: &Campaign) -> Vec<PressSite<'_>> {
             let crate::Objective::Interact {
                 id,
                 prop,
+                region,
                 answers,
                 release,
                 requires_item,
@@ -1257,6 +1436,7 @@ pub fn press_sites(c: &Campaign) -> Vec<PressSite<'_>> {
                 id: id.as_str().to_string(),
                 path: format!("/content/quests/{qi}/objectives/{oi}"),
                 prop: prop.as_ref(),
+                area: region.as_ref(),
                 prop_owed: true,
                 answers: answers.as_ref(),
                 release: *release,
@@ -1271,12 +1451,18 @@ pub fn press_sites(c: &Campaign) -> Vec<PressSite<'_>> {
     }
     for (ti, t) in quests.triggers.iter().enumerate() {
         let kind = match &t.on {
-            TriggerOn::Use => PressKind::Use,
-            TriggerOn::Strike | TriggerOn::StrikeNpc { .. } | TriggerOn::StrikeAssembly { .. } => {
-                PressKind::Strike
-            }
+            TriggerOn::Use | TriggerOn::UseActor { .. } => PressKind::Use,
+            TriggerOn::Strike
+            | TriggerOn::StrikeNpc { .. }
+            | TriggerOn::StrikeAssembly { .. }
+            | TriggerOn::StrikeActor { .. } => PressKind::Strike,
             TriggerOn::Step => PressKind::Step,
-            TriggerOn::Approach { .. } => continue,
+            // No hand presses these: a census, a shot landing on a target, an
+            // item held in use.
+            TriggerOn::Approach { .. }
+            | TriggerOn::BodyEnters { .. }
+            | TriggerOn::Shot
+            | TriggerOn::UseItem { .. } => continue,
         };
         let (serves_shut, serves_settled) = match &t.serves {
             None => (false, false),
@@ -1299,6 +1485,7 @@ pub fn press_sites(c: &Campaign) -> Vec<PressSite<'_>> {
             id: t.id.as_str().to_string(),
             path: format!("/content/triggers/{ti}"),
             prop: t.prop.as_ref(),
+            area: None,
             prop_owed: at_point && !gate_answer,
             answers: t.answers.as_ref(),
             release: t.release,
@@ -1326,6 +1513,7 @@ pub fn press_sites(c: &Campaign) -> Vec<PressSite<'_>> {
             id: sc.id.as_str().to_string(),
             path: format!("/content/shortcuts/{si}"),
             prop: sc.prop.as_ref(),
+            area: None,
             prop_owed: true,
             answers: sc.answers.as_ref(),
             release: sc.release,
@@ -1351,6 +1539,7 @@ pub fn press_sites(c: &Campaign) -> Vec<PressSite<'_>> {
                 id: anchor.as_str().to_string(),
                 path: path.to_string(),
                 prop: prop.as_ref(),
+                area: None,
                 prop_owed: true,
                 answers: answers.as_ref(),
                 release: false,
@@ -1372,6 +1561,7 @@ pub fn press_sites(c: &Campaign) -> Vec<PressSite<'_>> {
             id: sh.id.as_str().to_string(),
             path: format!("/content/shops/{hi}"),
             prop: sh.prop.as_ref(),
+            area: None,
             prop_owed: true,
             answers: None,
             release: false,
@@ -1390,6 +1580,7 @@ pub fn press_sites(c: &Campaign) -> Vec<PressSite<'_>> {
             id: t.id.as_str().to_string(),
             path: format!("/content/traps/{ti}/disarm"),
             prop: d.prop.as_ref(),
+            area: None,
             prop_owed: true,
             answers: d.answers.as_ref(),
             release: d.release,
@@ -1408,6 +1599,7 @@ pub fn press_sites(c: &Campaign) -> Vec<PressSite<'_>> {
             id: g.id.as_str().to_string(),
             path: format!("/content/timed_gates/{gi}/disarm"),
             prop: d.prop.as_ref(),
+            area: None,
             prop_owed: true,
             answers: d.answers.as_ref(),
             release: d.release,
@@ -1440,6 +1632,9 @@ pub struct PressBinding {
     pub boxed_unobservable: usize,
     /// Boxed because the press is a strike.
     pub boxed_struck: usize,
+    /// Pressed over an area (an `interact`'s `region`): boxed in every state,
+    /// no block of their own.
+    pub areas: usize,
     /// Riding a body (a `strike-npc`, a `strike-assembly`, a strike at an
     /// NPC's stand) or a gate's own answer: no prop of their own.
     pub riding: usize,
@@ -1465,7 +1660,7 @@ impl PressBinding {
         format!(
             "press bodies (DW1059): {} interaction point(s) — {} pressed on their own ({} bell, \
              {} button, {} lever), {} boxed ({} acting on their own, {} unobservable, {} \
-             struck), {} riding a body or a gate, {} refused",
+             struck), {} over an area, {} riding a body or a gate, {} refused",
             self.pressables,
             self.own_bell + self.own_button + self.own_lever,
             self.own_bell,
@@ -1475,6 +1670,7 @@ impl PressBinding {
             self.boxed_acts,
             self.boxed_unobservable,
             self.boxed_struck,
+            self.areas,
             self.riding,
             self.refused_target
         )
@@ -1535,6 +1731,24 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
         // --- DW1059: the body is a real block ---
         let mut target_ok = true;
         match site.prop {
+            Some(_) if site.area.is_some() => {
+                target_ok = false;
+                d.push(Diagnostic::error(
+                    PRESS_TARGET_UNREAL,
+                    "quests",
+                    format!("{}/region", site.path),
+                    format!(
+                        "{} `{}` names both a `prop` and a `region`: the press would have two \
+                         bodies, a block the party sees and an area around it, and which one a \
+                         use lands on is not something the player can tell. Prescription: keep \
+                         `prop` when the thing pressed is one block, or `region` when a use \
+                         anywhere over an area counts — never both",
+                        site.kind.word(),
+                        site.id
+                    ),
+                ));
+            }
+            None if site.area.is_some() => b.areas += 1,
             None if site.prop_owed => {
                 target_ok = false;
                 let (path, remedy) = match ambush_ids.get(&site.id) {
@@ -1549,7 +1763,14 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
                         format!(
                             "declare `\"prop\": {{\"block\": \"<the block the party presses>\"}}` — \
                              a bell or a button is pressed as itself; a door, a lever, a chest, a \
-                             campfire or any other block gets an invisible box fitted to it{}",
+                             campfire or any other block gets an invisible box fitted to it{}{}",
+                            if site.kind == PressKind::Interact {
+                                "; or, where a use anywhere over an area counts (a pond, a \
+                                 field, a hearth), declare `\"region\": {\"anchor\": …, \
+                                 \"extent\": [x, y, z]}` instead"
+                            } else {
+                                ""
+                            },
                             if site.kind == PressKind::Strike {
                                 "; a strike is always boxed, because the game reports no \
                                  left-click on a block"
@@ -1690,6 +1911,21 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
                      release"
                         .to_string(),
                 );
+            } else if site.area.is_some() && site.prop.is_none() {
+                refused_here += 1;
+                d.push(Diagnostic::error(
+                    PRESS_SILENT,
+                    "quests",
+                    format!("{}/release", site.path),
+                    format!(
+                        "{} `{}` releases its area at settlement, and an area is no block: \
+                         nothing the game would answer stands under its boxes, so a released \
+                         area would answer no use and no line could be written for it. \
+                         Prescription: drop `release` and write `answers.done`",
+                        site.kind.word(),
+                        site.id
+                    ),
+                ));
             } else if site.form() == Some(PressForm::Unobservable) && !site.struck {
                 refused_here += 1;
                 d.push(Diagnostic::error(
@@ -1779,4 +2015,42 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
         b.refused_answers += refused_here;
     }
     (d, b)
+}
+
+/// spec-0134 §3: a `use-item` trigger names an item of the pinned registry
+/// (`DW0143`) that the game holds in use (`DW1092`).
+pub(crate) fn use_item_checks(
+    c: &Campaign,
+    items: &dyn crate::registry::ItemRegistry,
+    d: &mut Vec<Diagnostic>,
+) {
+    for (i, t) in c.quests.content.triggers.iter().enumerate() {
+        let TriggerOn::UseItem { item, .. } = &t.on else {
+            continue;
+        };
+        if !items.contains(item) {
+            d.push(Diagnostic::error(
+                codes::ITEM_UNKNOWN,
+                "quests",
+                format!("/content/triggers/{i}/on/item"),
+                format!(
+                    "`use-item` trigger `{}` names `{item}`, which is not an item of the pinned \
+                     1.21.11 registry — use a namespaced item id (`minecraft:spyglass`)",
+                    t.id
+                ),
+            ));
+        } else if item_use_duration(item).is_none() {
+            d.push(Diagnostic::error(
+                USE_ITEM_NEVER_USED,
+                "quests",
+                format!("/content/triggers/{i}/on/item"),
+                format!(
+                    "`use-item` trigger `{}` names `{item}`, which the pinned game never holds in \
+                     use (its use duration is zero), so the trigger could never fire — name an \
+                     item a player holds raised: a spyglass, a bow, a shield, a goat horn, a food",
+                    t.id
+                ),
+            ));
+        }
+    }
 }

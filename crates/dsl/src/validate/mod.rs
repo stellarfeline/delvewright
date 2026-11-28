@@ -62,6 +62,10 @@ pub fn validate_campaign_with(
     crate::dialogue::dialogue_graph_checks(c, &mut d);
     crate::quest_plan::plan_checks(c, &mut d);
     crate::quest::check::after_ordering(c, &mut d);
+    crate::quest::check::quorum_checks(c, &mut d);
+    // spec-0133: an objective's window — its bounds, its announcement, its start.
+    crate::quest::check::limit_checks(c, &mut d);
+    crate::quest::check::failure_checks(c, &mut d);
     crate::trigger::press_answer_checks(c, &mut d);
     d.extend(crate::trigger::press_checks(c).0);
     crate::world::horizon_param_checks(c, &mut d);
@@ -109,7 +113,7 @@ pub fn validate_campaign_with(
     crate::npc::npc_anchor_checks(c, &providers, &mut d);
     crate::quest::check::quest_anchor_checks(c, &providers, &mut d);
     crate::trigger::trigger_anchor_checks(c, &providers, &mut d);
-    crate::class::kit_item_checks(c, items, &mut d);
+    crate::trigger::use_item_checks(c, items, &mut d);
     crate::quest::check::cross_stage(c, &mut d);
     crate::dialogue::npc_tree_checks(c, &mut d);
     // `DW0849`: an item gate no class can bring. The walk is empty for a
@@ -148,13 +152,13 @@ pub fn validate_campaign_with(
     crate::cutscene::cutscene_style_checks(c, &mut d);
     crate::actor::actor_checks(c, anchors, entities, &mut d);
     crate::quest::check::carrier_one_checks(c, &mut d);
-    crate::wave::wave_equipment_checks(c, items, &mut d);
-    crate::actor::actor_equipment_checks(c, items, &mut d);
     // spec-0067: every piece is put where the pinned game shows it on the body
     // that wears it (`DW0898`).
     crate::equipment::fit_checks(c, items, &mut d);
+    // DSL v0.83: a body's variant is one its entity carries (`DW1131`, `DW1132`).
+    crate::variant::variant_checks(c, &mut d);
     // Declared drops — the subset an elite/boss leaves behind.
-    crate::wave::check_drops(c, &c.quests.content, items, &mut d);
+    crate::wave::check_drops(c, &c.quests.content, &mut d);
     crate::wave::rest_reseat_checks(c, &mut d);
     crate::class::bonfire_flask_checks(c, declares_bonfire(c), &mut d);
     // spec-0082: assemblies, their rigs and the verbs and trigger that name
@@ -166,15 +170,23 @@ pub fn validate_campaign_with(
     crate::timed_gate::timed_gate_checks(c, anchors, &mut d);
     crate::loot::loot_checks(c, items, anchors, &mut d);
     crate::loot::collect_slot_checks(c, items, &mut d);
+    crate::loot::collect_gathered_checks(c, &mut d);
     crate::loot::container_declaration_checks(c, &mut d);
     crate::sign::sign_checks(c, anchors, &mut d);
-    crate::quest::check::give_item_enchantment_checks(c, &mut d);
     crate::wave::lane_checks(c, anchors, &mut d);
+    crate::wave::wave_anchor_checks(c, anchors, &mut d);
     crate::wave::difficulty_checks(c, &mut d);
     crate::firework::firework_checks(c, &mut d);
+    crate::loot::loot_fill_checks(c, &mut d);
+    // spec-0137: what the journal keeps of a finished task.
+    crate::record::record_checks(c, &mut d);
+    crate::world_edits::apply_edits_checks(c, &mut d);
+    crate::wave::mob_count_checks(c, &mut d);
     // spec-0085: the perception bundle — a particle's id, the envelope's audience
     // on a party fact, and a sight grant that ends under a camera.
     crate::perception::perception_checks(c, &mut d);
+    // spec-0136: a body's moves, the bodies an effect names, and its cadence.
+    crate::moves::moves_checks(c, items, &mut d);
     // spec-0073: a fight's health bar. The walk is over every wave and actor;
     // a campaign that declares no bar and bills no fight `boss` gets nothing.
     crate::healthbar::health_bar_checks(c, &mut d);
@@ -226,7 +238,10 @@ pub fn validate_campaign_with(
     // and the potion registry is complete in-crate, so no injected registry is
     // needed.
     let effects_reg = VendoredEffectRegistry::v1_21_11();
-    crate::class::kit_potion_checks(c, &effects_reg, &mut d);
+    // spec-0134 §5: every item stack, at every site, asked one set of
+    // questions — the item, its enchantments, its potion, its stars.
+    crate::stack::stack_checks(c, items, &effects_reg, &mut d);
+    crate::stack::give_from_checks(c, &mut d);
     // spec-0031: the stage-5 lethal volumes. Structural only — the
     // completability half (`DW0510` the forced route, `DW0511` the respawn seat)
     // is compiler-tier, because it needs the solved layout.
@@ -234,6 +249,15 @@ pub fn validate_campaign_with(
     crate::world::jump_checks(c, anchors, &mut d);
     crate::r#loop::loop_checks(c, anchors, &mut d);
     crate::pulse::pulse_checks(c, anchors, &mut d);
+    // spec-0135: a vehicle carries a rider (`DW1096`) and stands on anchors
+    // a prefab provides.
+    crate::vehicle::vehicle_checks(c, anchors, entities, &mut d);
+    crate::mount::mount_checks(c, entities, &mut d);
+    crate::board::board_checks(c, &mut d);
+    // spec-0139: a race is a course a racer can run.
+    crate::race::race_checks(c, anchors, &mut d);
+    // spec-0140: a mode keeps a quest, and waits on nothing it holds.
+    crate::mode::mode_checks(c, &mut d);
     // spec-0032: a shop stands on a prefab anchor, and an anchor
     // no bound prefab provides is the same defect a lethal volume's is.
     crate::economy::shop_anchor_checks(c, anchors, &mut d);
@@ -246,6 +270,8 @@ pub fn validate_campaign_with(
     // (`DW0913`), and an empty one (`DW0100`). The pair that needs the rest
     // points (`DW0914`/`DW0915`) is compiler-side.
     crate::onkill::on_kill_checks(c, &mut d);
+    // spec-0133: a `despawn-wave` of a wave no beat seats (`DW0913`'s third arm).
+    crate::onkill::despawn_wave_checks(c, &mut d);
     // spec-0061: the design record's own document-level refusals — an empty
     // `references`, a name that is not a path under `design/`, two rows for one
     // picture. The comparison against the world's reachable skies (`DW0890`) is
@@ -519,6 +545,9 @@ fn collected_effect_any(c: &Campaign, pred: impl Fn(&QuestEffect) -> bool) -> bo
         let collected = match site {
             EffectSite::Objective { .. }
             | EffectSite::QuestComplete { .. }
+            // spec-0133: an expiry is dated at its objective's step, as a
+            // completion bundle is.
+            | EffectSite::ObjectiveExpire { .. }
             | EffectSite::Trigger { .. } => true,
             EffectSite::Trap { .. }
             | EffectSite::DialogueRespawn { .. }

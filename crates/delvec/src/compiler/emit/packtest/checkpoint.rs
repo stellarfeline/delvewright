@@ -37,7 +37,7 @@ pub(super) fn emit_bonfire_packtests(plan: &Plan, out: &mut BuildOutput) {
     let tag = plan::wave_tag(w.id.as_str());
     let safe = plan::safe_local(w.id.as_str());
     let seated = wave_seated_holder(w.id.as_str());
-    let total = plan::wave_total(w);
+    let total = plan::wave_base_total(w);
     let mut b = packtest_header(&format!(
         "{title}: a bonfire rest re-seats wave `{}` — but only once met (spec-0016 §1)",
         w.id
@@ -53,7 +53,7 @@ pub(super) fn emit_bonfire_packtests(plan: &Plan, out: &mut BuildOutput) {
     ));
     b.push("assert score #bu_bfs dw.sys matches 0".to_string());
     // Met wave: spawn it, wipe it, rest — it stands again at the authored count.
-    b.push(format!("function {ns}:spawn_{safe}"));
+    b.extend(super::super::wave::packtest_spawn_lines(plan, &safe));
     b.push(format!("assert score {seated} dw.sys matches 1"));
     b.push(format!("kill @e[tag={tag}]"));
     b.push(format!(
@@ -151,7 +151,7 @@ pub(super) fn emit_reseat_stationed_packtest(
     let Some(&seat) = cells.first() else {
         return;
     };
-    let total = plan::wave_total(w);
+    let total = plan::wave_base_total(w);
     if total < 1 {
         return;
     }
@@ -194,7 +194,7 @@ pub(super) fn emit_reseat_stationed_packtest(
         ));
     }
     // Meet the wave.
-    b.push(format!("function {ns}:spawn_{safe}"));
+    b.extend(super::super::wave::packtest_spawn_lines(plan, &safe));
     b.push(format!(
         "assert score {} dw.sys matches 1",
         wave_seated_holder(w.id.as_str())
@@ -411,14 +411,14 @@ pub(super) fn emit_reseat_undefeated_packtests(plan: &Plan, out: &mut BuildOutpu
     let Some(w) = plan
         .undefeated_reseat_waves()
         .into_iter()
-        .find(|w| plan::wave_total(w) >= 1)
+        .find(|w| plan::wave_base_total(w) >= 1)
     else {
         return;
     };
     let safe = plan::safe_local(w.id.as_str());
     let tag = plan::wave_tag(w.id.as_str());
     let brand = plan::wave_brand_tag(w.id.as_str());
-    let total = plan::wave_total(w);
+    let total = plan::wave_base_total(w);
     let mut b = packtest_header(&format!(
         "{title}: a rest re-seats the undefeated boss wave `{}` whole, and never resurrects a \
          beaten one (spec-0016 §1)",
@@ -429,7 +429,7 @@ pub(super) fn emit_reseat_undefeated_packtests(plan: &Plan, out: &mut BuildOutpu
     b.push(format!("kill @e[tag={tag}]"));
     b.push(format!("function {ns}:wave_unbrand_{safe}"));
     // Meet it, and grind it down to a sliver — the path the ruling forbids.
-    b.push(format!("function {ns}:spawn_{safe}"));
+    b.extend(super::super::wave::packtest_spawn_lines(plan, &safe));
     b.push(format!("function {ns}:wave_brand_{safe}"));
     if total > 1 {
         b.push(format!("kill @e[tag={tag},limit={}]", total - 1));
@@ -513,7 +513,7 @@ pub(super) fn emit_reseat_yields_nothing_packtest(
     waves.extend(plan.undefeated_reseat_waves());
     waves.retain(|w| {
         wave_declares_drops(w)
-            && plan::wave_total(w) >= 1
+            && plan::wave_base_total(w) >= 1
             && wave_placements
                 .get(w.id.as_str())
                 .is_some_and(|c| !c.is_empty())
@@ -652,9 +652,9 @@ pub(super) fn emit_reseat_yields_nothing_packtest(
     // Meet every fight, on top of the party; a hostile actor is met as the
     // unleashed twin a rest re-stands.
     for w in &waves {
-        b.push(format!(
-            "function {ns}:spawn_{}",
-            plan::safe_local(w.id.as_str())
+        b.extend(super::super::wave::packtest_spawn_lines(
+            plan,
+            &plan::safe_local(w.id.as_str()),
         ));
     }
     for safe in &actor_safe {
@@ -844,6 +844,34 @@ pub(super) fn emit_bonfire_mend_packtest(plan: &Plan, out: &mut BuildOutput) {
     let pred = kit_item_predicate(item);
     let comp = kit_item_components(item);
     let remainder = flask_remainder(item);
+    // The probe items share no item with the flask they judge: a bread flask
+    // counted with a bread probe reads the flask's stack as the probe's. Each
+    // role takes the first of its candidates the flask's item is not — a probe
+    // that shares the flask's remainder item (the found bottles) is the point,
+    // since the rest must take only the marked empties.
+    let flask_id = if item.item.contains(':') {
+        item.item.clone()
+    } else {
+        format!("minecraft:{}", item.item)
+    };
+    let probe = |candidates: &[(&'static str, u32)]| -> (&'static str, u32) {
+        *candidates
+            .iter()
+            .find(|(id, _)| *id != flask_id)
+            .expect("each probe role has a second candidate")
+    };
+    let (shield, shield_dmg) = probe(&[("minecraft:shield", 300), ("minecraft:iron_axe", 200)]);
+    let (chest, chest_dmg) = probe(&[
+        ("minecraft:iron_chestplate", 100),
+        ("minecraft:golden_chestplate", 100),
+    ]);
+    let (sword, sword_dmg) = probe(&[
+        ("minecraft:iron_sword", 200),
+        ("minecraft:stone_sword", 100),
+    ]);
+    let (bow, bow_dmg) = probe(&[("minecraft:bow", 50), ("minecraft:crossbow", 50)]);
+    let (stack, _) = probe(&[("minecraft:bread", 0), ("minecraft:cookie", 0)]);
+    let (found, _) = probe(&[("minecraft:glass_bottle", 0), ("minecraft:bowl", 0)]);
 
     let mut b = packtest_header(&format!(
         "{title}: a rest mends every carried item in place and takes back only the \
@@ -853,16 +881,22 @@ pub(super) fn emit_bonfire_mend_packtest(plan: &Plan, out: &mut BuildOutput) {
     b.push(format!("tag @s add {ctag}"));
     b.push("clear @s".to_string());
     // Gear to mend, one per kind of carried slot.
-    b.push("item replace entity @s weapon.offhand with minecraft:shield[damage=300]".to_string());
-    b.push(
-        "item replace entity @s armor.chest with minecraft:iron_chestplate[damage=100]".to_string(),
-    );
-    b.push("item replace entity @s container.1 with minecraft:iron_sword[damage=200]".to_string());
-    b.push("item replace entity @s container.35 with minecraft:bow[damage=50]".to_string());
+    b.push(format!(
+        "item replace entity @s weapon.offhand with {shield}[damage={shield_dmg}]"
+    ));
+    b.push(format!(
+        "item replace entity @s armor.chest with {chest}[damage={chest_dmg}]"
+    ));
+    b.push(format!(
+        "item replace entity @s container.1 with {sword}[damage={sword_dmg}]"
+    ));
+    b.push(format!(
+        "item replace entity @s container.35 with {bow}[damage={bow_dmg}]"
+    ));
     // What the rest must not touch.
-    b.push("item replace entity @s container.2 with minecraft:iron_sword".to_string());
-    b.push("item replace entity @s container.3 with minecraft:bread 7".to_string());
-    b.push("item replace entity @s container.4 with minecraft:glass_bottle 5".to_string());
+    b.push(format!("item replace entity @s container.2 with {sword}"));
+    b.push(format!("item replace entity @s container.3 with {stack} 7"));
+    b.push(format!("item replace entity @s container.4 with {found} 5"));
     if let Some((id, count)) = remainder {
         // The flask as the kit hands it out carries the marked remainder — read
         // back through the server's own component predicate, so a mark the game
@@ -890,10 +924,10 @@ pub(super) fn emit_bonfire_mend_packtest(plan: &Plan, out: &mut BuildOutput) {
     // The four damaged items are whole again, in the slots they were in.
     b.push("scoreboard players set #mend_bfmd dw.sys 0".to_string());
     for (slot, it) in [
-        ("weapon.offhand", "minecraft:shield"),
-        ("armor.chest", "minecraft:iron_chestplate"),
-        ("container.1", "minecraft:iron_sword"),
-        ("container.35", "minecraft:bow"),
+        ("weapon.offhand", shield),
+        ("armor.chest", chest),
+        ("container.1", sword),
+        ("container.35", bow),
     ] {
         b.push(format!(
             "execute if items entity @s {slot} {it}[damage=0] run scoreboard players add \
@@ -904,25 +938,22 @@ pub(super) fn emit_bonfire_mend_packtest(plan: &Plan, out: &mut BuildOutput) {
     // Untouched: the whole sword, the stack, and nobody re-kitted the player
     // (the kit's own sword would be a second one).
     b.push("scoreboard players set #keep_bfmd dw.sys 0".to_string());
-    b.push(
-        "execute if items entity @s container.2 minecraft:iron_sword[damage=0] run \
+    b.push(format!(
+        "execute if items entity @s container.2 {sword}[damage=0] run \
          scoreboard players add #keep_bfmd dw.sys 1"
-            .to_string(),
-    );
-    b.push(
-        "execute if items entity @s container.3 minecraft:bread run scoreboard players add \
+    ));
+    b.push(format!(
+        "execute if items entity @s container.3 {stack} run scoreboard players add \
          #keep_bfmd dw.sys 1"
-            .to_string(),
-    );
+    ));
     b.push("assert score #keep_bfmd dw.sys matches 2".to_string());
-    b.push(
-        "execute store result score #bread_bfmd dw.sys run clear @s minecraft:bread 0".to_string(),
-    );
+    b.push(format!(
+        "execute store result score #bread_bfmd dw.sys run clear @s {stack} 0"
+    ));
     b.push("assert score #bread_bfmd dw.sys matches 7".to_string());
-    b.push(
-        "execute store result score #sword_bfmd dw.sys run clear @s minecraft:iron_sword 0"
-            .to_string(),
-    );
+    b.push(format!(
+        "execute store result score #sword_bfmd dw.sys run clear @s {sword} 0"
+    ));
     b.push("assert score #sword_bfmd dw.sys matches 2".to_string());
     // The flask's empties are gone; the bottles found elsewhere are not.
     if let Some((id, _)) = remainder {
@@ -932,10 +963,9 @@ pub(super) fn emit_bonfire_mend_packtest(plan: &Plan, out: &mut BuildOutput) {
         ));
         b.push("assert score #mine_bfmd dw.sys matches 0".to_string());
     }
-    b.push(
-        "execute store result score #glass_bfmd dw.sys run clear @s minecraft:glass_bottle 0"
-            .to_string(),
-    );
+    b.push(format!(
+        "execute store result score #glass_bfmd dw.sys run clear @s {found} 0"
+    ));
     b.push("assert score #glass_bfmd dw.sys matches 5".to_string());
     // And the flask is back at its declared count.
     b.push(format!(
@@ -1285,15 +1315,15 @@ pub(super) fn emit_v06_packtests(plan: &Plan, out: &mut BuildOutput) {
         );
     }
 
-    // damage-players: the `/damage` primitive the effect emits actually subtracts
+    // damage: the `/damage` primitive the effect emits actually subtracts
     // health. A 0-player void does not tick a real player, so the test drives the
     // damage on a summoned dummy (NoAI/Silent zombie, full 20 HP) with the exact
-    // amount + type the first declared `damage-players` uses, then asserts its
+    // amount + type the first declared `damage` uses, then asserts its
     // Health dropped by that amount. Emitted only when the campaign uses the verb.
     if let Some((amount, kind)) = first_damage_players(plan.campaign) {
         let type_id = kind.id();
         let mut t = packtest_header(&format!(
-            "{title}: damage-players subtracts {amount} half-hearts ({type_id}) (spec-0014)"
+            "{title}: damage subtracts {amount} half-hearts ({type_id}) (spec-0014)"
         ));
         t.push(format!("function {ns}:setup"));
         // A body where this template's own PackTest dummy stands: NoAI so it
@@ -1341,9 +1371,9 @@ pub(super) fn emit_v06_packtests(plan: &Plan, out: &mut BuildOutput) {
     }
 }
 
-/// The `(amount, damage_type)` of the first `damage-players` effect declared in the
+/// The `(amount, damage_type)` of the first `damage` effect declared in the
 /// campaign (deep-walked through nested effect lists), in quest-then-trigger order.
-/// `None` when the campaign uses no `damage-players`. Drives the damage PackTest.
+/// `None` when the campaign uses no `damage`. Drives the damage PackTest.
 fn first_damage_players(
     c: &delvewright_dsl::Campaign,
 ) -> Option<(u32, delvewright_dsl::DamageKind)> {
@@ -1353,7 +1383,7 @@ fn first_damage_players(
         if found.is_none() {
             eff.visit_deep(&mut |e| {
                 if found.is_none()
-                    && let Verb::DamagePlayers {
+                    && let Verb::Damage {
                         amount,
                         damage_type,
                         ..
@@ -1366,7 +1396,7 @@ fn first_damage_players(
     };
     // Every root, inherited. Strictly additive: the roots keep their order, so the
     // "first" effect is unchanged for any campaign that has one in R1-R3 — this only
-    // ever finds a `damage-players` where the generator previously found none and
+    // ever finds a `damage` where the generator previously found none and
     // emitted no damage PackTest at all.
     crate::compiler::plan::for_each_effect_root(c, &mut |_site, effs| {
         for eff in effs {

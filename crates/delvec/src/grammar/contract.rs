@@ -58,6 +58,7 @@ use crate::grammar::block::BlockState;
 use crate::grammar::gates::{Gate, verdict};
 use crate::grammar::model::VoxelModel;
 use crate::grammar::nav;
+use delvewright_dsl::holders::HolderFamily;
 
 /// The endpoint name that means "outside the piece".
 pub use crate::grammar::ir::EXTERIOR;
@@ -266,6 +267,21 @@ fn body_connected(
     to: &BTreeSet<[i32; 3]>,
 ) -> bool {
     !body_reached(world, cells, from).is_disjoint(to)
+}
+
+/// **The cells a body swims in with its body in `pool`** (spec-0134 §10):
+/// water rest states of the reach graph
+/// ([`crate::compiler::nav::RestKind::Afloat`] and
+/// [`crate::compiler::nav::RestKind::Submerged`]) whose feet cell or head cell
+/// lies in `pool` — a bay's water a course under the walk plane is swum by a
+/// body whose head stands in the space above it. Passed through, never owed:
+/// a walk crosses them as the route proof's leg swims them, so a piece's own
+/// contract and the route that walks it agree on what a body reaches in water.
+pub(crate) fn swum_cells(
+    world: &crate::compiler::nav::World,
+    pool: &BTreeSet<[i32; 3]>,
+) -> BTreeSet<[i32; 3]> {
+    pool.iter().flat_map(|c| world.swum_at(*c)).collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -646,7 +662,7 @@ pub fn check_at(
     anchors: &BTreeMap<String, [i32; 3]>,
     place: Place,
 ) -> ContractReport {
-    check_handed(model, contract, anchors, place, &[])
+    check_handed(model, contract, anchors, place, &[], &EntityHolders::new())
 }
 
 /// [`check_at`] for a piece whose place declares open sides (spec-0123
@@ -654,12 +670,18 @@ pub fn check_at(
 /// inclusive corners, and closure takes each as a declared opening of the
 /// space behind it. A face answering neither a seam nor an open side stays
 /// the discovered seam (`DW0844`); that is the assembly's to judge.
+///
+/// `holders` are the item-holder entities the piece carries (its marks'
+/// frames and stands, or its template's `entities` list), by cell: an anchor
+/// on one of them, or on a container block of `model`, lands in that holder
+/// when no declared element holds it ([`resolves_to`]).
 pub fn check_handed(
     model: &VoxelModel,
     contract: &SpatialContract,
     anchors: &BTreeMap<String, [i32; 3]>,
     place: Place,
     open_sides: &[([i32; 3], [i32; 3])],
+    holders: &EntityHolders,
 ) -> ContractReport {
     let mut ix = Index::new(model, contract);
     ix.open_sides = open_sides
@@ -684,7 +706,14 @@ pub fn check_handed(
     let kinds = no_body_kinds(&ix, model, anchors, &mut enumeration);
     gates.push(no_body_gate(&ix, &kinds));
     gates.push(reachability(&ix, model, &mut enumeration));
-    gates.push(anchors_gate(&ix, anchors, &kinds, &mut enumeration));
+    gates.push(anchors_gate(
+        &ix,
+        model,
+        holders,
+        anchors,
+        &kinds,
+        &mut enumeration,
+    ));
     gates.push(exterior_faces_gate(&ix, model, &mut enumeration));
     gates.push(no_body_majority(&ix, &kinds));
 
@@ -1437,6 +1466,7 @@ fn prove_class(
     graph: &BTreeSet<[i32; 3]>,
     via: &BTreeSet<[i32; 3]>,
     span: &BTreeSet<[i32; 3]>,
+    pool: &BTreeSet<[i32; 3]>,
     a: &BTreeSet<[i32; 3]>,
     b: &BTreeSet<[i32; 3]>,
     ends: (&str, &str),
@@ -1482,7 +1512,7 @@ fn prove_class(
             }
         }
         "walk" => {
-            if walk_joined(model, graph, a, b) {
+            if walk_joined(model, graph, pool, a, b) {
                 Ok(())
             } else {
                 Err("a walk connects both ways, and this one does not".to_string())
@@ -1517,25 +1547,44 @@ fn prove_class(
     }
 }
 
+/// **Where a body is in a space, for a walk's end**: the standable `floor`
+/// of it, and the water a body swims in with its body in the space's `cells`
+/// ([`swum_cells`]) — a space whose floor is the sea is reached and left by
+/// swimming, as the route proof's leg swims it (spec-0134 §10). The edge proof
+/// and `delvec grammar survey` both take a walk's ends here, so the edge a
+/// starter declares from the survey's join is the edge the gate proves.
+pub(crate) fn walk_ends(
+    world: &crate::compiler::nav::World,
+    floor: &BTreeSet<[i32; 3]>,
+    cells: &BTreeSet<[i32; 3]>,
+) -> BTreeSet<[i32; 3]> {
+    floor.union(&swum_cells(world, cells)).copied().collect()
+}
+
 /// **Does a `walk` join `a` and `b` both ways, over the floor `graph` names**
 /// — the edge proof's one answer for a walk: [`body_connected`] each way over
 /// the model with every standable cell outside `graph` walled up
-/// ([`nav::walled`]), so a jump cannot cross floor the edge was not given.
-/// `delvec grammar survey` asks this for an author's pair of spaces, so the
-/// edge a starter declares is the edge this gate proves.
+/// ([`nav::walled`]), so a jump cannot cross floor the edge was not given —
+/// and through the water of `pool` a body swims in ([`swum_cells`]), as the
+/// route proof's leg swims it (spec-0134 §10). `delvec grammar survey` asks
+/// this for an author's pair of spaces, so the edge a starter declares is the
+/// edge this gate proves.
 pub(crate) fn walk_joined(
     model: &VoxelModel,
     graph: &BTreeSet<[i32; 3]>,
+    pool: &BTreeSet<[i32; 3]>,
     a: &BTreeSet<[i32; 3]>,
     b: &BTreeSet<[i32; 3]>,
 ) -> bool {
     let world = body_world(&nav::walled(model, graph));
-    body_connected(&world, graph, a, b) && body_connected(&world, graph, b, a)
+    let cells: BTreeSet<[i32; 3]> = graph.union(&swum_cells(&world, pool)).copied().collect();
+    body_connected(&world, &cells, a, b) && body_connected(&world, &cells, b, a)
 }
 
 fn edge_proof(ix: &Index, model: &VoxelModel, enumeration: &mut Vec<String>) -> Gate {
     let mut proved = 0usize;
     let mut bad: Vec<String> = Vec::new();
+    let swim_world = std::cell::OnceCell::new();
 
     for (i, edge) in ix.contract.edges.iter().enumerate() {
         let site = format!("edge {}--{}--{}", edge.a, edge.class, edge.b);
@@ -1550,8 +1599,13 @@ fn edge_proof(ix: &Index, model: &VoxelModel, enumeration: &mut Vec<String>) -> 
         }
         proved += 1;
 
-        let a = ix.standable_in(&edge.a);
-        let b = ix.standable_in(&edge.b);
+        // An end is where a body is in that space: the floor it stands on
+        // and the water it swims in there ([`walk_ends`]) — a space whose
+        // floor is the sea is entered and left by swimming, as the route
+        // proof's leg swims it.
+        let swim_world = swim_world.get_or_init(|| body_world(model));
+        let a = walk_ends(swim_world, &ix.standable_in(&edge.a), ix.space(&edge.a));
+        let b = walk_ends(swim_world, &ix.standable_in(&edge.b), ix.space(&edge.b));
         let cont = ix.contingency[i].as_ref();
         // Every cell the edge could ever be walked through, whether or not it
         // is standable today: the two ends, the transit volume, and the
@@ -1574,7 +1628,8 @@ fn edge_proof(ix: &Index, model: &VoxelModel, enumeration: &mut Vec<String>) -> 
 
         if a.is_empty() || b.is_empty() {
             bad.push(format!(
-                "{site}: {} has no standable cell, so there is nothing to walk between",
+                "{site}: {} has no standable cell and no water a body swims, so there is nothing \
+                 to walk between",
                 if a.is_empty() { &edge.a } else { &edge.b }
             ));
             continue;
@@ -1602,7 +1657,15 @@ fn edge_proof(ix: &Index, model: &VoxelModel, enumeration: &mut Vec<String>) -> 
 
         let class = proving_class(&edge.class);
         let ends = (edge.a.as_str(), edge.b.as_str());
-        let held = prove_class(class, model, &graph, &via, &span, &a, &b, ends);
+        // The water a walk between the two may swim: the two spaces' own
+        // cells and the edge's.
+        let pool: BTreeSet<[i32; 3]> = ix
+            .space(&edge.a)
+            .union(ix.space(&edge.b))
+            .chain(span.iter())
+            .copied()
+            .collect();
+        let held = prove_class(class, model, &graph, &via, &span, &pool, &a, &b, ends);
 
         let Some(cont) = cont else {
             // No contingency: the edge is what it claims to be as shipped, and
@@ -1645,8 +1708,10 @@ fn edge_proof(ix: &Index, model: &VoxelModel, enumeration: &mut Vec<String>) -> 
         let mut open_graph: BTreeSet<[i32; 3]> = a.union(&b).copied().collect();
         open_graph.extend(span.iter().copied());
         let open_graph: BTreeSet<[i32; 3]> = open_graph.intersection(&free).copied().collect();
-        let oa: BTreeSet<[i32; 3]> = a.intersection(&free).copied().collect();
-        let ob: BTreeSet<[i32; 3]> = b.intersection(&free).copied().collect();
+        // The water an end swims stays an end on the opened copy.
+        let kept = |c: &&[i32; 3]| free.contains(*c) || !ix.standable.contains(*c);
+        let oa: BTreeSet<[i32; 3]> = a.iter().filter(kept).copied().collect();
+        let ob: BTreeSet<[i32; 3]> = b.iter().filter(kept).copied().collect();
         // **The opt-out, enumerated per instance** (spec-0036 §2.9, spec-0042
         // §4). A way is an opt-out from "reachable as built", so it is named —
         // by region, sign and cell count — rather than folded into a count.
@@ -1669,6 +1734,7 @@ fn edge_proof(ix: &Index, model: &VoxelModel, enumeration: &mut Vec<String>) -> 
             &open_graph,
             &open_via,
             &span,
+            &pool,
             &oa,
             &ob,
             ends,
@@ -2258,8 +2324,11 @@ impl Confined {
     /// are its regions, every traversal edge licenses a walk between the
     /// elements it chains (both ways, a `drop` forward only) and a `drop` a
     /// fall, and a named way adds its relations only while it is open.
-    fn licence(&self, open: &BTreeSet<&str>) -> crate::compiler::nav::Licence {
-        let regions: Vec<&BTreeSet<[i32; 3]>> = self.elements.iter().map(|e| &e.cells).collect();
+    fn licence(
+        &self,
+        regions: &[&BTreeSet<[i32; 3]>],
+        open: &BTreeSet<&str>,
+    ) -> crate::compiler::nav::Licence {
         let opened: Vec<&WayGate> = self
             .ways
             .iter()
@@ -2267,7 +2336,7 @@ impl Confined {
             .map(|(_, gate)| gate)
             .collect();
         crate::compiler::nav::Licence::new(
-            &regions,
+            regions,
             self.walk
                 .iter()
                 .copied()
@@ -2348,12 +2417,31 @@ impl Confined {
         // The cells of an element a body holds in on a climbable — a `climb`
         // edge's volume, or a ladder down into a space from its way in:
         // passed through, never owed — a target is a cell a body stands in.
-        let held: BTreeSet<[i32; 3]> = self
+        // And the water a body swims in with its body in an element (spec-0134
+        // §10): passed through as the route proof's leg swims it, never owed,
+        // and the element's own — a cell of it to the licence — so a swim is
+        // confined as a walk is.
+        let regions: Vec<BTreeSet<[i32; 3]>> = self
+            .elements
+            .iter()
+            .map(|e| {
+                let mut cells = e.cells.clone();
+                cells.extend(swum_cells(&world, &e.cells));
+                cells
+            })
+            .collect();
+        let element_cells: BTreeSet<[i32; 3]> = self
             .elements
             .iter()
             .flat_map(|e| e.cells.iter().copied())
-            .filter(|c| world.is_climb_cell(*c) && !self.excluded.contains(c))
+            .filter(|c| !self.excluded.contains(c))
             .collect();
+        let mut held: BTreeSet<[i32; 3]> = element_cells
+            .iter()
+            .filter(|c| world.is_climb_cell(**c))
+            .copied()
+            .collect();
+        held.extend(swum_cells(&world, &element_cells));
         // A start a body cannot stand or hold in — the mouth of a shaft, the
         // air over a doorway's sill — hands on the rest states a body let go
         // there comes to rest in.
@@ -2364,7 +2452,7 @@ impl Confined {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
-        let licence = self.licence(open);
+        let licence = self.licence(&regions.iter().collect::<Vec<_>>(), open);
         let keep = |next: [i32; 3]| targets.contains(&next) || held.contains(&next);
         let seen = world.body_flood(
             &seeds,
@@ -2401,7 +2489,7 @@ pub(crate) fn class_proved(
     a: &BTreeSet<[i32; 3]>,
     b: &BTreeSet<[i32; 3]>,
 ) -> bool {
-    prove_class(class, model, cells, cells, span, a, b, ("a", "b")).is_ok()
+    prove_class(class, model, cells, cells, span, span, a, b, ("a", "b")).is_ok()
 }
 
 /// **Where the walk starts**: the mouth of every way into the entry space —
@@ -2765,8 +2853,49 @@ fn reachability(ix: &Index, model: &VoxelModel, enumeration: &mut Vec<String>) -
 
 // --- §2.7 anchors ----------------------------------------------------------
 
+/// The item-holder entities a piece carries — an item frame, a glow item
+/// frame, an armour stand (spec-0111) — by the cell each occupies. A container
+/// is a block and is read off the model, so it is not listed here.
+pub type EntityHolders = BTreeMap<[i32; 3], HolderFamily>;
+
+/// **The item holder standing at `pos`**: a container block of `model` (any of
+/// the twelve kinds, spec-0105), else a holder entity the piece carries.
+pub fn holder_at(
+    model: &VoxelModel,
+    holders: &EntityHolders,
+    pos: [i32; 3],
+) -> Option<HolderFamily> {
+    if model
+        .get(pos)
+        .is_some_and(|b| delvewright_dsl::blocks::container_slots(&b.name).is_some())
+    {
+        return Some(HolderFamily::Container);
+    }
+    holders.get(&pos).copied()
+}
+
 /// Which contract element an anchor lands in, in the form the metadata records.
-pub fn resolves_to(contract: &SpatialContract, pos: [i32; 3]) -> Option<String> {
+///
+/// A declared element first — a `no_body` region, an edge's bar, way or via, a
+/// space. **Then the item holder at the cell** (`holder:<family>`): a `loot`
+/// entry or an adopting `collect` names a holder's own cell by definition, and
+/// a container is a solid block, never a space a body stands in. The holder is
+/// read off the piece — a container block of `model`, or a frame or stand in
+/// `holders` — so an anchor in nothing that has no holder still lands in
+/// nothing, and whether a fill really finds its holder in the built world
+/// stays `DW0431`'s to prove.
+pub fn resolves_to(
+    model: &VoxelModel,
+    contract: &SpatialContract,
+    holders: &EntityHolders,
+    pos: [i32; 3],
+) -> Option<String> {
+    declared_element(contract, pos)
+        .or_else(|| holder_at(model, holders, pos).map(|f| format!("holder:{}", f.name())))
+}
+
+/// The declared contract element `pos` lies in, narrowest first.
+fn declared_element(contract: &SpatialContract, pos: [i32; 3]) -> Option<String> {
     let hit = |boxes: &[MetaRegion]| {
         boxes
             .iter()
@@ -2806,6 +2935,8 @@ pub fn resolves_to(contract: &SpatialContract, pos: [i32; 3]) -> Option<String> 
 
 fn anchors_gate(
     ix: &Index,
+    model: &VoxelModel,
+    holders: &EntityHolders,
     anchors: &BTreeMap<String, [i32; 3]>,
     kinds: &CellKinds,
     enumeration: &mut Vec<String>,
@@ -2813,7 +2944,7 @@ fn anchors_gate(
     let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
     let mut unresolved: Vec<String> = Vec::new();
     for (name, &pos) in anchors {
-        match resolves_to(ix.contract, pos) {
+        match resolves_to(model, ix.contract, holders, pos) {
             Some(element) => {
                 let head = element.split(':').next().unwrap_or("").to_string();
                 *by_kind.entry(head).or_insert(0) += 1;
@@ -2831,7 +2962,10 @@ fn anchors_gate(
                     ));
                 }
             }
-            None => unresolved.push(format!("{name:?} at [{},{},{}]", pos[0], pos[1], pos[2])),
+            None => unresolved.push(format!(
+                "{name:?} at [{},{},{}] (no item holder stands there either)",
+                pos[0], pos[1], pos[2]
+            )),
         }
     }
     let summary: Vec<String> = by_kind
@@ -2969,7 +3103,7 @@ pub fn exterior_faces(model: &VoxelModel, contract: &SpatialContract) -> Vec<Ext
         // is the crossing the neighbour meets, so it is every via cell on the
         // plane, not only the passable ones.
         let transit = is_transit(edge) || edge.class == "barred";
-        let before = out.len();
+        let mut mine: Vec<ExteriorFace> = Vec::new();
         for (axis, dir) in [
             (0, [1, 0, 0]),
             (0, [-1, 0, 0]),
@@ -2994,7 +3128,7 @@ pub fn exterior_faces(model: &VoxelModel, contract: &SpatialContract) -> Vec<Ext
             if on_face.is_empty() {
                 continue;
             }
-            out.push(ExteriorFace {
+            mine.push(ExteriorFace {
                 space: space_name.clone(),
                 class: edge.class.clone(),
                 dir: FaceDir(dir),
@@ -3009,7 +3143,7 @@ pub fn exterior_faces(model: &VoxelModel, contract: &SpatialContract) -> Vec<Ext
         // from the space it opens: the side of the plane the space's own cells
         // are not on. Read only when the via is on no outer layer, so a piece
         // that was answered on its boundary exports exactly what it did.
-        if whole_via && out.len() == before {
+        if whole_via && mine.is_empty() {
             let space_cells = cells(&space.boxes);
             for axis in 0..3usize {
                 let Some(first) = opening.iter().next() else {
@@ -3041,13 +3175,18 @@ pub fn exterior_faces(model: &VoxelModel, contract: &SpatialContract) -> Vec<Ext
                 }
                 let mut dir = [0, 0, 0];
                 dir[axis] = dir_sign;
-                out.push(ExteriorFace {
+                mine.push(ExteriorFace {
                     space: space_name.clone(),
                     class: edge.class.clone(),
                     dir: FaceDir(dir),
                     cells: on_face,
                 });
             }
+        }
+        if whole_via {
+            out.extend(walked_through_its_wall(mine, &edge.class));
+        } else {
+            out.extend(mine);
         }
     }
     out.sort_by(|a, b| {
@@ -3057,6 +3196,23 @@ pub fn exterior_faces(model: &VoxelModel, contract: &SpatialContract) -> Vec<Ext
             .then_with(|| a.class.cmp(&b.class))
     });
     out
+}
+
+/// **A walk via that lies in a wall's plane faces out through the wall**
+/// (spec-0098 §2). A via one course thick on a side — the walk-plane course of
+/// a seam at a piece's top course, or one answered inside the frame — lies in
+/// a horizontal plane as well as the vertical one it opens, and read plane by
+/// plane it exported an `up` or `down` way beside its side, which nothing
+/// allocated (`DW0844`). A body crosses a `walk` edge walking, so where its via
+/// lies in a wall's plane, the floor's plane is no face of it. Every other
+/// class, and a via that lies only in floors or only in walls, keeps every
+/// plane it lies in.
+fn walked_through_its_wall(faces: Vec<ExteriorFace>, class: &str) -> Vec<ExteriorFace> {
+    let floor = |f: &ExteriorFace| f.dir.0[1] != 0;
+    if class != "walk" || faces.iter().all(floor) {
+        return faces;
+    }
+    faces.into_iter().filter(|f| !floor(f)).collect()
 }
 
 fn exterior_faces_gate(ix: &Index, model: &VoxelModel, enumeration: &mut Vec<String>) -> Gate {

@@ -194,6 +194,27 @@ prefixed_id!(
     /// finding blames.
     LoopId, "loop");
 prefixed_id!(
+    /// Vehicle id: `vehicle/<kebab>` (stage-5 `vehicles` section, spec-0135).
+    /// Unique within the stage-5 vehicle namespace; it names the vehicle's
+    /// tag, its seat and re-seat functions, its PackTest templates and its
+    /// ride steps.
+    VehicleId, "vehicle");
+prefixed_id!(
+    /// Board id: `board/<kebab>` (stage-5 `boards` section, spec-0135 §13).
+    /// Unique within the stage-5 board namespace; it names the board's
+    /// scoreboard objective and its PackTest template.
+    BoardId, "board");
+prefixed_id!(
+    /// Race id: `race/<kebab>` (stage-5 `races` section, spec-0139). Unique
+    /// within the stage-5 race namespace; it names the race's progress
+    /// objective, its functions and its PackTest templates.
+    RaceId, "race");
+prefixed_id!(
+    /// Mode id: `mode/<kebab>` (stage-5 `modes` section, spec-0140). Unique
+    /// within the stage-5 mode namespace; it names the mode's functions and
+    /// its PackTest templates.
+    ModeId, "mode");
+prefixed_id!(
     /// Pulse id: `pulse/<kebab>` (stage-5 `pulses` section, spec-0102). Unique
     /// within the stage-5 pulse namespace; it names the pulse's emitted
     /// function, its latch holder, its PackTest templates and its ledger row.

@@ -349,7 +349,7 @@ fn probe_at(loaded: &LoadedCampaign, k: EffectRootKind, bundle_json: &str) -> Ca
         // Root 10 (spec-0082). The smallest assembly with a strike step: the
         // probe library's one-part rig on the probe's free anchor, armed over
         // that anchor, whose one step's `on_land` IS the probe bundle. The
-        // bundle carries no `damage-players`, so there is no landing for
+        // bundle carries no `damage`, so there is no landing for
         // `DW0938` to judge — the probe is about the root, not the blow.
         EffectRootKind::AssemblyLand => {
             let mut a: delvewright_dsl::Assembly = serde_json::from_str(
@@ -362,6 +362,19 @@ fn probe_at(loaded: &LoadedCampaign, k: EffectRootKind, bundle_json: &str) -> Ca
             .expect("probe assembly parses");
             a.strikes.as_mut().expect("declared above").pattern[0].on_land = bundle;
             c.quests.content.assemblies.push(a);
+        }
+        // Root 12 (spec-0133). The fixture's first objective, given a title it
+        // is announced by and a window whose `on_expire` IS the probe bundle.
+        EffectRootKind::ObjectiveExpire => {
+            let o = &mut c.quests.content.quests[0].objectives[0];
+            let mut v = serde_json::to_value(&*o).expect("objective serializes");
+            v["title"] = serde_json::json!("Probe");
+            v["announcement"] = serde_json::json!("shown");
+            v["limit"] = serde_json::json!({ "ticks": 6000, "on_expire": [] });
+            let mut limited: delvewright_dsl::Objective =
+                serde_json::from_value(v).expect("limited objective parses");
+            limited.limit_mut().expect("declared above").on_expire = Some(bundle);
+            *o = limited;
         }
     }
     c
@@ -569,6 +582,7 @@ fn site_kind(site: &EffectSite) -> EffectRootKind {
         EffectSite::OnKill { .. } => EffectRootKind::OnKill,
         EffectSite::AssemblyLand { .. } => EffectRootKind::AssemblyLand,
         EffectSite::LoopCross { .. } => EffectRootKind::LoopCross,
+        EffectSite::ObjectiveExpire { .. } => EffectRootKind::ObjectiveExpire,
     }
 }
 

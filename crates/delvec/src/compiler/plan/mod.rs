@@ -112,6 +112,7 @@ pub use trigger::*;
 pub use wave::*;
 
 /// The compiled model.
+#[derive(Clone)]
 pub struct Plan<'a> {
     /// The source campaign.
     pub campaign: &'a Campaign,
@@ -251,6 +252,13 @@ pub struct Plan<'a> {
     /// `close-gate` completability model in `crate::compiler::nav`. Empty when the campaign
     /// uses no gate effects (byte-identical routing to pre-close-gate behavior).
     pub region_events: RegionEvents,
+    /// Every `apply-edits` firing the region model dated (spec-0134 §6): its
+    /// batch's cells join [`Self::region_events`] once the edit replay has
+    /// resolved them ([`Plan::with_edit_writes`]).
+    pub edit_firings: Vec<EditFiring>,
+    /// The cells of every by-effect batch, batch id → cell → block, once the
+    /// edit replay has resolved them ([`Plan::with_edit_writes`]); empty before.
+    pub edit_writes: BTreeMap<String, BTreeMap<[i32; 3], String>>,
     /// Every `set-time` and `set-weather` the quest graph performs, dated on
     /// the critical path ([`collect_clock_events`], spec-0112 §7.6).
     pub clock_events: Vec<ClockEvent>,
@@ -279,6 +287,25 @@ pub struct Plan<'a> {
     /// **Every gather** — every other `teleport`. Read by the put-at population
     /// and by `DW0311`'s message; never leaned on by a route.
     pub gathers: Vec<crate::compiler::link::GatherPlan>,
+    /// **Every party carry** (`teleport` with `from: "party"`, DSL v0.88), in
+    /// [`crate::compiler::link::collect_party`] order. Empty for every campaign
+    /// that declares none.
+    pub party_carries: Vec<crate::compiler::link::PartyCarryPlan>,
+    /// **Every vehicle** (spec-0135), resolved: kind, seat, bounds. Empty for
+    /// every campaign that declares none.
+    pub vehicles: Vec<crate::compiler::nav::vehicle::VehiclePlan>,
+    /// **Every leg the campaign declares ridden** (spec-0135 §4): objective id
+    /// → the vehicle its `ride` names, as an index into [`Plan::vehicles`].
+    pub declared_rides: BTreeMap<String, usize>,
+    /// **Every leg the campaign declares run as a race's course** (spec-0139
+    /// §4): objective id → that race's checkpoints as boxes, once per lap,
+    /// in the order a racer passes them.
+    pub declared_courses: BTreeMap<String, Vec<crate::compiler::nav::race::CellBox>>,
+    /// **The declared rides whose objective waits for its own rider**
+    /// (spec-0135 §5): objective ids whose `requires_state` reads a `riders`
+    /// census of the very vehicle the leg is ridden on, at one or more. Such
+    /// an objective completes under the rider, so its ride enters its volume.
+    pub rides_aboard: BTreeSet<String>,
     /// Per critical-path step, the links live there (indices into
     /// [`Plan::links`]): the trigger's flag gate and every `when` on the way to
     /// the teleport hold under the flags the path holds walking up to the step,
@@ -355,6 +382,23 @@ pub struct Plan<'a> {
     /// ([`crate::compiler::nav::World::rest_seat`]); a proof with a world in
     /// hand reads [`crate::compiler::nav::World::rest_seat_of`].
     pub seats: std::sync::OnceLock<Vec<Option<[i32; 3]>>>,
+    /// **Each act's stance**, by the id of what is acted on: a `shot`
+    /// trigger's (spec-0134 §2), the cell `nav::shot_stance` proved sees the
+    /// target, and an area `interact`'s, the cell `nav::area_click` proved
+    /// clicks its area — fixed once from the build's final world
+    /// ([`crate::compiler::nav::fix_stances`]) for the emitter, which holds
+    /// no world, exported on the step as `stand`, and where the route proof's
+    /// leg to the step ends.
+    pub act_stances: std::sync::OnceLock<BTreeMap<String, [i32; 3]>>,
+    /// **Each area `interact`'s click**, by objective id: its stance, the cell
+    /// of the area's top face it aims at and the aim point, fixed with
+    /// [`Self::act_stances`] — what the export hands the bot to click.
+    pub area_clicks: std::sync::OnceLock<BTreeMap<String, crate::compiler::nav::AreaClick>>,
+    /// **Each party carry's seats**, by its `to` cell: one safe standing cell
+    /// per member, the mark's own first, fixed from the build's final world
+    /// ([`crate::compiler::nav::fix_party_seats`]) for the emitter, which holds
+    /// no world. Derived by [`crate::compiler::nav::World::party_seats`].
+    pub party_seats: std::sync::OnceLock<BTreeMap<[i32; 3], Vec<[i32; 3]>>>,
     /// **What the piece-mating check examined** (`DW0780`/`DW0781`), emitted as
     /// `validation/piece-mating.json`.
     ///
@@ -490,6 +534,16 @@ delvewright_dsl::dw_code! {
 }
 
 delvewright_dsl::dw_code! {
+    /// `DW1142`: **a party carry and a crossing fire from one step.** An
+    /// objective's completion carries the whole party to a mark (a `teleport`
+    /// with `from: "party"`), and the next objective on the critical path
+    /// stands in another area, so the compiler's own crossing would carry the
+    /// party from the same completion: one step would put the party in two
+    /// places.
+    pub const DW_PARTY_CARRY_CROSSED: DwCode = DwCode::new("DW1142", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
     /// `DW0873`: **the party's first leg is a crossing, and nothing can carry it.**
     /// The campaign spawn and the first critical objective stand in different
     /// areas.
@@ -548,21 +602,63 @@ pub struct LinkTakes {
     pub performed: BTreeMap<usize, (usize, [i32; 3])>,
     /// A `trigger` step the path already performs (unlinked step index) that is
     /// no link, performed from a cell the route proof chose outside every
-    /// completion volume the step keeps out of (`DW0311`): its `stand`.
+    /// completion volume the step keeps out of (`DW0311`): its `stand`; or an
+    /// `expire` step the party waits out aboard, where it sits: its `pos`.
     pub stood: BTreeMap<usize, [i32; 3]>,
+    /// Leg end (unlinked step index) → the ride that carries that leg
+    /// (spec-0135 §4): a `ride` step spliced directly in front of the leg's
+    /// end, after any link taken on it.
+    pub rides: BTreeMap<usize, crate::compiler::nav::vehicle::RideTake>,
+    /// Leg end (unlinked step index) → the ride on that carries the party
+    /// off the vehicle it sat in for the act before (spec-0135 §5): a `ride`
+    /// step spliced first in front of the leg's end, before any link or ride
+    /// the leg takes.
+    pub leaves: BTreeMap<usize, crate::compiler::nav::vehicle::RideTake>,
+    /// An `expire` step (unlinked step index) the party waits out aboard,
+    /// after an act from the seat (spec-0135 §5) → the vehicle it sits in
+    /// (an index into the plan's vehicles): the route proof's own reading of
+    /// the seat, which the export names so the harness waits where it sits.
+    pub aboard: BTreeMap<usize, usize>,
 }
 
 impl LinkTakes {
     /// Whether the route proof decided nothing about the path: no link taken
     /// and no stance chosen.
     pub fn is_empty(&self) -> bool {
-        self.spliced.is_empty() && self.performed.is_empty() && self.stood.is_empty()
+        self.spliced.is_empty()
+            && self.performed.is_empty()
+            && self.stood.is_empty()
+            && self.rides.is_empty()
+            && self.leaves.is_empty()
+            && self.aboard.is_empty()
     }
 }
 
 /// Inter-area transport map: objective id → absolute teleport target (see
 /// [`Plan::transport`]).
 pub type TransportMap = BTreeMap<String, [i32; 3]>;
+
+impl<'a> Plan<'a> {
+    /// **This plan with every by-effect batch's cells as dated runtime writes**
+    /// (spec-0134 §6): `writes` is the edit replay's resolution, batch id →
+    /// cell → block. Every proof that reads the region model reads the batch
+    /// from the step its `apply-edits` fires at, as it reads a `set-block`.
+    /// `None` when no `apply-edits` fires or nothing was resolved — the plan is
+    /// then the one to use as it is.
+    pub fn with_edit_writes(
+        &self,
+        writes: &BTreeMap<String, BTreeMap<[i32; 3], String>>,
+    ) -> Option<Plan<'a>> {
+        let events = edit_events(&self.edit_firings, writes);
+        if events.is_empty() {
+            return None;
+        }
+        let mut p = self.clone();
+        p.region_events.extend(events);
+        p.edit_writes = writes.clone();
+        Some(p)
+    }
+}
 
 impl<'a> Plan<'a> {
     /// Build the plan. Requires a validated campaign and loaded prefab metadata.
@@ -1025,6 +1121,7 @@ impl<'a> Plan<'a> {
         // static half of `DW0932` is judged here, where every link is known
         // and no block is needed.
         let (links, gathers) = crate::compiler::link::collect(campaign, &anchors);
+        let party_carries = crate::compiler::link::collect_party(campaign, &anchors);
         for l in &links {
             if let Some(message) = crate::compiler::link::static_fault(l) {
                 return Err(PlanError::new(DW_TELEPORT_LINK, message).with_warnings(warnings));
@@ -1139,7 +1236,9 @@ impl<'a> Plan<'a> {
         ways.seal().map_err(|e| e.with_warnings(warnings.clone()))?;
 
         // ---- v0.6 gate open/close firings (drives the close-gate nav proof) ----
-        let mut region_events = collect_region_events(campaign, &anchors, &path_firing, &ways);
+        let mut edit_firings: Vec<EditFiring> = Vec::new();
+        let mut region_events =
+            collect_region_events(campaign, &anchors, &path_firing, &ways, &mut edit_firings);
         // A shortcut gate is sealed from world-load and is opened only by an
         // OPTIONAL far-side interaction no proof can order (spec-0016 §2). Seal it
         // for the whole completability model — `fire_step: 0` precedes every leg —
@@ -1161,6 +1260,7 @@ impl<'a> Plan<'a> {
             campaign,
             &objective_steps,
             &trigger_steps,
+            &path::ride_steps(&cp.steps),
             cp.steps.len(),
         );
         // ---- loops (spec-0086) ----
@@ -1277,6 +1377,21 @@ impl<'a> Plan<'a> {
         // path is `DW1082`'s second arm.
         check_outrun_loose(campaign, &namespace, &cp.steps, &path_firing)
             .map_err(|e| e.with_warnings(warnings.clone()))?;
+        // spec-0135 §4: a leg declared ridden on a vehicle the path has
+        // despawned is `DW0311`.
+        check_ridden_vehicles_stand(campaign, &path_firing)
+            .map_err(|e| e.with_warnings(warnings.clone()))?;
+        // spec-0139 §4: a course whose race is not running at its objective's
+        // step is `DW1119`.
+        check_courses_started(campaign, &path_firing)
+            .map_err(|e| e.with_warnings(warnings.clone()))?;
+        // spec-0139 §4: a reach that runs a course is reached at its finish
+        // (`DW1144`).
+        crate::compiler::nav::race::check_course_finishes(campaign, &|a| point_any_in(&anchors, a))
+            .map_err(|e| e.with_warnings(warnings.clone()))?;
+        // spec-0140 §5: a step that performs an objective the mode then on
+        // holds is `DW1124`.
+        walk_modes(campaign, &path_firing).map_err(|e| e.with_warnings(warnings.clone()))?;
 
         let movement = crate::compiler::nav::movement_items(campaign, &cp.steps);
 
@@ -1299,6 +1414,7 @@ impl<'a> Plan<'a> {
             critical_path_live_links: cp.live_links_by_step,
             links,
             gathers,
+            party_carries,
             link_takes,
             perturb,
             checkpoints,
@@ -1321,6 +1437,8 @@ impl<'a> Plan<'a> {
             presses: std::sync::OnceLock::new(),
             answer_plans: std::sync::OnceLock::new(),
             region_events,
+            edit_firings,
+            edit_writes: BTreeMap::new(),
             clock_events,
             ways,
             way_gate,
@@ -1334,7 +1452,50 @@ impl<'a> Plan<'a> {
             face_binding: binding,
             acts: std::sync::OnceLock::new(),
             seats: std::sync::OnceLock::new(),
+            vehicles: Vec::new(),
+            declared_rides: BTreeMap::new(),
+            declared_courses: BTreeMap::new(),
+            rides_aboard: BTreeSet::new(),
+            act_stances: std::sync::OnceLock::new(),
+            area_clicks: std::sync::OnceLock::new(),
+            party_seats: std::sync::OnceLock::new(),
         };
+        plan.vehicles = crate::compiler::nav::vehicle::vehicle_plans(campaign, &plan.anchors);
+        plan.declared_rides = campaign
+            .quests
+            .content
+            .quests
+            .iter()
+            .flat_map(|q| &q.objectives)
+            .filter_map(|o| {
+                let id = o.ride()?;
+                let vi = plan.vehicles.iter().position(|v| v.id == id.as_str())?;
+                Some((o.id().as_str().to_string(), vi))
+            })
+            .collect();
+        plan.declared_courses = campaign
+            .quests
+            .content
+            .quests
+            .iter()
+            .flat_map(|q| &q.objectives)
+            .filter_map(|o| {
+                let r = campaign.quests.content.race(o.course()?.as_str())?;
+                Some((
+                    o.id().as_str().to_string(),
+                    crate::compiler::nav::race::course_boxes(&plan, r),
+                ))
+            })
+            .collect();
+        plan.rides_aboard = campaign
+            .quests
+            .content
+            .quests
+            .iter()
+            .flat_map(|q| &q.objectives)
+            .filter(|o| !crate::compiler::nav::vehicle::riders_gates(campaign, o).is_empty())
+            .map(|o| o.id().as_str().to_string())
+            .collect();
         // The props the datapack sets at load, which only the finished plan can
         // list ([`Plan::load_prop_events`]).
         let props = plan.load_prop_events();

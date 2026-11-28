@@ -3,6 +3,8 @@
 import type { Vec3Tuple } from "../critical-path.ts";
 import { INSTANT_HEALTH_UNIT } from "../sustain.ts";
 import { delay } from "./connection.ts";
+import { isRejection } from "../rejection.ts";
+import { CENSUS_MATCH_RADIUS, isWaveBody } from "../wave.ts";
 import type { MineflayerExecutor } from "../executor.ts";
 
 /**
@@ -31,6 +33,14 @@ export interface StagedRemoval {
   readonly performed: boolean;
   /** The refusal, or what stopped it. Present exactly when `performed` is false. */
   readonly detail?: string;
+}
+
+/** What the server said of one body against the story-body statement. */
+export interface StoryVerdict {
+  /** Each matching row, as `of: reads`; empty when the body is no story body. */
+  readonly of: readonly string[];
+  /** Whether the body carries the wave tag of the `kill` step under way. */
+  readonly ofFight: boolean;
 }
 
 /** The executor's methods this file holds; `executor.ts` installs them on its prototype. */
@@ -78,24 +88,43 @@ export const methods = {
     //     33 blocks off its anchor — outside the radius the old rule guessed
     //     membership by — was staged unread, and the run-back's muster then
     //     reported the campaign had seated two of three;
-    //   * the wave the die-retry stage is proving. See `dieRetryHolds`.
+    //   * the wave the die-retry stage is proving. See `dieRetryHolds`. Whether
+    //     the body is of it is asked of the server BY UUID: does it wear the
+    //     step's tag. A census position within a few blocks of where the client
+    //     sees the body is a candidate, not a match: the client's copy of a
+    //     body's position can stand still at the cell it was seated on while the
+    //     server's nearest body of the wave is 7.9 blocks or more away (town's
+    //     castle yard), and the body the stage was proving was removed.
     if (body?.position) {
       const here: Vec3Tuple = [body.position.x, body.position.y, body.position.z];
       this.stagingInFlight.add(id);
       try {
-        const of = await this.waveOfBody(here);
-        if (of !== undefined) {
-          const protect = this.protectedWave;
-          if (protect?.wave === of.wave) {
-            // How much of the wave stands, asked of the server now: whether this
-            // removal would be the one that clears it is the fact the hold turns on.
-            const standing = (await this.census(of))?.summary.present;
-            const hold = this.dieRetryHolds(of, standing);
-            if (hold !== undefined) {
-              process.stderr.write(`[staged] ${kind}#${id} stands with \`${of.wave}\`: ${hold}\n`);
-              return;
+        const protect = this.protectedWave;
+        const enc = protect === undefined ? undefined : this.encounterFor(protect.wave);
+        const wears = protect === undefined || enc === undefined ? false : await this.bodyWears(uuid, protect.tag);
+        if (enc !== undefined && wears !== false) {
+          // How much of the wave stands, asked of the server now: whether this
+          // removal would be the one that clears it is the fact the hold turns on.
+          const census = await this.census(enc);
+          const hold = this.dieRetryHolds(enc, census?.summary.present);
+          if (hold !== undefined) {
+            const asked = wears === true ? "" : ` (whether it wears \`${protect!.tag}\` went unread: ${wears})`;
+            process.stderr.write(`[staged] ${kind}#${id} stands with \`${enc.wave}\`${asked}: ${hold}\n`);
+            // What the position match this replaced would have said, so a run
+            // records where the census put the body against where the client did.
+            if (census !== undefined && !isWaveBody({ pos: here, census: census.mobs })) {
+              process.stderr.write(
+                `[staged] ${kind}#${id}: no census body of \`${enc.wave}\` stands within ` +
+                  `${CENSUS_MATCH_RADIUS} blocks of where the client sees it ` +
+                  `(${here.map((v) => v.toFixed(1)).join(", ")}; census seq ${census.summary.seq}: ` +
+                  `${census.mobs.map((m) => `[${m.pos.join(", ")}]`).join(" ") || "no body lines"})\n`,
+              );
             }
-          } else if (this.readingOwed(of)) {
+            return;
+          }
+        } else {
+          const of = await this.waveOfBody(here);
+          if (of !== undefined && this.readingOwed(of)) {
             process.stderr.write(
               `[staged] ${kind}#${id} is of \`${of.wave}\`, whose current seating this run has ` +
                 `not read — reading it where it stands, then removing the body\n`,
@@ -130,6 +159,34 @@ export const methods = {
       );
       await this.refundBlows(kind, id);
       return;
+    }
+    // **A story body is never harmed by the harness** (format 14). Its death
+    // writes what the story reads — an `on_kill`, a census, the cast — so a
+    // removal here would be the harness choosing an outcome the path does not
+    // perform: on the town, a goat that rammed the bot during the goats'
+    // window was struck, its `on_kill` failed the task, and the expiry the
+    // step waited for never came. Asked of the server by UUID against the
+    // compiler's own selectors; the body stays, and its blows are given back,
+    // the one defence that leaves the story as the path walks it. The path's
+    // own `kill` of the body's wave is its act, so a body of that wave is
+    // struck as before.
+    if (uuid && !this.stagingInFlight.has(id)) {
+      this.stagingInFlight.add(id);
+      let story: StoryVerdict;
+      try {
+        story = await this.storyVerdict(uuid);
+      } finally {
+        this.stagingInFlight.delete(id);
+      }
+      if (story.of.length > 0 && !story.ofFight) {
+        this.storyBodiesSpared.push({ kind, id, of: story.of });
+        process.stderr.write(
+          `[staged] ${kind}#${id}: ${why}, but it is a story body (${story.of.join("; ")}) — left ` +
+            `standing, its blows refunded\n`,
+        );
+        await this.refundBlows(kind, id, "left standing as a story body");
+        return;
+      }
     }
     this.stagedIds.add(id);
     if (!uuid) {
@@ -170,6 +227,60 @@ export const methods = {
   },
 
   /**
+   * **Which story-body rows match this body, and whether it is of the `kill`
+   * step under way**, asked of the server by UUID ({@link askBody}): one row of
+   * the compiler's `story_bodies` per question, and one for {@link fightTag}. An
+   * unread answer is read as a story body — the direction that harms nothing.
+   */
+  async storyVerdict(this: MineflayerExecutor, uuid: string): Promise<StoryVerdict> {
+    const rows = this.requireStoryBodies();
+    if (rows.length === 0) return { of: [], ofFight: false };
+    const selects = rows.map((r) => r.select);
+    if (this.fightTag !== undefined) selects.push(`tag=${this.fightTag}`);
+    const answer = await this.askBody(uuid, selects);
+    if (typeof answer === "string") {
+      return { of: [`unread (${answer}), so treated as story`], ofFight: false };
+    }
+    const of = rows.filter((_, i) => answer[i]).map((r) => `${r.of}: ${r.reads.join(", ")}`);
+    return { of, ofFight: this.fightTag !== undefined && answer[rows.length] === true };
+  },
+
+  /**
+   * Whether the body wears `tag`, asked of the server by UUID ({@link askBody}):
+   * `true` or `false` as it answered, or why it could not be read — no UUID, an
+   * empty tag, a reply that never closed, a refusal.
+   */
+  async bodyWears(this: MineflayerExecutor, uuid: string | undefined, tag: string): Promise<boolean | string> {
+    if (!uuid) return "the client has no UUID for it";
+    if (tag === "") return "the step names no tag";
+    const answer = await this.askBody(uuid, [`tag=${tag}`]);
+    return typeof answer === "string" ? answer : answer[0] === true;
+  },
+
+  /**
+   * **Ask the server which of `selects` one body matches, by UUID**: one
+   * bracket, one conditional `tellraw` per `@s[<select>]`. Each answer is
+   * `true` exactly when its line came back. A string when nothing can be read:
+   * the reply never closed, or the server refused a question.
+   */
+  async askBody(this: MineflayerExecutor, uuid: string, selects: readonly string[]): Promise<boolean[] | string> {
+    const bot = this.requireBot();
+    const serial = ++this.bodyAsks;
+    const mark = (i: number): string => `[dw:body ${serial} ${i}]`;
+    const commands = selects.map(
+      (select, i) =>
+        `/execute as ${uuid} if entity @s[${select}] run tellraw ${bot.username} ` +
+        JSON.stringify({ text: mark(i) }),
+    );
+    const reply = await this.bracketed(commands);
+    const refused = reply.lines.find((l) => isRejection(l));
+    if (!reply.answered) return "the reply never closed";
+    if (refused !== undefined) return `refused — ${refused}`;
+    const said = new Set(reply.lines.map((l) => l.trim()));
+    return selects.map((_, i) => said.has(mark(i)));
+  },
+
+  /**
    * Staging rows that act on a body of the delve — not the ones that act on the
    * bot's own health (`kind: "player"`: a refund, or {@link holdFullHealth}).
    */
@@ -199,7 +310,12 @@ export const methods = {
    * body for is never refunded, so the delve's own hazards keep their reach. Each
    * effect is read by the shared rejection rule and named in `staged_removals`.
    */
-  async refundBlows(this: MineflayerExecutor, kind: string, id: number): Promise<void> {
+  async refundBlows(
+    this: MineflayerExecutor,
+    kind: string,
+    id: number,
+    fate = "removed",
+  ): Promise<void> {
     const dealt = this.damageBy.get(id) ?? 0;
     this.damageBy.delete(id);
     const bot = this.bot;
@@ -218,7 +334,7 @@ export const methods = {
       this.stagedRemovals.push({
         kind: "player",
         why:
-          `refund: ${kind}#${id} was removed after its blows took ${dealt.toFixed(1)} health; ` +
+          `refund: ${kind}#${id} was ${fate} after its blows took ${dealt.toFixed(1)} health; ` +
           `${heal} of it given back with instant health ${amp + 1}`,
         performed: refusal === undefined,
         detail: refusal,

@@ -10,7 +10,7 @@ use super::*;
 ///
 /// It exists because every anchor consumer in [`emit_quest_effect`] fails *open*:
 /// `open-gate`/`close-gate` scan `plan.anchors` for a name match and simply fall
-/// out of the loop, `set-block`/`set-checkpoint`/`play-sound`/`damage-players`
+/// out of the loop, `set-block`/`set-checkpoint`/`play-sound`/`damage`
 /// bail out of an `if let Some(pos)`, and a cutscene waypoint silently degrades to
 /// `[0, BASE_Y, 0]`. A single typo'd anchor therefore used to emit **nothing** —
 /// a gate that never opens, a checkpoint that never binds — and shipped a broken
@@ -179,7 +179,7 @@ pub(super) fn fired_only_by_global_roots(c: &delvewright_dsl::Campaign, wave_id:
 /// [`plan::PARTY`] holder, so a *party-fact* effect (`set-flag`, `open-gate`,
 /// `spawn-*`, `set-checkpoint`, a driver start, …) names no player at all and
 /// fires exactly once, under every audience. Only *player-facing* effects
-/// (`narrate`, `play-sound`, `damage-players`, `give-item`) need a selector, and
+/// (`narrate`, `play-sound`, `damage`, `give-item`) need a selector, and
 /// that selector is what this enum decides.
 ///
 /// **The scheduled-executor bug this still models (AUDIT-P0).** Vanilla's
@@ -256,6 +256,9 @@ pub(super) fn root_audience(kind: delvewright_dsl::EffectRootKind) -> Audience {
         // A loop's answer (spec-0086 §3.5) is the dungeon acting, run from the
         // server source after the move: no executor, like a trap's payload.
         K::LoopCross => Audience::Scheduled,
+        // spec-0133: an expiry runs from the objective's scheduled clock, with
+        // no executor; its player-facing lines address the party (`@a`).
+        K::ObjectiveExpire => Audience::Scheduled,
     }
 }
 
@@ -409,14 +412,108 @@ pub(super) const AIR: &str = "minecraft:air";
 /// Byte impact: none for an effect that states no `audience`.
 pub(super) fn effect_audience(eff: &QuestEffect, aud: Audience) -> Audience {
     use delvewright_dsl::EffectAudience;
-    match eff.audience {
+    match &eff.audience {
         None => aud,
         Some(EffectAudience::Actor) if aud.has_actor() => Audience::Solo,
         Some(EffectAudience::Actor) => aud,
         Some(EffectAudience::Party) if aud.has_actor() => Audience::Party,
         Some(EffectAudience::Party) => Audience::Scheduled,
+        // A body audience is resolved by `emit_body_effect`, never here.
+        Some(
+            EffectAudience::Wave(_)
+            | EffectAudience::Body(_)
+            | EffectAudience::Npc(_)
+            | EffectAudience::Bodies(_),
+        ) => aud,
     }
 }
+
+/// **An effect aimed at bodies** (spec-0134 §9): the selector of a wave's or
+/// an actor's bodies, through the tag the engine puts on them, narrowed by the
+/// envelope's `in` box — or `None` when the audience names players. A cast
+/// (spec-0136) is one selector per actor it lists, in order; an NPC in it is
+/// refused at validation (`DW0942`) and yields none.
+pub(super) fn body_selector(plan: &Plan, eff: &QuestEffect) -> Option<Vec<String>> {
+    use delvewright_dsl::{BodyKey, EffectAudience};
+    let tags: Vec<String> = match eff.audience.as_ref()? {
+        EffectAudience::Wave(w) => vec![plan::wave_tag(w.as_str())],
+        EffectAudience::Body(a) => vec![format!("dw_actor_{}", plan::safe_local(a.as_str()))],
+        EffectAudience::Npc(_) => Vec::new(),
+        EffectAudience::Bodies(keys) => keys
+            .iter()
+            .filter_map(|k| match k {
+                BodyKey::Actor(a) => {
+                    Some(format!("dw_actor_{}", plan::safe_local(a.actor.as_str())))
+                }
+                BodyKey::Npc(_) => None,
+            })
+            .collect(),
+        EffectAudience::Party | EffectAudience::Actor => return None,
+    };
+    Some(
+        tags.into_iter()
+            .filter_map(|tag| match eff.within.as_ref() {
+                None => Some(format!("@e[tag={tag}]")),
+                Some(zone) => plan.zone_box(zone).map(|(lo, hi)| {
+                    // A box carries the one class exclusion every box-narrowed
+                    // entity selector here does (`DW0545`).
+                    format!(
+                        "@e[tag={tag},{},tag=!{}]",
+                        box_selector_args(lo, hi),
+                        crate::compiler::affordance::FIXTURE_TAG
+                    )
+                }),
+            })
+            .collect(),
+    )
+}
+
+/// The commands of a `give-effect`, `clear-effect` or `damage` aimed at the
+/// bodies `sel` names (spec-0134 §9). `damage … by: actor` credits the acting
+/// player: they are tagged for the line, so each body's `damage` names them
+/// as its source while `@s` is the body.
+fn emit_body_effect(eff: &QuestEffect, sel: &str, body: &mut Vec<String>) {
+    match &eff.verb {
+        Verb::GiveEffect { .. } => {
+            if let Some((effect, seconds, amplifier, hide, _)) = eff.give_effect() {
+                body.push(effect_give_command(sel, effect, seconds, amplifier, hide));
+            }
+        }
+        Verb::ClearEffect { .. } => {
+            if let Some((effect, _)) = eff.clear_effect() {
+                body.push(match effect {
+                    Some(id) => format!("effect clear {sel} {id}"),
+                    None => format!("effect clear {sel}"),
+                });
+            }
+        }
+        Verb::Damage {
+            amount,
+            damage_type,
+            by,
+        } => {
+            let kind = damage_type
+                .unwrap_or(delvewright_dsl::DamageKind::Generic)
+                .id();
+            match by {
+                Some(delvewright_dsl::DamageBy::Actor) => {
+                    body.push(format!("tag @s add {DAMAGE_SOURCE_TAG}"));
+                    body.push(format!(
+                        "execute as {sel} run damage @s {amount} {kind} by @a[tag={DAMAGE_SOURCE_TAG},limit=1]"
+                    ));
+                    body.push(format!("tag @s remove {DAMAGE_SOURCE_TAG}"));
+                }
+                None => body.push(format!("execute as {sel} run damage @s {amount} {kind}")),
+            }
+        }
+        // Refused at validation (`DW0942`): a body hears, reads and carries nothing.
+        _ => {}
+    }
+}
+
+/// The tag the acting player wears for the one line a `damage … by: actor`
+/// credits them in (spec-0134 §9).
+pub(super) const DAMAGE_SOURCE_TAG: &str = "dw_damage_by";
 
 /// **One effect's emitted commands, under a party or a solo bundle** — the
 /// instrument `crates/delvec/tests/it/v35_perception.rs` binds
@@ -437,11 +534,40 @@ pub fn effect_commands(plan: &Plan, eff: &QuestEffect, solo: bool) -> Vec<String
     body
 }
 
+/// **The ordinal of the `record-outcome` being emitted** (spec-0137 §4), from
+/// the one numbering ([`delvewright_dsl::record::outcome_sites`]): the site
+/// that is this effect, else — for a bundle the plan carries as a copy (a
+/// dialogue option's `on_respawn`) — the first site of the same objective with
+/// the same English line, whose page reads the same.
+pub(super) fn outcome_ordinal(
+    plan: &Plan,
+    objective: &str,
+    line: &str,
+    is: impl Fn(&delvewright_dsl::record::OutcomeSite<'_>) -> bool,
+) -> usize {
+    let sites = delvewright_dsl::record::outcome_sites(plan.campaign);
+    let english = |l: &str| -> String {
+        delvewright_dsl::l10n::untag(l)
+            .map_or(l, |(_, e)| e)
+            .to_string()
+    };
+    sites
+        .iter()
+        .find(|s| is(s))
+        .or_else(|| {
+            sites
+                .iter()
+                .find(|s| s.objective.as_str() == objective && english(s.line) == english(line))
+        })
+        .map(|s| s.ordinal)
+        .expect("every emitted record-outcome is one of the campaign's outcome sites")
+}
+
 /// Emit a quest effect's commands into `body`, addressing `aud`.
 ///
 /// The envelope's `audience` and `in` (spec-0085 §3.2) are resolved here, once,
 /// for every verb the emitter addresses to players: `who` is the audience's
-/// selector narrowed by the `in` box. `damage-players` takes the box apart from
+/// selector narrowed by the `in` box. `damage` takes the box apart from
 /// the selector, because its own filter carries the cutscene guard beside it.
 pub(super) fn emit_quest_effect(
     plan: &Plan,
@@ -450,11 +576,32 @@ pub(super) fn emit_quest_effect(
     body: &mut Vec<String>,
 ) {
     let ns = &plan.namespace;
+    // spec-0136 §4: an effect that keeps a cadence is a call into its own
+    // functions, which fire it from the scheduler.
+    if eff.has_cadence() && eff.verb.keeps_cadence() {
+        body.push(format!("function {ns}:{}", cadence_fn(plan, eff)));
+        return;
+    }
+    // spec-0136 §3: a move is made by the staged bodies its audience names.
+    if eff.verb.moves_a_body() {
+        emit_move(plan, eff, body);
+        return;
+    }
+    // spec-0135 §13: a named body's place is written under its own holder.
+    if is_board_verb(eff) && body_selector(plan, eff).is_some() {
+        emit_board_verb(plan, eff, "@s", body);
+        return;
+    }
+    if let Some(sels) = body_selector(plan, eff) {
+        // An unresolved `in` box is `DW0142` at validation.
+        for sel in sels {
+            emit_body_effect(eff, &sel, body);
+        }
+        return;
+    }
     let aud = effect_audience(eff, aud);
     let narrowed: String = match eff.within.as_ref() {
-        Some(zone)
-            if eff.addresses_players() && !matches!(eff.verb, Verb::DamagePlayers { .. }) =>
-        {
+        Some(zone) if eff.addresses_players() && !matches!(eff.verb, Verb::Damage { .. }) => {
             // An unresolved box is `DW0142` at validation; emitting a selector with
             // a blank box would be an invalid command rather than a diagnosis.
             match effect_selector(plan, aud.selector(), Some(zone)) {
@@ -548,17 +695,17 @@ pub(super) fn emit_quest_effect(
         Verb::CampaignComplete { .. } => {
             body.push(format!("function {ns}:campaign_complete"));
         }
-        Verb::GiveItem {
-            item,
-            count,
-            name,
-            enchantments,
-            ..
-        } => {
-            // One renderer for every stack a command writes: a given stack is
-            // described exactly as a container fill's is, name and enchantments
-            // alike, so a `give-item` and a `loot` entry for one item agree.
-            let comp = container_stack_components(item, name.as_deref(), enchantments);
+        Verb::GiveItem { source, .. } => {
+            // One writer for every stack a command writes: a given stack is
+            // described exactly as a container fill's is, name, enchantments
+            // and stars alike, so a `give-item` and a `loot` entry for one item
+            // agree. A stack taken `from` an actor (spec-0134 §8) is the one its
+            // `equipment` declares in that slot; an unresolved one emits
+            // nothing and is `DW0112`/`DW0490` long before here.
+            let Some(stack) = source.resolve(plan.campaign) else {
+                return;
+            };
+            let comp = super::stack::command_suffix(&stack, vec![]);
             // spec-0018: a quest beat arms the whole party (`@a`) unless the item
             // declares `carrier: "one"` — one quest prop, handed to the player
             // whose action earned it (`@s`), for the party to pass around. A
@@ -577,7 +724,25 @@ pub(super) fn emit_quest_effect(
             } else {
                 who
             };
-            body.push(format!("give {target} {item}{comp} {count}"));
+            // spec-0141 §3.2: a stack for the whole party is a grant — issued
+            // to every present player and counted, so a member who was away
+            // is handed theirs when they are back.
+            let given = format!("{}{comp} {}", stack.item, stack.count);
+            match grant_index(plan, &given) {
+                Some(i) if target == "@a" && is_party_grant(eff, aud) => {
+                    body.push(format!("function {ns}:{}", grant_fn(i)));
+                }
+                _ => body.push(format!("give {target} {given}")),
+            }
+            // The taking empties the actor's slot in the same bundle, after the
+            // give, so the thing is never in two places.
+            if let Some(from) = source.taken() {
+                body.push(format!(
+                    "item replace entity @e[tag=dw_actor_{},limit=1] {} with minecraft:air",
+                    plan::safe_local(from.actor.as_str()),
+                    from.slot.item_slot()
+                ));
+            }
         }
         Verb::SetFlag { flag, .. } => {
             // Party state (spec-0018): one holder, so any player's action sets the
@@ -640,6 +805,63 @@ pub(super) fn emit_quest_effect(
                 "function {ns}:spawn_{}",
                 plan::safe_local(wave.as_str())
             ));
+        }
+        // spec-0134 §6: a fill that waits for its beat runs its own function.
+        Verb::FillLoot { loot } => {
+            body.push(format!(
+                "function {ns}:{}",
+                super::loot::fill_fn(loot.as_str())
+            ));
+        }
+        // spec-0134 §6: a world-edits batch that waits for its beat writes its
+        // cells from its own function, emitted from the build's replay.
+        Verb::ApplyEdits { batch } => {
+            body.push(format!(
+                "function {ns}:{}",
+                crate::compiler::edit::edit_fn(batch.as_str())
+            ));
+        }
+        // spec-0137 §5: the line held, and every book rewritten.
+        Verb::RecordOutcome { objective, line } => {
+            let k = outcome_ordinal(plan, objective.as_str(), line, |s| s.is_effect(eff));
+            body.extend(super::guidance::record_lines(objective.as_str(), k));
+        }
+        // The objective settled failed, unless it has settled already.
+        Verb::FailObjective { objective } => {
+            body.extend(super::limit::fail_lines(ns, objective.as_str()));
+        }
+        // spec-0133 §2: the removal the wave's re-seat performs, alone.
+        Verb::DespawnWave { wave } => {
+            if let Some(w) = plan
+                .campaign
+                .quests
+                .content
+                .waves
+                .iter()
+                .find(|w| w.id == *wave)
+            {
+                body.extend(super::wave::wave_removal_lines(ns, w));
+            }
+        }
+        // spec-0135 §2: the vehicle's own seat function, and the removal its
+        // re-seat performs.
+        Verb::SeatVehicle { vehicle } => {
+            body.extend(vehicle_seat_effect_lines(plan, vehicle.as_str()));
+        }
+        // spec-0135 §13: the board verbs.
+        Verb::ShowBoard { .. } | Verb::HideBoard { .. } | Verb::PlaceOnBoard { .. } => {
+            emit_board_verb(plan, eff, who, body);
+        }
+        Verb::DespawnVehicle { vehicle } => {
+            body.extend(vehicle_despawn_effect_lines(plan, vehicle.as_str()));
+        }
+        // spec-0139: the race verbs.
+        Verb::StartRace { .. } | Verb::EndRace { .. } => {
+            emit_race_verb(plan, eff, body);
+        }
+        // spec-0140: the mode verbs.
+        Verb::EnterMode { .. } | Verb::LeaveMode { .. } => {
+            emit_mode_verb(plan, eff, body);
         }
         // --- DSL v0.4 effects ---
         Verb::Narrate(n) => {
@@ -754,7 +976,7 @@ pub(super) fn emit_quest_effect(
         Verb::StopSound { category, sound } => {
             body.push(stop_sound_command(who, *category, sound.as_deref()));
         }
-        Verb::DamagePlayers {
+        Verb::Damage {
             amount,
             damage_type,
             ..
@@ -857,7 +1079,7 @@ pub(super) fn emit_quest_effect(
                 .iter()
                 .find(|a| a.id.as_str() == actor.as_str())
             {
-                body.extend(actor_answer_box_kill(a));
+                body.extend(actor_answer_box_kill(plan.campaign, a));
             }
             emit_despawn_actor(ns, actor.as_str(), *style, declares_drops, body);
         }
@@ -882,6 +1104,13 @@ pub(super) fn emit_quest_effect(
         Verb::SpawnNpc { npc, .. } => {
             body.push(format!("function {ns}:{}", spawn_npc_fn(npc.as_str())));
         }
+        // spec-0136: lowered above, before the audience is resolved.
+        Verb::Hop { .. }
+        | Verb::Pose { .. }
+        | Verb::Turn { .. }
+        | Verb::Face { .. }
+        | Verb::Hold { .. }
+        | Verb::Resize { .. } => {}
         // --- spec-0082 assembly verbs: a call into the assembly's own
         // functions (`compiler::assembly`). ---
         Verb::SpawnAssembly { .. }
@@ -933,7 +1162,11 @@ pub(super) fn emit_quest_effect(
             // A call into the generated function, exactly as `volley` and
             // `collapse` do: the body is proven geometry, and a body that only
             // ever exists inline is a body no runtime test can call.
-            if teleport_command(plan, eff).is_some() {
+            // A party teleport's body is its own function too (its seats are
+            // proven geometry), called the same way.
+            if teleport_command(plan, eff).is_some()
+                || (eff.party_teleport().is_some() && teleport_cell(plan, eff).is_some())
+            {
                 body.push(format!("function {ns}:{}", teleport_fn(eff)));
             }
         }
@@ -997,8 +1230,8 @@ pub(super) fn effect_give_command(
 /// listener-relative and is always emitted through `execute as <who> at @s run
 /// playsound … @s`, so it sounds at each listener rather than at the command's
 /// own position (the world spawn, for a tick- or setup-run function).
-/// `at: actor` never reaches emission — no position resolves for a live actor,
-/// so it is rejected at validate-time (`DW0335`).
+/// `at: bodies` (spec-0136 §3.6) plays it once at each named staged body,
+/// `execute at <body> run playsound … <who> ~ ~ ~`, for the effect's audience.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn emit_play_sound(
     plan: &Plan,
@@ -1046,8 +1279,26 @@ pub(super) fn emit_play_sound(
             }
             None => return, // unresolved anchor (referential validation reports it)
         },
-        Some(SoundAt::Actor { .. }) => return, // unsupported: DW0335 at validate-time
-        _ => None,                             // `players` (default): player-relative
+        Some(SoundAt::Bodies { bodies }) => {
+            let mut tail = String::new();
+            if volume.is_some() || pitch.is_some() {
+                tail.push_str(&format!(" {}", volume.unwrap_or(1.0)));
+                if let Some(pt) = pitch {
+                    tail.push_str(&format!(" {pt}"));
+                }
+            }
+            for key in bodies {
+                if key.resolve(plan.campaign).is_none() {
+                    continue; // `DW0112` owns it
+                }
+                body.push(format!(
+                    "execute at {} run playsound {sound} {cat} {who} ~ ~ ~{tail}",
+                    body_sel(key, false)
+                ));
+            }
+            return;
+        }
+        _ => None, // `players` (default): player-relative
     };
     let listener_relative = pos.is_none();
     let mut cmd = format!(
@@ -1150,10 +1401,11 @@ pub(super) fn emit_particle(
             let z = f64::from(c[2]) + 0.5;
             body.push(format!("particle {id} {x} {} {z} {tail} {who}", c[1]));
         }
+        ParticleAt::Bodies(at) => particle_at_bodies(plan, at, &id, &tail, who, body),
     }
 }
 
-/// Emit a `damage-players` effect (DSL v0.6). `who` is the audience selector
+/// Emit a `damage` effect (DSL v0.6). `who` is the audience selector
 /// (spec-0018): `@a` on a party beat — the hazard is a fact about the delve, so
 /// it hits every party member once — and `@s` inside a solo `on_caught` /
 /// `on_respawn` bundle, where exactly the one player it belongs to is hurt.

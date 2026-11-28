@@ -3,14 +3,16 @@ import assert from "node:assert/strict";
 import {
   CRITICAL_PATH_FORMAT_VERSION,
   CriticalPathParseError,
+  describeKeepOut,
   insideCompletion,
   landingCarrier,
   parseCriticalPath as parseStrict,
   parseCriticalPathJson as parseStrictJson,
   pursuersOf,
   reachGoal,
+  parseCensus,
 } from "../src/critical-path.ts";
-import type { ReachCompletion } from "../src/critical-path.ts";
+import type { KeepOut, ReachCompletion } from "../src/critical-path.ts";
 
 /**
  * Every step a fixture here writes is walked beside nobody unless it says so:
@@ -47,13 +49,24 @@ const parseCriticalPathJson = (text: string) => {
 function validRaw(): Record<string, unknown> {
   return {
     version: "0.2.0",
-    format_version: 6,
+    format_version: CRITICAL_PATH_FORMAT_VERSION,
     campaign_id: "hello-world",
     non_combatants: {
       kinds: ["mannequin", "villager"],
       ambiguous: [],
       examined: 2,
       unbound: false,
+    },
+    story_bodies: {
+      bodies: [
+        {
+          select: "tag=dw_wave_goat",
+          of: "wave/goat",
+          reads: ["its `on_kill`"],
+          waves: ["wave/goat"],
+        },
+      ],
+      examined: 3,
     },
     steps: [
       {
@@ -223,7 +236,7 @@ test("rejects an unknown action with the closed enum in the message", () => {
     (err: unknown) =>
       err instanceof CriticalPathParseError &&
       err.pointer === "/steps/1/action" &&
-      /select-class, talk-to, reach, kill, collect, interact, rest, trigger, witness-strike, loop, mock, assert-complete/.test(err.message),
+      /select-class, talk-to, choose, reach, kill, collect, interact, rest, trigger, witness-strike, loop, mock, expire, ride, assert-complete/.test(err.message),
   );
 });
 
@@ -290,6 +303,54 @@ test("accepts a null interact requires_item", () => {
   });
   const path = parseCriticalPath(raw);
   assert.deepEqual((path.steps[2] as { requiresItem: unknown }).requiresItem, null);
+});
+
+test("format 16: an interact over an area carries its stand and its area", () => {
+  const raw = validRaw();
+  raw["version"] = "0.3.0";
+  const area = {
+    cell: [4, 64, 6],
+    aim: [4.5, 65.0, 6.5],
+    tiles: [{ min: [2.99, 63.99, 4.99], max: [6.01, 65.01, 8.01] }],
+  };
+  (raw["steps"] as unknown[]).splice(2, 0, {
+    action: "interact",
+    objective: "obj/pour",
+    anchor: "anchor/pond",
+    pos: [5, 64, 6],
+    command: "/trigger dw.i_pour set 1",
+    requires_item: "minecraft:axolotl_bucket",
+    stand: [2, 65, 6],
+    area,
+  });
+  const path = parseCriticalPath(raw);
+  const step = path.steps[2] as { stand?: unknown; area?: unknown };
+  assert.deepEqual(step.stand, [2, 65, 6]);
+  assert.deepEqual(step.area, area);
+});
+
+test("format 16: an interact names its stand and its area together or neither", () => {
+  for (const drop of ["stand", "area"] as const) {
+    const raw = validRaw();
+    raw["version"] = "0.3.0";
+    const step: Record<string, unknown> = {
+      action: "interact",
+      objective: "obj/pour",
+      anchor: "anchor/pond",
+      pos: [5, 64, 6],
+      command: "/trigger dw.i_pour set 1",
+      requires_item: null,
+      stand: [2, 65, 6],
+      area: { cell: [4, 64, 6], aim: [4.5, 65, 6.5], tiles: [{ min: [3, 64, 5], max: [6, 65, 8] }] },
+    };
+    delete step[drop];
+    (raw["steps"] as unknown[]).splice(2, 0, step);
+    const other = drop === "stand" ? "stand" : "area";
+    assert.throws(
+      () => parseCriticalPath(raw),
+      (err: unknown) => err instanceof CriticalPathParseError && err.pointer === `/steps/2/${other}`,
+    );
+  }
 });
 
 test("rejects a pos that is not a 3-tuple, pointing at /steps/i/pos", () => {
@@ -823,6 +884,60 @@ test("an approach trigger carries its range and a strike-npc its npc", () => {
   assert.equal(npc!.action === "trigger" && npc!.npc, "npc/giant");
 });
 
+test("a census row placed by teleport must carry its cells, and a riders row none", () => {
+  const row = {
+    state: "state/muster-mustered",
+    objective: "dw.s_muster_mustered",
+    select: "tag=dw_wave_muster",
+    region: [
+      [12, 66, 16],
+      [18, 68, 22],
+    ],
+    count: 1,
+  };
+  assert.throws(() => parseCensus([row], "/census"), /carries its cells/);
+  assert.deepEqual(parseCensus([{ ...row, cells: [[15, 66, 19]] }], "/census")[0]!.cells, [[15, 66, 19]]);
+  const { select: _s, ...rest } = row;
+  assert.throws(
+    () => parseCensus([{ ...rest, riders: "dw_vehicle_gull", cells: [] }], "/census"),
+    /carries no cells/,
+  );
+});
+
+test("a body-enters deed names no anchor and is performed by its census, which it must carry", () => {
+  const census = [
+    {
+      state: "state/muster-mustered",
+      objective: "dw.s_muster_mustered",
+      select: "tag=dw_wave_muster",
+      region: [
+        [12, 66, 16],
+        [18, 68, 22],
+      ],
+      count: 1,
+      cells: [[15, 66, 19]],
+    },
+  ];
+  const deed = {
+    action: "trigger",
+    trigger: "trigger/the-muster-forms",
+    on: "body-enters",
+    pos: [15, 66, 19],
+  };
+  const step = parseCriticalPath(withStep({ ...deed, census })).steps[2];
+  assert.equal(step!.action === "trigger" && step!.on, "body-enters");
+  assert.equal(step!.action === "trigger" && step!.anchor, undefined);
+  assert.equal(step!.census?.length, 1);
+  assert.throws(
+    () => parseCriticalPath(withStep(deed)),
+    /body-enters trigger is performed by its census/,
+  );
+  assert.throws(
+    () => parseCriticalPath(withStep({ ...deed, anchor: "anchor/muster", census })),
+    /watches no anchor/,
+  );
+});
+
 test("a trigger step walked sneaking carries `sneak`, as every walking step does", () => {
   // The compiler marks a trigger performed in front of a stealth objective.
   const step = parseCriticalPath(
@@ -970,8 +1085,36 @@ test("a trigger beside an armed volume parses its keep-out and the stand outside
     block: "minecraft:bell[attachment=floor,facing=north]",
     pos: [5, 65, 8],
     stand: [4, 65, 4],
-    keepOut: [{ objective: "obj/walk-out", lo: [3, 63, 6], hi: [7, 67, 10] }],
+    keepOut: [{ act: "obj/walk-out", kind: "objective", lo: [3, 63, 6], hi: [7, 67, 10] }],
   });
+});
+
+test("a keep-out row may name a trigger the path never performs, and reads as one volume", () => {
+  const step = parseCriticalPath(
+    withStep({
+      action: "reach",
+      objective: "obj/walk-out",
+      anchor: "anchor/exit",
+      pos: [5, 65, 8],
+      radius: 1,
+      completion: { kind: "cube", lo: [4, 64, 7], hi: [6, 66, 9] },
+      keep_out: [
+        { trigger: "trigger/runs", lo: [1, 60, 1], hi: [1, 62, 3] },
+        { trigger: "trigger/runs", lo: [2, 59, 0], hi: [2, 63, 4] },
+        { objective: "obj/later", lo: [9, 64, 9], hi: [10, 65, 10] },
+      ],
+    }),
+  ).steps[2] as { keepOut?: readonly KeepOut[] };
+  assert.deepEqual(step.keepOut, [
+    { act: "trigger/runs", kind: "trigger", lo: [1, 60, 1], hi: [1, 62, 3] },
+    { act: "trigger/runs", kind: "trigger", lo: [2, 59, 0], hi: [2, 63, 4] },
+    { act: "obj/later", kind: "objective", lo: [9, 64, 9], hi: [10, 65, 10] },
+  ]);
+  assert.equal(
+    describeKeepOut(step.keepOut!),
+    "2 volume(s) excluded — the firing volume of trigger/runs [1, 59, 0]..[2, 63, 4] (2 boxes within); " +
+      "the completion volume of obj/later [9, 64, 9]..[10, 65, 10]",
+  );
 });
 
 test("a keep-out row is a named objective over a well-formed box", () => {
@@ -981,6 +1124,9 @@ test("a keep-out row is a named objective over a well-formed box", () => {
     [[{ objective: "walk-out", lo: [0, 0, 0], hi: [1, 1, 1] }], "/steps/2/keep_out/0/objective"],
     [[{ objective: "obj/w", lo: [2, 0, 0], hi: [1, 1, 1] }], "/steps/2/keep_out/0"],
     [[{ objective: "obj/w", lo: [0, 0, 0], hi: [1, 1, 1], radius: 2 }], "/steps/2/keep_out/0/radius"],
+    [[{ trigger: "runs", lo: [0, 0, 0], hi: [1, 1, 1] }], "/steps/2/keep_out/0/trigger"],
+    [[{ lo: [0, 0, 0], hi: [1, 1, 1] }], "/steps/2/keep_out/0"],
+    [[{ objective: "obj/w", trigger: "trigger/t", lo: [0, 0, 0], hi: [1, 1, 1] }], "/steps/2/keep_out/0"],
   ] as const) {
     assert.throws(
       () => parseCriticalPath(withStep({ ...base, keep_out: keep } as Record<string, unknown>)),
@@ -1238,6 +1384,46 @@ test("a stand with no click height, an unknown kind or an unknown key is refused
   }
 });
 
+// --- format 15: a collect whose item the world supplies (DSL v0.81) ---
+
+test("a gathered collect carries `gathered`; any value but true is refused", () => {
+  const raw = withCollect(undefined);
+  (raw["steps"] as Record<string, unknown>[])[2]!["gathered"] = true;
+  const step = parseCriticalPath(raw).steps[2];
+  if (step?.action !== "collect") throw new Error("not a collect");
+  assert.equal(step.gathered, true);
+  const plain = parseCriticalPath(withCollect(undefined)).steps[2];
+  if (plain?.action !== "collect") throw new Error("not a collect");
+  assert.equal(plain.gathered, undefined);
+  const bad = withCollect(undefined);
+  (bad["steps"] as Record<string, unknown>[])[2]!["gathered"] = false;
+  assert.throws(
+    () => parseCriticalPath(bad),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/steps/2/gathered",
+  );
+});
+
+test("a gathered collect carries its act as `use`; a use on a step not gathered is refused", () => {
+  const raw = withCollect(undefined);
+  const at = (raw["steps"] as Record<string, unknown>[])[2]!;
+  at["gathered"] = true;
+  at["use"] = { item: "minecraft:water_bucket", on: "minecraft:axolotl" };
+  const step = parseCriticalPath(raw).steps[2];
+  if (step?.action !== "collect") throw new Error("not a collect");
+  assert.deepEqual(step.use, { item: "minecraft:water_bucket", on: "minecraft:axolotl" });
+  const loose = withCollect(undefined);
+  (loose["steps"] as Record<string, unknown>[])[2]!["use"] = { item: "minecraft:water_bucket", on: "minecraft:axolotl" };
+  assert.throws(
+    () => parseCriticalPath(loose),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/steps/2/use",
+  );
+  const extra = withCollect(undefined);
+  const e = (extra["steps"] as Record<string, unknown>[])[2]!;
+  e["gathered"] = true;
+  e["use"] = { item: "minecraft:water_bucket", on: "minecraft:axolotl", with: "both hands" };
+  assert.throws(() => parseCriticalPath(extra), (err: unknown) => err instanceof CriticalPathParseError);
+});
+
 // --- spec-0108 §6.5: an act no step kind drives, performed by mock ----------------
 
 const candle = {
@@ -1261,6 +1447,35 @@ test("a mock that asserts nothing, or asserts a different set before and after, 
     [{ ...candle, function: "shop_pick_0_0" }, "/steps/2/function"],
     [{ ...candle, after: [{ objective: "dw.f_candle", holder: "#party", min: null, max: null, negate: false }] }, "/steps/2/after/0"],
     [{ ...candle, pos: [0, 64, 0] }, "/steps/2/pos"],
+  ] as const) {
+    assert.throws(
+      () => parseCriticalPath(withStep(bad as Record<string, unknown>)),
+      (e: unknown) => e instanceof CriticalPathParseError && e.pointer === pointer,
+      JSON.stringify(bad),
+    );
+  }
+});
+
+// --- contract format 10: a story world's choice — an option that completes no objective ---
+
+const trusted = {
+  action: "choose",
+  npc: "npc/keeper",
+  pos: [5, 65, 4],
+  command: "/trigger dw.dlg_keeper set 4",
+  sets: [{ objective: "dw.f_trusted", holder: "#party", min: 1, max: 1, negate: false }],
+};
+
+test("a choose step parses its speaker, its command and the flags it sets", () => {
+  const step = parseCriticalPath(withStep(trusted)).steps[2];
+  assert.deepEqual(step, trusted);
+});
+
+test("a choose step that sets nothing, or names an objective, is refused", () => {
+  for (const [bad, pointer] of [
+    [{ ...trusted, sets: [] }, "/steps/2/sets"],
+    [{ ...trusted, objective: "obj/talk" }, "/steps/2/objective"],
+    [{ ...trusted, command: undefined }, "/steps/2/command"],
   ] as const) {
     assert.throws(
       () => parseCriticalPath(withStep(bad as Record<string, unknown>)),
@@ -1341,4 +1556,255 @@ test("format 6: a pursuer row is whole — a malformed actor or an unknown key i
     () => parseStrict(extra),
     (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/steps/2/pursuers/0/width",
   );
+});
+
+// --- contract format 7: a limited objective let lapse (spec-0133 §8) --------------
+
+const lapse = {
+  action: "expire",
+  objective: "obj/exit",
+  wait_ticks: 1200,
+  stand: [4, 65, 4],
+  pos: [4, 65, 4],
+};
+
+test("format 7: an expire step parses with its objective, its wait and its stand", () => {
+  const step = parseCriticalPath(withStep(lapse)).steps[2]!;
+  assert.equal(step.action, "expire");
+  if (step.action !== "expire") return;
+  assert.equal(step.objective, "obj/exit");
+  assert.equal(step.waitTicks, 1200);
+  assert.deepEqual(step.stand, [4, 65, 4]);
+});
+
+test("format 7: an expire step without any one of its three fields is refused", () => {
+  for (const key of ["objective", "wait_ticks", "stand"] as const) {
+    const bad: Record<string, unknown> = { ...lapse };
+    delete bad[key];
+    assert.throws(
+      () => parseCriticalPath(withStep(bad)),
+      (e: unknown) => e instanceof CriticalPathParseError && e.pointer === `/steps/2/${key}`,
+      key,
+    );
+  }
+  assert.throws(
+    () => parseCriticalPath(withStep({ ...lapse, wait_ticks: 0 })),
+    (e: unknown) => e instanceof CriticalPathParseError && e.pointer === "/steps/2/wait_ticks",
+  );
+});
+
+test("format 7: an expire step's pos is its critical position, which may differ from its stand", () => {
+  const step = parseCriticalPath(withStep({ ...lapse, pos: [2, 65, 2] })).steps[2]!;
+  if (step.action !== "expire") throw new Error(step.action);
+  assert.deepEqual(step.pos, [2, 65, 2]);
+  assert.deepEqual(step.stand, [4, 65, 4]);
+});
+
+test("format 11: an expire step waited aboard names its vehicle, and one on foot names none", () => {
+  const seated = parseCriticalPath(withStep({ ...lapse, aboard: "vehicle/boat-1" })).steps[2]!;
+  if (seated.action !== "expire") throw new Error(seated.action);
+  assert.equal(seated.aboard, "vehicle/boat-1");
+  const afoot = parseCriticalPath(withStep(lapse)).steps[2]!;
+  if (afoot.action !== "expire") throw new Error(afoot.action);
+  assert.equal("aboard" in afoot, false);
+  for (const bad of ["boat-1", "", 3]) {
+    assert.throws(
+      () => parseCriticalPath(withStep({ ...lapse, aboard: bad })),
+      (e: unknown) => e instanceof CriticalPathParseError && e.pointer === "/steps/2/aboard",
+      String(bad),
+    );
+  }
+});
+
+test("a kill step carries the compiler's seat date when one is exported, and nothing when not", () => {
+  const kill = {
+    action: "kill",
+    objective: "obj/beach",
+    wave: "wave/beach",
+    pos: [22, 65, 12],
+    tag: "dw_wave_beach",
+    count: 4,
+    pursuers: [],
+  };
+  const dated = parseCriticalPath(withStep({ ...kill, seat_ticks: 600 })).steps[2]!;
+  assert.equal(dated.action === "kill" && dated.seatTicks, 600);
+  const plain = parseCriticalPath(withStep(kill)).steps[2]!;
+  assert.equal(plain.action === "kill" && "seatTicks" in plain, false);
+  for (const bad of [0, -1, 1.5, "600"]) {
+    assert.throws(
+      () => parseCriticalPath(withStep({ ...kill, seat_ticks: bad })),
+      (e: unknown) => e instanceof CriticalPathParseError && e.pointer === "/steps/2/seat_ticks",
+      String(bad),
+    );
+  }
+});
+
+test("format 13: a kill step carries the triggers its fight's bodies may fire while it is unattended", () => {
+  const kill = {
+    action: "kill",
+    objective: "obj/stop-the-captain",
+    wave: "wave/the-captain",
+    pos: [122, 64, 457],
+    tag: "dw_wave_the_captain",
+    count: 4,
+    pursuers: [],
+  };
+  const named = parseCriticalPath(
+    withStep({ ...kill, unattended: ["trigger/cake-taken-pillager", "trigger/cake-taken-vindicator"] }),
+  ).steps[2]!;
+  assert.deepEqual(named.action === "kill" && named.unattended, [
+    "trigger/cake-taken-pillager",
+    "trigger/cake-taken-vindicator",
+  ]);
+  const plain = parseCriticalPath(withStep(kill)).steps[2]!;
+  assert.equal(plain.action === "kill" && "unattended" in plain, false);
+  for (const bad of [[], "trigger/x", [""], [3]]) {
+    assert.throws(
+      () => parseCriticalPath(withStep({ ...kill, unattended: bad })),
+      (e: unknown) => e instanceof CriticalPathParseError && e.pointer === "/steps/2/unattended",
+      JSON.stringify(bad),
+    );
+  }
+});
+
+test("format 18: the constant moved, and a format-17 artifact is refused", () => {
+  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 18);
+  const raw = validRaw();
+  raw["format_version"] = 17;
+  assert.throws(
+    () => parseCriticalPath(raw),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/format_version",
+  );
+});
+
+// spec-0135 §6: a ride step.
+function withRide(ride: Record<string, unknown>): Record<string, unknown> {
+  const raw = validRaw();
+  const steps = raw["steps"] as Record<string, unknown>[];
+  steps.splice(2, 0, ride);
+  return raw;
+}
+function boatRide(): Record<string, unknown> {
+  return {
+    action: "ride",
+    vehicle: "vehicle/gull",
+    kind: "boat",
+    board: [5, 68, 3],
+    pos: [5, 68, 3],
+    medium: [[8, 67, 3], [9, 67, 3], [10, 67, 3]],
+    body: [[8, 67, 3], [8, 68, 3]],
+    rate: 5,
+    leave: [13, 68, 3],
+    boards: true,
+    stays: false,
+  };
+}
+
+test("a ride step carries a riders census, and a census row is one of select and riders", () => {
+  const row = { state: "state/aboard", objective: "dw.s_aboard", riders: "dw_vehicle_gull", region: [[0, 60, 0], [20, 70, 20]], count: 1 };
+  const ride = parseCriticalPath(withRide({ ...boatRide(), census: [row] })).steps[2]!;
+  assert.equal(ride.census?.[0]?.riders, "dw_vehicle_gull");
+  assert.equal(ride.census?.[0]?.select, undefined);
+  for (const bad of [
+    { ...row, select: "tag=dw_wave_x" },
+    { state: row.state, objective: row.objective, region: row.region, count: 1 },
+    { ...row, riders: "gull" },
+  ]) {
+    assert.throws(() => parseCriticalPath(withRide({ ...boatRide(), census: [bad] })), CriticalPathParseError);
+  }
+});
+
+test("a ride step parses with its fields per kind", () => {
+  const boat = parseCriticalPath(withRide(boatRide())).steps[2]!;
+  assert.equal(boat.action, "ride");
+  if (boat.action !== "ride") return;
+  assert.equal(boat.kind, "boat");
+  assert.equal(boat.medium.length, 3);
+  assert.deepEqual(boat.leave, [13, 68, 3]);
+  assert.equal(boat.steeringItem, undefined);
+  const pig = parseCriticalPath(
+    withRide({ ...boatRide(), vehicle: "vehicle/race-pig", kind: "mount", steering_item: "minecraft:carrot_on_a_stick" }),
+  ).steps[2]!;
+  assert.equal(pig.action === "ride" && pig.steeringItem, "minecraft:carrot_on_a_stick");
+  const cart = parseCriticalPath(withRide({ ...boatRide(), kind: "minecart", rate: 10.4 })).steps[2]!;
+  assert.equal(cart.action === "ride" && cart.kind, "minecart");
+});
+
+test("a ride on from aboard may be one medium cell; a ride that boards may not", () => {
+  const on = parseCriticalPath(withRide({ ...boatRide(), medium: [[8, 67, 3]], boards: false, stays: true })).steps[2]!;
+  assert.ok(on.action === "ride" && !on.boards && on.stays);
+  assert.throws(() => parseCriticalPath(withRide({ ...boatRide(), medium: [[8, 67, 3]] })), CriticalPathParseError);
+  assert.throws(() => parseCriticalPath(withRide({ ...boatRide(), boards: "yes" })), CriticalPathParseError);
+});
+
+test("a ride step is refused without board, medium, leave or body, or with a rate at or under zero", () => {
+  // A body cannot be boarded from inside itself.
+  assert.throws(
+    () => parseCriticalPath(withRide({ ...boatRide(), body: [boatRide()["board"]] })),
+    CriticalPathParseError,
+  );
+  for (const key of ["board", "medium", "leave", "body", "boards", "stays"]) {
+    const r = boatRide();
+    delete r[key];
+    assert.throws(() => parseCriticalPath(withRide(r)), CriticalPathParseError, key);
+  }
+  for (const rate of [0, -1]) {
+    assert.throws(() => parseCriticalPath(withRide({ ...boatRide(), rate })), CriticalPathParseError, String(rate));
+  }
+  assert.throws(() => parseCriticalPath(withRide({ ...boatRide(), kind: "llama" })), CriticalPathParseError);
+  assert.throws(() => parseCriticalPath(withRide({ ...boatRide(), medium: [[8, 67, 3]] })), CriticalPathParseError);
+});
+
+// Format 14: the bodies whose death the story reads.
+test("format 14: `story_bodies` is parsed whole", () => {
+  const path = parseCriticalPath(validRaw());
+  assert.equal(path.storyBodies.examined, 3);
+  assert.deepEqual(path.storyBodies.bodies, [
+    { select: "tag=dw_wave_goat", of: "wave/goat", reads: ["its `on_kill`"], waves: ["wave/goat"] },
+  ]);
+});
+
+test("format 14: a path with no `story_bodies` is refused, never defaulted", () => {
+  const raw = validRaw();
+  delete raw["story_bodies"];
+  assert.throws(
+    () => parseCriticalPath(raw),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/story_bodies",
+  );
+});
+
+test("format 14: a story body that states no read is refused", () => {
+  const raw = validRaw();
+  const sb = raw["story_bodies"] as { bodies: Record<string, unknown>[] };
+  sb.bodies[0]!["reads"] = [];
+  assert.throws(
+    () => parseCriticalPath(raw),
+    (err: unknown) =>
+      err instanceof CriticalPathParseError && err.pointer === "/story_bodies/bodies/0/reads",
+  );
+});
+
+// Format 18 (spec-0139 §3–§4): a step whose objective runs a race's course
+// says how long the race may still run after its act.
+test("a reach that runs a course carries how long its race may still run", () => {
+  const line = {
+    action: "reach",
+    objective: "obj/line",
+    anchor: "anchor/line",
+    pos: [8, 65, 24],
+    radius: 2,
+    completion: { kind: "cube", lo: [6, 63, 22], hi: [10, 67, 26] },
+    race_wait_ticks: 600,
+  };
+  const step = parseCriticalPath(withStep(line)).steps[2];
+  assert.equal(step?.action === "reach" && step.raceWaitTicks, 600);
+  const plain = parseCriticalPath(withStep({ ...line, race_wait_ticks: undefined })).steps[2];
+  assert.equal(plain?.action === "reach" && "raceWaitTicks" in plain, false);
+  for (const bad of [0, -5, 1.5, "600"]) {
+    assert.throws(
+      () => parseCriticalPath(withStep({ ...line, race_wait_ticks: bad })),
+      (e: unknown) => e instanceof CriticalPathParseError && e.pointer === "/steps/2/race_wait_ticks",
+      JSON.stringify(bad),
+    );
+  }
 });

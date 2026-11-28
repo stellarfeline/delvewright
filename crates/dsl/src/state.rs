@@ -95,14 +95,91 @@ pub struct StateDecl {
     /// engine does not decide which of two named datums is the purse.
     ///
     /// Present ⇒ `setup` heads the datum's objective with its translated `name`,
-    /// paints the value gold, and puts the objective in the slot. Requires `name`
-    /// (the slot's heading is the display name, and without one it would show the
-    /// objective's id) and a `player` scope (the sidebar hides `#`-prefixed
-    /// holders, which is what a `party` datum's value lives on); one datum per
-    /// campaign may stand, because the slot holds one objective — all three are
-    /// `DW0919`. Absent ⇒ the datum announces itself and stands nowhere.
+    /// paints the value gold, and puts the objective in the slot. A `player`
+    /// datum stands as one line per player; a `party` datum as one line, the
+    /// party's shared value, labelled with its `name`. Requires `name` (the
+    /// slot's heading is the display name, and without one it would show the
+    /// objective's id); one datum per campaign may stand, because the slot holds
+    /// one objective — both are `DW0919`. Absent ⇒ the datum announces itself and
+    /// stands nowhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<StateDisplay>,
+    /// **A census** (spec-0134 §1): the datum counts the bodies of a set
+    /// inside a box, and the engine writes it — every 10 ticks, the count of
+    /// the set's bodies whose hitbox meets the box. A counted datum is
+    /// derived: an author's `set-state`, `add-state` or `clear-state` naming
+    /// it, or a `player` scope, is `DW1088`. Absent ⇒ the datum is written by
+    /// its verbs alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counts: Option<StateCounts>,
+}
+
+/// What a counted datum counts (spec-0134 §1): the bodies of one set inside
+/// one anchor-centred box.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StateCounts {
+    /// The box, `anchor ± extent` — the region every box verb takes,
+    /// resolved through the one `Plan::zone_box`.
+    pub region: crate::StealthZone,
+    /// Whose bodies are counted.
+    pub of: CensusOf,
+}
+
+/// The bodies a census counts (spec-0134 §1), by the tag the engine already
+/// puts on them or by type.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum CensusOf {
+    /// Every body a wave spawns (`dw_wave_<id>`).
+    Wave(crate::WaveId),
+    /// An actor's body (`dw_actor_<id>`).
+    Actor(crate::ActorId),
+    /// An NPC's body (`dw_npc_<n>`).
+    Npc(crate::NpcId),
+    /// Every entity of a type (a pinned registry id).
+    Kind(String),
+    /// The players a vehicle carries (spec-0135 §5): every player in the box
+    /// whose vehicle is a body of that stage-5 vehicle.
+    Riders(crate::VehicleId),
+}
+
+impl CensusOf {
+    /// The wire key (`wave` / `actor` / `npc` / `kind` / `riders`).
+    pub fn key(&self) -> &'static str {
+        match self {
+            CensusOf::Wave(_) => "wave",
+            CensusOf::Actor(_) => "actor",
+            CensusOf::Npc(_) => "npc",
+            CensusOf::Kind(_) => "kind",
+            CensusOf::Riders(_) => "riders",
+        }
+    }
+
+    /// Whether the set this census counts is the party's own: a vehicle's
+    /// riders, or every body of the kind `minecraft:player`. Any other set —
+    /// a wave, an actor, an NPC, a mob kind — is bodies that walk into the box
+    /// on their own, whatever the party is doing.
+    pub fn counts_the_party(&self) -> bool {
+        match self {
+            CensusOf::Riders(_) => true,
+            CensusOf::Kind(k) => k == "minecraft:player",
+            CensusOf::Wave(_) | CensusOf::Actor(_) | CensusOf::Npc(_) => false,
+        }
+    }
+
+    /// Whether a body `wave` seats may be one this census counts: the census
+    /// is of that wave, or of a kind one of its mobs (or a mob's mount) is.
+    pub fn may_count_wave(&self, wave: &crate::Wave) -> bool {
+        match self {
+            CensusOf::Wave(w) => *w == wave.id,
+            CensusOf::Kind(k) => wave
+                .mobs
+                .iter()
+                .any(|m| m.entity == *k || m.mount.as_ref().is_some_and(|x| x.entity == *k)),
+            CensusOf::Actor(_) | CensusOf::Npc(_) | CensusOf::Riders(_) => false,
+        }
+    }
 }
 
 /// The vanilla display slot a named datum stands in (spec-0076).
@@ -114,8 +191,10 @@ pub struct StateDecl {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum StateDisplay {
-    /// The right-hand sidebar: a heading (the datum's `name`) and one line per
-    /// player, each showing that player's own balance.
+    /// The right-hand sidebar: a heading (the datum's `name`) and, for a
+    /// `player` datum, one line per player, each showing that player's own
+    /// balance; for a `party` datum, one line under the same name showing the
+    /// party's shared value.
     Sidebar,
 }
 
@@ -206,6 +285,19 @@ impl StateCompare {
             CompareOp::AtMost => v <= self.value,
         }
     }
+
+    /// **The bodies a census puts in its box so this term holds** (spec-0134
+    /// §1): the count the harness places by command before a step gated on a
+    /// counted datum, and therefore the value that datum holds at that step.
+    /// The one answer to "what does a census gate read at its own step": the
+    /// path's manifest row and the state-gate walk (`DW0879`) both read it.
+    pub fn census_bodies(&self) -> i32 {
+        match self.op {
+            CompareOp::AtLeast | CompareOp::Equals => self.value.max(0),
+            CompareOp::NotEquals => i32::from(self.value == 0),
+            CompareOp::AtMost => 0,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -222,14 +314,11 @@ crate::dw_code! {
     /// A `state[]` datum declares `display: sidebar` and the slot cannot show
     /// what it is handed: a second datum already asks for the one slot (the
     /// sidebar holds one objective, and "first wins" would hide a decision the
-    /// creator has to make); the datum has no `name` (the slot's heading is the
-    /// display name, and without one the objective's id would stand on screen);
-    /// or the datum is `party`-scoped (its value lives on `#party`, and the
-    /// sidebar hides every `#`-prefixed holder, so the display would be an empty
-    /// heading). One rule about what the slot can draw, three ways to ask for
-    /// what it cannot — the `DW0520` shape. Validation-tier (exit 1).
-    /// Prescription: keep one `display`, give the datum a `name`, or declare it
-    /// `player`-scoped; a `party` purse keeps its announcement and stands nowhere.
+    /// creator has to make); or the datum has no `name` (the slot's heading is
+    /// the display name, and without one the objective's id would stand on
+    /// screen). One rule about what the slot can draw, two ways to ask for what
+    /// it cannot — the `DW0520` shape. Validation-tier (exit 1). Prescription:
+    /// keep one `display`, or give the datum a `name`.
     pub const STATE_DISPLAY_UNDRAWABLE: DwCode = DwCode::new("DW0919", ExitTier::Build);
 }
 
@@ -274,6 +363,14 @@ crate::dw_code! {
     /// read/write onto a site a player drives (a dialogue option, a cast
     /// placement, an effect on a beat a player completes).
     pub const STATE_SCOPE_UNREACHABLE: DwCode = DwCode::new("DW0503", ExitTier::Build);
+}
+
+crate::dw_code! {
+    /// (spec-0134 §1) A counted datum is derived — the census writes it — so
+    /// an author's `set-state`/`add-state`/`clear-state` naming one, a `player`
+    /// scope on one, or a `body-enters` trigger naming a datum with no
+    /// `counts`, is refused.
+    pub const STATE_CENSUS: DwCode = DwCode::new("DW1088", ExitTier::Build);
 }
 
 crate::dw_code! {
@@ -360,6 +457,9 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
     }
 
+    // --- the census (spec-0134 §1): a counted datum is derived ----------------
+    census_decl_checks(c, d);
+
     // --- the standing display (spec-0076): what the sidebar can draw -----------
     //
     // One slot, one objective, drawn holder by holder under the objective's
@@ -383,21 +483,6 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                      heading is the display name — without one the objective's internal id \
                      would stand on every player's screen. Give the datum a `name`, or take \
                      `display` off it",
-                    s.id.as_str()
-                ),
-            ));
-        }
-        if s.scope == crate::StateScope::Party {
-            d.push(Diagnostic::error(
-                STATE_DISPLAY_UNDRAWABLE,
-                "quests",
-                path.clone(),
-                format!(
-                    "`{}` is `party`-scoped and asks to stand on the {slot}, but a party \
-                     datum's value lives on the `#party` holder and the {slot} hides every \
-                     holder whose name starts with `#` — the display would be an empty \
-                     heading. Declare it `player`-scoped if each player holds their own, or \
-                     take `display` off it and keep the announcement",
                     s.id.as_str()
                 ),
             ));
@@ -534,11 +619,28 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     id.as_str()
                 ),
             )),
+            Some(decl) if decl.counts.is_some() => d.push(Diagnostic::error(
+                STATE_CENSUS,
+                "quests",
+                format!("{path}/state"),
+                format!(
+                    "`{}` writes `{}`, which counts bodies in a box — the engine writes a \
+                     counted datum from the census every 10 ticks, and any other write is \
+                     overwritten at the next count. Write a datum of your own, or take \
+                     `counts` off this one",
+                    eff.verb.tag(),
+                    id.as_str()
+                ),
+            )),
             Some(_) => {
                 written.insert(id.as_str().to_string());
             }
         }
     });
+    // A census is a write: the engine counts the bodies (spec-0134 §1).
+    for s in decls.iter().filter(|s| s.counts.is_some()) {
+        written.insert(s.id.as_str().to_string());
+    }
     // A loop's `counts` is a write: every move raises it by one (spec-0086 §3.4).
     for l in &c.quests.content.loops {
         if let Some(counts) = &l.counts
@@ -685,6 +787,27 @@ fn check_player_state_not_scheduled(
         // spec-0085 §3.3: the fourth shape — an actor-addressed effect where
         // emission has no acting player. One rule, *no `@s` where emission has
         // none*, and one remedy.
+        if scheduled
+            && matches!(
+                e.verb,
+                crate::Verb::Damage {
+                    by: Some(crate::DamageBy::Actor),
+                    ..
+                }
+            )
+        {
+            d.push(Diagnostic::error(
+                STATE_SCOPE_UNREACHABLE,
+                stage,
+                format!("{path}/by"),
+                "a `damage` effect declares `by: actor` in a bundle that runs with no acting \
+                 player (a polled trigger's effects, a trap's payload, a shortcut's `on_unlock`, \
+                 an `on_arrive`, an `on_rest`, a cutscene's `then`, and every step of a timeline \
+                 started there). There is no player to credit the blow to. Move the beat onto a \
+                 site a player drives, or drop `by`"
+                    .to_string(),
+            ));
+        }
         if scheduled && e.audience == Some(crate::EffectAudience::Actor) {
             d.push(Diagnostic::error(
                 STATE_SCOPE_UNREACHABLE,
@@ -881,4 +1004,85 @@ fn volume_id_at(c: &Campaign, path: &str) -> String {
         .and_then(|i| i.parse::<usize>().ok())
         .and_then(|i| c.quests.content.lethal_volumes.get(i))
         .map_or_else(|| path.to_string(), |v| v.id.as_str().to_string())
+}
+
+/// The census declarations (spec-0134 §1): a counted datum is `party`-scoped
+/// (`DW1088`), and the set it counts is declared (`DW0112`); a `body-enters`
+/// trigger names a counted datum (`DW1088`).
+fn census_decl_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
+    let q = &c.quests.content;
+    for (i, s) in q.state.iter().enumerate() {
+        let Some(counts) = &s.counts else {
+            continue;
+        };
+        if s.scope == crate::StateScope::Player {
+            d.push(Diagnostic::error(
+                STATE_CENSUS,
+                "quests",
+                format!("/content/state/{i}/scope"),
+                format!(
+                    "`{}` counts bodies in a box and is `player`-scoped — a count of bodies \
+                     is one number the whole party shares, not one per player. Declare it \
+                     `party`",
+                    s.id.as_str()
+                ),
+            ));
+        }
+        let (known, what) = match &counts.of {
+            CensusOf::Wave(w) => (q.waves.iter().any(|x| x.id == *w), w.as_str().to_string()),
+            CensusOf::Actor(a) => (q.actors.iter().any(|x| x.id == *a), a.as_str().to_string()),
+            CensusOf::Npc(n) => (
+                c.npcs.content.npcs.iter().any(|x| x.id == *n),
+                n.as_str().to_string(),
+            ),
+            CensusOf::Kind(_) => (true, String::new()),
+            CensusOf::Riders(v) => (
+                q.vehicles.iter().any(|x| x.id == *v),
+                v.as_str().to_string(),
+            ),
+        };
+        if !known {
+            d.push(Diagnostic::error(
+                codes::DANGLING_REF,
+                "quests",
+                format!("/content/state/{i}/counts/of/{}", counts.of.key()),
+                format!(
+                    "`{}` counts the bodies of `{what}`, which the campaign never declares",
+                    s.id.as_str()
+                ),
+            ));
+        }
+    }
+    for (i, t) in q.triggers.iter().enumerate() {
+        let crate::TriggerOn::BodyEnters { state } = &t.on else {
+            continue;
+        };
+        match q.state_decl(state.as_str()) {
+            None => d.push(Diagnostic::error(
+                codes::STATE_UNDECLARED,
+                "quests",
+                format!("/content/triggers/{i}/on/state"),
+                format!(
+                    "trigger `{}` fires when a body enters the box `{}` counts, which the \
+                     campaign never declares",
+                    t.id.as_str(),
+                    state.as_str()
+                ),
+            )),
+            Some(decl) if decl.counts.is_none() => d.push(Diagnostic::error(
+                STATE_CENSUS,
+                "quests",
+                format!("/content/triggers/{i}/on/state"),
+                format!(
+                    "trigger `{}` fires when a body enters the box `{}` counts, but `{}` \
+                     counts nothing — give it `counts {{region, of}}`, the one box the \
+                     trigger and the gates read",
+                    t.id.as_str(),
+                    state.as_str(),
+                    state.as_str()
+                ),
+            )),
+            Some(_) => {}
+        }
+    }
 }

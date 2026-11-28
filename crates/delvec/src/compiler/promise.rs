@@ -33,11 +33,13 @@
 //! resolved `announcement` is `shown` ([`Objective::announced`]) — and the hint's
 //! `tellraw` is nested inside that announcement. So:
 //!
-//! * an objective that is not announced prints **nothing at all** — no chat
-//!   line, no cue sound;
-//! * an objective with a `hint` that is not announced shows **neither** — the
-//!   hint is authored prose the emitter drops on the floor, with nothing
-//!   anywhere saying so.
+//! * an objective that is not announced prints no activation line and no cue;
+//!   with a `title` its completion is still told, and with a `title` and a
+//!   `hint` it is a hidden task whose hint is on its journal page once it has
+//!   started (spec-0137 §3);
+//! * an objective with a `hint` and no `title` shows **neither** — the hint is
+//!   authored prose the emitter drops on the floor, with nothing anywhere
+//!   saying so.
 //!
 //! # Three obligations and one contradiction
 //!
@@ -98,16 +100,12 @@ delvewright_dsl::dw_code! {
 }
 
 delvewright_dsl::dw_code! {
-    /// `DW0862`: an objective authors a `hint` and is **not announced** — it has
-    /// no `title`, or its resolved `announcement` is `hidden` (spec-0093) — so the
-    /// emitter shows **neither** and the prompt reaches no player.
+    /// `DW0862`: an objective authors a `hint` and has no `title`, so the
+    /// emitter shows it nowhere and the prompt reaches no player.
     ///
-    /// The activation announcement is emitted only for an announced objective, and
-    /// the hint's `tellraw` is nested inside that guard — so a hint on an
-    /// unannounced objective is prose that is inventoried for translation,
-    /// rendered into every language sidecar, and never once put on a screen.
-    /// Nothing else in the toolchain says so: it is not a warning, not a lint, and
-    /// the l10n inventory counts it as a live string.
+    /// An announced objective's hint is the second line of its announcement;
+    /// a hidden task's hint is shown on its journal page, under its title, once
+    /// it has started (spec-0137 §3). An objective with no title has neither.
     pub const DW_PROMPT_UNSHOWN: DwCode = DwCode::new("DW0862", ExitTier::Build);
 }
 
@@ -115,7 +113,10 @@ delvewright_dsl::dw_code! {
     /// `DW0863`: an act on a walked path the party cannot find — neither
     /// **announced with a hint** nor **in sight** from the cell the party stands
     /// on before it (and, for a `kill`, its wave within reach of that cell)
-    /// (spec-0104 §4, widening spec-0093 §5).
+    /// (spec-0104 §4, widening spec-0093 §5). An **unannounced** objective — a
+    /// hidden task — is owed nothing: nothing before it starts, and after it
+    /// starts its hint, where one is authored, is on its journal page
+    /// (spec-0137 §3); a walk toward one is owed nothing either.
     ///
     /// Bell round 6: a defence wave gave the party no guidance to where the
     /// attackers were. The Stranding round 1: steps with no hint went unseen, and
@@ -124,6 +125,9 @@ delvewright_dsl::dw_code! {
     /// for each is the same whatever the kind: it can see the act from where it
     /// stands, or the objective's own lines say where it is. A trigger has no
     /// lines, so sight is its only arm.
+    ///
+    /// An act that **states its clue** (`clues`, spec-0143) is not judged here:
+    /// the clue rule (`DW1137`, [`crate::compiler::clue`]) judges it instead.
     ///
     /// Judged at the build, where places and blocks exist (`emit::build`).
     pub const DW_FIGHT_UNSIGNED: DwCode = DwCode::new("DW0863", ExitTier::Build);
@@ -218,16 +222,14 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, PromiseBinding) {
     (d, b)
 }
 
-/// `DW0964` — a `prop` on a trigger that is not a `use`.
+/// `DW0964` — a `prop` on a trigger whose event has no cell of its own
+/// ([`delvewright_dsl::TriggerOn::places_prop`]).
 fn check_trigger_props(c: &Campaign, d: &mut Vec<Diagnostic>) {
     for (ti, t) in c.quests.content.triggers.iter().enumerate() {
         let Some(prop) = &t.prop else {
             continue;
         };
-        if matches!(
-            t.on,
-            delvewright_dsl::TriggerOn::Use | delvewright_dsl::TriggerOn::Strike
-        ) {
+        if t.on.places_prop() {
             continue;
         }
         d.push(Diagnostic::error(
@@ -235,12 +237,13 @@ fn check_trigger_props(c: &Campaign, d: &mut Vec<Diagnostic>) {
             "quests",
             format!("/content/triggers/{ti}/prop"),
             format!(
-                "trigger `{}` is a `{}` and declares `prop` `{}`. A prop is the visible object a \
-                 click acts on — the block a `use` or a `strike` sits on at its own cell — and \
-                 this event has no cell of its own to place a block in: an approach is a body's \
-                 position, a `strike-npc` is a character and a `strike-assembly` is an assembly. \
-                 The block would be placed and nothing would read it. Remove `prop`, or make the \
-                 trigger a `use` or a `strike`.",
+                "trigger `{}` is a `{}` and declares `prop` `{}`. A prop is the block an event \
+                 at its own cell acts on — the block a `use` or a `strike` sits on, the target a \
+                 `shot` lands on — and this event has no cell of its own to place a block in: \
+                 an approach or a step is a body's position, a `strike-npc` is a character and \
+                 a `strike-assembly` is an assembly. The block would be placed and nothing \
+                 would read it. Remove `prop`, or make the trigger a `use`, a `strike` or a \
+                 `shot`.",
                 t.id.as_str(),
                 t.on.kind(),
                 prop.block
@@ -267,29 +270,23 @@ fn check_objective_prompts(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut Promis
             let announced = o.announced(guidance);
             b.announced += usize::from(announced);
 
-            // DW0862 — a hint the emitter will never show.
-            if hint.is_some() && !announced {
-                let why = if title.is_none() {
-                    "has no `title`".to_string()
-                } else if o.announcement().is_some() {
-                    "states `announcement: hidden`".to_string()
-                } else {
-                    "falls under the campaign's `guidance.announcements: hidden`".to_string()
-                };
+            // DW0862 — a hint the emitter will never show. A hidden task with
+            // a title shows its hint on its journal page once it has started
+            // (spec-0137 §3); with no title there is no page to put it on.
+            if hint.is_some() && title.is_none() {
                 d.push(Diagnostic::error(
                     DW_PROMPT_UNSHOWN,
                     "quests",
                     format!("{path}/hint"),
                     format!(
-                        "objective `{id}` authors a `hint` and is not announced — it {why} — so \
-                         the party is shown neither: the activation announcement is emitted \
-                         only for an announced objective and the hint's line is nested inside \
-                         it, so this prose is inventoried for translation, rendered into every \
-                         language sidecar, and never put on a screen. Give `{id}` a `title` and \
-                         let it be announced — the hint is the second line of an announcement, \
-                         not an announcement. Do NOT delete the hint to clear this: the defect \
-                         is the silence, and deleting the hint silences the beat instead of \
-                         fixing it."
+                        "objective `{id}` authors a `hint` and has no `title`, so the party is \
+                         shown neither: an announced objective's hint is the second line of its \
+                         announcement, and a hidden task's hint is shown on its journal page \
+                         under its title once it has started — with no title there is neither, \
+                         so this prose is inventoried for translation, rendered into every \
+                         language sidecar, and never put on a screen. Give `{id}` a `title`. Do \
+                         NOT delete the hint to clear this: the defect is the silence, and \
+                         deleting the hint silences the beat instead of fixing it."
                     ),
                 ));
             }
@@ -354,8 +351,9 @@ fn check_objective_prompts(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut Promis
 
 delvewright_dsl::dw_code! {
     /// `DW0964`: a `prop` on a trigger whose event has no cell of its own
-    /// (spec-0093 §7): an approach, a step, a `strike-npc` and a
-    /// `strike-assembly` have no cell to place a block in. The
+    /// (spec-0093 §7; `TriggerOn::places_prop`): an approach, a step, a
+    /// `strike-npc` and a `strike-assembly` have no cell to place a block in;
+    /// a `use`, a `strike` and a `shot` do. The
     /// field would place a block nothing reads, which is refused rather than
     /// ignored.
     pub const DW_TRIGGER_PROP_INERT: DwCode = DwCode::new("DW0964", ExitTier::Build);
@@ -390,6 +388,11 @@ pub struct ActBinding {
     pub kills_in_reach: usize,
     /// Of the acts, triggers — judged by sight alone, having no lines.
     pub triggers: usize,
+    /// Of the acts and the `kill`s on no walk, unannounced objectives — hidden
+    /// tasks, owed nothing (spec-0137 §3).
+    pub hidden: usize,
+    /// Of those, with a hint on their journal page once they have started.
+    pub hidden_hinted: usize,
     /// `kill` objectives on no walk, judged from the acts that fire their wave.
     pub kills_off_walk: usize,
     /// Of the acts, announced with a hint but not yet armed when the party
@@ -403,8 +406,15 @@ pub struct ActBinding {
     pub passes_announced: usize,
     /// Of those, walked to with the next act in sight.
     pub passes_in_sight: usize,
+    /// Of those, walked to with an unannounced objective as the next act, and
+    /// so owed nothing.
+    pub passes_hidden: usize,
     /// Acts refused.
     pub refused: usize,
+    /// Acts, walked-through places and off-walk `kill`s that state a clue
+    /// (`clues`, spec-0143): judged by the clue rule (`DW1137`,
+    /// [`crate::compiler::clue`]) instead of this one, and counted here.
+    pub clued: usize,
 }
 
 impl ActBinding {
@@ -413,9 +423,11 @@ impl ActBinding {
         format!(
             "DW0863 binding: {} act(s) over {} walk(s) — {} announced with a hint, {} in sight \
              ({} kill(s) also in reach), {} trigger(s) judged by sight alone, {} announced but \
-             not yet armed on the way and judged by sight; {} place(s) walked through — {} with \
-             an announced objective armed, {} with the next act in sight; {} refused; {} \
-             kill(s) on no walk judged from the acts that fire their wave",
+             not yet armed on the way and judged by sight, {} unannounced and owed nothing ({} \
+             with a hint on their page once started); {} place(s) walked through — {} with an \
+             announced objective armed, {} with the next act in sight, {} toward an \
+             unannounced act; {} refused; {} kill(s) on no walk judged from the acts that fire \
+             their wave; {} that state a clue and are judged by the clue rule (DW1137) instead",
             self.acts,
             self.walks,
             self.announced,
@@ -423,11 +435,15 @@ impl ActBinding {
             self.kills_in_reach,
             self.triggers,
             self.announced_unarmed,
+            self.hidden,
+            self.hidden_hinted,
             self.passes,
             self.passes_announced,
             self.passes_in_sight,
+            self.passes_hidden,
             self.refused,
-            self.kills_off_walk
+            self.kills_off_walk,
+            self.clued
         )
     }
 }
@@ -469,8 +485,11 @@ pub fn act_unfound(
     why
 }
 
-/// Why a target is not in sight from a cell, or `None` when it is.
-fn unseen(
+/// Why a target is not in sight from a cell, or `None` when it is: past
+/// [`SIGHT_BLOCKS`], or every one of the nine lines stopped, from the eye of a
+/// body standing on `from`. Asked by this rule and by the clue rule
+/// ([`crate::compiler::clue`]) of a `sight` clue.
+pub fn unseen(
     world: &crate::compiler::nav::World,
     from: [i32; 3],
     target: [i32; 3],
@@ -510,7 +529,8 @@ fn unseen(
 }
 
 /// **An act the party can find** (`DW0863`, spec-0104 §4). On every walked
-/// path, every act ([`crate::compiler::acts`]) is announced with a `hint` (an
+/// path, every act ([`crate::compiler::acts`]) but an unannounced objective's
+/// (a hidden task, owed nothing: spec-0137 §3) is announced with a `hint` (an
 /// objective only), or in sight from the cell the party stands on before it —
 /// a clear line by the one sight rule ([`crate::compiler::framing`]'s
 /// `in_sight`, stopped only by a cell that hides what is behind it), within
@@ -545,6 +565,13 @@ pub fn judge_acts(
     b.walks = walks.walks.len();
     let mut on_a_walk: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     let objective = |qi: usize, oi: usize| &c.quests.content.quests[qi].objectives[oi];
+    let trigger_states_a_clue = |id: &str| {
+        c.quests
+            .content
+            .triggers
+            .iter()
+            .any(|t| t.id.as_str() == id && !t.clues.is_empty())
+    };
     for w in &walks.walks {
         // Each act is judged in the world its walk stands in when the act is
         // next: on this walk every earlier step has happened, so the doors its
@@ -575,6 +602,19 @@ pub fn judge_acts(
             let world: &crate::compiler::nav::World = worlds[at[ai]].as_ref().unwrap_or(world);
             b.acts += 1;
             on_a_walk.insert(a.id.as_str());
+            // A step that states its clue is judged by the clue rule instead
+            // (spec-0143): where it stands is the puzzle's, not a defect.
+            let states_a_clue = match &a.what {
+                ActWhat::Objective {
+                    quest,
+                    objective: oi,
+                } => !objective(*quest, *oi).clues().is_empty(),
+                ActWhat::Trigger(t) => trigger_states_a_clue(t),
+            };
+            if states_a_clue {
+                b.clued += 1;
+                continue;
+            }
             let obj = match a.what {
                 ActWhat::Objective {
                     quest,
@@ -584,6 +624,17 @@ pub fn judge_acts(
             };
             if obj.is_none() {
                 b.triggers += 1;
+            }
+            // A hidden task is owed nothing: nothing before it starts, and its
+            // hint, where one is authored, on its page once it has.
+            if let Some(o) = obj
+                && !o.announced(guidance)
+            {
+                b.hidden += 1;
+                if o.hint().map(str::trim).is_some_and(|h| !h.is_empty()) {
+                    b.hidden_hinted += 1;
+                }
+                continue;
             }
             // An announcement guides the walk to its act only from the moment
             // the objective arms: one whose gate opens at its own place is
@@ -611,7 +662,7 @@ pub fn judge_acts(
                     .iter()
                     .find(|x| x.id.as_str() == wave.as_str());
                 if let Some(wv) = w {
-                    kill = Some(crate::compiler::nav::wave_aggro_radius(wv));
+                    kill = Some(crate::compiler::nav::follow::wave_perception(wv));
                 }
                 let sites = firing_sites(plan, wave.as_str());
                 if sites.is_empty() {
@@ -677,18 +728,11 @@ pub fn judge_acts(
                      target into sight of where the party stands.",
                     a.id
                 ),
-                Some(o) => {
-                    let how = if o.title().is_none() {
-                        "it has no `title`"
-                    } else if !o.announced(guidance) {
-                        "its announcement is hidden"
-                    } else {
-                        "it has no `hint`"
-                    };
+                Some(_) => {
                     format!(
-                        "It is not announced with a hint ({how}). Give `{}` a `title` and a \
-                         `hint` that says where it is, or move the act or its target into \
-                         sight of where the party stands{}.",
+                        "It is announced with no `hint`. Give `{}` a `hint` that says where it \
+                         is, or move the act or its target into sight of where the party \
+                         stands{}.",
                         a.id,
                         if kill.is_some() {
                             " and the wave within its reach. Do NOT widen `follow_range` to buy \
@@ -733,7 +777,22 @@ pub fn judge_acts(
             if p.from == Some(p.target) {
                 continue;
             }
+            // A place whose trigger states its clue is the clue rule's.
+            if p.trigger.as_deref().is_some_and(&trigger_states_a_clue) {
+                b.clued += 1;
+                continue;
+            }
             b.passes += 1;
+            // A walk toward a hidden task is owed nothing, as the task is.
+            if let ActWhat::Objective {
+                quest,
+                objective: oi,
+            } = next.what
+                && !objective(quest, oi).announced(guidance)
+            {
+                b.passes_hidden += 1;
+                continue;
+            }
             let world: &crate::compiler::nav::World =
                 worlds[at[w.acts.len() + pi]].as_ref().unwrap_or(world);
             let ahead: Vec<&Act> = w
@@ -806,7 +865,18 @@ pub fn judge_acts(
                 continue;
             }
             b.kills_off_walk += 1;
-            if o.announced(guidance) && o.hint().map(str::trim).is_some_and(|h| !h.is_empty()) {
+            if !o.clues().is_empty() {
+                b.clued += 1;
+                continue;
+            }
+            if !o.announced(guidance) {
+                b.hidden += 1;
+                if o.hint().map(str::trim).is_some_and(|h| !h.is_empty()) {
+                    b.hidden_hinted += 1;
+                }
+                continue;
+            }
+            if o.hint().map(str::trim).is_some_and(|h| !h.is_empty()) {
                 continue;
             }
             let Some(wv) = c
@@ -818,7 +888,7 @@ pub fn judge_acts(
             else {
                 continue; // an unknown wave is `DW0171`'s refusal
             };
-            let (r, src) = crate::compiler::nav::wave_aggro_radius(wv);
+            let (r, src) = crate::compiler::nav::follow::wave_perception(wv);
             let anchor = crate::compiler::plan::wave_area(c, wave.as_str())
                 .and_then(|a| plan.point(a, wv.anchor.as_str()));
             let sites = firing_sites(plan, wave.as_str());
@@ -871,8 +941,8 @@ pub fn judge_acts(
                 code: DW_FIGHT_UNSIGNED,
                 message: format!(
                     "`kill` objective `{id}` (quest {qi}, objective {oi}) stands on no walk and \
-                     the party has no way to find wave `{wave}`: it is not announced with a \
-                     `hint`, and {}. Give it a `title` and a `hint` saying where the wave \
+                     the party has no way to find wave `{wave}`: it is announced with no \
+                     `hint`, and {}. Give it a `hint` saying where the wave \
                      arrives, or have every act that fires the wave stand in sight of its \
                      anchor and within its reach. Do NOT widen `follow_range` to buy the \
                      distance: that retunes the fight to pass a proof.",
@@ -944,7 +1014,7 @@ fn act_places(
                     !quest
                         .objectives
                         .iter()
-                        .any(|x| x.after().iter().any(|a| a.as_str() == o.id().as_str()))
+                        .any(|x| x.after_edges().iter().any(|a| a.as_str() == o.id().as_str()))
                 })
                 .collect();
             if sinks.is_empty() {
@@ -971,6 +1041,25 @@ fn act_places(
             TriggerOn::StrikeAssembly { assembly } => {
                 assembly_place(plan, assembly.as_str()).map(|p| vec![p])
             }
+            TriggerOn::Shot | TriggerOn::UseItem { .. } => t
+                .at_anchor()
+                .and_then(|a| plan.point_any(a))
+                .map(|p| vec![p]),
+            TriggerOn::StrikeActor { actor } | TriggerOn::UseActor { actor } => c
+                .quests
+                .content
+                .actors
+                .iter()
+                .find(|a| a.id == *actor)
+                .and_then(|a| plan.body_point(delvewright_dsl::BodyRef::Actor(a)))
+                .map(|p| vec![p]),
+            TriggerOn::BodyEnters { state } => c
+                .quests
+                .content
+                .state_decl(state.as_str())
+                .and_then(|s| s.counts.as_ref())
+                .and_then(|k| plan.point_any(k.region.anchor.as_str()))
+                .map(|p| vec![p]),
         },
         EffectRootOwner::TrapPayload(t) => plan
             .traps
@@ -988,7 +1077,9 @@ fn act_places(
         EffectRootOwner::DialogueRespawn
         | EffectRootOwner::ShortcutUnlock(_)
         | EffectRootOwner::OnDeath
-        | EffectRootOwner::LoopCross(_) => None,
+        | EffectRootOwner::LoopCross(_)
+        // spec-0133: the clock runs out wherever the party happens to be.
+        | EffectRootOwner::ObjectiveExpire { .. } => None,
     }
 }
 
@@ -1397,6 +1488,22 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
                         ),
                     ));
                 }
+                Objective::Collect { gathered: true, .. } => {
+                    b.refused += 1;
+                    let id = o.id().as_str();
+                    d.push(Diagnostic::error(
+                        DW_HIGHLIGHT_INERT,
+                        "quests",
+                        format!("/content/quests/{qi}/objectives/{oi}/highlight"),
+                        format!(
+                            "`collect` objective `{id}` declares `highlight` and its item is \
+                             `gathered`: the world supplies it and the engine places nothing, \
+                             so no block or body stands for the glow to light. Remove \
+                             `highlight`, or give the glow a thing to light (an `interact` on \
+                             the place where the item is got can carry it)."
+                        ),
+                    ));
+                }
                 Objective::TalkTo { .. } | Objective::Kill { .. } => b.on_body += 1,
                 _ => b.on_block += 1,
             }
@@ -1409,14 +1516,18 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
         }
         b.highlights += 1;
         let what = match &t.on {
-            TriggerOn::Use | TriggerOn::Strike => {
+            TriggerOn::Use | TriggerOn::Strike | TriggerOn::Shot => {
                 b.on_block += 1;
                 continue;
             }
-            TriggerOn::StrikeNpc { .. } => {
+            TriggerOn::StrikeNpc { .. }
+            | TriggerOn::StrikeActor { .. }
+            | TriggerOn::UseActor { .. } => {
                 b.on_body += 1;
                 continue;
             }
+            TriggerOn::UseItem { .. } => "a `use-item` watches a place a body stands in",
+            TriggerOn::BodyEnters { .. } => "a `body-enters` watches a box bodies walk into",
             TriggerOn::Approach { .. } => "an `approach` watches a place a body stands in",
             TriggerOn::Step => "a `step` watches the cell a body steps into",
             TriggerOn::StrikeAssembly { .. } => {

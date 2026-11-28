@@ -502,6 +502,259 @@ fn an_elective_producer_of_a_sibling_flag_is_a_world_that_skips_it() {
     );
 }
 
+/// A free choice is a choice (the town's grey mare): a dialogue option that
+/// completes no objective sets a fork's flag, beside an option that sets
+/// nothing. A player may leave the Keeper's lore unasked, so a world that never
+/// takes it realizes the branch that pins its flag unset — neither unreachable
+/// (`DW0482`) nor leaking (`DW0484`).
+#[test]
+fn a_dialogue_option_that_completes_nothing_is_a_choice_a_player_may_decline() {
+    let c = campaign_with(|plan, _, dialogue| {
+        dialogue["content"]["dialogues"][0]["nodes"][1]["options"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "label": "Tell me where the old road ran.",
+                "effects": [{ "type": "set-flag", "flag": "flag/told" }],
+                "happening": { "subject": "npc/keeper", "text": "The Keeper tells the party where the old road ran.", "verb": "learns" }
+            }));
+        plan["content"]["branch_points"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "id": "branch-point/road", "opens_at": "quest/decide", "forks_on": ["flag/told"],
+                "branches": [
+                    { "id": "branch/told", "flags": ["flag/told"], "leads_to": "quest/decide" },
+                    { "id": "branch/untold", "flags": [], "leads_to": "quest/decide" }
+                ]
+            }));
+    });
+    let d = branch::check_branches(&c);
+    let about: Vec<_> = d
+        .iter()
+        .filter(|x| (x.code == "DW0482" || x.code == "DW0484") && x.message.contains("told"))
+        .collect();
+    assert!(about.is_empty(), "{about:#?}");
+    let untold = branch::realize(&c)
+        .into_iter()
+        .filter(|r| r.branch.id.contains("branch/untold"))
+        .collect::<Vec<_>>();
+    assert_eq!(untold.len(), 2, "one per gate branch: {untold:#?}");
+    assert!(untold.iter().all(|r| r.world.is_some()), "{untold:#?}");
+}
+
+/// The same option where it is the only way to answer the Keeper — it
+/// completes the talk the mainline needs — is taken in every world, so its
+/// fork's unset branch is still `NOT REACHABLE` and still leaks.
+#[test]
+fn a_dialogue_option_that_completes_an_objective_is_still_taken_in_every_world() {
+    let c = campaign_with(|plan, quests, dialogue| {
+        let greeting = &mut dialogue["content"]["dialogues"][0]["nodes"][0]["options"];
+        for o in greeting.as_array_mut().unwrap() {
+            if o["label"] == "We hold." || o["label"] == "I run." {
+                o["effects"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(serde_json::json!({ "type": "set-flag", "flag": "flag/told" }));
+            }
+        }
+        let _ = quests;
+        plan["content"]["branch_points"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "id": "branch-point/road", "opens_at": "quest/decide", "forks_on": ["flag/told"],
+                "branches": [
+                    { "id": "branch/told", "flags": ["flag/told"], "leads_to": "quest/decide" },
+                    { "id": "branch/untold", "flags": [], "leads_to": "quest/decide" }
+                ]
+            }));
+    });
+    let d = find(branch::check_branches(&c), "DW0482");
+    assert!(d.message.contains("branch/untold"), "{}", d.message);
+    let d = find(branch::check_branches(&c), "DW0484");
+    assert!(d.message.contains("branch/untold"), "{}", d.message);
+}
+
+/// Two elective acts on two forks (the town's shop offer and its stable-yard
+/// trigger): the all world performs both and the none world neither, so a
+/// branch that takes one and leaves the other has no world but a witness the
+/// story search runs over the acts a fork turns on.
+#[test]
+fn a_branch_one_elective_takes_and_another_leaves_has_a_witness() {
+    let c = campaign_with(|plan, quests, _| {
+        quests["content"]["triggers"] = serde_json::json!([
+            { "id": "trigger/bell", "at": "anchor/door", "on": { "on": "use" },
+              "effects": [{ "type": "set-flag", "flag": "flag/rang" }] },
+            { "id": "trigger/lamp", "at": "anchor/exit", "on": { "on": "use" },
+              "effects": [{ "type": "set-flag", "flag": "flag/lit" }] }
+        ]);
+        for (id, flag) in [("bell", "flag/rang"), ("lamp", "flag/lit")] {
+            plan["content"]["branch_points"]
+                .as_array_mut()
+                .unwrap()
+                .push(serde_json::json!({
+                    "id": format!("branch-point/{id}"), "opens_at": "quest/decide", "forks_on": [flag],
+                    "branches": [
+                        { "id": format!("branch/{id}-yes"), "flags": [flag], "leads_to": "quest/decide" },
+                        { "id": format!("branch/{id}-no"), "flags": [], "leads_to": "quest/decide" }
+                    ]
+                }));
+        }
+    });
+    let d = branch::check_branches(&c);
+    let about: Vec<_> = d
+        .iter()
+        .filter(|x| x.code == "DW0482" || x.code == "DW0484")
+        .collect();
+    assert!(about.is_empty(), "{about:#?}");
+}
+
+/// Two independent failure forks on the Keeper's door (the town's goats and
+/// raid): a bell and a lamp the party is asked to mind, each lost by an
+/// elective act that fails its task, each act reachable only once a rope
+/// (an elective the forks do not turn on) is climbed. With `exclusive`, the
+/// lamp can be lost only once the bell is minded, so a night that loses both
+/// cannot be played.
+fn two_failure_forks(exclusive: bool) -> Campaign {
+    campaign_with(|plan, quests, _| {
+        let decide = quest(quests, "quest/decide");
+        for (thing, anchor) in [("bell", "anchor/door"), ("lamp", "anchor/exit")] {
+            decide["objectives"]
+                .as_array_mut()
+                .unwrap()
+                .push(serde_json::json!({
+                    "id": format!("obj/{thing}"), "type": "reach-anchor", "anchor": anchor, "radius": 2,
+                    "happening": { "text": format!("The party minds the {thing}."), "verb": "learns" }
+                }));
+            decide["on_objective_complete"][format!("obj/{thing}")] =
+                serde_json::json!([{ "type": "set-flag", "flag": format!("flag/{thing}-kept") }]);
+        }
+        let lost = |thing: &str, other: &str| {
+            let mut t = serde_json::json!({
+                "id": format!("trigger/{thing}-lost"), "at": "anchor/door", "on": { "on": "use" },
+                "requires_flags": ["flag/rope"],
+                "effects": [
+                    { "type": "set-flag", "flag": format!("flag/{thing}-lost") },
+                    { "type": "fail-objective", "objective": format!("obj/{thing}") }
+                ]
+            });
+            if exclusive && thing == "lamp" {
+                t["requires_flags"] =
+                    serde_json::json!(["flag/rope", format!("flag/{other}-kept")]);
+            }
+            t
+        };
+        quests["content"]["triggers"] = serde_json::json!([
+            { "id": "trigger/rope", "at": "anchor/exit", "on": { "on": "use" },
+              "effects": [{ "type": "set-flag", "flag": "flag/rope" }] },
+            lost("bell", "lamp"),
+            lost("lamp", "bell")
+        ]);
+        for thing in ["bell", "lamp"] {
+            plan["content"]["branch_points"]
+                .as_array_mut()
+                .unwrap()
+                .push(serde_json::json!({
+                    "id": format!("branch-point/{thing}"), "opens_at": "quest/decide",
+                    "forks_on": [format!("flag/{thing}-kept"), format!("flag/{thing}-lost")],
+                    "branches": [
+                        { "id": format!("branch/{thing}-kept"), "flags": [format!("flag/{thing}-kept")], "leads_to": "quest/decide" },
+                        { "id": format!("branch/{thing}-lost"), "flags": [format!("flag/{thing}-lost")], "leads_to": "quest/decide" }
+                    ]
+                }));
+        }
+    })
+}
+
+/// The branches of [`two_failure_forks`] a story world realizes, and those
+/// `DW0482` refuses as unreachable.
+fn realized_and_refused(c: &Campaign) -> (Vec<String>, Vec<String>) {
+    let realized = branch::realize(c)
+        .into_iter()
+        .filter(|r| r.world.is_some())
+        .map(|r| r.branch.id)
+        .collect();
+    let refused = branch::check_branches(c)
+        .into_iter()
+        .filter(|d| d.code == "DW0482" && d.message.contains("NOT REACHABLE"))
+        .map(|d| d.message.split('`').nth(1).unwrap().to_string())
+        .collect();
+    (realized, refused)
+}
+
+/// A night that loses both the bell and the lamp is a play: the rope climbed,
+/// then both losses. No story world composed two losses, so the four
+/// combinations reached every branch but the two (one per gate branch) that
+/// lose both, and `DW0482` refused them; the branch search runs every
+/// participation of the acts their flags turn on, and finds the world.
+#[test]
+fn two_losses_on_one_night_are_a_world() {
+    let c = two_failure_forks(false);
+    let (realized, refused) = realized_and_refused(&c);
+    assert_eq!(
+        realized.len(),
+        8,
+        "every declared combination is realized: {realized:#?}"
+    );
+    assert!(refused.is_empty(), "{refused:#?}");
+    let d = branch::check_branches(&c);
+    assert!(
+        !d.iter().any(|x| x.code == "DW0482" || x.code == "DW0484"),
+        "{d:#?}"
+    );
+    let flow = delvec::compiler::flow::Flow::new(&c);
+    let both = branch::realize(&c)
+        .into_iter()
+        .find(|r| r.branch.id == "branch/bell-lost+branch/hold+branch/lamp-lost")
+        .unwrap();
+    let w = &flow.story().worlds[both.world.unwrap()];
+    assert_eq!(w.origin.token(), "branch", "{w:?}");
+    for act in ["trigger/rope", "trigger/bell-lost", "trigger/lamp-lost"] {
+        assert!(w.performs.contains(act), "{act} in {w:?}");
+    }
+    let (_, bind) = branch::check_branches_bound(&c);
+    let line = bind.search.line();
+    assert!(
+        line.contains("2 declared branch(es) no chosen world realized"),
+        "{line}"
+    );
+    assert!(line.contains("2 realized, 0 realized by none"), "{line}");
+}
+
+/// The same forks with the lamp lost only once the bell is minded: a night
+/// that loses both cannot be played, so those two branches still refuse,
+/// each naming what the search ran, and every other branch is realized.
+#[test]
+fn two_losses_each_forbidding_the_other_still_refuse() {
+    let c = two_failure_forks(true);
+    let (realized, mut refused) = realized_and_refused(&c);
+    refused.sort();
+    assert_eq!(realized.len(), 6, "{realized:#?}");
+    assert_eq!(
+        refused,
+        vec![
+            "branch/bell-lost+branch/bolt+branch/lamp-lost".to_string(),
+            "branch/bell-lost+branch/hold+branch/lamp-lost".to_string(),
+        ]
+    );
+    let d = find(branch::check_branches(&c), "DW0482");
+    assert!(
+        d.message.contains("the branch search ran")
+            && d.message.contains("trigger/bell-lost, trigger/lamp-lost"),
+        "{}",
+        d.message
+    );
+    let (_, bind) = branch::check_branches_bound(&c);
+    assert!(
+        bind.search
+            .line()
+            .contains("0 realized, 2 realized by none"),
+        "{}",
+        bind.search.line()
+    );
+}
+
 // --- DW0485: hard event contradictions -------------------------------------
 
 /// `dies` then acts, on one branch, with both chronicle lines shown.
@@ -874,6 +1127,634 @@ fn a_clash_that_needs_every_step_between_its_beats_is_dw0485() {
     );
 }
 
+// --- DW0485 where a story world performs a deed in front of a step ----------
+
+/// The keep with a landing to hold and a story world that loses it (the
+/// town's raid, reduced), on the hold branch. Two strands open once the party
+/// has decided: `quest/landing` declares the objectives `landing` in that
+/// order, and `quest/strolls` the rest of `obj/stroll-1`, `obj/stroll-2`.
+/// `obj/muster` musters the party at the quay; `obj/stand` holds the landing
+/// (`dies`, about `anchor/exit`) and is legal only once the party has
+/// mustered, and `obj/muster` sets `flag/mustered`; a stroll is a beat a
+/// player may walk at any point after the decision, and `obj/stroll-1` sets
+/// `flag/strolled`. `trigger/lose` is the elective loss: it fails `obj/stand`,
+/// so the world that performs it does so in front of `obj/stand`'s step (its
+/// entry deed), gated on `gate` when one is named. `lines` names each objective whose own line `arrives` about
+/// `anchor/exit` — the landing coming ashore.
+fn landing_fixture(landing: &[&str], gate: Option<&str>, lines: &[&str]) -> Campaign {
+    landing_fixture_with(landing, gate, lines, false)
+}
+
+/// [`landing_fixture`], the loss `forbids` its own `flag/lost` when
+/// `forbids_own` — the town's raid as written: `trigger/cake-taken` forbids the
+/// `flag/cake-taken` it sets, so it fires once.
+fn landing_fixture_with(
+    landing: &[&str],
+    gate: Option<&str>,
+    lines: &[&str],
+    forbids_own: bool,
+) -> Campaign {
+    campaign_with(|plan, quests, _| landing_docs(plan, quests, landing, gate, lines, forbids_own))
+}
+
+/// [`landing_fixture_with`]'s documents, written into `plan` and `quests`.
+fn landing_docs(
+    plan: &mut Value,
+    quests: &mut Value,
+    landing: &[&str],
+    gate: Option<&str>,
+    lines: &[&str],
+    forbids_own: bool,
+) {
+    {
+        let objective = |id: &str| {
+            let mut o = serde_json::json!({
+                "id": id, "type": "reach-anchor", "anchor": "anchor/exit", "radius": 2,
+                "requires_flags": ["flag/wait"],
+                "happening": { "verb": "learns", "text": "The party walks the wall." }
+            });
+            if id == "obj/stand" {
+                o["after"] = serde_json::json!(["obj/muster"]);
+                o["happening"] = serde_json::json!({
+                    "verb": "dies", "subject": "anchor/exit",
+                    "text": "The landing is driven back to its boats."
+                });
+            }
+            if lines.contains(&id) {
+                o["happening"] = serde_json::json!({
+                    "verb": "arrives", "subject": "anchor/exit",
+                    "text": "The raiders come ashore at the quay."
+                });
+            }
+            o
+        };
+        let strolls: Vec<&str> = ["obj/stroll-1", "obj/stroll-2"]
+            .into_iter()
+            .filter(|o| !landing.contains(o))
+            .collect();
+        for (id, objectives) in [("quest/landing", landing), ("quest/strolls", &strolls[..])] {
+            plan_quest(plan, id, &["quest/decide"]);
+            let mut done = serde_json::Map::new();
+            if objectives.contains(&"obj/stand") {
+                done.insert(
+                    "obj/stand".into(),
+                    serde_json::json!([{ "type": "set-flag", "flag": "flag/kept" }]),
+                );
+            }
+            if objectives.contains(&"obj/muster") {
+                done.insert(
+                    "obj/muster".into(),
+                    serde_json::json!([{ "type": "set-flag", "flag": "flag/mustered" }]),
+                );
+            }
+            if objectives.contains(&"obj/stroll-1") {
+                done.insert(
+                    "obj/stroll-1".into(),
+                    serde_json::json!([{ "type": "set-flag", "flag": "flag/strolled" }]),
+                );
+            }
+            quests["content"]["quests"]
+                .as_array_mut()
+                .unwrap()
+                .push(serde_json::json!({
+                    "id": id,
+                    "trigger": { "type": "quest-complete", "quest": "quest/decide" },
+                    "happening": { "verb": "learns", "text": "The night goes on." },
+                    "objectives": objectives.iter().map(|o| objective(o)).collect::<Vec<_>>(),
+                    "on_objective_complete": done,
+                    "on_complete": []
+                }));
+        }
+        let mut lose = serde_json::json!({
+            "id": "trigger/lose", "at": "anchor/door", "on": { "on": "use" },
+            "effects": [
+                { "type": "set-flag", "flag": "flag/lost" },
+                { "type": "fail-objective", "objective": "obj/stand" }
+            ]
+        });
+        if let Some(gate) = gate {
+            lose["requires_flags"] = serde_json::json!([gate]);
+        }
+        if forbids_own {
+            lose["forbids_flags"] = serde_json::json!(["flag/lost"]);
+        }
+        quests["content"]["triggers"] = serde_json::json!([lose]);
+        plan["content"]["branch_points"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "id": "branch-point/landing", "opens_at": "quest/decide",
+                "forks_on": ["flag/kept", "flag/lost"],
+                "branches": [
+                    { "id": "branch/kept", "flags": ["flag/kept"], "leads_to": "quest/decide" },
+                    { "id": "branch/lost", "flags": ["flag/lost"], "leads_to": "quest/decide" }
+                ]
+            }));
+    }
+}
+
+/// **The town's raid, as written**: [`landing_fixture`] with the loss a
+/// census trigger. `trigger/lose` fires when a body stands in the census
+/// `state/raiders` (`of`, at `anchor/exit`), its gate `state/raiders ≥ 1`,
+/// and forbids its own `flag/lost`; `wave/landing`, a wave of pillagers, is
+/// seated by `obj/muster`'s completion — no raider stands anywhere before.
+fn census_landing_fixture(landing: &[&str], lines: &[&str], of: Value) -> Campaign {
+    campaign_with(|plan, quests, _| {
+        landing_docs(plan, quests, landing, None, lines, true);
+        let q = &mut quests["content"];
+        if q["state"].is_null() {
+            q["state"] = serde_json::json!([]);
+        }
+        q["state"]
+            .as_array_mut()
+            .expect("state is a list")
+            .push(serde_json::json!({
+                "id": "state/raiders", "initial": 0, "scope": "party",
+                "counts": {
+                    "of": of.clone(),
+                    "region": { "anchor": "anchor/exit", "extent": [3, 2, 3] }
+                }
+            }));
+        q["waves"] = serde_json::json!([{
+            "id": "wave/landing", "anchor": "anchor/exit",
+            "mobs": [{ "entity": "minecraft:pillager", "count": 2 }]
+        }]);
+        let lose = &mut q["triggers"][0];
+        lose.as_object_mut().unwrap().remove("at");
+        lose["on"] = serde_json::json!({ "on": "body-enters", "state": "state/raiders" });
+        lose["requires_state"] =
+            serde_json::json!([{ "op": "at-least", "state": "state/raiders", "value": 1 }]);
+        let landing_quest = q["quests"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|x| x["id"] == "quest/landing")
+            .unwrap();
+        landing_quest["on_objective_complete"]["obj/muster"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({ "type": "spawn-wave", "wave": "wave/landing" }));
+    })
+}
+
+/// The campaign [`a_census_deed_waits_for_the_wave_that_feeds_it`] judges:
+/// the muster brings the raiders ashore (its line `arrives`) and seats the
+/// wave the census counts.
+fn a_census_deed_waits_for_its_wave_campaign() -> Campaign {
+    census_landing_fixture(
+        &["obj/muster", "obj/stand"],
+        &["obj/muster"],
+        serde_json::json!({ "kind": "minecraft:pillager" }),
+    )
+}
+
+/// **A census reads zero until a body it counts can stand in the world.**
+/// The loss fires when a raider reaches the census box; the raiders are a
+/// wave the muster seats, and the world is sealed against every natural
+/// spawn, so before the muster no raider exists and the census is 0 — which
+/// is what the datapack's census tick stores (`execute store result score …
+/// if entity @e[type=minecraft:pillager,…]`). An order that takes the stand
+/// before the muster would have the loss fail it there and print its `dies`
+/// before the muster's `arrives`; the loss's gate is shut there, so that order
+/// is not one this world plays, and no order shows a clash.
+#[test]
+fn a_census_deed_waits_for_the_wave_that_feeds_it() {
+    let c = a_census_deed_waits_for_its_wave_campaign();
+    let (path, deeds) = lost_landing(&c);
+    assert!(
+        at(&path, "obj/muster") < at(&path, "obj/stand"),
+        "the premise: the exported path musters before the stand: {path:?}"
+    );
+    assert_eq!(
+        deeds,
+        [("obj/stand".to_string(), "trigger/lose".to_string())],
+        "the premise: the loss is performed in front of the stand"
+    );
+    let refused = lost_landing_refusals(&c);
+    assert!(refused.is_empty(), "{refused:#?}");
+    let (_, bind) = branch::check_branches_bound(&c);
+    assert!(bind.states > 0 && bind.unproven == 0, "{bind:?}");
+}
+
+/// The same census counting the wave by its tag: the same answer.
+#[test]
+fn a_census_of_a_wave_deed_waits_for_the_wave() {
+    let c = census_landing_fixture(
+        &["obj/muster", "obj/stand"],
+        &["obj/muster"],
+        serde_json::json!({ "wave": "wave/landing" }),
+    );
+    let refused = lost_landing_refusals(&c);
+    assert!(refused.is_empty(), "{refused:#?}");
+}
+
+/// **A census of a kind no wave seats is read as it always was**: a body of
+/// it may stand in the box from the world's first state on, so the loss may
+/// fire before the muster and the order that takes the stand first shows the
+/// clash. The feed is what closes the gate, nothing else.
+#[test]
+fn a_census_no_wave_feeds_is_open_from_the_start() {
+    let c = census_landing_fixture(
+        &["obj/muster", "obj/stand"],
+        &["obj/muster"],
+        serde_json::json!({ "kind": "minecraft:zombie" }),
+    );
+    let refused = lost_landing_refusals(&c);
+    assert_eq!(refused.len(), 1, "{refused:#?}");
+    assert!(
+        refused[0].contains("[dies] obj/stand") && refused[0].contains("[arrives] obj/muster"),
+        "{}",
+        refused[0]
+    );
+}
+
+/// The campaign [`a_true_clash_behind_a_census_deed_still_refuses`] judges:
+/// the muster seats the raiders, and the first stroll is the line that brings
+/// the landing ashore.
+fn a_true_clash_behind_a_census_deed_campaign() -> Campaign {
+    census_landing_fixture(
+        &["obj/muster", "obj/stroll-1", "obj/stand"],
+        &["obj/stroll-1"],
+        serde_json::json!({ "kind": "minecraft:pillager" }),
+    )
+}
+
+/// **A real clash still refuses.** Once the muster has seated the raiders,
+/// the census may count one and the loss may fire: an order that musters,
+/// loses the landing in front of the stand and only then strolls shows the
+/// clash, the deed in its own place.
+#[test]
+fn a_true_clash_behind_a_census_deed_still_refuses() {
+    let c = a_true_clash_behind_a_census_deed_campaign();
+    let refused = lost_landing_refusals(&c);
+    assert_eq!(refused.len(), 1, "{refused:#?}");
+    let m = &refused[0];
+    assert!(
+        m.contains("[dies] obj/stand") && m.contains("[arrives] obj/stroll-1"),
+        "{m}"
+    );
+    let order = printed_order(m);
+    assert!(
+        at(&order, "obj/muster") < at(&order, "obj/stand")
+            && at(&order, "obj/stand") < at(&order, "obj/stroll-1"),
+        "{order:?}"
+    );
+}
+
+/// The branch of [`landing_fixture`] that holds the gate and loses the
+/// landing, realized: its exported path and the steps its world performs a
+/// deed in front of, by objective.
+fn lost_landing(c: &Campaign) -> (Vec<String>, Vec<(String, String)>) {
+    let flow = delvec::compiler::flow::Flow::new(c);
+    let r = branch::realize(c)
+        .into_iter()
+        .find(|r| r.branch.id == "branch/hold+branch/lost")
+        .expect("the hold+lost branch is enumerated");
+    let w = r
+        .world
+        .expect("a story world realizes the hold+lost branch");
+    let pt = flow.story_playthrough(w);
+    let ctx = pt.story.clone().expect("a story world's playthrough");
+    let path: Vec<String> = pt.steps.iter().map(|s| s.objective.clone()).collect();
+    let deeds = ctx
+        .deeds
+        .iter()
+        .map(|(i, a)| (path[*i].clone(), a.clone()))
+        .collect();
+    (path, deeds)
+}
+
+/// Where `o` stands on `path`.
+fn at(path: &[String], o: &str) -> usize {
+    path.iter()
+        .position(|x| x == o)
+        .unwrap_or_else(|| panic!("{o} on {path:?}"))
+}
+
+/// The `DW0485` refusals of the hold+lost branch.
+fn lost_landing_refusals(c: &Campaign) -> Vec<String> {
+    branch::check_branches(c)
+        .into_iter()
+        .filter(|d| d.code == "DW0485" && d.message.contains("branch/hold+branch/lost"))
+        .map(|d| d.message)
+        .collect()
+}
+
+/// The campaign [`a_deed_is_performed_in_front_of_its_own_step_in_every_order`]
+/// judges: the landing comes ashore at the muster, the loss can be performed
+/// only once the party has mustered and is performed in front of `obj/stand`,
+/// and the strolls are a strand of their own.
+fn a_deed_in_front_of_its_own_step_campaign() -> Campaign {
+    landing_fixture(
+        &["obj/muster", "obj/stand"],
+        Some("flag/mustered"),
+        &["obj/muster"],
+    )
+}
+
+/// **The town's raid, reduced.** The world that loses the landing performs the
+/// loss in front of `obj/stand`, and the exported path walks the strolls
+/// after it. A player may walk the strolls first; an order that does reaches
+/// the stand's place in the count before the party has mustered. The deed
+/// belongs to `obj/stand`'s step, not to whatever step comes at that count,
+/// and it can be performed only once the party has mustered: performed at the
+/// count it would fail the landing before it has come ashore, open `obj/stand`
+/// early (a failed objective's step is no act of the party's), and print its
+/// `dies` before the muster's `arrives`. Every order performs it in front of
+/// `obj/stand`, after the muster, so no order shows a clash.
+#[test]
+fn a_deed_is_performed_in_front_of_its_own_step_in_every_order() {
+    let c = a_deed_in_front_of_its_own_step_campaign();
+    let (path, deeds) = lost_landing(&c);
+    assert!(
+        at(&path, "obj/stand") < at(&path, "obj/stroll-1")
+            && at(&path, "obj/stand") < at(&path, "obj/stroll-2"),
+        "the premise: the strolls come after the stand on the exported path: {path:?}"
+    );
+    assert_eq!(
+        deeds,
+        [("obj/stand".to_string(), "trigger/lose".to_string())],
+        "the premise: the loss is performed in front of the stand"
+    );
+    let refused = lost_landing_refusals(&c);
+    assert!(refused.is_empty(), "{refused:#?}");
+    // Not vacuous: the search walked the branches to the end.
+    let (_, bind) = branch::check_branches_bound(&c);
+    assert!(bind.states > 0 && bind.unproven == 0, "{bind:?}");
+}
+
+/// The campaign [`a_deed_whose_gate_is_shut_where_its_step_stands_is_not_performed`]
+/// judges: the loss needs the first stroll walked, and that stroll brings the
+/// landing ashore.
+fn a_deed_whose_gate_is_shut_campaign() -> Campaign {
+    landing_fixture(
+        &["obj/muster", "obj/stroll-1", "obj/stand"],
+        Some("flag/strolled"),
+        &["obj/stroll-1"],
+    )
+}
+
+/// **A deed honours its own gate.** The loss is performed in front of
+/// `obj/stand` once `obj/stroll-1` has set `flag/strolled`, and that stroll
+/// brings the landing ashore. An order that musters and goes straight to the
+/// stand reaches it with the loss's gate shut: this world cannot perform the
+/// loss there, so that order is not one this world plays, and performing the
+/// loss anyway would print the landing's `dies` before its `arrives`. Every
+/// order this world plays walks the first stroll before the stand.
+#[test]
+fn a_deed_whose_gate_is_shut_where_its_step_stands_is_not_performed() {
+    let c = a_deed_whose_gate_is_shut_campaign();
+    let (path, deeds) = lost_landing(&c);
+    assert!(
+        at(&path, "obj/stroll-1") < at(&path, "obj/stand"),
+        "the premise: the exported path strolls before the stand: {path:?}"
+    );
+    assert_eq!(
+        deeds,
+        [("obj/stand".to_string(), "trigger/lose".to_string())]
+    );
+    let refused = lost_landing_refusals(&c);
+    assert!(refused.is_empty(), "{refused:#?}");
+}
+
+/// The campaign [`a_deed_in_its_place_still_shows_a_true_clash`] judges.
+fn a_deed_in_its_place_with_a_true_clash_campaign() -> Campaign {
+    landing_fixture(
+        &["obj/muster", "obj/stroll-1", "obj/stand"],
+        None,
+        &["obj/stroll-1"],
+    )
+}
+
+/// **A true clash still refuses.** The same documents with the loss ungated:
+/// a player may muster, lose the landing in front of `obj/stand` and only then
+/// walk the stroll that brings it ashore. That order is one this world plays,
+/// the deed in its own place, and it shows the clash; the exported order does
+/// not.
+#[test]
+fn a_deed_in_its_place_still_shows_a_true_clash() {
+    let c = a_deed_in_its_place_with_a_true_clash_campaign();
+    let (_, deeds) = lost_landing(&c);
+    assert_eq!(
+        deeds,
+        [("obj/stand".to_string(), "trigger/lose".to_string())]
+    );
+    let refused = lost_landing_refusals(&c);
+    assert_eq!(refused.len(), 1, "{refused:#?}");
+    let m = &refused[0];
+    assert!(m.contains("`anchor/exit` acts after it dies"), "{m}");
+    assert!(
+        m.contains("[dies] obj/stand") && m.contains("[arrives] obj/stroll-1"),
+        "{m}"
+    );
+    let order = printed_order(m);
+    assert!(
+        at(&order, "obj/muster") < at(&order, "obj/stand")
+            && at(&order, "obj/stand") < at(&order, "obj/stroll-1"),
+        "the order performs the deed in its place, the stroll after it: {order:?}"
+    );
+}
+
+/// The campaign [`a_deed_that_forbids_its_own_flag_is_performed_where_it_stands`]
+/// judges: the landing with no line that arrives, the loss ungated but for
+/// forbidding the flag it sets — so nothing but the deed's own flag can shut it.
+fn a_deed_that_forbids_its_own_flag_campaign() -> Campaign {
+    landing_fixture_with(&["obj/muster", "obj/stand"], None, &[], true)
+}
+
+/// **A deed writes nothing before it is performed, from the world's first
+/// state on.** The loss forbids `flag/lost`, the flag it sets, so it fires
+/// once. The story run places it in front of `obj/stand` with its gate open;
+/// the replay of the world's exported path (`DW0204`) and every order the
+/// branch search walks start from the same first state, so `flag/lost` is not
+/// held there either and the deed is performed where it stands.
+#[test]
+fn a_deed_that_forbids_its_own_flag_is_performed_where_it_stands() {
+    let c = a_deed_that_forbids_its_own_flag_campaign();
+    let (_, deeds) = lost_landing(&c);
+    assert_eq!(
+        deeds,
+        [("obj/stand".to_string(), "trigger/lose".to_string())],
+        "the premise: the story run performs the loss in front of the stand"
+    );
+    let prefabs =
+        delvec::compiler::registry::PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
+    let bad: Vec<_> = delvec::compiler::analyze::analyze_campaign(&c, &prefabs)
+        .into_iter()
+        .filter(|d| d.code == "DW0204")
+        .map(|d| d.message)
+        .collect();
+    assert!(bad.is_empty(), "{bad:#?}");
+    let refused = lost_landing_refusals(&c);
+    assert!(refused.is_empty(), "{refused:#?}");
+    let (_, bind) = branch::check_branches_bound(&c);
+    assert!(bind.states > 0 && bind.unproven == 0, "{bind:?}");
+}
+
+/// The campaign [`a_true_clash_behind_a_deed_that_forbids_its_own_flag_still_refuses`]
+/// judges: [`a_deed_in_its_place_with_a_true_clash_campaign`], the loss
+/// forbidding the flag it sets.
+fn a_true_clash_behind_a_deed_that_forbids_its_own_flag_campaign() -> Campaign {
+    landing_fixture_with(
+        &["obj/muster", "obj/stroll-1", "obj/stand"],
+        None,
+        &["obj/stroll-1"],
+        true,
+    )
+}
+
+/// **The search walks past such a deed.** [`a_deed_in_its_place_still_shows_a_true_clash`]
+/// with the loss forbidding its own flag: an order that musters, loses the
+/// landing in front of `obj/stand` and only then strolls still shows the
+/// clash. A walk that read the deed's own flag as held from the start stopped
+/// at the deed, and the clash went unseen.
+#[test]
+fn a_true_clash_behind_a_deed_that_forbids_its_own_flag_still_refuses() {
+    let c = a_true_clash_behind_a_deed_that_forbids_its_own_flag_campaign();
+    let refused = lost_landing_refusals(&c);
+    assert_eq!(refused.len(), 1, "{refused:#?}");
+    let m = &refused[0];
+    assert!(
+        m.contains("[dies] obj/stand") && m.contains("[arrives] obj/stroll-1"),
+        "{m}"
+    );
+}
+
+/// **One rule places a story world's deed and says whether it fires**, and
+/// every reader of the world's path agrees with it. Per story world of every
+/// fixture in this file: the story run that exports the path (its deeds, what
+/// it fired, the first step it calls incoherent), the replay `DW0204` makes of
+/// it (`Flow::replay`), the walk the branch search starts every order from
+/// (`Flow::walk_for`, `Walk::legal`/`Walk::take`) taking the exported order,
+/// and, at every step, under both the replay's stance and the guaranteed one
+/// (`Flow::walk_for_performing`), the look-ahead the path's readers take
+/// (`Walk::with_due_deeds`) and the act performed alone (`Walk::performing`,
+/// where no choice is due in front of the step) — each must perform exactly
+/// the deeds `Walk::take` performs there. Red on any difference. Bound:
+/// worlds, deeds and look-aheads counted.
+#[test]
+fn the_story_run_the_replay_and_the_order_walk_agree_on_every_deed() {
+    use delvec::compiler::flow::Flow;
+    let (mut worlds, mut deeds, mut bad) = (0usize, 0usize, Vec::new());
+    let (mut looked, mut shut) = (0usize, 0usize);
+    for (name, c) in &contradiction_fixtures() {
+        let flow = Flow::new(c);
+        for (k, run) in flow.story().runs.iter().enumerate() {
+            worlds += 1;
+            let pt = &run.playthrough;
+            let ctx = pt.story.clone().expect("a story world's playthrough");
+            let mut w = flow.walk_for(pt);
+            let mut walked: Vec<(usize, String)> = Vec::new();
+            let mut fired: std::collections::BTreeSet<String> = Default::default();
+            let mut first_illegal = None;
+            let mut g = flow.walk_for_performing(pt);
+            for (i, step) in pt.steps.iter().enumerate() {
+                if !w.legal(step) {
+                    first_illegal.get_or_insert(i + 1);
+                }
+                // At this state, every step still ahead that has deeds due in
+                // front of it is asked of each consumer, as an order that took
+                // it next would: what `Walk::take` performs there, what the
+                // look-ahead performs, and what the acts performed alone do.
+                for (later, s2) in pt.steps.iter().enumerate().skip(i) {
+                    let due: Vec<&str> = ctx.deeds_before(&s2.objective).collect();
+                    if due.is_empty() {
+                        continue;
+                    }
+                    let no_choice = !ctx.choices.iter().any(|(j, _)| *j == later);
+                    for (stance, walk) in [("replay", &w), ("guaranteed", &g)] {
+                        let took: std::collections::BTreeSet<String> = walk
+                            .clone()
+                            .take(s2)
+                            .deeds
+                            .into_iter()
+                            .map(|(a, _)| a)
+                            .collect();
+                        let ahead = walk.with_due_deeds(s2);
+                        let mut looks: Vec<std::collections::BTreeSet<String>> = vec![
+                            due.iter()
+                                .filter(|a| ahead.performed_deed(a))
+                                .map(|a| a.to_string())
+                                .collect(),
+                        ];
+                        if no_choice {
+                            let mut alone = walk.clone();
+                            for a in &due {
+                                alone = alone.performing(a);
+                            }
+                            looks.push(
+                                due.iter()
+                                    .filter(|a| alone.performed_deed(a))
+                                    .map(|a| a.to_string())
+                                    .collect(),
+                            );
+                        }
+                        for set in looks {
+                            looked += 1;
+                            shut += due.len() - set.len();
+                            if set != took {
+                                bad.push(format!(
+                                    "{name} world/{k} at step {} asking step {}: under the {stance} stance a look-ahead performs {set:?}, the walk {took:?}",
+                                    i + 1,
+                                    later + 1
+                                ));
+                            }
+                        }
+                    }
+                }
+                let _ = g.take(step);
+                let j = w.take(step);
+                for (a, f) in &j.deeds {
+                    walked.push((i, a.clone()));
+                    fired.extend(f.iter().cloned());
+                }
+                fired.extend(j.fired.iter().cloned());
+            }
+            let incoherent = run.incoherent.as_ref().map(|why| {
+                why.strip_prefix("step ")
+                    .and_then(|r| r.split(' ').next())
+                    .and_then(|n| n.parse::<usize>().ok())
+                    .expect("`step N (...)`")
+            });
+            let replayed = flow.replay(pt).err().map(|f| f.position);
+            deeds += ctx.deeds.len();
+            if walked != ctx.deeds {
+                bad.push(format!(
+                    "{name} world/{k}: run {:?}, walk {walked:?}",
+                    ctx.deeds
+                ));
+            }
+            if fired != run.fired {
+                bad.push(format!(
+                    "{name} world/{k}: fired by the run only {:?}, by the walk only {:?}",
+                    run.fired.difference(&fired).collect::<Vec<_>>(),
+                    fired.difference(&run.fired).collect::<Vec<_>>()
+                ));
+            }
+            if first_illegal != incoherent {
+                bad.push(format!(
+                    "{name} world/{k}: the run's first incoherent step {incoherent:?}, the walk's {first_illegal:?}"
+                ));
+            }
+            if replayed.is_some_and(|p| Some(p) != first_illegal && first_illegal.is_some()) {
+                bad.push(format!(
+                    "{name} world/{k}: the replay refuses at {replayed:?}, the walk at {first_illegal:?}"
+                ));
+            }
+            if first_illegal.is_some() && replayed.is_none() {
+                bad.push(format!(
+                    "{name} world/{k}: the walk refuses, the replay does not"
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+    assert!(
+        worlds > 50 && deeds > 5 && looked > 0 && shut > 0,
+        "worlds {worlds}, deeds {deeds}, looks {looked}, shut {shut}"
+    );
+}
+
 // --- the DW0485 fixtures, by name ----------------------------------------
 
 /// The campaign [`dies_then_acts_on_one_branch_is_dw0485`] judges.
@@ -1203,7 +2084,303 @@ fn contradiction_fixtures() -> Vec<(&'static str, Campaign)> {
         ("spooked_by_a_trigger", spooked_by_a_trigger_campaign()),
         ("knock_count", knock_count_campaign()),
         ("lift_gated_on_a_later_sibling", lift_gated_on_a_later_sibling_campaign()),
+        ("a_deed_in_front_of_its_own_step", a_deed_in_front_of_its_own_step_campaign()),
+        ("a_deed_whose_gate_is_shut", a_deed_whose_gate_is_shut_campaign()),
+        ("a_deed_in_its_place_with_a_true_clash", a_deed_in_its_place_with_a_true_clash_campaign()),
+        ("a_deed_that_forbids_its_own_flag", a_deed_that_forbids_its_own_flag_campaign()),
+        (
+            "a_census_deed_waits_for_its_wave",
+            a_census_deed_waits_for_its_wave_campaign(),
+        ),
+        (
+            "a_true_clash_behind_a_census_deed",
+            a_true_clash_behind_a_census_deed_campaign(),
+        ),
+        (
+            "a_true_clash_behind_a_deed_that_forbids_its_own_flag",
+            a_true_clash_behind_a_deed_that_forbids_its_own_flag_campaign(),
+        ),
+        ("a_purse_two_tallies_fill", a_purse_two_tallies_fill_campaign()),
+        ("a_bar_a_strand_must_be_primed_for", a_bar_a_strand_must_be_primed_for_campaign()),
+        ("a_count_two_strands_write", a_count_two_strands_write_campaign()),
     ]
+}
+
+/// **Two strands that write one count, one by setting it.** On the hold
+/// branch the watch seals the gate. `quest/count-set` sets `state/knocks` to
+/// five and `quest/count-add` adds one, each in its own quest, and neither
+/// reads the count; `quest/look-in` walks back in through the gate while the
+/// count is at most five. Adding then setting leaves five, setting then adding
+/// six: the two writes do not commute, so the two strands conflict although
+/// neither reads what the other writes.
+fn a_count_two_strands_write_campaign() -> Campaign {
+    campaign_with(|plan, quests, _| {
+        quest(quests, "quest/hold")["on_objective_complete"]["obj/watch"][0] = serde_json::json!({
+            "type": "close-gate",
+            "anchor": "anchor/door",
+            "happening": {
+                "verb": "seals",
+                "text": "The Keeper drops the bar across the gate.",
+                "subject": "anchor/door"
+            }
+        });
+        quests["content"]["state"] = serde_json::json!([{
+            "id": "state/knocks",
+            "initial": 0,
+            "note": "How many knocks the party has answered.",
+            "scope": "party"
+        }]);
+        for id in ["quest/count-set", "quest/count-add", "quest/look-in"] {
+            plan_quest(plan, id, &["quest/decide"]);
+        }
+        let qs = quests["content"]["quests"].as_array_mut().unwrap();
+        qs.push(after_the_fork(
+            "quest/count-set",
+            "obj/count-set",
+            serde_json::json!([]),
+            serde_json::json!([{"type": "set-state", "state": "state/knocks", "value": 5}]),
+        ));
+        qs.push(after_the_fork(
+            "quest/count-add",
+            "obj/count-add",
+            serde_json::json!([]),
+            serde_json::json!([{"type": "add-state", "state": "state/knocks", "amount": 1}]),
+        ));
+        qs.push(after_the_fork(
+            "quest/look-in",
+            "obj/look-in",
+            serde_json::json!([]),
+            serde_json::json!([{
+                "type": "narrate",
+                "text": "You slip back in.",
+                "when": {"requires_state": [
+                    {"op": "at-most", "state": "state/knocks", "value": 5}
+                ]},
+                "happening": {
+                    "verb": "arrives",
+                    "text": "The party slips back in through the gate.",
+                    "subject": "anchor/door"
+                }
+            }]),
+        ));
+    })
+}
+
+// --- the stubborn set -------------------------------------------------------
+
+/// A quest of one objective after the fork, with `bundle` as its completion.
+fn after_the_fork(id: &str, obj: &str, requires: Value, bundle: Value) -> Value {
+    serde_json::json!({
+        "id": id,
+        "trigger": {"type": "quest-complete", "quest": "quest/decide"},
+        "happening": {"verb": "learns", "text": "A beat of the night."},
+        "objectives": [{
+            "id": obj,
+            "type": "reach-anchor",
+            "anchor": "anchor/exit",
+            "radius": 2,
+            "requires_flags": requires,
+            "happening": {"verb": "learns", "text": "The party crosses the yard."}
+        }],
+        "on_objective_complete": {obj: bundle},
+        "on_complete": []
+    })
+}
+
+/// **Two strands that fill one purse, and a gate the purse pays.** On the hold
+/// branch the watch seals the gate. `quest/tally-a` and `quest/tally-b` each
+/// count, then pay a coin into `state/coins` behind a gate on their own count:
+/// neither strand is quiet, and neither reads anything the other writes, since
+/// two additions to one datum land on one value in either order.
+/// `quest/pay-the-gate` walks back in through the gate once two coins are
+/// paid, which after the seal is a clash. The stubborn set walks one tally at
+/// a time and still reaches every value of the purse at the gate.
+fn a_purse_two_tallies_fill_campaign() -> Campaign {
+    campaign_with(|plan, quests, _| {
+        quest(quests, "quest/hold")["on_objective_complete"]["obj/watch"][0] = serde_json::json!({
+            "type": "close-gate",
+            "anchor": "anchor/door",
+            "happening": {
+                "verb": "seals",
+                "text": "The Keeper drops the bar across the gate.",
+                "subject": "anchor/door"
+            }
+        });
+        quests["content"]["state"] = serde_json::json!([{
+            "id": "state/coins",
+            "initial": 0,
+            "note": "The coins the party has paid into the purse.",
+            "scope": "party"
+        }]);
+        for t in ["a", "b"] {
+            let id = format!("quest/tally-{t}");
+            plan_quest(plan, &id, &["quest/decide"]);
+            let (count, pay) = (format!("obj/{t}-count"), format!("obj/{t}-pay"));
+            let counted = format!("flag/{t}-counted");
+            let mut q = after_the_fork(
+                &id,
+                &count,
+                serde_json::json!([]),
+                serde_json::json!([{"type": "set-flag", "flag": counted}]),
+            );
+            q["objectives"]
+                .as_array_mut()
+                .unwrap()
+                .push(serde_json::json!({
+                    "id": pay,
+                    "type": "reach-anchor",
+                    "anchor": "anchor/exit",
+                    "radius": 2,
+                    "after": [count],
+                    "happening": {"verb": "learns", "text": "A coin goes in the purse."}
+                }));
+            q["on_objective_complete"][pay.as_str()] = serde_json::json!([
+                {
+                    "type": "narrate",
+                    "text": "The coin clinks.",
+                    "when": {"requires_flags": [counted]}
+                },
+                {"type": "add-state", "state": "state/coins", "amount": 1}
+            ]);
+            quests["content"]["quests"].as_array_mut().unwrap().push(q);
+        }
+        plan_quest(plan, "quest/pay-the-gate", &["quest/decide"]);
+        quests["content"]["quests"]
+            .as_array_mut()
+            .unwrap()
+            .push(after_the_fork(
+                "quest/pay-the-gate",
+                "obj/pay-the-gate",
+                serde_json::json!([]),
+                serde_json::json!([{
+                    "type": "narrate",
+                    "text": "You pay your way in.",
+                    "when": {"requires_state": [
+                        {"op": "at-least", "state": "state/coins", "value": 2}
+                    ]},
+                    "happening": {
+                        "verb": "arrives",
+                        "text": "The party pays its way back in through the gate.",
+                        "subject": "anchor/door"
+                    }
+                }]),
+            ));
+    })
+}
+
+/// **A clash that needs a step the stubborn set must add for a step it cannot
+/// take yet.** `quest/a-step-out` walks out by the postern; `quest/bar-the-exit`
+/// bars the postern, and is legal only once `quest/prime` has set
+/// `flag/primed`; `quest/prime` is not quiet (one of its lines is gated). Priming,
+/// barring, then stepping out uses the postern after it is barred. Stepping
+/// out conflicts with barring, which is not legal at the start, so a stubborn
+/// set that starts from stepping out must add what can make barring legal —
+/// priming — or it walks stepping out first and never sees the clash.
+fn a_bar_a_strand_must_be_primed_for_campaign() -> Campaign {
+    campaign_with(|plan, quests, _| {
+        for id in ["quest/a-step-out", "quest/prime", "quest/bar-the-exit"] {
+            plan_quest(plan, id, &["quest/decide"]);
+        }
+        let qs = quests["content"]["quests"].as_array_mut().unwrap();
+        qs.push(after_the_fork(
+            "quest/a-step-out",
+            "obj/step-out",
+            serde_json::json!([]),
+            serde_json::json!([{
+                "type": "narrate",
+                "text": "The moor is quiet.",
+                "happening": {
+                    "verb": "arrives",
+                    "text": "The party steps out by the postern and back.",
+                    "subject": "anchor/exit"
+                }
+            }]),
+        ));
+        qs.push(after_the_fork(
+            "quest/prime",
+            "obj/prime",
+            serde_json::json!([]),
+            serde_json::json!([
+                {"type": "set-flag", "flag": "flag/primed"},
+                {
+                    "type": "narrate",
+                    "text": "Somebody laughs on the wall.",
+                    "when": {"requires_flags": ["flag/lingered"]}
+                }
+            ]),
+        ));
+        qs.push(after_the_fork(
+            "quest/bar-the-exit",
+            "obj/bar-the-exit",
+            serde_json::json!(["flag/primed"]),
+            serde_json::json!([{
+                "type": "narrate",
+                "text": "The bolt goes home.",
+                "happening": {
+                    "verb": "seals",
+                    "text": "The party bars the postern behind it.",
+                    "subject": "anchor/exit"
+                }
+            }]),
+        ));
+    })
+}
+
+#[test]
+fn a_stubborn_set_walks_one_strand_at_a_time_and_keeps_the_clash() {
+    let c = a_purse_two_tallies_fill_campaign();
+    assert_exported_orders_clean(&c);
+    let (diags, bind) = branch::check_branches_bound(&c);
+    let d = find(diags, "DW0485");
+    assert!(d.message.contains("after it is sealed"), "{}", d.message);
+    let order = printed_order(&d.message);
+    let at = |o: &str| order.iter().position(|x| x == o);
+    assert!(
+        at("obj/a-pay") < at("obj/pay-the-gate") && at("obj/b-pay") < at("obj/pay-the-gate"),
+        "both coins are paid before the gate: {order:?}"
+    );
+    assert!(
+        bind.stubborn > 0,
+        "the stubborn set left a step out: {bind:?}"
+    );
+}
+
+#[test]
+fn a_stubborn_set_adds_what_can_open_a_step_it_conflicts_with() {
+    let c = a_bar_a_strand_must_be_primed_for_campaign();
+    assert_exported_orders_clean(&c);
+    let (diags, bind) = branch::check_branches_bound(&c);
+    let d = find(diags, "DW0485");
+    assert!(d.message.contains("after it is sealed"), "{}", d.message);
+    let order = printed_order(&d.message);
+    let at = |o: &str| order.iter().position(|x| x == o);
+    assert!(
+        at("obj/prime") < at("obj/bar-the-exit") && at("obj/bar-the-exit") < at("obj/step-out"),
+        "the order primes, bars, then steps out: {order:?}"
+    );
+    assert!(
+        bind.stubborn > 0,
+        "the stubborn set left a step out: {bind:?}"
+    );
+}
+
+/// **The footprints against the replay.** Over every `DW0485` fixture, at
+/// every play state some legal order reaches: two legal steps the footprints
+/// call free of conflict commute — each stays legal after the other, both
+/// orders reach one play state, each writes the same lines — and a step that is
+/// not legal stays not legal after any legal step outside its necessary
+/// enabling set. Bound: both kinds of check run, many times over.
+#[test]
+fn the_footprints_agree_with_the_replay() {
+    let (mut pairs, mut sets) = (0usize, 0usize);
+    for (name, c) in &contradiction_fixtures() {
+        let (p, s, bad) = branch::footprints_against_the_replay(c);
+        assert!(bad.is_empty(), "{name}: {bad:#?}");
+        pairs += p;
+        sets += s;
+    }
+    assert!(pairs > 100, "pairs of free steps checked: {pairs}");
+    assert!(sets > 100, "steps outside an enabling set checked: {sets}");
 }
 
 /// **Two orders that do the same steps can hold different flags.**
@@ -1671,9 +2848,9 @@ fn the_search_finds_what_walking_every_order_finds() {
         );
         with_clash += usize::from(!enumerated.is_empty());
     }
-    assert_eq!(fixtures.len(), 23, "every DW0485 fixture is compared");
+    assert_eq!(fixtures.len(), 33, "every DW0485 fixture is compared");
     assert_eq!(
-        with_clash, 18,
+        with_clash, 25,
         "the comparison binds: the fixtures that carry a clash carry one in both"
     );
 }

@@ -16,7 +16,9 @@ pub use region::*;
 
 use crate::compiler::failure::Failure;
 use crate::compiler::nav::walkway::WalkWays;
-use crate::compiler::nav::world::body::{Footprint, SNAP_RADIUS, STEP_COST_16, step_cost_16};
+use crate::compiler::nav::world::body::{
+    AFLOAT_CLIMB_OUT_CELLS, Footprint, SNAP_RADIUS, STEP_COST_16, step_cost_16,
+};
 use crate::compiler::nav::world::{Liveness, World};
 use crate::compiler::nav::{DW_WAYPOINT_NOT_STANDABLE, MovePlan};
 use crate::compiler::plan::{Plan, RegionEvents, Step};
@@ -85,6 +87,7 @@ impl World {
         &self,
         plan: &Plan,
     ) -> Vec<(LegRoute, BTreeSet<[i32; 3]>)> {
+        crate::compiler::nav::shot::fix_stances(plan, self);
         route_walked_legs(
             self,
             &critical_positions(plan),
@@ -138,7 +141,134 @@ impl World {
         fp: &Footprint,
         avoid: &dyn Fn([i32; 3]) -> bool,
     ) -> Option<Vec<[i32; 3]>> {
-        self.search(start, goal, fp, avoid, &|_| 1)
+        self.search(start, goal, fp, avoid, &|_| 1, false, false)
+    }
+
+    /// **The route leg's walk** (spec-0134 §10): [`World::find_path`] with the
+    /// water moves added — into a connected body of water, through it in every
+    /// direction, and out over the climb-out band — each water step priced at
+    /// the swim rate. Every proof of where the **party** walks asks this — the
+    /// critical path's legs and their export, a checkpoint's way on
+    /// (`DW0315`), the respawn walk, a shortcut's long route (`DW0373`/`DW0374`)
+    /// and a timed gate's disarm (`DW0393`); a body that is not a
+    /// player (an NPC, an actor, a wave's mob) keeps the dry walk.
+    ///
+    /// **And the hop** (spec-0113 §4.5): where that walk does not reach the
+    /// goal, the same search again with the jumps across a gap its frontier
+    /// meets that a body on cue makes ([`World::hops_fp`], proven by the
+    /// declared jump's own window) — so a leg that walks is routed exactly as
+    /// before, and a leg a hop carries is one the reach graph's simulator
+    /// proves a body makes, never one it merely could.
+    pub fn find_route(&self, start: [i32; 3], goal: [i32; 3]) -> Option<Vec<[i32; 3]>> {
+        let fp = Footprint::player();
+        self.search(start, goal, &fp, &|_| false, &|_| 1, true, false)
+            .or_else(|| self.search(start, goal, &fp, &|_| false, &|_| 1, true, true))
+    }
+
+    /// **The walk between two named cells**: an A* route from `from` to `to`,
+    /// each snapped to standable footing first — a step's cell is often the
+    /// block it acts on. `None` when either has no footing or no route joins
+    /// them.
+    pub(crate) fn route_between(&self, from: [i32; 3], to: [i32; 3]) -> Option<Vec<[i32; 3]>> {
+        let start = self.snap_standable(from, SNAP_RADIUS)?;
+        let goal = self.snap_standable(to, SNAP_RADIUS)?;
+        self.find_route(start, goal)
+    }
+
+    /// **The climbs out of the water at `c` the cell band does not make**
+    /// (spec-0134 §10): for each side, a standing cell one course over the
+    /// band's — its floor a partial support whose top is within the band's
+    /// reach plus the auto-step, a lily pad on the water — with headroom over
+    /// the water for the lift, that the reach graph's flown climb out lands a
+    /// body in ([`World::climbs_out_onto`]). The band's own edge is
+    /// [`World::swim_moves`]'s; this one is proven by flying it, as a hop is.
+    fn flown_climb_outs(&self, c: [i32; 3], fp: &Footprint) -> Vec<[i32; 3]> {
+        const HORIZ: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+        let mut out = Vec::new();
+        if !self.swims_in(c) {
+            return out;
+        }
+        let rise = AFLOAT_CLIMB_OUT_CELLS + 1;
+        // The highest floor the band climbs onto: a full support one course
+        // over the water's top cell, and the auto-step over it.
+        let band_top_16 = i64::from(c[1] + AFLOAT_CLIMB_OUT_CELLS)
+            * delvewright_dsl::metrics::FULL_16
+            + delvewright_dsl::metrics::MAX_AUTO_STEP_16;
+        for (dx, dz) in HORIZ {
+            let up = [c[0] + dx, c[1] + rise, c[2] + dz];
+            let headroom = (c[1] + 1..=c[1] + rise + 1)
+                .all(|y| !self.is_occupied([c[0], y, c[2]]) || self.is_water([c[0], y, c[2]]));
+            if headroom
+                && self.standable_fp(up, fp)
+                && self.feet_16_fp(up, fp) <= band_top_16
+                && self.climbs_out_onto(c, up)
+            {
+                out.push(up);
+            }
+        }
+        out
+    }
+
+    /// A player body afloat or submerged with its feet in `c`: water at the
+    /// feet (never lava, never a lethal volume) and water or air at the head.
+    pub fn swims_in(&self, c: [i32; 3]) -> bool {
+        let head = [c[0], c[1] + 1, c[2]];
+        self.is_water(c) && (self.is_water(head) || !self.is_occupied(head))
+    }
+
+    /// A body in `c` with water over its head too: a submerged cell, the run
+    /// of which a leg's breath debt is printed against.
+    pub fn submerged(&self, c: [i32; 3]) -> bool {
+        self.is_water(c) && self.is_water([c[0], c[1] + 1, c[2]])
+    }
+
+    /// The water moves out of `c` (spec-0134 §10). From a standable cell: into
+    /// an adjacent water cell at or under its level. From a water cell: to
+    /// every adjacent water cell of the body (a swimmer rises and dives), and
+    /// out onto a standable cell beside it within the climb-out band the
+    /// stranding proof uses (`AFLOAT_CLIMB_OUT_CELLS`), with headroom over the
+    /// water for the lift.
+    fn swim_moves(&self, c: [i32; 3], fp: &Footprint) -> Vec<[i32; 3]> {
+        const HORIZ: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+        let mut out = Vec::new();
+        if self.swims_in(c) {
+            for d in [
+                [-1, 0, 0],
+                [1, 0, 0],
+                [0, 0, -1],
+                [0, 0, 1],
+                [0, -1, 0],
+                [0, 1, 0],
+            ] {
+                let n = [c[0] + d[0], c[1] + d[1], c[2] + d[2]];
+                if self.swims_in(n) {
+                    out.push(n);
+                }
+            }
+            for (dx, dz) in HORIZ {
+                for rise in 0..=AFLOAT_CLIMB_OUT_CELLS {
+                    let up = [c[0] + dx, c[1] + rise, c[2] + dz];
+                    let headroom = (c[1] + 1..=c[1] + rise + 1).all(|y| {
+                        !self.is_occupied([c[0], y, c[2]]) || self.is_water([c[0], y, c[2]])
+                    });
+                    if headroom && self.standable_fp(up, fp) {
+                        out.push(up);
+                        break;
+                    }
+                }
+            }
+        } else if self.standable_fp(c, fp) {
+            for (dx, dz) in HORIZ {
+                for dy in [0, -1] {
+                    let n = [c[0] + dx, c[1] + dy, c[2] + dz];
+                    if self.swims_in(n) {
+                        out.push(n);
+                        break;
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// **A staged walk's route**: [`World::find_path_fp`] over the same walk
@@ -156,12 +286,16 @@ impl World {
         fp: &Footprint,
         ways: &WalkWays<'_>,
     ) -> Option<Vec<[i32; 3]>> {
-        self.search(start, goal, fp, &|_| false, &|c| ways.toll(c))
+        self.search(start, goal, fp, &|_| false, &|c| ways.toll(c), false, false)
     }
 
     /// The one A* every route above asks: `avoid` withholds cells, `toll`
     /// multiplies the step cost of entering a cell. A toll is never under one,
-    /// so the flat-step heuristic stays admissible and consistent.
+    /// so the flat-step heuristic stays admissible and consistent. `swim` adds
+    /// the water moves, `hop` the hops ([`World::hops_fp`]), each priced at
+    /// one flat step more than the columns it crosses, so the heuristic stays
+    /// admissible over it too.
+    #[allow(clippy::too_many_arguments)]
     fn search(
         &self,
         start: [i32; 3],
@@ -169,6 +303,8 @@ impl World {
         fp: &Footprint,
         avoid: &dyn Fn([i32; 3]) -> bool,
         toll: &dyn Fn([i32; 3]) -> u32,
+        swim: bool,
+        hop: bool,
     ) -> Option<Vec<[i32; 3]>> {
         if avoid(start) || avoid(goal) {
             return None;
@@ -201,12 +337,55 @@ impl World {
             if g > *g_score.get(&cur).unwrap_or(&u32::MAX) {
                 continue;
             }
-            let here = self.feet_16_fp(cur, fp);
-            for n in self.neighbors_fp(cur, fp) {
+            let wet = swim && self.swims_in(cur);
+            let mut next = if wet {
+                Vec::new()
+            } else {
+                self.neighbors_fp(cur, fp)
+            };
+            if swim {
+                for n in self.swim_moves(cur, fp) {
+                    if !next.contains(&n) {
+                        next.push(n);
+                    }
+                }
+            }
+            let hops = if hop && !wet {
+                self.hops_fp(cur, fp)
+            } else {
+                Vec::new()
+            };
+            // The hop pass's climbs out of the water past the cell band: a
+            // floor the flown climb out proves a body reaches.
+            if hop && wet {
+                for n in self.flown_climb_outs(cur, fp) {
+                    if !next.contains(&n) {
+                        next.push(n);
+                    }
+                }
+            }
+            for n in &hops {
+                if !next.contains(n) {
+                    next.push(*n);
+                }
+            }
+            let here = if wet { 0 } else { self.feet_16_fp(cur, fp) };
+            for n in next {
                 if avoid(n) {
                     continue;
                 }
-                let tentative = g + step_cost_16(here, self.feet_16_fp(n, fp)) * toll(n).max(1);
+                // spec-0134 §10: a step into or out of water is priced at the
+                // swim rate; the flat-step heuristic stays admissible because
+                // the swim is slower than the walk.
+                let cost = if hops.contains(&n) {
+                    let across = ((n[0] - cur[0]).abs() + (n[2] - cur[2]).abs()) as u32;
+                    STEP_COST_16 * (across + 1)
+                } else if wet || (swim && self.swims_in(n)) {
+                    swim_step_cost()
+                } else {
+                    step_cost_16(here, self.feet_16_fp(n, fp))
+                };
+                let tentative = g + cost * toll(n).max(1);
                 if tentative < *g_score.get(&n).unwrap_or(&u32::MAX) {
                     came_from.insert(n, cur);
                     g_score.insert(n, tentative);
@@ -216,6 +395,21 @@ impl World {
         }
         None
     }
+}
+
+/// The A* cost of one swum block (spec-0134 §10): the flat step's cost scaled
+/// by the measured swim rate over the walk's (`pacing.ticks-per-block-swimming`
+/// over `walk.ticks-per-block`), rounded up — never under the flat step, so the
+/// route's heuristic stays admissible.
+pub(in crate::compiler::nav) fn swim_step_cost() -> u32 {
+    static COST: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *COST.get_or_init(|| {
+        let swim = delvewright_dsl::metrics::Metrics::table()
+            .swim_ticks_per_block(&mut delvewright_dsl::metrics::Reads::new())
+            .expect("the metrics table defines the swim rate");
+        let ratio = swim / delvewright_dsl::metrics::walk_ticks_per_block();
+        ((f64::from(STEP_COST_16) * ratio).ceil() as u32).max(STEP_COST_16)
+    })
 }
 
 /// The player-visited critical-path positions in order, each tagged with whether
@@ -265,7 +459,40 @@ pub(in crate::compiler::nav) fn critical_positions(plan: &Plan) -> Vec<VisitedPo
         plan.campaign_start().map(|(_, pos)| pos),
         &plan.critical_path,
         &plan.critical_path_transport,
+        plan.act_stances.get(),
+        false,
     )
+}
+
+/// [`critical_positions`] as the walk proof and the exported route read
+/// them: with every landing ([`walked_positions_of`]).
+pub(in crate::compiler::nav) fn walked_critical_positions(plan: &Plan) -> Vec<VisitedPos> {
+    walked_positions_of(
+        plan.campaign_start().map(|(_, pos)| pos),
+        &plan.critical_path,
+        &plan.critical_path_transport,
+        plan.act_stances.get(),
+    )
+}
+
+/// [`positions_of`] **with the landing of every carry a step's completion
+/// makes** (a party `teleport`, a crossing): the move into the landing is a
+/// carry, and the leg on from it to the next position is a leg the walk proof
+/// walks — or rides, when the next objective declares a ride — and the route
+/// export exports. The walk proof (`DW0311`, the links and rides it takes) and
+/// the exported route read this enumeration; the proofs that ask where a
+/// respawned or carried body owes a walk read [`positions_of`], in which the
+/// way from such a step to the next position is the carry's. With the landing
+/// left out of the walk proof, a course ridden from the start line the story
+/// teleports the party to was neither proven nor exported, and the bot walked
+/// it with no ride.
+pub(in crate::compiler::nav) fn walked_positions_of(
+    start: Option<[i32; 3]>,
+    steps: &[Step],
+    transports: &[Option<[i32; 3]>],
+    shots: Option<&BTreeMap<String, [i32; 3]>>,
+) -> Vec<VisitedPos> {
+    positions_of(start, steps, transports, shots, true)
 }
 
 /// [`critical_positions`] over an arbitrary exported step list — the shared core,
@@ -283,10 +510,16 @@ pub(in crate::compiler::nav) fn critical_positions(plan: &Plan) -> Vec<VisitedPo
 /// of it is always a walk for `DW0311` to prove. It carries `src_step: 0`, the
 /// class-select step, which is what every `src_step > fire_step` filter already
 /// treats as preceding everything.
+///
+/// A `shot` step stands where it is loosed from: its stance in `shots`
+/// ([`crate::compiler::nav::shot::fix_stances`]), the cell the export hands
+/// the bot as its `stand`, never the target it hits.
 pub(in crate::compiler::nav) fn positions_of(
     start: Option<[i32; 3]>,
     steps: &[Step],
     transports: &[Option<[i32; 3]>],
+    shots: Option<&BTreeMap<String, [i32; 3]>>,
+    landings: bool,
 ) -> Vec<VisitedPos> {
     let mut out = Vec::new();
     if let Some(pos) = start {
@@ -300,7 +533,49 @@ pub(in crate::compiler::nav) fn positions_of(
         });
     }
     let mut transport_pending = false;
+    // The party sits in a vehicle after a ride that `stays` (spec-0135 §5).
+    let mut seated = false;
+    // ... and still sits there through every lapse waited after the act from
+    // the seat: each is waited where the party sits, a carry like the act.
+    let mut lapse_aboard = false;
     for (i, step) in steps.iter().enumerate() {
+        if lapse_aboard && matches!(step, Step::Expire { .. }) {
+            if let Some(at) = out.last().map(|p: &VisitedPos| p.pos) {
+                out.push(VisitedPos {
+                    pos: at,
+                    transport_before: true,
+                    talk_to: false,
+                    src_step: i,
+                    by_link: false,
+                    by_loop: true,
+                });
+            }
+            transport_pending = true;
+            continue;
+        }
+        if step.pos().is_some() {
+            lapse_aboard = false;
+        }
+        // An act done from the seat: the party is where the ride left it, and
+        // the move into the act is the ride's — a carry like a landing.
+        if seated && !matches!(step, Step::Ride { .. }) && step.pos().is_some() {
+            if let Some(at) = out.last().map(|p: &VisitedPos| p.pos) {
+                out.push(VisitedPos {
+                    pos: at,
+                    transport_before: true,
+                    talk_to: false,
+                    src_step: i,
+                    by_link: false,
+                    by_loop: true,
+                });
+            }
+            seated = false;
+            lapse_aboard = true;
+            // Whatever the party does next starts aboard: a ride on, which
+            // is a carry too.
+            transport_pending = true;
+            continue;
+        }
         // A carried step: a link's trigger step (spec-0083 §3.2) or a loop's
         // exercise step (spec-0086 §5.2). The leg into it ends where the party
         // stands to be carried, and the party goes on from where it is put down.
@@ -309,19 +584,28 @@ pub(in crate::compiler::nav) fn positions_of(
         // link and a loop look the same to every proof that reads positions
         // (spec-0086 §5.4).
         let carry = match step {
-            Step::Loop { pos, transport, .. } => Some((*pos, Some(*transport), false, true)),
+            Step::Loop { pos, transport, .. } | Step::Ride { pos, transport, .. } => {
+                Some((*pos, Some(*transport), false, true))
+            }
             _ => step
                 .stand()
                 .map(|stand| (stand, transports.get(i).copied().flatten(), true, false)),
         };
         if let Some((stand, to, by_link, by_loop)) = carry {
+            // A ride that starts aboard boards nobody: the party is carried to
+            // its start, where the last ride stayed (spec-0135 §5).
+            let aboard = matches!(step, Step::Ride { boards: false, .. });
+            seated = matches!(step, Step::Ride { stays: true, .. });
             out.push(VisitedPos {
                 pos: stand,
-                transport_before: transport_pending,
+                transport_before: transport_pending || aboard,
                 talk_to: false,
                 src_step: i,
                 by_link: false,
-                by_loop: false,
+                // Carried there by the vehicle, as a ride's landing is: no
+                // crossing between areas, whose landing every reader of a
+                // crossing would take for a new place the party is put down.
+                by_loop: aboard,
             });
             transport_pending = false;
             if let Some(to) = to {
@@ -337,8 +621,22 @@ pub(in crate::compiler::nav) fn positions_of(
             continue;
         }
         // A `trigger` step stands somewhere like an objective does: the party walks
-        // to what it strikes, so the leg to it is a leg the proof owes.
-        if let Some(pos) = step.pos() {
+        // to what it strikes, so the leg to it is a leg the proof owes — a shot
+        // to the stance it is loosed from.
+        // An area `interact` is used from the stance the build proved clicks
+        // its area (`nav::area_click`), the cell exported as its `stand`.
+        let loosed = match step {
+            Step::Trigger {
+                on: "shot",
+                trigger_id,
+                ..
+            } => shots.and_then(|m| m.get(trigger_id.as_str())).copied(),
+            Step::Interact { objective_id, .. } => {
+                shots.and_then(|m| m.get(objective_id.as_str())).copied()
+            }
+            _ => None,
+        };
+        if let Some(pos) = loosed.or_else(|| step.pos()) {
             out.push(VisitedPos {
                 pos,
                 transport_before: transport_pending,
@@ -349,11 +647,24 @@ pub(in crate::compiler::nav) fn positions_of(
             });
             transport_pending = false;
         }
-        // A transport marker on step `i` teleports the player when that step's
-        // objective completes — i.e. before the *next* visited position is reached,
-        // so the move INTO that next position is a ride, not a walk to validate.
-        if transports.get(i).and_then(|t| *t).is_some() {
+        // A transport marker on step `i` puts the party down at its landing when
+        // that step's objective completes. With `landings`, the move INTO the
+        // landing is the carry and the leg on from it is walked
+        // ([`walked_positions_of`]); without, the move into the next position
+        // is the carry.
+        let landing = transports.get(i).copied().flatten();
+        if !landings && landing.is_some() {
             transport_pending = true;
+        }
+        if let Some(to) = landing.filter(|_| landings) {
+            out.push(VisitedPos {
+                pos: to,
+                transport_before: true,
+                talk_to: false,
+                src_step: i,
+                by_link: false,
+                by_loop: false,
+            });
         }
     }
     out
@@ -388,9 +699,10 @@ pub fn check_critical_path_bound(
     plan: &Plan,
     world: &World,
 ) -> (RouteBinding, Result<(), Failure>) {
+    crate::compiler::nav::shot::fix_stances(plan, world);
     let (b, r) = route_with_links(
         world,
-        &critical_positions(plan),
+        &walked_critical_positions(plan),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
         &Carries::of_plan(plan),
@@ -404,9 +716,13 @@ pub fn check_critical_path_bound(
 /// [`Plan::relinked`] splices into the path. Empty for every campaign whose legs
 /// all walk.
 pub fn take_links(plan: &Plan, world: &World) -> Result<crate::compiler::plan::LinkTakes, Failure> {
+    // A shot's leg ends at its stance on this proof as on every other
+    // (`shot::fix_stances`): the links and rides a campaign declares are taken
+    // over the same legs the walk proof walks.
+    crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
-        &critical_positions(plan),
+        &walked_critical_positions(plan),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
         &Carries::of_plan(plan),
@@ -425,7 +741,7 @@ pub fn with_links_taken<'a>(
     prefabs: &crate::compiler::registry::PrefabRegistry,
     world: &World,
 ) -> Result<Option<Plan<'a>>, Failure> {
-    if plan.links.is_empty() && !plan.region_events.has_keep_out() {
+    if plan.links.is_empty() && !plan.region_events.has_keep_out() && plan.vehicles.is_empty() {
         return Ok(None);
     }
     let takes = take_links(plan, world).unwrap_or_default();
@@ -433,6 +749,15 @@ pub fn with_links_taken<'a>(
         return Ok(None);
     }
     let relinked = plan.relinked(prefabs, takes).map_err(|e| e.failure)?;
+    // One stance per shot, whichever plan of the lineage asks: the relinked
+    // plan is this plan with carries spliced in, and its shots are loosed from
+    // where this plan's are.
+    if let Some(m) = plan.act_stances.get() {
+        let _ = relinked.act_stances.set(m.clone());
+    }
+    if let Some(m) = plan.area_clicks.get() {
+        let _ = relinked.area_clicks.set(m.clone());
+    }
     // The relinked path is the proof's own decision: a second pass over it
     // must take nothing more, or the path and the proof disagree.
     if !take_links(&relinked, world)?.is_empty() {
@@ -458,9 +783,15 @@ pub fn take_branch_links(
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
 ) -> Result<crate::compiler::plan::LinkTakes, Failure> {
+    crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
-        &positions_of(start, &cp.steps, &cp.transport_by_step),
+        &walked_positions_of(
+            start,
+            &cp.steps,
+            &cp.transport_by_step,
+            plan.act_stances.get(),
+        ),
         region_events,
         ancestor,
         &Carries {
@@ -468,6 +799,10 @@ pub fn take_branch_links(
             gathers: &plan.gathers,
             live: &cp.live_links_by_step,
             steps: &cp.steps,
+            vehicles: &plan.vehicles,
+            declared: &plan.declared_rides,
+            aboard: &plan.rides_aboard,
+            courses: &plan.declared_courses,
         },
     )
     .1
@@ -511,7 +846,7 @@ pub(crate) fn critical_route_cells(plan: &Plan, world: &World) -> Vec<(usize, Ve
             if let (Some(a), Some(b)) = (
                 leg.snap_endpoint(pair[0].pos, pair[0].talk_to),
                 leg.snap_endpoint(pair[1].pos, pair[1].talk_to),
-            ) && let Some(path) = leg.find_path(a, b)
+            ) && let Some(path) = leg.find_route(a, b)
             {
                 cells.extend(path);
             }
@@ -804,6 +1139,17 @@ pub struct LegRoute {
     /// proven over. Exported in the waypoint metadata so the harness bot drives
     /// the climb the compiler proved; empty for every leg that climbs nothing.
     pub climbs: Vec<crate::compiler::nav::ClimbRun>,
+    /// The cells of `cells` a body swims in (spec-0134 §10), in path order —
+    /// exported as the leg's `water` so the harness admits liquid on this leg
+    /// and no other; empty for every dry leg.
+    pub water: Vec<[i32; 3]>,
+    /// The hops the route takes (spec-0113 §4.5, [`World::hops_fp`]), in
+    /// route order, as `(from, to, sprint, run_up)`: jumps across a gap no
+    /// declaration names, proven by the declared jump's own window
+    /// ([`World::hop_sprint`]). Exported among the leg's `jumps` so the
+    /// harness drives each as it drives a declared one; empty for every leg
+    /// the walk carries.
+    pub hops: Vec<([i32; 3], [i32; 3], bool, u32)>,
     /// The runtime-region state in force while the player walks this leg — the
     /// world the A* above actually ran in ([`World::walked_leg_region_state`]).
     ///
@@ -844,7 +1190,7 @@ impl LegRoute {
         let w: &World = owned.as_ref().unwrap_or(world);
         let start = w.snap_standable(from, SNAP_RADIUS)?;
         let goal = *self.cells.last()?;
-        w.find_path(start, goal)
+        w.find_route(start, goal)
     }
 }
 
@@ -880,9 +1226,15 @@ pub fn check_branch_path(
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
 ) -> Result<(), Failure> {
+    crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
-        &positions_of(start, &cp.steps, &cp.transport_by_step),
+        &walked_positions_of(
+            start,
+            &cp.steps,
+            &cp.transport_by_step,
+            plan.act_stances.get(),
+        ),
         region_events,
         ancestor,
         &Carries {
@@ -890,6 +1242,10 @@ pub fn check_branch_path(
             gathers: &plan.gathers,
             live: &cp.live_links_by_step,
             steps: &cp.steps,
+            vehicles: &plan.vehicles,
+            declared: &plan.declared_rides,
+            aboard: &plan.rides_aboard,
+            courses: &plan.declared_courses,
         },
     )
     .1
@@ -902,17 +1258,19 @@ pub fn check_branch_path(
 /// selection, endpoint snapping and per-leg gate seals as [`check_branch_path`];
 /// call it only after that check has succeeded (a leg that fails to snap or
 /// route is omitted, which cannot occur once the check has passed).
+#[allow(clippy::too_many_arguments)]
 pub fn branch_path_routes(
     world: &World,
     start: Option<[i32; 3]>,
     steps: &[Step],
     transports: &[Option<[i32; 3]>],
+    shots: Option<&BTreeMap<String, [i32; 3]>>,
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
 ) -> Vec<LegRoute> {
     route_walked_legs(
         world,
-        &positions_of(start, steps, transports),
+        &positions_of(start, steps, transports, shots, false),
         region_events,
         ancestor,
     )
@@ -941,7 +1299,10 @@ pub fn verify_exported_routes(world: &World, routes: &[LegRoute]) -> Result<(), 
         for &cell in &leg.cells {
             // A cell a route holds a body in on a climb (spec-0099) is a cell the
             // body can be in, though it stands on nothing.
-            if !leg_world.holds_body(cell) {
+            // A water cell of a route (spec-0134 §10) holds a body afloat.
+            if !leg_world.holds_body(cell)
+                && !(leg.water.contains(&cell) && leg_world.swims_in(cell))
+            {
                 return Err(Failure {
                     code: DW_WAYPOINT_NOT_STANDABLE,
                     message: format!(

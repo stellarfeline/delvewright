@@ -283,6 +283,8 @@ fn root_is_solo(root: &EffectRoot<'_>) -> bool {
         // spec-0086: a loop's `on_cross` runs from the server source after the
         // move (`Audience::Scheduled`).
         | EffectRoot::LoopCross(_)
+        // spec-0133: the clock settles from the schedule, with no acting player.
+        | EffectRoot::ObjectiveExpire { .. }
         | EffectRoot::ObjectiveComplete { .. }
         | EffectRoot::QuestComplete(_)
         | EffectRoot::TrapPayload(_)
@@ -350,9 +352,16 @@ fn standing_set(
     }
     // A grant addressed to the party blinds every player wherever they stand,
     // so where its root fired says nothing about where they are.
-    let to_actor = match f.eff.audience {
+    let to_actor = match &f.eff.audience {
         Some(delvewright_dsl::EffectAudience::Actor) => true,
         Some(delvewright_dsl::EffectAudience::Party) => false,
+        // spec-0134 §9: a grant aimed at bodies blinds no player.
+        Some(
+            delvewright_dsl::EffectAudience::Wave(_)
+            | delvewright_dsl::EffectAudience::Body(_)
+            | delvewright_dsl::EffectAudience::Npc(_)
+            | delvewright_dsl::EffectAudience::Bodies(_),
+        ) => return Default::default(),
         None => f.solo,
     };
     if !to_actor {
@@ -430,7 +439,9 @@ fn standing_set(
         | EffectRoot::AssemblyLand(_)
         // spec-0086: an `on_cross` addresses the party (`@a`) from the loop's
         // tick; every cell the party may stand on is a seat.
-        | EffectRoot::LoopCross(_) => population.clone(),
+        | EffectRoot::LoopCross(_)
+        // spec-0133: the clock runs out wherever the party stands.
+        | EffectRoot::ObjectiveExpire { .. } => population.clone(),
     }
 }
 

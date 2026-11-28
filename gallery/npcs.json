@@ -62,7 +62,11 @@
           "motivation": "Trade for whatever the hall's visitors are carrying.",
           "speech_style": "Brisk, transactional, never impolite."
         },
-        "role": "flavor"
+        "role": "flavor",
+        "variant": {
+          "profession": "minecraft:cartographer",
+          "variant": "minecraft:savanna"
+        }
       },
       {
         "anchor": "anchor/muster",
@@ -111,9 +115,26 @@
         },
         "role": "flavor",
         "watch": "none"
+      },
+      {
+        "anchor": "anchor/long-hall-groom",
+        "area": "area/long-hall",
+        "base_entity": "minecraft:cat",
+        "id": "npc/groom",
+        "name": "The Groom",
+        "persona": {
+          "archetype": "the yard cat who keeps the stable behind the long hall",
+          "motivation": "Keep the animals fed and the cart oiled.",
+          "speech_style": "Short, kindly, distracted by the hay."
+        },
+        "role": "flavor",
+        "variant": {
+          "collar": "blue",
+          "variant": "minecraft:tabby"
+        }
       }
     ]
   },
-  "dsl_version": "0.71.0",
+  "dsl_version": "0.89.0",
   "stage": "npcs"
 }

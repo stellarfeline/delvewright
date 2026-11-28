@@ -160,6 +160,58 @@ def test_the_ground_course_is_the_ground_the_whole_hands_each_column():
     assert st.Place(a).cell(lo[0], d - 1, lo[2]) == ("fill", "floor")
 
 
+def _at_the_sea(sea_below_floor: int) -> dict:
+    """The yard, its floor course at the sea's top course (`sea_below_floor`
+    0) or above it, its open south side's ring over a sea floor two courses
+    under the floor course, every other ring column at the floor course."""
+    a = next(x for x in json.loads(ALLOCATIONS.read_text(encoding="utf-8")) if x["place"] == "node/yard")
+    a = json.loads(json.dumps(a))
+    d = a["datum_y"] + 3
+    a["datum_y"] = d
+    a["space"][0][1] += 3
+    a["space"][1][1] += 3
+    lo, hi = a["space"]
+    for c in a["ground"]["columns"]:
+        c["top"] = d - 1
+        c["blocks"] = ["minecraft:sand"] * d
+    a["ground"]["perimeter"] = [[x, d - 3 if z == hi[2] + 1 else d - 1, z] for x, _, z in a["ground"]["perimeter"]]
+    a["ground"]["sea_y"] = d - 1 - sea_below_floor
+    return a
+
+
+def test_an_open_side_at_the_sea_meets_the_sea():
+    """A place whose floor course is the sea's top course meets the sea on a
+    side it leaves open: the side's ring holds the sea's water from its
+    ground up under the walk plane, never ground standing to the surface; a
+    walled side's ring, a place standing over the sea and a horizon with no
+    sea keep the ground course."""
+    st = _starter_module()
+    a = _at_the_sea(0)
+    lo, hi = a["space"]
+    d = a["datum_y"]
+    z = hi[2] + 1  # the open south side's ring
+    p = st.Place(a)
+    run = [(x, z) for x in range(lo[0], hi[0] + 1)]
+    assert run and all(p.cell(x, d - 1, z) == ("fill", "sea") for x, z in run), "the floor course at the sea"
+    assert all(p.cell(x, d - 2, z) == ("fill", "sea") for x, z in run), "the sea down to the ground"
+    assert all(p.cell(x, d - 3, z)[1] != "sea" for x, z in run), "the ground under it"
+    # the corners: the south side meets walled east and west sides
+    assert p.cell(lo[0] - 1, d - 1, z)[1] != "sea" and p.cell(hi[0] + 1, d - 1, z)[1] != "sea"
+    # inside the space the place's own ground course stands
+    assert p.cell(lo[0], d - 1, hi[2])[1] != "sea"
+    # a place standing a course over the sea, and no sea at all: ground
+    assert st.Place(_at_the_sea(1)).cell(lo[0], d - 1, z)[1] != "sea"
+    b = _at_the_sea(0)
+    del b["ground"]["sea_y"]
+    assert st.Place(b).cell(lo[0], d - 1, z)[1] != "sea"
+
+
+def test_the_sea_in_the_ring_is_written_as_water(tmp_path: pathlib.Path):
+    p = program_of(tmp_path, _at_the_sea(0))
+    assert p["palette"]["sea"] == "minecraft:water[level=0]"
+    assert "sea" not in program_of(tmp_path, _at_the_sea(1))["palette"]
+
+
 # ---------------------------------------------------------------- an opening touches the room
 
 
@@ -336,6 +388,74 @@ def test_a_drawn_way_up_to_a_raised_opening_stands_no_ladder(monkeypatch):
     assert "at most one course over the walk plane" in str(e.value)
 
 
+def _lid_alloc() -> dict:
+    """A roofed 11x7x9 place whose lid (course 6) is cut by a 3x3 hole the
+    neighbour above comes down through, five courses over the walk plane:
+    a stair through a hole in a ceiling (a vault under a yard)."""
+    return {"place": "node/vault", "extent": [11, 7, 9], "space": [[1, 1, 1], [9, 6, 7]], "datum_y": 1,
+            "ground": {"base": "ground", "columns": []},
+            "seams": [{"edge": "edge/yard-to-vault", "face": "up", "cells": [[7, 6, 3], [9, 6, 5]], "bar": None,
+                       "owns_plane": False, "other": "node/yard", "answer_with": ["stair"], "rise": 0}],
+            "sides": [], "voids": [], "brief": {"kind": "roofed"}, "owed_anchors": [], "parts": []}
+
+
+def test_a_stair_up_through_a_hole_in_the_lid_stands_its_last_treads_in_the_hole(monkeypatch):
+    """A stair through a hole in a ceiling stands its last treads in the hole
+    itself, flush with the floor above. A drawing that climbs to the hole
+    (`Model.climbs_to`) writes those treads into the opening's cells, and the
+    program claims them the way's with the block in them; any other drawing's
+    write into an opening is still skipped. Bound: the three treads of the
+    hole's middle row and the three solid cells beside them."""
+    import pytest
+
+    st = _starter_module()
+    tread = "minecraft:stone_brick_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]"
+    head = [(8, 6, z) for z in (3, 4, 5)]       # the last treads, in the hole
+    sill = [(9, 6, z) for z in (3, 4, 5)]       # the floor above's own course, in the hole
+
+    def stair(climbs: bool):
+        def build(place):
+            m = st.Model(place)
+            if climbs:
+                m.climbs_to("edge/yard-to-vault")
+            for z in (3, 4, 5):
+                for i, x in enumerate(range(3, 8)):     # one course a column, up to the hole
+                    y = 1 + i
+                    for yy in range(1, y):
+                        m.set(x, yy, z, "minecraft:stone_bricks")
+                    m.set(x, y, z, tread)
+                for x in (8, 9):
+                    for yy in range(1, 6):
+                        m.set(x, yy, z, "minecraft:stone_bricks")
+                m.set(8, 6, z, tread)
+                m.set(9, 6, z, "minecraft:stone_bricks")
+            return m
+        return build
+
+    with pytest.raises(SystemExit) as e:
+        _plot_of(st, _lid_alloc(), stair(False), monkeypatch)
+    assert "Model.climbs_to(edge)" in str(e.value)
+
+    _plot_of(st, _lid_alloc(), stair(True), monkeypatch)
+    p = st.Plot(_lid_alloc())
+    for c in head:
+        kind = p.cell(*c)
+        assert kind[:2] == ("claim", "yard-to-vault-way") and p.block_of(kind) == tread, (c, kind)
+    for c in sill:
+        kind = p.cell(*c)
+        assert kind[:2] == ("claim", "yard-to-vault-way") and p.block_of(kind) == "minecraft:stone_bricks", (c, kind)
+    assert p.cell(7, 6, 4) == ("claim", "yard-to-vault-way", None), "the hole's first row stays open"
+    assert p.model.skipped == 0
+
+    def stray(place):
+        m = st.Model(place)
+        m.set(7, 6, 4, "minecraft:stone_bricks")
+        return m
+
+    _plot_of(st, _lid_alloc(), stray, monkeypatch)
+    assert st.Plot(_lid_alloc()).model.skipped == 1, "a drawing that does not climb to the hole writes nothing in it"
+
+
 def test_floor_that_reads_as_joined_through_a_corner_no_body_passes_is_refused(monkeypatch):
     """A cell a body cannot reach, diagonally beside one it does at the same
     course, with a block in each of the two cells between them, reads as a
@@ -374,3 +494,45 @@ def test_floor_that_reads_as_joined_through_a_corner_no_body_passes_is_refused(m
     st.Plot.BUILD = staticmethod(corner(False))
     doc = st.plot_program(_front_alloc(), "seen")
     assert doc["contract"]["edges"]
+
+
+def test_a_void_the_fixed_ground_stands_in_is_surveyed_as_that_ground(monkeypatch):
+    """A raised seam's sill lying on the whole's fixed ground (a void of the
+    allocation, its block in `ground.fixed`) is surveyed as that ground, so
+    a body stands in the opening and a stair from it reaches the room; a
+    void another place owns stays `structure_void`, read as air; and the
+    ground's own block is never the program's to be refused."""
+    st = _starter_module()
+    a = _raised_alloc()
+    sill = [[x, 2, 1] for x in range(1, 8)]
+    a["voids"] = [{"cells": [[1, 2, 1], [7, 2, 1]], "owner": "the whole's fixed ground"},
+                  {"cells": [[8, 1, 4], [8, 1, 4]], "owner": "`node/next`"}]
+    a["ground"] = {"base": "ground", "columns": [],
+                   "fixed": [{"block": "minecraft:podzol", "cell": c} for c in sill]}
+    asked: list = []
+
+    def survey(_delvec, request):
+        asked.append(request)
+        solid = {(x, y, z) for x, y, z, b in request["blocks"] if b != "minecraft:structure_void"}
+        stand = sorted([x, y, z] for (x, y, z) in {(x, y + 1, z) for x, y, z in solid} if (x, y, z) not in solid)
+        return {"standable": stand, "reached": stand, "sealed": [], "joined": [], "unsupported": [],
+                "refused": [{"block": b} for b in sorted({b for *_, b in request["blocks"]})
+                            if b == "minecraft:podzol"],
+                "containers": [],
+                "malformed": [{"block": b, "why": "leaves out a property"}
+                              for b in sorted({b for *_, b in request["blocks"]}) if b == "minecraft:podzol"]}
+
+    def build(place):
+        m = st.Model(place)
+        m.climbs_to("edge/top-to-flight")
+        for x in range(1, 8):
+            m.set(x, 1, 2, "minecraft:stone_bricks")
+            m.set(x, 1, 3, "minecraft:stone_brick_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]")
+        return m
+
+    monkeypatch.setattr(st, "ask_engine", survey)
+    st.Plot.BUILD = staticmethod(build)
+    st.plot_program(a, "seen")
+    at = {(x, y, z): b for x, y, z, b in asked[-1]["blocks"]}
+    assert all(at.get(tuple(c)) == "minecraft:podzol" for c in sill), [at.get(tuple(c)) for c in sill]
+    assert at[(8, 1, 4)] == "minecraft:structure_void"

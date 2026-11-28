@@ -43,8 +43,10 @@ impl Build {
                 unheld_climb: Default::default(),
                 material: Default::default(),
                 footprints: Default::default(),
+                tipping: Default::default(),
                 hiding: Default::default(),
                 hurting: Default::default(),
+                rails: Default::default(),
                 leaves: Default::default(),
             },
             p,
@@ -307,27 +309,25 @@ fn the_two_escapes_are_seen() {
 }
 
 /// spec-0113 A10 / §5.3: the budget is refused, never truncated. The Bell
-/// yard's closure at the shipped budget completes; at a budget under its own
-/// work it stops, says so, and `DW0921`'s judgement refuses it as `DW1042`.
+/// yard's closure under its world's own ceiling completes; at a budget under
+/// its own work it stops, says so, and `DW0921`'s judgement refuses it as
+/// `DW1042`.
 #[test]
 fn a_graph_over_budget_is_refused() {
     let w = bell_yard();
     let full = w.body_reach(&[[5, 1, 5]]);
     assert_eq!(full.over_budget, None);
     let work = full.simulated + full.credited;
-    assert!(
-        work < delvewright_dsl::metrics::REACH_BUDGET_STATES,
-        "{work}"
-    );
+    assert!(work > 0 && work <= full.ceiling.work(), "{work}");
     let mut p = ReachParams::shipped(false);
-    p.budget = work / 2;
+    p.budget = Some(work / 2);
     let partial = w.body_reach_at(&[[5, 1, 5]], &p);
     assert_eq!(partial.over_budget, Some(work / 2));
     let mut b = ReachBinding::default();
     b.add(&w, &partial);
     let f = crate::compiler::nav::reach_budget_failure(&b, work / 2);
     assert_eq!(f.code.id(), "DW1042");
-    assert!(f.message.contains("past the ceiling"), "{}", f.message);
+    assert!(f.message.contains("past a ceiling"), "{}", f.message);
 }
 
 /// The finer launch set the convergence test (spec-0113 A7) builds beside the
@@ -1551,5 +1551,41 @@ fn a_node_records_the_same_variant_whatever_the_flight_memo_holds() {
         moved.len(),
         flown.len(),
         &moved[..moved.len().min(8)]
+    );
+}
+
+/// **A launch that touches down on a big dripleaf's leaf rests nowhere.** The
+/// leaf's box catches the body (the simulator reads its cell as a floor), but
+/// the leaf tips it off, so `landing_cells` credits no cell over it; over the
+/// same cell in moss it credits that cell.
+#[test]
+fn a_touchdown_on_a_leaf_that_tips_is_no_landing() {
+    let world = |top: &str| {
+        let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+        for x in 0..7 {
+            for z in 0..5 {
+                cells.push(([x, 62, z], "minecraft:stone"));
+                cells.push((
+                    [x, 63, z],
+                    if [x, z] == [3, 2] {
+                        top
+                    } else {
+                        "minecraft:moss_block"
+                    },
+                ));
+            }
+        }
+        crate::compiler::nav::testkit::blocks_world(&cells)
+    };
+    let body = Attributes::PLAYER;
+    let feet = [3.5, 64.0, 2.5];
+    let moss = world("minecraft:moss_block");
+    let memo = moss.graph_memo(&ReachParams::shipped(false));
+    assert_eq!(landing_cells(&memo.dense, &body, feet), vec![[3, 64, 2]]);
+    let leaf = world("minecraft:big_dripleaf[facing=east,tilt=none,waterlogged=false]");
+    let memo = leaf.graph_memo(&ReachParams::shipped(false));
+    assert_eq!(
+        landing_cells(&memo.dense, &body, feet),
+        Vec::<[i32; 3]>::new()
     );
 }

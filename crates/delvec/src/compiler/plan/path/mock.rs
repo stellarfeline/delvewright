@@ -117,9 +117,8 @@ pub(super) fn change_terms(
 ///
 /// The terms are read off the world WITHOUT the act — its participation and its
 /// deed removed, walked up to `si` — against that state once the act's own
-/// bundle has fired there ([`crate::compiler::flow::Walk::performed_alone`]). The
-/// world's own walk credits a performed act's flags from the start (spec-0108
-/// §4.1), so it holds no state in front of the act to tell the change by.
+/// bundle has fired there ([`crate::compiler::flow::Walk::performed_alone`]):
+/// the change the act alone makes, whatever the world credits around it.
 pub(super) fn mocks_before(
     campaign: &Campaign,
     flow: &crate::compiler::flow::Flow<'_>,
@@ -170,6 +169,11 @@ pub(super) fn mocks_before(
                 .filter(|(_, a)| a != act)
                 .cloned()
                 .collect(),
+            choices: ctx.choices.clone(),
+            triggers: ctx.triggers.clone(),
+            slots: ctx.slots.clone(),
+            owed: ctx.owed.clone(),
+            held: ctx.held.clone(),
         }));
         let mut walk = flow.walk_for(&without);
         for st in &path.steps[..si] {
@@ -185,7 +189,28 @@ pub(super) fn mocks_before(
             walk = walk.performing(a);
         }
         let alone = walk.performed_alone(act);
-        let (before, after) = change_terms(campaign, &walk, &alone);
+        let (mut before, mut after) = change_terms(campaign, &walk, &alone);
+        // An objective the act fails is asserted settled failed after it, and
+        // not before.
+        for o in campaign
+            .quests
+            .content
+            .quests
+            .iter()
+            .flat_map(|q| &q.objectives)
+            .map(|o| o.id().as_str())
+            .filter(|o| alone.failed(o) && !walk.failed(o))
+        {
+            let term = |negate: bool| GateTerm {
+                objective: crate::compiler::plan::failed_score(o),
+                party: true,
+                min: Some(1),
+                max: Some(1),
+                negate,
+            };
+            before.push(term(true));
+            after.push(term(false));
+        }
         out.push(Step::Mock {
             act: act.to_string(),
             kind: kind.to_string(),

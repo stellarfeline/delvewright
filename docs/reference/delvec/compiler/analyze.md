@@ -105,8 +105,12 @@ real classifier, and prints its binding count.
 
 **The branch-coherent flow model (`compiler::flow`).** Reachability is not one
 union fixpoint over "every `set-flag` anywhere". A **choice group** is a dialogue
-node with ≥2 options that each set a flag — taking one means not taking its
-siblings, so the options are XOR alternatives. A **world** picks one alternative
+node's flag-setting options — taking one means not taking its siblings, so the
+options are XOR alternatives — and, where no option of the node completes an
+objective, a **decline** alternative that takes none of them (a player may leave
+a conversation; a choice that completes nothing is one nobody is made to take);
+a node with fewer than two alternatives is no group. The groups that vary are
+the ones whose flags a gate or a declared branch point's `forks_on` reads. A **world** picks one alternative
 per group (the product over the *flag-reading* groups only, capped at 512;
 groups past the cap stay unconstrained).
 The fixpoint runs **per world**, and a quest/objective is reported unreachable
@@ -194,11 +198,16 @@ and entry deeds — the sequence `validation/world-path-<k>.json`
 publishes) is replayed by the same rule, and its violation is `DW0204` naming the
 branch and the file: the branch runs walk that file as the bot ladder walks the
 critical path, and the harness fails a walk whose `campaign-complete` arrives
-while objective steps remain. A branch path orders every quest its world
+while objective steps remain. Every coherent story world's path must also pay what it
+reads (`Flow::story_debts`, [`flow`](flow.md)): a flag a step reads, or the
+option the world's selection chose, that no act the world performs can set
+there is `DW0204` naming the world and its `world-path-<k>.json`. A branch path orders every quest its world
 completes by `depends_on` (`flow::dag_order`); a quest that can end the delve
 (any `campaign-complete` in its effect lists, nested ones included) is held
 until no other quest is ready, so an optional strand that becomes ready beside
-the ending is walked before it. `compiler::plan`'s gate-aware reachability (`DW0306`) judges the same
+the ending is walked before it. Both this order and the exported path's
+(`flow::finale_order`) also walk a mode's held quests outside it wherever the
+dependency order allows ([`mode`](mode.md)). `compiler::plan`'s gate-aware reachability (`DW0306`) judges the same
 sequence, so the static proofs and the exported bot contract agree by
 construction. When no world completes the finale the campaign is already
 `DW0201`; the model then degenerates to the whole closure so the geometry-only

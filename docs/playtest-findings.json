@@ -2334,21 +2334,8 @@
     },
     {
       "applies_when": {
-        "files": [
-          "world.json"
-        ],
-        "kind": "dsl",
-        "match": {
-          "has": [
-            "premise",
-            "target_minutes"
-          ],
-          "not_in": {
-            "test_level": [
-              true
-            ]
-          }
-        }
+        "glob": "design/README.md",
+        "kind": "campaign"
       },
       "binding": {
         "file": "design-record.json",
@@ -2363,7 +2350,7 @@
       "finding": "a delve whose approved concept art is entirely night scenes was built, rendered and reviewed under noon daylight, because the world's time of day is an optional declaration written at the first authoring step, before the art the design gate approves exists, and nothing between the gate and the build compares the two; the mismatch was found by eye on the first point-of-view frame, after the build and the render had already been paid for",
       "general_form": "the world state a campaign declares and the art its design gate approved are held to each other before the build spends a render: the declaration is refused, or reported at the step that can still change it, when the approved reference and the declared world disagree about a property both state",
       "id": "drill3-01",
-      "note": "Closed by spec-0061: DW0890 holds the approved design's rows to the skies the world can reach, at validation, before anything is placed. The binding counts rows in validation/design-record.json, which every build writes even with no record, so a campaign that has approved no design counts zero. applies_when counts world.json's content unless it declares `test_level: true` (spec-0122 §7.2): every campaign owes a design gate except a declared test level, a level built to try something with no approved design, which may not also carry design.json (DW1061); the staging gate refuses the declaration before any row is read unless the build's manifest carries it too (`test_level_refusal`). So INAPPLICABLE is reachable only for a declared test level built from its declaration, and any other zero is UNBOUND, refused. A skipped design gate is not a design choice.",
+      "note": "Closed by spec-0061: DW0890 holds the approved design's rows to the skies the world can reach, at validation, before anything is placed. The binding counts rows in validation/design-record.json, which every build writes even with no record. Reference pictures are an optional step of the design gate, so a campaign that approved its design without them carries no design record and measures zero on both sides: INAPPLICABLE, counted and named, never a refusal. applies_when counts the approved set the design gate names in design/README.md, the file the same step writes beside design.json, so a record lost from an approved set is UNBOUND rather than read as a choice of no pictures; an approved image left under design/ with no record is refused earlier, at validation, by DW0890 itself, and a present record is held whole by drill3-03.",
       "round": "drill-3",
       "triage": "capability"
     },
@@ -2405,19 +2392,13 @@
     {
       "applies_when": {
         "files": [
-          "world.json"
+          "design.json"
         ],
         "kind": "dsl",
         "match": {
           "has": [
-            "premise",
-            "target_minutes"
-          ],
-          "not_in": {
-            "test_level": [
-              true
-            ]
-          }
+            "references"
+          ]
         }
       },
       "binding": {
@@ -2433,7 +2414,7 @@
       "finding": "the built areas bore no resemblance to the design set approved at the gate — a flat sand floor in a box of cobble where the approved image is a tide-cut stair on a black rock headland — and nothing in the pipeline put the two side by side: the build compares the sky and nothing else, and no rendered view of the built world was required to answer any approved image",
       "general_form": "a built world and the design set its gate approved are assembled into one comparison before the build is reviewed: every approved reference is answered by a stated view of the BUILT world, so the disagreement is put in front of a reader rather than left to be remembered; the likeness itself is that reader's judgement and no machine's",
       "id": "drill3-03",
-      "note": "Closed by spec-0070: DW0900 holds every row of design.json to a camera of design/cameras.json, through camera::tally — the one comparison between the two documents, which bind_answers is. A present record leaving any approved picture unanswered refuses delvec build (exit 3) before a piece is seated and delvec cameras scene emission (exit 2); a camera answering no row refuses the build under DW0721, the record's own rule, which the build read past until now. The absent record is not refused at the build, because the first build of every campaign is the build its cameras are written against: it is a measured zero on the binding line and in validation/design-record.json (cameras, answered, unanswered_rows), and it is refused HERE. The binding counts `answered`, so a campaign with rows and no camera reads UNBOUND. applies_when is drill3-01's, for drill3-01's reason: every campaign but a declared test level owes a design gate, so for any other campaign a zero is a refusal. The human reading this row also names — whether what was built LOOKS like the picture — is unchanged and stays a person's, at the contact sheet and the storybook; what the engine now guarantees is that the pair they look at exists.",
+      "note": "Closed by spec-0070: DW0900 holds every row of design.json to a camera of design/cameras.json, through camera::tally — the one comparison between the two documents, which bind_answers is. A present record leaving any approved picture unanswered refuses delvec build (exit 3) before a piece is seated and delvec cameras scene emission (exit 2); a camera answering no row refuses the build under DW0721, the record's own rule. A record with rows and no camera record at all is not refused at the build, because the first build of every campaign is the build its cameras are written against: it is a measured zero on the binding line and in validation/design-record.json (cameras, answered, unanswered_rows), and it is refused HERE. The binding counts `answered`; applies_when counts design.json's record itself, so a present record — empty, or with any picture no camera answers — reads UNBOUND, and a campaign that approved its design without reference pictures carries no design.json and reads INAPPLICABLE, counted and never refused. The human reading this row also names — whether what was built LOOKS like the picture — is unchanged and stays a person's, at the contact sheet and the storybook; what the engine guarantees is that the pair they look at exists.",
       "round": "drill-3",
       "triage": "capability"
     },
@@ -3971,6 +3952,338 @@
       "id": "latch-01",
       "note": "Direction: it can let something ship — a walk the model proved across a door's open leaf for a body that opens nothing is one the game refuses — and it cannot turn a proof red. The party was already read right: a door's shut and open leaves stand on two faces, so a body that sets the door before it steps is never stopped by it (`Leaf::stops_crossing` with `may_use`). Closed by `blockshape::leaf` (the door's leaf per `facing`, `hinge` and `open`, from the jar's tables), read by the walk for every door cell, and `DW1068`, which refuses a walked leg across a leaf its mover cannot set and names the `facing` and `hinge` that clear the way. The binding counts the door cells whose leaf the walk reads (`validation/door-leaves.json` `doors`).",
       "round": 1,
+      "triage": "capability"
+    },
+    {
+      "applies_when": {
+        "glob": "quest-plan.json",
+        "kind": "campaign"
+      },
+      "binding": {
+        "file": "water.json",
+        "kind": "artifact",
+        "path": "legs"
+      },
+      "campaign": "gallery",
+      "carrier": {
+        "file": "water.json",
+        "kind": "artifact",
+        "path": "legs"
+      },
+      "finding": "the route proof crosses a connected body of water by swimming, and a stretch of it can be submerged — the body's head under water for cell after cell — with nothing judging whether a body holds its breath that long",
+      "general_form": "every walked leg's longest run of submerged cells is stated where the build writes the route (`validation/water.json`, one row per leg, a dry leg's run of zero included; the `water binding:` line); a run longer than a body's breath is not judged (spec-0134 §10, recorded debt)",
+      "id": "gal-04",
+      "note": "Recorded by spec-0134 §10 as a debt, not found in play: breath and underwater light are out of that spec's scope. The binding counts the legs the build examined, so it is non-zero on every build that exports a route; on the gallery it includes the long hall's pool leg. The carrier states the run and refuses nothing — the row closes when a rule judges a submerged run against a body's air supply. Its precondition is counted over the campaign source: a campaign that plans a walk (`quest-plan.json`) is one whose legs the class reaches, wherever its water comes from (a prefab's pool included), so a build that stopped writing the ledger reads as unbound rather than inapplicable.",
+      "round": null,
+      "triage": "capability"
+    },
+    {
+      "applies_when": {
+        "contains": "\"lane\"\\s*:",
+        "glob": "quests.json",
+        "kind": "campaign"
+      },
+      "binding": {
+        "files": [
+          "quests.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "has": [
+            "lane"
+          ],
+          "prefix": {
+            "id": "wave/"
+          }
+        }
+      },
+      "campaign": "foot-of-the-mountain",
+      "carrier": {
+        "kind": "packtest",
+        "template": "souls_td_lane_release"
+      },
+      "finding": "the dusk raid's crossbow pillagers did not take up the fight: a player who stood back to shoot was never targeted, and a pillager shot from beyond its lane's radius never answered",
+      "general_form": "a lane mob that is engaged — a player inside the lane's radius, a target it holds, or a player who hurt it — is released with its species' own perception and is never put back on the lane while it fights; the generated `souls_td_lane_release` PackTest hurts the leader by a player from beyond the radius and asserts it alone is released, its follow range no narrower than the radius",
+      "id": "fotm-01",
+      "note": "The lane clock held every mob's follow range at the lane's radius (8 on the town), and the game's target goal drops a target beyond follow range: a crossbow pillager's attack radius is also 8, so it lost the player as soon as the player stepped back, and a hit from further away set a target the next check dropped. The bot's kill steps clear a wave by attributed command and its die-retry deaths are scripted, so the bot measured the muster and the kill's wiring, never whether a raider strikes. Vanilla's record: docs/reference/lane-engagement.md. The precondition counts the `lane` field itself, read as text (`\"lane\":`) in the campaign's `quests.json`, because a wave that marches no lane cannot carry this defect: a campaign that declares none is INAPPLICABLE, with its zero stated, and one that writes `lane` where the binding does not count it is UNBOUND.",
+      "round": null,
+      "triage": "capability"
+    },
+    {
+      "binding": {
+        "files": [
+          "quests.json",
+          "dialogue.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "in": {
+            "type": [
+              "move-npc",
+              "move-actor"
+            ]
+          }
+        }
+      },
+      "campaign": "foot-of-the-mountain",
+      "carrier": {
+        "code": "DW1113",
+        "kind": "dw"
+      },
+      "finding": "bodies the story walks ran several times faster than a player can sprint: townsfolk walking to the square, and a fox flushed from cover",
+      "general_form": "a `move-npc` or `move-actor` `speed` above twice a player's sprint (`dsl::metrics::story_pace_cap_blocks_per_tick`, 0.5612 blocks a tick, from the body simulator under the pinned jar's rules) is refused at validation (`DW1113`); the walk speed the engine picks when none is declared is under it",
+      "id": "fotm-02",
+      "note": "The cap binds the two bodies whose pace the story sets, an NPC and an actor's puppet; a wave mob, an unleashed twin and a vehicle are moved by the game. On the town's content at the beta revision it refuses fourteen walks (the fox's four at 1.3, nine walks at 1.0, one at 1.2).",
+      "round": null,
+      "triage": "capability"
+    },
+    {
+      "binding": {
+        "files": [
+          "quests.json",
+          "dialogue.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "eq": {
+            "type": "hop"
+          }
+        }
+      },
+      "campaign": "foot-of-the-mountain",
+      "carrier": {
+        "kind": "invariant",
+        "test": "a_hop_never_releases_the_body_and_ends_where_it_began"
+      },
+      "finding": "after the festival two townsfolk stood half sunk in the cobbles of the square",
+      "general_form": "a hop lands on the height it took off from, written absolutely, whatever moved the body in the air; the hop's generated PackTest crouches and stands a skinned body at the arc's peak and asserts the landing",
+      "id": "fotm-03",
+      "note": "Two of the festival's hoppers also crouched and stood on a four-tick cadence. The game moves a body whose box grows by re-centring the larger box (Entity.fudgePositionAfterSizeChange); in the air that drops the feet by half the growth, and the hop's relative landing kept the drop. Measured on the pinned jar: hop plus pose sank a mannequin a full block in 640 ticks, either alone did not. Every stance check (DW0450, DW1103) judged the stances the story declares, all clean; the sink happened between them.",
+      "round": null,
+      "triage": "capability"
+    },
+    {
+      "applies_when": {
+        "contains": "\"limit\"\\s*:",
+        "glob": "quests.json",
+        "kind": "campaign"
+      },
+      "binding": {
+        "files": [
+          "quests.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "has": [
+            "limit"
+          ],
+          "prefix": {
+            "id": "obj/"
+          }
+        }
+      },
+      "campaign": "foot-of-the-mountain",
+      "carrier": {
+        "kind": "invariant",
+        "test": "a_served_objectives_clock_starts_when_it_is_told"
+      },
+      "finding": "the bell's countdown began only after the three arrows it was meant to time had been shot",
+      "general_form": "a limited objective's clock starts under the guard the party is told of it under: an objective a press serves is told, and clocked, before its own gate holds",
+      "id": "fotm-04",
+      "note": "The bar and the clock appeared together; what was late was activation. The objective was announced at the clerk's word (its presses serve it), while activate_<obj> was driven under the pending guard, which holds the objective's own gate (three hits), so the clock timed only the bell's use. Paired with the expiry reading the open guard rather than the gate: a served objective's clock can now run out before its gate holds. The precondition counts the `limit` field itself, read as text (`\"limit\":`) in the campaign's `quests.json`, because an objective with no limit cannot carry this defect: a campaign that declares none is INAPPLICABLE, with its zero stated, and one that writes `limit` where the binding does not count it is UNBOUND.",
+      "round": null,
+      "triage": "capability"
+    },
+    {
+      "applies_when": {
+        "files": [
+          "quests.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "has": [
+            "answers"
+          ]
+        }
+      },
+      "binding": {
+        "glob": "packtest-datapack/**/answer_heard_*.mcfunction",
+        "kind": "out"
+      },
+      "campaign": "the-hush-garden",
+      "carrier": {
+        "kind": "packtest",
+        "template": "answer_heard"
+      },
+      "finding": "with several players in the delve, the sound a refused press makes was heard only by the player who pressed; a player standing beside them heard nothing",
+      "general_form": "a sound the engine plays at a place is heard by every player near that place, as the pinned game plays a block's own sound; only a line of text is the presser's alone",
+      "id": "hg-01",
+      "note": "Direction: it can let something ship and cannot turn a proof red — no check read who a sound reached. Cause: `press::refusal_cue_line` emitted `execute at @s run playsound minecraft:block.chest.locked player @s`, a target selector of the presser alone (`playsound`'s targets are its audience, `docs/reference/sound-audience.md`). The pinned game's own refused use plays at the container to every player within 16 blocks and writes its line to the presser only. Closed by the cue playing at the pressed body's cell centre, `block` category, to `@a`, and storing the count it reached in its own `#heard_<answer>`; `answer_heard_<k>`, one per press answer, stands the presser and a second player by the cue's origin and asserts the count `2..`. The binding counts the emitted `answer_heard_` templates; a campaign whose quests declare `answers` with none emitted is UNBOUND.",
+      "round": 1,
+      "triage": "capability"
+    },
+    {
+      "applies_when": {
+        "files": [
+          "quests.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "in": {
+            "type": [
+              "cutscene"
+            ]
+          }
+        }
+      },
+      "binding": {
+        "glob": "packtest-datapack/**/cutscene_return_*.mcfunction",
+        "kind": "out"
+      },
+      "campaign": "the-hush-garden",
+      "carrier": {
+        "kind": "packtest",
+        "template": "cutscene_return"
+      },
+      "finding": "with several players in the delve, two story beats that set a respawn point and played a short scene moved every player to one place — the court where the key was taken, the drawbridge where the gate was wound — wherever each of them stood",
+      "general_form": "a cutscene moves nobody: its end puts each player back where that player stood, facing where they faced; a checkpoint records where the party respawns and moves nobody; a teleport is only the author's own declared `teleport` effect, and moves exactly whom it declares",
+      "id": "hg-02",
+      "note": "Direction: it can let something ship and cannot turn a proof red — the solo bot always stood on the one marker it was returned to. Cause: the cutscene bracket, not the checkpoint (`set-checkpoint` lowers to `spawnpoint @a`, the `dw:cp` mirror and the marker score, and moves no body). `cs_<bare>` summoned one marker at `@p` and `cs_end_<bare>` ran `tp @a @e[tag=dw_csmark_<bare>,limit=1]`, gathering the party onto one player's place; both beats in the campaign play a cutscene, and neither declares a teleport. Closed by `cutscene::CS_ID`: each player in play saves their own `Pos` and `Rotation` (copied whole into storage under the player's own number) at the start, and the end returns each to it (`cs_return`), the marker serving only a player with none. `cutscene_return_<n>` stands two players apart facing apart, runs the real start and end, and asserts each back on its own cell and yaw; `a_checkpoint_moves_nobody` holds every checkpoint line to `spawnpoint`/`data`/`scoreboard`; the teleport template stands one player inside its volume (arrives) and one outside (stays). The template covers each cutscene with an empty `then` (a `then` would fire the author's effects in the template); a campaign whose every cutscene has a `then` measures UNBOUND. The binding counts the emitted `cutscene_return_` templates.",
+      "round": 1,
+      "triage": "capability"
+    },
+    {
+      "applies_when": {
+        "contains": "\"counts\"\\s*:",
+        "glob": "quests.json",
+        "kind": "campaign"
+      },
+      "binding": {
+        "files": [
+          "quests.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "has": [
+            "counts"
+          ],
+          "prefix": {
+            "id": "state/"
+          }
+        }
+      },
+      "campaign": "foot-of-the-mountain",
+      "carrier": {
+        "kind": "invariant",
+        "test": "a_census_places_on_standable_cells_only_and_never_in_the_floor"
+      },
+      "finding": "the machine proof of the dusk fight ran without the raiders' captain: the census that stands a raider on the stage put him inside its floor, where he suffocated, and the goats' census put three goats on one cell, where one suffocated",
+      "general_form": "a census puts each body it places on a cell of its own that a body of the set stands in at its footprint, handed over by the compiler (`cells`, `nav::census_cells`), and a census of a kind summons its own bodies for the act rather than take one out of a fight; a row short of cells is refused by name",
+      "id": "fotm-05",
+      "note": "The harness placed every body on the box's centre at its lowest course; the stage's box takes in the floor course under the cake. The census of a kind (`type=minecraft:pillager`) took the nearest pillager, a named elite whose fight followed. The direction is a proof made easier, never a ship: a captain who died in a wall left his fight short. The precondition counts the `counts` field itself, read as text (`\"counts\":`) in the campaign's `quests.json`, because a datum that counts no bodies cannot carry this defect: a campaign that declares none is INAPPLICABLE, with its zero stated, and one that writes `counts` where the binding does not count it is UNBOUND.",
+      "round": null,
+      "triage": "capability"
+    },
+    {
+      "applies_when": {
+        "files": [
+          "quests.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "prefix": {
+            "id": "wave/"
+          }
+        }
+      },
+      "binding": {
+        "files": [
+          "quests.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "has": [
+            "mobs"
+          ],
+          "prefix": {
+            "id": "wave/"
+          }
+        }
+      },
+      "campaign": "foot-of-the-mountain",
+      "carrier": {
+        "kind": "packtest",
+        "template": "engage_{safe}"
+      },
+      "finding": "the machine proofs of the dusk raid passed while its raiders did not fight: the bot clears a wave by scripted blows and its die-retry deaths are scripted, so nothing it ran asked whether a raider takes the party as its target",
+      "general_form": "every wave with a stack of the game's `monster` category has a generated PackTest (`engage_<wave>`): every body struck by the dummy and its lane clock run must carry a follow range of at least the reach the proofs read (a mob keeps a target only within it, vanilla's, established once); difficulty and survival are never asked",
+      "id": "fotm-06",
+      "note": "A lane mob held at the lane's radius after its release drops a target past it; the template asks a released lane vindicator for 12 and a pillager for 32, so the emission before the release reset (8) reds it.",
+      "round": null,
+      "triage": "capability"
+    },
+    {
+      "applies_when": {
+        "contains": "\"lane\"\\s*:",
+        "glob": "quests.json",
+        "kind": "campaign"
+      },
+      "binding": {
+        "files": [
+          "quests.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "has": [
+            "lane"
+          ],
+          "prefix": {
+            "id": "wave/"
+          }
+        }
+      },
+      "campaign": "foot-of-the-mountain",
+      "carrier": {
+        "kind": "invariant",
+        "test": "a_lane_mob_reaches_its_species_range_once_released"
+      },
+      "finding": "the proofs over the raiders' range (respawn safety, a wave's reach into a lethal volume, a body stranded out of reach) read a released raider's reach as its lane's radius, and an undeclared stack's as 16 whatever its species",
+      "general_form": "every proof over a fight under way reads one module, `nav::follow::mob_reach` (a lane mob the wider of its species' `follow_range` and the radius; any other stack its declared `follow_range`, else its species'), and every proof about a body met fresh its perception (`mob_perception`: a marching lane mob's radius), the species' value read from the pinned jar (`entity-engagement-1.21.11.json`)",
+      "id": "fotm-07",
+      "note": "The jar's values: pillager 32, vindicator 12, zombie 35, skeleton 16. A wider reach only finds more contact, so the direction is a proof turned red, never a ship. The precondition counts the `lane` field itself, read as text (`\"lane\":`) in the campaign's `quests.json`, because a wave that marches no lane cannot carry this defect: a campaign that declares none is INAPPLICABLE, with its zero stated, and one that writes `lane` where the binding does not count it is UNBOUND.",
+      "round": null,
+      "triage": "capability"
+    },
+    {
+      "applies_when": {
+        "contains": "\"limit\"\\s*:",
+        "glob": "quests.json",
+        "kind": "campaign"
+      },
+      "binding": {
+        "files": [
+          "quests.json"
+        ],
+        "kind": "dsl",
+        "match": {
+          "has": [
+            "limit"
+          ],
+          "prefix": {
+            "id": "obj/"
+          }
+        }
+      },
+      "campaign": "foot-of-the-mountain",
+      "carrier": {
+        "kind": "invariant",
+        "test": "a_served_limited_objective_that_can_fail_is_driven_clear_of_both"
+      },
+      "finding": "the PackTest of a press that serves a timed task which a loss can also fail cleared the task's expiry and not its failure, so a sibling test that failed the task could shut the press it proves",
+      "general_form": "every PackTest drive that holds an objective pending clears every settlement score its guard reads, from one list (`quest::settlement_scores`) the guard terms are written from",
+      "id": "fotm-08",
+      "note": "The guidance drive had the same omission and takes the same list. The precondition counts the `limit` field itself, read as text (`\"limit\":`) in the campaign's `quests.json`, because an objective with no limit cannot carry this defect: a campaign that declares none is INAPPLICABLE, with its zero stated, and one that writes `limit` where the binding does not count it is UNBOUND.",
+      "round": null,
       "triage": "capability"
     }
   ],

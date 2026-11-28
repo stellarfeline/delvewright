@@ -43,7 +43,7 @@ use serde::Serialize;
 use delvewright_dsl::detailplan::Frame;
 use delvewright_dsl::layout::{Direction, Edge};
 use delvewright_dsl::prefab::ContractFace;
-use delvewright_dsl::siteplan::{PlacedBox, PlacedSeam, SitePlan};
+use delvewright_dsl::siteplan::{Ground, PlacedBox, PlacedSeam, SitePlan};
 use delvewright_dsl::{Campaign, Diagnostic, DwCode, ExitTier, NodeId};
 
 use crate::compiler::plan::PiecePlacement;
@@ -357,6 +357,11 @@ pub struct HandedBrief {
     pub stations: Vec<String>,
     /// `roofed` or `open`.
     pub kind: String,
+    /// `false` on scenery (`reached: false`, spec-0098 §14): built to be seen
+    /// and never entered, so the piece claims no way in. Absent on a place a
+    /// body reaches.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reached: Option<bool>,
 }
 
 /// One approved image of the design record, by path.
@@ -421,6 +426,15 @@ pub struct HandedSide {
     /// Every `contact` seam covering cells of this side: the crossing stated
     /// from the connection.
     pub contacts: Vec<HandedContact>,
+    /// How the ground beyond meets this side (spec-0138 §6): `graded` — the
+    /// terrain is stepped to the walk plane's course — or `sheer`, left as the
+    /// terrain has it.
+    pub meets: String,
+    /// The least and greatest natural surface minus the floor course's `y`,
+    /// over the columns one beyond the ring along this side; absent where the
+    /// site has no terrain there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drop: Option<[i64; 2]>,
 }
 
 /// The way this place is (spec-0120 §1.4), as the plan declares it, with its
@@ -471,7 +485,7 @@ pub struct HandedGround {
     /// owns under its plot; on an aloft place, the lowest underside course.
     pub bottom_y: i64,
     /// The terrain's surface height along the plot's perimeter (the ring's
-    /// columns), world `y`: each `[x, z, top]` piece-local `x`/`z`.
+    /// columns): each `[x, y, z]` piece-local, `y` the column's ground top.
     pub perimeter: Vec<[i64; 3]>,
     /// The lowest of those heights, piece-local `y`.
     pub min_y: i64,
@@ -484,6 +498,12 @@ pub struct HandedGround {
     /// cell, from that column's claim bottom: the piece reshapes it freely.
     /// Empty on an aloft place.
     pub columns: Vec<GroundColumn>,
+    /// The `y` of the sea's top water course, piece-local, on a horizon with
+    /// a sea; absent on one without. Where the place's floor course is at or
+    /// under it, an open side's ring meets the sea: it holds water from the
+    /// ground (the perimeter's top) up, as the sea beyond it does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sea_y: Option<i64>,
 }
 
 /// One fixed ring cell.
@@ -651,8 +671,13 @@ fn face_toward(b: &PlacedBox, q: &PlacedBox) -> Option<delvewright_dsl::siteplan
 pub(crate) fn handed_sides(
     b: &PlacedBox,
     seams: &[PlacedSeam],
+    ground: &Ground,
     local: impl Fn([i64; 3]) -> [i64; 3],
 ) -> Vec<HandedSide> {
+    let rows = ground
+        .grade()
+        .map(|g| g.sides.as_slice())
+        .unwrap_or_default();
     b.open_sides()
         .into_iter()
         .map(|side| {
@@ -665,11 +690,19 @@ pub(crate) fn handed_sides(
                     cells: [local(clo), local(chi)],
                 })
                 .collect();
+            let row = rows
+                .iter()
+                .find(|r| r.node == b.node && r.face == side.face);
             HandedSide {
                 face: side.face.as_str().to_string(),
                 cells: [local(lo), local(hi)],
                 walk_y: local(lo)[1],
                 contacts,
+                meets: row
+                    .filter(|_| ground.grade().is_some_and(|g| g.terrain))
+                    .map_or("sheer", |r| r.meets.as_str())
+                    .to_string(),
+                drop: row.and_then(|r| r.drop),
             }
         })
         .collect()
@@ -812,6 +845,7 @@ fn allocation_in(c: &Campaign, node: &NodeId, plan: &SitePlan) -> Option<Allocat
             })
             .unwrap_or_default(),
         kind: kind_of(b),
+        reached: graph_node.and_then(|n| (!n.reached).then_some(false)),
     };
     let stem = node.0.strip_prefix("node/").unwrap_or(&node.0);
     let concept_name = format!("concept/{stem}");
@@ -959,6 +993,9 @@ fn allocation_in(c: &Campaign, node: &NodeId, plan: &SitePlan) -> Option<Allocat
             })
             .collect(),
         columns,
+        sea_y: delvewright_dsl::horizon_base(&c.world.content.horizon)
+            .sea_level()
+            .map(|y| i64::from(y) - frame.lo[1]),
     };
     let roof = b.roof.filter(|_| !b.open).map(|r| HandedRoof {
         courses: r.courses,
@@ -1028,7 +1065,7 @@ fn allocation_in(c: &Campaign, node: &NodeId, plan: &SitePlan) -> Option<Allocat
                 }
             })
             .collect(),
-        sides: handed_sides(b, &plan.seams, local),
+        sides: handed_sides(b, &plan.seams, &plan.ground, local),
         parts: crate::compiler::plot::handed_parts(c, node),
         bands: crate::compiler::plot::handed_parts(c, node)
             .iter()
@@ -1146,10 +1183,12 @@ pub struct DetailBinding {
     pub open_side_faces: usize,
     /// Owed anchor names checked over every bound place — `DW0845`.
     pub owed: usize,
-    /// Of those, names bound into a piece's `no_body` region and admitted
-    /// because the campaign's only use of the name is a killing volume's
-    /// centre ([`KillingSeats`]) — `DW0845`'s one admission, counted.
-    pub killing_seats: usize,
+    /// Of those, names bound into a piece's `no_body` region or onto the item
+    /// holder at their cell, and admitted because every use the campaign
+    /// makes of the name puts no body there — a killing volume's centre, a
+    /// shot's target, the holder a fill names ([`BodilessSeats`]) —
+    /// `DW0845`'s one admission, counted.
+    pub bodiless_seats: usize,
 }
 
 impl DetailBinding {
@@ -1163,7 +1202,8 @@ impl DetailBinding {
              piece(s) measured against their frame, {sr} seam(s) required answering over {fe} \
              declared face(s) examined ({os} answering an open side), {br} contract bar(s) \
              judged against the hand (DW1063), {o} owed anchor name(s) checked, {k} of them a \
-             killing volume's seat in out-of-walk floor.",
+             station no body is put at (a killing volume's centre, a shot's target, the holder a \
+             fill names) in out-of-walk floor or in its holder.",
             bd = self.bound,
             b = self.boxes,
             r = self.rows,
@@ -1173,37 +1213,49 @@ impl DetailBinding {
             os = self.open_side_faces,
             br = self.bars,
             o = self.owed,
-            k = self.killing_seats,
+            k = self.bodiless_seats,
         )
     }
 }
 
-/// **The stations whose only use is to centre a killing volume** — the one
-/// case `DW0845` admits into a piece's `no_body` region.
+/// **The stations at which the campaign puts no body** — the one case
+/// `DW0845` admits into a piece's `no_body` region, or onto the item holder
+/// an anchor's cell holds (`holder:<family>`,
+/// [`crate::grammar::contract::resolves_to`]).
 ///
-/// `DW0845` refuses an owed name bound into out-of-walk floor because the
-/// campaign puts a body at the name: an NPC, a quest, a wave, a spawn. A
-/// `lethal_volumes[]` entry puts no body at its anchor; it centres a box that
-/// kills whatever enters. And the place a killing volume belongs is exactly
-/// floor no body walks: `DW0891` refuses a volume whose keep-out reaches the
-/// walked floor and names the move — lower it onto an anchor at the pit's
-/// bottom, which a piece's contract declares `no_body`. Refusing that binding
-/// here made the remedy one gate prescribes a refusal of the other.
+/// `DW0845` refuses an owed name bound into out-of-walk floor, or onto a
+/// solid holder, because the campaign puts a body at the name: an NPC, a
+/// quest, a wave, a spawn. Three uses of a name put no body at it, and each
+/// belongs where no body walks:
+///
+/// * a `lethal_volumes[]` region anchor centres a box that kills whatever
+///   enters. `DW0891` refuses a volume whose keep-out reaches the walked floor
+///   and names the move — lower it onto an anchor at the pit's bottom, which a
+///   piece's contract declares `no_body`;
+/// * a `shot` trigger's `at` is the cell of the target block it places
+///   (spec-0134 §2). The shooter stands at a stance between 4 and 40 blocks
+///   off (`DW1091` finds it), so the target hangs where it is seen and never
+///   stood at — a belfry's opening, a gable, a cliff face;
+/// * a `loot[]` entry's `anchor`, and a `collect`'s `holder`, name the cell
+///   of the item holder the piece placed (spec-0021, spec-0111): a chest, a
+///   barrel, a frame, a stand. The holder is opened or taken from where a
+///   body stands beside it, and `DW0431`/`DW0438` prove it is there.
 ///
 /// The admission is computed from the documents, never declared: a name
 /// qualifies when it is a declared station (never a synthesized
 /// `anchor/node-…`, `spawn` or `anchor/unlock-…`, which are places a body is
 /// put by construction) and **every** string in every stage document that
 /// spells it, other than the station's own declaration and the detail plan's
-/// binding, is a `lethal_volumes[]` region anchor. The scan reads every string
+/// binding, is one of those uses. The scan reads every string
 /// of every document rather than an enumeration of reference sites, so a site
 /// added later that puts a body at the name disqualifies it without anyone
 /// remembering this list: the defect (a body in a `no_body` region) cannot
 /// supply the property, because putting a body at the name is one more string.
 #[derive(Debug, Default)]
-pub struct KillingSeats {
-    /// Station name → every place a document spells it, as `doc:pointer`,
-    /// beside the volumes it centres.
+pub struct BodilessSeats {
+    /// Station name → every place a document spells it that may put a body
+    /// there, as `doc:pointer`, beside its uses that put none (each named for
+    /// the refusal: the volume it centres, the shot it is the target of).
     uses: BTreeMap<String, (Vec<String>, Vec<String>)>,
     /// Station name → the gates the triggers anchored at it answer for
     /// (spec-0117: a gate's own answer is anchored at a cell of the gate's
@@ -1211,7 +1263,7 @@ pub struct KillingSeats {
     gate_answers: BTreeMap<String, Vec<String>>,
 }
 
-impl KillingSeats {
+impl BodilessSeats {
     /// Index every declared station of the campaign's layout graph.
     #[must_use]
     pub fn of(c: &Campaign) -> Self {
@@ -1268,10 +1320,8 @@ impl KillingSeats {
                         .push(g);
                     continue;
                 }
-                match (*doc, volume_anchor_pointer(&pointer)) {
-                    ("quests", Some(i)) => {
-                        volumes.push(c.quests.content.lethal_volumes[i].id.as_str().to_string())
-                    }
+                match (*doc, bodiless_pointer(c, &pointer)) {
+                    ("quests", Some(what)) => volumes.push(what),
                     _ => others.push(format!("{doc}:{pointer}")),
                 }
             }
@@ -1279,11 +1329,11 @@ impl KillingSeats {
         out
     }
 
-    /// The volumes `name` seats, when centring them is the name's only use;
-    /// `None` when it is not a declared station, seats no volume, or anything
-    /// else spells it.
+    /// The uses of `name` that put no body there, when they are its only
+    /// uses; `None` when it is not a declared station, has no such use, or
+    /// anything else spells it.
     #[must_use]
-    pub fn only_volumes(&self, name: &str) -> Option<&[String]> {
+    pub fn only_bodiless(&self, name: &str) -> Option<&[String]> {
         match self.uses.get(name) {
             Some((others, volumes)) if others.is_empty() && !volumes.is_empty() => Some(volumes),
             _ => None,
@@ -1302,15 +1352,15 @@ impl KillingSeats {
         }
     }
 
-    /// The uses of `name` other than a killing volume's centre.
+    /// The uses of `name` that may put a body there.
     #[must_use]
     pub fn others(&self, name: &str) -> &[String] {
         self.uses.get(name).map_or(&[], |(o, _)| o.as_slice())
     }
 
-    /// The killing volumes `name` centres, whatever else uses it.
+    /// The uses of `name` that put no body there, whatever else uses it.
     #[must_use]
-    pub fn volumes(&self, name: &str) -> &[String] {
+    pub fn bodiless(&self, name: &str) -> &[String] {
         self.uses.get(name).map_or(&[], |(_, v)| v.as_slice())
     }
 }
@@ -1347,7 +1397,6 @@ fn station_pointer(p: &str) -> bool {
         if i.parse::<usize>().is_ok() && j.parse::<usize>().is_ok())
 }
 
-/// `/lethal_volumes/<i>/region/anchor` — a killing volume's centre, as `i`.
 /// The gate a quests-document pointer's trigger answers for, when the pointer
 /// is that trigger's `at` and it `serves` a gate.
 fn gate_answer_pointer(c: &Campaign, p: &str) -> Option<String> {
@@ -1362,10 +1411,39 @@ fn gate_answer_pointer(c: &Campaign, p: &str) -> Option<String> {
     }
 }
 
-fn volume_anchor_pointer(p: &str) -> Option<usize> {
+/// A quests-document pointer that names an anchor no body is put at, as the
+/// words a refusal names it by: `/lethal_volumes/<i>/region/anchor` (a killing
+/// volume's centre) or `/triggers/<i>/at` of a `shot` (its target's cell).
+fn bodiless_pointer(c: &Campaign, p: &str) -> Option<String> {
     let parts: Vec<&str> = p.split('/').collect();
     match parts.as_slice() {
-        ["", "lethal_volumes", i, "region", "anchor"] => i.parse().ok(),
+        ["", "lethal_volumes", i, "region", "anchor"] => {
+            let v = c
+                .quests
+                .content
+                .lethal_volumes
+                .get(i.parse::<usize>().ok()?)?;
+            Some(format!("the killing volume `{}`'s centre", v.id.as_str()))
+        }
+        ["", "triggers", i, "at"] => {
+            let t = c.quests.content.triggers.get(i.parse::<usize>().ok()?)?;
+            matches!(t.on, delvewright_dsl::TriggerOn::Shot)
+                .then(|| format!("the target `shot` trigger `{}` lands on", t.id.as_str()))
+        }
+        ["", "loot", i, "anchor"] => {
+            let l = c.quests.content.loot.get(i.parse::<usize>().ok()?)?;
+            Some(format!("the holder `{}` fills", l.id.as_str()))
+        }
+        ["", "quests", i, "objectives", j, "holder"] => {
+            let q = c.quests.content.quests.get(i.parse::<usize>().ok()?)?;
+            let o = q.objectives.get(j.parse::<usize>().ok()?)?;
+            matches!(o, delvewright_dsl::Objective::Collect { .. }).then(|| {
+                format!(
+                    "the holder `collect` objective `{}` adopts",
+                    o.id().as_str()
+                )
+            })
+        }
         _ => None,
     }
 }
@@ -1389,7 +1467,7 @@ fn check_owed(
     row: &delvewright_dsl::Detail,
     meta: &delvewright_dsl::PrefabMeta,
     path: &str,
-    (gates, seats): (&SeamGates, &KillingSeats),
+    (gates, seats): (&SeamGates, &BodilessSeats),
 ) {
     // ---- DW0842 / DW0845: the owed names ----
     let owed = delvewright_dsl::owed_anchors_in(c, &row.place, plan);
@@ -1551,10 +1629,12 @@ fn check_owed(
         if let Some(resolves) = anchor.resolves_to.as_deref()
             && !resolves.starts_with("space:")
         {
-            // The one admission: out-of-walk floor seating nothing but a
-            // killing volume, which is where `DW0891` sends one.
-            if resolves.starts_with("no_body:") && seats.only_volumes(name).is_some() {
-                binding.killing_seats += 1;
+            // The one admission: out-of-walk floor at which the campaign puts
+            // no body — a killing volume's centre, where `DW0891` sends one;
+            // a shot's target, seen from its stance.
+            let out_of_walk = resolves.starts_with("no_body:") || resolves.starts_with("holder:");
+            if out_of_walk && seats.only_bodiless(name).is_some() {
+                binding.bodiless_seats += 1;
                 continue;
             }
             // spec-0117: a gate's own answer stands in the gate's bar — the
@@ -1568,19 +1648,13 @@ fn check_owed(
             {
                 continue;
             }
-            let why = if resolves.starts_with("no_body:") && !seats.volumes(name).is_empty() {
+            let why = if out_of_walk && !seats.bodiless(name).is_empty() {
                 let others = seats.others(name);
                 format!(
-                    " It centres the killing volume(s) {}, and a killing volume belongs in \
-                     out-of-walk floor, but {} other use(s) put something at it: {}. Seat the \
-                     volume(s) on a station nothing else names, and keep this name in play \
-                     space.",
-                    seats
-                        .volumes(name)
-                        .iter()
-                        .map(|v| format!("`{v}`"))
-                        .collect::<Vec<_>>()
-                        .join(", "),
+                    " It is {}, which puts no body there and belongs out of walk, \
+                     but {} other use(s) put something at it: {}. Seat those on a station \
+                     nothing else names, and keep this name in play space.",
+                    seats.bodiless(name).join(", "),
                     others.len(),
                     others.join(", "),
                 )
@@ -1595,12 +1669,15 @@ fn check_owed(
                     "`{name}` is bound to `{piece}`'s anchor `{bound_to}`, which the piece's \
                      own contract resolves into `{resolves}` — not play space. The campaign \
                      puts bodies, quests and waves at this name; a body cannot be in a \
-                     `no_body` region, inside a bar, or in a transit volume. Bind it to an \
-                     anchor standing in one of the piece's declared spaces.{why} A station \
-                     whose only use is a `lethal_volumes[]` region anchor may stand in a \
-                     `no_body` region: that is a pit's bottom, where `DW0891` sends a \
-                     volume; one whose only use is the `at` of a gate's own answer may \
-                     stand in that gate's bar.",
+                     `no_body` region, inside a bar, in a transit volume, or inside an item \
+                     holder. Bind it to an anchor standing in one of the piece's declared \
+                     spaces.{why} A station at which the campaign puts no body may stand in \
+                     a `no_body` region or on the item holder at its cell: one whose only \
+                     uses are `lethal_volumes[]` region anchors (a pit's bottom, where \
+                     `DW0891` sends a volume), the `at` of a `shot` trigger (the target, \
+                     shot from a stance), a `loot[]` entry's `anchor` or a `collect`'s \
+                     `holder` (the holder it fills); one whose only use is the `at` of a \
+                     gate's own answer may stand in that gate's bar.",
                     piece = row.piece,
                 ),
             ));
@@ -1653,7 +1730,7 @@ pub fn check(c: &Campaign, prefabs: &PrefabRegistry) -> (Vec<Diagnostic>, Detail
         .map(|(i, b)| (b.node.0.as_str(), i))
         .collect();
     binding.boxes = boxes.len();
-    let seats = KillingSeats::of(c);
+    let seats = BodilessSeats::of(c);
 
     // **A plan that resolves NO box is one finding, not one per row**
     // (`Diagnostic`'s "one cause, one line"). With zero boxes every `details[]`
@@ -2332,10 +2409,12 @@ pub fn check_aloft(c: &Campaign) -> (Vec<Diagnostic>, AloftBinding) {
                  ring reaches that course in {k} column(s) — {list}{more}. An aloft place owns \
                  no ground: the whole's terrain inside its claim has no owner that can draw it. \
                  Stand the place on the ground (`base: \"ground\"`, so it is handed the ground \
-                 under it), raise its floor clear of the terrain, or lower the terrain under it.",
+                 under it), raise its floor clear of the terrain, or lower the terrain under \
+                 it.{graded}",
                 node = b.node,
                 k = hits.len(),
                 list = shown.join(", "),
+                graded = graded_by(&plan.boxes, &plan.ground, &hits),
                 more = if hits.len() > shown.len() {
                     format!(", and {} more", hits.len() - shown.len())
                 } else {
@@ -2345,6 +2424,38 @@ pub fn check_aloft(c: &Campaign) -> (Vec<Diagnostic>, AloftBinding) {
         ));
     }
     (d, binding)
+}
+
+/// Where `DW0990`'s columns were raised by a grade (spec-0138 §5): the
+/// sides whose banks raised them, each with its remedy, else nothing.
+fn graded_by(boxes: &[PlacedBox], ground: &Ground, hits: &[[i64; 3]]) -> String {
+    let Some(grade) = ground.grade() else {
+        return String::new();
+    };
+    let mut sides: Vec<(String, &'static str)> = Vec::new();
+    for h in hits {
+        if let Some(r) = grade.regraded_at(h[0], h[1])
+            && r.graded > r.natural
+            && let Some(b) = boxes.get(r.place)
+        {
+            let s = (b.node.0.clone(), r.face.as_str());
+            if !sides.contains(&s) {
+                sides.push(s);
+            }
+        }
+    }
+    if sides.is_empty() {
+        return String::new();
+    }
+    let named: Vec<String> = sides
+        .iter()
+        .map(|(n, f)| format!("`{n}`'s {f} side"))
+        .collect();
+    format!(
+        " The terrain there was raised by the bank of {}: declare that side `sheer`, so the \
+         ground beside it is left as the terrain has it.",
+        named.join(" and ")
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -2512,6 +2623,7 @@ mod tests {
     fn a_box(node: &str, floor: i64) -> PlacedBox {
         PlacedBox {
             node: NodeId(node.into()),
+            slope: Default::default(),
             foot: [0, 7, 0, 7],
             floor,
             clearance: 3,
@@ -2661,6 +2773,7 @@ mod tests {
         use delvewright_dsl::siteplan::{Crossing, Ground, Site};
         let place = |node: &str, foot: [i64; 4]| PlacedBox {
             node: NodeId(node.into()),
+            slope: Default::default(),
             foot,
             floor: 64,
             clearance: 3,

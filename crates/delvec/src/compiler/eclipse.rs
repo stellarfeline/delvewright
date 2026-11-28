@@ -183,6 +183,17 @@ delvewright_dsl::dw_code! {
     /// A box armed by a quest beat and killed on completion is not in a contest with
     /// one down another arm of the story.
     ///
+    /// **One box is not two.** A left-click and a right-click of one block on one
+    /// cell, each boxed in every state
+    /// ([`crate::compiler::pressable::PressPlan::shares_box_with`]),
+    /// are summoned as ONE `minecraft:interaction` wearing both riders' tags.
+    /// There is no second entity for the pick to tie with, and the entity keeps
+    /// a left-click in `attack` and a right-click in `interaction`, separately
+    /// (`docs/reference/click-attribution.md`), so a `use` and a `strike` on one
+    /// pumpkin each hear their own click. Two presses on one button would both
+    /// hear one click, and a box that comes and goes with its owner's window
+    /// would move for both: those do not share, and stay a contest.
+    ///
     /// **Boundary.** Affordance-against-affordance only. A body over an affordance is
     /// `DW0359`'s rule and an affordance in a pressable body's cells is `DW0422`'s;
     /// neither is re-litigated here (one code, one rule).
@@ -212,6 +223,9 @@ struct Body {
     /// The entity id whose hitbox the body wears (`minecraft:warden`, or
     /// `minecraft:mannequin` for a skinned NPC).
     entity: String,
+    /// `(width, height)` of the box the body occupies, a mount included
+    /// (spec-0135 §13).
+    dims: (f64, f64),
     /// The declared standing anchor.
     anchor: String,
     /// The resolved anchor cell (feet).
@@ -245,6 +259,17 @@ pub(crate) struct Affordance {
     /// block on one cell are one body that one press reaches (spec-0117
     /// criterion 2), not a contest.
     pub(crate) own_block: Option<String>,
+    /// The press this affordance is, as its index in [`Plan::presses`]: two
+    /// presses that share one click box
+    /// ([`crate::compiler::pressable::PressPlan::shares_box_with`]) are one
+    /// `minecraft:interaction`, which keeps a left-click and a right-click in
+    /// two records of its own, not a contest.
+    pub(crate) press: Option<usize>,
+    /// The box itself as `(min, max)` corners, for an affordance that is no
+    /// column at a cell centre: a tile of an area's click boxes
+    /// ([`crate::compiler::pressable::AreaBody`]), judged by the box it spans
+    /// as an assembly's hitbox is.
+    pub(crate) span: Option<([f64; 3], [f64; 3])>,
 }
 
 /// When an affordance's `minecraft:interaction` box exists.
@@ -263,15 +288,9 @@ pub(crate) enum Arming {
     /// under `emit::pending_guard` — its quest active, its `after` set complete,
     /// its own gate open — and `emit::completion_cleanup` kills the moment the
     /// objective completes. Carries the declaring quest and the objective's own
-    /// flag gate.
-    Objective {
-        /// Index of the declaring quest in `quests[]`.
-        quest: usize,
-        /// The objective's `requires_flags`.
-        requires: BTreeSet<String>,
-        /// The objective's `forbids_flags`.
-        forbids: BTreeSet<String>,
-    },
+    /// flag gate, which [`crate::compiler::flow::Flow::can_be_open_together`]
+    /// reads off the objective the box's `id` names.
+    Objective,
 }
 
 /// An axis-aligned interval `[lo, hi)`.
@@ -324,6 +343,12 @@ impl Affordance {
     /// This affordance's box: its size, centred on its cell, rising from the
     /// cell's floor.
     fn boxed(&self) -> [Span; 3] {
+        if let Some((lo, hi)) = self.span {
+            return [0, 1, 2].map(|i| Span {
+                lo: lo[i],
+                hi: hi[i],
+            });
+        }
         body_box(self.pos, self.size.0, self.size.1)
     }
 
@@ -333,7 +358,7 @@ impl Affordance {
         // margin (spec-0117 §3a, `DW1013`): two such boxes contest only on one
         // cell, never across a shared face's centimetre. Only an assembly's
         // declared hitbox is judged by the box it spans.
-        self.size == AFFORDANCE_SIZE || self.kind != "assembly hitbox"
+        self.span.is_none() && (self.size == AFFORDANCE_SIZE || self.kind != "assembly hitbox")
     }
 }
 
@@ -410,6 +435,7 @@ fn bodies(plan: &Plan) -> Vec<Body> {
         out.push(Body {
             kind: "npc",
             id: n.id.as_str().to_string(),
+            dims: entity_dims(&entity),
             entity,
             anchor: delvewright_dsl::BodyRef::Npc(n).mark().display(),
             pos,
@@ -428,6 +454,7 @@ fn bodies(plan: &Plan) -> Vec<Body> {
             kind: "actor",
             id: a.id.as_str().to_string(),
             entity,
+            dims: crate::compiler::nav::actor_body_dims(plan.campaign, a),
             anchor: delvewright_dsl::BodyRef::Actor(a).mark().display(),
             pos,
             path: format!("/content/actors/{i}"),
@@ -482,13 +509,36 @@ fn outline_size(block: &str) -> (f64, f64) {
 /// affordance stands, and two fixtures shipped a brazier behind an NPC's body.
 pub(crate) fn affordances(plan: &Plan) -> Vec<Affordance> {
     use crate::compiler::pressable::{Form, Owner, State};
-    let c = plan.campaign;
     let mut out = Vec::new();
     // spec-0117: every interaction point is a real block, and a block contests
     // nothing a ray picks among entities. Its click box, where it has one, is
     // the affordance — fitted to the block, standing in the states the press
     // table says.
-    for p in plan.presses() {
+    for (pi, p) in plan.presses().iter().enumerate() {
+        // An area: one affordance per tile, each the box it spans — a body
+        // inside the area is in front of every use over it (`DW0359`), and
+        // another affordance inside it is never reached (`DW0878`).
+        if let (Some(a), Owner::Interact { id, .. }) = (&p.area, &p.owner) {
+            for t in &a.tiles {
+                let (lo, hi) = t.aabb();
+                out.push(Affordance {
+                    size: (hi[0] - lo[0], hi[1] - lo[1]),
+                    kind: "interact area",
+                    id: id.clone(),
+                    anchor: p.anchor.clone(),
+                    pos: [
+                        ((lo[0] + hi[0]) / 2.0).floor() as i32,
+                        (lo[1] + crate::compiler::clickbox::CLICK_MARGIN).floor() as i32,
+                        ((lo[2] + hi[2]) / 2.0).floor() as i32,
+                    ],
+                    arming: Arming::Persistent,
+                    own_block: None,
+                    press: Some(pi),
+                    span: Some((lo, hi)),
+                });
+            }
+            continue;
+        }
         // A block pressed on its own is pressed at its outline; a body that
         // stands nearer the eye takes the click from it exactly as from a box.
         let size = match &p.click_box {
@@ -511,16 +561,8 @@ pub(crate) fn affordances(plan: &Plan) -> Vec<Affordance> {
         // objective is not pending; every other box is held to the persistent
         // reading, the conservative direction for a contest.
         let arming = match &p.owner {
-            Owner::Interact {
-                quest, objective, ..
-            } if p.form == Form::ActsOnOwn && !p.boxed_in(State::Open) => {
-                let o = &c.quests.content.quests[*quest].objectives[*objective];
-                let gate = o.gate();
-                Arming::Objective {
-                    quest: *quest,
-                    requires: gate.requires_flags.iter().map(|f| f.to_string()).collect(),
-                    forbids: gate.forbids_flags.iter().map(|f| f.to_string()).collect(),
-                }
+            Owner::Interact { .. } if p.form == Form::ActsOnOwn && !p.boxed_in(State::Open) => {
+                Arming::Objective
             }
             _ => Arming::Persistent,
         };
@@ -532,6 +574,8 @@ pub(crate) fn affordances(plan: &Plan) -> Vec<Affordance> {
             pos: p.cell,
             arming,
             own_block: (p.click_box.is_none() && p.form == Form::Own).then(|| p.block.clone()),
+            press: Some(pi),
+            span: None,
         });
     }
     // spec-0082 assemblies: a declared hitbox is a compiler-summoned
@@ -552,6 +596,8 @@ pub(crate) fn affordances(plan: &Plan) -> Vec<Affordance> {
             // persistent reading, the conservative direction for a contest.
             arming: Arming::Persistent,
             own_block: None,
+            press: None,
+            span: None,
         });
     }
     // spec-0032 recovery stakes are deliberately ABSENT, and that is a decision
@@ -583,7 +629,7 @@ pub fn check_body_eclipse(plan: &Plan) -> Result<Vec<Diagnostic>, Failure> {
     let affordances = affordances(plan);
     let mut warnings = Vec::new();
     for b in &bodies {
-        let (w, h) = entity_dims(&b.entity);
+        let (w, h) = b.dims;
         let bbox = body_box(b.pos, w, h);
         for a in &affordances {
             match verdict(bbox, a.boxed()) {
@@ -665,6 +711,8 @@ pub fn check_seal_collisions(plan: &Plan) -> Result<(), Failure> {
                 pos: b.pos,
                 arming: Arming::Persistent,
                 own_block: None,
+                press: None,
+                span: None,
             }),
     );
     for body in pressable_bodies(plan) {
@@ -700,8 +748,8 @@ pub fn check_seal_collisions(plan: &Plan) -> Result<(), Failure> {
 /// already compiled and could be walked.
 pub fn check_affordance_contests(plan: &Plan) -> Result<(), Failure> {
     let affordances = affordances(plan);
-    // The campaign's own order model, built only when a same-quest pair of
-    // objective boxes on one cell needs it — every other campaign never pays for it.
+    // The campaign's own order model, built only when a pair of objective
+    // boxes on one cell needs it — every other campaign never pays for it.
     let flow = std::cell::OnceCell::new();
     let order = || flow.get_or_init(|| crate::compiler::flow::Flow::new(plan.campaign));
     for (i, a) in affordances.iter().enumerate() {
@@ -718,7 +766,14 @@ pub fn check_affordance_contests(plan: &Plan) -> Result<(), Failure> {
                 (0..3).all(|i| x[i].overlaps(y[i]))
             };
             let one_body = a.own_block.is_some() && a.own_block == b.own_block && a.pos == b.pos;
-            if contest && !one_body && can_share_a_moment(a, b, order) {
+            // Two tiles of one area are the one press.
+            let one_box = match (a.press, b.press) {
+                (Some(i), Some(j)) => {
+                    i == j || plan.presses()[i].shares_box_with(&plan.presses()[j])
+                }
+                _ => false,
+            };
+            if contest && !one_body && !one_box && can_share_a_moment(a, b, order) {
                 return Err(affordance_contest_error(a, b));
             }
         }
@@ -779,24 +834,7 @@ fn can_share_a_moment<'f>(
 ) -> bool {
     match (&a.arming, &b.arming) {
         (Arming::Persistent, _) | (_, Arming::Persistent) => true,
-        (
-            Arming::Objective {
-                quest: qa,
-                requires: ra,
-                forbids: fa,
-            },
-            Arming::Objective {
-                quest: qb,
-                requires: rb,
-                forbids: fb,
-            },
-        ) => {
-            qa == qb
-                && ra.intersection(fb).next().is_none()
-                && rb.intersection(fa).next().is_none()
-                && !order().completes_before_armed(&a.id, &b.id)
-                && !order().completes_before_armed(&b.id, &a.id)
-        }
+        (Arming::Objective, Arming::Objective) => order().can_be_open_together(&a.id, &b.id),
     }
 }
 
@@ -828,13 +866,16 @@ fn affordance_contest_error(a: &Affordance, b: &Affordance) -> Failure {
              before the button is read, so a `strike` trigger sharing a cell with a rest point \
              loses its swings to that rest point's entity exactly as two right-clicks would. \
              Prescription: give one of the two its own anchor, at least one cell clear of the \
-             other. Merging them into one hitbox is NOT available: a trigger rides an existing \
-             set only where the compiler owns that set for the whole run — a `close-gate` seal, a \
-             sealed shortcut door, an NPC's own dialogue body — and an affordance armed by a \
-             quest beat, or killed when an objective completes, would hand the trigger a lifetime \
-             its own declaration never asked for, silent at both ends. Do NOT make either box \
-             non-pickable to break the tie: an affordance the party cannot click is a beat they \
-             cannot reach.",
+             other; or, where one is a left-click (`strike`) and the other a right-click (`use`, \
+             `interact`), give both the same `prop` block on this cell, one the game reports no \
+             press of (stone, a carved pumpkin): they then ride ONE box, whose `attack` and \
+             `interaction` records keep the two clicks apart, each reaching its own press. No \
+             other merge is available: two presses on one button would both answer one click; a \
+             box armed by a quest beat, or killed when an objective completes or a block's window \
+             opens, would hand its rider a lifetime its own declaration never asked for, silent \
+             at both ends; and a block pressed on its own is reached past no box. Do NOT make \
+             either box non-pickable to break the tie: an affordance the party cannot click is a \
+             beat they cannot reach.",
             a.kind, a.id, a.anchor, b.kind, b.id, b.anchor, a.pos,
         ),
     }

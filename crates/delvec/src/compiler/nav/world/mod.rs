@@ -328,7 +328,7 @@ pub struct World {
     /// of where a body can be — the reach graph and a mob's moves: a body that
     /// enters water floats at its surface, and one that enters lava does not
     /// come out of it at all.
-    lava: CellSet,
+    pub(in crate::compiler::nav) lava: CellSet,
     /// The blocks that change how a body moves ([`crate::compiler::assembled::Occupancy::material`]).
     /// Read by the reach graph's simulator alone ([`reach`]).
     pub(in crate::compiler::nav) material: CellMap<delvewright_dsl::metrics::body::Material>,
@@ -347,6 +347,9 @@ pub struct World {
     /// The climbables the block map holds and the world does not keep — read as
     /// air. Carried only so a route that needed one can name it (`DW0991`).
     pub(in crate::compiler::nav) unheld_climb: UnheldClimbs,
+    /// Every rail cell (spec-0135 §3): the medium a minecart moves in. Not a
+    /// collision class.
+    pub(in crate::compiler::nav) rails: Rails,
     /// Cells inside a declared **lethal volume** (DSL v0.10, spec-0031).
     ///
     /// A volume that kills whatever enters it is, for a route, a volume no route
@@ -440,6 +443,13 @@ pub struct World {
     /// fills a region with a fluid, which is what keeps every other campaign's
     /// proofs byte-identical.
     flood_written: CellSet,
+    /// The cells of `flood_written` a body does **not** swim (spec-0134 §10):
+    /// a runtime fill of lava, a fluid fill whose block the model does not know,
+    /// and a fluid fill the party may never cause — water that may as well be
+    /// what the world built, so the walk may neither swim it nor stand on it.
+    /// Read by [`World::is_water`] alone; a runtime water fill the party is
+    /// forced to cause is swum like any water.
+    unswum: CellSet,
     /// The boxes behind `flood_written`, in region order — who to blame for a route
     /// that only exists when a fluid is mistaken for floor. Same job as
     /// `lethal_regions`, for the same reason: without it the author gets "no
@@ -520,6 +530,12 @@ pub struct Floors {
     pub(in crate::compiler::nav) footprints:
         BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16>,
     pub(in crate::compiler::nav) sieve: BTreeSet<[i32; 3]>,
+    /// The solid cells whose block tips a body standing on it off
+    /// ([`crate::compiler::assembled::Occupancy::tipping`]: a big dripleaf's
+    /// leaf). A body walking into one is stopped and a falling body lands on
+    /// it, but it is never a floor a body is proven to rest on
+    /// ([`World::standable_fp`]), so a landing on one is no landing.
+    pub(in crate::compiler::nav) tipping: BTreeSet<[i32; 3]>,
     /// Every door and trapdoor cell with its leaf per state
     /// ([`crate::compiler::assembled::Occupancy::leaves`]): which faces of its
     /// cell a body crosses, and at what height ([`World::leaf_stopping`]).
@@ -545,9 +561,16 @@ struct Cells {
     climb_holds: ClimbHolds,
     unheld_climb: UnheldClimbs,
     footprints: BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16>,
+    tipping: BTreeSet<[i32; 3]>,
     leaves: BTreeMap<[i32; 3], delvewright_dsl::blockshape::Leaf>,
     hurting: CellSet,
+    rails: Rails,
 }
+
+/// The rail cells of the assembled world (spec-0135 §3), shared between the
+/// views of one world.
+pub(in crate::compiler::nav) type Rails =
+    std::sync::Arc<BTreeMap<[i32; 3], crate::compiler::rail::Rail>>;
 
 /// **Everything a [`World`] carries that is not a block** — the premises the
 /// campaign states about the world its geometry sits in: what the generator put
@@ -780,16 +803,27 @@ impl World {
 
     /// Every gate anchor whose world-load seal a route's `cells` pass through, in
     /// `(area, anchor)` order — the blame list [`DW_GATE_NEVER_OPENED`] names.
+    ///
+    /// Asked of the **player's body**, as [`World::lethal_volumes_over`] is: a
+    /// route cell is where the feet stand, and the body fills the column above
+    /// it to its height. A walk down a ladder through a hole in a floor stands
+    /// its feet below the hole while its head is in it, so a seal in the hole
+    /// closes the walk without holding any feet cell; read by the feet alone,
+    /// the refusal named no gate and called itself a compiler defect.
     pub(in crate::compiler::nav) fn gate_seals_over(
         &self,
         cells: &[[i32; 3]],
     ) -> Vec<&crate::compiler::assembled::GateSeal> {
+        let fp = Footprint::player();
         self.modelled_seals()
             .filter(|s| {
                 let (lo, hi) = s.region;
-                cells
-                    .iter()
-                    .any(|c| (0..3).all(|i| lo[i].min(hi[i]) <= c[i] && c[i] <= lo[i].max(hi[i])))
+                cells.iter().any(|c| {
+                    (0..fp.height).any(|dy| {
+                        let b = [c[0], c[1] + dy, c[2]];
+                        (0..3).all(|i| lo[i].min(hi[i]) <= b[i] && b[i] <= lo[i].max(hi[i]))
+                    })
+                })
             })
             .collect()
     }
@@ -872,6 +906,7 @@ impl World {
             climb_holds: self.climb_holds.clone(),
             climb: self.climb.clone(),
             unheld_climb: self.unheld_climb.clone(),
+            rails: self.rails.clone(),
             objective_cells: self.objective_cells.clone(),
             unbounded_fall: self.unbounded_fall,
             declared_jumps: self.declared_jumps.clone(),
@@ -890,6 +925,7 @@ impl World {
             world_load_seals: self.world_load_seals.clone(),
             clocked_gates: self.clocked_gates.clone(),
             flood_written: self.flood_written.clone(),
+            unswum: self.unswum.clone(),
             flood_regions: self.flood_regions.clone(),
             ambient: self.ambient.clone(),
             base: self.base,
@@ -1076,26 +1112,29 @@ impl World {
     /// `is_lethal` answers about.
     /// Whether a body of this footprint in `c` meets a volume this leg keeps out
     /// of ([`World::keep_out`]), by the rule a lethal volume is met by.
-    fn meets_keep_out_fp(&self, c: [i32; 3], fp: &Footprint) -> bool {
+    pub(in crate::compiler::nav) fn meets_keep_out_fp(&self, c: [i32; 3], fp: &Footprint) -> bool {
         self.keep_out
             .iter()
             .any(|(_, (lo, hi))| self.body_can_meet_volume(c, fp, *lo, *hi))
     }
 
-    /// The armed objectives whose completion volumes a body standing on any of
-    /// `cells` would meet — who to name for a leg that routes only when the
-    /// keep-out is lifted. In the order the leg holds them.
+    /// The acts whose keep-out volumes a body standing on any of `cells` would
+    /// meet — who to name for a leg that routes only when the keep-out is
+    /// lifted. In the order the leg holds them, each once (a trigger's volume
+    /// is several boxes under one id).
     pub(in crate::compiler::nav) fn keep_out_over(&self, cells: &[[i32; 3]]) -> Vec<String> {
         let fp = Footprint::player();
-        self.keep_out
-            .iter()
-            .filter(|(_, (lo, hi))| {
-                cells
+        let mut out: Vec<String> = Vec::new();
+        for (id, (lo, hi)) in &self.keep_out {
+            if !out.contains(id)
+                && cells
                     .iter()
                     .any(|c| self.body_can_meet_volume(*c, &fp, *lo, *hi))
-            })
-            .map(|(id, _)| id.clone())
-            .collect()
+            {
+                out.push(id.clone());
+            }
+        }
+        out
     }
 
     /// Whether this leg keeps out of any completion volume at all.
@@ -1167,8 +1206,10 @@ impl World {
                 climb_holds: std::sync::Arc::new(occ.climb),
                 unheld_climb: std::sync::Arc::new(occ.unheld_climb),
                 footprints: occ.footprints,
+                tipping: occ.tipping,
                 leaves: occ.leaves,
                 hurting: occ.hurting,
+                rails: std::sync::Arc::new(occ.rails),
             },
             premises,
         )
@@ -1192,7 +1233,9 @@ impl World {
                 material: self.material.clone(),
                 climb_holds: self.climb_holds.clone(),
                 unheld_climb: self.unheld_climb.clone(),
+                rails: self.rails.clone(),
                 footprints: self.floors.footprints.clone(),
+                tipping: self.floors.tipping.clone(),
                 leaves: self.floors.leaves.clone(),
                 hurting: self.seating.hurting.clone(),
             },
@@ -1213,6 +1256,7 @@ impl World {
         self.hiding.compact();
         for c in extra {
             self.floors.footprints.remove(c);
+            self.floors.tipping.remove(c);
         }
         self.resieve()
     }
@@ -1279,6 +1323,7 @@ impl World {
         let floors = Floors {
             footprints: cells.footprints,
             sieve: BTreeSet::new(),
+            tipping: cells.tipping,
             leaves: cells.leaves,
             leaf_use: true,
         };
@@ -1296,6 +1341,7 @@ impl World {
             climb: cells.climb_holds.keys().copied().collect(),
             climb_holds: cells.climb_holds,
             unheld_climb: cells.unheld_climb,
+            rails: cells.rails,
             lethal: premises
                 .lethal_regions
                 .iter()
@@ -1315,6 +1361,7 @@ impl World {
             world_load_seals: premises.world_load_seals,
             clocked_gates: premises.clocked_gates,
             flood_written: CellSet::new(),
+            unswum: CellSet::new(),
             flood_regions: Vec::new(),
             ambient: premises.ambient,
             base: premises.base,
@@ -1414,6 +1461,15 @@ impl World {
         }
     }
 
+    /// Whether a body in `c` is in the water — water the assembly wrote, or
+    /// the ambient sea ([`World::ambient_water`]): a cell a body rests in
+    /// afloat or submerged, never standing. Public so the leak proof
+    /// (`DW0838`) counts the open sea outside every claim as the commons, as
+    /// it counts the ground there.
+    pub fn holds_water(&self, c: [i32; 3]) -> bool {
+        self.is_water(c) || self.ambient_water(c)
+    }
+
     /// Whether a cell is occupied by a solid block in the assembled world.
     pub fn solid_at(&self, c: [i32; 3]) -> bool {
         self.is_solid(c)
@@ -1472,6 +1528,7 @@ impl World {
             climb_holds: self.climb_holds.clone(),
             climb: self.climb.clone(),
             unheld_climb: self.unheld_climb.clone(),
+            rails: self.rails.clone(),
             objective_cells: self.objective_cells.clone(),
             unbounded_fall: self.unbounded_fall,
             declared_jumps: self.declared_jumps.clone(),
@@ -1490,6 +1547,7 @@ impl World {
             world_load_seals: self.world_load_seals.clone(),
             clocked_gates: self.clocked_gates.clone(),
             flood_written: self.flood_written.clone(),
+            unswum: self.unswum.clone(),
             flood_regions: self.flood_regions.clone(),
             ambient: self.ambient.clone(),
             base: self.base,
@@ -1497,8 +1555,10 @@ impl World {
         };
         w.drop_unheld_climbs(extra);
         for c in extra {
-            // A sealed cell holds the sealing block, not the trapdoor.
+            // A sealed cell holds the sealing block, not the trapdoor or the
+            // leaf that tipped.
             w.floors.leaves.remove(c);
+            w.floors.tipping.remove(c);
             match footprints.get(c) {
                 Some(fp) => w.floors.footprints.insert(*c, *fp),
                 None => w.floors.footprints.remove(c),
@@ -1539,6 +1599,7 @@ impl World {
             climb_holds: self.climb_holds.clone(),
             climb: self.climb.clone(),
             unheld_climb: self.unheld_climb.clone(),
+            rails: self.rails.clone(),
             objective_cells: self.objective_cells.clone(),
             unbounded_fall: self.unbounded_fall,
             declared_jumps: self.declared_jumps.clone(),
@@ -1557,6 +1618,7 @@ impl World {
             world_load_seals: self.world_load_seals.clone(),
             clocked_gates: self.clocked_gates.clone(),
             flood_written: self.flood_written.clone(),
+            unswum: self.unswum.clone(),
             flood_regions: self.flood_regions.clone(),
             ambient: self.ambient.clone(),
             base: self.base,
@@ -1573,6 +1635,7 @@ impl World {
             w.floors.leaves.remove(c);
             w.partial.remove(c);
             w.floors.footprints.remove(c);
+            w.floors.tipping.remove(c);
         }
         let owned: BTreeSet<[i32; 3]> = extra
             .iter()
@@ -1598,7 +1661,13 @@ impl World {
     /// `flood_written`/`flood_regions` for [`World::without_runtime_flood`], and are
     /// **pinned** for the same reason a seal is: they are this proof's premise, and
     /// a later `clear-region` laid over them may not quietly delete the water.
-    fn with_flooded(&self, extra: &BTreeSet<[i32; 3]>, regions: &[([i32; 3], [i32; 3])]) -> World {
+    fn with_flooded(
+        &self,
+        extra: &BTreeSet<[i32; 3]>,
+        regions: &[([i32; 3], [i32; 3])],
+        unswum: &BTreeSet<[i32; 3]>,
+        lava: &BTreeSet<[i32; 3]>,
+    ) -> World {
         let mut w = World {
             piece: self.piece,
             solid: self.solid.clone(),
@@ -1613,6 +1682,7 @@ impl World {
             climb_holds: self.climb_holds.clone(),
             climb: self.climb.clone(),
             unheld_climb: self.unheld_climb.clone(),
+            rails: self.rails.clone(),
             objective_cells: self.objective_cells.clone(),
             unbounded_fall: self.unbounded_fall,
             declared_jumps: self.declared_jumps.clone(),
@@ -1631,11 +1701,20 @@ impl World {
             world_load_seals: self.world_load_seals.clone(),
             clocked_gates: self.clocked_gates.clone(),
             flood_written: self.flood_written.clone(),
+            unswum: self.unswum.clone(),
             flood_regions: self.flood_regions.clone(),
             ambient: self.ambient.clone(),
             base: self.base,
             built: self.built.clone(),
         };
+        // A written water cell is held when what is under it holds water: a
+        // solid block, a cell of the same fill, or water already there. A sheet
+        // over open air runs down and is no pool a body swims (spec-0134 §10).
+        let held = |c: &[i32; 3]| {
+            let below = [c[0], c[1] - 1, c[2]];
+            extra.contains(&below) || self.solid.contains(&below) || self.is_water(below)
+        };
+        let unheld: Vec<[i32; 3]> = extra.iter().filter(|c| !held(c)).copied().collect();
         for c in extra {
             w.solid.remove(c);
             w.tall.remove(c);
@@ -1646,6 +1725,17 @@ impl World {
             w.pinned.insert(*c);
             w.flood_written.insert(*c);
             w.floors.footprints.remove(c);
+            w.floors.tipping.remove(c);
+            if unswum.contains(c) || unheld.contains(c) {
+                w.unswum.insert(*c);
+            } else {
+                w.unswum.remove(c);
+            }
+            if lava.contains(c) {
+                w.lava.insert(*c);
+            } else {
+                w.lava.remove(c);
+            }
         }
         w.flood_regions.extend_from_slice(regions);
         w.drop_unheld_climbs(extra);
@@ -1684,6 +1774,7 @@ impl World {
             climb_holds: self.climb_holds.clone(),
             climb: self.climb.clone(),
             unheld_climb: self.unheld_climb.clone(),
+            rails: self.rails.clone(),
             objective_cells: self.objective_cells.clone(),
             unbounded_fall: self.unbounded_fall,
             declared_jumps: self.declared_jumps.clone(),
@@ -1702,6 +1793,7 @@ impl World {
             world_load_seals: self.world_load_seals.clone(),
             clocked_gates: self.clocked_gates.clone(),
             flood_written: self.flood_written.clone(),
+            unswum: self.unswum.clone(),
             flood_regions: self.flood_regions.clone(),
             ambient: self.ambient.clone(),
             base: self.base,
@@ -1750,7 +1842,12 @@ impl World {
         self.with_cleared(&st.cleared)
             .with_sealed_by(&st.solid, &st.fill_footprints, &st.fill_hides)
             .with_unforced(&walled)
-            .with_flooded(&st.flooded, &st.flood_regions)
+            .with_flooded(
+                &st.flooded,
+                &st.flood_regions,
+                &st.flood_unswum,
+                &st.flood_lava,
+            )
             .with_staged_lethal(&st.lethal, &st.lethal_regions)
             .with_keep_out(&st.keep_out)
             .with_laid_hurting(&st.laid)
@@ -1846,6 +1943,7 @@ impl World {
             climb_holds: self.climb_holds.clone(),
             climb: self.climb.clone(),
             unheld_climb: self.unheld_climb.clone(),
+            rails: self.rails.clone(),
             objective_cells: self.objective_cells.clone(),
             unbounded_fall: self.unbounded_fall,
             declared_jumps: self.declared_jumps.clone(),
@@ -1864,6 +1962,7 @@ impl World {
             world_load_seals: self.world_load_seals.clone(),
             clocked_gates: self.clocked_gates.clone(),
             flood_written: CellSet::new(),
+            unswum: CellSet::new(),
             flood_regions: Vec::new(),
             ambient: self.ambient.clone(),
             base: self.base,
@@ -1871,6 +1970,7 @@ impl World {
         };
         for c in &self.flood_written {
             w.flooded.remove(&c);
+            w.lava.remove(&c);
             w.solid.insert(c);
         }
         w
@@ -1939,6 +2039,7 @@ impl World {
             climb_holds: self.climb_holds.clone(),
             climb: self.climb.clone(),
             unheld_climb: self.unheld_climb.clone(),
+            rails: self.rails.clone(),
             objective_cells: self.objective_cells.clone(),
             unbounded_fall: self.unbounded_fall,
             declared_jumps: self.declared_jumps.clone(),
@@ -1957,6 +2058,7 @@ impl World {
             world_load_seals: self.world_load_seals.clone(),
             clocked_gates: self.clocked_gates.clone(),
             flood_written: self.flood_written.clone(),
+            unswum: self.unswum.clone(),
             flood_regions: self.flood_regions.clone(),
             ambient: self.ambient.clone(),
             base: self.base,
@@ -2079,10 +2181,12 @@ impl World {
                 unheld_climb: BTreeMap::new(),
                 material: Default::default(),
                 footprints: BTreeMap::new(),
+                tipping: BTreeSet::new(),
                 // A synthetic solid cell is a full cube of stone: it hides.
                 hiding: (solid_hides).into(),
                 leaves: BTreeMap::new(),
                 hurting: Default::default(),
+                rails: BTreeMap::new(),
             },
             Premises::geometry_only(),
         )

@@ -186,6 +186,19 @@ pub(super) fn emit_one_dialogue_mask_packtest(
             let os = obj_score(obj);
             satisfied.push(format!("scoreboard players set {p} {qa} 1"));
             satisfied.push(format!("scoreboard players set {p} {os} 0"));
+            // spec-0140: a quest a mode holds hides the option while the mode
+            // is on, so the map's mode is a term of the condition like any
+            // other: no mode satisfies it, the holding mode breaks it.
+            if let (Some((ms, hold)), Some((_, free))) = (
+                super::super::mode::mode_hold_term(c, qid),
+                super::super::mode::mode_drive_term(c, qid),
+            ) {
+                satisfied.push(format!("scoreboard players set {p} {ms} {free}"));
+                terms.push((
+                    vec![format!("scoreboard players set {p} {ms} {hold}")],
+                    vec![format!("scoreboard players set {p} {ms} {free}")],
+                ));
+            }
             // The objective-state axis is the objective's whole pending guard
             // (spec-0093 §6.3), and every term of it hides the option on its
             // own: the quest is not running, the objective is already done, a
@@ -199,13 +212,9 @@ pub(super) fn emit_one_dialogue_mask_packtest(
                 vec![format!("scoreboard players set {p} {os} 1")],
                 vec![format!("scoreboard players set {p} {os} 0")],
             ));
-            for a in objective.after() {
-                let sc = obj_score(a.as_str());
-                satisfied.push(format!("scoreboard players set {p} {sc} 1"));
-                terms.push((
-                    vec![format!("scoreboard players set {p} {sc} 0")],
-                    vec![format!("scoreboard players set {p} {sc} 1")],
-                ));
+            for (shut, open) in super::super::quorum::after_term_lines(plan.campaign, objective) {
+                satisfied.push(open.clone());
+                terms.push((vec![shut], vec![open]));
             }
             for f in objective.requires_flags() {
                 let sc = plan::flag_score(f.as_str());
@@ -224,6 +233,16 @@ pub(super) fn emit_one_dialogue_mask_packtest(
                 ));
             }
             joint.drive(plan, objective.requires_state(), &mut satisfied, &mut terms);
+            // spec-0139 §4: an objective that declares a course completes only
+            // once its race is over, and that term hides the option too.
+            if let Some(r) = objective.course() {
+                let over = format!(
+                    "scoreboard players set {} dw.sys",
+                    super::super::race_over(r.as_str())
+                );
+                satisfied.push(format!("{over} 1"));
+                terms.push((vec![format!("{over} 0")], vec![format!("{over} 1")]));
+            }
         }
         if terms.is_empty() {
             continue;

@@ -517,6 +517,9 @@ pub fn put_at_roots(
     out.extend(plan.transport.values().copied());
     out.extend(plan.links.iter().map(|l| l.to));
     out.extend(plan.gathers.iter().map(|g| g.to));
+    // A party carry puts every member on a seat a body on its mark walks to
+    // (`nav::party`), so its mark roots every seat.
+    out.extend(plan.party_carries.iter().map(|c| c.to));
     // spec-0086 §5.3: a loop puts a body down on every cell of its landing
     // slab, and the party stands at each exercise step's landing.
     out.extend(loop_landing_cells(plan));
@@ -546,6 +549,14 @@ pub fn stands_at_roots(
     out.extend(plan.transport.values().copied());
     out.extend(plan.links.iter().map(|l| l.to));
     out.extend(loop_exercise_landings(plan));
+    // A party carry a step of the path performs: the party stands on its mark.
+    out.extend(
+        plan.critical_path_transport
+            .iter()
+            .flatten()
+            .filter(|c| plan.party_carries.iter().any(|p| p.to == **c))
+            .copied(),
+    );
     out
 }
 
@@ -1304,8 +1315,7 @@ pub fn posted_places(
     }
     for a in &c.quests.content.actors {
         if let Some(pos) = plan.body_point(delvewright_dsl::BodyRef::Actor(a)) {
-            let (w, h) =
-                crate::compiler::nav::entity_dims(&crate::compiler::nav::actor_body_entity(a));
+            let (w, h) = crate::compiler::nav::actor_body_dims(c, a);
             push(
                 &mut out,
                 format!("actor `{}`'s post `{}`", a.id, a.anchor),
@@ -1708,9 +1718,8 @@ impl WaveLethalBinding {
 /// mob finds it) and once with every barrier a player can open standing open —
 /// and record the first way each wave gets into each volume.
 ///
-/// The follow range is a lane's `aggro_radius` (which the compiler emits as each
-/// lane mob's `follow_range`), else the stack's declared `follow_range`, else
-/// [`crate::compiler::nav::DEFAULT_FOLLOW_RANGE`] — the radius `DW0478` reads.
+/// The follow range is the reach the emitted stack has once it fights
+/// ([`crate::compiler::nav::follow::mob_reach`]) — the radius `DW0478` reads.
 /// The roots are the seats the seating pass chose, so `wave_seats` is that
 /// pass's answer, handed over as `DW0511` takes it.
 pub fn wave_reach(
@@ -1750,22 +1759,16 @@ pub fn wave_reach(
         b.waves += 1;
         let mut seat = 0usize;
         for mob in &w.mobs {
-            let roots: Vec<[i32; 3]> = (0..mob.count as usize)
+            let roots: Vec<[i32; 3]> = (0..mob.count.max() as usize)
                 .filter_map(|i| cells.get(seat + i).copied())
                 .collect();
-            seat += mob.count as usize;
+            seat += mob.count.max() as usize;
             if roots.is_empty() {
                 continue;
             }
             b.stacks += 1;
             b.seats += roots.len();
-            let radius = match &w.lane {
-                Some(l) => f64::from(l.aggro_radius),
-                None => mob
-                    .attributes
-                    .and_then(|a| a.follow_range)
-                    .unwrap_or(f64::from(crate::compiler::nav::DEFAULT_FOLLOW_RANGE)),
-            };
+            let radius = crate::compiler::nav::follow::mob_reach(w, mob).0;
             let fp = crate::compiler::nav::entity_footprint(&mob.entity);
             let built = shut.reach_into_volumes(&roots, &fp, true, Some(radius), &vols);
             b.reached += built.reached.len();

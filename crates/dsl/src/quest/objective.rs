@@ -5,9 +5,71 @@ use serde::{Deserialize, Serialize};
 
 use crate::serde_fields::{is_false, is_zero};
 use crate::{
-    AnchorId, FlagId, Guidance, Happening, Highlight, NpcId, ObjectiveId, Prop, StateCompare,
-    Visibility, WaveId,
+    AnchorId, FlagId, Guidance, Happening, Highlight, NpcId, ObjectiveId, Prop, QuestEffect,
+    StateCompare, VehicleId, Visibility, WaveId,
 };
+
+/// The fewest ticks a `limit` may run (one second).
+pub const LIMIT_MIN_TICKS: u32 = 20;
+/// The most ticks a `limit` may run (the ten-hour ceiling of a delve).
+pub const LIMIT_MAX_TICKS: u32 = 720_000;
+
+/// **An objective's window** (spec-0133 §2): how long it stays open, the event
+/// its clock starts at, and what its expiry does.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Limit {
+    /// The window in game ticks, `20..=720000` (one second to the ten-hour
+    /// ceiling of a delve). The player sees minutes and seconds.
+    #[schemars(range(min = 20, max = 720000))]
+    pub ticks: u32,
+    /// The event the clock starts at. Absent = [`LimitFrom::Activation`].
+    #[serde(default, skip_serializing_if = "LimitFrom::is_activation")]
+    pub from: LimitFrom,
+    /// What expiry fires, as the party (`Audience::Party`): an effect root of
+    /// its own. Optional; when present, at least one effect (`DW0100`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1))]
+    pub on_expire: Option<Vec<QuestEffect>>,
+}
+
+impl Limit {
+    /// The `on_expire` bundle, empty when none is declared.
+    pub fn on_expire(&self) -> &[QuestEffect] {
+        self.on_expire.as_deref().unwrap_or(&[])
+    }
+}
+
+/// **The event a limit's clock starts at** (spec-0133 §2).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum LimitFrom {
+    /// The tick the objective's told guard first holds — it activates.
+    #[default]
+    Activation,
+    /// The tick the objective's quest activates.
+    QuestStart,
+    /// The activation of an earlier objective of the same quest, one of the
+    /// limited objective's `after`-ancestors (`DW1086`).
+    Objective(ObjectiveId),
+}
+
+impl LimitFrom {
+    /// Whether this is the default start.
+    pub fn is_activation(&self) -> bool {
+        matches!(self, LimitFrom::Activation)
+    }
+
+    /// The token a reader names the start by: `activation`, `quest-start`, or
+    /// the named objective's id.
+    pub fn token(&self) -> String {
+        match self {
+            LimitFrom::Activation => "activation".to_string(),
+            LimitFrom::QuestStart => "quest-start".to_string(),
+            LimitFrom::Objective(o) => o.as_str().to_string(),
+        }
+    }
+}
 
 /// A quest objective.
 ///
@@ -27,11 +89,28 @@ pub enum Objective {
         /// One-line location/direction hint (v0.3, optional).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hint: Option<String>,
+        /// **What the task was** (spec-0137 §2.1): one line, read on the
+        /// journal's finished page once the objective is over — beside its
+        /// title and the way it ended (`record-outcome`). Needs no `title` and
+        /// no announcement: an objective that carries it, or that a
+        /// `record-outcome` names, is recorded, and a recorded objective has a
+        /// finished page whether or not it was announced.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        record: Option<String>,
+        /// **The clues this step's answer rests on** (spec-0143): what tells
+        /// the player the answer — a journal text or a thing seen. On the main
+        /// line each is presented before the party reaches this step
+        /// (`DW1137`), and the step is judged by that rule instead of the
+        /// find-the-act rule (`DW0863`); an optional step's clue is owed
+        /// nothing. Absent = no clue is stated.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        clues: Vec<crate::Clue>,
         /// Whether this objective is **announced** — the `New objective` line, the
         /// hint's line, the cue sound and the `Objective complete` line (spec-0093).
         /// Absent = the campaign's [`Guidance::announcements`]. An objective with
         /// no `title` is never announced whatever this says; `shown` on one is
-        /// `DW0961`. A hint on an unannounced objective is `DW0862`.
+        /// `DW0961`. A hint with no `title` is `DW0862`; a hidden task's hint is
+        /// shown on its journal page once it has started (spec-0137 §3).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         announcement: Option<Visibility>,
         /// Whether this objective is one the compass can follow (spec-0104 §6).
@@ -46,9 +125,11 @@ pub enum Objective {
         highlight: Option<Highlight>,
         /// The NPC to talk to.
         npc: NpcId,
-        /// Prerequisite objectives (intra-quest ordering).
+        /// Prerequisite objectives (intra-quest ordering): ids, all of which
+        /// must settle, and quorums (spec-0134 §7), each of which holds when
+        /// `at_least` of its members are done.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        after: Vec<ObjectiveId>,
+        after: Vec<AfterTerm>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         requires_flags: Vec<FlagId>,
@@ -73,6 +154,28 @@ pub enum Objective {
         /// at 0.8.0, `DW0481`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         happening: Option<Happening>,
+        /// **The window this objective is open for** (spec-0133): absent, it
+        /// stays pending until its act; present, it settles **expired** when
+        /// the clock runs out first — `on_expire` fires instead of the
+        /// completion bundle, and its `after`-dependents and its quest go on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<Limit>,
+        /// **The leg to this objective is ridden** (spec-0135 §4): the party
+        /// walks to the named vehicle, boards it at its mark, rides it through
+        /// its medium as near this objective as the medium reaches, leaves and
+        /// walks on. Absent, the leg is walked, and a vehicle carries it only
+        /// where no walk crosses. A leg the vehicle cannot carry is `DW0311`;
+        /// a vehicle nobody declared is `DW0112`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ride: Option<VehicleId>,
+        /// **The leg to this objective runs a race's course** (spec-0139 §4):
+        /// the party passes every checkpoint of the named race in order on
+        /// the way, and the objective completes only once that race is
+        /// over. Needs `ride` — the course is proven ridden —
+        /// and a `start-race` the path fires before it (`DW1117`, `DW1119`);
+        /// a race nobody declared is `DW0112`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        course: Option<crate::RaceId>,
     },
     /// Completed by reaching an anchor once prerequisites are met.
     ReachAnchor {
@@ -84,11 +187,28 @@ pub enum Objective {
         /// One-line location/direction hint (v0.3, optional).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hint: Option<String>,
+        /// **What the task was** (spec-0137 §2.1): one line, read on the
+        /// journal's finished page once the objective is over — beside its
+        /// title and the way it ended (`record-outcome`). Needs no `title` and
+        /// no announcement: an objective that carries it, or that a
+        /// `record-outcome` names, is recorded, and a recorded objective has a
+        /// finished page whether or not it was announced.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        record: Option<String>,
+        /// **The clues this step's answer rests on** (spec-0143): what tells
+        /// the player the answer — a journal text or a thing seen. On the main
+        /// line each is presented before the party reaches this step
+        /// (`DW1137`), and the step is judged by that rule instead of the
+        /// find-the-act rule (`DW0863`); an optional step's clue is owed
+        /// nothing. Absent = no clue is stated.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        clues: Vec<crate::Clue>,
         /// Whether this objective is **announced** — the `New objective` line, the
         /// hint's line, the cue sound and the `Objective complete` line (spec-0093).
         /// Absent = the campaign's [`Guidance::announcements`]. An objective with
         /// no `title` is never announced whatever this says; `shown` on one is
-        /// `DW0961`. A hint on an unannounced objective is `DW0862`.
+        /// `DW0961`. A hint with no `title` is `DW0862`; a hidden task's hint is
+        /// shown on its journal page once it has started (spec-0137 §3).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         announcement: Option<Visibility>,
         /// Whether this objective is one the compass can follow (spec-0104 §6).
@@ -100,9 +220,11 @@ pub enum Objective {
         anchor: AnchorId,
         /// Completion radius (blocks).
         radius: u32,
-        /// Prerequisite objectives (intra-quest ordering).
+        /// Prerequisite objectives (intra-quest ordering): ids, all of which
+        /// must settle, and quorums (spec-0134 §7), each of which holds when
+        /// `at_least` of its members are done.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        after: Vec<ObjectiveId>,
+        after: Vec<AfterTerm>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         requires_flags: Vec<FlagId>,
@@ -127,6 +249,28 @@ pub enum Objective {
         /// at 0.8.0, `DW0481`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         happening: Option<Happening>,
+        /// **The window this objective is open for** (spec-0133): absent, it
+        /// stays pending until its act; present, it settles **expired** when
+        /// the clock runs out first — `on_expire` fires instead of the
+        /// completion bundle, and its `after`-dependents and its quest go on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<Limit>,
+        /// **The leg to this objective is ridden** (spec-0135 §4): the party
+        /// walks to the named vehicle, boards it at its mark, rides it through
+        /// its medium as near this objective as the medium reaches, leaves and
+        /// walks on. Absent, the leg is walked, and a vehicle carries it only
+        /// where no walk crosses. A leg the vehicle cannot carry is `DW0311`;
+        /// a vehicle nobody declared is `DW0112`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ride: Option<VehicleId>,
+        /// **The leg to this objective runs a race's course** (spec-0139 §4):
+        /// the party passes every checkpoint of the named race in order on
+        /// the way, and the objective completes only once that race is
+        /// over. Needs `ride` — the course is proven ridden —
+        /// and a `start-race` the path fires before it (`DW1117`, `DW1119`);
+        /// a race nobody declared is `DW0112`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        course: Option<crate::RaceId>,
     },
     /// Completed when the referenced wave is fully slain (v0.3).
     Kill {
@@ -138,11 +282,28 @@ pub enum Objective {
         /// One-line location/direction hint (v0.3, optional).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hint: Option<String>,
+        /// **What the task was** (spec-0137 §2.1): one line, read on the
+        /// journal's finished page once the objective is over — beside its
+        /// title and the way it ended (`record-outcome`). Needs no `title` and
+        /// no announcement: an objective that carries it, or that a
+        /// `record-outcome` names, is recorded, and a recorded objective has a
+        /// finished page whether or not it was announced.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        record: Option<String>,
+        /// **The clues this step's answer rests on** (spec-0143): what tells
+        /// the player the answer — a journal text or a thing seen. On the main
+        /// line each is presented before the party reaches this step
+        /// (`DW1137`), and the step is judged by that rule instead of the
+        /// find-the-act rule (`DW0863`); an optional step's clue is owed
+        /// nothing. Absent = no clue is stated.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        clues: Vec<crate::Clue>,
         /// Whether this objective is **announced** — the `New objective` line, the
         /// hint's line, the cue sound and the `Objective complete` line (spec-0093).
         /// Absent = the campaign's [`Guidance::announcements`]. An objective with
         /// no `title` is never announced whatever this says; `shown` on one is
-        /// `DW0961`. A hint on an unannounced objective is `DW0862`.
+        /// `DW0961`. A hint with no `title` is `DW0862`; a hidden task's hint is
+        /// shown on its journal page once it has started (spec-0137 §3).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         announcement: Option<Visibility>,
         /// Whether this objective is one the compass can follow (spec-0104 §6).
@@ -159,7 +320,7 @@ pub enum Objective {
         wave: WaveId,
         /// Prerequisite objectives.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        after: Vec<ObjectiveId>,
+        after: Vec<AfterTerm>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         requires_flags: Vec<FlagId>,
@@ -184,6 +345,28 @@ pub enum Objective {
         /// at 0.8.0, `DW0481`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         happening: Option<Happening>,
+        /// **The window this objective is open for** (spec-0133): absent, it
+        /// stays pending until its act; present, it settles **expired** when
+        /// the clock runs out first — `on_expire` fires instead of the
+        /// completion bundle, and its `after`-dependents and its quest go on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<Limit>,
+        /// **The leg to this objective is ridden** (spec-0135 §4): the party
+        /// walks to the named vehicle, boards it at its mark, rides it through
+        /// its medium as near this objective as the medium reaches, leaves and
+        /// walks on. Absent, the leg is walked, and a vehicle carries it only
+        /// where no walk crosses. A leg the vehicle cannot carry is `DW0311`;
+        /// a vehicle nobody declared is `DW0112`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ride: Option<VehicleId>,
+        /// **The leg to this objective runs a race's course** (spec-0139 §4):
+        /// the party passes every checkpoint of the named race in order on
+        /// the way, and the objective completes only once that race is
+        /// over. Needs `ride` — the course is proven ridden —
+        /// and a `start-race` the path fires before it (`DW1117`, `DW1119`);
+        /// a race nobody declared is `DW0112`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        course: Option<crate::RaceId>,
     },
     /// Completed when `count` of `item` have been collected (v0.3).
     ///
@@ -192,7 +375,9 @@ pub enum Objective {
     /// any of the twelve kinds (spec-0105), an item frame or an armour stand
     /// (spec-0111) — at [`Objective::Collect::holder`], optionally carrying an
     /// [`Objective::Collect::item_name`] and padded to read full with
-    /// [`Objective::Collect::fill_count`].
+    /// [`Objective::Collect::fill_count`] — or off a wave's body
+    /// ([`Objective::Collect::dropped_by`]), or by an act of the world the
+    /// engine places nothing for ([`Objective::Collect::gathered`]).
     Collect {
         /// Objective id.
         id: ObjectiveId,
@@ -202,11 +387,28 @@ pub enum Objective {
         /// One-line location/direction hint (v0.3, optional).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hint: Option<String>,
+        /// **What the task was** (spec-0137 §2.1): one line, read on the
+        /// journal's finished page once the objective is over — beside its
+        /// title and the way it ended (`record-outcome`). Needs no `title` and
+        /// no announcement: an objective that carries it, or that a
+        /// `record-outcome` names, is recorded, and a recorded objective has a
+        /// finished page whether or not it was announced.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        record: Option<String>,
+        /// **The clues this step's answer rests on** (spec-0143): what tells
+        /// the player the answer — a journal text or a thing seen. On the main
+        /// line each is presented before the party reaches this step
+        /// (`DW1137`), and the step is judged by that rule instead of the
+        /// find-the-act rule (`DW0863`); an optional step's clue is owed
+        /// nothing. Absent = no clue is stated.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        clues: Vec<crate::Clue>,
         /// Whether this objective is **announced** — the `New objective` line, the
         /// hint's line, the cue sound and the `Objective complete` line (spec-0093).
         /// Absent = the campaign's [`Guidance::announcements`]. An objective with
         /// no `title` is never announced whatever this says; `shown` on one is
-        /// `DW0961`. A hint on an unannounced objective is `DW0862`.
+        /// `DW0961`. A hint with no `title` is `DW0862`; a hidden task's hint is
+        /// shown on its journal page once it has started (spec-0137 §3).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         announcement: Option<Visibility>,
         /// Whether this objective is one the compass can follow (spec-0104 §6).
@@ -280,6 +482,21 @@ pub enum Objective {
         /// still declare `drops[]`; those drops just cannot gate a quest.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dropped_by: Option<WaveId>,
+        /// **The world supplies the item** (DSL v0.81): the party gets it by
+        /// an act vanilla already provides — a fish on a line, a creature
+        /// scooped into a bucket, a crop harvested, a trade — and the engine
+        /// places nothing: no chest at `anchor`, no holder fill, no drop.
+        /// The objective is judged by the possession advancement every
+        /// `collect` carries (`inventory_changed` with `count`), so the item
+        /// completes it however it arrived. `anchor` stays the place the act
+        /// is done: the compass and the critical path point there, and the
+        /// harness hands the party the item by command at it.
+        ///
+        /// Exclusive with every field that places the item: `holder`,
+        /// `dropped_by`, `item_name` and `fill_count` are `DW1121`; a `slot`
+        /// is `DW1035`; a `highlight` lights nothing (`DW1016`).
+        #[serde(default, skip_serializing_if = "is_false")]
+        gathered: bool,
         /// Display name for the collected item (DSL v0.8), emitted as the vanilla `custom_name` item component.
         ///
         /// A quest item is a *named thing* in the story ("Cheese", "Tide
@@ -311,7 +528,7 @@ pub enum Objective {
         fill_count: u32,
         /// Prerequisite objectives.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        after: Vec<ObjectiveId>,
+        after: Vec<AfterTerm>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         requires_flags: Vec<FlagId>,
@@ -336,6 +553,28 @@ pub enum Objective {
         /// at 0.8.0, `DW0481`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         happening: Option<Happening>,
+        /// **The window this objective is open for** (spec-0133): absent, it
+        /// stays pending until its act; present, it settles **expired** when
+        /// the clock runs out first — `on_expire` fires instead of the
+        /// completion bundle, and its `after`-dependents and its quest go on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<Limit>,
+        /// **The leg to this objective is ridden** (spec-0135 §4): the party
+        /// walks to the named vehicle, boards it at its mark, rides it through
+        /// its medium as near this objective as the medium reaches, leaves and
+        /// walks on. Absent, the leg is walked, and a vehicle carries it only
+        /// where no walk crosses. A leg the vehicle cannot carry is `DW0311`;
+        /// a vehicle nobody declared is `DW0112`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ride: Option<VehicleId>,
+        /// **The leg to this objective runs a race's course** (spec-0139 §4):
+        /// the party passes every checkpoint of the named race in order on
+        /// the way, and the objective completes only once that race is
+        /// over. Needs `ride` — the course is proven ridden —
+        /// and a `start-race` the path fires before it (`DW1117`, `DW1119`);
+        /// a race nobody declared is `DW0112`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        course: Option<crate::RaceId>,
     },
     /// Completed by interacting with an entity at `anchor`; if `requires_item` is
     /// set, the item must be **held in the main hand** (v0.3; held semantics since
@@ -349,11 +588,28 @@ pub enum Objective {
         /// One-line location/direction hint (v0.3, optional).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hint: Option<String>,
+        /// **What the task was** (spec-0137 §2.1): one line, read on the
+        /// journal's finished page once the objective is over — beside its
+        /// title and the way it ended (`record-outcome`). Needs no `title` and
+        /// no announcement: an objective that carries it, or that a
+        /// `record-outcome` names, is recorded, and a recorded objective has a
+        /// finished page whether or not it was announced.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        record: Option<String>,
+        /// **The clues this step's answer rests on** (spec-0143): what tells
+        /// the player the answer — a journal text or a thing seen. On the main
+        /// line each is presented before the party reaches this step
+        /// (`DW1137`), and the step is judged by that rule instead of the
+        /// find-the-act rule (`DW0863`); an optional step's clue is owed
+        /// nothing. Absent = no clue is stated.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        clues: Vec<crate::Clue>,
         /// Whether this objective is **announced** — the `New objective` line, the
         /// hint's line, the cue sound and the `Objective complete` line (spec-0093).
         /// Absent = the campaign's [`Guidance::announcements`]. An objective with
         /// no `title` is never announced whatever this says; `shown` on one is
-        /// `DW0961`. A hint on an unannounced objective is `DW0862`.
+        /// `DW0961`. A hint with no `title` is `DW0862`; a hidden task's hint is
+        /// shown on its journal page once it has started (spec-0137 §3).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         announcement: Option<Visibility>,
         /// Whether this objective is one the compass can follow (spec-0104 §6).
@@ -394,10 +650,24 @@ pub enum Objective {
         /// anchor from `setup_finish` to the end of the delve. A bell or a button
         /// is pressed on its own; any other block with an outline — a door, a
         /// lever, a chest, a campfire — is pressed through a click box fitted to
-        /// it, so it does not act before its step. Required (`DW1059`).
+        /// it, so it does not act before its step. Exactly one of `prop` and
+        /// [`Objective::Interact::region`] is the body (`DW1059`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[schemars(required)]
         prop: Option<Prop>,
+        /// **The area the use is taken over**, in place of a `prop`: an
+        /// anchor-centred box (`anchor ± extent`) — the region every box verb
+        /// takes, resolved through the one `Plan::zone_box`. A use anywhere on
+        /// it — the water of a pond, the soil of a field, the stones of a
+        /// hearth — answers as a press of the one-block form does: the same
+        /// `answers`, `requires_item`, `takes_item`, `announcement`, `compass`
+        /// and `highlight`. Nothing is placed: the engine stands invisible
+        /// click boxes over the box (a tiling the build derives), so the area
+        /// is boxed in every state and `release` has nothing to release
+        /// (`DW1051`). A use off the area does nothing. Exactly one of `prop`
+        /// and `region` is the body (`DW1059`); a region no party stance can
+        /// click, or whose top face a block covers, is `DW1143`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        region: Option<crate::StealthZone>,
         /// **What the press answers outside its window** (spec-0117 §4):
         /// `not_yet` before the objective is pending, `done` after it completes
         /// (unless `release`), and with `requires_item` `missing_item` for a
@@ -414,7 +684,7 @@ pub enum Objective {
         release: bool,
         /// Prerequisite objectives.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        after: Vec<ObjectiveId>,
+        after: Vec<AfterTerm>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         requires_flags: Vec<FlagId>,
@@ -439,6 +709,28 @@ pub enum Objective {
         /// at 0.8.0, `DW0481`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         happening: Option<Happening>,
+        /// **The window this objective is open for** (spec-0133): absent, it
+        /// stays pending until its act; present, it settles **expired** when
+        /// the clock runs out first — `on_expire` fires instead of the
+        /// completion bundle, and its `after`-dependents and its quest go on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<Limit>,
+        /// **The leg to this objective is ridden** (spec-0135 §4): the party
+        /// walks to the named vehicle, boards it at its mark, rides it through
+        /// its medium as near this objective as the medium reaches, leaves and
+        /// walks on. Absent, the leg is walked, and a vehicle carries it only
+        /// where no walk crosses. A leg the vehicle cannot carry is `DW0311`;
+        /// a vehicle nobody declared is `DW0112`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ride: Option<VehicleId>,
+        /// **The leg to this objective runs a race's course** (spec-0139 §4):
+        /// the party passes every checkpoint of the named race in order on
+        /// the way, and the objective completes only once that race is
+        /// over. Needs `ride` — the course is proven ridden —
+        /// and a `start-race` the path fires before it (`DW1117`, `DW1119`);
+        /// a race nobody declared is `DW0112`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        course: Option<crate::RaceId>,
     },
 }
 
@@ -509,6 +801,58 @@ pub fn acts_line(acts: &std::collections::BTreeSet<Act>) -> String {
         .map(|a| a.as_str())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// One term of an objective's `after` (spec-0134 §7): an objective that must
+/// settle, or a quorum of several.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum AfterTerm {
+    /// An objective (same quest) that must settle first.
+    Objective(ObjectiveId),
+    /// Any `at_least` of several objectives, done.
+    Quorum(Quorum),
+}
+
+/// **A quorum** (spec-0134 §7): it holds when `at_least` of its members are
+/// done. When it first holds, every member not yet done is **lapsed** —
+/// settled, its completion bundle never fired, its act refused after. The
+/// schema bounds `at_least` to `1..=|any| − 1` and refuses a repeated member
+/// (`DW0100`): a quorum of every member is the plain list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Quorum {
+    /// The members (same quest), at least two.
+    #[schemars(length(min = 2))]
+    pub any: Vec<ObjectiveId>,
+    /// How many of them must be done, at least one and fewer than all.
+    #[schemars(range(min = 1))]
+    pub at_least: u32,
+}
+
+impl Quorum {
+    /// Whether at least `at_least` members are `done`.
+    pub fn holds(&self, done: &dyn Fn(&str) -> bool) -> bool {
+        self.any.iter().filter(|m| done(m.as_str())).count() >= self.at_least as usize
+    }
+
+    /// The members a world that completes `chosen` lapses: every member not
+    /// in it.
+    pub fn lapsing<'a>(&'a self, chosen: &'a [&'a str]) -> impl Iterator<Item = &'a str> + 'a {
+        self.any
+            .iter()
+            .map(ObjectiveId::as_str)
+            .filter(move |m| !chosen.contains(m))
+    }
+
+    /// The members the default world completes: the first `at_least`, by id
+    /// order. The rest lapse.
+    pub fn default_completers(&self) -> Vec<&str> {
+        let mut ids: Vec<&str> = self.any.iter().map(ObjectiveId::as_str).collect();
+        ids.sort_unstable();
+        ids.truncate(self.at_least as usize);
+        ids
+    }
 }
 
 impl Objective {
@@ -620,8 +964,8 @@ impl Objective {
         }
     }
 
-    /// This objective's prerequisites.
-    pub fn after(&self) -> &[ObjectiveId] {
+    /// This objective's prerequisite terms, as declared.
+    pub fn after_terms(&self) -> &[AfterTerm] {
         match self {
             Objective::TalkTo { after, .. }
             | Objective::ReachAnchor { after, .. }
@@ -629,6 +973,56 @@ impl Objective {
             | Objective::Collect { after, .. }
             | Objective::Interact { after, .. } => after,
         }
+    }
+
+    /// **Every objective this one's `after` names** — its plain prerequisites
+    /// and every member of its quorums — in declaration order: the edges of the
+    /// intra-quest order. Ordering, cycles (`DW0140`) and "may come before"
+    /// read these; whether the objective may open reads [`Self::after_holds`].
+    pub fn after_edges(&self) -> Vec<&ObjectiveId> {
+        let mut out = Vec::new();
+        for t in self.after_terms() {
+            match t {
+                AfterTerm::Objective(id) => out.push(id),
+                AfterTerm::Quorum(q) => out.extend(q.any.iter()),
+            }
+        }
+        out
+    }
+
+    /// The prerequisites that must settle before this objective opens, every
+    /// one of them: the plain ids, never a quorum's members. "Is certainly
+    /// done before" reads these.
+    pub fn after_required(&self) -> Vec<&ObjectiveId> {
+        self.after_terms()
+            .iter()
+            .filter_map(|t| match t {
+                AfterTerm::Objective(id) => Some(id),
+                AfterTerm::Quorum(_) => None,
+            })
+            .collect()
+    }
+
+    /// This objective's quorums (spec-0134 §7), in declaration order.
+    pub fn after_quorums(&self) -> Vec<&Quorum> {
+        self.after_terms()
+            .iter()
+            .filter_map(|t| match t {
+                AfterTerm::Quorum(q) => Some(q),
+                AfterTerm::Objective(_) => None,
+            })
+            .collect()
+    }
+
+    /// **Whether this objective's `after` holds** — the one definition every
+    /// reader of the gate answers through (spec-0134 §7): every plain
+    /// prerequisite `settled` (done, expired or lapsed), and every quorum with
+    /// at least `at_least` of its members `done` (completed by their act).
+    pub fn after_holds(&self, settled: &dyn Fn(&str) -> bool, done: &dyn Fn(&str) -> bool) -> bool {
+        self.after_terms().iter().all(|t| match t {
+            AfterTerm::Objective(id) => settled(id.as_str()),
+            AfterTerm::Quorum(q) => q.holds(done),
+        })
     }
 
     /// The short player-facing objective title (v0.3, optional).
@@ -650,6 +1044,40 @@ impl Objective {
             | Objective::Kill { hint, .. }
             | Objective::Collect { hint, .. }
             | Objective::Interact { hint, .. } => hint.as_deref(),
+        }
+    }
+
+    /// **What the task was** (spec-0137 §2.1), when the objective states it.
+    pub fn record(&self) -> Option<&str> {
+        match self {
+            Objective::TalkTo { record, .. }
+            | Objective::ReachAnchor { record, .. }
+            | Objective::Kill { record, .. }
+            | Objective::Collect { record, .. }
+            | Objective::Interact { record, .. } => record.as_deref(),
+        }
+    }
+
+    /// The clues this step's answer rests on (spec-0143); empty when none is
+    /// stated.
+    pub fn clues(&self) -> &[crate::Clue] {
+        match self {
+            Objective::TalkTo { clues, .. }
+            | Objective::ReachAnchor { clues, .. }
+            | Objective::Kill { clues, .. }
+            | Objective::Collect { clues, .. }
+            | Objective::Interact { clues, .. } => clues,
+        }
+    }
+
+    /// Mutable access to the optional `record` (i18n localization).
+    pub fn record_mut(&mut self) -> &mut Option<String> {
+        match self {
+            Objective::TalkTo { record, .. }
+            | Objective::ReachAnchor { record, .. }
+            | Objective::Kill { record, .. }
+            | Objective::Collect { record, .. }
+            | Objective::Interact { record, .. } => record,
         }
     }
 
@@ -729,6 +1157,15 @@ impl Objective {
                 .is_shown()
     }
 
+    /// **Does this objective have an open journal page** (spec-0104 §8,
+    /// spec-0137 §3): it is announced, or it is a hidden task with a `title`
+    /// and a `hint` — whose page is shown once it has started, while nothing
+    /// of it is told in chat or followed by the compass.
+    pub fn open_paged(&self, guidance: &Guidance) -> bool {
+        self.announced(guidance)
+            || (self.title().is_some_and(|t| !t.trim().is_empty()) && self.hint().is_some())
+    }
+
     /// The flags that must be set before this objective activates (v0.3).
     pub fn requires_flags(&self) -> &[FlagId] {
         match self {
@@ -775,6 +1212,53 @@ impl Objective {
         }
     }
 
+    /// The objective's window (spec-0133), when it declares one.
+    pub fn limit(&self) -> Option<&Limit> {
+        match self {
+            Objective::TalkTo { limit, .. }
+            | Objective::ReachAnchor { limit, .. }
+            | Objective::Kill { limit, .. }
+            | Objective::Collect { limit, .. }
+            | Objective::Interact { limit, .. } => limit.as_ref(),
+        }
+    }
+
+    /// The vehicle the leg to this objective is ridden on (spec-0135 §4),
+    /// when it declares one.
+    pub fn ride(&self) -> Option<&VehicleId> {
+        match self {
+            Objective::TalkTo { ride, .. }
+            | Objective::ReachAnchor { ride, .. }
+            | Objective::Kill { ride, .. }
+            | Objective::Collect { ride, .. }
+            | Objective::Interact { ride, .. } => ride.as_ref(),
+        }
+    }
+
+    /// The race whose course the leg to this objective runs (spec-0139 §4),
+    /// when it declares one.
+    pub fn course(&self) -> Option<&crate::RaceId> {
+        match self {
+            Objective::TalkTo { course, .. }
+            | Objective::ReachAnchor { course, .. }
+            | Objective::Kill { course, .. }
+            | Objective::Collect { course, .. }
+            | Objective::Interact { course, .. } => course.as_ref(),
+        }
+    }
+
+    /// Mutable access to the objective's window (i18n localization of its
+    /// `on_expire`).
+    pub fn limit_mut(&mut self) -> Option<&mut Limit> {
+        match self {
+            Objective::TalkTo { limit, .. }
+            | Objective::ReachAnchor { limit, .. }
+            | Objective::Kill { limit, .. }
+            | Objective::Collect { limit, .. }
+            | Objective::Interact { limit, .. } => limit.as_mut(),
+        }
+    }
+
     /// The bot stealth hint (DSL v0.4): traverse this leg sneaking.
     pub fn stealth(&self) -> bool {
         match self {
@@ -817,6 +1301,12 @@ impl Objective {
         }
     }
 
+    /// Whether this is a `collect` whose item the world supplies (DSL v0.81):
+    /// the engine places nothing for it. `false` on every other objective.
+    pub fn collect_gathered(&self) -> bool {
+        matches!(self, Objective::Collect { gathered: true, .. })
+    }
+
     /// The padding-stack count of a `collect` (DSL v0.8); `0` for every other
     /// objective and for a `collect` that fills the single required stack only.
     pub fn collect_fill_count(&self) -> u32 {
@@ -830,6 +1320,15 @@ impl Objective {
     pub fn prop(&self) -> Option<&Prop> {
         match self {
             Objective::Interact { prop, .. } => prop.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// The `interact`'s area (its `region`), if it is pressed over one
+    /// instead of a block.
+    pub fn interact_region(&self) -> Option<&crate::StealthZone> {
+        match self {
+            Objective::Interact { region, .. } => region.as_ref(),
             _ => None,
         }
     }

@@ -61,8 +61,10 @@ A `kill` step does three things, in order, and only the first is a measurement.
    a weapon's modifier and vanilla's own random spawn bonus. The harness compares
    the multiset of what it read against the multiset the plan declares. A
    declaration the bodies CONTRADICT fails the `critical-path` stage. A muster
-   that finds nothing standing at the step's open is provisional: a wave an
-   approach trigger seats is not there until the party walks in, so the step walks
+   that finds nothing standing at the step's open is provisional: a wave a beat
+   seats after the step opens (the step's `seat_ticks`, the compiler's date) is
+   waited for by the census up to that date and a grace, and read when it stands;
+   a wave an approach trigger seats is not there until the party walks in, so the step walks
    its route to the anchor, as a player does, and reads again (a body that comes
    to the bot on the way is read by the damage handlers first). Nothing standing
    at the anchor fails the stage as one zero-binding red: a declared wave whose
@@ -82,6 +84,10 @@ reading and the clear. A die-retry stage that cannot finish reds on its own
 coverage and does not end the run: suppressing every measurement behind one fight
 is how a ladder learns least from a red.
 
+**Every encounter a world fields is died to in that world.** The stage's coverage has no exemption: an encounter it declined (a governing bonfire never rested at, or a story trigger it could not hold) is red by name in that world, and no other world's run is read in its place. With no checkpoint before the fight, the respawn is the world spawn and the walk back starts there. Where the fight's own bodies may fire a story trigger the world never performs (the kill step's `unattended`), a death would hand the run to that trigger's world, which its own branch run proves; the trial proves the other side of the moment, the party back first, holding still (`NoAI`, tag `dw_retry_held`) every body of each `story_bodies` row whose `waves` names the fight's wave, from its first death to its end, re-taken once a second, its held count read back and a zero refused.
+
+**A die-retry trial's verdict reads one server state.** Whether the wave re-engaged and whether the encounter's objective is complete are both read after the re-engage probe settles, from the same chat stream (`harness/src/executor/die-retry.ts`). A body staged away inside the settle can be the wave's last; the server completes the `kill` objective on the tick the live count reaches zero, and a census counts a body through its death animation, so the completion marker arrives ahead of any census that reads the wave empty. `stranded` is nothing standing and the objective still incomplete at that reading.
+
 **A walk off the path meets a re-seated wave before it starts.** The death loop's
 approach to a volume and its walk back to the stake are no legs the compiler
 measured, and the deaths before each (the die-retry stage's, then the trial's own)
@@ -97,8 +103,11 @@ where the stake was placed.
 **Outside a scripted death, a body never kills the bot.** A hostile that lands a
 hit the server attributes to it is an enemy and is removed by a staged blow. What
 the run must read before it removes the body is decided by which wave the body is
-of, and that is asked of the server — each candidate wave's census, by tag, matched
-to where the body stands — never guessed from a radius around an anchor:
+of, and that is asked of the server, never guessed from a radius around an anchor.
+Whether a body is of the wave the die-retry stage is proving is asked by UUID:
+does the body wear the `kill` step's `tag` (an answer that cannot be read holds
+the body). Whether it is of a wave owed a reading is each candidate wave's census,
+by tag, matched to where the body stands:
 
 - a body of a wave whose current seating the run has not read (its step is ahead,
   or a rest or respawn put a cleared wave back for a run-back) is read where it
@@ -123,6 +132,8 @@ taking is given back with instant health, rounded UP to vanilla's units
 whole of what a refund can hide — and named in `staged_removals`. Route falls and lethal volumes are
 mechanism, not bodies: nothing they take is refunded, and they still kill the bot.
 
+A **story body** is never struck by the harness. The compiler states, in `critical-path.json`'s `story_bodies` (format 14), every body whose death the story reads — a wave's or an actor's `on_kill`, a census that counts it, every actor — as the selector the census itself counts by. A body that hits the bot is asked of the server by UUID against those selectors before any blow; a story body is left standing, its own blows are refunded as above (named `left standing as a story body`), and the log says so; a single blow of 20 or more from one still kills. A body of the wave the `kill` step under way fights is that step's to strike: that death is the act the path performs there.
+
 A body the server has already announced dead is not standing and is never struck: what hit the bot is a shot it loosed as it fell, and `/damage` on a dying body is refused (`Target is invulnerable to the given damage type`). Its blow is still refunded. A blow refused because the body died between the hit and the blow is named in `staged_removals` as `the body died before the blow landed`.
 
 Every command whose refusal the harness reads is sent between two `/tellraw @s` markers written in one synchronous turn (`harness/src/command-reply.ts`). The server answers one player's commands in arrival order, so the lines between a command's markers are its reply and never the reply of another command in flight. A reply whose closing marker does not arrive within 5 s is reported as unobserved, never as accepted.
@@ -136,6 +147,22 @@ it could attribute. Whether
 the bot survives a walk is not what a walk leg is for. Off a walk the refund rule
 above applies; on one no refund is added. A single blow of 20 or more, a lethal
 volume and a crush gate still kill.
+A hit no entity dealt is named by its damage type: the bot reads the
+configuration phase's `minecraft:damage_type` registry and each `damage_event`'s
+`sourceTypeId` (`harness/src/damage-type.ts`), and prints the type beside every
+hit it cannot attribute. A `minecraft:starve` hit is the bot's own body: no body
+near the bot is guessed at, and the feeding is the walk-leg rule's below.
+On a walk leg the bot is also held fed: its hunger is filled on entry to every
+walk that starts under 20, and again whenever it falls to 6 or under while the
+walk is in progress, by one `saturation` effect of amplifier 19, named in
+`staged_removals` (`holdFed`, `owesFood` in `harness/src/sustain.ts`). A body at 6
+or under cannot sprint, and the compiler proves sprinted jumps; a starving body is
+hurt every 80 ticks, and a hurt resets the client's velocity to the server's, so
+one landing in the first two air ticks of a jump across a gap drops the body into
+it (the sim bot over the lamp-tower stair-foot fixture: a velocity reset on air
+tick 1 or 2 comes down in the gap, on ticks 3 to 14 lands). Both vanilla facts
+are cited from minecraft.wiki (*Hunger*, *Saturation*), not measured against the
+pinned jar. Off a walk, and on a pursued step, the body keeps the hunger it has.
 A scripted death waits until the respawned bot has sent `player_loaded`, which
 ends the server's client-load window (at most 60 ticks, counted on the server's
 clock, for a bot that cannot be asked), and is taken at the fight: a stage that recovers from an
@@ -200,17 +227,22 @@ hop through a timed gate are never split), and prints
 `[watch] <walk>: N stop(s) inserted on the proven route; it passes within reach of
 <ids>`. At every waypoint and stop of the proven path where some stand is within
 reach, the bot stops, lets the game run
-its watch line, and reads in one bracketed turn its own position and each body's
-live position as the server holds them (a body walking, removed or not yet
-summoned reads empty and is not judged) and whether it wears the class a class
-watch names. A body is live from the tick its walk's arrival restores the tag,
+its watch line, and reads in one bracketed turn every player in the world — name,
+tags and feet, its own among them — and each body's live position as the server
+holds them (a body walking, removed or not yet summoned reads empty and is not
+judged). A body is live from the tick its walk's arrival restores the tag,
 and the watch line has not yet run on it in that tick, so a body seen live is
-judged only after two more game ticks, and only if it has not moved since. For
-each body it can draw that stands within `within − 0.25` of it
-and at least one block away horizontally, it then asks the server whether
+judged only after two more game ticks, and only if it has not moved since. A body
+is judged where the bot stands within `within − 0.25` of it, against whom the
+watch line draws (`watchTargets`): the nearest present player not in a cutscene,
+wearing the class a class watch names, within reach of the body — in a party run
+often a member, not the bot (spec-0141) — and any within 0.25 of that distance,
+since a read that close cannot tell the server's nearest-sort apart; not judged
+when that player stands on the boundary of reach or less than one block away
+horizontally. It then asks the server whether
 `@e[<body>,tag=dw_watch,y_rotation=<yaw±2>]` matches, `yaw` the game's own bearing
-from the body's feet to the bot's (`judgeWatchers`, `harness/src/executor/watch.ts`;
-the arithmetic in `harness/src/watch.ts`). A denial fails the critical-path stage
+from the body's feet to one of those players' (`judgeWatchers`,
+`harness/src/executor/watch.ts`; the arithmetic in `harness/src/watch.ts`). A denial fails the critical-path stage
 with the body's yaw read beside the bearing; it is recorded, never thrown into the
 walk, so the walk's recovery never reads it as a stalled hop. The bot judges the
 yaw and never the pitch: the expected pitch needs the body's eye height, which the
@@ -234,26 +266,58 @@ is the owner's hour until the physics carries it.
 ## What the ladder asserts at a declared jump
 
 **The bot leaps only where the compiler proved a leap** (spec-0113). A leg whose
-proven route takes a declared jump (`world.jumps[]`, proven by `DW1041`) carries
+proven route takes a declared jump (`world.jumps[]`, proven by `DW1041`) or a hop
+(the same window, over a gap its walk could not cross) carries
 `jumps[]` in `validation/critical-path-waypoints.json`: the launch and landing
 cells, whether it is sprinted, and the run-up the proof measured. mineflayer-
 pathfinder 2.4.5 leaps gaps on its own (`allowParkour` defaults on), so the
-harness turns the move off for every hop (`configureLeg`, `harness/src/movement.ts`)
-and on for the one hop from a proven jump's launch to its landing (`parkourFor`),
-and the bot walks what the proof proved. A declared jump the parkour move cannot
-express — not along one axis, under two or over four cells forward (two without
-the sprint), a rise of more than one or of one at four, a drop of more than one —
-is refused by name before the walk (`parkourGap`, `harness/src/waypoints.ts`): a
-harness gap, not a route defect.
+harness turns the move off for every leg and every hop (`configureLeg`,
+`harness/src/movement.ts`). The hop from a proven jump's launch to its landing
+is driven by the executor (`driveJump`, `harness/src/executor/jump.ts`) as the
+proof flew it. A bot off the run-up (`onRunUp`: off the straight run of cells
+from the run-up's start to the launch — knocked off a one-wide plank, say) is
+walked to the start by the staged pathfinder walk first, and the drive refuses
+any body off the run-up rather than creep across the geometry, judging it on
+the first tick the body is on the floor (a walk ends when the pathfinder counts
+the body in the goal's cell, which it does while the body is still dropping
+into it). A body stands in a cell row when its feet lie above the floor of the
+block under the cell and at most half a block over the cell's own floor
+(`feetInCell`, the compiler's `feet_of`): on a lily pad or a carpet the feet
+are almost a block under the cell's floor. From the run-up: crouched along it
+to the centre of its start, still on the floor for four ticks, then standing,
+facing along the jump's axis, forward held (sprinting only when the jump is
+sprinted), jump pressed once on one of the last two ticks the body stands over
+the launch cell's column, released on landing. A body the client reports off
+the floor before the press with its feet unmoved is one the server moved (a
+hurt sets the body's motion, and mineflayer 4.37.1 then finds no floor under
+it for a tick); that run is not the proof's, so it is set back to the start,
+at most three times, and the landing line says how many. The feet must come
+down in the landing's row past the launch, or the walk fails naming where the
+body is. The parkour move is never used: it lands at most two cells forward with
+sprinting off, and with sprinting on it sprints a jump the proof flew walking.
 
 **The binding count.** Every walk whose leg carries a jump prints
-`[jump] <walk>: N jump(s) on the proven leg, M driven as a parkour hop`. `N > M`
-says a proven jump's ends did not survive to adjacent hops and the leap was left
-to the pathfinder, which it cannot make with the move off; a run on a campaign
-with a declared jump that prints no such line walked it with no proven leg at
-all, and the line's absence is the finding. The `gallery bot` job requires the
-gallery's broken plank to print `1 jump(s) on the proven leg, 1 driven as a
-parkour hop`.
+`[jump] <walk>: N jump(s) on the proven leg, M driven as a jump hop`, and each
+driven jump prints the tick it was pressed on and where it landed. `N > M` says
+a proven jump's ends did not survive to adjacent hops and the leap was left to
+the pathfinder, which never leaps; a run on a campaign with a declared jump that
+prints no such line walked it with no proven leg at all, and the line's absence
+is the finding. The `gallery bot` job requires the gallery's broken plank to
+print `1 jump(s) on the proven leg, 1 driven as a jump hop`.
+
+## What the ladder asserts at a census
+
+**The bodies a gate counts are placed where the act is performed, in the same breath as the act** (spec-0134 §1). A step whose gate reads a census carries one row per counted datum. The executor (`harness/src/executor/census.ts`) performs the step as every other is performed; when the step's own walk has arrived and its act is next (`atStance`), it teleports every row's bodies into their boxes in one bracketed turn — the nearest ones to the bot, chosen once by tag — stills each that has its AI with `NoAI`, waits one census period once, and reads every datum on the server. A read that disagrees with the bodies placed fails the step by name. The bodies are held until the act ends and its completion has been read, then given their AI back; a body that had none (a puppet) is never held, so it is never woken. An act that ends without reaching its stance placed nothing and is refused by name: the datum it read was not the bodies' count.
+
+## What the ladder asserts at a ride
+
+**The bot rides only where the campaign declared a ride and the compiler proved it, and reads every verdict on the server** (spec-0135 §6). A `ride` step names the boarding cell, the medium cells, the rate and the leaving cell. The executor (`harness/src/executor/ride.ts`) walks to the boarding cell round the cells the step names as the vehicle's `body` — walled for that one walk, as the proof sealed them, because a body that walks into a vehicle shoves it — clicks the vehicle's body (of the bodies within three blocks of the seat on every axis, the one nearest the seat's centre, never a player, a dropped item or a body nothing sits on: a click box, a display, a marker — an `interact` over an area stands click boxes beside a boarding cell, and a click on one seats nobody; a click the server does not seat fails naming the body it went to), and passes the mount only when the server's `execute on vehicle` names the vehicle's tag: mineflayer 4.37.1 cannot parse this version's entity teleport and its `bot.vehicle` stays stale after a dismount (`docs/reference/vehicles-animals-and-targets.md` §4–§6), so the client is never asked. A boat or a mount is driven by `vehicle_move` reports along the medium at the rate, the way a vanilla client drives — navigation along a proven route, never a physics the harness computes — in stretches of four blocks, the server asked after each where it holds the rider: a stretch it did not take (a body in the water ahead holds a boat, `vehicles-animals-and-targets.md` §5) is reported again from there after half a second, and a ride held 20 s in all fails by name with the bodies beside the rider named; a cart is waited for — the engine pushes it when the bot boards, and the rails carry it. After the leave the bot teleports itself to where it stands (`tp @s ~ ~ ~`): mineflayer stops its physics at a mount and starts it only at the server's next position packet, which a sneak dismount does not send, and the teleport moves nothing. A boat's rider is set down on its hull, so the walk from the hull to the leaving cell is the one walk outside a swum leg that admits liquid. The ride passes when the server's rider stands within the landing tolerance of the last medium cell, and the leave when the sneak input unseats the bot on the server. **A ride its objective ends** — the objective of the step the ride carries the party to, completed while the bot is aboard (a reach that runs a course is reached when the race is over, at the finish the ride crosses, spec-0139 §4), its crossing or teleport taking the rider off — passes when the server stops seating the rider after that objective's completion marker arrived during the ride: the sequencer hands the ride the next step's objective, the bot reads the marker, and the ride is recorded passed and left with its seat the last the server held the rider at; the leaving walk is not walked and its proven leg is consumed. The same unseat with that marker absent, or arrived at an earlier step, fails by name.
+
+**A ride that carries a census reads it aboard.** Where the ridden objective waits for its own rider, the `ride` step carries a `riders` row; at the ride's end, still seated, the bot waits one census period and reads the datum on the server. It is the one body the census counts: a read that is not 1, a gate that needs more than one rider, or a row for another vehicle fails the ride by name.
+
+**An act from the seat keeps the bot aboard.** A `ride` step that `stays` ends with the arrival: the bot is not unseated, its client body is set where the server holds the rider, and the next step's act — a container opened, a block pressed, a hitbox or an NPC answered — is done with no walk. A `ride` step that does not `board` goes on only if the server already seats the bot on that vehicle. A lapse the path waits `aboard` is waited in that seat, with no walk. A walk while seated, or a take off a holder or the floor, fails by name: the compiler leads every leg after an act from a seat with a ride on (spec-0135 §5). Whether a rider's eye reaches the target is vanilla, read once from the pinned jar (`vehicles-animals-and-targets.md` §15); the objective's own marker is the verdict.
+
+**What the ladder does not assert.** That the server takes a reported move whole, and that `/ride` seats and unseats a body, are vanilla, measured once in the record and never re-checked. `rides[]` carries the distance reported beside the distance the server saw for a reader; the verdict is the arrival.
 
 ## What the ladder asserts at a sculk device
 
@@ -401,8 +465,9 @@ unmeasured rather than failed.
 The server can die the same way. A server out of Java heap logs
 `java.lang.OutOfMemoryError`, loses the structure templates it was loading, and
 either goes quiet or takes the bot down before it spawns. The ladders name it:
-`validation/packtest-run.sh` stops at the first OOM line with exit 125 and at its
-`--timeout` with exit 124, neither of them a test count; `validation/bot-run.sh`
+`validation/packtest-run.sh` stops at the first OOM line with exit 125 and past the
+build's budget (`tools/lib/packtest-budget.sh`: the timeouts its tests declare
+plus a start-up allowance) with exit 124, neither of them a test count; `validation/bot-run.sh`
 and `validation/branch-runs.sh` read the server log after a red run and say OOM
 instead of the bot's socket error. Every server gets the heap ceiling in
 `versions.toml` `[server].heap_max` unless its operator sets one

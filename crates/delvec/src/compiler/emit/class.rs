@@ -79,9 +79,9 @@ pub(super) fn potion_contents_snbt(pc: &delvewright_dsl::PotionContents) -> Stri
     format!("{{{}}}", parts.join(","))
 }
 
-/// The component suffix a kit item's `give` carries: the display name and, for a
-/// potion-bearing item, its `potion_contents`. `""` for a plain unnamed item, so
-/// every campaign that declares neither is byte-identical.
+/// The component suffix a kit item's `give` carries: the stack's components
+/// (name, enchantments, potion contents, stars) and the flask's
+/// `use_remainder`. `""` for a plain unnamed item.
 ///
 /// One function for every place a kit item is handed out — the class kit and the
 /// bonfire replenish — because those two must produce the *same item*. When they
@@ -89,24 +89,18 @@ pub(super) fn potion_contents_snbt(pc: &delvewright_dsl::PotionContents) -> Stri
 /// subtly different one (the `clear` misses it) and the "per-rest budget"
 /// contract silently becomes a stockpile.
 pub(super) fn kit_item_components(item: &delvewright_dsl::KitItem) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(n) = &item.name {
-        parts.push(format!(
-            "custom_name={}",
-            tr_with(n, &[("italic", json!(false))])
-        ));
-    }
-    if let Some(pc) = &item.contents {
-        parts.push(format!("potion_contents={}", potion_contents_snbt(pc)));
-    }
-    if let Some((id, count)) = flask_remainder(item) {
-        parts.push(format!("use_remainder={}", flask_remainder_snbt(id, count)));
-    }
-    if parts.is_empty() {
-        String::new()
-    } else {
-        format!("[{}]", parts.join(","))
-    }
+    // The stack's own components, by the one stack writer, then the kit's: the
+    // flask's empty bottle.
+    let site = flask_remainder(item)
+        .map(|(id, count)| {
+            super::stack::Component::site(
+                "minecraft:use_remainder",
+                flask_remainder_snbt(id, count),
+            )
+        })
+        .into_iter()
+        .collect();
+    super::stack::command_suffix(&item.stack, site)
 }
 
 /// The **item predicate** that identifies this kit item for `clear` — the item id
@@ -357,6 +351,14 @@ pub(super) fn class_apply_fns(plan: &Plan, guide: &guidance::Guide) -> Vec<(Stri
         // teleport to the first area's spawn anchor
         if let Some(pos) = campaign_spawn(plan) {
             body.push(format!("teleport @s {} {} {}", pos[0], pos[1], pos[2]));
+        }
+        // spec-0141 §3.3: a player who takes a class after the party has
+        // armed a checkpoint arrives where the party respawns, not at the
+        // entry point the party has left: the same seat a respawn takes
+        // (`cp_seat_<i>`), dispatched on the active checkpoint. Before the
+        // first checkpoint `#cp` holds no score and the entry point stands.
+        if plan.any_checkpoint() {
+            body.extend(cp_seat_dispatch(plan));
         }
         // spec-0105 §4.1: the container class's arrival line, told to this
         // player by the one `narrate` emitter in the same function that warps

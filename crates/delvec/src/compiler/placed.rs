@@ -31,7 +31,8 @@ pub enum Firing {
     Setup,
     /// At the completion, activation or performance of `critical_path[i]`.
     Step(usize),
-    /// On a beat nobody has to play (a sprung trap, an optional quest), named:
+    /// On a beat nobody has to play (a sprung trap, an optional quest the path
+    /// does not play), named:
     /// no configuration lays it.
     Unforced(String),
 }
@@ -633,14 +634,15 @@ impl Ledger {
 }
 
 /// Which functions the ledger reads, and how each one fires: `setup_finish`,
-/// a shortcut gate's `seal_arm_` and a holder's `holder_<id>` at setup; `activate_<obj>` at the step
+/// a shortcut gate's `seal_arm_`, an area `interact`'s `area_obj_<id>`, a holder's `holder_<id>` and an `at-load` vehicle's `vehicle_seat_<v>` at setup; `activate_<obj>` at the step
 /// its objective activates on; a
 /// `complete_<obj>` at its objective's step and a `complete_q_<quest>` at its
 /// last objective's; a `trig_<trigger>` at the trigger's own step; a `trap_`
 /// or `loop_` function unforced; and a beat's function —
 /// `spawn_npc_<n>`, `despawn_npc_<n>`, `spawn_actor_<a>`, `despawn_actor_<a>`,
-/// `asm_summon_<s>`, `asm_despawn_<s>` — at every step an effect that runs it
-/// fires, unforced where the effect is.
+/// `asm_summon_<s>`, `asm_despawn_<s>`, and a `by-story` vehicle's
+/// `vehicle_seat_<v>` — at every step an effect that runs it fires, unforced
+/// where the effect is.
 fn firings_of(
     plan: &crate::compiler::plan::Plan,
     path: &OnPath<'_>,
@@ -670,10 +672,11 @@ fn firings_of(
         return Some(vec![activation_on(path, o.id().as_str())]);
     }
     if let Some(safe) = name.strip_prefix("complete_o_") {
-        let (q, o) = objectives().find(|(_, o)| safe_local(o.id().as_str()) == safe)?;
-        let optional = plan.campaign.quest_plan.content.optional();
+        // On a path that plays the objective it completes at its step, an
+        // optional quest's included, as `plan::firing_of` dates its bundle.
+        let (_, o) = objectives().find(|(_, o)| safe_local(o.id().as_str()) == safe)?;
         return Some(vec![match path.obj_step.get(o.id().as_str()) {
-            Some(s) if !optional.contains(q.id.as_str()) => Firing::Step(*s),
+            Some(s) => Firing::Step(*s),
             _ => Firing::Unforced(format!(
                 "the completion of `{}`, which the critical path does not force",
                 o.id().as_str()
@@ -690,14 +693,13 @@ fn firings_of(
             .quests
             .iter()
             .find(|q| safe_local(q.id.as_str()) == safe)?;
-        let optional = plan.campaign.quest_plan.content.optional();
         let steps: Option<Vec<usize>> = q
             .objectives
             .iter()
             .map(|o| path.obj_step.get(o.id().as_str()).copied())
             .collect();
         return Some(vec![match steps.and_then(|s| s.into_iter().max()) {
-            Some(s) if !optional.contains(q.id.as_str()) => Firing::Step(s),
+            Some(s) => Firing::Step(s),
             _ => Firing::Unforced(format!(
                 "the completion of `{}`, which the critical path does not force",
                 q.id.as_str()
@@ -747,11 +749,33 @@ fn firings_of(
             "the answer box of gate `{safe}`, armed when a beat seals it"
         ))]);
     }
+    if name.starts_with("area_obj_") {
+        // An area `interact`'s tiles (`emit::press::area_fns`): its box stands
+        // in every state, so it is summoned once at world init, its one call
+        // site `setup_finish` (`emit::press::press_setup`).
+        return Some(vec![Firing::Setup]);
+    }
     if name.starts_with("holder_") {
         // An item holder's body (spec-0111 §4.1): summoned at world init, its
         // one call site `setup_finish` (`emit::holders::holder_setup`). Its
         // `item replace entity` fills place nothing the ledger records.
         return Some(vec![Firing::Setup]);
+    }
+    if let Some(safe) = name.strip_prefix("vehicle_seat_") {
+        // A vehicle's body (spec-0135 §2). Seated `at-load`, it is seated at
+        // world init by `setup_finish` (`emit::vehicle::vehicle_setup`); a
+        // `seat-vehicle` beat and the re-seat run the same function and put
+        // the same body on the same mark, so every frame's world holds it from
+        // setup. Seated `by-story`, nothing seats it at load: it stands from
+        // the step a `seat-vehicle` naming it fires, as a beat's body does.
+        let at_load = plan
+            .vehicles
+            .iter()
+            .find(|v| v.safe == safe)
+            .is_none_or(|v| v.seated == delvewright_dsl::VehicleSeated::AtLoad);
+        if at_load {
+            return Some(vec![Firing::Setup]);
+        }
     }
     if name.starts_with("shortcut_open_") {
         return Some(vec![Firing::Unforced(
@@ -776,10 +800,24 @@ fn firings_of(
         ("despawn_actor_", "despawn-actor"),
         ("asm_summon_", "spawn-assembly"),
         ("asm_despawn_", "despawn-assembly"),
+        ("vehicle_seat_", "seat-vehicle"),
     ];
     let (prefix, verb) = beats.iter().find(|(p, _)| name.starts_with(p))?;
     let safe = &name[prefix.len()..];
-    let optional = plan.campaign.quest_plan.content.optional();
+    // spec-0135 §13: a body of a vehicle of several is seated by the
+    // vehicle's own `seat-vehicle`.
+    let group;
+    let safe = match plan
+        .vehicles
+        .iter()
+        .find(|v| *verb == "seat-vehicle" && v.safe == safe)
+    {
+        Some(v) => {
+            group = v.group_safe();
+            group.as_str()
+        }
+        None => safe,
+    };
     let mut out: Vec<Firing> = Vec::new();
     crate::compiler::plan::for_each_gate_effect(plan.campaign, &mut |site, e| {
         use delvewright_dsl::Verb;
@@ -790,12 +828,13 @@ fn firings_of(
             (Verb::DespawnActor { actor, .. }, "despawn-actor") => actor.as_str(),
             (Verb::SpawnAssembly { assembly }, "spawn-assembly") => assembly.as_str(),
             (Verb::DespawnAssembly { assembly }, "despawn-assembly") => assembly.as_str(),
+            (Verb::SeatVehicle { vehicle }, "seat-vehicle") => vehicle.as_str(),
             _ => return,
         };
         if safe_local(target) != safe {
             return;
         }
-        let (step, forced) = crate::compiler::plan::firing_of(site, path.firing, &optional);
+        let (step, forced) = crate::compiler::plan::firing_of(site, path.firing);
         let f = if forced {
             Firing::Step(step)
         } else {

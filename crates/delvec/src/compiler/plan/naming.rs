@@ -18,6 +18,16 @@ use super::*;
 /// player and is deliberately NOT routed here.
 pub const PARTY: &str = "#party";
 
+/// The **standing line** of a `party` datum that stands in a display slot
+/// (spec-0076): the visible score holder the slot draws in place of [`PARTY`].
+///
+/// The pinned client draws a sidebar row only for a holder that does not start
+/// with `#` (`PlayerScoreEntry.isHidden`), so `#party` itself is never drawn. This
+/// holder carries a copy of the party value in the datum's own objective, under
+/// the datum's translated name (`scoreboard players display name`). The `.` keeps
+/// it apart from every player: a player name is `[A-Za-z0-9_]` only.
+pub const PARTY_LINE: &str = "dw.party";
+
 /// The declared mandatory party size (spec-0018 `world.min_players`), defaulting
 /// to 1 — a party of one is always legal, and every pre-0.6 campaign reads as 1.
 pub fn min_players(campaign: &Campaign) -> u8 {
@@ -52,9 +62,22 @@ pub fn marker_line(campaign_id: &str, token: &str) -> String {
     format!("[dw:complete {campaign_id} {token}]")
 }
 
+/// One line of the expiry channel (spec-0133 §3):
+/// `[dw:expired <campaign_id> <objective>]` — the completion channel's grammar
+/// with a second token, broadcast the instant a limited objective's clock
+/// settles it expired.
+pub fn expired_marker_line(campaign_id: &str, objective: &str) -> String {
+    format!("[dw:expired {campaign_id} {objective}]")
+}
+
 /// Scoreboard objective for a DSL objective id.
 pub fn obj_score(objective_id: &str) -> String {
     format!("dw.o_{}", safe_local(objective_id))
+}
+/// Scoreboard objective marking a DSL objective **failed** (party holder): set
+/// when a `fail-objective` settles it.
+pub fn failed_score(objective_id: &str) -> String {
+    format!("dw.of_{}", safe_local(objective_id))
 }
 /// Scoreboard objective marking a quest complete.
 pub fn quest_score(quest_id: &str) -> String {

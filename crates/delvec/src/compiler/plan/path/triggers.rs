@@ -26,6 +26,13 @@ use super::*;
 /// performs its trigger for one of the two reasons above, and otherwise not at
 /// all.
 ///
+/// A trigger performed for the way it opens alone is performed only where
+/// performing it opens that way: the guaranteed replay fires its opening line
+/// there ([`opening_performed`]). One whose opening waits on what this path
+/// does not do — a count other presses make, a value the replay cannot name —
+/// opens nothing the proofs credit, so nothing on the path needs it, and it is
+/// not performed at all.
+///
 /// A trigger whose gate never holds on this path, or whose target never shares
 /// an area with a step of it, is not performed — and then nothing it opens is
 /// credited ([`collect_region_events`]), which is the direction that can only
@@ -44,6 +51,9 @@ pub(super) fn path_triggers(
     if path.steps.is_empty() {
         return out;
     }
+    // The triggers scheduled for the way they open and nothing else: once
+    // each, no flag debt, no entry deed.
+    let mut for_the_way: BTreeSet<String> = BTreeSet::new();
     // Which triggers open a way: the SAME walk the region-write model credits
     // them from, so the two cannot disagree about what a trigger's bundle holds.
     let mut opens: BTreeSet<&str> = BTreeSet::new();
@@ -196,6 +206,36 @@ pub(super) fn path_triggers(
                     begun,
                     &flags_at[si],
                 ),
+                // spec-0134 §1: a body entering is placed in the census's own
+                // box; the deed stands where that box does. A vehicle's riders
+                // are placed by boarding, which no deed performs.
+                None if matches!(t.on, delvewright_dsl::TriggerOn::BodyEnters { .. }) => {
+                    let delvewright_dsl::TriggerOn::BodyEnters { state } = &t.on else {
+                        return None;
+                    };
+                    let k = campaign
+                        .quests
+                        .content
+                        .state_decl(state.as_str())?
+                        .counts
+                        .as_ref()?;
+                    if matches!(k.of, delvewright_dsl::CensusOf::Riders(_)) {
+                        return None;
+                    }
+                    let area = anchors
+                        .iter()
+                        .find(|((_, n), _)| n == k.region.anchor.as_str())
+                        .map(|((a, _), _)| a.clone())?;
+                    let (lo, hi) = crate::compiler::plan::zone_box_in(anchors, &k.region)?;
+                    Some((
+                        area,
+                        [
+                            lo[0] + (hi[0] - lo[0]) / 2,
+                            lo[1],
+                            lo[2] + (hi[2] - lo[2]) / 2,
+                        ],
+                    ))
+                }
                 None => {
                     let at = t.at_anchor()?;
                     anchors
@@ -235,6 +275,9 @@ pub(super) fn path_triggers(
         } else {
             fires_needed(campaign, t)
         };
+        if reader.is_none() && times == 1 {
+            for_the_way.insert(t.id.as_str().to_string());
+        }
         for _ in 0..times {
             out.entry(si).or_default().push(Step::Trigger {
                 trigger_id: t.id.as_str().to_string(),
@@ -244,13 +287,87 @@ pub(super) fn path_triggers(
                 assembly_id: t.on.assembly_target().map(|a| a.as_str().to_string()),
                 pos,
                 range: match t.on {
-                    delvewright_dsl::TriggerOn::Approach { range } => Some(range),
+                    delvewright_dsl::TriggerOn::Approach { range }
+                    | delvewright_dsl::TriggerOn::UseItem { range, .. } => Some(range),
                     _ => None,
                 },
                 stand: None,
                 block: pressed_block(campaign, t.id.as_str()),
+                item: super::drive::use_item(t),
             });
         }
+    }
+    opening_performed(campaign, flow, path, out, &for_the_way)
+}
+
+/// **A trigger performed for its way opens it where it is performed**: `due`
+/// with every trigger in `for_the_way` dropped whose opening line the
+/// guaranteed replay does not fire at the step it is due in front of.
+///
+/// The replay is [`path_fired_lines`]'s, taken forward over the path: each due
+/// trigger probed at the state the walk holds in front of its step, the kept
+/// ones then performed, so a later trigger is judged against what the kept
+/// ones did and never against a dropped one. A line the replay fires is the
+/// only opening the region model credits ([`firing_of`]); a trigger whose
+/// opening it does not fire is performed for a way the proofs keep shut, which
+/// is a walk the path does not need. Dropping it credits less, never more —
+/// its other lines become unforced, as for any trigger the path does not
+/// perform.
+fn opening_performed(
+    campaign: &Campaign,
+    flow: &crate::compiler::flow::Flow<'_>,
+    path: &crate::compiler::flow::Playthrough,
+    due: BTreeMap<usize, Vec<Step>>,
+    for_the_way: &BTreeSet<String>,
+) -> BTreeMap<usize, Vec<Step>> {
+    if for_the_way.is_empty() {
+        return due;
+    }
+    // Each trigger's effect list under its root pointer, and the pointers of
+    // its opening lines — from the same two walks the replay and the region
+    // model read, so the pointers agree.
+    let mut roots: BTreeMap<&str, (String, &[QuestEffect])> = BTreeMap::new();
+    for_each_effect_root(campaign, &mut |site, list| {
+        if let EffectRoot::Trigger(t) = site.root {
+            roots.insert(t.id.as_str(), (site.path.clone(), list));
+        }
+    });
+    let mut openings: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for_each_gate_effect(campaign, &mut |site, e| {
+        if let EffectRoot::Trigger(t) = site.root
+            && opens_a_way(e)
+        {
+            openings
+                .entry(t.id.as_str())
+                .or_default()
+                .push(site.path.clone());
+        }
+    });
+    let mut out: BTreeMap<usize, Vec<Step>> = BTreeMap::new();
+    let mut walk = flow.walk_performing();
+    for (si, step) in path.steps.iter().enumerate() {
+        for performed in due.get(&si).into_iter().flatten() {
+            let Step::Trigger { trigger_id, .. } = performed else {
+                out.entry(si).or_default().push(performed.clone());
+                continue;
+            };
+            if for_the_way.contains(trigger_id)
+                && let Some((base, effs)) = roots.get(trigger_id.as_str())
+            {
+                let (fired, undecided) = walk.probe(trigger_id, effs, base);
+                let opens = openings.get(trigger_id.as_str()).is_some_and(|lines| {
+                    lines
+                        .iter()
+                        .any(|l| fired.contains(l) && !undecided.contains(l))
+                });
+                if !opens {
+                    continue;
+                }
+            }
+            walk.perform(trigger_id);
+            out.entry(si).or_default().push(performed.clone());
+        }
+        walk.take(step);
     }
     out
 }
@@ -361,7 +478,7 @@ pub(super) fn opens_a_way(e: &QuestEffect) -> bool {
 /// without its refusals: those belong to the `talk-to` that owns the beat, and a
 /// `strike-npc` trigger aimed at a body the ledger cannot place simply has no
 /// target, so the path does not perform it.
-fn npc_beat_cell(
+pub(super) fn npc_beat_cell(
     campaign: &Campaign,
     anchors: &AnchorTable,
     npc: &str,

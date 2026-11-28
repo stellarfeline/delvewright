@@ -268,6 +268,14 @@ pub struct EditReplay {
     /// The runtime materialization: coalesced `fill`/`setblock` lines for the
     /// `world_edits` function, in application order.
     pub commands: Vec<String>,
+    /// **The batches that wait for their beat** (spec-0134 §6): each
+    /// `applied: by-effect` batch's coalesced lines, the body of its own
+    /// `edit_<batch>` function, which `apply-edits` calls. Script order.
+    pub by_effect: Vec<(String, Vec<String>)>,
+    /// Each by-effect batch's resolved cells, cell → block (spec-0134 §6): the
+    /// writes the region model dates at its `apply-edits`
+    /// ([`crate::compiler::plan::Plan::with_edit_writes`]).
+    pub by_effect_writes: BTreeMap<String, BTreeMap<[i32; 3], String>>,
     /// Per-batch outcomes, in script order.
     pub batches: Vec<BatchOutcome>,
     /// Advisory findings (`DW0353`/`DW0354`) raised during the replay, in batch
@@ -340,6 +348,12 @@ pub fn placement_gate_json(rows: &[Placement]) -> serde_json::Value {
     })
 }
 
+/// The function a `by-effect` batch's writes are emitted as, `edit_<batch>`,
+/// which `apply-edits` calls (spec-0134 §6).
+pub fn edit_fn(batch: &str) -> String {
+    format!("edit_{}", crate::compiler::plan::safe_local(batch))
+}
+
 /// Whether the campaign carries a non-empty edit script. `false` keeps the
 /// build on the exact pre-stage-7 code path (byte-identical output).
 pub fn has_edits(campaign: &delvewright_dsl::Campaign) -> bool {
@@ -406,6 +420,8 @@ fn replay_with(
         .take()
         .unwrap_or_else(|| assembled::assemble(plan, structures));
     let mut commands: Vec<String> = Vec::new();
+    let mut by_effect: Vec<(String, Vec<String>)> = Vec::new();
+    let mut by_effect_writes: BTreeMap<String, BTreeMap<[i32; 3], String>> = BTreeMap::new();
     let mut batches: Vec<BatchOutcome> = Vec::new();
     let mut warnings: Vec<Diagnostic> = Vec::new();
     let mut placements: Vec<Placement> = Vec::new();
@@ -429,6 +445,12 @@ fn replay_with(
                     batch.area
                 ),
             })?;
+
+        // The world before the batch: restored after a batch that waits for
+        // its beat is judged (spec-0134 §6), and the world every batch's
+        // darkness re-check is charged against (`DW1042`).
+        let by_effect_batch = batch.applied == delvewright_dsl::EditApplied::ByEffect;
+        let before = (by_effect_batch || enforce).then(|| assembled.clone());
 
         // Named regions of this batch (strictly backward references, validated).
         let mut regions: BTreeMap<String, BTreeSet<[i32; 3]>> = BTreeMap::new();
@@ -622,7 +644,7 @@ fn replay_with(
         // relight re-entry (spec-0010), walkability re-proof, boundary safety
         // (spec-0017). Each failure names the batch.
         if enforce {
-            check_batch_invariants(plan, &assembled, bid, &batch_writes)?;
+            check_batch_invariants(plan, &assembled, before.as_ref(), bid, &batch_writes)?;
             check_support(
                 &assembled,
                 bid,
@@ -633,7 +655,22 @@ fn replay_with(
             warnings.extend(gate_region_warnings(plan, bid, &batch_writes));
         }
 
-        // Runtime materialization + frame bounds for this batch.
+        // Runtime materialization + frame bounds for this batch. A batch that
+        // waits for its beat (spec-0134 §6) was judged above with its writes
+        // applied — the light proof sees the world it makes — and is now taken
+        // back out, so every later batch, the final build and its proofs judge
+        // the world without it: both states of the batch are judged. Its lines
+        // are its own function, run by `apply-edits`.
+        if by_effect_batch {
+            assembled = before.expect("a by-effect batch keeps the world it started from");
+            by_effect.push((bid.to_string(), coalesce_commands(&batch_writes)));
+            by_effect_writes.insert(bid.to_string(), batch_writes.clone());
+            batches.push(BatchOutcome {
+                id: bid.to_string(),
+                bounds: bounds_of(batch_writes.keys()),
+            });
+            continue;
+        }
         commands.extend(coalesce_commands(&batch_writes));
         batches.push(BatchOutcome {
             id: bid.to_string(),
@@ -645,6 +682,8 @@ fn replay_with(
     Ok(Some(EditReplay {
         assembled,
         commands,
+        by_effect,
+        by_effect_writes,
         batches,
         warnings,
         placements,
@@ -658,6 +697,7 @@ fn replay_with(
 fn check_batch_invariants(
     plan: &Plan,
     assembled: &Assembled,
+    before: Option<&Assembled>,
     bid: &str,
     batch_writes: &BTreeMap<[i32; 3], String>,
 ) -> Result<(), Failure> {
@@ -665,8 +705,24 @@ fn check_batch_invariants(
     // proofs below can never see (they model walkability and light, not whether
     // a dispenser is still a dispenser).
     check_trap_hardware(plan, bid, batch_writes)?;
+    // The world the final build's proofs judge (`Assembled::judged_within`,
+    // the boundary's playable region grown by its margin), here as there:
+    // ground past it is placed and judged by nothing, and a re-check over the
+    // whole placed world walked a window more than twice the build's own.
+    let columns = crate::compiler::emit::judged_columns(plan);
+    let judged = columns.and_then(|(lo, hi)| assembled.judged_within(lo, hi));
+    let assembled = judged.as_ref().map_or(assembled, |(a, _)| a);
+    let judged_before = before.and_then(|b| columns.and_then(|(lo, hi)| b.judged_within(lo, hi)));
+    let before = judged_before.as_ref().map(|(a, _)| a).or(before);
     let geometry = crate::compiler::light::geometry_world(assembled);
-    let relight = crate::compiler::light::relight_with(plan, assembled, &geometry);
+    // The darkness re-check is charged what the batch changes, against the
+    // world it was written over (`DW1042`): never the whole island again.
+    let since = before.map(crate::compiler::light::geometry_world);
+    let relight = crate::compiler::light::relight_with(plan, assembled, &geometry, since.as_ref());
+    crate::note!(
+        "after world-edits batch `{bid}`: {}",
+        relight.binding.cost.line()
+    );
     if let Some(diag) = relight.diagnostics.first() {
         return Err(Failure {
             code: diag.code,
@@ -755,7 +811,23 @@ fn check_batch_invariants(
                 return Err(ctx(f));
             }
         }
-        crate::compiler::nav::check_critical_path(plan, &with_fixtures).map_err(ctx)?;
+        // `DW0311`, with the proofs over the vehicle class judged before the
+        // route's verdict, here as in `emit::build`: a vehicle out of its
+        // medium is the cause, and the leg it could not carry — judged as the
+        // walk it is not — the consequence. Printed only when this pass
+        // refuses, as the loop binding is.
+        let (route_binding, route_verdict) =
+            crate::compiler::nav::check_critical_path_bound(plan, &with_fixtures);
+        let (vb, vehicle_verdict) = crate::compiler::nav::vehicle::judge_plan_vehicles(
+            plan,
+            &with_fixtures,
+            route_binding.ridden,
+        );
+        if vehicle_verdict.is_err() {
+            eprintln!("{}", vb.line());
+        }
+        vehicle_verdict.map_err(ctx)?;
+        route_verdict.map_err(ctx)?;
         crate::compiler::nav::check_checkpoints(plan, &with_fixtures).map_err(ctx)?;
     }
     // `DW0318` BEFORE the boundary proof, and the order is load-bearing rather

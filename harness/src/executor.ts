@@ -28,6 +28,7 @@ import {
 } from "./combat.ts";
 import { type MusterBody, type MusterSummary, type MusterVerdict } from "./muster.ts";
 import { ReplyBrackets } from "./command-reply.ts";
+import { DamageTypes } from "./damage-type.ts";
 import { type Box, type DeathPlan, type LethalTrial } from "./death-loop.ts";
 import type { CrushTrial } from "./crush-death.ts";
 import { type ClientLoadedState } from "./client-loaded.ts";
@@ -37,6 +38,7 @@ import { type CensusMob, type CensusSummary } from "./markers.ts";
 import { SculkEar, type LegStart } from "./sculk.ts";
 import type { PulsePlan } from "./pulse.ts";
 import type { CueEvent, CueLedger } from "./cues.ts";
+import { ServerView } from "./sound-heard.ts";
 import { type Waypoints } from "./waypoints.ts";
 import type { BotConfig } from "./executor/connection.ts";
 import { ENTITY_SETTLE_TIMEOUT_MS } from "./executor/settle.ts";
@@ -52,10 +54,14 @@ import { methods as talkMethods } from "./executor/talk.ts";
 import { methods as walkMethods } from "./executor/walk.ts";
 import { methods as timedGateMethods } from "./executor/timed-gate.ts";
 import { methods as climbMethods } from "./executor/climb.ts";
+import { methods as jumpMethods } from "./executor/jump.ts";
 import { methods as cutsceneMethods } from "./executor/cutscene.ts";
 import { methods as transportMethods } from "./executor/transport.ts";
 import { methods as loopMethods } from "./executor/loop.ts";
 import { methods as mockMethods } from "./executor/mock.ts";
+import { methods as censusMethods } from "./executor/census.ts";
+import { methods as expireMethods } from "./executor/expire.ts";
+import { DRIVE_HELD_BUDGET_MS, methods as rideMethods, type Aboard, type RideRecord } from "./executor/ride.ts";
 import { methods as sustainMethods } from "./executor/sustain.ts";
 import { methods as deathMethods } from "./executor/death.ts";
 import { methods as pulseMethods } from "./executor/pulse.ts";
@@ -121,6 +127,43 @@ export class MineflayerExecutor implements StepExecutor {
    * wait for it) and campaign completion lands during the last objective step.
    */
   readonly completedObjectives = new Map<string, number>();
+  /**
+   * Run at every step boundary before anything else the boundary owes (the
+   * party run, spec-0141: members join and leave, and the idler is read, at
+   * boundaries). Absent on a run walked alone.
+   */
+  boundaryHook: ((index: number) => Promise<void>) | undefined;
+  /**
+   * How many players this run puts in the world: 1 walked alone, the walker
+   * and its members in a party run. A wave's seating that states a larger
+   * party than this is not one the run made (spec-0134 §4).
+   */
+  partyCap = 1;
+  /**
+   * Limited objectives whose anchored expiry marker has arrived (spec-0133), and
+   * the step index executing when it did. Buffered from connect, like
+   * {@link completedObjectives}.
+   */
+  readonly expiredObjectives = new Map<string, number>();
+  /** Every expire step's wait, for the run report. */
+  readonly expireWaits: { objective: string; waitedMs: number; passed: boolean }[] = [];
+  /** Every ride step's verdicts, for the run report (spec-0135 §6). */
+  readonly rides: RideRecord[] = [];
+  /** Set by a boat's ride step for its walk off the hull: that one walk
+   * admits liquid (spec-0135 §6). */
+  landingSwims = false;
+  /** Set by a ride step for its walk to the boarding cell: the cells the
+   * vehicle's body stands in, walled for that one walk (spec-0135 §6). */
+  rideBody: readonly Vec3Tuple[] = [];
+  /** Set by a ride step that stays aboard (spec-0135 §5): the vehicle the bot
+   * sits in, and the height its ride was reported at. The next act is done
+   * from the seat; the next ride on it goes on without boarding. */
+  aboard: Aboard | undefined = undefined;
+  /** Undoes the forced looks a seat holds ({@link holdLooksForced}). */
+  releaseSeatLooks: (() => void) | undefined = undefined;
+  /** How long (ms) a driven ride may stand held by the server, summed over
+   * the ride, before it fails by name ({@link DRIVE_HELD_BUDGET_MS}). */
+  driveHeldBudgetMs = DRIVE_HELD_BUDGET_MS;
   /** The sculk family's ear (spec-0100 §4.7): sensor clicks, shrieks, darkness
    * on the bot and warden spawns, from connect. */
   readonly sculk = new SculkEar();
@@ -140,10 +183,15 @@ export class MineflayerExecutor implements StepExecutor {
   cueLedger: CueLedger | undefined;
   /** Every cue packet and completion marker, in arrival order, from connect. */
   readonly cueLog: CueEvent[] = [];
+  /** The positions the bot told the server, bounded by the server's clock packets
+   * (`sound-heard.ts`): where a sound played at the bot may have landed. */
+  serverView = new ServerView();
   /** What the journal owes at every quest start, from the build. */
   journalLedger: import("./journal.ts").JournalLedger | undefined;
   /** The quests seen to start, and the verdict on every page they owed. */
   readonly journalStarted = new Set<string>();
+  /** Quests seen active while a mode held them, with the boundary first seen at (spec-0140). */
+  readonly journalHeld = new Map<string, number>();
   readonly journalVerdicts: import("./journal.ts").JournalVerdict[] = [];
   /** The framed bodies watched through every cutscene (spec-0110 §7), when the
    * build has a cutscene that frames one. Fed from connect, on the server's
@@ -174,6 +222,12 @@ export class MineflayerExecutor implements StepExecutor {
   aftermathResults: import("./aftermath.ts").AftermathResult[] = [];
   /** Every act this run performed by mock (spec-0108 §6.5), in path order. */
   mockResults: import("./mock.ts").MockResult[] = [];
+  /** spec-0134 §1: every census performed at the stance of a step gated on one. */
+  censusResults: import("./census.ts").CensusResult[] = [];
+  /** What the running step owes at its stance (its census), until the act reaches it. */
+  stanceDue: (() => Promise<void>) | undefined = undefined;
+  /** spec-0134 §2: every shot that landed, with the arrows it spent. */
+  shotsLoosed: { trigger: string; arrows: number }[] = [];
   /** The step index currently executing, for marker attribution. */
   currentStep = -1;
   /**
@@ -257,6 +311,8 @@ export class MineflayerExecutor implements StepExecutor {
   readonly deadBodies = new Set<number>();
   /** Serial for {@link readServerPos}'s answer markers. */
   posReads = 0;
+  /** Serial of the by-UUID questions this run has asked of one body ({@link askBody}). */
+  bodyAsks = 0;
   /** One-shot callbacks armed by {@link raceDeath}, fired on death. */
   readonly deathWaiters = new Set<(err: BotDeathError) => void>();
   /** Ring buffer of recent chat lines, mined for the death-cause message. */
@@ -415,6 +471,22 @@ export class MineflayerExecutor implements StepExecutor {
    */
   nonCombatants: ReadonlySet<string> | undefined;
   /**
+   * The compiler's statement of the bodies whose death the story reads, off
+   * `critical-path.json` (format 14). No act of the harness kills or harms one
+   * outside the path's own `kill` of its wave ({@link fightTag}); the
+   * entrypoint must hand it over, and {@link requireStoryBodies} refuses a run
+   * that never did.
+   */
+  storyBodies: readonly import("./critical-path.ts").StoryBody[] | undefined;
+  /**
+   * The wave tag of the `kill` step under way, while one is: a body carrying it
+   * is the step's own to strike, story body or not, because that death is the
+   * act the path performs there.
+   */
+  fightTag: string | undefined;
+  /** Every story body a hit left standing, with what reads its death. */
+  readonly storyBodiesSpared: { kind: string; id: number; of: readonly string[] }[] = [];
+  /**
    * spec-0023: the compiler's combat plan — which encounters are mandatory, what
    * the content bills each as, and which checkpoint governs a death at it.
    * Absent (a delve with no mandatory combat, or an older build) → `kill` behaves
@@ -445,10 +517,13 @@ export class MineflayerExecutor implements StepExecutor {
   /** Encounters whose scripted deaths were SKIPPED because the checkpoint the
    * stage would measure against was never armed — the RUN's own gap, and red. */
   readonly preconditionFindings: string[] = [];
-  /** Encounters whose scripted deaths were skipped because the campaign fires NO
-   * checkpoint before them — a content fact, reported and not graded. */
-  readonly preconditionAdvisories: string[] = [];
+  /** Encounters whose scripted deaths were skipped because a story trigger the
+   * fight's own bodies may fire had no body to hold still — red. */
+  readonly unholdableFindings: string[] = [];
+  /** Waves whose scripted deaths the stage declined, for either reason above. */
   readonly preconditionWaves = new Set<string>();
+  /** Every die-retry trial run under a hold, and how many bodies it stood on. */
+  readonly retryHolds: { wave: string; triggers: readonly string[]; held: number }[] = [];
   /** The newest census summary the chat channel has delivered FOR EACH WAVE, and
    * the mob lines that closed each census, keyed by the server's own sequence
    * number. `censusSeq` is how a fresh answer is told from a stale one without the
@@ -461,6 +536,11 @@ export class MineflayerExecutor implements StepExecutor {
   readonly censusSummaries = new Map<string, CensusSummary>();
   censusSeq = 0;
   readonly censusMobs = new Map<number, CensusMob[]>();
+  /** Per wave, where the newest census that found any of it standing read each
+   * body: the last place a body stood before it fell, which a `dropped_by`
+   * collect searches around (`nearestDropOf`). Never cleared by an empty
+   * census — that census is the one after the fall. */
+  readonly waveLastStood = new Map<string, (readonly [number, number, number])[]>();
   /** The latest muster summary line per wave, and the body readings filed under
    * its seq. Per wave for the same reason as {@link censusSummaries}. */
   readonly musterSummaries = new Map<string, MusterSummary>();
@@ -565,7 +645,8 @@ export class MineflayerExecutor implements StepExecutor {
   protectedWave:
     | {
         readonly wave: string;
-        census: ReadonlyArray<{ readonly pos: readonly [number, number, number] }>;
+        /** The `kill` step's `tag`: what the server is asked whether a body wears. */
+        readonly tag: string;
       }
     | undefined;
   /** How far `kill()` got with each encounter — the reading key for an empty
@@ -615,6 +696,13 @@ export class MineflayerExecutor implements StepExecutor {
   /** The body the server last named as hitting the bot, and when — the health drop
    * that follows the damage packet is that body's blow. */
   lastNamedHit: { readonly id: number; readonly at: number } | undefined;
+  /** Format 18: how much longer the step under way may wait for its objective's
+   * race to be over (`raceWaitTicks`), in ms; 0 for every other step. */
+  stepRaceWaitMs = 0;
+  /** The damage-type registry this connection was sent (`damage-type.ts`). */
+  readonly damageTypes = new DamageTypes();
+  /** The damage type of the bot's last hit, as the server named it, and when. */
+  lastBotDamageType: { readonly type: string | undefined; readonly at: number } | undefined;
   /** Client id → health the bot lost to that body's named blows, not yet refunded. */
   readonly damageBy = new Map<number, number>();
   /** Last observed bot health, for the health-drop attribution fallback. */
@@ -625,6 +713,8 @@ export class MineflayerExecutor implements StepExecutor {
   walkLabel = "";
   /** The full-health restoration in flight, so a burst of drops issues one. */
   restoringHealth: Promise<void> | undefined;
+  /** The hunger fill in flight, so a burst of hunger updates issues one. */
+  restoringFood: Promise<void> | undefined;
   /** Timestamp (ms) of the last eat attempt, throttling both the action and its log. */
   lastEatAt = 0;
 
@@ -659,10 +749,14 @@ type Methods = typeof connectionMethods &
   typeof walkMethods &
   typeof timedGateMethods &
   typeof climbMethods &
+  typeof jumpMethods &
   typeof cutsceneMethods &
   typeof transportMethods &
   typeof loopMethods &
   typeof mockMethods &
+  typeof censusMethods &
+  typeof expireMethods &
+  typeof rideMethods &
   typeof sustainMethods &
   typeof deathMethods &
   typeof pulseMethods &
@@ -686,4 +780,4 @@ type Methods = typeof connectionMethods &
   typeof clockMethods &
   typeof pursuitMethods;
 export interface MineflayerExecutor extends Methods {}
-for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, interactMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);
+for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, interactMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, censusMethods, expireMethods, rideMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);

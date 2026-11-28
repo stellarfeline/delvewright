@@ -41,9 +41,11 @@ use delvewright_dsl::{DwCode, ExitTier};
 mod actor;
 mod advancement;
 mod atmosphere;
+mod board;
 mod boundary;
 mod branch;
 mod cast;
+pub(crate) mod census;
 mod checkpoint;
 mod class;
 mod coords;
@@ -55,25 +57,32 @@ mod ending;
 mod equipment;
 mod firework;
 mod functions;
+pub(crate) mod grant;
 pub(super) mod guidance;
 mod holders;
 mod lane;
 mod lethal;
 mod lightning;
+mod limit;
 mod r#loop;
 mod loot;
 mod manifest;
+mod mode;
+mod mount;
+mod moves;
 mod npc;
 mod objective;
 mod onkill;
 mod packtest;
-pub use packtest::{PartyBinding, party_binding};
+mod race;
+pub use packtest::{AbsentBinding, PartyBinding, absent_binding, party_binding};
 mod piece;
 mod press;
 pub use press::gate_blocks;
 mod proofs;
 mod pulse;
 mod quest;
+mod quorum;
 mod removal;
 mod respawn;
 mod routes;
@@ -82,6 +91,7 @@ mod sequence;
 mod server;
 mod shortcut;
 mod sign;
+mod stack;
 mod stake;
 mod state;
 mod stealth;
@@ -92,12 +102,14 @@ mod text;
 mod timed_gate;
 mod trap;
 mod trigger;
+mod vehicle;
 mod wave;
 mod world;
 
 use actor::*;
 use advancement::*;
 pub use atmosphere::*;
+use board::*;
 pub use boundary::*;
 pub use branch::*;
 use cast::*;
@@ -112,13 +124,18 @@ use ending::*;
 pub(crate) use equipment::*;
 use firework::*;
 use functions::*;
+use grant::*;
 use holders::*;
 use lane::*;
 use lethal::*;
 use lightning::*;
+use limit::*;
 use r#loop::*;
 use loot::*;
 use manifest::*;
+pub(crate) use mode::*;
+use mount::*;
+use moves::*;
 pub(crate) use npc::*;
 use objective::*;
 use onkill::*;
@@ -127,6 +144,7 @@ use press::*;
 use proofs::*;
 use pulse::*;
 use quest::*;
+pub(crate) use race::*;
 use removal::*;
 use respawn::*;
 use routes::*;
@@ -143,7 +161,9 @@ pub use text::*;
 use timed_gate::*;
 use trap::*;
 use trigger::*;
+use vehicle::*;
 use wave::*;
+pub(crate) use wave::{party_size, party_threshold};
 use world::*;
 
 /// The emitted build tree: relative path → file bytes.
@@ -465,6 +485,20 @@ fn emit_all(
                 message: e.message,
             },
         )?;
+    // spec-0134 §6: every by-effect batch's cells join the region model as
+    // dated runtime writes, from the step its `apply-edits` fires at — every
+    // pass below reads this plan.
+    let edited_plan;
+    let plan = match edit_replay
+        .as_ref()
+        .and_then(|er| plan.with_edit_writes(&er.by_effect_writes))
+    {
+        Some(p) => {
+            edited_plan = p;
+            &edited_plan
+        }
+        None => plan,
+    };
     // The one assembled world every pass below reads: the edited copy when the
     // campaign has an edit script, the pristine assembly otherwise.
     let assembled: &crate::compiler::assembled::Assembled = match &edit_replay {
@@ -661,6 +695,7 @@ fn emit_all(
     let owned_holders = crate::compiler::holders::own_holders(plan, &entity_holders);
     let (walked, relight) = crate::compiler::holders::final_walk(plan, assembled, &owned_holders);
     crate::note!("{}", relight.binding.line());
+    crate::note!("{}", relight.binding.cost.line());
     if let Some(diag) = relight.diagnostics.first() {
         return Err(BuildFailure::Diagnostic {
             code: diag.code,
@@ -766,6 +801,7 @@ fn emit_all(
     let body_answers = {
         let (binding, verdict) = crate::compiler::bodies::check(plan, &world);
         crate::note!("{}", binding.line());
+        crate::note!("{}", crate::compiler::bodies::owed_use_line(plan.campaign));
         verdict.map_err(|e| BuildFailure::Diagnostic {
             code: e.code,
             message: e.message,
@@ -820,6 +856,26 @@ fn emit_all(
         code: f.code,
         message: f.message,
     })?;
+    // The inter-area crossings that exist only on a branch. Computed here so
+    // `DW0494` fails the build before a single function is emitted, and before
+    // the seats: every crossing is a party carry, seated as one.
+    let branch_transport = branch_transport_overlay(plan)?;
+    let crossing_marks: Vec<([i32; 3], String)> = teleport::crossings(plan, &branch_transport)
+        .into_iter()
+        .map(|x| {
+            (
+                x.to,
+                format!("the crossing into area `{}` (`{}`)", x.area, x.fn_name()),
+            )
+        })
+        .collect();
+    // A party carry's seats, one per member, over the same world (`DW1141`):
+    // every party teleport's and every crossing's.
+    let party_seats = crate::compiler::nav::fix_party_seats(plan, &world, &crossing_marks)
+        .map_err(|f| BuildFailure::Diagnostic {
+            code: f.code,
+            message: f.message,
+        })?;
 
     // ---- spec-0082: the assemblies (`DW0936`–`DW0938`) ----
     //
@@ -897,6 +953,7 @@ fn emit_all(
         stake_table,
         death_plan,
         pulse_gate,
+        census_cells,
     } = prove_world(
         plan,
         &world,
@@ -956,12 +1013,18 @@ fn emit_all(
     }
     // DW0863 (spec-0104 §4): every act on a walked path is announced with a
     // hint, or in sight from where the party stands (and a kill's wave within
-    // reach). Judged here, where the acts have places and the world has
-    // blocks; the binding is printed whichever way it goes.
+    // reach) — but an act that states its clue, which DW1137 (spec-0143)
+    // judges instead: each clue a main-line act states is presented before
+    // the act. Judged here, where the acts have places and the world has
+    // blocks; both bindings are printed whichever way they go.
     {
         crate::compiler::acts::fix_walks(plan, &branch_takes);
-        let (acts, refusals) = crate::compiler::promise::check_acts_found(plan, &world);
+        let (acts, mut refusals) = crate::compiler::promise::check_acts_found(plan, &world);
         crate::note!("{}", acts.line());
+        let (clues, clue_refusals) = crate::compiler::clue::check_presented(plan, &world);
+        crate::note!("{}", clues.line());
+        put_json(&mut out, "validation/clues.json", &clues.to_json());
+        refusals.extend(clue_refusals);
         refuse_first(refusals)?;
     }
     // spec-0117 §6: the press proof the placed world decides — a trigger at a
@@ -1111,9 +1174,6 @@ fn emit_all(
     // Trap flag gating (DSL v0.6): resolve the authored trigger hardware for every
     // gated trap, rejecting a trigger the compiler cannot restore (DW0363).
     let trap_gates = trap_gate_hardware(plan, prefabs)?;
-    // The inter-area crossings that exist only on a branch. Computed
-    // here so `DW0494` fails the build before a single function is emitted.
-    let branch_transport = branch_transport_overlay(plan)?;
 
     // spec-0029 addendum: the compiler's own on-screen strings. The default
     // multi-language build leaves them tagged with their `delvewright.ui.…` key
@@ -1202,6 +1262,12 @@ fn emit_all(
         &guide,
         &assembly_ranges,
     );
+    // spec-0134 §6: each batch that waits for its beat is its own function.
+    if let Some(er) = edit_replay.as_ref() {
+        for (bid, cmds) in &er.by_effect {
+            functions.push((crate::compiler::edit::edit_fn(bid), lines(cmds)));
+        }
+    }
     // **The placements ledger** (spec-0112 §4): every block, container item and
     // body the datapack places outside the templates, and every removal, read
     // off the functions that place them and written back from the row, so a
@@ -1401,6 +1467,8 @@ fn emit_all(
     let party = packtest::party_binding(plan, &out);
     crate::note!("{}", party.line());
     put_json(&mut out, "validation/party-division.json", &party.to_json());
+    // spec-0141 §5: the absent-member templates state what they bound.
+    crate::note!("{}", packtest::absent_binding(plan, &out).line());
 
     // ---- creator overlay (playtest-only; spec-0006) ----
     // A self-contained module (crate::compiler::creator). Its `.mcfunction`s are plain
@@ -1437,6 +1505,7 @@ fn emit_all(
     // spec-0111 §5.4: a collect that takes from a frame or a stand says how.
     let holder_step_hints = holder_steps(&owned_holders, &holder_stances);
     annotate_holder_steps(&mut cp, &holder_step_hints);
+    census::annotate_census_cells(&mut cp, &census_cells);
     if let Some(mut b) = assembly_binding {
         let laid = layout.witnessed();
         b.witnessed = witnesses
@@ -1534,16 +1603,14 @@ fn emit_all(
         }
     }
     // spec-0091: the served view distance, what the build judged against it
-    // (every showcase camera and cutscene shot — a refusal stopped the build
-    // before here), and the cost stated to the host.
+    // (every cutscene shot — a refusal stopped the build before here; a
+    // showcase camera draws to its own distance and is not judged), and the
+    // cost stated to the host.
     crate::note!(
         "{}",
         crate::compiler::served::Binding {
             chunks: delvewright_dsl::viewdistance::chunks(plan.campaign),
             declared: plan.campaign.world.content.view_distance.is_some(),
-            showcase_cameras: render_plan_doc["camera_eye_proof"]["showcase"]
-                .as_u64()
-                .unwrap_or(0) as usize,
             cutscene_shots: cutscene_proof.judged,
         }
         .line()
@@ -1573,12 +1640,48 @@ fn emit_all(
         &handback.to_json(),
     );
 
+    // ---- a template lays the world containers it reads ----
+    // The suite runs on PackTest's level, where a prefab's container stands
+    // only once some template has run the placement (`crate::compiler::owncells`).
+    let own_cells =
+        crate::compiler::owncells::lay_containers(&plan.namespace, &assembled.blocks, &mut out);
+    crate::note!("{}", own_cells.line());
+    put_json(
+        &mut out,
+        "validation/packtest-own-cells.json",
+        &own_cells.to_json(),
+    );
+
     // ---- a template's dummy enters as a new player ----
     // A score belongs to a name, and PackTest reuses dummy names across a
     // suite (`crate::compiler::freshbody`).
     let fresh = crate::compiler::freshbody::fresh_bodies(&plan.namespace, &mut out);
     crate::note!("{}", fresh.line());
     put_json(&mut out, "validation/packtest-fresh.json", &fresh.to_json());
+
+    // ---- a template owns every gate it drives through ----
+    // Read off the finished tree, after every emitter and every pass that
+    // writes into a template, so the drive it writes before is the one the
+    // shipped body holds and it reaches templates not yet written
+    // (`crate::compiler::batchstate::own_gates`); `DW0807` judges the result.
+    let own = crate::compiler::batchstate::own_gates(
+        &plan.namespace,
+        &mut out,
+        &packtest::start_ledger(plan),
+    );
+    crate::note!("{}", own.line());
+    put_json(
+        &mut out,
+        "validation/packtest-own-gates.json",
+        &own.to_json(),
+    );
+    // ---- the quota the delve's own sources need ----
+    // Last of the writers, over the finished tree: every tick repeats work
+    // that grows with the campaign and cannot move to a later tick, so when a
+    // source outside `load` measures past the game's default quota, the
+    // delve's `load` states the one it needs (`crate::compiler::chain`).
+    // Nothing is written when the default holds.
+    crate::compiler::chain::declare(&mut out);
 
     // ---- the checks read off the finished tree ----
     check_finished_tree(
@@ -1694,8 +1797,26 @@ fn emit_all(
     // A branch's scripted dialogue choices ride inside its own `talk-to` steps
     // (each carries the `/trigger` line of the option belonging to that branch),
     // which is the only player-legal way to actuate a server-driven dialog button.
+    // spec-0133 §6: every limit measured against the walk the critical path
+    // proves, and the expiry worlds' waits summed below.
+    let (mut limit_binding, limit_verdict) =
+        crate::compiler::nav::judge_limits(plan, exported_routes);
+    let mut expired_in_paths: BTreeSet<String> = BTreeSet::new();
     for (slug, mut path) in branch_paths(plan, &moves, &actor_moves, &branch_takes, &path_legs)? {
         annotate_holder_steps(&mut path, &holder_step_hints);
+        census::annotate_census_cells(&mut path, &census_cells);
+        for e in path["steps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|s| s["action"] == "expire")
+        {
+            limit_binding.wait_ticks += e["wait_ticks"].as_u64().unwrap_or(0);
+            if let Some(o) = e["objective"].as_str() {
+                expired_in_paths.insert(o.to_string());
+            }
+            limit_binding.expiry_worlds += 1;
+        }
         // spec-0108 §6.5: a mock runs exactly the engine's own function for its
         // act's bundle — one this datapack ships, or the build is wrong.
         for m in path["steps"]
@@ -1737,6 +1858,20 @@ fn emit_all(
             &path,
         );
     }
+    limit_binding.unproven = limit_binding
+        .rows
+        .iter()
+        .map(|r| r.objective.clone())
+        .filter(|o| !expired_in_paths.contains(o))
+        .collect();
+    crate::note!("{}", limit_binding.line());
+    if !limit_binding.rows.is_empty() {
+        put_json(&mut out, "validation/limit.json", &limit_binding.to_json());
+    }
+    limit_verdict.map_err(|f| BuildFailure::Diagnostic {
+        code: f.code,
+        message: f.message,
+    })?;
     // ...and each reachable branch's own waypoint artifact, derived
     // in the world block above from the same assembled model its per-branch
     // DW0311 proof ran over. The harness derives the name from the branch's
@@ -1860,6 +1995,7 @@ fn emit_all(
         let mut gate = teleport_gate;
         gate.packtests = teleport_fns(plan).len();
         gate.legs_carried = legs_carried;
+        gate.party_seats = party_seats;
         put_json(&mut out, "validation/teleport-gate.json", &gate.to_json());
     }
     if let Some(gate) = &lethal_gate {
@@ -1910,6 +2046,11 @@ fn emit_all(
     // book it holds. Written exactly when the campaign carries a journal.
     if let Some(j) = guidance::journal_ledger(plan, &guide) {
         put_json(&mut out, "validation/journal-starts.json", &j);
+    }
+    // spec-0137 §8: what each walked world leaves on a recorded objective's
+    // finished page, read by the bot off the book it holds.
+    if let Some(j) = guidance::journal_records_ledger(plan) {
+        put_json(&mut out, "validation/journal-records.json", &j);
     }
     if let Some(gate) = firework_gate.as_ref().filter(|g| g.declared > 0) {
         put_json(&mut out, "validation/firework-gate.json", &gate.to_json());
@@ -2038,8 +2179,8 @@ delvewright_dsl::dw_code! {
 }
 
 delvewright_dsl::dw_code! {
-    /// `DW0362`: a dialogue node declares more conditionally-visible options than the
-    /// variant-dialog encoding can carry. Validation-tier content-shape limit.
+    /// `DW0362`: a dialogue node declares more conditionally-visible options, or a
+    /// shop more gated offers, than the variant-dialog encoding can carry. Validation-tier content-shape limit.
     pub const DW_DIALOGUE_VARIANT_CAP: DwCode = DwCode::new("DW0362", ExitTier::Build);
 }
 

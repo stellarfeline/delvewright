@@ -65,11 +65,63 @@ pub(super) fn actor_answer_box_summon(
     ))
 }
 
+/// The fake player on `dw.sys` [`actor_answer_box_stand`] reads: `1` while
+/// some gathered collect owed a use on the body is open.
+pub(super) const ANSWER_BOX_ASIDE: &str = "#abody_aside";
+
+/// **The lines that stand an actor's answer box, unless a use is owed on the
+/// body** ([`crate::compiler::bodies::owed_uses`]): with no use owed, exactly
+/// [`actor_answer_box_summon`]; with one, the summon held behind
+/// [`ANSWER_BOX_ASIDE`], set while any collect owed a use on the body is open
+/// — activated (`#act_<obj>`) and not complete (`dw.o_<obj>`). Run by
+/// `spawn_actor_<id>` and by each owed collect's completion, so the box
+/// returns over a body that still stands once the use is no longer owed, and
+/// a spawn inside the window never puts it back. Empty for an actor that wears
+/// no box.
+pub(super) fn actor_answer_box_stand(
+    c: &delvewright_dsl::Campaign,
+    a: &delvewright_dsl::Actor,
+) -> Vec<String> {
+    let Some(summon) = actor_answer_box_summon(c, a) else {
+        return Vec::new();
+    };
+    let owed: Vec<&str> = crate::compiler::bodies::owed_uses(c)
+        .into_iter()
+        .filter(|u| u.actor.id == a.id)
+        .map(|u| u.objective)
+        .collect();
+    if owed.is_empty() {
+        return vec![summon];
+    }
+    let mut out = vec![format!(
+        "scoreboard players set {ANSWER_BOX_ASIDE} dw.sys 0"
+    )];
+    for o in owed {
+        out.push(format!(
+            "execute if score {} dw.sys matches 1 unless score {} {} matches 1 run scoreboard \
+             players set {ANSWER_BOX_ASIDE} dw.sys 1",
+            super::objective::activation_flag(o),
+            plan::PARTY,
+            plan::obj_score(o)
+        ));
+    }
+    let rest = summon
+        .strip_prefix("execute ")
+        .expect("an answer box summon is an `execute`");
+    out.push(format!(
+        "execute if score {ANSWER_BOX_ASIDE} dw.sys matches 0 {rest}"
+    ));
+    out
+}
+
 /// The line that removes an actor's answer box (spec-0119 §5.1), emitted by
 /// `unleash_<id>` and by `despawn-actor` before either touches the puppet.
 /// `None` for an actor that wears none.
-pub(super) fn actor_answer_box_kill(a: &delvewright_dsl::Actor) -> Option<String> {
-    a.answers.as_ref().map(|_| {
+pub(super) fn actor_answer_box_kill(
+    c: &delvewright_dsl::Campaign,
+    a: &delvewright_dsl::Actor,
+) -> Option<String> {
+    actor_has_answer_box(c, a.id.as_str()).then(|| {
         format!(
             "kill @e[tag={}]",
             crate::compiler::bodies::answer_box_tag(a.id.as_str())
@@ -162,8 +214,10 @@ pub(super) fn actor_puppet_summon(
             ns,
             has_item_drop(&a.drops).then(|| drop_loot_path("actor", a.id.as_str())),
         );
+        // DSL v0.83: the body's variant, by the one emission rule.
+        let variant = delvewright_dsl::variant_nbt(&body, a.variant.as_ref());
         format!(
-            "summon {body} {} {} {} {{NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b{pose},Invulnerable:{inv}b,DeathLootTable:\"{loot}\",Rotation:[{yaw}f,0f],{tags}{name}{attrs}{equip}}}",
+            "summon {body} {} {} {} {{NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b{pose},Invulnerable:{inv}b,DeathLootTable:\"{loot}\",Rotation:[{yaw}f,0f],{tags}{name}{attrs}{equip}{variant}}}",
             p[0], p[1], p[2]
         )
     }
@@ -375,8 +429,10 @@ pub(super) fn actor_twin_summon(
     } else {
         String::new()
     };
+    // The twin is the same body: unleashing swaps the AI, not the coat.
+    let variant = delvewright_dsl::variant_nbt(&a.entity, a.variant.as_ref());
     format!(
-        "summon {} {at} {{PersistenceRequired:1b{pose}{loot},Tags:[\"dw_actor\",\"dw_actor_{safe}\"]{name}{finalize}{attrs}{equip}{entrance_fields}}}",
+        "summon {} {at} {{PersistenceRequired:1b{pose}{loot},Tags:[\"dw_actor\",\"dw_actor_{safe}\"]{name}{finalize}{attrs}{equip}{variant}{entrance_fields}}}",
         a.entity
     )
 }
@@ -404,8 +460,7 @@ pub(super) fn actor_equipment(a: &delvewright_dsl::Actor, body: &str) -> Option<
     for (slot, piece) in eq.pieces() {
         if let Some(p) = piece {
             let key = slot.nbt();
-            let comps = enchantment_components(p);
-            items.push(format!("{key}:{{id:\"{}\",count:1{comps}}}", p.item()));
+            items.push(format!("{key}:{}", piece_nbt(p.item(), Some(p))));
             chances.push(format!("{key}:{}", drop_chance_for(key, &declared)));
         }
     }
@@ -621,12 +676,17 @@ pub(super) fn actor_fns(
             "execute unless entity @e[tag=dw_actor_{safe}] run {}",
             actor_puppet_summon(ns, a, pos, yaw)
         )];
-        spawn.extend(actor_answer_box_summon(plan.campaign, a));
+        // spec-0135 §13: a seated actor is put aboard its vehicle.
+        let aboard = rider_aboard_lines(plan, a.id.as_str());
+        spawn.extend(aboard.iter().cloned());
+        spawn.extend(actor_answer_box_stand(plan.campaign, a));
         spawn.extend(capture.clone());
         out.push((format!("spawn_actor_{safe}"), lines(&spawn)));
         // spec-0119: the answer box goes before anything touches the puppet —
         // the twin must take the blows the box would otherwise take.
-        let mut unleash: Vec<String> = actor_answer_box_kill(a).into_iter().collect();
+        let mut unleash: Vec<String> = actor_answer_box_kill(plan.campaign, a)
+            .into_iter()
+            .collect();
         unleash.push(format!(
             "execute at @e[tag=dw_pup_{safe},limit=1] run {}",
             actor_twin_summon(ns, a, "~ ~ ~", TwinArrival::Arrives)
@@ -659,6 +719,8 @@ pub(super) fn actor_fns(
             actor_declares_drops(a),
             Exit::Unseen,
         ));
+        // spec-0135 §13: the twin of a seated actor takes the puppet's seat.
+        unleash.extend(aboard.iter().cloned());
         unleash.extend(capture.clone());
         out.push((format!("unleash_{safe}"), lines(&unleash)));
         // spec-0132 §3.1: the arrival a click provokes — the plain one, then the
@@ -717,6 +779,7 @@ pub(super) fn actor_fns(
                 &format!("{} {} {}", p[0], p[1], p[2]),
                 TwinArrival::Reseated,
             ));
+            restand.extend(aboard.iter().cloned());
             restand.extend(capture.clone());
             out.push((format!("actor_restand_{safe}"), lines(&restand)));
         }
@@ -762,6 +825,8 @@ pub(super) fn actor_fns(
         if watches {
             start.push(crate::compiler::watching::yield_line(&body_sel));
         }
+        // spec-0136: the walk takes the puppet, so a hop in flight ends.
+        start.extend(moves::walk_ends_hop(plan.campaign, Walker::Actor, &m.actor));
         start.push(format!("scoreboard players set #arun_{bare} dw.sys 1"));
         start.push(format!("scoreboard players set #at_{bare} dw.sys 0"));
         start.push(format!("schedule function {ns}:ma_tick_{bare} 1t"));
@@ -778,13 +843,36 @@ pub(super) fn actor_fns(
             ));
             tick.push(format!("execute if {stale} run return fail"));
         }
+        // spec-0135 §13: a seated puppet is carried — the walk moves the
+        // vehicle it sits, which carries it (a `tp` of the rider would set it
+        // down), and the rider is turned with it; with its vehicle not
+        // standing, the puppet walks on its own feet.
+        let seated = rider_vehicle(plan, &m.actor).map(|v| v.tag());
         for (t, (w, y)) in m.waypoints.iter().zip(m.yaws.iter()).enumerate() {
-            tick.push(format!(
-                "execute if score #at_{bare} dw.sys matches {t} run tp @e[tag=dw_pup_{safe}] {} {} {} {y} 0",
-                fmt_f64(w[0]),
-                fmt_f64(w[1]),
-                fmt_f64(w[2])
-            ));
+            if let Some(vt) = &seated {
+                let at = format!(
+                    "{} {} {} {y} 0",
+                    fmt_f64(w[0]),
+                    fmt_f64(w[1]),
+                    fmt_f64(w[2])
+                );
+                tick.push(format!(
+                    "execute if score #at_{bare} dw.sys matches {t} as @e[tag=dw_pup_{safe}] on vehicle if entity @s[tag={vt}] run tp @s {at}"
+                ));
+                tick.push(format!(
+                    "execute if score #at_{bare} dw.sys matches {t} as @e[tag=dw_pup_{safe}] run rotate @s {y} 0"
+                ));
+                tick.push(format!(
+                    "execute if score #at_{bare} dw.sys matches {t} unless entity @e[tag={vt}] run tp @e[tag=dw_pup_{safe}] {at}"
+                ));
+            } else {
+                tick.push(format!(
+                    "execute if score #at_{bare} dw.sys matches {t} run tp @e[tag=dw_pup_{safe}] {} {} {} {y} 0",
+                    fmt_f64(w[0]),
+                    fmt_f64(w[1]),
+                    fmt_f64(w[2])
+                ));
+            }
         }
         // spec-0119: an actor's answer box follows its puppet along the walk.
         if actor_has_answer_box(plan.campaign, &m.actor) {

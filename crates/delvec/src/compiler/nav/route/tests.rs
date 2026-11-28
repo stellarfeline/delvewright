@@ -170,10 +170,11 @@ fn an_exercise_step_marks_the_leg_out_of_it_from_the_landing() {
         },
     ];
     let transports = vec![Some([2, 67, 16]), None];
-    let got: Vec<([i32; 3], bool, usize)> = positions_of(Some([2, 67, 2]), &steps, &transports)
-        .iter()
-        .map(|p| (p.pos, p.transport_before, p.src_step))
-        .collect();
+    let got: Vec<([i32; 3], bool, usize)> =
+        positions_of(Some([2, 67, 2]), &steps, &transports, None, false)
+            .iter()
+            .map(|p| (p.pos, p.transport_before, p.src_step))
+            .collect();
     assert_eq!(
         got,
         vec![
@@ -181,6 +182,199 @@ fn an_exercise_step_marks_the_leg_out_of_it_from_the_landing() {
             ([2, 67, 16], false, 0),
             ([2, 67, 16], true, 0),
             ([2, 67, 41], false, 1),
+        ]
+    );
+}
+
+/// A step whose completion puts the party down somewhere — a party
+/// `teleport`, a crossing — is a carry into its landing, and the leg on from
+/// the landing to the next position is a leg the proofs walk (or ride). Red
+/// on an enumeration that marked the next position itself as carried into:
+/// the way from the landing was then neither proven nor exported, and a
+/// course ridden from the start line the story teleports the party to was
+/// walked by the bot with no ride.
+#[test]
+fn the_leg_on_from_a_landing_is_walked_from_the_landing() {
+    let steps = vec![
+        Step::TalkTo {
+            objective_id: Some("obj/dare".into()),
+            npc_id: "npc/baker".into(),
+            pos: [2, 67, 4],
+            command: "/trigger dw.dlg_baker set 1".into(),
+            sets: Vec::new(),
+        },
+        Step::Reach {
+            objective_id: "obj/line".into(),
+            anchor_id: "anchor/line".into(),
+            pos: [40, 67, 4],
+            radius: 1,
+            completion: crate::compiler::reach::reach_completion([40, 67, 4], 1),
+        },
+    ];
+    let transports = vec![Some([30, 67, 4]), None];
+    let got = |landings: bool| -> Vec<([i32; 3], bool, usize)> {
+        positions_of(Some([2, 67, 2]), &steps, &transports, None, landings)
+            .iter()
+            .map(|p| (p.pos, p.transport_before, p.src_step))
+            .collect()
+    };
+    assert_eq!(
+        got(true),
+        vec![
+            ([2, 67, 2], false, 0),
+            ([2, 67, 4], false, 0),
+            ([30, 67, 4], true, 0),
+            ([40, 67, 4], false, 1),
+        ],
+        "the walk proof walks the leg on from the landing"
+    );
+    // The proofs that ask where a respawned or carried body owes a walk read
+    // the carry as reaching the next position, as before.
+    assert_eq!(
+        got(false),
+        vec![
+            ([2, 67, 2], false, 0),
+            ([2, 67, 4], false, 0),
+            ([40, 67, 4], true, 1),
+        ]
+    );
+}
+
+/// spec-0135 §5: a ride that stays aboard carries the party to its last
+/// medium cell, the act after it is done there, and a ride on from aboard is
+/// carried into too — every one a vehicle's carry (`by_loop`), never a
+/// crossing, which every reader of a crossing takes for a place the party is
+/// put down in (the recovery stake's death regions among them).
+#[test]
+fn an_act_from_the_seat_and_a_ride_on_from_aboard_are_carries() {
+    let ride = |pos: [i32; 3], medium: Vec<[i32; 3]>, to: [i32; 3], boards: bool, stays: bool| {
+        Step::Ride {
+            vehicle_id: "vehicle/b".into(),
+            kind: "boat",
+            pos,
+            medium,
+            rate: 5.0,
+            transport: to,
+            steering_item: None,
+            body: vec![[3, 66, 2], [3, 67, 2]],
+            boards,
+            stays,
+        }
+    };
+    let steps = vec![
+        ride(
+            [2, 67, 2],
+            vec![[3, 66, 2], [4, 66, 2]],
+            [4, 66, 2],
+            true,
+            true,
+        ),
+        Step::Collect {
+            objective_id: "obj/crate".into(),
+            item: "minecraft:cod".into(),
+            count: 1,
+            pos: [5, 67, 2],
+            dropped: None,
+            gathered: false,
+        },
+        ride(
+            [4, 66, 2],
+            vec![[4, 66, 2], [5, 66, 3]],
+            [6, 67, 3],
+            false,
+            false,
+        ),
+        Step::Reach {
+            objective_id: "obj/end".into(),
+            anchor_id: "anchor/end".into(),
+            pos: [9, 67, 3],
+            radius: 1,
+            completion: crate::compiler::reach::reach_completion([9, 67, 3], 1),
+        },
+    ];
+    let transports = vec![None; 4];
+    let got: Vec<([i32; 3], bool, bool, usize)> =
+        positions_of(Some([1, 67, 2]), &steps, &transports, None, false)
+            .iter()
+            .map(|p| (p.pos, p.transport_before, p.by_loop, p.src_step))
+            .collect();
+    assert_eq!(
+        got,
+        vec![
+            ([1, 67, 2], false, false, 0),
+            ([2, 67, 2], false, false, 0),
+            ([4, 66, 2], true, true, 0),
+            ([4, 66, 2], true, true, 1),
+            ([4, 66, 2], true, true, 2),
+            ([6, 67, 3], true, true, 2),
+            ([9, 67, 3], false, false, 3),
+        ]
+    );
+}
+
+/// spec-0135 §5 × spec-0133 §8: lapses waited after an act from the seat —
+/// two in a row, as the town's world that lets three crates lapse waits them
+/// after the last crate opened from the boat — are each waited where the party
+/// sits, a carry like the act. Red on an enumeration that carried only the
+/// first: the second was a leg from the seat to the seat, judged as a walk
+/// between two water cells (`DW0311`, no standable floor).
+#[test]
+fn every_lapse_after_an_act_from_the_seat_is_a_carry_at_the_seat() {
+    let lapse = |o: &str| Step::Expire {
+        objective_id: o.into(),
+        wait_ticks: 100,
+        pos: [4, 66, 2],
+        avoid: Vec::new(),
+        aggro: None,
+        aboard: Some("vehicle/b".into()),
+    };
+    let steps = vec![
+        Step::Ride {
+            vehicle_id: "vehicle/b".into(),
+            kind: "boat",
+            pos: [2, 67, 2],
+            medium: vec![[3, 66, 2], [4, 66, 2]],
+            rate: 5.0,
+            transport: [4, 66, 2],
+            steering_item: None,
+            body: vec![[3, 66, 2], [3, 67, 2]],
+            boards: true,
+            stays: true,
+        },
+        Step::Collect {
+            objective_id: "obj/crate".into(),
+            item: "minecraft:cod".into(),
+            count: 1,
+            pos: [5, 67, 2],
+            dropped: None,
+            gathered: false,
+        },
+        lapse("obj/one"),
+        lapse("obj/two"),
+        Step::Reach {
+            objective_id: "obj/end".into(),
+            anchor_id: "anchor/end".into(),
+            pos: [9, 67, 3],
+            radius: 1,
+            completion: crate::compiler::reach::reach_completion([9, 67, 3], 1),
+        },
+    ];
+    let transports = vec![None; 5];
+    let got: Vec<([i32; 3], bool, usize)> =
+        positions_of(Some([1, 67, 2]), &steps, &transports, None, false)
+            .iter()
+            .map(|p| (p.pos, p.transport_before, p.src_step))
+            .collect();
+    assert_eq!(
+        got,
+        vec![
+            ([1, 67, 2], false, 0),
+            ([2, 67, 2], false, 0),
+            ([4, 66, 2], true, 0),
+            ([4, 66, 2], true, 1),
+            ([4, 66, 2], true, 2),
+            ([4, 66, 2], true, 3),
+            ([9, 67, 3], true, 4),
         ]
     );
 }
@@ -522,6 +716,8 @@ fn verify_exported_routes_rejects_a_flooded_waypoint_dw0314() {
         cells: vec![[0, 65, 0], [1, 65, 0], [2, 65, 0], [3, 65, 0]],
         use_gates: Vec::new(),
         climbs: Vec::new(),
+        water: Vec::new(),
+        hops: Vec::new(),
         // No runtime write on this leg: the bare world is the world it was
         // proven over, so the flooded cell has nothing to explain it away.
         region_state: RegionState::default(),
@@ -542,6 +738,8 @@ fn verify_exported_routes_rejects_a_flooded_waypoint_dw0314() {
         cells: vec![[0, 65, 0], [1, 65, 0]],
         use_gates: Vec::new(),
         climbs: Vec::new(),
+        water: Vec::new(),
+        hops: Vec::new(),
         region_state: RegionState::default(),
     }];
     assert!(verify_exported_routes(&world, &dry).is_ok());
@@ -883,5 +1081,238 @@ fn the_exported_leg_names_its_climb() {
     assert!(
         verify_exported_routes(&w, std::slice::from_ref(leg)).is_ok(),
         "a held cell is a cell a body is in"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// spec-0134 §10: water in the route proof
+// ---------------------------------------------------------------------------
+
+/// A corridor three wide (z 0..=2) between walls, floor at y 63 (feet 64),
+/// with a pool across its whole width at x 5..=9: floor at y 60, water from
+/// y 61 to y 64, level with the banks. `far_wall` walls the far bank's
+/// climb-out at x 10; `ceiling` roofs x 6..=8 at y 65 so the swimmer must dive.
+fn pool(far_wall: bool, ceiling: bool) -> World {
+    let mut solid: BTreeSet<[i32; 3]> = BTreeSet::new();
+    let mut flooded: BTreeSet<[i32; 3]> = BTreeSet::new();
+    for x in 0..15 {
+        for z in -1..=3 {
+            let wet = (5..=9).contains(&x) && (0..=2).contains(&z);
+            if z == -1 || z == 3 {
+                for y in 60..=67 {
+                    solid.insert([x, y, z]);
+                }
+                continue;
+            }
+            if wet {
+                solid.insert([x, 60, z]);
+                for y in 61..=64 {
+                    flooded.insert([x, y, z]);
+                }
+                if ceiling && (6..=8).contains(&x) {
+                    solid.insert([x, 65, z]);
+                }
+            } else {
+                solid.insert([x, 63, z]);
+                if far_wall && x == 10 {
+                    for y in 64..=67 {
+                        solid.insert([x, y, z]);
+                    }
+                }
+            }
+        }
+    }
+    World::from_solid_and_flooded(solid, flooded)
+}
+
+#[test]
+fn a_leg_across_a_pool_the_walk_cannot_go_round_swims_it() {
+    let w = pool(false, false);
+    let (a, b) = ([1, 64, 1], [13, 64, 1]);
+    assert!(w.find_path(a, b).is_none(), "the dry walk does not cross");
+    let route = w.find_route(a, b).expect("the route swims the pool");
+    let water: Vec<[i32; 3]> = route.iter().copied().filter(|c| w.swims_in(*c)).collect();
+    assert_eq!(water.len(), 5, "{route:?}");
+    assert!(water.iter().all(|c| (5..=9).contains(&c[0])));
+    assert!(
+        route.iter().all(|c| w.holds_body(*c) || w.swims_in(*c)),
+        "DW0314 accepts every cell"
+    );
+    // Priced at the swim rate, slower than the walk.
+    assert!(swim_step_cost() > STEP_COST_16);
+}
+
+#[test]
+fn a_pool_walled_on_its_far_side_has_no_route() {
+    let w = pool(true, false);
+    assert!(w.find_route([1, 64, 1], [13, 64, 1]).is_none());
+}
+
+#[test]
+fn a_pool_under_a_ceiling_is_dived_and_its_submerged_run_is_counted() {
+    let w = pool(false, true);
+    let route = w
+        .find_route([1, 64, 1], [13, 64, 1])
+        .expect("the swimmer dives");
+    let (mut run, mut longest) = (0, 0);
+    for c in &route {
+        if w.submerged(*c) {
+            run += 1;
+            longest = longest.max(run);
+        } else {
+            run = 0;
+        }
+    }
+    assert!(
+        longest >= 3,
+        "under the roof the body is submerged: {route:?}"
+    );
+}
+
+#[test]
+fn lava_stays_impassable() {
+    let mut cells: Vec<([i32; 3], &str)> = Vec::new();
+    for x in 0..9 {
+        if (3..=5).contains(&x) {
+            cells.push(([x, 60, 0], "minecraft:stone"));
+            for y in 61..=64 {
+                cells.push(([x, y, 0], "minecraft:lava"));
+            }
+        } else {
+            cells.push(([x, 63, 0], "minecraft:stone"));
+        }
+        for y in 60..=67 {
+            cells.push(([x, y, -1], "minecraft:stone"));
+            cells.push(([x, y, 1], "minecraft:stone"));
+        }
+    }
+    let w = blocks_world(&cells);
+    assert!(w.find_route([1, 64, 0], [7, 64, 0]).is_none());
+}
+
+/// The water ledger reads a dived leg (spec-0134 §10): the roofed pool's leg
+/// swims, its longest submerged run is at least the roof's three courses, and
+/// the binding line states it; a dry leg is a row with a run of zero.
+#[test]
+fn a_pool_under_a_ceiling_states_its_submerged_run_in_the_water_ledger() {
+    let w = pool(false, true);
+    let legs: Vec<LegRoute> = route_walked_legs(
+        &w,
+        &[
+            at_step([1, 64, 1], 1),
+            at_step([13, 64, 1], 2),
+            at_step([13, 64, 2], 3),
+        ],
+        &RegionEvents::default(),
+        &linear,
+    )
+    .into_iter()
+    .map(|(leg, _)| leg)
+    .collect();
+    assert_eq!(legs.len(), 2);
+    let doc = crate::compiler::waypoints::water_json(&w, &legs);
+    let rows = doc["legs"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "one row per leg, the dry one included");
+    assert!(rows[0]["longest_submerged"].as_u64().unwrap() >= 3, "{doc}");
+    assert_eq!(rows[1]["water"], 0);
+    assert_eq!(rows[1]["longest_submerged"], 0);
+    let line = crate::compiler::waypoints::water_line(&doc);
+    assert!(
+        line.starts_with("water binding: 1 of 2 leg(s) swim"),
+        "{line}"
+    );
+    assert!(line.contains("longest submerged run"), "{line}");
+}
+
+/// spec-0134 §2: a `shot` step's leg ends where the shot is loosed from — its
+/// fixed stance, the `stand` the export hands the bot — and never at the
+/// target it hits, which stands where no body does (a belfry's opening). Red
+/// before: the leg was routed to the target and refused `DW0311` where the
+/// target stood out of every walk.
+#[test]
+fn a_shot_steps_leg_ends_at_its_stance() {
+    let steps = vec![Step::Trigger {
+        trigger_id: "trigger/belfry-shot".into(),
+        on: "shot",
+        anchor_id: Some("anchor/belfry-target".into()),
+        npc_id: None,
+        assembly_id: None,
+        pos: [9, 80, 9],
+        range: None,
+        stand: None,
+        block: None,
+        item: None,
+    }];
+    let transports = vec![None];
+    let stances = BTreeMap::from([("trigger/belfry-shot".to_string(), [2, 67, 30])]);
+    let at = |shots| {
+        positions_of(Some([2, 67, 2]), &steps, &transports, shots, false)
+            .iter()
+            .map(|p| p.pos)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(at(Some(&stances)), vec![[2, 67, 2], [2, 67, 30]]);
+    assert_eq!(
+        at(None),
+        vec![[2, 67, 2], [9, 80, 9]],
+        "with no stance fixed, the target"
+    );
+}
+
+/// A pond fifteen across (x, z 0..=14) in a stone bank, floor at y 60, water
+/// from y 61 to y 63 (the banks stand a body at feet 64), with one block on
+/// the water at `[7, 64, 7]` — seven cells from every bank, past any hop. The
+/// world is laid from block states, so the block's measured collision is read.
+fn pond_with(block: &str) -> World {
+    let mut blocks: BTreeMap<[i32; 3], String> = BTreeMap::new();
+    for x in -3..=17 {
+        for z in -3..=17 {
+            let wet = (0..=14).contains(&x) && (0..=14).contains(&z);
+            blocks.insert([x, 60, z], "minecraft:stone".to_string());
+            for y in 61..=63 {
+                let b = if wet {
+                    "minecraft:water"
+                } else {
+                    "minecraft:stone"
+                };
+                blocks.insert([x, y, z], b.to_string());
+            }
+        }
+    }
+    blocks.insert([7, 64, 7], block.to_string());
+    World::of_piece(blocks, [-3, 55, -3], [18, 72, 18])
+}
+
+/// **A swimmer climbs onto a lily pad** (spec-0134 §10). A pad on the water
+/// is a floor two sixteenths over the band's (`AFLOAT_CLIMB_OUT_CELLS`): its
+/// standing cell is two over the water's top cell, so the cell band never
+/// offers it, and the route's only way onto a pad out in the pond was a hop
+/// that lands on a phantom full cube. The flown climb out
+/// (`World::climbs_out_onto`, the reach graph's own) lands a body on it, so
+/// the route swims out and climbs on. A full block in the same cell stands a
+/// body fourteen sixteenths higher, past any climb out, and is refused.
+#[test]
+fn a_swimmer_climbs_onto_a_lily_pad_and_not_onto_a_block_as_high_as_its_cell() {
+    let bank = [-2, 64, 7];
+    let pad = pond_with("minecraft:lily_pad");
+    let on_pad = [7, 65, 7];
+    assert!(pad.standable(on_pad), "a body stands on the pad");
+    let route = pad
+        .find_route(bank, on_pad)
+        .expect("the route swims out and climbs onto the pad");
+    let swum = route.iter().filter(|c| pad.swims_in(**c)).count();
+    assert!(swum > 0, "the route swims: {route:?}");
+    let last_wet = route.iter().rposition(|c| pad.swims_in(*c)).unwrap();
+    assert_eq!(
+        route[last_wet + 1],
+        on_pad,
+        "it climbs out onto the pad: {route:?}"
+    );
+
+    let stone = pond_with("minecraft:stone");
+    assert!(stone.standable(on_pad), "a body stands on the block");
+    assert!(
+        stone.find_route(bank, on_pad).is_none(),
+        "a full block's top is a block over the water's, past every climb out"
     );
 }

@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CriticalPathParseError, parseCriticalPath } from "../src/critical-path.ts";
+import { CRITICAL_PATH_FORMAT_VERSION, CriticalPathParseError, parseCriticalPath } from "../src/critical-path.ts";
 import {
   aftermathFailures,
   blockReading,
@@ -41,9 +41,10 @@ const GALLERY_AFTERMATH = [
 function pathWith(aftermath: unknown): Record<string, unknown> {
   return {
     version: "0.2.0",
-    format_version: 6,
+    format_version: CRITICAL_PATH_FORMAT_VERSION,
     campaign_id: "gallery",
     non_combatants: { kinds: ["villager"], ambiguous: [], examined: 1, unbound: false },
+    story_bodies: { bodies: [], examined: 0 },
     steps: [
       { action: "select-class", class: "class/wanderer", command: "/trigger dw.class set 1", pursuers: [] },
       {
@@ -161,10 +162,29 @@ test("the carry is judged by the selector's rule: a hitbox meeting the box was i
   assert.equal(rim[0]!.status, "not_observable", rim[0]!.detail);
 });
 
+test("a teleport of the party carries the bot from wherever it stood", () => {
+  const party = {
+    path: "/content/quests/1/on_complete/3",
+    verb: "teleport",
+    observable: { kind: "position", to: [5, 67, 9] },
+  };
+  const path = parseCriticalPath(pathWith([party]));
+  const done = path.steps[1]!;
+  if (done.action !== "assert-complete") throw new Error("not the terminal step");
+  assert.deepEqual(done.aftermath?.[0]?.observable, { kind: "position", to: [5, 67, 9] });
+  const carried = observeAftermath(done.aftermath as AftermathEntry[], keptWorld({ stoodAt: [0, 67, 0] }));
+  assert.equal(carried[0]!.status, "observed", carried[0]!.detail);
+  const left = observeAftermath(
+    done.aftermath as AftermathEntry[],
+    keptWorld({ stoodAt: [0, 67, 0], position: [0.5, 67, 0.5] }),
+  );
+  assert.equal(left[0]!.status, "failed", left[0]!.detail);
+});
+
 test("weather, health and effects are read off the bot's own state", () => {
   const rows: AftermathEntry[] = [
     { path: "/a", verb: "set-weather", observable: { kind: "weather", weather: "rain" } },
-    { path: "/b", verb: "damage-players", observable: { kind: "health", amount: 4 } },
+    { path: "/b", verb: "damage", observable: { kind: "health", amount: 4 } },
     { path: "/c", verb: "give-effect", observable: { kind: "effect", effect: "minecraft:slowness" } },
     { path: "/d", verb: "clear-effect", observable: { kind: "no-effect", effect: null } },
   ];

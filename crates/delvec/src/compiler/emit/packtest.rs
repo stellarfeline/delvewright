@@ -9,23 +9,30 @@ use super::*;
 mod actor;
 mod assembly;
 mod atmosphere;
+mod board;
 mod boundary;
 mod cast;
 mod checkpoint;
 mod class;
 mod creator;
+mod cutscene;
 mod dialogue;
 mod economy;
 pub(super) mod ending;
+mod engage;
 mod guidance;
 mod healthbar;
 mod holders;
 mod lane;
 mod lethal;
+mod race;
 pub(super) use lethal::emitted_lethal_templates;
 mod lightning;
+mod limit;
 mod r#loop;
 mod loot;
+mod mode;
+mod moves;
 mod music;
 mod npc;
 mod objective;
@@ -37,13 +44,33 @@ mod seal;
 mod sequence;
 mod shortcut;
 mod standin;
+mod standing;
 mod teleport;
 mod timed_gate;
 mod trap;
 mod trigger;
+mod variant;
+mod vehicle;
 mod watching;
 mod wave;
 mod world;
+
+/// The party ledger at the campaign's start, objective → value: the lines of
+/// [`quest::fresh_ledger`], the one authority on it, read back (a later line
+/// for one objective wins, as it does on the server).
+pub(super) fn start_ledger(plan: &Plan) -> BTreeMap<String, i32> {
+    let mut start = BTreeMap::new();
+    for line in quest::fresh_ledger(plan) {
+        let t: Vec<&str> = line.split_whitespace().collect();
+        if let ["scoreboard", "players", "set", h, obj, v] = t.as_slice()
+            && *h == plan::PARTY
+            && let Ok(v) = v.parse::<i32>()
+        {
+            start.insert((*obj).to_string(), v);
+        }
+    }
+    start
+}
 
 /// What the build's proofs established that the suite stands its templates on:
 /// each locked strike's plan (spec-0094) and each watcher's drawable cell
@@ -151,7 +178,11 @@ pub(super) fn emit_packtest(
     boundary::emit_boundary_packtest(plan, out);
     boundary::emit_night_vision_packtest(plan, out);
     lightning::emit_lightning_packtests(plan, out);
+    // spec-0136: every declared hop moves its body and returns it. Emits
+    // nothing for a campaign that declares no hop.
+    moves::emit_hop_packtests(plan, out);
     standin::emit_standin_packtest(plan, out);
+    cutscene::emit_cutscene_return_packtests(plan, out);
 
     // v0.6: checkpoint respawn contract + stealth kill/spare judge (spec-0012 /
     // spec-0014). Emits nothing when the campaign uses neither.
@@ -164,7 +195,22 @@ pub(super) fn emit_packtest(
     // spec-0102: a pulse's open edge, its cut and its re-arm. Emits nothing for
     // a campaign that declares no pulse.
     pulse::emit_pulse_packtests(plan, out);
+    // spec-0135: a vehicle's seat and re-seat. Emits nothing for a campaign
+    // that declares no vehicle.
+    vehicle::emit_vehicle_packtests(plan, out);
+    // spec-0135 §13: a board's places. Emits nothing without a board that
+    // places a named body.
+    board::emit_board_packtests(plan, out);
+    // spec-0139: a race's credit in order and its refusal of a skip. Emits
+    // nothing for a campaign that declares no race.
+    race::emit_race_packtests(plan, out);
+    // spec-0140: what a mode holds, gives back, and that it is left. Emits
+    // nothing for a campaign that declares no mode.
+    mode::emit_mode_packtests(plan, out);
     economy::emit_economy_packtests(plan, out);
+    // spec-0076: a standing party datum's line follows the party value. Emits
+    // nothing for a campaign whose standing datum, if any, is per-player.
+    standing::emit_standing_packtests(plan, out);
 
     // spec-0108 §6.2: per (ending, witness world), the world after the final
     // scene holds every change its aftermath declares. Emits nothing for an
@@ -221,6 +267,8 @@ pub(super) fn emit_packtest(
     shortcut::emit_shortcut_packtest(plan, out);
     // spec-0016 §4: the clock really alternates the gate region.
     timed_gate::emit_timed_gate_packtest(plan, out);
+    // spec-0133 §8: every limit expires at its tick and never after a done.
+    limit::emit_limit_packtests(plan, out);
     // Per-object bodies whose family the suite claims whole (DW0811): every
     // declared wave's own kill reward, every declared objective's own activation,
     // every declared class's own apply. Each emits nothing for a campaign that
@@ -245,15 +293,32 @@ pub(super) fn emit_packtest(
     // the gallery the suite never executed at ANY depth — not driven, not even
     // reached transitively. Emits nothing for a campaign with no trigger.
     trigger::emit_env_trigger_packtests(plan, out);
+    trigger::emit_answer_heard_packtests(plan, out);
+    // A left-click and a right-click on one block, one box: each reaches its
+    // own press. Emits nothing for a campaign with no shared box.
+    trigger::emit_shared_box_packtests(plan, out);
     loot::emit_loot_packtests(plan, out, containers);
     // spec-0111 §5.3: every filled holder entity's own body, driven.
     holders::emit_holder_packtests(plan, out, holders);
     actor::emit_actor_equipment_packtest(plan, out);
+    // DSL v0.83: a body's declared variant reads back as declared. Emits
+    // nothing for a campaign that declares none; the binding is printed either way.
+    {
+        let b = variant::emit_variant_packtests(plan, out);
+        crate::note!("{}", b.line());
+    }
     // spec-0016 §6: the patrol NBT survives 1.21.11's strict codec, the lane
     // advances in march order, the squad is released to native AI at aggro range,
     // and an aggro-edge wave really materializes on its perception ring. Emits
     // nothing for a campaign with no lane and no aggro-edge wave.
     lane::emit_td_lane_packtests(plan, out, waves.lanes, waves.rings);
+    // Every hostile wave's bodies, once in the fight, carry the follow range
+    // the proofs read as their reach (`nav::follow`). Emits nothing for a campaign with
+    // no hostile wave; the binding is printed either way.
+    {
+        let b = engage::emit_engagement_packtests(plan, out);
+        crate::note!("{}", b.line());
+    }
 
     // The scheduled-executor contract (AUDIT-P0): a function reached through
     // `schedule` still lands per-player state on real players.
@@ -264,13 +329,28 @@ pub(super) fn emit_packtest(
     // spec-0018: one two-player test per objective that hands a `carrier: one`
     // item, asserting exactly one member holds it.
     party::emit_carrier_one_packtests(plan, out);
+    // A completion that seats a wave seats it once with three players present.
+    // The binding is printed either way.
+    {
+        let b = party::emit_seat_once_packtests(plan, out, waves.placements);
+        crate::note!("{}", b.line());
+    }
+    // spec-0141: the absent member — a count held between two members, a
+    // grant owed to a member who arrives late, a class taken at a checkpoint.
+    party::emit_party_collect_packtest(plan, out);
+    party::emit_party_grant_packtests(plan, out);
+    party::emit_party_class_packtest(plan, out);
+    // DSL v0.88: a teleport of the party carries two members far apart.
+    party::emit_party_teleport_packtests(plan, out);
+    // A crossing carries every member, and owes the one who was away.
+    party::emit_party_crossing_packtests(plan, out);
 
     // Last, over every template the emitters above wrote: a template that
     // re-runs `setup` and then the load takes the settled setup.
     settle_loads(ns, out);
 }
 
-pub use party::{PartyBinding, party_binding};
+pub use party::{AbsentBinding, PartyBinding, absent_binding, party_binding};
 
 // ------------------------------------------- per-object watch claims (DW0811) --
 //
@@ -325,7 +405,7 @@ pub(super) fn watch_claims(
 ///
 /// A trigger template that asserts *which* trigger fired has to run the real `tick`,
 /// which runs the trigger's real effects — and a delve's effects include
-/// `damage-players` (the island's `his-house` deals 40, twice a dummy's health).
+/// `damage` (the island's `his-house` deals 40, twice a dummy's health).
 /// PackTest runs every generated template as one batch against one shared server, so
 /// an unshielded pass would kill sibling templates' dummies for reasons that have
 /// nothing to do with what they test.
@@ -597,6 +677,18 @@ fn pin_dummy(tag: &str) -> (String, String) {
     )
 }
 
+/// **Who holds datum `id` in a template whose acting player is the pinned
+/// dummy `dummy`**: the dummy for a `player`-scoped datum, the party fake
+/// player for a `party` one — the holder the emitted functions read it at
+/// ([`super::state::state_holder`]), with `@s` named as the dummy, because a
+/// template's own lines run where there is no acting player to be `@s`.
+fn dummy_state_holder(plan: &Plan, dummy: &str, id: &StateId) -> String {
+    match super::state::state_holder(plan, id).as_str() {
+        "@s" => dummy.to_string(),
+        h => h.to_string(),
+    }
+}
+
 /// **The one way a generated PackTest wounds a body.** Sets the first body
 /// `selector` names to half of ITS OWN maximum health, read from the server's
 /// `max_health` attribute at the moment of the wound. A literal health would be
@@ -681,13 +773,73 @@ fn packtest_guards(plan: &Plan, quest_id: &str, o: &Objective, with_flags: bool)
         "scoreboard players set {party} {} 1",
         quest_active_score(quest_id)
     )];
-    for a in o.after() {
+    // spec-0140: a quest a mode holds reads the map's mode in every guard, so
+    // the template owns it too — no mode, in both directions.
+    p.extend(super::mode::mode_drive(plan.campaign, quest_id));
+    p.extend(super::quorum::after_drive(plan.campaign, o));
+    p.extend(packtest_gate_drive(plan, o.gate(), with_flags));
+    // spec-0139 §4: an objective that declares a course reads its race's
+    // finish latch, so the template owns it too — held, in both directions,
+    // so a shut gate is shut by the one axis the caller varies.
+    if let Some(r) = o.course() {
         p.push(format!(
-            "scoreboard players set {party} {} 1",
-            obj_score(a.as_str())
+            "scoreboard players set {} dw.sys 1",
+            super::race_over(r.as_str())
         ));
     }
-    p.extend(packtest_gate_drive(plan, o.gate(), with_flags));
+    // spec-0133 §3: a limited objective's every guard also reads its expired
+    // score ([`expired_term`]), so the template owns it too — clear, as the
+    // objective is pending while the template drives it — in both directions,
+    // so a shut gate is shut by the one axis the caller varies.
+    if o.limit().is_some() {
+        p.push(format!(
+            "scoreboard players set {party} {} 0",
+            expired_score(o.id().as_str())
+        ));
+    } else if super::quorum::is_member(plan.campaign, o.id().as_str()) {
+        // spec-0134 §7: a quorum member's every guard reads its settled score
+        // (it is refused once lapsed), so the template owns it too.
+        p.push(format!(
+            "scoreboard players set {party} {} 0",
+            settled_score(o.id().as_str())
+        ));
+    }
+    // A failable objective's every guard reads its failed score.
+    p.extend(super::limit::failure_clear_lines(
+        plan.campaign,
+        o.id().as_str(),
+    ));
+    p
+}
+
+/// **Every per-objective state a guard reads, written to its fresh-delve value**:
+/// the done score, plus the expired and settled scores the objective owns (a
+/// limited one owns both, a quorum member its settled score). A template that
+/// zeroes an objective's done score zeroes these through here, so a sibling
+/// template's leftover settlement never decides its assertion.
+fn objective_state_clear(plan: &Plan, o: &Objective) -> Vec<String> {
+    let party = plan::PARTY;
+    let oid = o.id().as_str();
+    let mut p = vec![format!(
+        "scoreboard players set {party} {} 0",
+        obj_score(oid)
+    )];
+    if o.limit().is_some() {
+        p.push(format!(
+            "scoreboard players set {party} {} 0",
+            expired_score(oid)
+        ));
+        p.push(format!(
+            "scoreboard players set {party} {} 0",
+            settled_score(oid)
+        ));
+    } else if super::quorum::is_member(plan.campaign, oid) {
+        p.push(format!(
+            "scoreboard players set {party} {} 0",
+            settled_score(oid)
+        ));
+    }
+    p.extend(super::limit::failure_clear_lines(plan.campaign, oid));
     p
 }
 
@@ -713,8 +865,13 @@ fn packtest_preamble(
 ) -> Vec<String> {
     let mut p = packtest_guards(plan, quest_id, o, with_flags);
     match o {
-        Objective::Collect { item, count, .. } => {
-            p.push(format!("give {sel} {item} {count}"));
+        Objective::Collect { .. } => {
+            // The stack its holder places (spec-0111 §4.2): a holder's collect
+            // is completed by nothing else.
+            p.push(format!(
+                "give {sel} {}",
+                collect_stack(o).expect("a collect has a stack")
+            ));
         }
         Objective::Interact {
             requires_item: Some(it),

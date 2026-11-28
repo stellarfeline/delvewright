@@ -11,17 +11,17 @@ pub const BASE_Y: i32 = 64;
 /// Sea level of the `ocean` horizon superflat (spec-0013): the pinned
 /// bedrock/stone/water layer stack (1 + 118 + 8 from the -64 build floor) tops the
 /// water at y=62. Emission pins the same stack in `generator-settings`.
-pub const SEA_LEVEL: i32 = 62;
+pub const SEA_LEVEL: i32 = delvewright_dsl::OCEAN_SEA_LEVEL;
 /// Height of the `ocean` horizon superflat's water layer (spec-0013) — the `8`
 /// in the pinned `generator-settings` stack emission writes
 /// (`emit::emit_server`). Ambient water occupies `SEA_LEVEL - 7 ..= SEA_LEVEL`.
-pub const OCEAN_WATER_LAYERS: i32 = 8;
+pub const OCEAN_WATER_LAYERS: i32 = SEA_LEVEL - SEA_FLOOR_TOP_Y;
 /// Y of the topmost ambient **solid** block of the `ocean` horizon superflat: the
 /// sea floor (stone) directly under the water layers, at 54. The ambient model
 /// boundary safety reasons about (`nav::Sea`) starts here — below it the world is
 /// stone all the way to bedrock, which is why an ocean world has no void column
 /// anywhere.
-pub const SEA_FLOOR_TOP_Y: i32 = SEA_LEVEL - OCEAN_WATER_LAYERS;
+pub const SEA_FLOOR_TOP_Y: i32 = delvewright_dsl::OCEAN_SEA_FLOOR;
 /// The lowest y of the pinned overworld (`min_y`): the first layer of a
 /// superflat stack stands here.
 pub const BUILD_FLOOR_Y: i32 = -64;
@@ -121,6 +121,7 @@ pub fn area_base_y(
 }
 
 /// A placed area: one or more pieces plus their socket seals.
+#[derive(Clone)]
 pub struct AreaPlacement {
     /// Area id (`area/…`).
     pub area_id: String,
@@ -163,6 +164,7 @@ impl AreaPlacement {
 }
 
 /// One placed structure piece.
+#[derive(Clone)]
 pub struct PiecePlacement {
     /// Bound prefab id (`prefab/…`).
     pub prefab_id: String,

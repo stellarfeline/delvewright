@@ -32,10 +32,87 @@ const PLAYER_OCCUPANCY: i32 = 2;
 /// `listening` is the world's sculk sensors and shriekers and `sneak` the
 /// path's per-step stealth hint (indexed by a leg's `to_step`): a leg that sets
 /// a sensor off carries `vibrations` (spec-0100 §4.6).
+/// How much farther than its `range` from an approach trigger's point the
+/// bot's body may stand off a proven route cell and still spring it: the body
+/// keeps within a block of the route, and the cell's centre is half a block
+/// from its corner. Authored over the harness's leg-following tolerance.
+const SPRING_MARGIN: f64 = 2.0;
+
+/// **The step whose walk first springs each `approach` trigger**, dated by a
+/// path's routes: the first leg (by the step it walks to) with a route cell
+/// within the trigger's range of its point, widened by [`SPRING_MARGIN`]. An
+/// approach no route comes near is absent.
+fn sprung_steps(plan: &Plan, routes: &[LegRoute]) -> std::collections::BTreeMap<String, usize> {
+    let mut sprung: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for t in plan.campaign.quests.content.all_triggers() {
+        let delvewright_dsl::TriggerOn::Approach { range } = t.on else {
+            continue;
+        };
+        let Some(p) = t.at_anchor().and_then(|a| plan.point_any(a)) else {
+            continue;
+        };
+        let reach = f64::from(range) + SPRING_MARGIN;
+        let first = routes
+            .iter()
+            .filter(|leg| {
+                leg.cells.iter().any(|c| {
+                    let d = [
+                        f64::from(c[0]) + 0.5 - f64::from(p[0]),
+                        f64::from(c[1]) - f64::from(p[1]),
+                        f64::from(c[2]) + 0.5 - f64::from(p[2]),
+                    ];
+                    (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() <= reach
+                })
+            })
+            .map(|leg| leg.to_step)
+            .min();
+        if let Some(s) = first {
+            sprung.insert(t.id.as_str().to_string(), s);
+        }
+    }
+    sprung
+}
+
+/// **The free bodies loose on each step of a path** ([`plan::free_bodies_by_step`]),
+/// an `approach` trigger the path does not perform dated by its routes
+/// ([`sprung_steps`]). An approach no route comes near, and every other
+/// trigger the path does not perform, may fire from the path's first step.
+pub(crate) fn free_bodies(
+    plan: &Plan,
+    steps: &[crate::compiler::plan::Step],
+    firing: &crate::compiler::plan::PathFiring,
+    routes: &[LegRoute],
+) -> Vec<(crate::compiler::plan::FreeBodyKey, Vec<bool>)> {
+    let sprung = sprung_steps(plan, routes);
+    crate::compiler::plan::free_bodies_by_step(plan.campaign, steps, firing, &|t| {
+        sprung.get(t).copied()
+    })
+}
+
+/// **`DW1140` over one path** ([`plan::check_despawns_follow_arrivals`]): every
+/// `despawn-actor` the path certainly fires can follow an arrival of its actor,
+/// an `approach` trigger the path does not perform dated by its routes as
+/// [`free_bodies`] dates it.
+pub(crate) fn check_despawns(
+    plan: &Plan,
+    steps: &[crate::compiler::plan::Step],
+    firing: &crate::compiler::plan::PathFiring,
+    routes: &[LegRoute],
+) -> (
+    crate::compiler::plan::DespawnBinding,
+    Result<(), crate::compiler::failure::Failure>,
+) {
+    let sprung = sprung_steps(plan, routes);
+    crate::compiler::plan::check_despawns_follow_arrivals(plan.campaign, steps, firing, &|t| {
+        sprung.get(t).copied()
+    })
+}
+
 pub fn waypoints_json(
     plan: &Plan,
     routes: &[LegRoute],
     listening: &crate::compiler::sculk::Listening,
+    free: &[(crate::compiler::plan::FreeBodyKey, Vec<bool>)],
     sneak: &[bool],
     jumps: &[crate::compiler::nav::ProvenJump],
 ) -> Value {
@@ -60,15 +137,32 @@ pub fn waypoints_json(
             // spec-0113 §6: the declared jumps the route takes — each pair of
             // consecutive route cells a proven jump joins. Both ends are kept
             // waypoints, so the hop between them is the jump.
-            let taken: Vec<&crate::compiler::nav::ProvenJump> = leg
+            // And the hops it takes (spec-0113 §4.5): a jump no declaration
+            // names, driven the same way. One list, in route order, as
+            // `(from, to, sprint, run_up)`.
+            let taken: Vec<([i32; 3], [i32; 3], bool, u32)> = leg
                 .cells
                 .windows(2)
-                .filter_map(|w| jumps.iter().find(|j| j.from == w[0] && j.to == w[1]))
+                .filter_map(|w| {
+                    jumps
+                        .iter()
+                        .find(|j| j.from == w[0] && j.to == w[1])
+                        .map(|j| (j.from, j.to, j.sprint, j.run_up))
+                        .or_else(|| {
+                            leg.hops
+                                .iter()
+                                .find(|h| h.0 == w[0] && h.1 == w[1])
+                                .map(|h| (h.0, h.1, h.2, h.3))
+                        })
+                })
                 .collect();
             for j in &taken {
-                keep.push(j.from);
-                keep.push(j.to);
+                keep.push(j.0);
+                keep.push(j.1);
             }
+            // spec-0134 §10: every water cell is a kept waypoint, so the leg's
+            // water stretch is walked cell by cell as it was proven.
+            keep.extend(leg.water.iter().copied());
             // spec-0132 §5.2: on a sneak leg, the moves a crouched body cannot
             // make — both ends kept, so the hop between them is the move.
             let sneaking = sneak.get(leg.to_step).copied().unwrap_or(false);
@@ -99,6 +193,12 @@ pub fn waypoints_json(
             if !leg.use_gates.is_empty() {
                 leg_json["use_gates"] = json!(leg.use_gates);
             }
+            // spec-0134 §10: the cells this leg swims (`medium: water`), in
+            // route order. Emitted only when present, so a dry leg is
+            // byte-identical; the harness admits liquid on this leg alone.
+            if !leg.water.is_empty() {
+                leg_json["water"] = json!(leg.water);
+            }
             // spec-0099: the climbs the proven route takes, in route order. Each
             // names where the body takes hold (`from`) and lets go (`to`) — both
             // kept waypoints — the lowest and highest cell it holds in, the block,
@@ -109,8 +209,6 @@ pub fn waypoints_json(
                 leg_json["climbs"] =
                     json!(leg.climbs.iter().map(climb_json).collect::<Vec<Value>>());
             }
-            // Emitted only when present, so a campaign with no declared jump
-            // stays byte-identical.
             // spec-0132 §5.2: the hops of a sneak leg the body makes standing,
             // in route order. Emitted only when present, so a leg that is not
             // walked sneaking, or makes every move crouched, stays byte-identical.
@@ -121,11 +219,13 @@ pub fn waypoints_json(
                         .collect::<Vec<Value>>()
                 );
             }
+            // Emitted only when present, so a campaign with no declared jump
+            // stays byte-identical.
             if !taken.is_empty() {
                 leg_json["jumps"] = json!(
                     taken
                         .iter()
-                        .map(|j| json!({"from": j.from, "to": j.to, "sprint": j.sprint, "run_up": j.run_up}))
+                        .map(|j| json!({"from": j.0, "to": j.1, "sprint": j.2, "run_up": j.3}))
                         .collect::<Vec<Value>>()
                 );
             }
@@ -169,12 +269,31 @@ pub fn waypoints_json(
             } else {
                 vec![false; leg.cells.len()]
             };
-            let heard = listening.leg_vibrations(&leg.cells, &walked, &crouched);
+            // spec-0100 §2.4: a free body loose while this leg is walked that
+            // can stand within a sensor's reach takes its click, and a
+            // shrieker answers only a player's — that shrieker is withheld.
+            let loose = |k: &crate::compiler::plan::FreeBodyKey| {
+                free.iter().any(|(key, by_step)| {
+                    key == k && by_step.get(leg.to_step).copied().unwrap_or(false)
+                })
+            };
+            let heard = listening.leg_vibrations_beside(&leg.cells, &walked, &crouched, &loose);
             if !heard.is_empty() {
                 leg_json["vibrations"] = json!(
                     heard
                         .iter()
-                        .map(|v| json!({"sensor": v.sensor, "shriekers": v.shriekers}))
+                        .map(|v| {
+                            let mut e = json!({"sensor": v.sensor, "shriekers": v.shriekers});
+                            // Emitted only when present, so a leg no free body
+                            // contests is byte-identical.
+                            if !v.withheld.is_empty() {
+                                e["withheld"] = json!({
+                                    "shriekers": v.withheld,
+                                    "by": v.contested_by,
+                                });
+                            }
+                            e
+                        })
                         .collect::<Vec<Value>>()
                 );
             }
@@ -212,6 +331,7 @@ pub fn waypoints_json(
 pub fn vibration_line(doc: &Value, listening: &crate::compiler::sculk::Listening) -> String {
     let mut sensors = std::collections::BTreeSet::new();
     let mut shriekers = std::collections::BTreeSet::new();
+    let mut withheld = 0usize;
     let mut legs = 0usize;
     for leg in doc["legs"].as_array().into_iter().flatten() {
         let Some(vs) = leg["vibrations"].as_array() else {
@@ -223,11 +343,14 @@ pub fn vibration_line(doc: &Value, listening: &crate::compiler::sculk::Listening
             for k in v["shriekers"].as_array().into_iter().flatten() {
                 shriekers.insert(k.to_string());
             }
+            withheld += v["withheld"]["shriekers"].as_array().map_or(0, Vec::len);
         }
     }
     format!(
         "sculk walk: {} of {} sensor(s) predicted on {legs} leg(s), {} of {} shrieker(s); {} \
-         unpredicted sensor(s), {} unpredicted shrieker(s), {} device(s) a runtime write covers",
+         unpredicted sensor(s), {} unpredicted shrieker(s), {} device(s) a runtime write covers; \
+         {withheld} shrieker answer(s) withheld on a leg a free body can take its sensor's click \
+         on",
         sensors.len(),
         listening.sensors(),
         shriekers.len(),
@@ -265,14 +388,14 @@ pub struct StandUp {
 /// route order: a climb that goes down (a crouching body holds on the
 /// climbable and will not walk off the brink it starts from), a step from a
 /// route cell to a lower one outside any climb (vanilla backs a crouching body
-/// off every edge), and a declared jump the route takes (`taken`). The one
+/// off every edge), and a jump the route takes, declared or a hop (`taken`). The one
 /// answer to "which moves of a sneak leg are made standing": the exported leg
 /// carries it to the bot as `stand_ups`, and the sculk model hears exactly
 /// those moves ([`standing_cells`]).
 pub fn stand_ups(
     cells: &[[i32; 3]],
     climbs: &[crate::compiler::nav::ClimbRun],
-    taken: &[&crate::compiler::nav::ProvenJump],
+    taken: &[([i32; 3], [i32; 3], bool, u32)],
 ) -> Vec<StandUp> {
     let index =
         |c: [i32; 3], from: usize| cells[from..].iter().position(|x| *x == c).map(|i| i + from);
@@ -304,8 +427,8 @@ pub fn stand_ups(
         }
     }
     for j in taken {
-        let Some(a) = index(j.from, 0) else { continue };
-        if cells.get(a + 1) != Some(&j.to) {
+        let Some(a) = index(j.0, 0) else { continue };
+        if cells.get(a + 1) != Some(&j.1) {
             continue;
         }
         covered[a] = true;
@@ -313,8 +436,8 @@ pub fn stand_ups(
             a,
             a + 1,
             StandUp {
-                from: j.from,
-                to: j.to,
+                from: j.0,
+                to: j.1,
                 why: "jump",
             },
         ));
@@ -584,6 +707,66 @@ fn delta(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
     [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
 }
 
+/// **The water ledger** (spec-0134 §10): every walked leg, the water cells
+/// its route swims and its longest run of submerged cells — the breath debt
+/// the route proof does not judge, stated so it can be read. One row per leg,
+/// a dry leg included (a run of zero), so the ledger's count is the legs it
+/// examined. Written as `validation/water.json` on every build that exports a
+/// route; [`water_line`] is its binding line.
+pub fn water_json(
+    world: &crate::compiler::nav::World,
+    routes: &[crate::compiler::nav::LegRoute],
+) -> Value {
+    let legs: Vec<Value> = routes
+        .iter()
+        .map(|leg| {
+            let (mut run, mut longest) = (0usize, 0usize);
+            for c in &leg.cells {
+                if leg.water.contains(c) && world.submerged(*c) {
+                    run += 1;
+                    longest = longest.max(run);
+                } else {
+                    run = 0;
+                }
+            }
+            json!({
+                "from": leg.from,
+                "to": leg.to,
+                "water": leg.water.len(),
+                "longest_submerged": longest,
+            })
+        })
+        .collect();
+    json!({
+        "breath": "not judged (spec-0134 debt)",
+        "legs": legs,
+    })
+}
+
+/// **The water binding** (spec-0134 §10): how many legs swim, over how many
+/// water cells, and each swimming leg's longest run of submerged cells, read
+/// off [`water_json`].
+pub fn water_line(doc: &Value) -> String {
+    let all = doc["legs"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let mut legs = Vec::new();
+    let mut cells = 0u64;
+    for leg in all.iter().filter(|l| l["water"].as_u64().unwrap_or(0) > 0) {
+        let n = leg["water"].as_u64().unwrap_or(0);
+        cells += n;
+        legs.push(format!(
+            "{}->{} {n} cell(s), longest submerged run {}",
+            leg["from"], leg["to"], leg["longest_submerged"]
+        ));
+    }
+    format!(
+        "water binding: {} of {} leg(s) swim, {cells} water cell(s); breath not judged (spec-0134 debt){}{}",
+        legs.len(),
+        all.len(),
+        if legs.is_empty() { "" } else { ": " },
+        legs.join("; ")
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -620,7 +803,11 @@ mod tests {
             sprint: false,
             run_up: 1,
         };
-        let ups = stand_ups(&cells, &[up, down], &[&jump]);
+        let ups = stand_ups(
+            &cells,
+            &[up, down],
+            &[(jump.from, jump.to, jump.sprint, jump.run_up)],
+        );
         let got: Vec<([i32; 3], [i32; 3], &str)> =
             ups.iter().map(|u| (u.from, u.to, u.why)).collect();
         assert_eq!(

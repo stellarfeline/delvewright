@@ -37,10 +37,13 @@ pub use world::*;
 
 mod actor;
 mod ambush;
+mod area;
 pub mod census;
 mod checkpoint;
+mod counted;
 mod cutscene;
 mod door;
+pub mod follow;
 mod furniture;
 mod hazard;
 mod horizon;
@@ -49,26 +52,33 @@ mod lane;
 mod learned;
 mod leave;
 mod lethal;
+mod limit;
 mod movement;
 mod npc;
+mod party;
+pub mod race;
 mod respawn;
 mod sea;
 mod seat;
 mod separate;
 mod shortcut;
+mod shot;
 mod shutmodel;
 mod staging;
 mod stealth;
 mod threshold;
 mod timed_gate;
 mod trap;
+pub mod vehicle;
 mod view;
 mod walkway;
 mod wave;
 pub mod width;
 pub use actor::*;
 pub use ambush::*;
+pub use area::*;
 pub use checkpoint::*;
+pub use counted::*;
 pub use cutscene::*;
 pub use door::*;
 pub use furniture::*;
@@ -79,20 +89,23 @@ pub use lane::*;
 pub use learned::*;
 pub use leave::*;
 pub use lethal::*;
+pub use limit::*;
 pub use movement::*;
 pub use npc::*;
+pub use party::*;
 pub use respawn::*;
 pub use sea::*;
 pub use seat::*;
 pub use separate::*;
 pub use shortcut::*;
+pub use shot::*;
 pub use staging::*;
 pub use stealth::*;
 pub use threshold::*;
 pub use timed_gate::*;
 pub use trap::*;
 pub use view::*;
-pub use wave::*;
+use wave::*;
 
 #[cfg(test)]
 mod testkit;
@@ -361,6 +374,27 @@ delvewright_dsl::dw_code! {
     /// wanders, and it reads as working-but-drunk rather than as a bug.
     pub const DW_LANE_GEOMETRY: DwCode = DwCode::new("DW0386", ExitTier::Build);
 }
+
+delvewright_dsl::dw_code! {
+    /// `DW1089` (spec-0134 §1): a body of a census `of` a wave or an actor
+    /// whose seat is not connected to the counted region at its footprint.
+    pub const DW_CENSUS_UNREACHED: DwCode = DwCode::new("DW1089", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1143`: **an area `interact` nobody can use as declared** — a solid
+    /// block stands directly on a cell of the area's top face, or no
+    /// standable cell of the walk region, outside the area's columns, has its
+    /// eye within the entity reach of the top face along a clear line.
+    pub const DW_AREA_UNCLICKABLE: DwCode = DwCode::new("DW1143", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1091` (spec-0134 §2): a `shot` trigger whose target no full-drawn
+    /// arrow's arc reaches, through air, from the eye of a standable cell of
+    /// the walk region between 4 and 40 blocks off.
+    pub const DW_SHOT_UNSEEN: DwCode = DwCode::new("DW1091", ExitTier::Build);
+}
 delvewright_dsl::dw_code! {
     /// `DW0478`: **the respawn-point safe zone** (spec-0016 §1) — a cell the party
     /// comes back to life on sits inside some hostile force's aggro range.
@@ -494,12 +528,14 @@ delvewright_dsl::dw_code! {
 }
 
 delvewright_dsl::dw_code! {
-    /// `DW1042`: **the reach graph's work passed its budget** (spec-0113 §5.3):
-    /// launches simulated plus template arcs credited, for one configuration,
-    /// past `metrics::REACH_BUDGET_STATES`. The graph is refused rather than
+    /// `DW1042`: **the reach graph's work passed its ceiling** (spec-0113
+    /// §5.3): launches simulated plus template arcs credited, for one
+    /// configuration, past the ceiling its own world's size gives it
+    /// (`reach::Ceiling`: the window's cells a body could rest in, each
+    /// charged at most one node's launches). The graph is refused rather than
     /// truncated: an untraversed graph is a vacuity, and a green over a partial
-    /// one is not a pass. A property of the ENGINE's cost, not of anything the
-    /// campaign wrote wrong.
+    /// one is not a pass. A defect of the ENGINE, not of anything the campaign
+    /// wrote wrong.
     pub const DW_REACH_BUDGET: DwCode = DwCode::new("DW1042", ExitTier::Build).about_the_engine();
 }
 

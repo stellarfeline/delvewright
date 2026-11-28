@@ -13,7 +13,12 @@ import {
 } from "../combat.ts";
 import { parseCensusMob, parseCensusSummary } from "../markers.ts";
 import { nearestIndex, nextLegWaypoints } from "../waypoints.ts";
-import { beginCensusWatch, observeCensus, type WaveCensusWatch } from "../wave.ts";
+import {
+  beginCensusWatch,
+  observeCensus,
+  seatWindowMs,
+  type WaveCensusWatch,
+} from "../wave.ts";
 import { STAGED_REPLY_MS } from "./chat.ts";
 import { delay } from "./connection.ts";
 import { SCORE_POLL_MS } from "./score.ts";
@@ -29,8 +34,11 @@ import type { MineflayerExecutor } from "../executor.ts";
  */
 const CENSUS_SILENCE_LIMIT = 6;
 
+/** How often (ms) a kill step asks the census whether a late wave is seated. */
+const SEAT_POLL_MS = 1_000;
+
 /** How long (ms) a `kill` step may run before it is declared failed. */
-const KILL_TIMEOUT_MS = 90_000;
+export const KILL_TIMEOUT_MS = 90_000;
 
 /**
  * The slowest full-charge attack speed any vanilla melee weapon has (swings per
@@ -307,6 +315,28 @@ export const methods = {
     this.nonCombatants = kinds;
   },
 
+  /**
+   * Adopt the compiler's statement of the bodies whose death the story reads
+   * (format 14). An empty list is a legitimate value; never calling this is a
+   * wiring bug, and {@link requireStoryBodies} refuses rather than guessing.
+   */
+  useStoryBodies(this: MineflayerExecutor, bodies: readonly import("../critical-path.ts").StoryBody[]): void {
+    this.storyBodies = bodies;
+  },
+
+  /** The story-body statement, or a refusal naming what is missing. */
+  requireStoryBodies(this: MineflayerExecutor): readonly import("../critical-path.ts").StoryBody[] {
+    if (!this.storyBodies) {
+      throw new Error(
+        "the executor was never told which bodies' death the story reads. That statement is " +
+          "`story_bodies` in `critical-path.json` (contract format 14), and the entrypoint must " +
+          "hand it over before the run starts — the only alternative is the harness guessing " +
+          "which bodies are story, which is the compiler's knowledge written where it cannot be right",
+      );
+    }
+    return this.storyBodies;
+  },
+
   /** The cast statement, or a refusal naming what is missing. */
   requireNonCombatants(this: MineflayerExecutor): ReadonlySet<string> {
     if (!this.nonCombatants) {
@@ -507,6 +537,8 @@ export const methods = {
     // silent zero this repository keeps finding. Hold the anchor's chunk open for
     // the whole step instead of hoping.
     await this.holdChunk(enc.pos, true);
+    // The bodies of this wave are the step's own to strike, story or not.
+    this.fightTag = step.tag === "" ? undefined : step.tag;
     try {
       // The muster goes FIRST, before anything the harness does to this wave.
       // The cohort it must read is the one the DELVE seated: the die-retry stage
@@ -515,6 +547,15 @@ export const methods = {
       // empty anchor and reported three declared stacks missing, over a wave that
       // had spawned exactly as declared.
       await this.musterUnlessRead(enc, true);
+      // Nothing seated yet, and the compiler dates a beat that seats the wave
+      // after the step opens (`seat_ticks`: a landing a sequence schedules
+      // after the fight before it). The muster reads the wave the delve
+      // seats, when it seats it: the step waits for its first body, up to the
+      // compiler's date, and reads it then.
+      if (this.readingOwed(enc) && step.seatTicks !== undefined) {
+        await this.awaitSeat(step.seatTicks, enc);
+        await this.musterUnlessRead(enc, true);
+      }
       // Nothing seated yet: the wave is one an approach trigger seats as the
       // party walks in (the-stranding's wrecks, lice and Marrack's men read 0 on
       // every run, and the bot then fought them unread). Walk the step's route to
@@ -533,11 +574,9 @@ export const methods = {
       if (this.dieRetry) {
         this.encounterPhases.set(enc.wave, "die-retry");
         this.stageNow = "die-retry";
-        // Until the first census of the stage refines it, everything standing at
-        // the anchor is treated as the encounter's: a protected body wrongly left
-        // standing costs the run a little health, and an unprotected one costs the
-        // measurement.
-        this.protectedWave = { wave: enc.wave, census: [{ pos: enc.pos }] };
+        // A body is of the protected wave when the server says it wears the
+        // step's tag (`stageAway`), never because of where it stands.
+        this.protectedWave = { wave: enc.wave, tag: step.tag };
         try {
           await this.dieRetryAt(step, enc);
         } catch (err) {
@@ -559,11 +598,42 @@ export const methods = {
           this.stageNow = "critical-path";
         }
       }
+      await this.atStance();
       await this.clearWave(step, enc);
       this.encounterPhases.set(enc.wave, "cleared");
     } finally {
+      this.fightTag = undefined;
       await this.holdChunk(enc.pos, false);
     }
+  },
+
+  /**
+   * Wait for a wave the compiler says a beat seats after its kill step opens:
+   * ask the server's census until it reads a body of the wave, up to
+   * {@link seatWindowMs} of the compiler's `seat_ticks`. Says what it found
+   * either way; a wave still unseated at the end is the kill step's next
+   * reading's to judge.
+   */
+  async awaitSeat(this: MineflayerExecutor, seatTicks: number, enc: Encounter): Promise<void> {
+    const started = Date.now();
+    const deadline = started + seatWindowMs(seatTicks);
+    for (;;) {
+      const answer = await this.census(enc);
+      const present = answer?.summary.present ?? 0;
+      if (present > 0) {
+        process.stderr.write(
+          `[seat] ${enc.wave}: ${present} body/bodies standing ${Date.now() - started}ms after ` +
+            `the step opened (the compiler dates the seat at most ${seatTicks} tick(s) after it)\n`,
+        );
+        return;
+      }
+      if (Date.now() >= deadline) break;
+      await delay(SEAT_POLL_MS);
+    }
+    process.stderr.write(
+      `[seat] ${enc.wave}: nothing of the wave standing ${Date.now() - started}ms after the ` +
+        `step opened, past the compiler's date of ${seatTicks} tick(s) and the grace\n`,
+    );
   },
 
   /**
@@ -766,9 +836,7 @@ export const methods = {
       const sum = this.censusSummaries.get(enc.wave);
       if (sum && sum.seq > before) {
         const mobs = this.censusMobs.get(sum.seq) ?? [];
-        // Keep the protected wave's view of where its bodies stand current, so the
-        // die-retry stage's own re-seats stay protected as they move.
-        if (this.protectedWave?.wave === enc.wave) this.protectedWave.census = mobs;
+        if (mobs.length > 0) this.waveLastStood.set(enc.wave, mobs.map((m) => m.pos));
         return { summary: sum, mobs };
       }
       if (Date.now() >= deadline) return undefined;

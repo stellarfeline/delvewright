@@ -140,7 +140,7 @@ pub(super) fn plan_aggro_edge_spawns(
         let Some(radius) = mob.attributes.and_then(|a| a.follow_range) else {
             continue;
         };
-        let need = mob.count as usize;
+        let need = mob.count.max() as usize;
         // Band [r-2, r-1], strictly INSIDE perception. Ladder evidence (the
         // drowned bell, runs 10 and 12): the original one-sided [r-1, r] band
         // seats mobs at the marginal edge of perceiving a defender AT the
@@ -421,11 +421,23 @@ pub(super) fn wave_fns(
                 wave_seated_holder(w.id.as_str())
             ));
         }
+        // spec-0134 §4: a wave that scales with the party counts the players
+        // present before it summons, and its countdown starts at one player's
+        // count; each further body adds itself below. A wave of constants
+        // emits neither line and is byte-identical.
+        let scales = w.mobs.iter().any(|m| m.count.scales());
+        let measured_at = body.len();
+        if scales {
+            body.push(format!(
+                "execute store result score {} dw.sys if entity @a[tag=!dw_cutscene]",
+                party_size(w.id.as_str())
+            ));
+        }
         body.push(format!(
             "scoreboard players set {} {} {}",
             plan::wave_counter(w.id.as_str()),
             plan::WAVE_OBJECTIVE,
-            plan::wave_total(w)
+            plan::wave_base_total(w)
         ));
         // A fresh seating starts a fresh attribution ([`wave_credited_holder`]):
         // the credited-kill ledger is about THIS cohort, so a re-seat's own
@@ -487,7 +499,7 @@ pub(super) fn wave_fns(
             // wave). Empty for a plain mob.
             let has_effects = !mob.effects.is_empty();
             let tmp = if has_effects { ",\"dw_tmp\"" } else { "" };
-            for _ in 0..mob.count {
+            for body_k in 0..mob.count.max() {
                 // Each mob takes the next validated standable cell (ascending BFS
                 // distance from the anchor); `cells` has exactly one per mob. AI is
                 // left enabled (no NoAI) so the mobs fight.
@@ -516,14 +528,37 @@ pub(super) fn wave_fns(
                     }
                     _ => String::new(),
                 };
-                body.push(format!(
-                    "summon {} {} {} {} {{Tags:[\"{}\"{lead_tag}{tmp}],PersistenceRequired:1b{name}{equip}{loot}{attrs}{patrol}}}",
+                // DSL v0.83: the body's variant, by the one emission rule.
+                let variant = delvewright_dsl::variant_nbt(&mob.entity, mob.variant.as_ref());
+                let summon = format!(
+                    "summon {} {} {} {} {{Tags:[\"{}\"{lead_tag}{tmp}],PersistenceRequired:1b{name}{equip}{loot}{attrs}{patrol}{variant}}}",
                     mob.entity,
                     c[0],
                     c[1],
                     c[2],
                     plan::wave_tag(w.id.as_str())
-                ));
+                );
+                // spec-0135 §13: a body that rides is summoned aboard its own
+                // mount. Absent → the summon as written.
+                let summon = wave_mob_ride_on(w, mob, summon);
+                // spec-0134 §4: a body past the stack's `base` is the party's —
+                // summoned, on its own proven cell, only when enough players
+                // are present, and counted into the countdown with it.
+                match party_threshold(mob.count, body_k) {
+                    None => body.push(summon),
+                    Some(n) => {
+                        body.push(format!(
+                            "execute if score {} dw.sys matches {n}.. run {summon}",
+                            party_size(w.id.as_str())
+                        ));
+                        body.push(format!(
+                            "execute if score {} dw.sys matches {n}.. run scoreboard players add {} {} 1",
+                            party_size(w.id.as_str()),
+                            plan::wave_counter(w.id.as_str()),
+                            plan::WAVE_OBJECTIVE,
+                        ));
+                    }
+                }
                 idx += 1;
             }
             if has_effects {
@@ -535,6 +570,17 @@ pub(super) fn wave_fns(
                 }
                 body.push("tag @e[tag=dw_tmp] remove dw_tmp".to_string());
             }
+        }
+        // spec-0134 §4 × spec-0074 §6: the most bodies this wave has ever
+        // seated — what a `first-kill` bundle pays at most once per body for,
+        // at whatever size the party met it.
+        if w.mobs.iter().any(|m| m.count.scales()) {
+            body.push(format!(
+                "scoreboard players operation {} dw.sys > {} {}",
+                seated_most(w.id.as_str()),
+                plan::wave_counter(w.id.as_str()),
+                plan::WAVE_OBJECTIVE,
+            ));
         }
         // spec-0016 §6: the squad marches from waypoint 0 and its clock starts
         // with it. `schedule … <n>t` is replace-mode, so a re-seat (spec-0016 §1)
@@ -554,12 +600,23 @@ pub(super) fn wave_fns(
         if let Some(bar) = crate::compiler::healthbar::wave_bar(c, w.id.as_str()) {
             body.push(bar.capture_call(ns));
         }
+        // A scaling wave's seating is its own function, `spawn_<wave>_party`,
+        // which reads the party size the spawn measured — so a PackTest, whose
+        // party is its own dummy and not every player the shared server holds,
+        // states the size it judges and seats the wave at it.
+        if scales {
+            let measure = body.remove(measured_at);
+            let party = std::mem::take(&mut body);
+            body.push(measure);
+            body.push(format!("function {ns}:{}", party_spawn_fn(w.id.as_str())));
+            fns.push((party_spawn_fn(w.id.as_str()), lines(&party)));
+        }
         fns.push((
             format!("spawn_{}", plan::safe_local(w.id.as_str())),
             lines(&body),
         ));
         if let Some((l, wps)) = lane {
-            fns.push(lane_tick_fn(ns, w, l, wps, &observer_guard(plan)));
+            fns.extend(lane_tick_fn(ns, w, l, wps, &observer_guard(plan)));
         }
         // spec-0016 §1: the re-seat — clear survivors, then re-run the wave's own
         // spawn (same authored composition, same proven cells). Emitted for a
@@ -571,13 +628,14 @@ pub(super) fn wave_fns(
             // The standing bodies leave unseen through [`removal_lines`]: a
             // re-seat is a reset, not a death the party watches at the fire, and
             // not a kill the party earned — a declared drop is stripped first.
-            let mut reseat = removal_lines(
-                ns,
-                &plan::wave_tag(w.id.as_str()),
-                wave_declares_drops(w),
-                Exit::Unseen,
-            );
-            reseat.push(format!("function {ns}:spawn_{safe}"));
+            let mut reseat = wave_removal_lines(ns, w);
+            // spec-0134 §4: a wave that scales is re-seated as it was seated,
+            // at the party size its spawn measured — the same composition.
+            if w.mobs.iter().any(|m| m.count.scales()) {
+                reseat.push(format!("function {ns}:{}", party_spawn_fn(w.id.as_str())));
+            } else {
+                reseat.push(format!("function {ns}:spawn_{safe}"));
+            }
             fns.push((format!("wave_reseat_{safe}"), lines(&reseat)));
         }
         // --- The wave CENSUS probe surface ---
@@ -735,4 +793,111 @@ pub(super) fn wave_fns(
         }
     }
     fns
+}
+
+/// **The one removal of a wave's standing bodies** (spec-0133 §2): every
+/// survivor carrying the wave's tag leaves unseen through [`removal_lines`],
+/// any declared drop stripped first. The re-seat runs it before its spawn and a
+/// `despawn-wave` runs it alone, so the two cannot remove a wave two ways.
+pub(super) fn wave_removal_lines(ns: &str, w: &delvewright_dsl::Wave) -> Vec<String> {
+    let mut out = removal_lines(
+        ns,
+        &plan::wave_tag(w.id.as_str()),
+        wave_declares_drops(w),
+        Exit::Unseen,
+    );
+    // spec-0135 §13: the mounts leave with the wave, after their riders.
+    out.extend(wave_mount_removal(ns, w));
+    out
+}
+
+/// The function that seats a scaling wave at the party size its spawn
+/// measured (spec-0134 §4).
+pub(super) fn party_spawn_fn(wave: &str) -> String {
+    format!("spawn_{}_party", plan::safe_local(wave))
+}
+
+/// **The lines a PackTest seats wave `safe` with**: a constant wave's own
+/// spawn; a scaling wave seated for a party of one — the template's own
+/// dummy — rather than for every player the shared batch server holds, whose
+/// other templates' dummies are present while it runs (spec-0134 §4).
+pub(super) fn packtest_spawn_lines(plan: &Plan, safe: &str) -> Vec<String> {
+    let ns = &plan.namespace;
+    match plan
+        .campaign
+        .quests
+        .content
+        .waves
+        .iter()
+        .find(|w| plan::safe_local(w.id.as_str()) == safe)
+    {
+        Some(w) if w.mobs.iter().any(|m| m.count.scales()) => vec![
+            format!(
+                "scoreboard players set {} dw.sys 1",
+                party_size(w.id.as_str())
+            ),
+            format!("function {ns}:{}", party_spawn_fn(w.id.as_str())),
+        ],
+        _ => vec![format!("function {ns}:spawn_{safe}")],
+    }
+}
+
+/// The `dw.sys` holder of the most bodies a scaling wave has seated
+/// (spec-0134 §4): raised by every seating, never lowered; a `first-kill`
+/// bundle pays while its ledger is below it (spec-0074 §6).
+pub(super) fn seated_most(wave: &str) -> String {
+    format!("#wb_{}", plan::safe_local(wave))
+}
+
+/// The `dw.sys` holder a scaling wave's spawn writes the party size to
+/// (spec-0134 §4), one per wave: a re-seat seats the wave the party met, at
+/// the size it was first seated for, whatever wave was seated since.
+pub(crate) fn party_size(wave: &str) -> String {
+    format!("#pn_{}", plan::safe_local(wave))
+}
+
+/// The fewest players present at which body `k` (0-based) of a stack is
+/// summoned, or `None` when it is one of the stack's `base` and always is.
+/// Body `base + j` belongs to the `(j / per_player + 1)`-th further player, so
+/// it needs `j / per_player + 2` players (spec-0134 §4: `base + p × (n − 1)`).
+pub(crate) fn party_threshold(count: delvewright_dsl::MobCount, k: u32) -> Option<u32> {
+    let base = count.base();
+    if k < base {
+        return None;
+    }
+    let p = count.per_player().max(1);
+    Some((k - base) / p + 2)
+}
+
+#[cfg(test)]
+mod party_tests {
+    use super::*;
+    use delvewright_dsl::{MobCount, ScaledCount};
+
+    /// `{base: 2, per_player: 1}` summons 2, 3, 4, 5 bodies for 1–4 players.
+    #[test]
+    fn a_scaled_stack_meets_each_party_size() {
+        let c = MobCount::Scaled(ScaledCount {
+            base: 2,
+            per_player: 1,
+        });
+        assert_eq!(c.max(), 5);
+        let at = |n: u32| {
+            (0..c.max())
+                .filter(|k| party_threshold(c, *k).is_none_or(|t| n >= t))
+                .count()
+        };
+        assert_eq!([at(1), at(2), at(3), at(4)], [2, 3, 4, 5]);
+        let c2 = MobCount::Scaled(ScaledCount {
+            base: 1,
+            per_player: 2,
+        });
+        let at2 = |n: u32| {
+            (0..c2.max())
+                .filter(|k| party_threshold(c2, *k).is_none_or(|t| n >= t))
+                .count()
+        };
+        assert_eq!([at2(1), at2(2), at2(3), at2(4)], [1, 3, 5, 7]);
+        assert_eq!(party_threshold(MobCount::Fixed(3), 2), None);
+    }
 }

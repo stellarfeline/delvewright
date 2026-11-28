@@ -120,15 +120,26 @@ fn a_branch_path_that_runs_past_the_ending_does_not_replay() {
         .steps
         .drain(..)
         .partition(|s| s.quest == "quest/the-reliquary");
-    // The reliquary's three looks, its bay door and its chest (spec-0117 §7).
-    assert_eq!(strand.len(), 5, "branch `{id}`");
+    // The reliquary's three looks, its bay door, the one lookout its lid's
+    // quorum walks (the other lapses, spec-0134 §7) and its chest
+    // (spec-0117 §7).
+    assert_eq!(strand.len(), 6, "branch `{id}`");
+    assert!(
+        strand
+            .iter()
+            .any(|s| s.objective == "obj/stand-at-the-arrival")
+            && !strand
+                .iter()
+                .any(|s| s.objective == "obj/stand-at-the-vantage"),
+        "the default world walks the first lookout by id and lapses the other: {strand:?}"
+    );
     p.steps = rest.into_iter().chain(strand).collect();
     let err = flow
         .replay(&p)
         .expect_err("a path with objective steps past `campaign-complete` must not replay");
     assert_eq!(err.objective, "obj/reach-the-end");
     assert!(
-        err.reason.contains("5 step(s) before the end of the path"),
+        err.reason.contains("6 step(s) before the end of the path"),
         "{}",
         err.reason
     );
@@ -164,5 +175,49 @@ fn dw0204_refuses_a_branch_path_with_steps_past_the_ending() {
             msg.contains("before the end of the path"),
             "the refusal says the delve ends early: {msg}"
         );
+    }
+}
+
+/// The gallery's case lock asks for an item that sits only in a `loot` fill:
+/// `obj/press-the-case` presents `minecraft:map`, which the reliquary-side
+/// loot holds and no step of any path hands over. DW0849 is satisfied (a
+/// class-blind source exists), and every path the plan walks is refused at
+/// the step, with the item and the step named — the town's forge anvil asked
+/// for a carved pumpkin in exactly this shape and reached the bot as a
+/// timeout. The as-committed gallery, whose case key is handed over by the
+/// curator's bundle, is green (`every_gallery_branch_path_ends_where_the_delve_ends`).
+#[test]
+fn dw0204_refuses_a_presented_item_no_step_on_the_path_hands_over() {
+    let dir = gallery_primary("item-only-in-loot", |_| {});
+    common::patch_file(&dir.join("quests.json"), |q| {
+        let o = &mut q["content"]["quests"][0]["objectives"][1];
+        assert_eq!(o["id"], "obj/press-the-case");
+        o["requires_item"] = serde_json::json!("minecraft:map");
+    });
+    let c = parse(&dir);
+    let msgs = dw0204(&c);
+    let on_item: Vec<&String> = msgs
+        .iter()
+        .filter(|m| m.contains("presents `minecraft:map` (its `requires_item`)"))
+        .collect();
+    assert!(
+        on_item
+            .iter()
+            .any(|m| m.starts_with("the exported critical path is not a playthrough")),
+        "the critical path is refused: {msgs:?}"
+    );
+    let worlds = Flow::new(&c).story_count();
+    assert!(worlds > 0, "the gallery has story worlds to walk");
+    assert_eq!(
+        on_item.len(),
+        worlds + 1,
+        "one refusal on the critical path and one per story world: {msgs:?}"
+    );
+    for m in &on_item {
+        assert!(
+            m.contains("(`obj/press-the-case`)"),
+            "the step is named: {m}"
+        );
+        assert!(m.contains("a `loot` fill is no supply"), "{m}");
     }
 }

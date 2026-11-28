@@ -94,6 +94,36 @@
       },
       {
         "node": "node/long-hall",
+        "objective": "obj/ride-clover",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/fish-off-the-slip",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/lay-the-toll",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/row-the-basin",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/open-the-crate",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/ride-the-line",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
         "objective": "obj/arrive-at-the-porch",
         "quest": "quest/long-hall"
       },
@@ -109,13 +139,38 @@
       },
       {
         "node": "node/near-hall",
+        "objective": "obj/take-the-second-seal",
+        "quest": "quest/near-hall"
+      },
+      {
+        "node": "node/near-hall",
         "objective": "obj/open-the-bay-door",
+        "quest": "quest/the-reliquary"
+      },
+      {
+        "node": "node/near-hall",
+        "objective": "obj/stand-at-the-arrival",
+        "quest": "quest/the-reliquary"
+      },
+      {
+        "node": "node/near-hall",
+        "objective": "obj/stand-at-the-vantage",
         "quest": "quest/the-reliquary"
       },
       {
         "node": "node/near-hall",
         "objective": "obj/lift-the-lid",
         "quest": "quest/the-reliquary"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/catch-the-hen",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/ask-the-groom",
+        "quest": "quest/long-hall"
       }
     ],
     "critical_path": [
@@ -359,6 +414,6 @@
       }
     ]
   },
-  "dsl_version": "0.71.0",
+  "dsl_version": "0.89.0",
   "stage": "layout-graph"
 }

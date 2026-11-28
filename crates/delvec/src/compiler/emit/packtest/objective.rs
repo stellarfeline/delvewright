@@ -9,16 +9,14 @@ pub(super) fn and_joins(c: &delvewright_dsl::Campaign) -> Vec<(&str, &Objective)
     let mut out = Vec::new();
     for q in &c.quests.content.quests {
         for o in &q.objectives {
-            if o.after().len() >= 2 {
+            // Two or more prerequisites ALL done: a quorum is not an AND.
+            if o.after_required().len() >= 2 {
                 out.push((q.id.as_str(), o));
             }
         }
     }
     out
 }
-
-/// The party-size cap: a delve is played by one party of 1–4 (CLAUDE.md).
-const MAX_PARTY: usize = 4;
 
 /// Generated **division-of-labour** PackTests (spec-0018), one per AND-join.
 ///
@@ -45,7 +43,7 @@ const MAX_PARTY: usize = 4;
 /// whole body is one atomic tick, so no sibling can interleave inside it.
 ///
 /// `n` is the arm count, raised to `world.min_players` when the campaign declares
-/// a bigger mandatory party and capped at [`MAX_PARTY`]; arms are handed out
+/// a bigger mandatory party and capped at [`MAX_PARTY`](delvewright_dsl::wave::MAX_PARTY); arms are handed out
 /// round-robin, so a join with more arms than members gives someone two.
 pub(super) fn emit_party_join_packtests(plan: &Plan, out: &mut BuildOutput) {
     let ns = &plan.namespace;
@@ -56,8 +54,11 @@ pub(super) fn emit_party_join_packtests(plan: &Plan, out: &mut BuildOutput) {
     for (ji, (qid, join)) in and_joins(c).into_iter().enumerate() {
         let jid = join.id().as_str();
         let jsafe = plan::safe_local(jid);
-        let arms: Vec<&str> = join.after().iter().map(|a| a.as_str()).collect();
-        let n = arms.len().max(min_players).min(MAX_PARTY);
+        let arms: Vec<&str> = join.after_required().iter().map(|a| a.as_str()).collect();
+        let n = arms
+            .len()
+            .max(min_players)
+            .min(delvewright_dsl::wave::MAX_PARTY as usize);
         // Member selectors. Member 1 is the framework dummy (`@s` — the binding
         // survives teleports and can never resolve to a neighbour's dummy);
         // members 2..n are spawned here under this template's own names.
@@ -87,6 +88,9 @@ pub(super) fn emit_party_join_packtests(plan: &Plan, out: &mut BuildOutput) {
                 "scoreboard players set {party} {} 1",
                 quest_active_score(quest)
             ));
+            // spec-0140: the guard the probe reads carries the held term of
+            // the quest, so the template owns the map's mode too.
+            baseline.extend(super::super::mode::mode_drive(c, quest));
             for f in o.requires_flags() {
                 baseline.push(format!(
                     "scoreboard players set {party} {} 1",
@@ -104,10 +108,7 @@ pub(super) fn emit_party_join_packtests(plan: &Plan, out: &mut BuildOutput) {
         // Its `after` arms are deliberately NOT set — they are what the party
         // is about to earn.
         push_obj_baseline(&mut baseline, qid, join);
-        baseline.push(format!(
-            "scoreboard players set {party} {} 0",
-            obj_score(jid)
-        ));
+        baseline.extend(objective_state_clear(plan, join));
         // Each arm: its own prerequisites satisfied, its own score cleared.
         for arm in &arms {
             let Some((aq, ao)) =
@@ -116,16 +117,8 @@ pub(super) fn emit_party_join_packtests(plan: &Plan, out: &mut BuildOutput) {
                 continue;
             };
             push_obj_baseline(&mut baseline, aq, ao);
-            for prereq in ao.after() {
-                baseline.push(format!(
-                    "scoreboard players set {party} {} 1",
-                    obj_score(prereq.as_str())
-                ));
-            }
-            baseline.push(format!(
-                "scoreboard players set {party} {} 0",
-                obj_score(arm)
-            ));
+            baseline.extend(super::super::quorum::after_drive(c, ao));
+            baseline.extend(objective_state_clear(plan, ao));
         }
         // Order-preserving dedup: sibling arms share a quest, so their
         // quest-active baselines coincide.
@@ -222,6 +215,10 @@ enum ActivationFixture {
     /// The objective's click box removed (spec-0117 §5.1): an `interact` whose
     /// block acts on its own opens its window by taking its box away.
     Removal { tag: String },
+    /// Answer boxes stepped aside (`bodies::owed_uses`): a gathered `collect`
+    /// owed a use on boxed bodies takes each box away, so the use is the
+    /// body's own. One `dw_abody_<actor>` tag per actor.
+    BoxesAside { tags: Vec<String> },
     /// The objective's stack in a holder entity's slot (spec-0111 §3.4): the
     /// collect path fills the frame or stand the piece carries.
     EntitySlot {
@@ -232,6 +229,23 @@ enum ActivationFixture {
 }
 
 fn activation_fixture(cmds: &[String]) -> Option<ActivationFixture> {
+    let killed: Vec<&str> = cmds
+        .iter()
+        .filter_map(|c| {
+            c.strip_prefix("kill @e[tag=")
+                .and_then(|r| r.strip_suffix(']'))
+        })
+        .collect();
+    if !killed.is_empty()
+        && killed.len() == cmds.len()
+        && killed
+            .iter()
+            .all(|t| t.starts_with(crate::compiler::bodies::ANSWER_BOX_TAG))
+    {
+        return Some(ActivationFixture::BoxesAside {
+            tags: killed.iter().map(|t| (*t).to_string()).collect(),
+        });
+    }
     if let [one] = cmds
         && let Some(tag) = one
             .strip_prefix("kill @e[tag=")
@@ -335,9 +349,20 @@ pub(super) fn emit_objective_activation_packtests(
         for o in &q.objectives {
             let oid = o.id().as_str();
             let cmds = activation_commands(plan, holders, area, o);
-            let Some(fixture) = activation_fixture(&cmds) else {
+            let Some(mut fixture) = activation_fixture(&cmds) else {
                 continue;
             };
+            // A collect's stack is read as its completion reads it — the
+            // holder's mark included (spec-0111 §4.2) — so a fill that lost the
+            // mark reads as no fill.
+            if let (
+                Some(p),
+                ActivationFixture::ContainerSlot { item, .. }
+                | ActivationFixture::EntitySlot { item, .. },
+            ) = (collect_predicate(o), &mut fixture)
+            {
+                *item = p;
+            }
             let safe = plan::safe_local(oid);
             let mut b = packtest_header(&format!(
                 "{title}: activating objective `{oid}` places its own affordance"
@@ -371,6 +396,63 @@ pub(super) fn emit_objective_activation_packtests(
                         && let Some(summon) = super::super::press::box_summon_once(plan, p)
                     {
                         b.push(summon);
+                    }
+                }
+                ActivationFixture::BoxesAside { tags } => {
+                    // Each body stands with its box before the window opens —
+                    // spawned here when it was not standing, and only then
+                    // removed again; its box stood by its own unheld summon, so
+                    // the read before is a fact whatever latch an earlier
+                    // template left — and none wears one once it has.
+                    let summons: Vec<Option<String>> = tags
+                        .iter()
+                        .map(|tag| {
+                            let actor = &tag[crate::compiler::bodies::ANSWER_BOX_TAG.len()..];
+                            plan.campaign
+                                .quests
+                                .content
+                                .actors
+                                .iter()
+                                .find(|a| plan::safe_local(a.id.as_str()) == actor)
+                                .and_then(|a| {
+                                    super::super::actor::actor_answer_box_summon(plan.campaign, a)
+                                })
+                        })
+                        .collect();
+                    for (i, tag) in tags.iter().enumerate() {
+                        let actor = &tag[crate::compiler::bodies::ANSWER_BOX_TAG.len()..];
+                        b.push(format!(
+                            "execute store result score #fx0_{safe}_{i} dw.sys if entity \
+                             @e[tag=dw_pup_{actor}]"
+                        ));
+                        b.push(format!("function {ns}:spawn_actor_{actor}"));
+                        b.extend(summons[i].clone());
+                        b.push(format!(
+                            "execute store result score #fx1_{safe} dw.sys if entity @e[tag={tag}]"
+                        ));
+                        b.push(format!("assert score #fx1_{safe} dw.sys matches 1"));
+                    }
+                    b.push(format!("function {ns}:activate_o_{safe}"));
+                    for tag in tags {
+                        b.push(format!(
+                            "execute store result score #fx1_{safe} dw.sys if entity @e[tag={tag}]"
+                        ));
+                        b.push(format!("assert score #fx1_{safe} dw.sys matches 0"));
+                    }
+                    for (i, tag) in tags.iter().enumerate() {
+                        let actor = &tag[crate::compiler::bodies::ANSWER_BOX_TAG.len()..];
+                        b.push(format!(
+                            "execute if score #fx0_{safe}_{i} dw.sys matches 0 run kill \
+                             @e[tag=dw_actor_{actor}]"
+                        ));
+                        if let Some(rest) = summons[i]
+                            .as_deref()
+                            .and_then(|l| l.strip_prefix("execute "))
+                        {
+                            b.push(format!(
+                                "execute if score #fx0_{safe}_{i} dw.sys matches 1.. {rest}"
+                            ));
+                        }
                     }
                 }
                 ActivationFixture::ContainerSlot { pos, slot, item } => {
@@ -575,7 +657,7 @@ pub(super) fn emit_verb_packtests(
         && let Objective::Kill { id, wave, .. } = o
         && let Some(w) = plan::wave_of(c, wave.as_str())
     {
-        let total = plan::wave_total(w);
+        let total = plan::wave_base_total(w);
         let ws = plan::safe_local(wave.as_str());
         let (pin, sel) = pin_dummy("dw_t_vkil");
         let mut b = packtest_header(&format!(
@@ -595,7 +677,7 @@ pub(super) fn emit_verb_packtests(
         // Clear the wave tag before the fresh spawn — a sibling test may have
         // already fired this spawn-wave (`spawn_<wave>` is unguarded).
         b.push(format!("kill @e[tag={}]", plan::wave_tag(wave.as_str())));
-        b.push(format!("function {ns}:spawn_{ws}"));
+        b.extend(super::super::wave::packtest_spawn_lines(plan, &ws));
         b.push(format!(
             "assert score {} {} matches {total}",
             plan::wave_counter(wave.as_str()),
@@ -653,7 +735,7 @@ pub(super) fn emit_verb_packtests(
         && let Objective::Kill { id, wave, .. } = o
         && let Some(w) = plan::wave_of(c, wave.as_str())
     {
-        let total = plan::wave_total(w);
+        let total = plan::wave_base_total(w);
         let ws = plan::safe_local(wave.as_str());
         let tag = plan::wave_tag(wave.as_str());
         let counter = plan::wave_counter(wave.as_str());
@@ -674,7 +756,7 @@ pub(super) fn emit_verb_packtests(
         // Own init: `spawn_<wave>` is unguarded and a sibling may already have
         // fired it, so clear before spawning — the spawn is what writes the total.
         b.push(format!("kill @e[tag={tag}]"));
-        b.push(format!("function {ns}:spawn_{ws}"));
+        b.extend(super::super::wave::packtest_spawn_lines(plan, &ws));
         b.push(format!("assert score {counter} {wobj} matches {total}"));
         // Every body dies, and no player is credited with any of it.
         b.push(format!("kill @e[tag={tag}]"));
@@ -1086,9 +1168,7 @@ pub(super) fn emit_verb_packtests(
     // re-arming `inventory_changed` advancement), THEN activate and tick once with
     // no further pickup — the per-tick held check must complete the objective.
     if let Some((qid, o)) = first_collect
-        && let Objective::Collect {
-            id, item, count, ..
-        } = o
+        && let Objective::Collect { id, .. } = o
     {
         let (pin, sel) = pin_dummy("dw_t_cpre");
         let mut b = packtest_header(&format!(
@@ -1098,13 +1178,17 @@ pub(super) fn emit_verb_packtests(
         b.push(format!("function {ns}:setup"));
         // Pin this test's own dummy (see `pin_dummy`) and drive/assert on it alone.
         b.push(pin);
+        b.extend(clear_from_others("dw_t_cpre", &[o]));
         let party = plan::PARTY;
         b.push(format!(
             "scoreboard players set {party} {} 0",
             obj_score(id.as_str())
         ));
         // Take the item while the objective is INACTIVE (the pre-activation pickup).
-        b.push(format!("give {sel} {item} {count}"));
+        b.push(format!(
+            "give {sel} {}",
+            collect_stack(o).expect("a collect has a stack")
+        ));
         // Activate WITHOUT re-giving: `packtest_preamble` would re-give the item,
         // masking the bug by producing a fresh `inventory_changed`. Only the GIVE
         // is unwanted, so take the guard half whole (`packtest_guards`) rather
@@ -1138,9 +1222,7 @@ pub(super) fn emit_verb_packtests(
     if let Some((qid, o)) = first_collect_adopted
         && let Objective::Collect {
             id,
-            item,
             count,
-            item_name,
             fill_count,
             ..
         } = o
@@ -1152,16 +1234,15 @@ pub(super) fn emit_verb_packtests(
         let (pin, sel) = pin_dummy("dw_t_cadp");
         let cell = fill.cell;
         let party = plan::PARTY;
-        let stack = format!(
-            "{item}{} {count}",
-            item_component_tail(item, item_name.as_deref())
-        );
+        let stack = collect_stack(o).expect("a collect has a stack");
+        let item = collect_predicate(o).expect("a collect has a predicate");
         let mut b = packtest_header(&format!(
             "{}: collect `{id}` fills the adopted container and completes on the named stack",
             artifact_title(c)
         ));
         b.push(format!("function {ns}:setup"));
         b.push(pin);
+        b.extend(clear_from_others("dw_t_cadp", &[o]));
         b.push(format!(
             "scoreboard players set {party} {} 0",
             obj_score(id.as_str())
@@ -1198,6 +1279,18 @@ pub(super) fn emit_verb_packtests(
             cell[0], cell[1], cell[2]
         ));
         b.push(format!("assert score #cadp dw.sys matches {total}"));
+        // The same item and name WITHOUT the holder's mark completes nothing
+        // (spec-0111 §4.2): the predicate matches the stamped stack only.
+        if let Some(plain) = unmarked_stack(o) {
+            b.push(format!(
+                "item replace entity {sel} inventory.0 with {plain}"
+            ));
+            b.push(format!("function {ns}:tick"));
+            b.push(format!(
+                "assert score {party} {} matches 0",
+                obj_score(id.as_str())
+            ));
+        }
         // The player takes the stack the container actually holds — components and
         // all, the same text the fill emitted — and the objective completes.
         b.push(format!(
@@ -1210,4 +1303,165 @@ pub(super) fn emit_verb_packtests(
         ));
         write("collect_container", b);
     }
+
+    // spec-0111 §4.2: two collects of one item, each from its own holder, open
+    // at once — one holder's stack completes its own collect and not the other.
+    if let Some(((qa, a), (qb, b_o))) = first_marked_pair(plan) {
+        let (pin, sel) = pin_dummy("dw_t_cown");
+        let party = plan::PARTY;
+        let (ia, ib) = (a.id().as_str(), b_o.id().as_str());
+        let mut b = packtest_header(&format!(
+            "{}: collect `{ia}` is completed by its own holder's stack and `{ib}`, of the same item, is not",
+            artifact_title(c)
+        ));
+        b.push(format!("function {ns}:setup"));
+        b.push(pin);
+        b.extend(clear_from_others("dw_t_cown", &[a, b_o]));
+        for id in [ia, ib] {
+            b.push(format!(
+                "scoreboard players set {party} {} 0",
+                obj_score(id)
+            ));
+        }
+        b.extend(packtest_guards(plan, qa, a, true));
+        b.extend(packtest_guards(plan, qb, b_o, true));
+        b.push(format!("clear {sel}"));
+        b.push(format!(
+            "give {sel} {}",
+            collect_stack(a).expect("a collect has a stack")
+        ));
+        b.push(format!("function {ns}:tick"));
+        b.push(format!("assert score {party} {} matches 1", obj_score(ia)));
+        b.push(format!("assert score {party} {} matches 0", obj_score(ib)));
+        write("collect_own_stack", b);
+    }
+
+    // v0.81: a gathered collect places nothing, and possession completes it
+    // however the item arrived. The first one, in declared order: open its
+    // gate and tick, so its activation has run, and assert no chest stands at
+    // its anchor; then the item arrives by `give` — no holder, no drop, the
+    // way a fish off a line arrives — and one tick completes the objective.
+    let first_gathered = c.quests.content.quests.iter().find_map(|q| {
+        q.objectives
+            .iter()
+            .find(|o| o.collect_gathered())
+            .map(|o| (q.id.as_str(), o))
+    });
+    if let Some((qid, o)) = first_gathered
+        && let Objective::Collect { id, anchor, .. } = o
+    {
+        let (pin, sel) = pin_dummy("dw_t_cgat");
+        let party = plan::PARTY;
+        let mut b = packtest_header(&format!(
+            "{}: gathered collect `{id}` places nothing and completes on possession",
+            artifact_title(c)
+        ));
+        b.push(format!("function {ns}:setup"));
+        b.push(pin);
+        b.extend(clear_from_others("dw_t_cgat", &[o]));
+        b.push(format!("clear {sel}"));
+        b.push(format!(
+            "scoreboard players set {party} {} 0",
+            obj_score(id.as_str())
+        ));
+        b.extend(packtest_guards(plan, qid, o, true));
+        b.push(format!("function {ns}:tick"));
+        let cell = plan
+            .quest_area(qid)
+            .and_then(|a| plan.point(a, anchor.as_str()))
+            .or_else(|| plan.point_any(anchor.as_str()));
+        if let Some(p) = cell {
+            b.push(format!(
+                "assert not block {} {} {} minecraft:chest",
+                p[0], p[1], p[2]
+            ));
+        }
+        b.push(format!(
+            "assert score {party} {} matches 0",
+            obj_score(id.as_str())
+        ));
+        b.push(format!(
+            "give {sel} {}",
+            collect_stack(o).expect("a collect has a stack")
+        ));
+        b.push(format!("function {ns}:tick"));
+        b.push(format!(
+            "assert score {party} {} matches 1",
+            obj_score(id.as_str())
+        ));
+        write("collect_gathered", b);
+    }
+}
+
+/// **No other player holds what this template's collect counts** (`pin_dummy`
+/// rule 4): `clear @a[tag=!<tag>] <predicate>` for each collect, the template's
+/// own dummy excepted. The collect's per-tick held check runs `as @a`, so a
+/// stack any other player on the server carries completes the objective in this
+/// template's `tick`, and a sibling's dummy can outlive its test: in the
+/// gallery's suite `collect_preheld`'s dummy, given four marked emeralds, logs
+/// no departure, and `collect_container`, run after it in its own environment,
+/// read its collect complete on the tick that asserts the unmarked stack
+/// completes nothing.
+pub(super) fn clear_from_others(tag: &str, collects: &[&Objective]) -> Vec<String> {
+    collects
+        .iter()
+        .filter_map(|o| collect_predicate(o))
+        .map(|item| format!("clear @a[tag=!{tag}] {item}"))
+        .collect()
+}
+
+/// The collect's stack with its item and name but not its holder's mark —
+/// `None` for a collect that carries no mark.
+fn unmarked_stack(o: &Objective) -> Option<String> {
+    crate::compiler::holders::placement_mark(o)?;
+    let Objective::Collect {
+        item,
+        count,
+        item_name,
+        ..
+    } = o
+    else {
+        return None;
+    };
+    let mut s = delvewright_dsl::Stack::of(item);
+    s.name = item_name.clone();
+    Some(format!(
+        "{item}{} {count}",
+        super::super::stack::command_suffix(&s, vec![])
+    ))
+}
+
+/// An objective with the id of the quest that declares it.
+type Declared<'a> = (&'a str, &'a Objective);
+
+/// The first two `collect`s, in declared order, that take one item from two
+/// holders and can be open at once (`Flow::can_be_open_together`): the pair
+/// `collect_own_stack` proves apart.
+fn first_marked_pair<'a>(plan: &Plan<'a>) -> Option<(Declared<'a>, Declared<'a>)> {
+    let marked: Vec<Declared<'a>> = plan
+        .campaign
+        .quests
+        .content
+        .quests
+        .iter()
+        .flat_map(|q| q.objectives.iter().map(move |o| (q.id.as_str(), o)))
+        .filter(|(_, o)| crate::compiler::holders::placement_mark(o).is_some())
+        .collect();
+    if marked.len() < 2 {
+        return None;
+    }
+    let item = |o: &Objective| match o {
+        Objective::Collect { item, .. } => item.clone(),
+        _ => String::new(),
+    };
+    let flow = crate::compiler::flow::Flow::new(plan.campaign);
+    marked.iter().enumerate().find_map(|(i, a)| {
+        marked[i + 1..]
+            .iter()
+            .find(|b| {
+                item(a.1) == item(b.1)
+                    && flow.can_be_open_together(a.1.id().as_str(), b.1.id().as_str())
+            })
+            .map(|b| (*a, *b))
+    })
 }

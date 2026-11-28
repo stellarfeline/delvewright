@@ -49,10 +49,12 @@ pub(in crate::compiler::nav) fn floored_with_lethal(
             unheld_climb: Default::default(),
             material: Default::default(),
             footprints: Default::default(),
+            tipping: Default::default(),
             leaves: Default::default(),
             // A synthetic solid cell is a full cube of stone: it hides.
             hiding: (solid_hides).into(),
             hurting: Default::default(),
+            rails: Default::default(),
         },
         // The premises spelled out rather than derived from
         // `Premises::geometry_only()`: a struct literal is what makes a
@@ -205,10 +207,12 @@ pub(in crate::compiler::nav) fn classified(
             unheld_climb: Default::default(),
             material: Default::default(),
             footprints: Default::default(),
+            tipping: Default::default(),
             leaves: Default::default(),
             // A synthetic solid cell is a full cube of stone: it hides.
             hiding: (solid_hides).into(),
             hurting: Default::default(),
+            rails: Default::default(),
         },
         Premises::geometry_only(),
     )

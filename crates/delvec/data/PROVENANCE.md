@@ -386,12 +386,10 @@ not third-party reconstructions.
   the old id still existed. **1 rename**, from **3** ids that ever left the
   block registry across the 43 releases up to the pin.
   **Why it exists**: the registry answers *does the pin have this id*, and every
-  check that judges a NAME — the palette allowlist, a palette screen, a render
-  surface — needs the different question *what will the pin HOLD*. Judging a
-  pre-pin template's palette as written made `delvec prefab audit` contradict
-  itself inside one run: `DW0734` passed `minecraft:chain` at DataVersion 2975
-  because the fixer migrates it, and `DW0730` refused the identical cell in the
-  next breath because `minecraft:chain` is not a name at the pin.
+  check that judges a NAME — the admission audit, a palette screen, a render
+  surface — needs the different question *what will the pin HOLD*:
+  `minecraft:chain` at DataVersion 2975 is `minecraft:iron_chain` once the
+  fixer has run.
   **What is derived and what is not.** Which ids disappeared, and when, is fully
   derived from the `block` array of each release's own `registries/data.min.json`
   — so `valid_through` is a *lower bound* on the renaming schema, because the fix
@@ -410,7 +408,7 @@ not third-party reconstructions.
   refuses the id and a reviewer sees a name the pin does not have. Inventing the
   pairing is the invented vanilla data the section below refuses.
   Consumed by `delvewright_dsl::blocks::BlockRegistry::loaded_id_at`, and through
-  it by `delvec prefab audit`'s allowlist (`DW0730`) and pre-pin warning
+  it by `delvec prefab audit`'s dead-id refusal (`DW0733`) and pre-pin warning
   (`DW0734`).
   **Reproduce it**: `python3 tools/maintenance/extract-block-renames.py
   crates/dsl/data/block-renames-1.21.11.json`. The script reads the same mcmeta
@@ -483,7 +481,7 @@ not third-party reconstructions.
   `data/damage_type/data.min.json` + `data/tag/damage_type/data.min.json`. 50 entries.
   Feeds the spec-0023 incoming-damage arithmetic (`DW0473`). **The finding this table
   pins**: eight of the nine damage types the DSL exposes are
-  `when_caused_by_living_non_player`, and `damage-players` emits a bare
+  `when_caused_by_living_non_player`, and `damage` emits a bare
   `/damage <target> <amount> <type>` with **no attacker** — so an Easy campaign's
   scripted hits are *not* halved by the `min(dmg/2+1, dmg)` formula. Only
   `minecraft:explosion` (`always`) scales. Deriving the arithmetic from the
@@ -580,6 +578,45 @@ not third-party reconstructions.
   (`DW0469`) and by the emitter alike. **Reproduce it**:
   `JAVA_HOME=<a JDK 21> python3 tools/maintenance/extract-peaceful-despawn.py`
   (`--check` to compare without writing).
+
+- **`entity-steering-1.21.11.json`** (in `crates/dsl/data/`) — the entity types
+  that **carry a player rider**, each with its vehicle kind (`boat`, `minecart`,
+  `mount`), the medium it moves in, the riders it seats, whether it is summoned
+  `Tame`, and the item a rider holds to steer it. 22 of the 157 types: 10 boats,
+  the minecart, 11 mounts, 2 steering items. Read out of the pinned server jar
+  (`versions.toml` `[minecraft]` `server_jar_sha256`
+  `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`) with the
+  official server mappings: a boat's class extends `AbstractBoat` and not
+  `AbstractChestBoat` (cross-checked against the tag `#minecraft:boat`); the
+  minecart is the class `Minecart`; a mount is in `#minecraft:can_equip_saddle`
+  and overrides `LivingEntity#tickRidden` (cross-checked: it draws a `saddle`
+  slot in `entity-slots-1.21.11.json`); seats from the bytecode of the first
+  `Entity#canAddPassenger` on the class chain; a steering item is a
+  `FoodOnAStickItem` by its `canInteractWith` field (cross-checked: its type
+  implements `ItemSteerable`). It lives in the DSL crate because the vehicle's
+  kind is derived where the document is validated (`DW1096`). **Reproduce it**:
+  `JAVA_HOME=<a JDK 21> python3 tools/maintenance/extract-entity-steering.py`
+  (`--check` to compare without writing).
+
+- **`entity-variants-1.21.11.json`** (in `crates/dsl/data/`) — the **variant
+  properties** each entity type carries, the values each takes and the NBT a
+  `/summon` writes it under: 23 of the 157 types, 31 properties, 23 value
+  domains. Read out of the pinned server jar (`versions.toml` `[minecraft]`
+  `server_jar_sha256`
+  `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`) with the
+  official server mappings: the 25 `<entity>/<property>` data components (the
+  types reading each one through `applyImplicitComponent` cross-checked against
+  the types of the class that saves it) and three saved appearance fields
+  (horse markings, villager profession, panda gene); each NBT key a string
+  constant of its class's `addAdditionalSaveData`; values from the jar's
+  registry data files, the built-in villager registries and each enum's id by
+  reflection. Measured on the pinned server by
+  `tools/maintenance/probe-entity-variants.py` (331 reads, 0 disagreeing). It
+  lives in the DSL crate because a body's variant is validated where the
+  document is (`DW1131`, `DW1132`) and written by one rule the emitters share.
+  **Reproduce it**: `JAVA_HOME=<a JDK 21> python3
+  tools/maintenance/extract-entity-variants.py` (`--check` to compare without
+  writing).
 
 - **`timeline-day-1.21.11.json`** and **`timeline-moon-1.21.11.json`** (in
   `crates/dsl/data/`) — **not** from the misode summary: read straight out of the
@@ -696,6 +733,21 @@ not third-party reconstructions.
   be one value or the script refuses), and every stated value equals the runtime
   answer. Feeds `DW1034` (a body subject sent and drawn) and the assembly
   `view_range` derivation.
+- **`entity-engagement-1.21.11.json`** — every registered entity type (157) with
+  its mob category (`EntityType#getCategory()`, by its serialised name) and, for
+  the 89 whose `DefaultAttributes` supplier carries it, the base value of
+  `minecraft:follow_range` (`AttributeSupplier#getBaseValue`, what `attribute …
+  base reset` restores), by `tools/maintenance/extract-entity-engagement.py` from
+  the pinned server jar through the same mappings as `entity-bodies-1.21.11.json`.
+  Two methods: (1) a dumper boots the registries and asks every type; (2)
+  `DefaultAttributes.<clinit>` is disassembled and each supplier's builder chain
+  is followed (up the class chain, as `invokestatic` resolves) until a
+  `FOLLOW_RANGE` add states the value. At 1.21.11 all 89 chains state one and
+  every one equals the runtime answer; the two methods see the same 89 types.
+  Pillager 32, vindicator 12, zombie 35, skeleton 16, warden 24. Read by
+  `nav::follow` (the reach of a fight, spec-0016 §6) and the engagement PackTest.
+
+- **`item-use-duration-1.21.11.json`** (in `crates/dsl/data/`) — every item the pinned game holds in use (74 of 1505) with its use duration in ticks, from `Item#getUseDuration(ItemStack, LivingEntity)` on the item's default stack, by `tools/maintenance/extract-item-use-duration.py` from the pinned server jar through the official 1.21.11 server mappings (same verification as `entity-bodies-1.21.11.json`). Two methods: (1) a dumper boots the registries and asks every item; (2) the same jar's data generator report (`reports/items.json`) — all 43 items carrying `minecraft:consumable` take `consume_seconds × 20` ticks at runtime. The goat horn reads its duration through its holder's registries, so it is resolved from its default instrument (`ponder_goat_horn`) and the jar's `data/minecraft/instrument/ponder_goat_horn.json` (`use_duration` 7.0 s, 140 ticks). Lives in the DSL crate because `DW1092` (spec-0134 §3) is a validation rule. sha256 `6580c367de73be2fb7c6a0f83ffb80e7f9bc2f973301dced8f714d16ee33288e`.
 
 ### The item-holder table, read from the jar and written in source
 
@@ -724,8 +776,9 @@ Mojang publishes no per-entity default attributes — mob base `max_health` and
 The winnability arithmetic therefore runs its numeric time-to-kill bound **only**
 where the campaign declares `attributes.max_health` on the stack, and says so out
 loud (`DW0475`) rather than inventing a health table. Inventing one is the
-"invented precision" this codebase already refuses for `DEFAULT_FOLLOW_RANGE`
-(`compiler/nav/mod.rs`) and `MODEL_MARGIN` (`clearance.rs`).
+"invented precision" this codebase already refuses for `MODEL_MARGIN`
+(`clearance.rs`). A species' `follow_range` is not invented either: it is read
+from the jar's code (`entity-engagement-1.21.11.json`, below).
 
 ## Default-font glyph metrics (measured, not vendored)
 
@@ -790,6 +843,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `support-bases-1.21.11.tsv` | `c6769b88424488fe1b82888989f4d291890efe786381571eec406afc576a53d4` |
 | `particles-1.21.11.json` | `a64121b11f5fe66ea4a03a16d655cd09dfe590e5434ea142688078b780b027c7` |
 | `entity-bodies-1.21.11.json` | `77fd204e55ec3212359dd2bbca5124c403c76c25953924a38d07dcfdb27b14a9` |
+| `entity-engagement-1.21.11.json` | `a15902706bba27d8a8e09825a489fc8d23e6778521287c3f80d288705dc9670c` |
 
 ## Not committed
 

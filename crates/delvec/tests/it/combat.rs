@@ -258,7 +258,7 @@ fn an_unavoidable_forty_damage_beat_is_dw0473() {
         let bundle = quest["on_objective_complete"]["obj/talk"]
             .as_array_mut()
             .unwrap();
-        bundle.push(serde_json::json!({"type": "damage-players", "amount": 40}));
+        bundle.push(serde_json::json!({"type": "damage", "amount": 40}));
     });
     assert_eq!(failure_code(tmp.path()), "DW0473");
 }
@@ -274,7 +274,7 @@ fn the_same_hit_inside_a_zone_is_dodgeable_and_builds() {
             .as_array_mut()
             .unwrap();
         bundle.push(serde_json::json!({
-            "type": "damage-players",
+            "type": "damage",
             "amount": 40,
             "in": {"anchor": "anchor/gate", "extent": [3, 2, 3]}
         }));
@@ -290,7 +290,7 @@ fn a_hit_that_leaves_one_heart_builds() {
         let bundle = quest["on_objective_complete"]["obj/talk"]
             .as_array_mut()
             .unwrap();
-        bundle.push(serde_json::json!({"type": "damage-players", "amount": 19}));
+        bundle.push(serde_json::json!({"type": "damage", "amount": 19}));
     });
     build(tmp.path()).expect("19 of 20 HP is a beating, not a scripted death");
 }
@@ -1115,5 +1115,118 @@ fn a_wave_that_stays_down_is_no_run_back() {
             .iter()
             .all(|r| r["wave"] != "wave/guards"),
         "the guards stay down"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// When the wave stands: a beat that seats it after the step before it.
+// ---------------------------------------------------------------------------
+
+/// The exported `kill` step of `wave/guards`.
+fn guards_kill(path: &serde_json::Value) -> serde_json::Value {
+    path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["action"] == "kill" && s["wave"] == "wave/guards")
+        .cloned()
+        .unwrap_or_else(|| panic!("no kill of wave/guards: {path}"))
+}
+
+/// Move `obj/talk`'s `spawn-wave` into a `sequence`, one copy at each of
+/// `dates` ticks after the completion.
+fn delay_the_guards(quests: &mut serde_json::Value, dates: &[u32]) {
+    let talk = quests["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+        .as_array_mut()
+        .unwrap();
+    let at = talk
+        .iter()
+        .position(|e| e["type"] == "spawn-wave")
+        .expect("the fixture seats its guards on obj/talk");
+    let spawn = talk.remove(at);
+    let steps: Vec<serde_json::Value> = dates
+        .iter()
+        .map(|t| serde_json::json!({"at_ticks": t, "effects": [spawn.clone()]}))
+        .collect();
+    talk.push(serde_json::json!({"type": "sequence", "steps": steps}));
+}
+
+#[test]
+fn a_kill_whose_wave_a_sequence_seats_later_carries_the_seat_date() {
+    // The festival's beach landing: the wave is seated by a beat a sequence
+    // schedules after the completion before the kill, so a muster at the
+    // step's open reads no body. The exported step says when it stands.
+    let tmp = TempCampaign::new();
+    campaign_with(tmp.path(), |quests, _| delay_the_guards(quests, &[600]));
+    let (out, _) = build(tmp.path()).expect("the delayed seat builds");
+    let (path, _) = path_and_plan(&out);
+    assert_eq!(guards_kill(&path)["seat_ticks"], 600, "{path}");
+
+    // Of two seats on the timeline, the latest is the ceiling.
+    let tmp = TempCampaign::new();
+    campaign_with(tmp.path(), |quests, _| {
+        delay_the_guards(quests, &[200, 350])
+    });
+    let (out, _) = build(tmp.path()).expect("the twice-seated wave builds");
+    let (path, _) = path_and_plan(&out);
+    assert_eq!(guards_kill(&path)["seat_ticks"], 350, "{path}");
+}
+
+#[test]
+fn a_kill_whose_wave_is_seated_at_once_carries_no_seat_date() {
+    // The untouched fixture seats its guards in the completion's own tick:
+    // nothing to wait for, and no key, so every such path is byte-identical.
+    let tmp = TempCampaign::new();
+    campaign_with(tmp.path(), |_, _| {});
+    let (out, _) = build(tmp.path()).expect("the untouched fixture builds");
+    let (path, _) = path_and_plan(&out);
+    let kill = guards_kill(&path);
+    assert!(kill.get("seat_ticks").is_none(), "{kill}");
+}
+
+/// Format 14: the path states every body whose death the story reads, as the
+/// selector the harness asks the server about a body with — so no act of the
+/// harness has to guess which bodies it may not harm. A wave with `on_kill` is
+/// one; the same wave without it is none.
+#[test]
+fn the_path_states_which_bodies_the_story_reads_the_death_of() {
+    let rows_of = |with_on_kill: bool| {
+        let tmp = TempCampaign::new();
+        let mut wave_id = String::new();
+        campaign_with(tmp.path(), |quests, _| {
+            // `wave/ambush`, which no rest re-seats, so an `on_kill` needs no
+            // `fires` (DW0915).
+            let w = &mut quests["content"]["waves"][1];
+            wave_id = w["id"].as_str().unwrap().to_string();
+            if with_on_kill {
+                w["on_kill"] = serde_json::json!({ "effects": [ { "type": "play-sound",
+                    "sound": "minecraft:entity.experience_orb.pickup" } ] });
+            }
+        });
+        let (out, _) = build(tmp.path()).expect("the reference campaign builds");
+        let (path, _) = path_and_plan(&out);
+        (path["story_bodies"].clone(), wave_id)
+    };
+    let (sb, wave) = rows_of(true);
+    let tag = delvec::compiler::plan::wave_tag(&wave);
+    let row = sb["bodies"]
+        .as_array()
+        .expect("an array")
+        .iter()
+        .find(|r| r["of"] == wave.as_str())
+        .unwrap_or_else(|| panic!("the `on_kill` wave is a story body: {sb}"));
+    assert_eq!(row["select"], format!("tag={tag}"), "{row}");
+    assert_eq!(row["reads"], serde_json::json!(["its `on_kill`"]), "{row}");
+    assert_eq!(row["waves"], serde_json::json!([wave]), "{row}");
+    assert!(sb["examined"].as_u64().unwrap() >= 1, "{sb}");
+
+    let (sb, wave) = rows_of(false);
+    assert!(
+        !sb["bodies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["of"] == wave.as_str()),
+        "a wave whose death nothing reads is no story body: {sb}"
     );
 }

@@ -32,6 +32,9 @@ pub(super) struct WorldProofs {
     pub(super) stake_table: Option<crate::compiler::stake::StakeTable>,
     pub(super) death_plan: Option<Value>,
     pub(super) pulse_gate: Option<crate::compiler::pulse::PulseGate>,
+    /// spec-0134 §1: per counted datum, the cells its census places bodies on
+    /// (`nav::CensusProof::cells`).
+    pub(super) census_cells: BTreeMap<String, Vec<[i32; 3]>>,
 }
 
 /// The proofs over the assembled world — walk, waves, lanes, branches,
@@ -148,6 +151,7 @@ pub(super) fn prove_world(
     // over the forced route's legs below. `None` for a campaign that assembles
     // no world; the caller prints the line either way.
     let mut pulse_gate: Option<crate::compiler::pulse::PulseGate> = None;
+    let mut census_cells: BTreeMap<String, Vec<[i32; 3]>> = BTreeMap::new();
 
     let (moves, actor_moves, wave_placements, wave_rings, lane_routes, payload_plans): (
         Vec<crate::compiler::nav::MovePlan>,
@@ -532,6 +536,43 @@ pub(super) fn prove_world(
                     });
                 }
             }
+            // **spec-0136: a hop passes through no block** (`DW1103`). It reads
+            // the plan and the assembled blocks alone. The line prints before
+            // the verdict; a campaign with no hop prints none.
+            if crate::compiler::hop::declares_one(plan) {
+                let (binding, findings) = crate::compiler::hop::check(plan, world, blocks);
+                crate::note!("{}", binding.line());
+                if let Some((first, rest)) = findings.split_first() {
+                    for extra in rest {
+                        eprintln!("{} [error] build: {}", extra.code, extra.message);
+                    }
+                    return Err(BuildFailure::Diagnostic {
+                        code: first.code,
+                        message: first.message.clone(),
+                    });
+                }
+            }
+            // **spec-0139: every checkpoint of a race can be passed, one at a
+            // time** (`DW1118`). The line prints before the verdict; a campaign
+            // with no race prints none.
+            if crate::compiler::nav::race::declares_one(plan) {
+                let (binding, findings) = crate::compiler::nav::race::check(plan, world);
+                crate::note!("{}", binding.line());
+                if let Some((first, rest)) = findings.split_first() {
+                    for extra in rest {
+                        eprintln!("{} [error] build: {}", extra.code, extra.message);
+                    }
+                    return Err(BuildFailure::Diagnostic {
+                        code: first.code,
+                        message: first.message.clone(),
+                    });
+                }
+            }
+            // **spec-0140: the modes the build read, and the exported path's
+            // walk through them.** A campaign with no mode prints no line.
+            if crate::compiler::mode::declares_one(plan) {
+                crate::note!("{}", crate::compiler::mode::gate(plan).line());
+            }
             // **spec-0092: a lightning bolt strikes clear of every posted body and
             // every block it would rewrite** (`DW0958`, `DW0959`). Asked where the
             // firework is, for the firework's reason: its reach rule reads
@@ -591,6 +632,12 @@ pub(super) fn prove_world(
             // pinned registry, never written by hand, and every build states
             // the set its proofs read.
             crate::note!("{}", delvewright_dsl::blockshape::doors_by_hand().line());
+            // spec-0138 §8: the grade's ledger, beside the clear-width one;
+            // its line is printed by the validation every build runs.
+            if let Some(grade) = delvewright_dsl::siteplan::grade::GradeBinding::of(plan.campaign) {
+                let sha = super::text::sha256_hex(grade.grade.terrain_rows().as_bytes());
+                put_json(out, "validation/grade.json", &grade.to_json(&sha));
+            }
             // DW1057 (spec-0120): every way's declared clear width is clear
             // along the whole way, in every state its cells can take, and
             // nothing excuses a column that is not. It reads the plan, the blocks as shipped and the runtime
@@ -778,6 +825,48 @@ pub(super) fn prove_world(
                 let (route_binding, route_verdict) =
                     crate::compiler::nav::check_critical_path_bound(plan, world);
                 crate::note!("{}", route_binding.line());
+                // spec-0135 §4: the proofs over the vehicle class, judged before
+                // the route's verdict so a vehicle out of its medium is named
+                // as that, not as the leg it could not carry.
+                {
+                    let (vb, vehicle_verdict) = crate::compiler::nav::vehicle::judge_plan_vehicles(
+                        plan,
+                        world,
+                        route_binding.ridden,
+                    );
+                    crate::note!("{}", vb.line());
+                    for (k, s) in plan.critical_path.iter().enumerate() {
+                        let crate::compiler::plan::Step::Ride {
+                            vehicle_id,
+                            steering_item: Some(item),
+                            ..
+                        } = s
+                        else {
+                            continue;
+                        };
+                        let held = plan.movement.first_held(&[item.as_str()]);
+                        if held.is_none_or(|h| h > k) {
+                            return Err(BuildFailure::Diagnostic {
+                                code: delvewright_dsl::vehicle::VEHICLE_CARRIES_NO_RIDER,
+                                message: format!(
+                                    "the critical path rides `{vehicle_id}` at step {k}, and a \
+                                     rider steers it only holding `{item}` — which {}. A mount \
+                                     with an empty hand walks where its own AI takes it. Put \
+                                     `{item}` in every class's kit, or give it by a `give-item` \
+                                     before the ride.",
+                                    match held {
+                                        None => "nothing in the campaign gives".to_string(),
+                                        Some(h) => format!("the party first holds at step {h}"),
+                                    }
+                                ),
+                            });
+                        }
+                    }
+                    vehicle_verdict.map_err(|f| BuildFailure::Diagnostic {
+                        code: f.code,
+                        message: f.message,
+                    })?;
+                }
                 route_verdict?;
                 legs_carried = route_binding.carried;
                 // DW1044: a trigger the path performs to pay a flag a later
@@ -1088,7 +1177,13 @@ pub(super) fn prove_world(
                 let listening = crate::compiler::sculk::Listening::of(
                     &assembled.blocks,
                     &crate::compiler::sculk::runtime_writes(plan),
-                );
+                )
+                .with_free_bodies(crate::compiler::sculk::free_body_reach(
+                    plan,
+                    world,
+                    &assembled.blocks,
+                    &waves,
+                ));
                 // spec-0102: every pulse's derived range over the standable
                 // cells of its place, and its listening stations on these
                 // legs. The binding is printed before the verdict, a refusal
@@ -1103,11 +1198,75 @@ pub(super) fn prove_world(
                     warnings.extend(gate.findings());
                     pulse_gate = Some(gate);
                 }
+                // spec-0134 §10: what the route swims, and the breath debt
+                // stated, not judged: the longest submerged run of every leg.
+                // spec-0134 §2: a shot owes a bow and arrows (`DW1090`) and a
+                // stance an arrow's arc reaches its target from (`DW1091`).
+                {
+                    let shots = crate::compiler::nav::check_shots(plan, world).map_err(|f| {
+                        BuildFailure::Diagnostic {
+                            code: f.code,
+                            message: f.message,
+                        }
+                    })?;
+                    crate::note!("{}", shots.line());
+                    // An area `interact` owes an uncovered top face and a
+                    // stance its use reaches it from (`DW1143`).
+                    let areas = crate::compiler::nav::check_areas(plan, world).map_err(|f| {
+                        BuildFailure::Diagnostic {
+                            code: f.code,
+                            message: f.message,
+                        }
+                    })?;
+                    crate::note!("{}", areas.line());
+                }
+                // spec-0134 §1: a census's bodies reach their box (`DW1089`).
+                {
+                    let census =
+                        crate::compiler::nav::check_censuses(plan, world).map_err(|f| {
+                            BuildFailure::Diagnostic {
+                                code: f.code,
+                                message: f.message,
+                            }
+                        })?;
+                    crate::note!("{}", census.binding.line());
+                    census_cells = census.cells;
+                }
+                let water = crate::compiler::waypoints::water_json(world, &routes);
+                crate::note!("{}", crate::compiler::waypoints::water_line(&water));
                 if !routes.is_empty() {
+                    put_json(out, "validation/water.json", &water);
+                }
+                // A leg that swims was priced at the swim entry, which the gym
+                // has not walked: `DW0813` names it (spec-0134 §10).
+                if routes.iter().any(|l| !l.water.is_empty()) {
+                    let table = delvewright_dsl::metrics::Metrics::table();
+                    let mut reads = delvewright_dsl::metrics::Reads::new();
+                    let _ = table.swim_ticks_per_block(&mut reads);
+                    warnings.extend(table.notice(&reads, "build"));
+                }
+                if !routes.is_empty() {
+                    // DW1140: a despawn the path fires before its actor can
+                    // stand. The binding is printed before the verdict.
+                    let (despawns, verdict) = crate::compiler::waypoints::check_despawns(
+                        plan,
+                        &plan.critical_path,
+                        &plan.path_firing,
+                        &routes,
+                    );
+                    crate::note!("{}", despawns.line());
+                    verdict?;
+                    let free = crate::compiler::waypoints::free_bodies(
+                        plan,
+                        &plan.critical_path,
+                        &plan.path_firing,
+                        &routes,
+                    );
                     let doc = crate::compiler::waypoints::waypoints_json(
                         plan,
                         &routes,
                         &listening,
+                        &free,
                         &plan.critical_path_sneak,
                         &proven_jumps,
                     );
@@ -1370,6 +1529,7 @@ pub(super) fn prove_world(
     };
     Ok(WorldProofs {
         pulse_gate,
+        census_cells,
         moves,
         actor_moves,
         wave_placements,
@@ -1439,22 +1599,23 @@ fn prove_branch_world(
     // The branch's own links (spec-0083 §6): taken over its own steps and gate
     // model, then spliced into its path.
     let (unlinked_events, unlinked_ancestors) = plan.branch_gate_model(&unlinked);
-    let takes = if plan.links.is_empty() && !unlinked_events.has_keep_out() {
-        plan::LinkTakes::default()
-    } else {
-        let (region_events, ancestors) = (unlinked_events, unlinked_ancestors);
-        let ancestor =
-            |g: usize, s: usize| g == 0 || ancestors.get(&s).is_some_and(|a| a.contains(&g));
-        crate::compiler::nav::take_branch_links(
-            plan,
-            world,
-            campaign_spawn(plan),
-            &unlinked,
-            &region_events,
-            &ancestor,
-        )
-        .map_err(label)?
-    };
+    let takes =
+        if plan.links.is_empty() && !unlinked_events.has_keep_out() && plan.vehicles.is_empty() {
+            plan::LinkTakes::default()
+        } else {
+            let (region_events, ancestors) = (unlinked_events, unlinked_ancestors);
+            let ancestor =
+                |g: usize, s: usize| g == 0 || ancestors.get(&s).is_some_and(|a| a.contains(&g));
+            crate::compiler::nav::take_branch_links(
+                plan,
+                world,
+                campaign_spawn(plan),
+                &unlinked,
+                &region_events,
+                &ancestor,
+            )
+            .map_err(label)?
+        };
     let cp = if takes.is_empty() {
         unlinked
     } else {
@@ -1474,21 +1635,38 @@ fn prove_branch_world(
     )
     .map_err(label)?;
     crate::compiler::notes::mark("branch world: path checked");
+    if !plan.vehicles.is_empty() {
+        crate::note!(
+            "vehicle binding, {who}: {} ride leg(s) on its path",
+            cp.steps
+                .iter()
+                .filter(|s| matches!(s, plan::Step::Ride { .. }))
+                .count()
+        );
+    }
     let routes = crate::compiler::nav::branch_path_routes(
         world,
         campaign_spawn(plan),
         &cp.steps,
         &cp.transport_by_step,
+        plan.act_stances.get(),
         &region_events,
         &ancestor,
     );
     crate::compiler::nav::verify_exported_routes(world, &routes).map_err(label)?;
     crate::compiler::notes::mark("branch world: routes planned and verified");
+    if !routes.is_empty() {
+        crate::compiler::waypoints::check_despawns(plan, &cp.steps, &cp.firing, &routes)
+            .1
+            .map_err(label)?;
+    }
     let waypoints = (!routes.is_empty()).then(|| {
+        let free = crate::compiler::waypoints::free_bodies(plan, &cp.steps, &cp.firing, &routes);
         crate::compiler::waypoints::waypoints_json(
             plan,
             &routes,
             listening,
+            &free,
             &cp.sneak_by_step,
             proven_jumps,
         )

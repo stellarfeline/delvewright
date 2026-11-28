@@ -149,6 +149,7 @@
         "note": "One stamp of the same shard per rotation — four placements rather than one, because a rotation is a property of the PLACEMENT. Kept off the critical path on purpose: a shard is solid, and the route stays open."
       },
       {
+        "applied": "at-build",
         "area": "area/hall",
         "edits": [
           {
@@ -835,9 +836,207 @@
         ],
         "id": "batch/lay-the-barrier",
         "note": "A pocket in the north-east corner whose only way in is a full-cube course in a wall line. Three declared bodies walk here and each has to make the move its species does or does not allow, which is what makes their `traversal` declarations paid for rather than decorative."
+      },
+      {
+        "area": "area/long-hall",
+        "edits": [
+          {
+            "name": "region/pool-near-rim",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-long-hall"
+              },
+              "kind": "box",
+              "max": [
+                6,
+                1,
+                11
+              ],
+              "min": [
+                4,
+                1,
+                11
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:polished_deepslate",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/pool-near-rim",
+            "verb": "fill"
+          },
+          {
+            "name": "region/pool-far-rim",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-long-hall"
+              },
+              "kind": "box",
+              "max": [
+                6,
+                1,
+                13
+              ],
+              "min": [
+                4,
+                1,
+                13
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:polished_deepslate",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/pool-far-rim",
+            "verb": "fill"
+          },
+          {
+            "name": "region/pool",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-long-hall"
+              },
+              "kind": "box",
+              "max": [
+                6,
+                1,
+                12
+              ],
+              "min": [
+                4,
+                1,
+                12
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:water",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/pool",
+            "verb": "fill"
+          }
+        ],
+        "id": "batch/sink-the-pool",
+        "note": "A pool across the long hall's whole width, a rim either side, so the party's route to the hall's end swims one course of water and climbs out over the far rim: the leg the route proof crosses by swimming (spec-0134 §10), exported with its `water` cells, and the course the bot swims. The hall's walls close it on both sides, so the walk cannot go round."
+      },
+      {
+        "applied": "by-effect",
+        "area": "area/hall",
+        "edits": [
+          {
+            "name": "region/west-floor-edge",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-hall"
+              },
+              "kind": "box",
+              "max": [
+                1,
+                2,
+                12
+              ],
+              "min": [
+                1,
+                2,
+                4
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "matching": [
+              "minecraft:stone",
+              "minecraft:cobblestone",
+              "minecraft:mossy_cobblestone"
+            ],
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:sea_lantern",
+                  "weight": 1.0
+                }
+              ],
+              "scale": 0.35
+            },
+            "region": "region/west-floor-edge",
+            "verb": "replace"
+          }
+        ],
+        "id": "batch/light-the-floor-lamps",
+        "note": "A row of floor lamps along the west wall, set in when the party reaches the counter (spec-0134 §6). Exercises `applied: by-effect` and `apply-edits`: resolved and judged at build with and without it, written by `edit_light_the_floor_lamps`."
+      },
+      {
+        "applied": "at-build",
+        "area": "area/annex",
+        "edits": [
+          {
+            "name": "region/annex-corner",
+            "shape": {
+              "frame": {
+                "anchor": "anchor/annex-threshold",
+                "kind": "anchor-relative"
+              },
+              "kind": "box",
+              "max": [
+                -2,
+                0,
+                -2
+              ],
+              "min": [
+                -2,
+                0,
+                -2
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:chest[facing=south,type=single]",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/annex-corner",
+            "verb": "fill"
+          }
+        ],
+        "id": "batch/annex-a-chest-nobody-claims",
+        "note": "A chest in the annex entry's corner that no declaration claims: the gallery's one scenery container, in the one place holding no container that matters, so the containers notice has something to speak for."
       }
     ]
   },
-  "dsl_version": "0.71.0",
+  "dsl_version": "0.89.0",
   "stage": "world-edits"
 }

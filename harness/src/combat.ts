@@ -86,7 +86,13 @@ export interface MusterType {
 /** One declared stack, as the multiset comparison expects to find it. */
 export interface MusterProfile {
   readonly typeIndex: number;
+  /** Bodies of this stack one player meets: the declared `base`. */
   readonly count: number;
+  /**
+   * Bodies it adds for each further player present at the spawn (spec-0134
+   * §4): `count + perPlayer × (n − 1)` for `n` players. Absent is 0.
+   */
+  readonly perPlayer?: number;
   readonly mask: number;
   readonly label: string;
   readonly maxHealth?: number;
@@ -115,8 +121,13 @@ export interface MusterPlan {
   readonly scale: number;
   /** What a holder reads where the probe deliberately did not ask. */
   readonly unread: number;
-  /** Bodies the wave seats in total. */
+  /** Bodies the wave seats in total for one player. */
   readonly bodies: number;
+  /**
+   * The `dw.sys` holder a scaling wave's spawn writes the party size it
+   * seated for to (spec-0134 §4); absent for a wave of constants.
+   */
+  readonly partySize?: string;
   /** Declared facts this probe puts a question to — the binding count. */
   readonly checked: number;
   readonly types: readonly MusterType[];
@@ -197,6 +208,10 @@ function parseMusterPlan(v: unknown, pointer: string): MusterPlan {
     if (!Number.isInteger(count) || (count as number) <= 0) {
       throw new CombatPlanParseError(`${pp}/count`, "expected a positive integer");
     }
+    const perPlayer = pr["per_player"];
+    if (!Number.isInteger(perPlayer) || (perPlayer as number) < 0) {
+      throw new CombatPlanParseError(`${pp}/per_player`, "expected a non-negative integer");
+    }
     const mask = pr["mask"];
     if (!Number.isInteger(mask) || (mask as number) < 0) {
       throw new CombatPlanParseError(`${pp}/mask`, "expected a non-negative integer");
@@ -208,6 +223,7 @@ function parseMusterPlan(v: unknown, pointer: string): MusterPlan {
     return {
       typeIndex: typeIndex as number,
       count: count as number,
+      perPlayer: perPlayer as number,
       mask: mask as number,
       label,
       maxHealth: num(pr, "max_health", pp),
@@ -225,10 +241,27 @@ function parseMusterPlan(v: unknown, pointer: string): MusterPlan {
     scale,
     unread: int("unread"),
     bodies: int("bodies"),
+    ...partySizeOf(v, pointer),
     checked: int("checked"),
     types,
     profiles,
   };
+}
+
+/**
+ * The muster's `party_size`: required, a holder name for a wave that scales
+ * and `null` for one of constants.
+ */
+function partySizeOf(v: Record<string, unknown>, pointer: string): { partySize?: string } {
+  if (!("party_size" in v)) {
+    throw new CombatPlanParseError(`${pointer}/party_size`, "required: a holder name or null");
+  }
+  const x = v["party_size"];
+  if (x === null) return {};
+  if (typeof x !== "string" || x.length === 0) {
+    throw new CombatPlanParseError(`${pointer}/party_size`, "expected a holder name or null");
+  }
+  return { partySize: x };
 }
 
 /** The three functions the ladder calls to measure one wave by tag. */
@@ -614,7 +647,7 @@ export function scriptedDeathCommand(): string {
  * The gamemode a player must be in for a scripted death to be takeable at all.
  *
  * A spectator is invulnerable, so `/damage` does nothing to one — and the engine
- * says the same thing from the other side: every `damage-players` effect the
+ * says the same thing from the other side: every `damage` effect the
  * compiler emits carries `tag=!dw_cutscene`, the tag a cutscene adds to `@a` in the
  * same breath as `gamemode spectator @a`.
  */
@@ -1204,24 +1237,13 @@ function near(a: Vec3Tuple, b: Vec3Tuple, radius: number): boolean {
 }
 
 /**
- * Why the die-retry stage may not script a death at an encounter.
- *
- * `reds` is the whole reason this is a structure rather than a string. Both gaps
- * stop the scripted death, but they are different KINDS of fact:
- *
- *   * `unarmed` is about the RUN — the proof walked past the fire it was about to
- *     be measured against. That is the harness's own gap, and it reds the stage;
- *   * `no-checkpoint` is about the CONTENT — the campaign fires no checkpoint
- *     before this fight at all, so every death here is a full restart by design.
- *     Whether that is acceptable is a pacing judgement the compiler already owns
- *     (`DW0379` retry cost, the checkpoint proofs `DW0315`/`DW0316`), so the
- *     harness states it and declines to grade it.
+ * Why the die-retry stage may not script a death at an encounter: the proof
+ * walked past the fire it was about to be measured against. That is the
+ * harness's own gap, and it reds the stage.
  */
 export interface CheckpointPreconditionGap {
-  readonly kind: "unarmed" | "no-checkpoint";
+  readonly kind: "unarmed";
   readonly finding: string;
-  /** Whether this gap makes the die-retry stage RED, or is advisory only. */
-  readonly reds: boolean;
 }
 
 /**
@@ -1236,23 +1258,20 @@ export interface CheckpointPreconditionGap {
  *
  * The harness settles it from the two artifacts it already holds: the path's
  * `rest` steps say which checkpoints are bonfires, and the executor knows which
- * of those it performed. Four cases, and only two of them stop the death:
+ * of those it performed. Four cases, and only one of them stops the death:
  *
  *   * the governing checkpoint sits on a bonfire the bot rested at → armed,
  *     proceed;
  *   * it matches no bonfire in the path → an ordinary `set-checkpoint`, which
  *     arms itself when its beat fires. Nothing to contradict, proceed;
+ *   * the plan names **no governing checkpoint at all** → the campaign fires none
+ *     before this fight, so a death respawns at world spawn and the walk back
+ *     starts there. That IS the loop a player has here, so it is the loop the
+ *     stage proves: proceed. (`fire_step < i` means a checkpoint armed by the
+ *     encounter's own kill step is correctly NOT its governing one.)
  *   * it sits on a bonfire the bot walked past → **unarmed**, and a scripted
  *     death here would measure the campaign against a respawn point the player
- *     loop was never performed for. Red;
- *   * the plan names **no governing checkpoint at all** → the campaign fires none
- *     before this fight, so a death respawns at world spawn and the retry loop is
- *     a full restart. Advisory: this is a content fact, and in a souls campaign a
- *     design smell, but the compiler's checkpoint/retry-cost rules are what judge
- *     it. This is not hypothetical — `fire_step < i` means a checkpoint armed
- *     by the encounter's own kill step is correctly NOT its governing one, and
- *     souls-bonfire's encounter truthfully reports none. Reading it as "armed"
- *     instead is the answer that flatters the campaign.
+ *     loop was never performed for. Red.
  */
 export function checkpointPrecondition(
   enc: Encounter,
@@ -1260,20 +1279,7 @@ export function checkpointPrecondition(
   rested: ReadonlySet<number>,
   beforeStep: number,
 ): CheckpointPreconditionGap | undefined {
-  if (enc.checkpoint === undefined) {
-    return {
-      kind: "no-checkpoint",
-      reds: false,
-      finding:
-        `${enc.wave}: die-retry precondition: no governing checkpoint — die-retry cannot ` +
-        `prove safe death here. The plan names no checkpoint fired before this encounter, so ` +
-        `a death respawns at world spawn and the retry loop is a full restart of the delve. ` +
-        `No death was taken. Advisory, not a failure: this is a CONTENT fact about where the ` +
-        `campaign puts its rest points, and the compiler's rules own that judgement (DW0379 ` +
-        `retry cost, DW0315/DW0316 checkpoint proofs) — the harness only reports that this ` +
-        `fight's retry loop went unproven.`,
-    };
-  }
+  if (enc.checkpoint === undefined) return undefined;
   // Matched by POSITION, never by step order: what makes a checkpoint unarmed is
   // that nobody has rested at it yet, and that is true whether the path rests
   // there later or never. Order only changes the sentence.
@@ -1292,7 +1298,6 @@ export function checkpointPrecondition(
         `this encounter (path step ${fire.step})`;
   return {
     kind: "unarmed",
-    reds: true,
     finding:
       `${enc.wave}: die-retry precondition: no checkpoint armed — ${why}, so the governing ` +
       `checkpoint at ${enc.checkpoint.join(",")} has never moved. A bonfire ARMS on arrival ` +
@@ -1300,6 +1305,105 @@ export function checkpointPrecondition(
       `measure the delve against world spawn. No death was taken — this is a gap in the ` +
       `proof, not a fault in the encounter.`,
   };
+}
+
+/** The tag a body carries while a die-retry trial holds it still. */
+export const RETRY_HELD_TAG = "dw_retry_held";
+
+/**
+ * **What a die-retry trial holds still while it runs**, at a fight whose own
+ * bodies may fire a story trigger the walked world never performs (the kill
+ * step's `unattended`, critical-path format 13).
+ *
+ * A death takes the party off the fight. In play the fight goes on without it:
+ * the bodies walk where they would, and where the compiler shows one of them
+ * may walk into a census box whose trigger writes the world, a death there can
+ * hand the story to that trigger's world — the festival town's raid, whose
+ * pillagers march on the cake while the party wakes in the inn. That outcome is
+ * a world of its own, walked to its end by its own run. The trial proves the
+ * other side of the same moment: the party got back first — the respawn, the
+ * kit, every objective kept, the walk back and a fight still standing to win —
+ * and so it must not hand the run to another world while it does.
+ *
+ * So from its first scripted death to its end the trial holds still (`NoAI`)
+ * every body the compiler states a census may count among this fight's bodies:
+ * the `story_bodies` rows (format 14) whose `waves` name the fight's wave —
+ * every census that may count one of its bodies (`CensusOf::may_count_wave`,
+ * the set the step's `unattended` was filtered by) and the wave itself. A body
+ * already without its AI is never taken, so the release never wakes a puppet.
+ *
+ * `undefined` when the step names no such trigger. A step that names one with
+ * no row to hold is a trial the run cannot take without leaving its world: a
+ * red finding, never a skip.
+ */
+export type RetryHold =
+  | { readonly kind: "hold"; readonly triggers: readonly string[]; readonly selects: readonly string[] }
+  | { readonly kind: "unholdable"; readonly finding: string };
+
+export function retryHold(
+  wave: string,
+  unattended: readonly string[] | undefined,
+  storyBodies: readonly { readonly select: string; readonly waves: readonly string[] }[],
+): RetryHold | undefined {
+  if (unattended === undefined || unattended.length === 0) return undefined;
+  const selects = [...new Set(storyBodies.filter((b) => b.waves.includes(wave)).map((b) => b.select))];
+  const named = unattended.map((t) => `\`${t}\``).join(", ");
+  if (selects.length === 0) {
+    return {
+      kind: "unholdable",
+      finding:
+        `${wave}: die-retry: the fight's own bodies may fire ${named} while the party is away, ` +
+        `and the path's \`story_bodies\` names no body of this wave to hold still while the trial ` +
+        `runs — a death here would carry the run out of the world it is judged against, so ` +
+        `no death was taken and this fight's retry loop is unproven in this world.`,
+    };
+  }
+  return { kind: "hold", triggers: [...unattended], selects };
+}
+
+/** The commands that hold still every body of `selects` that has its AI. Run
+ * as their bodies, so a selector that matches none answers nothing. */
+export function retryHoldCommands(selects: readonly string[]): string[] {
+  return [
+    ...selects.map(
+      (s) =>
+        `/execute as @e[${s},tag=!${RETRY_HELD_TAG},nbt=!{NoAI:1b}] run tag @s add ${RETRY_HELD_TAG}`,
+    ),
+    `/execute as @e[tag=${RETRY_HELD_TAG}] run data merge entity @s {NoAI:1b}`,
+  ];
+}
+
+/** The marker the held count is spoken under. */
+const RETRY_HELD_MARKER = "[dw:retry-held ";
+
+/**
+ * How many bodies the hold stands on, asked of the server and spoken as
+ * `[dw:retry-held <n>]`: a delve seals `send_command_feedback` off, so the
+ * count is stored and told back, never read off command feedback.
+ */
+export const RETRY_HELD_COUNT_COMMANDS: readonly string[] = [
+  `/execute store result storage dw_harness:retry n int 1 if entity @e[tag=${RETRY_HELD_TAG}]`,
+  `/tellraw @s ${JSON.stringify([RETRY_HELD_MARKER, { storage: "dw_harness:retry", nbt: "n" }, "]"])}`,
+];
+
+/** The held count in a reply to {@link RETRY_HELD_COUNT_COMMANDS}, or
+ * `undefined` when the reply does not carry it. */
+export function retryHeldCount(lines: readonly string[]): number | undefined {
+  for (const line of lines) {
+    const at = line.indexOf(RETRY_HELD_MARKER);
+    if (at < 0) continue;
+    const m = /^(\d+)\]/.exec(line.slice(at + RETRY_HELD_MARKER.length));
+    if (m) return Number(m[1]);
+  }
+  return undefined;
+}
+
+/** The commands that give every held body its AI back. */
+export function retryReleaseCommands(): string[] {
+  return [
+    `/execute as @e[tag=${RETRY_HELD_TAG}] run data merge entity @s {NoAI:0b}`,
+    `/execute as @e[tag=${RETRY_HELD_TAG}] run tag @s remove ${RETRY_HELD_TAG}`,
+  ];
 }
 
 /** Every finding across a stage's trials, in order. */
@@ -1327,13 +1431,17 @@ export function dieRetryFidelityGaps(trials: readonly DeathTrial[]): string[] {
  * findings, and therefore read `passed: true` — which is exactly how a run that
  * aborted at its first scripted death reported a green die-retry stage.
  * Coverage closes that: the stage owes `expected` COMPLETED trials for
- * every encounter the compiler put in the plan, and anything less is a stage
- * that did not prove its property, whatever else went right.
+ * every encounter the world fields, and anything less is a stage that did not
+ * prove its property, whatever else went right. There is no exemption: an
+ * encounter the stage declined to die at (`declined`, whose reason a finding
+ * above already states) is unproven in this world, and no other world's run is
+ * read in its place.
  */
 export function dieRetryCoverageFailures(
   plan: readonly Encounter[],
   engagedWaves: ReadonlySet<string>,
   trials: readonly DeathTrial[],
+  declined: ReadonlySet<string> = new Set(),
   expected: number = DIE_RETRY_DEATHS,
 ): string[] {
   const out: string[] = [];
@@ -1341,7 +1449,12 @@ export function dieRetryCoverageFailures(
     const recorded = trials.filter((t) => t.wave === enc.wave);
     const proved = recorded.filter((t) => t.completed).length;
     if (proved >= expected) continue;
-    if (engagedWaves.has(enc.wave)) {
+    if (declined.has(enc.wave)) {
+      out.push(
+        `${enc.wave}: the die-retry stage took no death at this encounter (the precondition ` +
+          `above says why), so its retry loop is proven in no world this run walked.`,
+      );
+    } else if (engagedWaves.has(enc.wave)) {
       out.push(
         `${enc.wave}: the die-retry stage ENGAGED this encounter but proved only ` +
           `${proved}/${expected} scripted death(s) (${recorded.length} recorded). ` +
@@ -1357,6 +1470,63 @@ export function dieRetryCoverageFailures(
   return out;
 }
 
+/**
+ * **The die-retry stage's failures in one world**, in the order a reader needs
+ * them: why the stage declined an encounter first (an unarmed checkpoint, a
+ * trigger with no body to hold), then every trial's verdict, then the
+ * coverage of every encounter the world fields — none exempt, so an encounter
+ * declined here is red here, whatever any other world proved.
+ */
+export function dieRetryStageFailures(input: {
+  readonly ran: boolean;
+  readonly fielded: readonly Encounter[];
+  readonly engaged: ReadonlySet<string>;
+  readonly declined: ReadonlySet<string>;
+  readonly trials: readonly DeathTrial[];
+  readonly preconditionFindings: readonly string[];
+  readonly unholdableFindings: readonly string[];
+}): string[] {
+  return [
+    ...input.preconditionFindings,
+    ...input.unholdableFindings,
+    ...dieRetryFindings(input.trials),
+    ...(input.ran
+      ? dieRetryCoverageFailures(input.fielded, input.engaged, input.trials, input.declined)
+      : []),
+  ];
+}
+
+/**
+ * **The encounters this world fields**: the plan's entries whose `kill` step —
+ * the same objective on the same wave — the walked path carries, in plan order,
+ * and the rest beside them.
+ *
+ * There is one `combat-plan.json`, over the main path, and every story world's
+ * path reads it (spec-0108). A world whose story takes a fight off its path —
+ * the raid lost, its waves despawned and their objectives failed — puts that
+ * fight in front of no player, and its path carries no `kill` step for it. The
+ * die-retry stage owes its trials for what the world fields, read off the
+ * compiler's own path; a wave the path does field is owed in full.
+ */
+export function fieldedEncounters(
+  plan: readonly Encounter[],
+  steps: readonly { readonly action: string; readonly objective?: string; readonly wave?: string }[],
+): { readonly fielded: Encounter[]; readonly unfielded: Encounter[] } {
+  const kills = new Set(
+    steps.flatMap((s) =>
+      s.action === "kill" && s.objective !== undefined && s.wave !== undefined
+        ? [`${s.objective}\u0000${s.wave}`]
+        : [],
+    ),
+  );
+  const fielded: Encounter[] = [];
+  const unfielded: Encounter[] = [];
+  for (const e of plan) {
+    (kills.has(`${e.objective}\u0000${e.wave}`) ? fielded : unfielded).push(e);
+  }
+  return { fielded, unfielded };
+}
+
 // ---------------------------------------------------------------------------
 // The die-retry stage's own binding count (playtest-methodology.md rule 1)
 // ---------------------------------------------------------------------------
@@ -1366,28 +1536,15 @@ export function dieRetryCoverageFailures(
  *
  * ## Why this exists
  *
- * The stage's precondition is an ARMED checkpoint before a mandatory encounter,
- * and an encounter that has none is excluded with an advisory — correctly,
- * because where a campaign puts its rest points is a content judgement the
- * compiler's rules own, not the bot's. But the arithmetic downstream of that
- * exclusion is `dieRetryCoverageFailures` over an already-emptied list, so a build
- * where EVERY encounter is excluded produces no failures and reports
- * `passed: true`. The stage then reads as "dying is safe here" while having
- * scripted no death at all.
- *
- * That is not hypothetical and it is not rare: measured 2026-08-11 across every
- * campaign and fixture in both repos, **no build exercises a scripted death**.
- * `keep-trial` and `hollow-vigil` field encounters with no checkpoint before them;
- * `nobodys-cave-island` reports zero mandatory encounters; the drowned bell has no
- * stage documents yet. Every one of those runs was green on this stage.
- *
- * This is the same shape as the island's combat floor gate examining zero enemies
- * for nineteen rounds, and it gets the same treatment: the count travels in the
- * run artifact and an unbound stage says so out loud, so nobody has to notice an
- * empty `die_retry` array to learn that nothing was proven.
+ * A stage that takes no death has proven nothing about dying, whatever its
+ * verdict says. Every fielded encounter the stage did not prove reds it
+ * (`dieRetryCoverageFailures`); this count says how much it examined, so a
+ * reader never has to notice an empty `die_retry` array to learn that nothing
+ * was proven — the same treatment the island's combat floor gate got after
+ * examining zero enemies for nineteen rounds.
  */
 export interface DieRetryBinding {
-  /** Mandatory encounters the compiler put in the plan. */
+  /** Encounters this world fields. */
   readonly declared: number;
   /** Encounters the stage entered. */
   readonly engaged: number;
@@ -1395,10 +1552,14 @@ export interface DieRetryBinding {
   readonly deathsScripted: number;
   /** Of those, how many reached a verdict about the retry loop. */
   readonly trialsCompleted: number;
-  /** Encounters excluded because the campaign fires no checkpoint before them. */
-  readonly skippedNoCheckpoint: number;
   /** Encounters excluded because the governing checkpoint was never armed. */
   readonly skippedUnarmed: number;
+  /** Encounters excluded because a story trigger their bodies may fire had no
+   * body to hold still ({@link retryHold}). */
+  readonly skippedUnholdable: number;
+  /** Encounters whose trials ran with the bodies a census may count held
+   * still ({@link retryHold}). */
+  readonly held: number;
   /** True when no scripted death was taken — nothing about dying was examined. */
   readonly unbound: boolean;
   /** Why it examined nothing. `undefined` exactly when it examined something. */
@@ -1411,8 +1572,9 @@ export function dieRetryBinding(
   declared: number,
   engagedWaves: ReadonlySet<string>,
   trials: readonly DeathTrial[],
-  skippedNoCheckpoint: number,
   skippedUnarmed: number,
+  skippedUnholdable: number,
+  held: number,
 ): DieRetryBinding {
   const deathsScripted = trials.length;
   const base = {
@@ -1420,8 +1582,9 @@ export function dieRetryBinding(
     engaged: engagedWaves.size,
     deathsScripted,
     trialsCompleted: trials.filter((t) => t.completed).length,
-    skippedNoCheckpoint,
     skippedUnarmed,
+    skippedUnholdable,
+    held,
     unbound: deathsScripted === 0,
   };
   if (deathsScripted > 0) return base;
@@ -1432,20 +1595,14 @@ export function dieRetryBinding(
       "nothing about dying is proven or disproven by this run";
   } else if (declared === 0) {
     reason =
-      "this build declares NO mandatory encounter, so the stage had nothing to script a " +
+      "this world fields NO mandatory encounter, so the stage had nothing to script a " +
       "death at. A campaign whose fights are not named by a `kill` objective cannot have " +
       "its retry loop proven by this tier at all";
-  } else if (skippedNoCheckpoint >= declared) {
+  } else if (skippedUnarmed + skippedUnholdable > 0) {
     reason =
-      `all ${declared} mandatory encounter(s) were excluded because the campaign fires NO ` +
-      `checkpoint before them: every death there is a full restart, so the stage took no ` +
-      `death and proved nothing. Where the rest points go is a CONTENT judgement ` +
-      `(DW0379/DW0315/DW0316), but the consequence for this stage is that it examined zero`;
-  } else if (skippedUnarmed > 0) {
-    reason =
-      `${skippedUnarmed} encounter(s) were excluded because the governing checkpoint was ` +
-      `never armed — the run's own gap, not the delve's — and no other encounter yielded a ` +
-      `scripted death`;
+      `${skippedUnarmed + skippedUnholdable} encounter(s) were excluded (${skippedUnarmed} for a ` +
+      `governing checkpoint never armed, ${skippedUnholdable} for a story trigger with no body ` +
+      `to hold) and no other encounter yielded a scripted death`;
   } else {
     reason =
       `the stage ran over ${declared} declared encounter(s) and took NO scripted death; ` +

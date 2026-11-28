@@ -4,6 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::moves::{BodyKey, Repeat};
 use crate::{
     ActorId, AnchorId, CameraShot, CameraSubject, Carrier, CutsceneParty,
     DEFAULT_COLLAPSE_FALLING_BLOCK, DEFAULT_VOLLEY_INTERVAL, DEFAULT_VOLLEY_PROJECTILE,
@@ -128,14 +129,31 @@ pub struct QuestEffect {
     /// none.
     #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
     pub within: Option<StealthZone>,
+    /// **The effect happens more than once** (spec-0136 §4): `times` firings,
+    /// `every_ticks` apart. On the envelope, reaching every verb that keeps a
+    /// cadence ([`Verb::keeps_cadence`]: a body's move, a `particle`, a
+    /// `play-sound`); refused on a verb that happens once (`DW1102`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Repeat>,
+    /// **Each body of the cast starts this many ticks after the one before
+    /// it** (spec-0136 §4), in the order the effect lists them. Needs at
+    /// least two bodies (`DW1102`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub stagger_ticks: Option<u32>,
     /// What the effect does.
     #[serde(flatten)]
     pub verb: Verb,
 }
 
-/// **Who a player-facing effect addresses** (spec-0085 §3.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
+/// **Who an effect addresses** (spec-0085 §3.2, spec-0134 §9): `party` or
+/// `actor` — players — or the bodies of one wave (`{"wave": id}`) or one
+/// actor (`{"actor": id}`), through the tag the engine puts on them. A body
+/// audience is admitted on the verbs that act on a body
+/// ([`Verb::addresses_bodies`]: `give-effect`, `clear-effect`, `damage`) and
+/// refused on a verb that only reaches a player (`DW0942`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "AudienceWire", into = "AudienceWire")]
 pub enum EffectAudience {
     /// Every player — `@a`.
     Party,
@@ -144,14 +162,136 @@ pub enum EffectAudience {
     /// Emitted `@s`, so it exists only where emission has an acting player
     /// (`DW0503`).
     Actor,
+    /// The standing bodies of a stage-5 wave (`@e[tag=dw_wave_<id>]`).
+    Wave(WaveId),
+    /// The body of a stage-5 actor (`@e[tag=dw_actor_<id>,limit=1]`).
+    Body(ActorId),
+    /// The body of a stage-2 NPC (spec-0136) — `{"npc": id}`.
+    Npc(NpcId),
+    /// A cast of staged bodies, in the order they are listed (spec-0136) —
+    /// `{"bodies": [{"npc": id}, {"actor": id}, …]}`.
+    Bodies(Vec<BodyKey>),
+}
+
+/// The players an [`EffectAudience`] names, as the document spells them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum PlayerAudience {
+    /// Every player.
+    Party,
+    /// The acting player.
+    Actor,
+}
+
+/// `{"wave": id}` — a wave's bodies.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WaveAudience {
+    /// The wave (stage-5 `waves` ref).
+    pub wave: WaveId,
+}
+
+/// `{"actor": id}` — an actor's body.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ActorAudience {
+    /// The actor (stage-5 `actors` ref).
+    pub actor: ActorId,
+}
+
+/// The wire form of [`EffectAudience`]: a player token, or a body object.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+#[schemars(rename = "EffectAudience")]
+pub enum AudienceWire {
+    /// `party` or `actor`.
+    Players(PlayerAudience),
+    /// `{"wave": id}`.
+    Wave(WaveAudience),
+    /// `{"actor": id}`.
+    Body(ActorAudience),
+    /// `{"npc": id}`.
+    Npc(crate::moves::NpcKey),
+    /// `{"bodies": […]}`.
+    Bodies(BodiesAudience),
+}
+
+/// `{"bodies": […]}` — a cast of staged bodies.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BodiesAudience {
+    /// The bodies, in stagger order.
+    #[schemars(length(min = 1))]
+    pub bodies: Vec<BodyKey>,
+}
+
+impl From<AudienceWire> for EffectAudience {
+    fn from(w: AudienceWire) -> Self {
+        match w {
+            AudienceWire::Players(PlayerAudience::Party) => EffectAudience::Party,
+            AudienceWire::Players(PlayerAudience::Actor) => EffectAudience::Actor,
+            AudienceWire::Wave(w) => EffectAudience::Wave(w.wave),
+            AudienceWire::Body(a) => EffectAudience::Body(a.actor),
+            AudienceWire::Npc(n) => EffectAudience::Npc(n.npc),
+            AudienceWire::Bodies(b) => EffectAudience::Bodies(b.bodies),
+        }
+    }
+}
+
+impl From<EffectAudience> for AudienceWire {
+    fn from(a: EffectAudience) -> Self {
+        match a {
+            EffectAudience::Party => AudienceWire::Players(PlayerAudience::Party),
+            EffectAudience::Actor => AudienceWire::Players(PlayerAudience::Actor),
+            EffectAudience::Wave(wave) => AudienceWire::Wave(WaveAudience { wave }),
+            EffectAudience::Body(actor) => AudienceWire::Body(ActorAudience { actor }),
+            EffectAudience::Npc(npc) => AudienceWire::Npc(crate::moves::NpcKey { npc }),
+            EffectAudience::Bodies(bodies) => AudienceWire::Bodies(BodiesAudience { bodies }),
+        }
+    }
+}
+
+impl JsonSchema for EffectAudience {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "EffectAudience".into()
+    }
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        AudienceWire::json_schema(generator)
+    }
 }
 
 impl EffectAudience {
-    /// The token the document spells.
-    pub fn token(self) -> &'static str {
+    /// The token the document spells (`wave` / `actor` for a body audience's key).
+    pub fn token(&self) -> &'static str {
         match self {
             EffectAudience::Party => "party",
-            EffectAudience::Actor => "actor",
+            EffectAudience::Actor | EffectAudience::Body(_) => "actor",
+            EffectAudience::Wave(_) => "wave",
+            EffectAudience::Npc(_) => "npc",
+            EffectAudience::Bodies(_) => "bodies",
+        }
+    }
+
+    /// Whether this audience names bodies rather than players.
+    pub fn is_body(&self) -> bool {
+        !matches!(self, EffectAudience::Party | EffectAudience::Actor)
+    }
+
+    /// Whether this audience names **staged** bodies (spec-0136) — an NPC,
+    /// an actor, or a cast of them — the bodies a move is made by.
+    pub fn is_staged(&self) -> bool {
+        matches!(
+            self,
+            EffectAudience::Body(_) | EffectAudience::Npc(_) | EffectAudience::Bodies(_)
+        )
+    }
+
+    /// Whether this audience names an NPC (spec-0136): alone, or in a cast.
+    pub fn names_an_npc(&self) -> bool {
+        match self {
+            EffectAudience::Npc(_) => true,
+            EffectAudience::Bodies(b) => b.iter().any(|k| matches!(k, BodyKey::Npc(_))),
+            _ => false,
         }
     }
 }
@@ -165,6 +305,8 @@ impl From<Verb> for QuestEffect {
             happening: None,
             audience: None,
             within: None,
+            repeat: None,
+            stagger_ticks: None,
             verb,
         }
     }
@@ -257,6 +399,54 @@ impl QuestEffect {
         }
     }
 
+    /// The wave id if this is `despawn-wave` (spec-0133 §2).
+    pub fn despawn_wave(&self) -> Option<&WaveId> {
+        match &self.verb {
+            Verb::DespawnWave { wave } => Some(wave),
+            _ => None,
+        }
+    }
+
+    /// The vehicle a `seat-vehicle` or `despawn-vehicle` names (spec-0135 §2).
+    pub fn vehicle_ref(&self) -> Option<&crate::VehicleId> {
+        match &self.verb {
+            Verb::SeatVehicle { vehicle } | Verb::DespawnVehicle { vehicle } => Some(vehicle),
+            _ => None,
+        }
+    }
+
+    /// The batch id if this is `apply-edits` (spec-0134 §6).
+    pub fn apply_edits(&self) -> Option<&crate::EditBatchId> {
+        match &self.verb {
+            Verb::ApplyEdits { batch } => Some(batch),
+            _ => None,
+        }
+    }
+
+    /// The fill id if this is `fill-loot` (spec-0134 §6).
+    pub fn fill_loot(&self) -> Option<&crate::LootId> {
+        match &self.verb {
+            Verb::FillLoot { loot } => Some(loot),
+            _ => None,
+        }
+    }
+
+    /// `(objective, line)` if this is `record-outcome` (spec-0137 §2.2).
+    pub fn record_outcome(&self) -> Option<(&crate::ObjectiveId, &str)> {
+        match &self.verb {
+            Verb::RecordOutcome { objective, line } => Some((objective, line.as_str())),
+            _ => None,
+        }
+    }
+
+    /// The objective if this is `fail-objective`.
+    pub fn fail_objective(&self) -> Option<&crate::ObjectiveId> {
+        match &self.verb {
+            Verb::FailObjective { objective } => Some(objective),
+            _ => None,
+        }
+    }
+
     /// The flag id if this is `set-flag` (v0.3).
     pub fn set_flag(&self) -> Option<&FlagId> {
         match &self.verb {
@@ -265,17 +455,19 @@ impl QuestEffect {
         }
     }
 
-    /// The item id if this is `give-item` (v0.3).
+    /// The item id if this is a `give-item` that writes its stack out (v0.3).
+    /// A stack taken `from` an actor names its item through the actor's
+    /// equipment ([`crate::GiveSource::resolve`]).
     pub fn give_item(&self) -> Option<&str> {
         match &self.verb {
-            Verb::GiveItem { item, .. } => Some(item),
+            Verb::GiveItem { source, .. } => source.stack().map(|s| s.item.as_str()),
             _ => None,
         }
     }
 
     /// `true` if this is a `give-item` carrying a v0.4 display `name`.
     pub fn give_item_named(&self) -> bool {
-        matches!(self.verb, Verb::GiveItem { name: Some(_), .. })
+        matches!(&self.verb, Verb::GiveItem { source, .. } if source.stack().is_some_and(|s| s.name.is_some()))
     }
 
     /// The declared `carrier` if this is a `give-item` that states one (v0.6,
@@ -341,7 +533,7 @@ impl QuestEffect {
             | Verb::PlaySound { .. }
             // spec-0109's `stop-sound`.
             | Verb::StopSound { .. }
-            | Verb::DamagePlayers { .. }
+            | Verb::Damage { .. }
             | Verb::SetCheckpoint { .. }
             | Verb::Bonfire { .. }
             | Verb::BeginStealth { .. }
@@ -381,6 +573,33 @@ impl QuestEffect {
             | Verb::Particle { .. }
             // spec-0092's `lightning`.
             | Verb::Lightning { .. }
+            // spec-0133's `despawn-wave`.
+            | Verb::DespawnWave { .. }
+            // spec-0135's vehicle verbs.
+            | Verb::SeatVehicle { .. }
+            | Verb::DespawnVehicle { .. }
+            // spec-0134's `fill-loot`.
+            | Verb::FillLoot { .. }
+            // spec-0134's `apply-edits`.
+            | Verb::ApplyEdits { .. }
+            // spec-0137's `record-outcome`.
+            | Verb::RecordOutcome { .. }
+            | Verb::FailObjective { .. }
+            // spec-0135 §13's board verbs.
+            | Verb::ShowBoard { .. }
+            | Verb::HideBoard { .. }
+            | Verb::PlaceOnBoard { .. }
+            | Verb::StartRace { .. }
+            | Verb::EndRace { .. }
+            | Verb::EnterMode { .. }
+            | Verb::LeaveMode { .. }
+            // spec-0136's moves.
+            | Verb::Hop { .. }
+            | Verb::Pose { .. }
+            | Verb::Turn { .. }
+            | Verb::Face { .. }
+            | Verb::Hold { .. }
+            | Verb::Resize { .. }
             | Verb::DropStake { .. } => None,
         }
     }
@@ -424,7 +643,7 @@ impl QuestEffect {
             Verb::BeginStealth { .. } => Some("begin-stealth"),
             Verb::EndStealth => Some("end-stealth"),
             Verb::PlaySound { .. } => Some("play-sound"),
-            Verb::DamagePlayers { .. } => Some("damage-players"),
+            Verb::Damage { .. } => Some("damage"),
             Verb::SpawnActor { .. } => Some("spawn-actor"),
             Verb::DespawnActor { .. } => Some("despawn-actor"),
             Verb::MoveActor { .. } => Some("move-actor"),
@@ -654,12 +873,12 @@ impl QuestEffect {
         }
     }
 
-    /// The `within` filter zone if this is a v0.6 `damage-players` effect that
+    /// The `within` filter zone if this is a v0.6 `damage` effect that
     /// declares one (the `in` spatial scope). `None` for an unscoped
-    /// `damage-players` and for every other effect.
+    /// `damage` and for every other effect.
     pub fn damage_within(&self) -> Option<&StealthZone> {
         match &self.verb {
-            Verb::DamagePlayers { .. } => self.within.as_ref(),
+            Verb::Damage { .. } => self.within.as_ref(),
             _ => None,
         }
     }
@@ -936,14 +1155,16 @@ impl QuestEffect {
             // decides WHAT moves and the destination decides WHERE — so a typo in
             // either is a dangling reference (`DW0142`), never a silently
             // zero-cell volume or a dropped command.
-            Verb::Teleport { from, to, .. } => vec![
-                ("from/anchor".to_string(), &from.anchor, None),
-                (
+            Verb::Teleport { from, to, .. } => from
+                .volume()
+                .map(|z| ("from/anchor".to_string(), &z.anchor, None))
+                .into_iter()
+                .chain([(
                     "to/anchor".to_string(),
                     &to.anchor,
                     Some(StationKind::Point),
-                ),
-            ],
+                )])
+                .collect(),
             Verb::BeginStealth { zones, .. } => zones
                 .iter()
                 .enumerate()
@@ -956,6 +1177,10 @@ impl QuestEffect {
             // A firework is launched from a point and seats nothing, so it names
             // a location in the same shape `play-sound` does.
             Verb::Firework { at, .. } => vec![("at/anchor".to_string(), &at.anchor, None)],
+            // spec-0136: a body faces a mark, a location in the same shape.
+            Verb::Face {
+                to: crate::moves::FaceTo::Mark(m),
+            } => vec![("to/anchor".to_string(), &m.anchor, None)],
             // A bolt strikes a point and seats nothing, the same shape.
             Verb::Lightning { at } => vec![("at/anchor".to_string(), &at.anchor, None)],
             // A particle at a mark names a location the same way; at `players`
@@ -1056,7 +1281,9 @@ impl QuestEffect {
             Verb::SpawnNpc { npc, .. }
             | Verb::DespawnNpc { npc, .. }
             | Verb::MoveNpc { npc, .. } => add(npc.as_str(), &mut out),
-            Verb::SpawnWave { wave, .. } => add(wave.as_str(), &mut out),
+            Verb::SpawnWave { wave, .. } | Verb::DespawnWave { wave } => {
+                add(wave.as_str(), &mut out)
+            }
             _ => {}
         }
         if let Some(actor) = self.actor_ref() {
@@ -1210,18 +1437,6 @@ impl QuestEffect {
         }
     }
 
-    /// The `play-sound` `at: actor` id, if this effect is a `play-sound`
-    /// targeting an actor (rejected `DW0335`).
-    pub fn play_sound_actor(&self) -> Option<&str> {
-        match &self.verb {
-            Verb::PlaySound {
-                at: Some(SoundAt::Actor { actor }),
-                ..
-            } => Some(actor.as_str()),
-            _ => None,
-        }
-    }
-
     /// The per-effect flag gate: flags that must ALL be set (per party) for this
     /// effect to fire. Empty for an ungated effect. Read off the one [`Guard`], so
     /// **every** verb answers it — the staging and souls vocabulary included.
@@ -1319,11 +1534,29 @@ impl QuestEffect {
         }
     }
 
-    /// `(from, to)` if this is a `teleport` (DSL v0.10): the source volume and
-    /// the destination mark.
+    /// `(from, to)` if this is a `teleport` of a box (DSL v0.10): the source
+    /// volume and the destination mark. `None` for a party teleport
+    /// ([`Self::party_teleport`]).
     pub fn teleport(&self) -> Option<(&StealthZone, &Mark)> {
         match &self.verb {
-            Verb::Teleport { from, to, .. } => Some((from, to)),
+            Verb::Teleport { from, to, .. } => Some((from.volume()?, to)),
+            _ => None,
+        }
+    }
+
+    /// The destination mark if this is a `teleport` whose subject is the party
+    /// (`from: "party"`, DSL v0.88).
+    pub fn party_teleport(&self) -> Option<&Mark> {
+        match &self.verb {
+            Verb::Teleport { from, to } if from.is_party() => Some(to),
+            _ => None,
+        }
+    }
+
+    /// The destination mark of any `teleport`, of a box or of the party.
+    pub fn teleport_to(&self) -> Option<&Mark> {
+        match &self.verb {
+            Verb::Teleport { to, .. } => Some(to),
             _ => None,
         }
     }
@@ -1331,3 +1564,39 @@ impl QuestEffect {
 
 #[cfg(test)]
 mod happening_subject_tests;
+
+#[cfg(test)]
+mod teleport_subject_tests {
+    use super::*;
+
+    fn parse(from: &str) -> Result<QuestEffect, serde_json::Error> {
+        serde_json::from_str(&format!(
+            r#"{{ "type": "teleport", "from": {from}, "to": {{ "anchor": "anchor/exit" }} }}"#
+        ))
+    }
+
+    #[test]
+    fn the_party_keyword_is_a_party_teleport() {
+        let e = parse(r#""party""#).unwrap();
+        assert_eq!(
+            e.party_teleport().map(|m| m.anchor.as_str()),
+            Some("anchor/exit")
+        );
+        assert!(e.teleport().is_none());
+        assert!(e.teleport_to().is_some());
+        // It names one anchor: the mark's.
+        let refs: Vec<String> = e.anchor_refs().into_iter().map(|(p, _, _)| p).collect();
+        assert_eq!(refs, vec!["to/anchor".to_string()]);
+        // Round-trips as written.
+        assert_eq!(serde_json::to_value(&e).unwrap()["from"], "party");
+    }
+
+    #[test]
+    fn a_box_is_a_box_teleport_and_anything_else_is_refused() {
+        let e = parse(r#"{ "anchor": "anchor/stand", "extent": [1, 1, 1] }"#).unwrap();
+        assert!(e.party_teleport().is_none());
+        assert_eq!(e.teleport().map(|(z, _)| z.extent), Some([1, 1, 1]));
+        assert!(parse(r#""everyone""#).is_err());
+        assert!(parse(r#"{ "anchor": "anchor/stand" }"#).is_err());
+    }
+}

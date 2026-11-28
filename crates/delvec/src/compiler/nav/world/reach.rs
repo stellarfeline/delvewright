@@ -19,8 +19,8 @@
 //! answers exactly as the template did, so it is credited without a tick; a
 //! launch whose record meets anything else is flown over the real world.
 //!
-//! The work is bounded and the bound refused, never truncated
-//! ([`DW_REACH_BUDGET`]).
+//! The work is bounded by the world's own size ([`Ceiling`]) and the bound
+//! refused, never truncated ([`DW_REACH_BUDGET`]).
 
 use super::World;
 use crate::compiler::nav::world::Ambient;
@@ -147,8 +147,8 @@ impl BodyRoute {
 
 /// A cell's code: bits 0..=4 the collision shape (`0` none, `1..=16` a floor
 /// that many sixteenths tall, [`BARRIER`] a fence-class 1.5-block box), bit 5
-/// water, bit 6 lava, bit 7 a kept climbable, bits 8..=11 the [`Material`], and
-/// bits 16.. the footprint of a **sieve** ([`super::Floors::sieve`]): one plus
+/// water, bit 6 lava, bit 7 a kept climbable, bits 8..=11 the [`Material`], bit
+/// 12 [`TIPS`], and bits 16.. the footprint of a **sieve** ([`super::Floors::sieve`]): one plus
 /// its position in [`delvewright_dsl::blockshape::server_footprint_palette`],
 /// `0` for a shape that covers its cell.
 type Code = u32;
@@ -162,6 +162,10 @@ const BARRIER: Code = 24;
 const WATER: Code = 1 << 5;
 const LAVA: Code = 1 << 6;
 const CLIMB: Code = 1 << 7;
+/// A solid cell whose block tips a body standing on it off
+/// ([`super::Floors::tipping`]: a big dripleaf's leaf). Its box stops a body
+/// and catches a fall, but no landing on it is a rest ([`landing_cells`]).
+const TIPS: Code = 1 << 12;
 
 fn material_code(m: Material) -> Code {
     (match m {
@@ -601,6 +605,11 @@ impl Dense {
         for c in world.solid.iter() {
             let top = world.partial.get(&c).copied().unwrap_or(16) as Code;
             set(c, &|_| top.max(1));
+        }
+        for c in world.floors.tipping.iter() {
+            if world.solid.contains(c) {
+                set(*c, &|v| v | TIPS);
+            }
         }
         for c in world.tall.iter().chain(world.use_gates.iter()) {
             set(c, &|_| BARRIER);
@@ -1128,6 +1137,14 @@ impl Codes for Local<'_> {
 /// game's own sine table).
 pub const FACING_STEP_DEG: f64 = 1.0;
 
+/// The facings a water node's climbs out are flown at ([`World::climb_out`]):
+/// every sixteenth of a turn.
+const CLIMB_OUT_FACINGS: u32 = 16;
+
+/// The heights in its cell a water node's climbs out start from
+/// ([`World::climb_out`]): its foot and its top.
+const CLIMB_OUT_LIFTS: [f64; 2] = [0.05, 0.6];
+
 /// How a launch leaves its cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Mode {
@@ -1297,8 +1314,10 @@ pub struct ReachParams {
     /// Whether no fall kills (a kit reduces fall damage, §4.2).
     pub unbounded_fall: bool,
     /// The work past which a closure is refused rather than finished
-    /// (`DW1042`): launches simulated plus template arcs credited.
-    pub budget: u64,
+    /// (`DW1042`): launches simulated plus template arcs credited. `None` is
+    /// the world's own ceiling ([`Ceiling`]); a test lowers it to make a
+    /// partial closure.
+    pub budget: Option<u64>,
 }
 
 impl ReachParams {
@@ -1308,8 +1327,21 @@ impl ReachParams {
             facing_step: FACING_STEP_DEG,
             strafes: vec![-1.0, 0.0, 1.0],
             unbounded_fall,
-            budget: delvewright_dsl::metrics::REACH_BUDGET_STATES,
+            budget: None,
         }
+    }
+
+    /// The most work one node of the graph can be charged in one closure:
+    /// every launch of the larger launch set (a standing node's, or a holding
+    /// node's), or a water node's climbs out — whichever is more. Each launch
+    /// is either flown or credited as one member of one template arc, and a
+    /// closure flies a node's launches once.
+    fn per_node(&self) -> u64 {
+        let launches = shared_launch_set(false, self)
+            .len()
+            .max(shared_launch_set(true, self).len());
+        let climbs = CLIMB_OUT_FACINGS as usize * CLIMB_OUT_LIFTS.len();
+        launches.max(climbs) as u64
     }
 
     fn key(&self) -> String {
@@ -1408,6 +1440,10 @@ fn landing_cells<C: Codes + ?Sized>(codes: &C, body: &Attributes, p: [f64; 3]) -
     for x in cell_floor(bb.min[0])..=cell_floor(bb.max[0]) {
         for z in cell_floor(bb.min[2])..=cell_floor(bb.max[2]) {
             for sy in [y0, y0 - 1].into_iter().take(if half { 2 } else { 1 }) {
+                // A leaf that tips holds the body a moment, never a rest.
+                if codes.code([x, sy, z]) & TIPS != 0 {
+                    continue;
+                }
                 boxes.clear();
                 world.shapes([x, sy, z], &mut boxes);
                 let under = boxes.iter().any(|b| {
@@ -2238,12 +2274,80 @@ impl GraphMemo {
         let (base, diff) = self.lineage.as_ref()?;
         let e = base.flown_at(key)?;
         let (lo, hi) = e.read?;
-        let lo_i = diff.partition_point(|c| c[0] < lo[0]);
-        let clear = diff[lo_i..]
+        read_clear(diff, lo, hi).then_some(e)
+    }
+}
+
+/// Whether no cell of `diff` (sorted) lies in the inclusive box `lo..=hi`: a
+/// node whose launches read only that box flies the same in both worlds.
+fn read_clear(diff: &[[i32; 3]], lo: [i32; 3], hi: [i32; 3]) -> bool {
+    let lo_i = diff.partition_point(|c| c[0] < lo[0]);
+    diff[lo_i..]
+        .iter()
+        .take_while(|c| c[0] <= hi[0])
+        .all(|c| !(lo[1] <= c[1] && c[1] <= hi[1] && lo[2] <= c[2] && c[2] <= hi[2]))
+}
+
+/// **Every cell a world of the window `dense` differs from `base`'s in**,
+/// sorted: its snapshot's codes, its killing volumes' and furniture's cells,
+/// and its leaves — what a node's flight reads ([`GraphMemo::lineage`]).
+fn diff_against(
+    dense: &Dense,
+    premise_cells: &BTreeSet<[i32; 3]>,
+    leaf_cells: &BTreeMap<[i32; 3], u16>,
+    base: &GraphMemo,
+) -> Vec<[i32; 3]> {
+    let mut diff: Vec<[i32; 3]> = dense
+        .cells
+        .differences(&base.dense.cells)
+        .into_iter()
+        .map(|i| dense.coords(i))
+        .collect();
+    diff.extend(
+        premise_cells
+            .symmetric_difference(&base.premise_cells)
+            .copied(),
+    );
+    diff.extend(
+        leaf_cells
             .iter()
-            .take_while(|c| c[0] <= hi[0])
-            .all(|c| !(lo[1] <= c[1] && c[1] <= hi[1] && lo[2] <= c[2] && c[2] <= hi[2]));
-        clear.then_some(e)
+            .filter(|(c, l)| base.leaf_cells.get(*c) != Some(*l))
+            .chain(
+                base.leaf_cells
+                    .iter()
+                    .filter(|(c, _)| !leaf_cells.contains_key(*c)),
+            )
+            .map(|(c, _)| *c),
+    );
+    diff.sort_unstable();
+    diff.dedup();
+    diff
+}
+
+/// **The world a closure is charged against** (`DW1042`): the graph of the
+/// world this one was derived from by a batch of writes, the closure taken
+/// there from the same roots, and every cell the two worlds differ in. A
+/// flight of the closure that the earlier closure took, over a read box the
+/// writes leave alone, flies the same here ([`GraphMemo::lineage`]'s rule) and
+/// was paid for there: it is not charged again. What a closure is charged is
+/// therefore what the batch changes — the flights its writes reach and the
+/// states it opens — and a function of the two worlds and the roots alone,
+/// never of what any cache holds.
+pub(crate) struct Since {
+    base: Arc<GraphMemo>,
+    reach: Arc<Reach>,
+    diff: Vec<[i32; 3]>,
+}
+
+impl Since {
+    /// Whether the earlier closure flew `key` over a box `diff` leaves alone.
+    fn paid(&self, key: &FlownKey) -> bool {
+        self.reach.flown_mask(key.0) & key.1 == key.1
+            && self
+                .base
+                .flown_at(key)
+                .and_then(|e| e.read)
+                .is_some_and(|(lo, hi)| read_clear(&self.diff, lo, hi))
     }
 }
 
@@ -2389,7 +2493,8 @@ fn reach_columns(k: i32) -> i32 {
 /// use-gate, 2 a killing cell, 3 furniture, 4 waterloggable, 5 flooded, 6
 /// lava, 7 solid, bits 8..=12 the partial height plus one (`0`: none), 13 a
 /// sieve ([`super::Floors::sieve`]: never a floor, and a fall passes it), and
-/// [`LEAF_BIT`] a door's or a trapdoor's leaf — every cell set a world query
+/// [`LEAF_BIT`] a door's or a trapdoor's leaf, and [`TIPPING_BIT`] a leaf that
+/// tips ([`super::Floors::tipping`]) — every cell set a world query
 /// reads, so two worlds equal here, in the snapshot and in their leaves
 /// ([`Raw::at`]) answer every query about the cell alike.
 fn raw_membership(w: &World, d: &Dense) -> Chunked<u16> {
@@ -2432,11 +2537,17 @@ fn raw_membership(w: &World, d: &Dense) -> Chunked<u16> {
     for c in w.floors.leaves.keys() {
         set(*c, LEAF_BIT);
     }
+    for c in w.floors.tipping.iter() {
+        set(*c, TIPPING_BIT);
+    }
     Chunked::new(&x)
 }
 
 /// The raw membership bit of a cell that holds a door's or a trapdoor's leaf.
 const LEAF_BIT: u16 = 1 << 14;
+
+/// The raw membership bit of a cell that holds a leaf that tips a body off.
+const TIPPING_BIT: u16 = 1 << 15;
 
 /// Per window cell, what a world query reads of it that the snapshot's code
 /// does not carry: its raw membership ([`raw_membership`]) and, at a cell
@@ -2530,6 +2641,16 @@ impl World {
                         for r in fp {
                             h.update(r.to_le_bytes());
                         }
+                    }
+                }
+            }
+            // A leaf that tips moves the rest states (`standable_fp`) as a
+            // sieve does; a world with none hashes as it did before.
+            if !self.floors.tipping.is_empty() {
+                h.update(b"tipping");
+                for c in self.floors.tipping.iter() {
+                    for x in c {
+                        h.update(x.to_le_bytes());
                     }
                 }
             }
@@ -2646,30 +2767,7 @@ impl World {
             .map(|(c, l)| (*c, l.ordinal()))
             .collect();
         let lineage = seed.map(|base| {
-            let mut diff: Vec<[i32; 3]> = dense
-                .cells
-                .differences(&base.dense.cells)
-                .into_iter()
-                .map(|i| dense.coords(i))
-                .collect();
-            diff.extend(
-                premise_cells
-                    .symmetric_difference(&base.premise_cells)
-                    .copied(),
-            );
-            diff.extend(
-                leaf_cells
-                    .iter()
-                    .filter(|(c, l)| base.leaf_cells.get(*c) != Some(*l))
-                    .chain(
-                        base.leaf_cells
-                            .iter()
-                            .filter(|(c, _)| !leaf_cells.contains_key(*c)),
-                    )
-                    .map(|(c, _)| *c),
-            );
-            diff.sort_unstable();
-            diff.dedup();
+            let diff = diff_against(&dense, &premise_cells, &leaf_cells, &base);
             (base, diff)
         });
         // The bank's key: the lineage's, and what a node's flights and world
@@ -2791,6 +2889,40 @@ impl World {
             .collect();
         v.sort_unstable();
         v
+    }
+
+    /// **The rest states of the reach graph a body holds with its body in
+    /// `c`**: `c` itself where it is a rest state ([`World::rest_kind`]), and
+    /// the water rest state under it ([`RestKind::Afloat`],
+    /// [`RestKind::Submerged`]) whose head is in `c` — a body afloat on a sea
+    /// whose surface lies one cell under a plane has its head in that plane.
+    /// A standing or holding body under `c` is not counted: its feet are not
+    /// in `c` and it does not pass through `c` unless it moves there. The one
+    /// answer to "where does a body in this cell rest" that the seam profile
+    /// (`DW0877`) and the contract's swum water ([`swum_at`](World::swum_at))
+    /// both ask, so the two cannot drift on what water holds.
+    pub fn rests_with_body_in(&self, c: [i32; 3]) -> Vec<[i32; 3]> {
+        let mut out = Vec::with_capacity(2);
+        if self.rest_kind(c).is_some() {
+            out.push(c);
+        }
+        out.extend(self.swum_at(c).into_iter().filter(|x| *x != c));
+        out
+    }
+
+    /// **The water rest states a body swims in with its feet or head in
+    /// `c`**: `c` and the cell under it, each where it is
+    /// [`RestKind::Afloat`] or [`RestKind::Submerged`].
+    pub fn swum_at(&self, c: [i32; 3]) -> Vec<[i32; 3]> {
+        [c, [c[0], c[1] - 1, c[2]]]
+            .into_iter()
+            .filter(|x| {
+                matches!(
+                    self.rest_kind(*x),
+                    Some(RestKind::Afloat | RestKind::Submerged)
+                )
+            })
+            .collect()
     }
 
     /// The rest state `c` holds a body in, if any (spec-0113 §4.1).
@@ -3362,6 +3494,22 @@ impl World {
         }
     }
 
+    /// **Whether a body afloat in `c` climbs out onto the standing cell `to`**,
+    /// as the reach graph flies it ([`World::climb_out`]): one of the simulated
+    /// ways out of the water lands a body standing in `to`. The route's swim
+    /// asks it where the cell band ([`super::AFLOAT_CLIMB_OUT_CELLS`]) stops
+    /// short of a floor whose top a partial support brings back into reach — a
+    /// lily pad on the water, whose standing cell is two over the water's top
+    /// cell and whose floor is two sixteenths over the band's.
+    pub(in crate::compiler::nav) fn climbs_out_onto(&self, c: [i32; 3], to: [i32; 3]) -> bool {
+        let params = ReachParams::shipped(self.unbounded_fall);
+        let memo = self.graph_memo(&params);
+        let mut edges: Edges = HashMap::default();
+        let mut out = NodeEdges::default();
+        self.climb_out(&memo, &params, c, &mut edges, &mut out);
+        edges.contains_key(&(to, EdgeKind::Climb))
+    }
+
     /// The simulated ways out of the water at `c`: facing every sixteenth of a
     /// turn, forward with the jump held, from the cell's foot and its top.
     fn climb_out(
@@ -3374,9 +3522,9 @@ impl World {
     ) {
         let body = Attributes::PLAYER;
         let world = Sim(&memo.dense);
-        for k in 0..16 {
-            let yaw = f64::from(k) * 22.5 - 180.0;
-            for lift in [0.05, 0.6] {
+        for k in 0..CLIMB_OUT_FACINGS {
+            let yaw = f64::from(k) * (360.0 / f64::from(CLIMB_OUT_FACINGS)) - 180.0;
+            for lift in CLIMB_OUT_LIFTS {
                 out.simulated += 1;
                 let mut st = State::standing(
                     [
@@ -3983,13 +4131,18 @@ impl World {
     /// standable cell first, as [`World::walk_region`] snaps them; a start
     /// with none within [`crate::compiler::nav::SNAP_RADIUS`] contributes nothing.
     pub fn body_reach_snapped(&self, starts: &[[i32; 3]]) -> Arc<Reach> {
-        self.body_reach_snapped_within(starts, delvewright_dsl::metrics::REACH_BUDGET_STATES)
+        self.body_reach_snapped_within(starts, None)
     }
 
     /// [`World::body_reach_snapped`] under a work ceiling of `budget` rather
-    /// than the shipped one: the closure a proof that must refuse a partial
-    /// graph (`DW1042`) reads, and the ceiling a test lowers to make one.
-    pub fn body_reach_snapped_within(&self, starts: &[[i32; 3]], budget: u64) -> Arc<Reach> {
+    /// than the world's own ([`Ceiling`], `None`): the closure a proof that
+    /// must refuse a partial graph (`DW1042`) reads, and the ceiling a test
+    /// lowers to make one.
+    pub fn body_reach_snapped_within(
+        &self,
+        starts: &[[i32; 3]],
+        budget: Option<u64>,
+    ) -> Arc<Reach> {
         let seats: Vec<[i32; 3]> = starts
             .iter()
             .filter_map(|s| self.snap(*s, crate::compiler::nav::SNAP_RADIUS))
@@ -3997,6 +4150,50 @@ impl World {
         let mut params = ReachParams::shipped(self.unbounded_fall);
         params.budget = budget;
         self.body_reach_at(&seats, &params)
+    }
+
+    /// [`World::body_reach_snapped_within`] **charged against `base`**, the
+    /// world this one was derived from by a batch of writes ([`Since`]): the
+    /// closure over `base` from the same starts is taken first, under the
+    /// same ceiling, and returned beside this one — a `base` past the ceiling
+    /// is refused before this world is asked. Where the two worlds do not
+    /// share a window, an ambient, a fall rule and keep-out volumes, no flight
+    /// is shared and this world's closure is charged whole.
+    pub fn body_reach_snapped_since(
+        &self,
+        starts: &[[i32; 3]],
+        budget: Option<u64>,
+        base: &World,
+    ) -> (Arc<Reach>, Arc<Reach>) {
+        let prior = base.body_reach_snapped_within(starts, budget);
+        if prior.over_budget.is_some() {
+            return (Arc::clone(&prior), prior);
+        }
+        let mut params = ReachParams::shipped(self.unbounded_fall);
+        params.budget = budget;
+        let memo = self.graph_memo(&params);
+        let base_memo = base.graph_memo(&params);
+        let alike = memo.dense.lo == base_memo.dense.lo
+            && memo.dense.dims == base_memo.dense.dims
+            && self.unbounded_fall == base.unbounded_fall
+            && self.ambient.name() == base.ambient.name()
+            && self.keep_out_digest() == base.keep_out_digest();
+        let since = alike.then(|| Since {
+            diff: diff_against(
+                &memo.dense,
+                &memo.premise_cells,
+                &memo.leaf_cells,
+                &base_memo,
+            ),
+            base: base_memo,
+            reach: Arc::clone(&prior),
+        });
+        let seats: Vec<[i32; 3]> = starts
+            .iter()
+            .filter_map(|s| self.snap(*s, crate::compiler::nav::SNAP_RADIUS))
+            .collect();
+        let reach = self.body_reach_charged(&seats, &params, since.as_ref());
+        (prior, reach)
     }
 
     /// **Every cell a body can stand in** from `starts` (snapped as
@@ -4034,7 +4231,23 @@ impl World {
     /// that must grow it (`fly_toward`, `fly_cells`) takes its own copy then,
     /// and only then (`Arc::make_mut`).
     pub fn body_reach_at(&self, roots: &[[i32; 3]], params: &ReachParams) -> Arc<Reach> {
+        self.body_reach_charged(roots, params, None)
+    }
+
+    /// [`World::body_reach_at`], each flight `since` paid for left uncharged
+    /// ([`Since`], [`Reach::charged`]).
+    fn body_reach_charged(
+        &self,
+        roots: &[[i32; 3]],
+        params: &ReachParams,
+        since: Option<&Since>,
+    ) -> Arc<Reach> {
         let memo = self.graph_memo(params);
+        let ceiling = Ceiling {
+            rest_cells: memo.columns.heights.len() as u64,
+            per_node: params.per_node(),
+        };
+        let budget = params.budget.unwrap_or_else(|| ceiling.work());
         let start: Vec<[i32; 3]> = roots
             .iter()
             .copied()
@@ -4048,16 +4261,19 @@ impl World {
             if start.iter().all(|r| c.states.contains_key(r)) && c.reaches_all(&start, from) {
                 // A lower ceiling than the closure was taken under refuses
                 // it (`DW1042`): that copy, and only that one, is its own.
-                if c.simulated + c.credited > params.budget {
+                if c.charged() > budget {
                     let mut r = (**c).clone();
-                    r.over_budget = Some(params.budget);
+                    r.over_budget = Some(budget);
                     return Arc::new(r);
                 }
                 crate::compiler::notes::mark("reach closure: reused");
                 return Arc::clone(c);
             }
         }
-        let mut reach = Reach::default();
+        let mut reach = Reach {
+            ceiling,
+            ..Reach::default()
+        };
         let mut visits = chunks::Visits::default();
         let mut fresh: Vec<[i32; 3]> = Vec::new();
         self.close(
@@ -4083,12 +4299,12 @@ impl World {
             if todo.is_empty() {
                 break;
             }
-            let new = self.fly_chunks(&memo, params, &mut reach, &todo, &mut visits);
+            let new = self.fly_chunks(&memo, params, &mut reach, &todo, &mut visits, since);
             // The budget is refused, never truncated (`DW1042`): a closure
             // whose round passed it stops there and says so, and every proof
             // that reads it refuses the build.
-            if reach.simulated + reach.credited > params.budget {
-                reach.over_budget = Some(params.budget);
+            if reach.charged() > budget {
+                reach.over_budget = Some(budget);
                 reach.portals = visits.report();
                 return Arc::new(reach);
             }
@@ -4232,7 +4448,7 @@ impl World {
         cells: &[([i32; 3], Quadrants)],
     ) {
         let mut visits = chunks::Visits::default();
-        let new = self.fly_chunks(memo, params, reach, cells, &mut visits);
+        let new = self.fly_chunks(memo, params, reach, cells, &mut visits, None);
         self.close(memo, params, reach, new, &mut visits, &mut Vec::new());
         let [p, f] = visits.report();
         reach.portals[0] += p;
@@ -4274,6 +4490,7 @@ impl World {
         reach: &mut Reach,
         cells: &[([i32; 3], Quadrants)],
         visits: &mut chunks::Visits,
+        since: Option<&Since>,
     ) -> Vec<[i32; 3]> {
         let side = chunks::side_here();
         let mut by_chunk: BTreeMap<chunks::Key, Vec<FlownKey>> = BTreeMap::new();
@@ -4316,6 +4533,9 @@ impl World {
                     *reach.flown.entry(*c).or_insert(0) |= *q;
                     reach.simulated += e.simulated;
                     reach.credited += e.credited;
+                    if since.is_some_and(|s| s.paid(&(*c, *q))) {
+                        reach.inherited += e.simulated + e.credited;
+                    }
                     if e.leaves_world {
                         reach.leaves_world.insert(*c);
                     }
@@ -4690,6 +4910,29 @@ pub struct JumpMiss {
     pub rules: Rules,
 }
 
+/// **The work a closure can be charged at most** (`DW1042`), computed from
+/// the world it is taken over: every cell of the window a body could rest in
+/// ([`Columns`], a superset of the rest states), each charged at most once in a
+/// closure for at most the most one node's launches cost
+/// ([`ReachParams::per_node`]). A closure that passes it has flown some
+/// node's launches twice; it never passes it because the map is large, so the
+/// cost of a closure is stated, never capped by a hand constant.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Ceiling {
+    /// Cells of the window a body could rest in.
+    pub rest_cells: u64,
+    /// The most work one node is charged.
+    pub per_node: u64,
+}
+
+impl Ceiling {
+    /// The ceiling: rest cells times the most one node is charged.
+    #[must_use]
+    pub fn work(&self) -> u64 {
+        self.rest_cells.saturating_mul(self.per_node)
+    }
+}
+
 /// The closure of the reach graph from a set of roots.
 ///
 /// Its edge lists are kept by reach chunk ([`chunks`], ADR-0037 §2) and read
@@ -4718,12 +4961,18 @@ pub struct Reach {
     pub simulated: u64,
     /// Template arcs credited, summed likewise.
     pub credited: u64,
+    /// Of `simulated` and `credited`, the work of flights the world this one
+    /// was derived from already paid for ([`Since`]): zero for a closure
+    /// charged whole.
+    pub inherited: u64,
     /// The standing and holding states whose launches have been flown, with
     /// the [`Quadrants`] flown.
     flown: BTreeMap<[i32; 3], Quadrants>,
     /// Set to the budget when the closure's work passed it (`DW1042`): the
     /// closure is then partial, and no proof may take a verdict over it.
     pub over_budget: Option<u64>,
+    /// The world's own ceiling the closure was taken under ([`Ceiling`]).
+    pub ceiling: Ceiling,
     /// The portal edges the closure joined — edges whose ends lie in
     /// different reach chunks — and the face cells they land on, at the chunk
     /// side it was taken at (ADR-0037 §2); a reader's growth adds its own.
@@ -4938,6 +5187,13 @@ impl Reach {
         }
     }
 
+    /// **The work this closure is charged** against its budget (`DW1042`):
+    /// launches simulated and template arcs credited, less what the world it
+    /// was derived from already paid for ([`Reach::inherited`]).
+    pub fn charged(&self) -> u64 {
+        (self.simulated + self.credited).saturating_sub(self.inherited)
+    }
+
     fn flown_mask(&self, c: [i32; 3]) -> Quadrants {
         self.flown.get(&c).copied().unwrap_or(0)
     }
@@ -5013,6 +5269,9 @@ pub struct ReachBinding {
     pub simulated: u64,
     /// Template arcs credited without a tick.
     pub credited: u64,
+    /// Each configuration's ceiling ([`Ceiling`]), summed: its rest cells,
+    /// and the most one node is charged.
+    pub ceiling: Ceiling,
     /// Whether every fall is survivable (§4.2).
     pub unbounded_fall: bool,
     /// The sha256 of each configuration's occupancy, in configuration order.
@@ -5036,6 +5295,8 @@ impl ReachBinding {
         }
         self.simulated += reach.simulated;
         self.credited += reach.credited;
+        self.ceiling.rest_cells += reach.ceiling.rest_cells;
+        self.ceiling.per_node = self.ceiling.per_node.max(reach.ceiling.per_node);
         self.unbounded_fall |= world.unbounded_fall;
         self.digests.push(
             world
@@ -5046,8 +5307,25 @@ impl ReachBinding {
         );
     }
 
+    /// Fold another binding in: its configurations follow this one's.
+    pub fn merge(&mut self, other: ReachBinding) {
+        self.configurations += other.configurations;
+        for (a, b) in self.states.iter_mut().zip(other.states) {
+            *a += b;
+        }
+        for (a, b) in self.edges.iter_mut().zip(other.edges) {
+            *a += b;
+        }
+        self.simulated += other.simulated;
+        self.credited += other.credited;
+        self.ceiling.rest_cells += other.ceiling.rest_cells;
+        self.ceiling.per_node = self.ceiling.per_node.max(other.ceiling.per_node);
+        self.unbounded_fall |= other.unbounded_fall;
+        self.digests.extend(other.digests);
+    }
+
     /// The work the graph took: launches simulated plus template arcs
-    /// credited — the count the budget bounds ([`REACH_BUDGET_STATES`]).
+    /// credited — the count each configuration's [`Ceiling`] bounds.
     pub fn work(&self) -> u64 {
         self.simulated + self.credited
     }
@@ -5059,7 +5337,8 @@ impl ReachBinding {
         format!(
             "reach binding: {} configuration(s); {} rest state(s) ({s} standing, {a} afloat, {u} \
              submerged, {h} holding); {} edge(s) ({w} walk, {f} fall, {j} jump, {d} dive, {c} climb, \
-             {x} exit); {} launch state(s) simulated, {} template arc(s) credited; {} of budget {}; \
+             {x} exit); {} launch state(s) simulated, {} template arc(s) credited; {} of ceiling {} \
+             ({} rest cell(s) over the configurations' windows × at most {} per node); \
              survivable fall {} (unbounded: {})",
             self.configurations,
             s + a + u + h,
@@ -5067,7 +5346,9 @@ impl ReachBinding {
             self.simulated,
             self.credited,
             self.work(),
-            delvewright_dsl::metrics::REACH_BUDGET_STATES,
+            self.ceiling.work(),
+            self.ceiling.rest_cells,
+            self.ceiling.per_node,
             if self.unbounded_fall {
                 "any".to_string()
             } else {
@@ -5086,7 +5367,7 @@ impl ReachBinding {
         let [s, a, u, h] = self.states;
         let [w, f, j, d, c, x] = self.edges;
         serde_json::json!({
-            "budget": delvewright_dsl::metrics::REACH_BUDGET_STATES,
+            "ceiling": {"per_node": self.ceiling.per_node, "rest_cells": self.ceiling.rest_cells, "work": self.ceiling.work()},
             "configurations": self.configurations,
             "credited": self.credited,
             "edges": {"climb": c, "dive": d, "exit": x, "fall": f, "jump": j, "walk": w},

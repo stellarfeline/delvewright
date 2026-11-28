@@ -179,9 +179,11 @@ fn the_surface_is_exported() {
         q["properties"]["audience"].is_object(),
         "`audience` is an envelope field"
     );
-    let audience: Vec<&str> = defs["EffectAudience"]["oneOf"]
+    // The players an audience names (spec-0085), beside the bodies it may name
+    // instead (spec-0134 §9: `{wave}`, `{actor}`).
+    let audience: Vec<&str> = defs["PlayerAudience"]["oneOf"]
         .as_array()
-        .or(defs["EffectAudience"]["enum"].as_array())
+        .or(defs["PlayerAudience"]["enum"].as_array())
         .map(|a| {
             a.iter()
                 .filter_map(|b| b["const"].as_str().or(b.as_str()))
@@ -189,6 +191,10 @@ fn the_surface_is_exported() {
         })
         .unwrap_or_default();
     assert_eq!(audience, ["party", "actor"]);
+    let whole = defs["EffectAudience"].to_string();
+    for arm in ["PlayerAudience", "WaveAudience", "ActorAudience"] {
+        assert!(whole.contains(arm), "{whole}");
+    }
     let branches = q["oneOf"].as_array().unwrap();
     // The union's size is stated once, by `v29_firework`'s
     // `the_effect_union_names_forty_six_verbs`.
@@ -198,7 +204,7 @@ fn the_surface_is_exported() {
             .find(|b| b["properties"]["type"]["const"] == t)
             .unwrap_or_else(|| panic!("`{t}` is a verb"))
     };
-    for t in ["give-effect", "clear-effect", "damage-players"] {
+    for t in ["give-effect", "clear-effect", "damage"] {
         assert!(
             branch(t)["properties"].get("in").is_none(),
             "`{t}` carries no `in` of its own"
@@ -376,6 +382,30 @@ fn samples() -> Vec<(&'static str, Value)> {
             json!({"type":"spawn-wave","wave":"wave/muster"}),
         ),
         (
+            "despawn-wave",
+            json!({"type":"despawn-wave","wave":"wave/muster"}),
+        ),
+        (
+            "seat-vehicle",
+            json!({"type":"seat-vehicle","vehicle":"vehicle/gull"}),
+        ),
+        (
+            "despawn-vehicle",
+            json!({"type":"despawn-vehicle","vehicle":"vehicle/gull"}),
+        ),
+        (
+            "fill-loot",
+            json!({"type":"fill-loot","loot":"loot/ferryman-stores"}),
+        ),
+        (
+            "apply-edits",
+            json!({"type":"apply-edits","batch":"batch/light-the-floor-lamps"}),
+        ),
+        (
+            "record-outcome",
+            json!({"type":"record-outcome","objective":"obj/talk","line":"We asked, and he listened."}),
+        ),
+        (
             "narrate",
             json!({"type":"narrate","text":"The hall answers."}),
         ),
@@ -421,10 +451,7 @@ fn samples() -> Vec<(&'static str, Value)> {
             "stop-sound",
             json!({"type":"stop-sound","category":"music"}),
         ),
-        (
-            "damage-players",
-            json!({"type":"damage-players","amount":2}),
-        ),
+        ("damage", json!({"type":"damage","amount":2})),
         (
             "set-checkpoint",
             json!({"type":"set-checkpoint","anchor":"anchor/keeper-stand"}),
@@ -514,6 +541,61 @@ fn samples() -> Vec<(&'static str, Value)> {
             "lightning",
             json!({"type":"lightning","at":{"anchor":"anchor/exit","offset":[0,5,0]}}),
         ),
+        // spec-0136: a move is made by a body; it addresses no player.
+        ("hop", json!({"type":"hop","audience":{"npc":"npc/keeper"}})),
+        (
+            "pose",
+            json!({"type":"pose","pose":"crouching","audience":{"npc":"npc/keeper"}}),
+        ),
+        (
+            "turn",
+            json!({"type":"turn","by":20,"audience":{"npc":"npc/keeper"}}),
+        ),
+        (
+            "face",
+            json!({"type":"face","to":90,"audience":{"npc":"npc/keeper"}}),
+        ),
+        (
+            "hold",
+            json!({"type":"hold","slot":"main_hand","item":"minecraft:poppy","audience":{"npc":"npc/keeper"}}),
+        ),
+        (
+            "resize",
+            json!({"type":"resize","scale":1.25,"audience":{"npc":"npc/keeper"}}),
+        ),
+        // spec-0133: a lost task is the party's, settled once for everyone.
+        (
+            "fail-objective",
+            json!({"type":"fail-objective","objective":"obj/talk"}),
+        ),
+        // spec-0139: a race is started and ended for every racer.
+        (
+            "start-race",
+            json!({"type":"start-race","race":"race/dash"}),
+        ),
+        ("end-race", json!({"type":"end-race","race":"race/dash"})),
+        // spec-0140: the map's mode is the party's.
+        (
+            "enter-mode",
+            json!({"type":"enter-mode","mode":"mode/aside"}),
+        ),
+        (
+            "leave-mode",
+            json!({"type":"leave-mode","mode":"mode/aside"}),
+        ),
+        // spec-0135 §13: the sidebar is the world's; a place is a body's.
+        (
+            "show-board",
+            json!({"type":"show-board","board":"board/race"}),
+        ),
+        (
+            "hide-board",
+            json!({"type":"hide-board","board":"board/race"}),
+        ),
+        (
+            "place-on-board",
+            json!({"type":"place-on-board","board":"board/race"}),
+        ),
     ]
 }
 
@@ -552,9 +634,22 @@ fn every_verb_is_classified_by_what_the_emitter_does() {
         .unwrap()
         .1
         .clone();
+    // And the sample hop: its start names the arc the campaign declares.
+    let hop = table.iter().find(|(t, _)| *t == "hop").unwrap().1.clone();
+    // And the sample line: its ordinal is the campaign's own site's.
+    let rec = table
+        .iter()
+        .find(|(t, _)| *t == "record-outcome")
+        .unwrap()
+        .1
+        .clone();
     let c = campaign(&quests(|d| {
         common::objective_effects(d, 0, "obj/talk").push(seq.clone());
+        common::objective_effects(d, 0, "obj/talk").push(hop.clone());
+        common::objective_effects(d, 0, "obj/talk").push(rec.clone());
         d["content"]["on_death"] = json!([seq.clone()]);
+        // The board the sample board verbs name.
+        d["content"]["boards"] = json!([{"id": "board/race", "title": "The Race"}]);
     }));
     let prefabs = prefabs();
     let plan = Plan::build(&c, &prefabs).expect("plan builds");

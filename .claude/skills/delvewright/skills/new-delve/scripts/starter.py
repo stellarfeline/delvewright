@@ -18,6 +18,9 @@ emits, for any allocation the engine hands:
   in the blocks the whole hands each column (`ground.columns`, the terrain's
   own, every property written), the ring's run from its nearest column; an
   aloft place's one floor course under its walk plane and nothing beneath;
+  at the sea (`ground.sea_y`, the floor course at or under the sea's top
+  course), an open side's ring holds the sea's water from its ground up, as
+  the sea beyond it does;
 - a wall on every cell of the one-cell ring, from the walk plane up — a cell a
   neighbour or the whole owns is a void the verb replaces, so painting it is
   harmless and nothing depends on it — except on a side the place declares
@@ -84,6 +87,10 @@ PALETTE = {
     "lid": "minecraft:spruce_planks",
     "lamp": "minecraft:sea_lantern",
 }
+
+# The sea an open side's ring holds at the sea (`Place.sea_ring`): handed, not a
+# material choice — it is the water the sea beyond the ring is.
+SEA = "minecraft:water[level=0]"
 
 
 # ---- the grammar's expression and operation vocabulary (grammar.md §2) ----
@@ -175,6 +182,22 @@ class Place:
             self.ground_cols[(c["x"], c["z"])] = (top - len(blocks) + 1, blocks)
         kinds = sorted({b for _, bs in self.ground_cols.values() for b in bs if b != "minecraft:air"})
         self.ground_roles: dict[str, str] = {b: f"ground-{i}" for i, b in enumerate(kinds)}
+        # A place at the sea (`ground.sea_y`, its floor course at or under the
+        # sea's top course) meets the sea on an open side as it meets open
+        # ground: the ring of a side it declares open — a corner where both
+        # its sides are — holds water from the ring's ground (`ground.
+        # perimeter`) up under the walk plane, the role `sea`, as the sea
+        # beyond it does; never ground standing to the surface.
+        self.sea_ring: dict[tuple[int, int], int] = {}
+        sea_y = a["ground"].get("sea_y")
+        if sea_y is not None and not self.aloft and d - 1 <= sea_y:
+            (lx, _, lz), (hx, _, hz) = a["space"]
+            faces = {s["face"] for s in a.get("sides", []) or []}
+            for x, top, z in a["ground"].get("perimeter", []) or []:
+                need = ({"west"} if x == lx - 1 else {"east"} if x == hx + 1 else set()) | \
+                       ({"north"} if z == lz - 1 else {"south"} if z == hz + 1 else set())
+                if need and need <= faces and top < d - 1:
+                    self.sea_ring[(x, z)] = top
         # The way this place is, as the plan declares it (`way`: axis, clear
         # width, clear columns piece-local), or None: what a street's helpers
         # draw the run and the verge from, never retyped.
@@ -323,7 +346,7 @@ class Place:
         d = self.datum.value
         top = self.lid.value if self.lid is not None else self.wall_top.value
         plain = {("claim", "room", None), ("claim", "roof", None), ("fill", "floor"), ("fill", "wall"), ("fill", "lid"), ("fill", "lamp"), ("void",)}
-        plain |= {("fill", r) for r in getattr(self, "ground_roles", {}).values()}
+        plain |= {("fill", r) for r in getattr(self, "ground_roles", {}).values()} | {("fill", "sea")}
         special = set()
         for x in range(lo[0] - 1, hi[0] + 2):
             for z in range(lo[2] - 1, hi[2] + 2):
@@ -514,6 +537,9 @@ class Place:
         if y < d:
             if self.aloft and y < d - 1:
                 return ("void",)
+            top = self.sea_ring.get((x, z))
+            if top is not None and y > top:
+                return ("fill", "sea")
             g = None if self.aloft else self.ground_role(x, y, z)
             return ("fill", g or "floor")
         if self.lid is not None and y == self.lid.value:
@@ -578,6 +604,8 @@ class Place:
             out += [lit(g["lo"][axis]), lit(g["hi"][axis])]
             if axis == 0:
                 out += [lit(g["x"] - 1), lit(g["x"] + 2)]
+        for (x, z), top in self.sea_ring.items():
+            out += [lit(top + 1)] if axis == 1 else [lit((x, 0, z)[axis]), lit((x, 0, z)[axis] + 1)]
         if axis == 1:
             out += [self.datum.plus(-1), self.datum, self.datum.plus(1), self.datum.plus(2), self.wall_top]
             if self.lid is not None:
@@ -783,7 +811,9 @@ def contract(p: Place) -> dict:
         if cls in ("stair", "drop", "climb"):
             edge["rise"] = 0  # the level beyond is the neighbour's to measure
         edges.append(edge)
-    for s in p.sides:
+    # Scenery (`reached: false`) is never entered, so an unwalled side of it
+    # is no way out: it claims no edge (the contract refuses one).
+    for s in [] if p.scenery else p.sides:
         # A frontage a body crosses: the open side's cells are the way out
         # (spec-0123 §5.4). A counter a body does not cross stands at the play
         # space's edge, inside, and the side stays this edge's. On a plot the
@@ -830,6 +860,11 @@ def contract(p: Place) -> dict:
         # (grammar.md §2d; references/detail.md, the program's contract).
         "spaces": spaces,
     }
+    if p.scenery:
+        # An unwalled side of scenery is no way out: its ring cells are seen
+        # over and never walked.
+        for s in p.sides:
+            no_body[f"side-{s['face']}"] = {"reason": "an unwalled side of scenery: seen, never entered"}
     if p.lid is not None and p.lid.value + 1 < p.ey:
         no_body["roof"] = {"reason": "the roof zone over the lid, which no one is meant to walk"}
         out["no_body_majority_ack"] = "the roof zone the plan reserves over the lid is left for the roof the author builds; nobody walks it"
@@ -865,6 +900,8 @@ def program(a: dict) -> dict:
     rules.rules["place"] = start_rule(p, start)
     palette = dict(PALETTE)
     palette.update({r: b for b, r in p.ground_roles.items()})
+    if p.sea_ring:
+        palette["sea"] = SEA
     for s in p.seams:
         if s["bar"] is not None:
             palette[f"bar-{s['stem']}"] = full_state(s["seam"]["bar_block"])
@@ -1090,8 +1127,9 @@ class Model:
     A cell holds a palette role (a key of `palette`, which may be a weighted
     list) or a literal block state (`minecraft:…`, every property written).
     The cells of every seam's opening stay the connection's: a write into one
-    is skipped and counted. `part` names a column's part; `mark` stands an
-    owed name.
+    is skipped and counted — but for a hole in the lid the drawing climbs to
+    itself (`climbs_to`), whose cells hold the stair's last treads. `part`
+    names a column's part; `mark` stands an owed name.
     """
 
     def __init__(self, place: "Place") -> None:
@@ -1100,6 +1138,8 @@ class Model:
         self.palette: dict = dict(PALETTE)
         # the handed ground's blocks, each its own role (`Place.ground_role`)
         self.palette.update({r: b for b, r in place.ground_roles.items()})
+        if place.sea_ring:
+            self.palette["sea"] = SEA  # an open side's ring at the sea (`Place.sea_ring`)
         self.v: dict[tuple[int, int, int], str] = {}
         self.region: dict[tuple[int, int], str] = {}
         self.unparted: dict[tuple[int, int], tuple[str, str]] = {}  # column -> (part it was named for, why it was handed back)
@@ -1108,6 +1148,7 @@ class Model:
         self.shown: set[str] = set()
         self.no_touch: set[tuple[int, int, int]] = set()
         self.climbed: set[str] = set()  # `climbs_to`: raised openings the drawing climbs to itself
+        self.drawn_openings: set[tuple[int, int, int]] = set()  # a climbed hole in the lid: its cells the drawing's
         self.dx = self.dz = 0  # `shift`: where the drawing stands, moved
         for s in place.seams:
             # the ladder the starter stands up to a raised opening, bound
@@ -1128,7 +1169,12 @@ class Model:
         the plain way out the engine proves the drawing walks. `edge` is the
         seam's edge, `edge/<stem>` or `<stem>`. Without it, a drawing that
         writes where the starter stands that ladder is refused, never
-        overwritten."""
+        overwritten.
+
+        A hole in the lid is climbed through, not to: a stair up through a
+        hole in a ceiling stands its last treads in the hole itself, flush
+        with the floor above. Its cells are then the drawing's to write, and
+        what it writes there is claimed the way's with the block in it."""
         stem = edge.removeprefix("edge/")
         s = next((s for s in self.place.seams if s["stem"] == stem), None)
         if s is None:
@@ -1136,6 +1182,10 @@ class Model:
         if s.get("approach") is None or s["approach"]["ladder"] is None:
             sys.exit(f"starter.py: climbs_to(`{edge}`): that seam's opening stands at most one course over the walk plane, so the starter stands no ladder under it to replace")
         self.climbed.add(stem)
+        if s["axis"] == 1:
+            lo, hi = [b.value for b in s["lo"]], [b.value for b in s["hi"]]
+            self.drawn_openings |= {(x, y, z) for x in range(lo[0], hi[0]) for y in range(lo[1], hi[1])
+                                    for z in range(lo[2], hi[2])}
 
     def shift(self, dx: int, dz: int = 0) -> None:
         """Draw moved `(dx, dz)` from here on: every write and read through
@@ -1150,7 +1200,7 @@ class Model:
         x, z = x + self.dx, z + self.dz
         if not (0 <= x < self.ex and 0 <= y < self.ey and 0 <= z < self.ez):
             return
-        if (x, y, z) in self.no_touch:
+        if (x, y, z) in self.no_touch and (x, y, z) not in self.drawn_openings:
             self.skipped += 1
             return
         self.v[(x, y, z)] = role
@@ -1435,6 +1485,9 @@ class Plot(Place):
     def base_cell(self, x: int, y: int, z: int) -> tuple:
         kind = Place.base_cell(self, x, y, z)
         if kind[0] == "claim" and kind[1].endswith("-way"):
+            r = self.model.v.get((x, y, z))
+            if (x, y, z) in self.model.drawn_openings and r is not None and r != AIR:
+                return ("claim", kind[1], r)  # a tread the drawing stands in a hole in the lid
             return kind  # a seam's opening, kept clear
         if kind[0] == "claim" and kind[1].endswith("-ladder"):
             return kind  # the ladder up to a raised opening, the starter's
@@ -1576,12 +1629,25 @@ class Plot(Place):
         for v in self.a.get("voids", []) or []:
             (vx0, vy0, vz0), (vx1, vy1, vz1) = v["cells"]
             voids |= {(vx, vy, vz) for vx in range(vx0, vx1 + 1) for vy in range(vy0, vy1 + 1) for vz in range(vz0, vz1 + 1)}
+        # A void the whole's fixed ground stands in (`ground.fixed`) is that
+        # ground in the world: read as its block, so a body stands on it (the
+        # sill under a seam's opening, a bank the plot meets) and no air
+        # pocket opens under it. Any other void is a cell whose owner writes
+        # it and reads as air. The ground is the whole's: its blocks are
+        # never the program's to be refused.
+        fixed = {tuple(g["cell"]): g["block"] for g in self.a["ground"].get("fixed", []) or []
+                 if g["block"] != "minecraft:air"}
+        ground_cells: set = set()
         blocks = []
         for x in range(self.ex):
             for y in range(self.ey):
                 for z in range(self.ez):
                     if (x, y, z) in voids:
-                        blocks.append([x, y, z, "minecraft:structure_void"])
+                        if (x, y, z) in fixed:
+                            blocks.append([x, y, z, fixed[(x, y, z)]])
+                            ground_cells.add((x, y, z))
+                        else:
+                            blocks.append([x, y, z, "minecraft:structure_void"])
                         continue
                     b = self.block_of(self.cell(x, y, z))
                     if b != "minecraft:air":
@@ -1616,14 +1682,19 @@ class Plot(Place):
             "palette": palette,
         }
         answer = ask_engine(type(self).DELVEC, request)
+        # The states the program writes, and their blocks: what a refusal is
+        # the program's for.
+        own_states = {c[3] for c in blocks if (c[0], c[1], c[2]) not in ground_cells} | set(palette)
+        own = {b.split("[")[0] for b in own_states}
         problems = []
         for b in answer["malformed"]:
-            problems.append(f"  {b['block']}: {b['why']}")
+            if b["block"] in own_states:
+                problems.append(f"  {b['block']}: {b['why']}")
         for u in answer["unsupported"]:
-            problems.append(f"  {u['block']} at {tuple(u['cell'])}: the server drops it; it needs {u['needs']}")
-        for rf in answer["refused"]:
-            route = f" — {rf['route']}" if rf.get("route") else ""
-            problems.append(f"  {rf['block']}: the palette refuses it (DW0730){route}")
+            if tuple(u["cell"]) not in ground_cells:
+                problems.append(f"  {u['block']} at {tuple(u['cell'])}: the server drops it; it needs {u['needs']}")
+        for rf in (rf for rf in answer["refused"] if rf["block"].split("[")[0] in own):
+            problems.append(f"  {rf['block']}: the palette refuses it, a code-injection vector (DW0731)")
         if problems:
             sys.exit("starter.py: the model writes blocks the engine refuses:\n" + "\n".join(problems))
         if m.skipped:

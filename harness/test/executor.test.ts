@@ -8,7 +8,8 @@ import { GameTimeStoppedError, STOPPED_CLOCK_MS } from "../src/game-time.ts";
 import { LOOP_BARREN_TRIPS, LOOP_MOVE_TICKS, LoopNotMovedError, LoopWalkBarrenError } from "../src/loop-cross.ts";
 import { MineflayerExecutor, completionWindowMs, respawnLanded, type BotConfig } from "../src/executor.ts";
 import { BotDeathError } from "../src/death.ts";
-import type { AssertCompleteStep } from "../src/critical-path.ts";
+import { aboardWaitFault } from "../src/executor/expire.ts";
+import type { AssertCompleteStep, ExpireStep } from "../src/critical-path.ts";
 import {
   SUPPORTED_DEATH_PLAN_FORMAT,
   deathLoopBinding,
@@ -97,6 +98,8 @@ const CONFIG: BotConfig = {
 function attach(bot: FakeBot, env: Record<string, string | undefined> = {}): MineflayerExecutor {
   const executor = new MineflayerExecutor(CONFIG, env);
   executor.useNonCombatants(new Set(["mannequin", "villager"]));
+  // No body of these fixtures is a story body unless a test says so.
+  executor.useStoryBodies([]);
   executor.attachBot(bot as unknown as Bot);
   return executor;
 }
@@ -1726,6 +1729,106 @@ test("a drop on a walk leg is restored to full, whoever dealt it", async () => {
   assert.equal(bot.calls.filter((c) => c.startsWith("chat(/effect ")).length, 1);
 });
 
+// --- a walk leg is walked fed -----------------------------------------------
+
+/**
+ * A walk bot whose server answers saturation the way vanilla does (hunger
+ * filled), and whose walk takes `hungerOnWay` hunger on the way.
+ */
+class FedWalkBot extends HealingWalkBot {
+  hungerOnWay = 0;
+  override chat(message: string): void {
+    super.chat(message);
+    if (/^\/effect give @s minecraft:saturation 1 19 true$/.test(message)) {
+      this.food = 20;
+      this.emit("health");
+    }
+  }
+  override pathfinder = {
+    stop: (): void => {
+      this.pathfinderStops += 1;
+      this.pathfinderCalls.push("stop");
+    },
+    setGoal: (goal: unknown): void => {
+      this.pathfinderCalls.push(goal === null ? "setGoal(null)" : "setGoal");
+    },
+    setMovements: (): void => {},
+    thinkTimeout: 0,
+    goto: async (): Promise<void> => {
+      this.calls.push("goto");
+      this.entity.position = new FakeVec3(0.5, 64, 0.5);
+      if (this.hungerOnWay > 0) {
+        this.food -= this.hungerOnWay;
+        this.emit("health");
+        await delay(100);
+      }
+    },
+  };
+}
+
+const SATURATION = "chat(/effect give @s minecraft:saturation 1 19 true)";
+
+test("a walk leg starts fed: one saturation fills the hunger, named as staging, before the leg's business", async () => {
+  // The festival town's story world 2: the bot began starving eleven minutes
+  // in, and a starvation hurt landed on the lamp tower's jump across its well.
+  const bot = new FedWalkBot();
+  bot.carried = [{ name: "stone_sword", type: 1 }];
+  bot.food = 0;
+  const executor = attach(bot);
+  executor.useCampaign("keep-trial");
+  executor.beginStep(3);
+  setTimeout(() => bot.emit("messagestr", "[dw:complete keep-trial obj/unbar]"), 700);
+  await within("executor.interact(interactStep(null))", executor.interact(interactStep(null)));
+  assert.deepEqual(bot.calls.filter((c) => c === SATURATION), [SATURATION]);
+  assert.ok(
+    bot.calls.indexOf(SATURATION) < bot.calls.indexOf("chat(/trigger dw.i.unbar)"),
+    `fed BEFORE the leg's business: ${bot.calls.join(" | ")}`,
+  );
+  assert.equal(bot.food, 20);
+  const row = executor.stagedBodies().find((r) => /^fed for walk leg/.test(r.why));
+  assert.ok(row, "the feeding is named in the run artifact as staging");
+  assert.equal(row.kind, "player");
+  assert.equal(row.performed, true);
+  assert.match(row.why, /hunger 0 of 20/);
+});
+
+test("a walk leg that starts full is not fed", async () => {
+  const bot = new FedWalkBot();
+  bot.carried = [{ name: "stone_sword", type: 1 }];
+  const executor = attach(bot);
+  executor.useCampaign("keep-trial");
+  executor.beginStep(3);
+  setTimeout(() => bot.emit("messagestr", "[dw:complete keep-trial obj/unbar]"), 700);
+  await within("executor.interact(interactStep(null))", executor.interact(interactStep(null)));
+  assert.deepEqual(bot.calls.filter((c) => c === SATURATION), []);
+});
+
+test("hunger fallen to the sprint floor on a walk leg is filled; off the leg it is left", async () => {
+  const bot = new FedWalkBot();
+  bot.carried = [{ name: "stone_sword", type: 1 }];
+  bot.food = 20;
+  bot.hungerOnWay = 14; // 20 → 6: a body that can no longer sprint
+  bot.entity.position = new FakeVec3(12.5, 64, 0.5);
+  const executor = attach(bot);
+  bot.emit("health");
+  executor.useCampaign("keep-trial");
+  executor.beginStep(3);
+  setTimeout(() => bot.emit("messagestr", "[dw:complete keep-trial obj/unbar]"), 1_200);
+  await within("executor.interact(interactStep(null))", executor.interact(interactStep(null)));
+  assert.deepEqual(bot.calls.filter((c) => c === SATURATION), [SATURATION]);
+  assert.equal(bot.food, 20);
+  assert.ok(
+    executor.stagedBodies().some((r) => r.why.startsWith("fed for walk leg 'interact anchor/gate")),
+    JSON.stringify(executor.stagedBodies()),
+  );
+
+  // Off the leg, the body keeps the hunger it has.
+  bot.food = 0;
+  bot.emit("health");
+  await delay(600);
+  assert.equal(bot.calls.filter((c) => c === SATURATION).length, 1);
+});
+
 // --- the walk into a lethal volume opens a closed gate, as a player would --------
 
 test("the walk in opens a closed gate in its way — once, and never an open one", async () => {
@@ -2229,6 +2332,29 @@ class CombatFakeBot extends InteractFakeBot {
   hitAtDeath = false;
   /** Wall-clock ms between a scripted death and its respawn (and re-seat). */
   respawnDelayMs = 10;
+  /** The wave's bodies outlive the bot's death: a wave that does not re-seat
+   * is still standing where it was when the bot respawns. Off by default, which
+   * keeps the older fixtures' empty world after a respawn. */
+  keepWaveOnRespawn = false;
+  /** Blocks the census puts every body east of where the client sees it — a
+   * position match the harness's `waveOfBody` then misses. */
+  censusDrift = 0;
+  /** The `kill` objective the server completes on the tick a staged blow leaves
+   * nothing of the wave standing: its marker is broadcast then, ahead of every
+   * later answer on the chat stream. */
+  completeOnClear: string | undefined;
+  /** On the first census after this many scripted deaths, the first standing
+   * body of the wave lands a hit the server names — a body that comes to the bot
+   * while the re-engage probe is settling. Fires once. */
+  hitOnProbeAfterDeath: number | undefined;
+  /** The body that lands {@link hitOnProbeAfterDeath}'s hit instead of the
+   * wave's first: a body of no wave, standing among it. */
+  hitOnProbeBy: number | undefined;
+  /** On the first census after this many scripted deaths, once it has answered,
+   * the world kills every body of the wave — a fall, a trap, another mob — and
+   * {@link completeOnClear}'s marker is broadcast on that tick. Fires once. */
+  worldClearsOnProbeAfterDeath: number | undefined;
+  private deaths = 0;
   /**
    * The encounter's completion acts on its anchor: when a staged blow leaves
    * nothing of the wave standing, the objective is complete and its completion
@@ -2389,9 +2515,29 @@ class CombatFakeBot extends InteractFakeBot {
     };
   }
 
+  /** Body id → the `@s[…]` selector terms it matches, as the server would
+   * answer an `execute as <uuid> if entity @s[…]` about it. */
+  readonly matches = new Map<number, Set<string>>();
+
   override chat(message: string): void {
     this.calls.push(`chat(${message})`);
     if (echoBracket(this, message)) return;
+    // A question about one body: the `tellraw` runs only when the body
+    // matches the terms, and a body that is gone is "No entity was found".
+    const asked = /^\/execute as uuid-(\d+) if entity @s\[(.+)\] run tellraw \S+ (\{.*\})$/.exec(message);
+    if (asked) {
+      const id = Number(asked[1]);
+      if (!this.entities[id]) {
+        this.emit("messagestr", "No entity was found");
+        return;
+      }
+      const wearsWaveTag =
+        asked[2] === `tag=${KILL_STEP.tag}` && (this.entities[id] as FakeMob).waveTagged === true;
+      if (this.matches.get(id)?.has(asked[2]!) || wearsWaveTag) {
+        this.emit("messagestr", (JSON.parse(asked[3]!) as { text: string }).text);
+      }
+      return;
+    }
     // The fake server answers the census the way a real one does: by TAG. Only
     // mobs in `entities` carry the wave tag here, so anything a test parks beside
     // the encounter is invisible to it — which is the whole point.
@@ -2468,7 +2614,7 @@ class CombatFakeBot extends InteractFakeBot {
           this.emit(
             "messagestr",
             `[dw:censusmob the-drowned-bell wave/gate-assault ${this.censusSeq} ` +
-              `${Math.round(p.x * 100)} ${Math.round(p.y * 100)} ${Math.round(p.z * 100)} ` +
+              `${Math.round((p.x + this.censusDrift) * 100)} ${Math.round(p.y * 100)} ${Math.round(p.z * 100)} ` +
               `${h} ${FULL_HEALTH * 100}]`,
           );
         }
@@ -2479,6 +2625,22 @@ class CombatFakeBot extends InteractFakeBot {
           `[dw:census the-drowned-bell wave/gate-assault ${this.censusSeq} ` +
             `${mobs.length} ${branded} ${damaged} ${this.credited}]`,
         );
+        if (this.hitOnProbeAfterDeath !== undefined && this.deaths >= this.hitOnProbeAfterDeath) {
+          this.hitOnProbeAfterDeath = undefined;
+          const body =
+            this.hitOnProbeBy !== undefined ? (this.entities[this.hitOnProbeBy] as FakeMob | undefined) : mobs[0];
+          if (body) setTimeout(() => this.emit("entityHurt", this.entity, body), 0);
+        }
+        if (
+          this.worldClearsOnProbeAfterDeath !== undefined &&
+          this.deaths >= this.worldClearsOnProbeAfterDeath
+        ) {
+          this.worldClearsOnProbeAfterDeath = undefined;
+          for (const m of mobs) this.worldKill(m.id);
+          if (this.completeOnClear) {
+            this.emit("messagestr", `[dw:complete the-drowned-bell ${this.completeOnClear}]`);
+          }
+        }
         return;
       }
       return;
@@ -2504,6 +2666,9 @@ class CombatFakeBot extends InteractFakeBot {
         this.emit("entityGone", ent);
         if (ent.waveTagged) this.credited += 1;
         if (ent.waveTagged && this.waveMobs().length === 0) this.volleyLive = true;
+        if (ent.waveTagged && this.waveMobs().length === 0 && this.completeOnClear) {
+          this.emit("messagestr", `[dw:complete the-drowned-bell ${this.completeOnClear}]`);
+        }
       }
       return;
     }
@@ -2522,6 +2687,7 @@ class CombatFakeBot extends InteractFakeBot {
     }
     setTimeout(() => {
       this.died = true;
+      this.deaths += 1;
       this.emit("messagestr", "delve-bot was slain by Vindicator");
       this.emit("death");
       if (this.hitAtDeath) {
@@ -2532,7 +2698,7 @@ class CombatFakeBot extends InteractFakeBot {
       // can poll the death latch and arm a wait, which is the race the spawn
       // counter exists for.
       setTimeout(() => {
-        this.entities = {};
+        if (!this.keepWaveOnRespawn) this.entities = {};
         // `gamerule keep_inventory true` is what a delve seals; a server without
         // it hands the player back an empty bag.
         if (this.loseKitOnDeath) this.carried = [];
@@ -2555,6 +2721,12 @@ class CombatFakeBot extends InteractFakeBot {
   /** Park a mob-shaped entity that is NOT part of the wave: an ambush actor, a
    * neighbouring wave's straggler. Visible to `nearestEntity`, invisible to the
    * census — exactly the drowned bell's belfry. */
+  /** Give a parked body the UUID a server selector accepts, so a staged blow can
+   * name it. */
+  nameBystander(id: number): void {
+    (this.entities[id] as { uuid?: string }).uuid = `uuid-${id}`;
+  }
+
   addBystander(id: number, distance = 1, hitsToKill = 1): void {
     const self = this;
     // A re-seat clears the WAVE (`kill @e[tag=dw_wave_<id>]`) and nothing else, so
@@ -3076,6 +3248,134 @@ test("a wave that vanishes with its objective UNFINISHED is a soft lock, loudly"
   assert.match(findings[0]!, /obj\/hold-the-gate/);
 });
 
+/**
+ * The town's castle yard, death 2: a wave of three that does not re-seat, two of
+ * them already fallen, stands across the death with one body left; the bot walks
+ * back and the re-engage probe starts settling; the WORLD then takes that body
+ * (a fall, a trap, another mob — no harness act), the server completes the
+ * `kill` objective on that tick, and the probe's last census reads the wave
+ * empty.
+ */
+function castleYardBot(completes: boolean): CombatFakeBot {
+  const bot = new CombatFakeBot();
+  bot.seat(3, { worldKills: 2 }); // one of three left standing
+  bot.reSeat = undefined; // `respawns_on_rest: false`
+  bot.keepWaveOnRespawn = true; // its bodies persist across both lives
+  bot.worldClearsOnProbeAfterDeath = 2;
+  if (completes) bot.completeOnClear = ENCOUNTER.objective;
+  return bot;
+}
+
+const CASTLE_YARD: KillStep = { ...KILL_STEP, count: 3 };
+
+test("a stranded verdict reads the objective the server settled when the world cleared the wave", async () => {
+  const bot = castleYardBot(true);
+  const executor = attach(bot);
+  executor.useCampaign("the-drowned-bell");
+  executor.useCombatPlan(combatPlan(3, false), true);
+
+  await within("executor.kill(CASTLE_YARD)", executor.kill(CASTLE_YARD));
+
+  const trials = executor.deathTrials();
+  assert.equal(trials.length, 2);
+  assert.equal(trials[0]!.outcome, "re-engaged", "death 1 found the body standing");
+  assert.deepEqual(bot.stagedBlows, [], "no harness act took the body; the world did");
+  const t = trials[1]!;
+  assert.equal(t.reengage!.present, 0, "the probe's last census read the wave empty");
+  assert.equal(t.objectiveComplete, true, "the objective is read after that census");
+  assert.equal(t.outcome, "cleared-before-retry");
+  assert.deepEqual(dieRetryFindings(trials), [], "a completed objective is not a soft lock");
+});
+
+test("the same order with an objective the server never completes is still stranded", async () => {
+  // The perturbation: everything as above, except no completion marker ever
+  // comes. Nothing is left to fight and the objective is incomplete on the
+  // server, so the trial reds.
+  const bot = castleYardBot(false);
+  const executor = attach(bot);
+  executor.useCampaign("the-drowned-bell");
+  executor.useCombatPlan(combatPlan(3, false), true);
+
+  await within("executor.kill(CASTLE_YARD)", executor.kill(CASTLE_YARD));
+
+  const trials = executor.deathTrials();
+  assert.deepEqual(bot.stagedBlows, []);
+  assert.equal(trials[1]!.outcome, "stranded");
+  const findings = dieRetryFindings(trials);
+  assert.equal(findings.length, 1);
+  assert.match(findings[0]!, /death 2 \(mid-fight\)[\s\S]*STRANDED/);
+});
+
+/**
+ * The castle yard's hold, in the logged order (town r14b, death 2): the wave of
+ * three does not re-seat and one body stands across the death; the bot walks
+ * back, the re-engage probe settles, and that body comes to the bot and lands a
+ * hit the server names. The census places it away from where the client sees it
+ * — the logged runs' census found no body of the wave within the match radius —
+ * and the server, asked by UUID, says it wears the step's tag.
+ */
+function castleYardHoldBot(): CombatFakeBot {
+  const bot = new CombatFakeBot();
+  bot.seat(3, { worldKills: 2 });
+  bot.reSeat = undefined;
+  bot.keepWaveOnRespawn = true;
+  bot.censusDrift = 10; // beyond CENSUS_MATCH_RADIUS: a position match finds nothing
+  bot.hitOnProbeAfterDeath = 2;
+  return bot;
+}
+
+test("a body of the protected wave is held by its tag, wherever the census puts it", async () => {
+  const bot = castleYardHoldBot();
+  const executor = attach(bot);
+  executor.useCampaign("the-drowned-bell");
+  executor.useCombatPlan(combatPlan(3, false), true);
+  const [standing] = bot.waveIds();
+
+  await within("executor.kill(CASTLE_YARD)", executor.kill(CASTLE_YARD));
+
+  assert.ok(
+    bot.calls.some((c) =>
+      c.startsWith(`chat(/execute as uuid-${standing} if entity @s[tag=${KILL_STEP.tag}] `),
+    ),
+    "the hold asked the server about the body by UUID and tag",
+  );
+  const trials = executor.deathTrials();
+  assert.equal(trials.length, 2);
+  // Nothing was staged inside the die-retry stage: the only blow is the step's
+  // own clear after it.
+  const t = trials[1]!;
+  assert.equal(t.reengage!.present, 1, "the body the stage is proving still stands at death 2");
+  assert.equal(t.outcome, "re-engaged");
+  assert.ok(
+    !executor.stagedBodies().some((r) => /it hit the bot/.test(r.why)),
+    "the body that hit the bot was not staged away",
+  );
+});
+
+test("a body of no wave standing among the protected one is still removed when it hits", async () => {
+  // The perturbation: the same order, but the body that lands the hit wears no
+  // wave tag, and stands exactly where the census puts the wave's body — the
+  // place a position match would have held it.
+  const bot = castleYardHoldBot();
+  bot.censusDrift = 0;
+  bot.addBystander(900, 1);
+  bot.nameBystander(900);
+  bot.hitOnProbeBy = 900;
+  const executor = attach(bot);
+  executor.useCampaign("the-drowned-bell");
+  executor.useCombatPlan(combatPlan(3, false), true);
+
+  await within("executor.kill(CASTLE_YARD)", executor.kill(CASTLE_YARD));
+
+  assert.ok(bot.stagedBlows.includes(900), "the bystander that hit the bot was staged away");
+  const removed = executor.stagedBodies().filter((r) => /it hit the bot/.test(r.why));
+  assert.equal(removed.length, 1);
+  assert.equal(removed[0]!.performed, true);
+  const t = executor.deathTrials()[1]!;
+  assert.equal(t.reengage!.present, 1, "the wave's own body still stands");
+  assert.equal(t.outcome, "re-engaged");
+});
+
 // --- re-seat fidelity + the wandered-mob false negative ----------
 
 async function dieRetryAgainst(bot: CombatFakeBot, count: number): Promise<MineflayerExecutor> {
@@ -3341,6 +3641,36 @@ test("a wave an approach trigger seats is read from its anchor, not reported as 
   assert.ok(musters.length === 2 && musters[0]! < firstWalk && firstWalk < musters[1]!, `read, walk, read: ${bot.calls.join(" | ")}`);
 });
 
+test("a wave a beat seats after the step opens is waited for, and read when it stands", async () => {
+  // The festival's beach landing: a sequence seats the wave 600 ticks after
+  // the dock's completion. The kill step read nothing at its open, walked to
+  // the anchor, read nothing there either, and failed a wave the delve was
+  // about to seat. The compiler dates the seat (`seat_ticks`); the step waits
+  // for the wave's first body, then reads it, and walks nowhere first.
+  const bot = new CombatFakeBot();
+  bot.seat(0);
+  bot.moveOnGoto = true;
+  const executor = attach(bot);
+  executor.useCampaign("the-drowned-bell");
+  executor.useCombatPlan(combatPlan(2, false), false);
+  const step: KillStep = { ...KILL_STEP, count: 2, pos: [20, 64, 0], seatTicks: 40 };
+  const landing = setTimeout(() => bot.seat(2), 1_500);
+  try {
+    await within("executor.kill(step)", executor.kill(step));
+  } finally {
+    clearTimeout(landing);
+  }
+  const verdict = executor.waveMusters().get("wave/gate-assault")!;
+  assert.equal(verdict.read, 2, `the seated bodies were read: ${JSON.stringify(verdict)}`);
+  assert.deepEqual(executor.musterFailures(), [], "the zero before the landing is not a failure");
+  const musters = bot.calls.flatMap((c, i) => (c.includes(":wave_muster_") ? [i] : []));
+  const firstWalk = bot.calls.indexOf("goto");
+  assert.ok(
+    musters.length === 2 && (firstWalk === -1 || musters[1]! < firstWalk),
+    `read, wait, read — no walk before the reading: ${bot.calls.join(" | ")}`,
+  );
+});
+
 test("a declared wave with no body even at its anchor is a red", async () => {
   const bot = new CombatFakeBot();
   bot.seat(0);
@@ -3394,6 +3724,77 @@ test("a removed body's blows are refunded — its own, named ones only, rounded 
   bot.emit("health");
   await within("settleStaging(executor)", settleStaging(executor));
   assert.equal(bot.calls.filter((c) => c.startsWith("chat(/effect ")).length, 2, "no refund was added");
+});
+
+// --- a harness act never decides a story outcome (format 14) ---------------
+
+const GOAT_ROW = {
+  select: "tag=dw_wave_goat_admiral",
+  of: "wave/goat-admiral",
+  reads: ["its `on_kill`"],
+  waves: ["wave/goat-admiral"],
+};
+
+test("a story body that hits the bot is left standing and its blows are refunded", async () => {
+  // The town's world/17: the goat The Admiral followed the wheat in the bot's
+  // hand and rammed it while the step waited out the goats' window. The staged
+  // removal struck it, its `on_kill` failed the goats task, and the expiry
+  // the step waited for never came — the harness had chosen the outcome.
+  const bot = new CombatFakeBot();
+  bot.seat(1);
+  const executor = attach(bot);
+  executor.useCampaign("the-drowned-bell");
+  executor.useStoryBodies([GOAT_ROW]);
+  const [goat] = bot.waveIds();
+  bot.matches.set(goat!, new Set([GOAT_ROW.select]));
+  bot.emit("health");
+  bot.emit("entityHurt", bot.entity, bot.entities[goat!]);
+  bot.health = 18; // a ram
+  bot.emit("health");
+  await within("settleStaging(executor)", settleStaging(executor));
+
+  assert.deepEqual(bot.stagedBlows, [], "no blow was dealt to the story body");
+  assert.ok(bot.entities[goat!], "the goat still stands");
+  assert.deepEqual(
+    executor.storyBodiesSpared.map((s) => s.of),
+    [["wave/goat-admiral: its `on_kill`"]],
+  );
+  assert.deepEqual(
+    bot.calls.filter((c) => c.startsWith("chat(/effect ")),
+    ["chat(/effect give @s minecraft:instant_health 1 0 true)"],
+    "the ram's two points are given back",
+  );
+  assert.ok(
+    executor.stagedBodies().some((r) => /left standing as a story body/.test(r.why)),
+    "the refund names the body as left standing",
+  );
+});
+
+test("a story body of the wave the `kill` step under way fights is that step's to strike", async () => {
+  const bot = new CombatFakeBot();
+  bot.seat(1);
+  const executor = attach(bot);
+  executor.useCampaign("the-drowned-bell");
+  executor.useStoryBodies([GOAT_ROW]);
+  const [goat] = bot.waveIds();
+  bot.matches.set(goat!, new Set([GOAT_ROW.select, "tag=dw_wave_goat_admiral"]));
+  executor.fightTag = "dw_wave_goat_admiral";
+  bot.emit("entityHurt", bot.entity, bot.entities[goat!]);
+  await within("settleStaging(executor)", settleStaging(executor));
+  assert.deepEqual(bot.stagedBlows, [goat], "the path's own fight strikes it");
+  assert.deepEqual(executor.storyBodiesSpared, []);
+});
+
+test("a body no story row matches is removed as before", async () => {
+  const bot = new CombatFakeBot();
+  bot.seat(1);
+  const executor = attach(bot);
+  executor.useCampaign("the-drowned-bell");
+  executor.useStoryBodies([GOAT_ROW]);
+  const [zombie] = bot.waveIds();
+  bot.emit("entityHurt", bot.entity, bot.entities[zombie!]);
+  await within("settleStaging(executor)", settleStaging(executor));
+  assert.deepEqual(bot.stagedBlows, [zombie]);
 });
 
 test("which wave a body is of is the server's tag, not a radius around the anchor", async () => {
@@ -3804,24 +4205,96 @@ test("i18n v2: a translate-component name is read through its fallback", () => {
   assert.equal(displayNameOf({ customName: { translate: "x", fallback: "" } }), undefined);
 });
 
-test("an encounter with NO governing checkpoint skips the death as an ADVISORY, not a red", async () => {
+/** A combat bot whose server answers the trial's held-body count with `held`. */
+function holdingBot(held: number): CombatFakeBot {
+  const bot = new CombatFakeBot();
+  const chat = bot.chat.bind(bot);
+  bot.chat = (message: string): void => {
+    chat(message);
+    // The fake server speaks the stored count back, as `tellraw` would.
+    if (message.startsWith('/tellraw @s ["[dw:retry-held ",')) {
+      bot.emit("messagestr", `[dw:retry-held ${held}]`);
+    }
+  };
+  return bot;
+}
+
+const HOLD = "chat(/execute as @e[type=minecraft:pillager,tag=!dw_retry_held,nbt=!{NoAI:1b}] run tag @s add dw_retry_held)";
+const RELEASE = "chat(/execute as @e[tag=dw_retry_held] run data merge entity @s {NoAI:0b})";
+const RAID_ROWS = [
+  { select: "type=minecraft:pillager", of: "minecraft:pillager", reads: ["`state/raiders-at-the-cake` counts it"], waves: [KILL_STEP.wave] },
+];
+
+test("a fight whose own bodies may fire a story trigger this world never performs takes its deaths with them held", async () => {
+  // The festival town, reduced: the raiders walk a lane to the stage, where a
+  // census of pillagers fires `trigger/cake-taken`. A die-retry death sent the
+  // bot to the inn for ~40 s, a pillager reached the cake, and the run left the
+  // world it was judged against. The compiler names that trigger on the kill
+  // step (`unattended`, format 13); the trial now holds every body the census
+  // may count still from its first death to its end, and takes both deaths.
+  const bot = holdingBot(3);
+  const executor = attach(bot);
+  executor.useStoryBodies(RAID_ROWS);
+  executor.useCampaign("the-drowned-bell");
+  executor.useCombatPlan(combatPlan(), true);
+  const step: KillStep = { ...KILL_STEP, unattended: ["trigger/cake-taken"] };
+  await within("executor.kill(step)", executor.kill(step));
+
+  assert.equal(executor.deathTrials().length, 2, "both deaths were scripted");
+  assert.ok(executor.deathTrials().every((t) => t.completed), "and both trials completed");
+  const deaths = bot.calls.flatMap((c, i) => (c === SCRIPTED_DEATH ? [i] : []));
+  const held = bot.calls.indexOf(HOLD);
+  const released = bot.calls.lastIndexOf(RELEASE);
+  assert.ok(held >= 0 && held < deaths[0]!, `held before the first death: ${bot.calls.join(" | ")}`);
+  assert.ok(released > deaths[1]!, "released after the last");
+  assert.deepEqual([...executor.dieRetryPreconditionFindings()], []);
+  assert.deepEqual([...executor.dieRetryUnholdableFindings()], []);
+  assert.deepEqual(executor.dieRetryHeldBodies(), [
+    { wave: KILL_STEP.wave, triggers: ["trigger/cake-taken"], held: 3 },
+  ]);
+  assert.equal(executor.encounterPhase(KILL_STEP.wave), "cleared", "the fight itself still happened");
+});
+
+test("a fight whose trigger names no body to hold takes no death, and reds by name", async () => {
+  const bot = holdingBot(3);
+  const executor = attach(bot);
+  executor.useCampaign("the-drowned-bell");
+  executor.useCombatPlan(combatPlan(), true);
+  const step: KillStep = { ...KILL_STEP, unattended: ["trigger/cake-taken"] };
+  await within("executor.kill(step)", executor.kill(step));
+  assert.equal(executor.deathTrials().length, 0);
+  const red = executor.dieRetryUnholdableFindings();
+  assert.equal(red.length, 1);
+  assert.match(red[0]!, /`trigger\/cake-taken`/);
+  assert.equal(executor.dieRetryPreconditionWaves().has(KILL_STEP.wave), true);
+});
+
+test("a hold that stands on no body ends the trial before its first death", async () => {
+  // The vacuous shape: a hold that binds nothing proves nothing about the
+  // world the trial stays in. The stage engaged, so its coverage reds.
+  const bot = holdingBot(0);
+  const executor = attach(bot);
+  executor.useStoryBodies(RAID_ROWS);
+  executor.useCampaign("the-drowned-bell");
+  executor.useCombatPlan(combatPlan(), true);
+  const step: KillStep = { ...KILL_STEP, unattended: ["trigger/cake-taken"] };
+  await within("executor.kill(step)", executor.kill(step));
+  assert.equal(bot.calls.filter((c) => c === SCRIPTED_DEATH).length, 0, "no death was scripted");
+  assert.equal(executor.dieRetryEngagements().has(KILL_STEP.wave), true, "engaged, so coverage reds it");
+  const red = executor.dieRetryUnholdableFindings();
+  assert.equal(red.length, 1);
+  assert.match(red[0]!, /it held no body: the hold binds nothing/);
+});
+
+test("an encounter with NO governing checkpoint takes its deaths, the world spawn its seat", async () => {
   // With `fire_step < i`, souls-bonfire's encounter truthfully reports no
   // governing checkpoint: the only fire is armed by the very kill this encounter
-  // IS, so nothing is armed when a mid-fight death would land. A death here
-  // respawns at world spawn and the retry loop is a full restart of the delve.
-  //
-  // Three things must all hold, and the third is the one worth pinning: the death
-  // is NOT taken (it would measure the delve against world spawn), the gap is
-  // NAMED (an unproven loop must never be silent), and it lands in the ADVISORY
-  // channel — where the campaign puts its rest points is a content staging
-  // judgement the compiler's DW0379/DW0315 rules own, not this stage's.
+  // IS. A death here respawns at world spawn and the walk back starts there:
+  // the loop a player has, so the loop the stage proves.
   const bot = new CombatFakeBot();
   bot.seat(1);
   const executor = attach(bot);
-  // The fake server answers as `the-drowned-bell`, and the census channel is
-  // campaign-scoped: a mismatched id here made the probe silent, which the staged
-  // clear now correctly refuses to read as a cleared wave. The SHAPE under test is
-  // souls-bonfire's; the campaign id is the fake server's.
+  // The fake server answers as `the-drowned-bell`; the SHAPE is souls-bonfire's.
   executor.useCampaign("the-drowned-bell");
   const plan = combatPlan(1, false);
   executor.useCombatPlan(
@@ -3832,22 +4305,9 @@ test("an encounter with NO governing checkpoint skips the death as an ADVISORY, 
   executor.beginStep(9);
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  assert.equal(executor.deathTrials().length, 0, "no death was scripted");
-  assert.equal(
-    bot.calls.filter((c) => c === "chat(/damage @s 1000 minecraft:generic)").length,
-    0,
-  );
-  // Advisory, not a failure: nothing here reds the stage.
+  assert.equal(executor.deathTrials().length, 2, "both deaths were scripted");
   assert.deepEqual([...executor.dieRetryPreconditionFindings()], []);
-  const advisories = executor.dieRetryPreconditionAdvisories();
-  assert.equal(advisories.length, 1);
-  assert.match(advisories[0]!, /no governing checkpoint/);
-  assert.match(advisories[0]!, /die-retry cannot prove safe death here/);
-  // …and coverage stays silent about it, exactly as for the unarmed case: the
-  // advisory already says why the loop is unproven, and "never reached this
-  // encounter" would be plainly untrue.
-  assert.equal(executor.dieRetryPreconditionWaves().has(KILL_STEP.wave), true);
-  // The fight itself still happened — only the scripted death was skipped.
+  assert.equal(executor.dieRetryPreconditionWaves().has(KILL_STEP.wave), false);
   assert.equal(executor.encounterPhase(KILL_STEP.wave), "cleared");
 });
 
@@ -4822,6 +5282,146 @@ test("a drop beyond the fight's radius is not this fight's drop", async () => {
   assert.ok(
     bot.goals.every((g) => Math.abs(g[0] - 127) > 2),
     `never walked to the far item: ${JSON.stringify(bot.goals)}`,
+  );
+});
+
+// --- a gathered collect: the world supplies the item (DSL v0.81) ---------------
+
+/** A fake server on which the item arrives only by `/give`, completing the objective. */
+class GatherFakeBot extends InteractFakeBot {
+  constructor() {
+    super();
+    // The walk arrives: the bot stands where the goal was.
+    (this.pathfinder as { goto: (goal: unknown) => Promise<void> }).goto = async (
+      goal: unknown,
+    ): Promise<void> => {
+      const g = goal as { x: number; y: number; z: number };
+      this.calls.push("goto");
+      this.entity.position = new FakeVec3(g.x + 0.5, g.y, g.z + 0.5);
+    };
+  }
+  override chat(message: string): void {
+    super.chat(message);
+    if (message === "/give @s minecraft:cod 5") {
+      this.emit("messagestr", "Gave 5 [Raw Cod] to delve-bot");
+      this.emit("messagestr", "[dw:complete hello-world obj/fish]");
+    }
+  }
+}
+
+const GATHER_STEP: CollectStep = {
+  action: "collect",
+  objective: "obj/fish",
+  item: "minecraft:cod",
+  count: 5,
+  gathered: true,
+  pos: [10, 64, 0],
+  sneak: false,
+} as unknown as CollectStep;
+
+test("a gathered collect walks to its place and is handed the item by command, opening nothing", async () => {
+  const bot = new GatherFakeBot();
+  const executor = attach(bot);
+  executor.useCampaign("hello-world");
+  executor.beginStep(2);
+  await within("executor.collect(GATHER_STEP)", executor.collect(GATHER_STEP));
+  const acts = bot.calls.filter((c) => !c.startsWith("chat(/tellraw"));
+  assert.deepEqual(acts, ["goto", "chat(/give @s minecraft:cod 5)"]);
+});
+
+// --- a gathered collect by a use on a body (format 17) --------------------------
+
+/**
+ * A fake server with an axolotl beside the step's place, picked up only by a
+ * right-click on THAT body while the bot holds a water bucket — the vanilla
+ * use. Optionally an answer box encloses it, as the old emission stood one.
+ */
+class ScoopFakeBot extends GatherFakeBot {
+  held: string | undefined;
+  constructor(boxed: boolean) {
+    super();
+    this.carried = [{ name: "water_bucket", type: 1 }];
+    this.entity.position = new FakeVec3(10.5, 64, 0.5);
+    this.entities[90] = {
+      id: 90,
+      name: "axolotl",
+      width: 0.75,
+      height: 0.42,
+      position: new FakeVec3(11.5, 64, 0.5),
+    };
+    if (boxed) {
+      this.entities[91] = {
+        id: 91,
+        name: "interaction",
+        width: 1,
+        height: 2,
+        position: new FakeVec3(11.5, 64, 0.5),
+      };
+    }
+  }
+  override async equip(item: { name: string }, destination: string): Promise<void> {
+    await super.equip(item, destination);
+    this.held = item.name;
+  }
+  async lookAt(): Promise<void> {
+    this.calls.push("lookAt");
+  }
+  async activateEntity(e: { id: number }): Promise<void> {
+    this.calls.push(`activateEntity(${e.id})`);
+    if (e.id === 90 && this.held === "water_bucket") {
+      this.emit("messagestr", "[dw:complete hello-world obj/scoop]");
+    }
+  }
+}
+
+const SCOOP_STEP: CollectStep = {
+  action: "collect",
+  objective: "obj/scoop",
+  item: "minecraft:axolotl_bucket",
+  count: 1,
+  gathered: true,
+  use: { item: "minecraft:water_bucket", on: "minecraft:axolotl" },
+  pos: [10, 64, 0],
+  sneak: false,
+} as unknown as CollectStep;
+
+test("a gathered collect by a use holds the item and right-clicks the body, handed nothing", async () => {
+  const bot = new ScoopFakeBot(false);
+  const executor = attach(bot);
+  executor.useCampaign("hello-world");
+  executor.beginStep(2);
+  await within("executor.collect(SCOOP_STEP)", executor.collect(SCOOP_STEP));
+  const acts = bot.calls.filter((c) => !c.startsWith("chat(/tellraw"));
+  // The bot already stands at the place, so the walk is a no-op.
+  assert.deepEqual(acts, ["equip(water_bucket,hand)", "lookAt", "activateEntity(90)"]);
+});
+
+test("a box standing over the body takes the ray, and the use fails naming both", async () => {
+  // The old emission: an answer box encloses the axolotl. A player's ray meets
+  // the box first; the bot's does too, and the step fails instead of handing
+  // the bucket over.
+  const bot = new ScoopFakeBot(true);
+  const executor = attach(bot);
+  executor.useCampaign("hello-world");
+  executor.beginStep(2);
+  await assert.rejects(
+    () => executor.collect(SCOOP_STEP),
+    (err: unknown) =>
+      err instanceof Error && /axolotl/.test(err.message) && /interaction/.test(err.message),
+  );
+  assert.ok(!bot.calls.some((c) => c.startsWith("activateEntity")), JSON.stringify(bot.calls));
+  assert.ok(!bot.calls.some((c) => c.startsWith("chat(/give")), JSON.stringify(bot.calls));
+});
+
+test("a use whose item the party does not hold cannot be performed", async () => {
+  const bot = new ScoopFakeBot(false);
+  bot.carried = [];
+  const executor = attach(bot);
+  executor.useCampaign("hello-world");
+  executor.beginStep(2);
+  await assert.rejects(
+    () => executor.collect(SCOOP_STEP),
+    (err: unknown) => err instanceof Error && /holds no minecraft:water_bucket/.test(err.message),
   );
 });
 
@@ -6259,7 +6859,7 @@ test("a click before the leg does not answer for it once the server says the sen
 
 // --- spec-0132 §5.2: a pursued step is walked with nothing staged, refunded or restored ---
 
-test("stageAway and holdFullHealth return without acting while a pursued step runs, and record the refusal", async () => {
+test("stageAway, holdFullHealth and holdFed return without acting while a pursued step runs, and record the refusal", async () => {
   const bot = new FakeBot();
   (bot as unknown as { entities: Record<number, unknown> }).entities = {
     12: { id: 12, name: "warden", uuid: "0-0-0-0-12", position: new FakeVec3(5, 64, 5) },
@@ -6274,15 +6874,18 @@ test("stageAway and holdFullHealth return without acting while a pursued step ru
   };
   await executor.stageAway(12, "it hit the bot (the server named it)", "warden");
   await executor.holdFullHealth("a drop to 8.0 on it");
+  (bot as unknown as { food: number }).food = 0;
+  await executor.holdFed("its start", true);
   executor.damageBy.set(12, 6);
   await executor.refundBlows("warden", 12);
   assert.deepEqual(sent, [], "no command reached the server");
   assert.equal(executor.stagedRemovals.length, 0, "nothing staged, nothing restored");
   assert.equal(executor.stagedIds.has(12), false);
-  assert.equal(pursued.refusals.length, 3);
+  assert.equal(pursued.refusals.length, 4);
   assert.match(pursued.refusals[0]!, /staging warden#12 away/);
   assert.match(pursued.refusals[1]!, /holding full health/);
-  assert.match(pursued.refusals[2]!, /refunding 6\.0 health warden#12 took/);
+  assert.match(pursued.refusals[2]!, /holding the bot fed/);
+  assert.match(pursued.refusals[3]!, /refunding 6\.0 health warden#12 took/);
 });
 
 // ---------------------------------------------------------------------------
@@ -6317,4 +6920,240 @@ test("a pursued step walked again resumes its leg where the bot respawned, and d
     () => executor.resumePursuedStep(4, "reach"),
     /step 4 \(reach\): death loop — death 5 on this pursued step, past its bound of 4: the proven waypoints of the leg\(s\) it walks \(1\)/,
   );
+});
+
+// --- spec-0133 §8: a limited objective let lapse ----------------------------------
+
+/** A fake bot that logs every act a waiting bot must not perform. */
+function lapseBot(log: string[]): FakeBot {
+  const bot = new FakeBot();
+  Object.assign(bot, {
+    chat: (m: string) => log.push(`chat ${m}`),
+    activateBlock: () => log.push("use"),
+    activateEntity: () => log.push("use"),
+    activateItem: () => log.push("use"),
+    attack: () => log.push("attack"),
+  });
+  return bot;
+}
+
+function lapseExecutor(bot: FakeBot, log: string[]): MineflayerExecutor {
+  const executor = attach(bot);
+  executor.campaignId = "hello-world";
+  (executor as unknown as { walkTo: (p: readonly number[]) => Promise<void> }).walkTo = async (
+    p: readonly number[],
+  ) => {
+    log.push(`walk ${p.join(",")}`);
+  };
+  return executor;
+}
+
+const lapse: ExpireStep = {
+  action: "expire",
+  objective: "obj/exit",
+  waitTicks: 20,
+  stand: [4, 65, 4],
+  pos: [4, 65, 4],
+};
+
+test("an expire step passes on its expiry marker, having done nothing but walk", async () => {
+  const log: string[] = [];
+  const bot = lapseBot(log);
+  const executor = lapseExecutor(bot, log);
+  const run = executor.expire(lapse);
+  setTimeout(() => bot.emit("messagestr", "[dw:expired hello-world obj/exit]"), 50);
+  await within("the expiry wait", run);
+  assert.deepEqual(log, ["walk 4,65,4"]);
+  assert.equal(executor.expireWaits.length, 1);
+  assert.equal(executor.expireWaits[0]!.passed, true);
+});
+
+test("an expire step whose objective completes first fails by name", async () => {
+  const log: string[] = [];
+  const bot = lapseBot(log);
+  const executor = lapseExecutor(bot, log);
+  const run = executor.expire(lapse);
+  setTimeout(() => bot.emit("messagestr", "[dw:complete hello-world obj/exit]"), 50);
+  await assert.rejects(within("the expiry wait", run), /completed the objective it was to let lapse/);
+  assert.deepEqual(log, ["walk 4,65,4"]);
+});
+
+test("an expire step consumes its leg unwalked, and its walk to the stand names no leg", async () => {
+  // The town's lamp window run out: the leg into the lapse ends where the
+  // climb left the party (the lamp room), the next step's leg ends there too
+  // (the spyglass at the lamp), and the leg after it is the stair's hops down.
+  // Left unconsumed, the spyglass walk took the lapse's leg and the stair walk
+  // met the spyglass leg: no proven route, no hop driven.
+  const log: string[] = [];
+  const bot = lapseBot(log);
+  const executor = attach(bot);
+  executor.campaignId = "hello-world";
+  const named: unknown[] = [];
+  (executor as unknown as {
+    walkTo: (p: readonly number[], ...rest: unknown[]) => Promise<void>;
+  }).walkTo = async (p: readonly number[], ...rest: unknown[]) => {
+    named.push(rest[5]);
+    log.push(`walk ${p.join(",")}`);
+  };
+  executor.useWaypoints(
+    parseWaypoints({
+      version: "0.4.0",
+      campaign_id: "hello-world",
+      legs: [
+        { from: [2, 65, 2], to: [2, 65, 2], waypoints: [[2, 65, 2]] },
+        { from: [2, 65, 2], to: [2, 65, 2], waypoints: [[2, 65, 2]] },
+        { from: [2, 65, 2], to: [9, 60, 9], waypoints: [[2, 65, 2], [9, 60, 9]] },
+      ],
+    }),
+  );
+  const run = executor.expire({ ...lapse, pos: [2, 65, 2], stand: [3, 65, 2] });
+  setTimeout(() => bot.emit("messagestr", "[dw:expired hello-world obj/exit]"), 50);
+  await within("the expiry wait", run);
+  assert.equal(executor.legCursor, 1, "the lapse's own leg is consumed; the next step's is next");
+  assert.deepEqual(log, ["walk 3,65,2"]);
+  assert.deepEqual(named, [null], "the walk to the stand is matched against no leg");
+});
+
+// spec-0135 §5: a lapse after an act from the seat is waited aboard. The town's
+// cargo worlds: the barrel of crate 1 opened from the boat, crate 2 let lapse,
+// and the bot — seated — refused the wait as a walk with no ride off in front.
+test("an expire step the path waits aboard is waited in the seat, with no walk", async () => {
+  const log: string[] = [];
+  const bot = lapseBot(log);
+  const executor = lapseExecutor(bot, log);
+  executor.aboard = { vehicle: "vehicle/boat-1", y: 62.52, at: [4.5, 65.11, 4.5] };
+  const run = executor.expire({ ...lapse, aboard: "vehicle/boat-1" });
+  setTimeout(() => bot.emit("messagestr", "[dw:expired hello-world obj/exit]"), 50);
+  await within("the expiry wait", run);
+  assert.deepEqual(log, [], "no walk: the bot waits where it sits");
+  assert.equal(executor.expireWaits[0]!.passed, true);
+  assert.equal(executor.aboard?.vehicle, "vehicle/boat-1", "the seat is kept for the ride on");
+});
+
+test("an expire step waited aboard fails by name when the bot sits elsewhere or nowhere", () => {
+  const step: ExpireStep = { ...lapse, aboard: "vehicle/boat-1" };
+  assert.match(aboardWaitFault(step, undefined) ?? "", /aboard vehicle\/boat-1, and the bot sits in nothing/);
+  assert.match(
+    aboardWaitFault(step, { vehicle: "vehicle/boat-2", y: 62.52, at: [4.5, 65.11, 4.5] }) ?? "",
+    /sits in vehicle\/boat-2/,
+  );
+  assert.match(
+    aboardWaitFault(step, { vehicle: "vehicle/boat-1", y: 62.52, at: [14.5, 65.11, 4.5] }) ?? "",
+    /the seat and the path disagree/,
+  );
+  assert.equal(aboardWaitFault(step, { vehicle: "vehicle/boat-1", y: 62.52, at: [4.5, 65.11, 4.5] }), undefined);
+  assert.equal(aboardWaitFault(lapse, undefined), undefined, "a wait on foot is the walk's to judge");
+});
+
+test("an expire step on foot, with the bot seated, is still refused as a walk", async () => {
+  const bot = lapseBot([]);
+  const executor = attach(bot);
+  executor.campaignId = "hello-world";
+  executor.aboard = { vehicle: "vehicle/boat-1", y: 62.52, at: [4.5, 65.11, 4.5] };
+  await assert.rejects(within("the expiry wait", executor.expire(lapse)), /the path has no ride off the vehicle in front of it/);
+});
+
+test("an expiry marker for another campaign or another objective is not this step's", async () => {
+  const log: string[] = [];
+  const bot = lapseBot(log);
+  const executor = lapseExecutor(bot, log);
+  bot.emit("messagestr", "[dw:expired other-delve obj/exit]");
+  bot.emit("messagestr", "[dw:expired hello-world obj/talk]");
+  bot.emit("messagestr", "x [dw:expired hello-world obj/exit]");
+  assert.equal(executor.expiredObjectives.has("obj/exit"), false);
+  assert.equal(executor.expiredObjectives.has("obj/talk"), true);
+});
+
+test("a shot walks to its stance alone — where the route proof's leg ends — and never to its target", async () => {
+  // The town's belfry target sits in the tower's opening where no body
+  // stands; the compiler's leg to the shot ends at the stance
+  // (`nav::route::positions_of`), so a walk to the target is a walk no leg
+  // proves, and one that cannot be made.
+  const bot = new LinkFakeBot();
+  const executor = attach(bot);
+  executor.useCampaign("vesperhold");
+  bot.entity.position = new FakeVec3(-20.5, 64, 0.5);
+  // The fake holds no bow, so the step stops at the draw: what is judged here
+  // is the walk before it.
+  await within(
+    "executor.fireTrigger(shot) to reject",
+    assert.rejects(
+      () => executor.fireTrigger({ ...STRIKE_STEP, on: "shot", stand: [-3, 64, 0] }),
+      /holds no bow/,
+    ),
+  );
+  assert.deepEqual(
+    bot.goals.map((g) => g.slice(0, 3)),
+    [[-3, 64, 0]],
+  );
+});
+
+test("a shot with no stance fails by name before any walk", async () => {
+  const bot = new LinkFakeBot();
+  const executor = attach(bot);
+  executor.useCampaign("vesperhold");
+  bot.entity.position = new FakeVec3(-20.5, 64, 0.5);
+  await within(
+    "executor.fireTrigger(shot) to reject",
+    assert.rejects(
+      () => executor.fireTrigger({ ...STRIKE_STEP, on: "shot" }),
+      /names no stance/,
+    ),
+  );
+  assert.deepEqual(bot.goals, []);
+});
+
+// --- spec-0134 §2: a shot's draw is counted in the server's ticks -------------------
+
+import { SHOT_DRAW_TICKS } from "../src/shot.ts";
+
+test("a shot holds the bow for a full draw counted in the server's game ticks, however slow the server runs", async () => {
+  const bot = new FakeBot();
+  const server = serve(bot);
+  const draws: { drawn: number; loosed?: number }[] = [];
+  let executor: MineflayerExecutor;
+  Object.assign(bot, {
+    inventory: { items: () => [{ name: "bow" }] },
+    equip: async () => {},
+    lookAt: async () => {},
+    activateItem: () => draws.push({ drawn: server.tick }),
+    deactivateItem: () => {
+      draws[draws.length - 1]!.loosed = server.tick;
+      // The arrow lands: the trigger's fired marker arrives.
+      executor.markerArrivals.set("trigger/t", 1);
+    },
+  });
+  (bot.entity as unknown as { height: number }).height = 1.8;
+  executor = attach(bot);
+  const step = { kind: "trigger", trigger: "trigger/t", on: "shot", pos: [20, 70, 0] } as unknown as TriggerStep;
+  // The fake server's clock moves one tick per reading and never by the wall
+  // clock: a draw held by wall time alone looses at the tick it was drawn in.
+  server.perReading = 1;
+  await within("loose", executor.loose(step, "trigger trigger/t (shot)", 0), 60_000);
+  assert.equal(draws.length, 1);
+  const [d] = draws;
+  assert.ok(d!.loosed !== undefined && d!.loosed - d!.drawn >= SHOT_DRAW_TICKS, `drawn at ${d!.drawn}, loosed at ${d!.loosed}`);
+  assert.deepEqual(executor.shotsLoosed, [{ trigger: "trigger/t", arrows: 1 }]);
+});
+
+test("the census keeps where a wave's bodies last stood, through the empty census after they fall", async () => {
+  // A `dropped_by` collect searches around these positions: the gallery's hen,
+  // left alone through a die-retry trial, was struck 38.5 blocks from its
+  // anchor and its feather lay there.
+  const bot = new CombatFakeBot();
+  bot.seat(1, { distance: 40 });
+  const executor = attach(bot);
+  executor.useCampaign("the-drowned-bell");
+  const plan = combatPlan(1, false);
+  executor.useCombatPlan(plan, false);
+  const enc = plan.encounters[0]!;
+
+  await within("executor.census(enc)", executor.census(enc));
+  const stood = executor.waveLastStood.get(enc.wave);
+  assert.equal(stood?.length, 1, `one body read standing: ${JSON.stringify(stood)}`);
+  assert.ok(Math.abs(stood![0]![0] - 40) < 1, `read where it stood, 40 blocks out: ${JSON.stringify(stood)}`);
+
+  bot.seat(0);
+  await within("executor.census(enc)", executor.census(enc));
+  assert.deepEqual(executor.waveLastStood.get(enc.wave), stood, "the census after the fall keeps the last place it stood");
 });

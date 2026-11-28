@@ -67,6 +67,11 @@
                   {
                     "npc": "npc/marshal",
                     "type": "spawn-npc"
+                  },
+                  {
+                    "line": "We stopped and read the label, as the Curator asked.",
+                    "objective": "obj/hear-the-curator",
+                    "type": "record-outcome"
                   }
                 ],
                 "happening": {
@@ -131,6 +136,11 @@
                   {
                     "npc": "npc/marshal",
                     "type": "spawn-npc"
+                  },
+                  {
+                    "line": "We walked past the label without reading it.",
+                    "objective": "obj/hear-the-curator",
+                    "type": "record-outcome"
                   }
                 ],
                 "happening": {
@@ -282,9 +292,35 @@
         ],
         "npc": "npc/copyist",
         "root": "dlg/copyist-root"
+      },
+      {
+        "nodes": [
+          {
+            "id": "dlg/groom-root",
+            "options": [
+              {
+                "effects": [
+                  {
+                    "objective": "obj/ask-the-groom",
+                    "type": "complete-objective"
+                  }
+                ],
+                "happening": {
+                  "subject": "npc/groom",
+                  "text": "They thank the groom.",
+                  "verb": "departs"
+                },
+                "label": "Thank you."
+              }
+            ],
+            "text": "\"She'll carry anyone who asks nicely,\" he says of the mare. \"The cart's the same. Sit down and it goes.\""
+          }
+        ],
+        "npc": "npc/groom",
+        "root": "dlg/groom-root"
       }
     ]
   },
-  "dsl_version": "0.71.0",
+  "dsl_version": "0.89.0",
   "stage": "dialogue"
 }

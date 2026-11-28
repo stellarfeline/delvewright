@@ -7,11 +7,14 @@ import {
   EAT_COOLDOWN_MS,
   EAT_SAFE_RANGE,
   eatDecision,
+  FILL_SATURATION_AMPLIFIER,
   isSafeFood,
+  owesFood,
   pickFood,
   restoreAmplifier,
 } from "../sustain.ts";
 import { isWaveMob } from "./wave.ts";
+import { STARVE } from "../damage-type.ts";
 import type { MineflayerExecutor } from "../executor.ts";
 
 /** How long (ms) after a drink before another is considered, so the health the
@@ -78,6 +81,15 @@ export const methods = {
    * named none — see {@link attributeBotDamage} for what happens then.
    */
   onBotDamaged(this: MineflayerExecutor, sourceId: number | undefined): void {
+    const type = this.hitDamageType();
+    // Starvation is the bot's own body: nothing dealt it, so no body near the
+    // bot is guessed at. Feeding is `holdFed`'s, on the walk legs it holds.
+    if (sourceId === undefined && type === STARVE) {
+      process.stderr.write(
+        `[staged] the bot was hit by ${STARVE}, which no body dealt (hunger ${this.bot?.food ?? "?"})\n`,
+      );
+      return;
+    }
     const { candidates, byId } = this.visibleHostiles();
     const attacker = attributeBotDamage(sourceId, candidates);
     if (attacker === undefined) return;
@@ -94,7 +106,8 @@ export const methods = {
     // and nowhere near good enough to act on.
     if (!named) {
       process.stderr.write(
-        `[staged] the bot was hit with no source the server named; the nearest body is ` +
+        `[staged] the bot was hit with no source the server named (damage type ` +
+          `${type ?? "not named"}); the nearest body is ` +
           `${byId.get(attacker)?.name ?? "?"}#${attacker}, which is a guess and so is left ` +
           `standing\n`,
       );
@@ -120,6 +133,7 @@ export const methods = {
   onHealthUpdate(this: MineflayerExecutor): void {
     const bot = this.bot;
     if (!bot) return;
+    if (this.walkLegs > 0) void this.holdFed(`hunger fallen to ${bot.food} on it`, false);
     const previous = this.lastHealth;
     this.lastHealth = bot.health;
     if (previous === undefined || bot.health >= previous) return;
@@ -131,6 +145,10 @@ export const methods = {
       this.damageBy.set(hit.id, (this.damageBy.get(hit.id) ?? 0) + (previous - bot.health));
     }
     if (Date.now() - this.lastAttributionAt < HEALTH_ATTRIBUTION_GRACE_MS) return;
+    // A drop the server named a type for — starvation among them — is that
+    // hit's, and is no body's blow.
+    const type = this.hitDamageType();
+    if (type === STARVE) return;
     const { candidates, byId } = this.visibleHostiles();
     const attacker = attributeBotDamage(undefined, candidates, ATTRIBUTION_RANGE);
     if (attacker === undefined) return;
@@ -139,7 +157,8 @@ export const methods = {
     // body on this evidence would be the harness answering a lethal volume by
     // deleting whoever was standing nearby.
     process.stderr.write(
-      `[staged] the bot lost ${(previous - bot.health).toFixed(1)} health with no named source; ` +
+      `[staged] the bot lost ${(previous - bot.health).toFixed(1)} health with no named source ` +
+        `(damage type ${type ?? "not named"}); ` +
         `the nearest body is ${byId.get(attacker)?.name ?? "?"}#${attacker}, which is a guess and ` +
         `so is left standing\n`,
     );
@@ -240,6 +259,17 @@ export const methods = {
   },
 
   /**
+   * The damage type of the hit being handled: the type the server named in the
+   * `damage_event` that arrived with it, or `undefined` when it named none the
+   * registry holds, or the last one is not this hit's.
+   */
+  hitDamageType(this: MineflayerExecutor): string | undefined {
+    const last = this.lastBotDamageType;
+    if (last === undefined || Date.now() - last.at >= HEALTH_ATTRIBUTION_GRACE_MS) return undefined;
+    return last.type;
+  },
+
+  /**
    * **Hold the bot at full health for the walk leg in progress.**
    *
    * The ladder verifies mechanism; whether the bot survives a walk is not part of
@@ -300,5 +330,56 @@ export const methods = {
       this.restoringHealth = undefined;
     });
     return this.restoringHealth;
+  },
+
+  /**
+   * **Hold the bot fed for the walk leg in progress** ({@link owesFood}): full
+   * at the leg's start, and filled again whenever its hunger falls to the
+   * sprint floor on the leg.
+   *
+   * Whether the bot keeps its hunger is not what a walk leg is for, and a
+   * hungry body walks a leg the compiler did not prove. Measured on the
+   * festival town's story world 2: the bot began starving eleven minutes in,
+   * took a point every 80 ticks from then on, and one of those hurts landed on
+   * the lamp tower's jump across its stair well; the body came down eight
+   * cells under the landing and the leg could not be walked again. A hurt is a
+   * motion packet, and a body in the first ticks of a jump keeps none of the
+   * speed it ran up. At the sprint floor a body cannot sprint, and the compiler
+   * proves sprinted jumps.
+   *
+   * One saturation effect that fills hunger in its first tick, read by the
+   * shared rejection rule and named in `staged_removals` as staging, like the
+   * health {@link holdFullHealth} holds. Off a leg, and on a pursued step
+   * (spec-0132 §5.2), the body keeps the hunger it has.
+   */
+  holdFed(this: MineflayerExecutor, when: string, atStart: boolean): Promise<void> {
+    if (!owesFood(this.bot?.food, PLAYER_MAX_FOOD, atStart)) return Promise.resolve();
+    if (this.pursuitRefuses(`holding the bot fed for walk leg '${this.walkLabel}' (${when})`)) {
+      return Promise.resolve();
+    }
+    if (this.restoringFood) return this.restoringFood;
+    const leg = this.walkLabel;
+    const run = async (): Promise<void> => {
+      const bot = this.bot;
+      if (!bot?.entity || this.death || !(bot.health > 0)) return;
+      const before = bot.food;
+      const refusal = await this.refusalOf(
+        `/effect give @s minecraft:saturation 1 ${FILL_SATURATION_AMPLIFIER} true`,
+      );
+      this.stagedRemovals.push({
+        kind: "player",
+        why: `fed for walk leg '${leg}' (${when}): hunger ${before} of ${PLAYER_MAX_FOOD}, filled with saturation`,
+        performed: refusal === undefined,
+        detail: refusal,
+      });
+      process.stderr.write(
+        `[staged] walk leg '${leg}' (${when}): hunger ${before} → ` +
+          `${refusal === undefined ? bot.food : `unchanged, refused — ${refusal}`}\n`,
+      );
+    };
+    this.restoringFood = run().finally(() => {
+      this.restoringFood = undefined;
+    });
+    return this.restoringFood;
   },
 };
