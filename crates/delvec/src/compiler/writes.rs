@@ -16,7 +16,6 @@
 //! `docs/reference/authored-content.md`, which states its read site.
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::sync::LazyLock;
 
 pub use crate::compiler::authored::WriteClass;
