@@ -56,7 +56,7 @@ mkdir -p "$base"
 for d in datapack packtest-datapack creator-datapack server; do
   [ -d "$output/$d" ] && cp -R "$output/$d" "$base/$d"
 done
-first_test="$(find "$base/packtest-datapack/data" -path '*/test/*' -type f | LC_ALL=C sort | head -n 1)"
+first_test="$(find "$base/packtest-datapack/data" -path '*/test/*' -type f | LC_ALL=C sort | sed -n '1p')"
 [ -n "$first_test" ] || { echo "load-check-plants: the build ships no test to keep" >&2; exit 2; }
 find "$base/packtest-datapack/data" -path '*/test/*' -type f ! -path "$first_test" -delete
 

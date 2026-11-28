@@ -2590,6 +2590,15 @@ jobs:
           bash validation/packtest-run.sh --project dw-ci-gallery \
             --output ./delve-output-gallery
 
+      # spec-0144 §8 — the load check judges itself. The pinned server is handed one
+      # broken resource of each kind a campaign's content may hold, over the gallery
+      # build trimmed to one test, and each boot must end red naming the resource;
+      # the unbroken control must pass and print its binding line.
+      - name: the load check names every broken resource the server is handed
+        run: |
+          bash validation/load-check-plants.sh --project dw-ci-plants \
+            --output "$PWD/validation/delve-output-gallery"
+
       # spec-0089 §5.4 (`DW0955`): the world `delvec written-world` writes is the world
       # the pinned server builds. The two share no configuration — one is the
       # compiler's model, the other the game executing the compiler's datapack —
