@@ -41,7 +41,7 @@ edit. Template at the bottom.
 | [0036](0036-a-release-notes-are-a-summary-not-the-merged-list.md) | A Release's notes are a summary written before the release — a `RELEASE-NOTES.md` entry the workflows judge and publish — never the list of merged pull-request titles | Accepted |
 | [0037](0037-peak-memory-is-bounded-in-map-size.md) | Peak memory is bounded in map size: every whole-map stage runs over a chunked world store with a fixed working set, and the engine states a build's resource cost before it starts | Proposed |
 | [0038](0038-the-plugin-is-released-on-its-own-version.md) | The plugin is released on its own version: the marketplace serves the plugin root at the plugin's tag, the page pins the engine it is proven on, and a plugin release needs no engine release | Accepted |
-| [0041](0041-authored-functions-checks-that-report-and-building-what-changed.md) | A campaign carries its own functions, a design check reports and never refuses, and a round builds and tests only what it changed | Draft |
+| [0041](0041-authored-functions-checks-that-report-and-building-what-changed.md) | A campaign carries its own functions inside what the proofs do not read, a craft check reports while story completability still refuses, and a round rebuilds only what it changed | Draft |
 
 ## Template
 
