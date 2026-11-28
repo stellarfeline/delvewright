@@ -52,3 +52,29 @@ What the engine checks is the key and its class. Whether the game accepts the va
 ## Record: one conversion serves every component (U6)
 
 The three forms a stack is written in (a command's item argument, entity NBT, a loot table's `set_components`) are written from one conversion of the JSON value (`emit::stack::snbt_of`): an integer is an int (a long past an int's range) and any other number a double, whatever numeric type the component's codec reads. That rests on the game's codecs reading a number from whichever numeric tag carries it.
+
+## What the pinned server says at load
+
+The PackTest ladder boots the pinned 1.21.11 server (Fabric and PackTest over the pinned jar) on the build's datapacks, and the server logs what it refused at load. `tools/lib/load-check.sh` is the one reading of those lines; `validation/packtest-run.sh` runs it over every ladder's log, and `validation/load-check-plants.sh` hands the server one broken resource of each kind to prove it.
+
+**Read site**: a boot of the gallery build with `validation/load-check-plants/` laid into `datapack/data/dwplant/`, its log recorded under `tools/tests/fixtures/load-check/`. The lines come from the game's loaders; the jar was not decompiled, so the wording is a reading of the server's output, held by `validation/load-check-plants.sh` on the pinned image.
+
+| Line (colour codes removed) | What it means | Plant |
+|---|---|---|
+| `Failed to load <what> <id> - <reason>` | the resource was dropped; `<what>` is the game's own noun: `function`, `advancement`, `predicate`, `loot table`, `tag`, `tags/function` | a function with an unknown command; a function whose component value is out of range; a function tag holding unparseable JSON; an advancement with unparseable JSON and one with an unknown trigger; a predicate with an unknown condition; a loot table whose component value is out of range; a function tag, item tag, block tag and entity-type tag naming a value that does not exist |
+| `<N> resources failed to load :(` then `   - <what> <id>` per resource | PackTest's recap of the same lines, after the suite; N joins the exit code, which is why a ladder with refused resources exits with a number that is also a failed-test count | the same |
+| `>> Errors in element <id>:` under `Registry loading errors:` | a registry element did not parse; the server stops, no suite runs, no count | an enchantment with no required field |
+| `Unbound values in registry ...: [<ids>]` | a tag of a registry (an enchantment tag) names a value the registry lacks; the server stops | an enchantment tag naming a missing value |
+| `Failed to load vanilla datapack` | the pack set did not load; follows either registry line | both |
+
+A tag of the item, block, entity-type or function registry naming a missing value is not fatal: the tag is dropped and the line names the tag, not the missing value. A tag of the enchantment registry is fatal and the line names the missing value, not the tag.
+
+The loader's lines name the resource by its id, and the plants are named by their plant (`dwplant:function_bad_command`), so a line names the plant that caused it.
+
+**What the binding is.** The load check prints the number of shipped resources it enumerated from the tree by kind, over the three datapacks the ladder mounts (`datapack`, `packtest-datapack`, `creator-datapack`), the server's own `Loaded N advancements`, and the server's `Loaded N tests` beside the test files the tree holds. It is red on a tree that ships no resource, on a kind directory holding no file, on a log that never reports `Loaded N advancements` (the server did not reach the load, so an empty list says nothing), and on a count of tests loaded that differs from the files shipped. Measured on the gallery build: 1,943 resources of 13 kinds, 433 of 433 tests, 1,668 advancements loaded; the count includes the game's own advancements, so it is stated and not compared.
+
+## Readings owed to the load check
+
+**U4 — the log lines a refused resource produces.** Established: the table above, by one plant per kind the spec admits (`function`, `tags/function`, `advancement`, `predicate`, `enchantment`, `tags/item`, `tags/block`, `tags/entity_type`, `tags/enchantment`) and a broken component in a command line and in a JSON resource. The plants are kept as `validation/load-check-plants/`. The baseline log of a clean boot holds other failure lines, which the rule must not read as a refusal of a resource: `Failed to load properties from file: server.properties`, `Failed to load eula.txt`, and the mannequin `Serialization errors` warning; the rule's pattern needs a `<namespace>:<path>` id followed by ` - `, and the recorded clean log is held to read as zero refusals.
+
+**U3 — a command above the function level fails the function's load.** Disagrees with the spec's statement. Read on the same server, with `function-permission-level=2` read from the running server's `server.properties` (the value the world-settings entrypoint leaves at the game's default): a function holding `say before` then `op <name>`, one holding `stop`, and one holding `ban <name>` each load. The log holds no `Failed to load function` for any of them, no resource is counted as failed, and the ladder exits 0; a control function holding a level-2 command (`gamemode adventure @s`) loads alike. A node that asks above the function level is therefore not a load refusal of the function at the pinned level. Whether such a line runs or is refused at run time is not read here. The plants for this reading are not kept: vanilla behaviour is established once and is not a recurring check.
