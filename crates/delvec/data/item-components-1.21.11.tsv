@@ -1,0 +1,28 @@
+# The capability class of each item data component a stack may carry (spec-0144 §7).
+# One row per component of the pinned `data_component_type` registry that is classed;
+# a component with no row is `any`. Columns: component id, class. Each row's read site
+# (the methods of the pinned server jar that read the component) is in
+# docs/reference/authored-content.md, read by tools/maintenance/read-component-readers.py.
+minecraft:banner_patterns	none
+minecraft:base_color	none
+minecraft:break_sound	none
+minecraft:custom_data	none
+minecraft:custom_model_data	none
+minecraft:damage_resistant	none
+minecraft:dyed_color	none
+minecraft:enchantable	none
+minecraft:enchantment_glint_override	none
+minecraft:item_model	none
+minecraft:item_name	none
+minecraft:lore	none
+minecraft:minimum_attack_charge	none
+minecraft:profile	none
+minecraft:rarity	none
+minecraft:repair_cost	none
+minecraft:swing_animation	none
+minecraft:tooltip_display	none
+minecraft:tooltip_style	none
+minecraft:trim	none
+minecraft:unbreakable	none
+minecraft:use_cooldown	none
+minecraft:weapon	none
