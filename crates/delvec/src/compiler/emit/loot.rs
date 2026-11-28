@@ -130,6 +130,35 @@ mod loot_emit_tests {
         assert_eq!(fns[0].1, lines(&at_load_lines));
     }
 
+    /// spec-0144 §7: a fill's stack carries its authored components through
+    /// the one stack writer, and a perturbed value moves the fill's bytes; the
+    /// line is one the pinned command tree accepts.
+    #[test]
+    fn a_fill_carries_its_authored_components() {
+        let with = |rarity: &str| {
+            let mut it = item("minecraft:iron_sword", 1, None, &[]);
+            it.stack
+                .components
+                .insert("rarity".to_string(), serde_json::json!(rarity));
+            it.stack
+                .components
+                .insert("!tooltip_display".to_string(), serde_json::json!({}));
+            loot_setup_none(&plan_of(vec![it]))
+        };
+        let epic = with("epic");
+        assert!(
+            epic[0].ends_with(r#"with minecraft:iron_sword[rarity="epic",!tooltip_display] 1"#),
+            "{}",
+            epic[0]
+        );
+        let rare = with("rare");
+        assert_ne!(epic, rare, "a perturbed component moves the fill's bytes");
+        let tree = crate::compiler::commands::CommandTree::v1_21_11();
+        for line in epic.iter().chain(&rare) {
+            assert!(tree.validate_line(line).is_ok(), "{line}");
+        }
+    }
+
     /// spec-0134 §5: a rocket stack in a fill carries its stars as the
     /// `fireworks` component, through the renderer `give-item` shares.
     #[test]
