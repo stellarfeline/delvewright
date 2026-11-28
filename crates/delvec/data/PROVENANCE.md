@@ -476,6 +476,25 @@ not third-party reconstructions.
   <item_components/data.min.json> crates/delvec/data/item-combat-1.21.11.json`.
   The script refuses any non-`add_value` operation rather than mis-summing it.
 
+- **`registries-1.21.11.json`** — the pinned registries no other vendored file
+  holds (spec-0144 §3), from `registries/data.min.json` of the same summary
+  (SHA-256 above), each id namespaced and each list sorted:
+  `data_component_type` (104). Read through `compiler::registry::pinned`, the
+  one entry point a check asks a pinned registry through; `DW1148`'s component
+  arm reads it.
+  **Reproduce it**: `python3 tools/maintenance/extract-pinned-registries.py
+  <registries/data.min.json> crates/delvec/data/registries-1.21.11.json`. The
+  script pins and checks the source SHA-256 and every count.
+
+- **`item-components-1.21.11.tsv`** — the capability class of each item data
+  component a stack may carry (spec-0144 §7): one `<component>\t<class>` row per
+  classed component of `data_component_type`, a component with no row `any`.
+  Authored, not extracted: each row's read site (the methods of the pinned
+  server jar that read the component, by
+  `tools/maintenance/read-component-readers.py`) is in
+  `docs/reference/authored-content.md`. 23 rows, all `none`. `DW1149`'s
+  component arm reads it; a test holds every row to the registry.
+
 - **`damage-types-1.21.11.json`** — every damage type's `scaling` field plus its
   membership of the vanilla `#minecraft:bypasses_armor` tag, from
   `data/damage_type/data.min.json` + `data/tag/damage_type/data.min.json`. 50 entries.
@@ -844,6 +863,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `particles-1.21.11.json` | `a64121b11f5fe66ea4a03a16d655cd09dfe590e5434ea142688078b780b027c7` |
 | `entity-bodies-1.21.11.json` | `77fd204e55ec3212359dd2bbca5124c403c76c25953924a38d07dcfdb27b14a9` |
 | `entity-engagement-1.21.11.json` | `a15902706bba27d8a8e09825a489fc8d23e6778521287c3f80d288705dc9670c` |
+| `registries-1.21.11.json` | `7d8da7327252fce9044e4312a563595a756f09c74b5829388b52f3fb1ed14203` |
 
 ## Not committed
 

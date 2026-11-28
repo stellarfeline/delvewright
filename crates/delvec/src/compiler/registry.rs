@@ -816,6 +816,22 @@ fn load_rigs(
     Ok(out)
 }
 
+/// **A pinned registry, by its name in the game** (spec-0144 §3): the ids the
+/// pinned 1.21.11 game registers under `name` (namespaced, sorted), or `None`
+/// for a registry this tree does not vendor. The one entry point every check
+/// that asks "is this id in the pinned registry `name`" goes through; the
+/// registries no other vendored file holds are read from
+/// `data/registries-1.21.11.json`, written by
+/// `tools/maintenance/extract-pinned-registries.py`.
+pub fn pinned(name: &str) -> Option<&'static BTreeSet<String>> {
+    static VENDORED: std::sync::LazyLock<BTreeMap<String, BTreeSet<String>>> =
+        std::sync::LazyLock::new(|| {
+            serde_json::from_str(include_str!("../../data/registries-1.21.11.json"))
+                .expect("the vendored registries are a map of id lists")
+        });
+    VENDORED.get(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
