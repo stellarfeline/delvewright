@@ -148,6 +148,7 @@ pub mod assembly;
 pub mod atmos;
 pub mod atmosphere;
 pub mod attached;
+pub mod authored;
 pub mod ballistics;
 pub mod batchstate;
 pub mod blind;

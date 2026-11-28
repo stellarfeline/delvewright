@@ -522,7 +522,7 @@ pub enum MobDrop {
     Slot(SlotDrop),
     /// A quest token the fight yields (not worn): the one [`crate::Stack`]
     /// every item site writes.
-    Item(crate::Stack),
+    Item(Box<crate::Stack>),
 }
 
 /// The worn-piece form of a [`MobDrop`].

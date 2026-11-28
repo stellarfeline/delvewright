@@ -126,22 +126,147 @@ pub(super) fn components(s: &delvewright_dsl::Stack) -> Vec<Component> {
             json: json!({"flight_duration": flight, "explosions": bursts}),
         });
     }
+    // spec-0144 §7: the authored components, after the typed ones, in the
+    // order of the component each key names ([`authored::key`]); a removal is
+    // `!<id>`, whose value is the empty compound every form writes it with.
+    let mut authored: Vec<(authored::Key, &Value)> = s
+        .components
+        .iter()
+        .map(|(k, v)| (authored::key(k), v))
+        .collect();
+    authored.sort_by(|a, b| a.0.cmp(&b.0));
+    for (k, v) in authored {
+        if k.removed {
+            out.push(Component {
+                id: format!("!{}", k.id),
+                snbt: "{}".to_string(),
+                json: json!({}),
+            });
+        } else {
+            out.push(Component {
+                id: k.id,
+                snbt: snbt_of(v),
+                json: sorted(v),
+            });
+        }
+    }
     out
+}
+
+use crate::compiler::authored::components as authored;
+
+/// **A component's value, from the game's JSON form to SNBT** (spec-0144 §7):
+/// the one conversion the command and the NBT writers share. A string is
+/// written as JSON writes it (every JSON escape is an SNBT escape); an integer
+/// is an int, or a long past an int's range; any other number a double; a
+/// boolean `true`/`false`; an object a compound with its keys quoted, in
+/// sorted order; an array a list. `null` has no NBT form and is refused before
+/// a stack is written (`DW0100`, [`authored::check`]); it is written as the
+/// empty compound if it is ever reached. The game's codecs read a number from
+/// whatever numeric tag carries it, which is what lets one conversion serve
+/// every component (spec-0144 U6, asserted on the server by the class-apply
+/// PackTest).
+pub(crate) fn snbt_of(v: &Value) -> String {
+    match v {
+        Value::Null => "{}".to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                if i32::try_from(i).is_ok() {
+                    i.to_string()
+                } else {
+                    format!("{i}L")
+                }
+            } else if let Some(u) = n.as_u64() {
+                format!("{u}L")
+            } else {
+                let f = n.as_f64().unwrap_or(0.0);
+                format!("{f:?}d")
+            }
+        }
+        Value::String(t) => Value::String(t.clone()).to_string(),
+        Value::Array(a) => format!("[{}]", a.iter().map(snbt_of).collect::<Vec<_>>().join(",")),
+        Value::Object(o) => {
+            let mut keys: Vec<&String> = o.keys().collect();
+            keys.sort();
+            format!(
+                "{{{}}}",
+                keys.iter()
+                    .map(|k| format!("{}:{}", Value::String((*k).clone()), snbt_of(&o[*k])))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )
+        }
+    }
+}
+
+/// A JSON value with every object's keys in sorted order — the loot form of
+/// an authored component.
+fn sorted(v: &Value) -> Value {
+    match v {
+        Value::Array(a) => Value::Array(a.iter().map(sorted).collect()),
+        Value::Object(o) => {
+            let mut keys: Vec<&String> = o.keys().collect();
+            keys.sort();
+            Value::Object(
+                keys.into_iter()
+                    .map(|k| (k.clone(), sorted(&o[k])))
+                    .collect(),
+            )
+        }
+        other => other.clone(),
+    }
+}
+
+/// The inside of a compound's SNBT, `a:1,b:2` of `{a:1,b:2}`.
+fn compound_body(snbt: &str) -> &str {
+    snbt.strip_prefix('{')
+        .and_then(|t| t.strip_suffix('}'))
+        .unwrap_or(snbt)
+}
+
+/// The stack's components and a site's, as one list: a `custom_data` both
+/// carry is one compound, the site's mark first and the author's keys after
+/// it (spec-0144 §7), so the engine's mark and the author's data are one
+/// component the game reads once.
+fn with_site(s: &delvewright_dsl::Stack, site: Vec<Component>) -> Vec<Component> {
+    let mut own = components(s);
+    let mut rest = Vec::new();
+    for c in site {
+        match own.iter_mut().find(|o| o.id == c.id) {
+            Some(o) if c.id == "minecraft:custom_data" => {
+                let a = compound_body(&c.snbt);
+                let b = compound_body(&o.snbt);
+                o.snbt = match (a.is_empty(), b.is_empty()) {
+                    (true, _) => format!("{{{b}}}"),
+                    (_, true) => format!("{{{a}}}"),
+                    _ => format!("{{{a},{b}}}"),
+                };
+            }
+            // Any other component a site writes is the site's alone: an
+            // authored one of the same id is refused before a stack is written
+            // (`DW1149`: every component a site writes is outside `none`).
+            Some(o) => *o = c,
+            None => rest.push(c),
+        }
+    }
+    own.extend(rest);
+    own
 }
 
 /// The stack's item argument tail, `[name=…,…]`, as `give` and `item replace`
 /// read it, with the site's own components after the stack's; `""` when there
 /// are none.
 pub(super) fn command_suffix(s: &delvewright_dsl::Stack, site: Vec<Component>) -> String {
-    let all: Vec<String> = components(s)
+    let all: Vec<String> = with_site(s, site)
         .into_iter()
-        .chain(site)
-        .map(|c| {
-            format!(
+        .map(|c| match c.id.strip_prefix('!') {
+            Some(removed) => format!("!{}", removed.strip_prefix("minecraft:").unwrap_or(removed)),
+            None => format!(
                 "{}={}",
                 c.id.strip_prefix("minecraft:").unwrap_or(&c.id),
                 c.snbt
-            )
+            ),
         })
         .collect();
     if all.is_empty() {
@@ -149,6 +274,22 @@ pub(super) fn command_suffix(s: &delvewright_dsl::Stack, site: Vec<Component>) -
     } else {
         format!("[{}]", all.join(","))
     }
+}
+
+/// **The item predicate a stack's authored components are asserted by**
+/// (spec-0144 §8): `<item>[<component>=<value>,…,!<removed>]`, each authored
+/// component an exact test spelled by the command writer, so a component the
+/// game dropped or read differently fails it. `None` for a stack that carries
+/// no authored component.
+pub(super) fn authored_predicate(s: &delvewright_dsl::Stack) -> Option<String> {
+    if s.components.is_empty() {
+        return None;
+    }
+    let only = delvewright_dsl::Stack {
+        components: s.components.clone(),
+        ..delvewright_dsl::Stack::of(s.item.clone())
+    };
+    Some(format!("{}{}", s.item, command_suffix(&only, vec![])))
 }
 
 /// The stack as an entity's item NBT, `{id:"…",count:N[,components:{…}]}` —
@@ -201,6 +342,188 @@ mod tests {
             "fireworks": {"explosions": [{"shape": "burst", "colors": ["#ff0000"]}]}
         }))
         .unwrap()
+    }
+
+    use crate::compiler::view::world::Nbt;
+
+    /// Does an SNBT tag hold the same value as the JSON form? A number equals
+    /// a number of any tag (U6: the game's codecs read whichever carries it),
+    /// a boolean the byte `true`/`false` parses to, a compound an object with
+    /// the same keys.
+    fn same(j: &Value, n: &Nbt) -> bool {
+        let num = |n: &Nbt| -> Option<f64> {
+            Some(match n {
+                Nbt::Byte(v) => f64::from(*v),
+                Nbt::Short(v) => f64::from(*v),
+                Nbt::Int(v) => f64::from(*v),
+                Nbt::Long(v) => *v as f64,
+                Nbt::Float(v) => f64::from(*v),
+                Nbt::Double(v) => *v,
+                _ => return None,
+            })
+        };
+        match (j, n) {
+            (Value::Bool(b), Nbt::Byte(v)) => i8::from(*b) == *v,
+            (Value::Number(a), n) => num(n).is_some_and(|b| a.as_f64() == Some(b)),
+            (Value::String(a), Nbt::Str(b)) => a == b,
+            (Value::Array(a), Nbt::List(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same(x, y))
+            }
+            (Value::Object(a), Nbt::Compound(b)) => {
+                a.len() == b.len() && b.iter().all(|(k, v)| a.get(k).is_some_and(|x| same(x, v)))
+            }
+            _ => false,
+        }
+    }
+
+    /// A deterministic corpus of component values: nested compounds and
+    /// lists of ints (an int's range and past it), doubles, booleans and
+    /// strings that carry what a quoted string must escape.
+    fn corpus() -> Vec<Value> {
+        let strings = [
+            "",
+            "plain",
+            "two words",
+            "a \"quoted\" word",
+            "back\\slash",
+            "line\nbreak\ttab",
+            "colon: and, comma",
+            "{braces} [brackets]",
+            "ünïcødé 灯",
+        ];
+        let numbers = [
+            json!(0),
+            json!(1),
+            json!(-7),
+            json!(2147483647),
+            json!(2147483648_i64),
+            json!(-9000000000_i64),
+            json!(0.5),
+            json!(1.0),
+            json!(-2.25),
+            json!(1e-7),
+        ];
+        let mut state: u64 = 0x5eed;
+        let mut next = move |m: usize| -> usize {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((state >> 33) as usize) % m
+        };
+        fn build(
+            depth: u32,
+            next: &mut dyn FnMut(usize) -> usize,
+            s: &[&str],
+            n: &[Value],
+        ) -> Value {
+            match if depth == 0 { next(3) } else { next(5) } {
+                0 => json!(s[next(s.len())]),
+                1 => n[next(n.len())].clone(),
+                2 => json!(next(2) == 1),
+                3 => Value::Array((0..next(4)).map(|_| build(depth - 1, next, s, n)).collect()),
+                _ => Value::Object(
+                    (0..next(4))
+                        .map(|i| (format!("k{i}_{}", next(100)), build(depth - 1, next, s, n)))
+                        .collect(),
+                ),
+            }
+        }
+        let mut out: Vec<Value> = strings.iter().map(|t| json!(t)).collect();
+        out.extend(numbers.iter().cloned());
+        for _ in 0..200 {
+            out.push(build(3, &mut next, &strings, &numbers));
+        }
+        out
+    }
+
+    /// **The three forms agree** (spec-0144 §7, §14 item 2): for every value
+    /// of the corpus, carried as an authored component, the command's item
+    /// argument and the entity NBT parse back (by `placed::parse_snbt`, a
+    /// reader that shares nothing with the writer) to the value the loot
+    /// entry holds.
+    #[test]
+    fn the_three_forms_agree_on_a_generated_set_of_values() {
+        let values = corpus();
+        for v in &values {
+            let mut s = delvewright_dsl::Stack::of("minecraft:stick");
+            s.components
+                .insert("custom_data".into(), json!({ "v": v.clone() }));
+            let loot = loot_entry(&s);
+            let j = &loot["functions"][0]["components"]["minecraft:custom_data"];
+            assert_eq!(j, &json!({ "v": sorted(v) }), "the loot form is the value");
+            let cmd = command_suffix(&s, vec![]);
+            let body = cmd
+                .strip_prefix("[custom_data=")
+                .and_then(|t| t.strip_suffix(']'))
+                .unwrap_or_else(|| panic!("{cmd}"));
+            let parsed =
+                crate::compiler::placed::parse_snbt(body).unwrap_or_else(|e| panic!("{e}: {body}"));
+            assert!(same(j, &parsed), "command form {body} is not {j}");
+            let n = crate::compiler::placed::parse_snbt(&nbt(&s)).unwrap();
+            let Nbt::Compound(top) = n else { panic!() };
+            let comps = &top.iter().find(|(k, _)| k == "components").unwrap().1;
+            let Nbt::Compound(comps) = comps else {
+                panic!()
+            };
+            assert_eq!(comps.len(), 1);
+            assert_eq!(comps[0].0, "minecraft:custom_data");
+            assert!(same(j, &comps[0].1), "NBT form is not {j}");
+        }
+        println!("three-form agreement: {} values", values.len());
+    }
+
+    /// A removal, an unnamespaced key and the order of the authored keys are
+    /// one reading in all three forms; the authored keys follow the typed ones.
+    #[test]
+    fn authored_keys_are_read_once_in_every_form() {
+        let s: delvewright_dsl::Stack = serde_json::from_value(json!({
+            "item": "minecraft:iron_sword", "name": "Edge",
+            "components": {
+                "rarity": "epic",
+                "!minecraft:tooltip_display": {},
+                "minecraft:enchantment_glint_override": true
+            }
+        }))
+        .unwrap();
+        let cmd = command_suffix(&s, vec![]);
+        assert!(cmd.starts_with("[custom_name="), "{cmd}");
+        assert!(
+            cmd.ends_with(",enchantment_glint_override=true,rarity=\"epic\",!tooltip_display]"),
+            "{cmd}"
+        );
+        let n = nbt(&s);
+        assert!(
+            n.ends_with(
+                ",\"minecraft:enchantment_glint_override\":true,\"minecraft:rarity\":\"epic\",\"!minecraft:tooltip_display\":{}}}"
+            ),
+            "{n}"
+        );
+        let e = loot_entry(&s);
+        let comps = &e["functions"][0]["components"];
+        assert_eq!(comps["minecraft:rarity"], "epic");
+        assert_eq!(comps["!minecraft:tooltip_display"], json!({}));
+        assert_eq!(comps["minecraft:enchantment_glint_override"], true);
+        assert_eq!(
+            authored_predicate(&s).unwrap(),
+            "minecraft:iron_sword[enchantment_glint_override=true,rarity=\"epic\",!tooltip_display]"
+        );
+    }
+
+    /// The engine's `custom_data` mark and the author's are one compound, the
+    /// mark first.
+    #[test]
+    fn the_engines_mark_and_the_authors_data_are_one_compound() {
+        let mut s = delvewright_dsl::Stack::of("minecraft:paper");
+        s.components
+            .insert("custom_data".into(), json!({"page": 3}));
+        let site = vec![Component::site(
+            "minecraft:custom_data",
+            "{dw_collect:\"q/a\"}".to_string(),
+        )];
+        assert_eq!(
+            command_suffix(&s, site),
+            "[custom_data={dw_collect:\"q/a\",\"page\":3}]"
+        );
     }
 
     /// The three writers spell the same components in the same order.
