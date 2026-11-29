@@ -433,32 +433,32 @@ pub(super) fn effect_audience(eff: &QuestEffect, aud: Audience) -> Audience {
 /// envelope's `in` box — or `None` when the audience names players. A cast
 /// (spec-0136) is one selector per actor it lists, in order; an NPC in it is
 /// refused at validation (`DW0942`) and yields none.
-pub(super) fn body_selector(plan: &Plan, eff: &QuestEffect) -> Option<Vec<String>> {
+pub(crate) fn body_selector(plan: &Plan, eff: &QuestEffect) -> Option<Vec<String>> {
     use delvewright_dsl::{BodyKey, EffectAudience};
-    let tags: Vec<String> = match eff.audience.as_ref()? {
-        EffectAudience::Wave(w) => vec![plan::wave_tag(w.as_str())],
-        EffectAudience::Body(a) => vec![format!("dw_actor_{}", plan::safe_local(a.as_str()))],
+    let bodies: Vec<BodyName<'_>> = match eff.audience.as_ref()? {
+        EffectAudience::Wave(w) => vec![BodyName::Wave(w.as_str())],
+        EffectAudience::Body(a) => vec![BodyName::Actor(a.as_str())],
         EffectAudience::Npc(_) => Vec::new(),
         EffectAudience::Bodies(keys) => keys
             .iter()
             .filter_map(|k| match k {
-                BodyKey::Actor(a) => {
-                    Some(format!("dw_actor_{}", plan::safe_local(a.actor.as_str())))
-                }
+                BodyKey::Actor(a) => Some(BodyName::Actor(a.actor.as_str())),
                 BodyKey::Npc(_) => None,
             })
             .collect(),
         EffectAudience::Party | EffectAudience::Actor => return None,
     };
     Some(
-        tags.into_iter()
-            .filter_map(|tag| match eff.within.as_ref() {
-                None => Some(format!("@e[tag={tag}]")),
+        bodies
+            .into_iter()
+            .filter_map(|body| match eff.within.as_ref() {
+                None => Some(body_name_selector(body)),
                 Some(zone) => plan.zone_box(zone).map(|(lo, hi)| {
                     // A box carries the one class exclusion every box-narrowed
                     // entity selector here does (`DW0545`).
                     format!(
-                        "@e[tag={tag},{},tag=!{}]",
+                        "@e[tag={},{},tag=!{}]",
+                        body_tag(body),
                         box_selector_args(lo, hi),
                         crate::compiler::affordance::FIXTURE_TAG
                     )
@@ -466,6 +466,37 @@ pub(super) fn body_selector(plan: &Plan, eff: &QuestEffect) -> Option<Vec<String
             })
             .collect(),
     )
+}
+
+/// **A body, by its declared id**: an NPC, an actor or a wave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BodyName<'a> {
+    /// A stage-2 NPC (`npc/<id>`).
+    Npc(&'a str),
+    /// An actor (`actor/<id>`).
+    Actor(&'a str),
+    /// A wave's bodies (`wave/<id>`).
+    Wave(&'a str),
+}
+
+/// The tag the engine puts on a body.
+pub(crate) fn body_tag(body: BodyName<'_>) -> String {
+    match body {
+        BodyName::Npc(n) => format!("dw_npc_{}", plan::safe_local(n)),
+        BodyName::Actor(a) => format!("dw_actor_{}", plan::safe_local(a)),
+        BodyName::Wave(w) => plan::wave_tag(w),
+    }
+}
+
+/// **The selector of a body, through the tag the engine puts on it**: the one
+/// spelling an effect aimed at bodies, a highlight of an NPC and a `body` name
+/// in authored content (spec-0144 §4) are written with. An NPC's interaction
+/// hitbox carries its tag too and is not the body, so it is left out.
+pub(crate) fn body_name_selector(body: BodyName<'_>) -> String {
+    match body {
+        BodyName::Npc(_) => format!("@e[tag={},type=!minecraft:interaction]", body_tag(body)),
+        BodyName::Actor(_) | BodyName::Wave(_) => format!("@e[tag={}]", body_tag(body)),
+    }
 }
 
 /// The commands of a `give-effect`, `clear-effect` or `damage` aimed at the

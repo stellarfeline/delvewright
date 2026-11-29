@@ -423,6 +423,16 @@ fn validate_loaded_with(
                 examined.push(cbind.line());
                 diags.extend(cd);
             }
+            // spec-0144 §2–§5: the campaign's `content/` — every file ships or
+            // is refused (DW1145), every name resolves (DW1146), every function
+            // line is judged by the one walk (DW1147–DW1151) — with what it
+            // examined, zeroes included.
+            {
+                let (cd, cbind) =
+                    delvec::compiler::authored::content::check(&campaign, &prefabs, &loaded.content);
+                examined.push(cbind.line());
+                diags.extend(cd);
+            }
             // On-screen narrate text that overruns the title/subtitle/art width
             // budget (DW0330). Advisory tier — see `textfit` for why this warns
             // rather than rejects. Runs over the English source and every
@@ -797,6 +807,53 @@ pub(crate) fn run_validate(campaign_dir: &Path, prefabs_dir: &Path, json: bool) 
         Ok(_) => ExitCode::from(1),
         Err(code) => ExitCode::from(code),
     }
+}
+
+/// `delvec names` (spec-0144 §4): every name the campaign offers its authored
+/// content, so a name is handed and never typed.
+pub(crate) fn run_names(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> ExitCode {
+    let loaded = match load_or_refuse(campaign_dir, json) {
+        Ok(l) => l,
+        Err(code) => return ExitCode::from(code),
+    };
+    let campaign = match delvec::compiler::load::parse_loaded(&loaded) {
+        Ok(c) => c,
+        Err(diags) => {
+            print_diags(&diags, json);
+            return ExitCode::from(1);
+        }
+    };
+    let prefabs = match load_library(prefabs_dir, json) {
+        Ok(p) => p,
+        Err(code) => return ExitCode::from(code),
+    };
+    let offers =
+        delvec::compiler::authored::content::offers(&campaign, &prefabs, &loaded.content);
+    let rows: Vec<&delvec::compiler::authored::names::Offer> = offers.rows().collect();
+    if json {
+        let arr: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|o| {
+                serde_json::json!({
+                    "name": o.text(),
+                    "kind": o.kind.word(),
+                    "id": o.id,
+                    "shape": o.kind.shape(),
+                    "declared": o.declared,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::Value::Array(arr)).expect("serializes")
+        );
+    } else {
+        for o in &rows {
+            println!("{}\t{}\t{}", o.text(), o.kind.shape(), o.declared);
+        }
+    }
+    eprintln!("names: {} name(s) offered", rows.len());
+    ExitCode::SUCCESS
 }
 
 pub(crate) fn run_analyze(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> ExitCode {

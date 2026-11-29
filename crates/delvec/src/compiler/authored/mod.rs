@@ -3,18 +3,74 @@
 //! by.
 //!
 //! The codes here are shared by every door authored content comes through —
-//! a stack's `components` ([`components`]) today — so one rule has one code
-//! whichever door raised it.
+//! a stack's `components` ([`components`]) and a campaign's `content/`
+//! directory ([`content`], its names [`names`] and its functions
+//! [`function`]) — so one rule has one code whichever door raised it.
 
 use delvewright_dsl::{DwCode, ExitTier};
 
 pub mod components;
+pub mod content;
+pub mod function;
+pub mod names;
+
+delvewright_dsl::dw_code! {
+    /// `DW1145` (spec-0144 §10): a file under `content/` that cannot ship — not
+    /// at `content/<kind>/<path>.<ext>`, a kind not admitted, a path or an
+    /// encoding the copy refuses, a symbolic link, JSON that does not parse.
+    pub const DW_CONTENT_FILE_UNSHIPPABLE: DwCode = DwCode::new("DW1145", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1146` (spec-0144 §10): a name in authored content that does not
+    /// resolve — an opening `{{` with no close, a kind outside the table, an id
+    /// that names nothing or a thing of another shape, a kind the file's
+    /// format does not take.
+    pub const DW_NAME_UNRESOLVED: DwCode = DwCode::new("DW1146", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1147` (spec-0144 §10): an authored line the pinned command tree does
+    /// not parse at the pinned function level — a line no level parses, or one
+    /// through a node that asks a level above it.
+    pub const DW_AUTHORED_LINE_INVALID: DwCode = DwCode::new("DW1147", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1150` (spec-0144 §10): an authored write to the engine's own state —
+    /// a `store` clause whose name is the engine's or is not a literal, an
+    /// `engine` clause, a shipped path the emitter also writes, a
+    /// `minecraft:custom_data` key under the engine's prefix on a stack.
+    pub const DW_AUTHORED_ENGINE_STATE: DwCode = DwCode::new("DW1150", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1151` (spec-0144 §10): an authored command that acts on the server.
+    pub const DW_AUTHORED_SERVER: DwCode = DwCode::new("DW1151", ExitTier::Build);
+}
+
+/// The authored-content code a diagnostic's code string names.
+pub fn code_of(id: &str) -> Option<DwCode> {
+    [
+        DW_CONTENT_FILE_UNSHIPPABLE,
+        DW_NAME_UNRESOLVED,
+        DW_AUTHORED_LINE_INVALID,
+        DW_AUTHORED_ID_UNKNOWN,
+        DW_AUTHORED_WRITE_REACHES_PROOFS,
+        DW_AUTHORED_ENGINE_STATE,
+        DW_AUTHORED_SERVER,
+    ]
+    .into_iter()
+    .find(|c| c.id() == id)
+}
 
 delvewright_dsl::dw_code! {
     /// `DW1148` (spec-0144 §10): an id in authored content, in `run` or in
     /// `components` that no pinned registry holds and the campaign does not
     /// ship. The component arm: a `components` key that is not a component of
-    /// the pinned `data_component_type` registry.
+    /// the pinned `data_component_type` registry. The function arm: an id an
+    /// argument names, held to its pinned registry or to the campaign's own,
+    /// and a call or a function tag's value that names no authored function.
     pub const DW_AUTHORED_ID_UNKNOWN: DwCode = DwCode::new("DW1148", ExitTier::Build);
 }
 
@@ -24,7 +80,8 @@ delvewright_dsl::dw_code! {
     /// stack component whose class is `space`, `bodies`, `holdings`, `harm` or
     /// `any`. The component arm: a `components` key whose class in
     /// `data/item-components-1.21.11.tsv` is not `none`, or that no row
-    /// classes.
+    /// classes. The function arm: a clause the command write table classes
+    /// `space`, `bodies`, `holdings`, `harm` or `any`.
     pub const DW_AUTHORED_WRITE_REACHES_PROOFS: DwCode = DwCode::new("DW1149", ExitTier::Build);
 }
 

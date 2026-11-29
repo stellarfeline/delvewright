@@ -35,6 +35,13 @@ pub fn min_players(campaign: &Campaign) -> u8 {
 }
 
 /// Sanitize an id's local part (after its `/`) to `[a-z0-9_]`.
+/// **The datapack namespace of a campaign**: its campaign id. The one answer
+/// [`Plan::namespace`](super::Plan::namespace) and every reader that has no plan
+/// yet (`delvec validate`'s judgement of authored content) take.
+pub fn namespace_of(campaign: &delvewright_dsl::Campaign) -> String {
+    campaign.world.campaign_id.as_str().to_string()
+}
+
 pub fn safe_local(id: &str) -> String {
     let local = id.split_once('/').map(|(_, r)| r).unwrap_or(id);
     local.replace(['-', '/', '.'], "_")

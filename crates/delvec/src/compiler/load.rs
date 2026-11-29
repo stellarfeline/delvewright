@@ -115,6 +115,11 @@ pub struct LoadedCampaign {
     /// other in both directions — a check that could see only the record would
     /// be blind to exactly half of what it is for.
     pub design_files: crate::compiler::design::DesignFiles,
+    /// The campaign's `content/` (spec-0144 §1): every file by its
+    /// campaign-relative path, and every entry the copy cannot hold. Every
+    /// file is also a manifest input under its path. Empty without a
+    /// `content/` directory.
+    pub content: crate::compiler::authored::content::Content,
     /// The site plan's terrain heightmap, read and decoded (spec-0098 §2c), or
     /// `None` when the plan's terrain is not a heightmap. Its bytes are a
     /// manifest input. Attached to the parsed campaign by [`parse_loaded`].
@@ -411,6 +416,12 @@ pub fn load_campaign_dir(dir: &Path) -> std::io::Result<LoadedCampaign> {
     for (path, bytes) in &textures {
         inputs.insert(path.clone(), bytes.clone());
     }
+    // spec-0144 §2: every file under `content/` is a build input under its
+    // campaign-relative path, hashed as the stage documents are.
+    let content = crate::compiler::authored::content::read_dir(dir).map_err(|e| named("content", e))?;
+    for (path, bytes) in &content.files {
+        inputs.insert(path.clone(), bytes.clone());
+    }
     let heightmap =
         heightmap_path(site_plan.as_deref()).map(|rel| read_heightmap(dir, &rel, &mut inputs));
     Ok(LoadedCampaign {
@@ -433,6 +444,7 @@ pub fn load_campaign_dir(dir: &Path) -> std::io::Result<LoadedCampaign> {
         l10n,
         textures,
         skins: load_skins_dir(dir)?,
+        content,
         heightmap,
     })
 }

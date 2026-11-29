@@ -1675,6 +1675,13 @@ fn emit_all(
         "validation/packtest-own-gates.json",
         &own.to_json(),
     );
+    // ---- a campaign's own content (spec-0144 §2) ----
+    // After every emitter has written and before the checks over the finished
+    // tree, so those checks judge an authored function as they judge an
+    // emitted one; a path the emitter also writes, and a store an emitted
+    // line names, are refused here (`DW1150`). Writes `validation/content.json`
+    // whether or not the campaign holds a `content/`.
+    crate::compiler::authored::content::ship(plan, input_bytes, &mut out)?;
     // ---- the quota the delve's own sources need ----
     // Last of the writers, over the finished tree: every tick repeats work
     // that grows with the campaign and cannot move to a later tick, so when a

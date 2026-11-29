@@ -1,0 +1,828 @@
+//! **A campaign's `content/` directory** (spec-0144 §1–§4, §11): the game's own
+//! resources a campaign writes, read, judged and shipped.
+//!
+//! - A file sits at `content/<kind>/<path>.<ext>` and ships at
+//!   `datapack/data/<ns>/<kind>/<path>.<ext>`, `<ns>` the campaign's namespace
+//!   ([`crate::compiler::plan::namespace_of`]); the namespace is not a
+//!   directory of `content/`, so no file overrides one of the game's or another
+//!   pack's.
+//! - **Every file under `content/` is shipped or refused** (`DW1145`): there is
+//!   no ignore list. The loader ([`read_dir`]) holds every file as its
+//!   campaign-relative path to its bytes, and every file is a manifest input
+//!   under that path; a symbolic link, a non-file and a name that is not UTF-8
+//!   are held as refusals for validation to raise.
+//! - A path is the game's: each segment of `<kind>/<path>` drawn from `a-z`,
+//!   `0-9`, `_`, `-`, `.` ([`path_char`]); a file is UTF-8 with no byte-order
+//!   mark and no carriage return; nothing is normalised. Files are processed in
+//!   ascending order of their path bytes.
+//! - The kinds this step admits are [`KINDS`]: `function` and `tags/function`.
+//! - A function ships as its bytes with each name replaced by its expansion
+//!   ([`super::names`]); a JSON resource ships as its bytes with each `own`
+//!   name replaced, never re-serialised.
+//!
+//! [`check`] is the validation half; [`ship`] runs after emission and before
+//! the checks over the finished tree, writes the files, refuses a path the
+//! emitter also writes and a store an emitted line names (`DW1150`), and writes
+//! the ledger `validation/content.json` with the binding line.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use delvewright_dsl::{Campaign, Diagnostic, DwCode};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use super::function::{Counts, Judge, OwnResources};
+use super::names::{self, NameKind, Offers};
+use super::{
+    DW_AUTHORED_ENGINE_STATE, DW_AUTHORED_ID_UNKNOWN, DW_CONTENT_FILE_UNSHIPPABLE,
+    DW_NAME_UNRESOLVED,
+};
+use crate::compiler::commands::CommandTree;
+use crate::compiler::emit::BuildOutput;
+use crate::compiler::plan::Plan;
+use crate::compiler::registry::PrefabRegistry;
+use crate::compiler::reserved::Reserved;
+
+/// The directory under a campaign that holds its content.
+pub const DIR: &str = "content";
+
+/// The stage a content diagnostic names.
+pub const STAGE: &str = "content";
+
+/// The ledger's path in the build tree.
+pub const LEDGER: &str = "validation/content.json";
+
+/// A kind of resource `content/` holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Kind {
+    /// The directory under `content/` (and under `data/<ns>/`).
+    pub dir: &'static str,
+    /// The file extension, without the dot.
+    pub ext: &'static str,
+    /// Whether the kind is JSON (only `own` names resolve in it).
+    pub json: bool,
+}
+
+/// **The kinds this step admits** (spec-0144 §3): a function and a function
+/// tag. Every other directory is `DW1145`.
+pub const KINDS: &[Kind] = &[
+    Kind {
+        dir: "function",
+        ext: "mcfunction",
+        json: false,
+    },
+    Kind {
+        dir: "tags/function",
+        ext: "json",
+        json: true,
+    },
+];
+
+/// A file the copy cannot hold, held by the loader for validation to refuse.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unheld {
+    /// A symbolic link.
+    Link,
+    /// Neither a file nor a directory.
+    NotAFile,
+    /// A name that is not UTF-8.
+    NotUtf8Name,
+}
+
+/// One entry a directory listing yields, for [`collect`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Entry {
+    /// A file and its bytes.
+    File(Vec<u8>),
+    /// Something the copy cannot hold.
+    Unheld(Unheld),
+}
+
+/// **A campaign's `content/`, as the loader read it**: campaign-relative path
+/// (`content/function/tick.mcfunction`) to bytes, and what it could not hold.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Content {
+    /// Every file, by campaign-relative path.
+    pub files: BTreeMap<String, Vec<u8>>,
+    /// Every entry it could not hold, by campaign-relative path.
+    pub unheld: BTreeMap<String, Unheld>,
+}
+
+/// Collect a listing into a [`Content`]: the order the entries come in is not
+/// read, so two listings of the same files give the same content.
+pub fn collect(entries: impl IntoIterator<Item = (String, Entry)>) -> Content {
+    let mut c = Content::default();
+    for (rel, e) in entries {
+        match e {
+            Entry::File(b) => {
+                c.files.insert(rel, b);
+            }
+            Entry::Unheld(u) => {
+                c.unheld.insert(rel, u);
+            }
+        }
+    }
+    c
+}
+
+/// **Read a campaign's `content/`** recursively, refusing nothing (validation
+/// does), following no symbolic link. An absent directory is no content.
+pub fn read_dir(campaign: &Path) -> std::io::Result<Content> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<(String, Entry)>) -> std::io::Result<()> {
+        for e in std::fs::read_dir(dir)? {
+            let e = e?;
+            let path = e.path();
+            let rel_os = path.strip_prefix(base).unwrap_or(&path);
+            let Some(rel) = rel_os.to_str() else {
+                out.push((
+                    rel_os.to_string_lossy().replace('\\', "/"),
+                    Entry::Unheld(Unheld::NotUtf8Name),
+                ));
+                continue;
+            };
+            let rel = rel.replace('\\', "/");
+            let meta = std::fs::symlink_metadata(&path)?;
+            if meta.file_type().is_symlink() {
+                out.push((rel, Entry::Unheld(Unheld::Link)));
+            } else if meta.is_dir() {
+                walk(base, &path, out)?;
+            } else if meta.is_file() {
+                out.push((rel, Entry::File(std::fs::read(&path)?)));
+            } else {
+                out.push((rel, Entry::Unheld(Unheld::NotAFile)));
+            }
+        }
+        Ok(())
+    }
+    let root = campaign.join(DIR);
+    match std::fs::symlink_metadata(&root) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Content::default()),
+        Err(e) => return Err(e),
+        Ok(m) if m.file_type().is_symlink() => {
+            return Ok(collect([(DIR.to_string(), Entry::Unheld(Unheld::Link))]));
+        }
+        Ok(m) if !m.is_dir() => {
+            return Ok(collect([(DIR.to_string(), Entry::Unheld(Unheld::NotAFile))]));
+        }
+        Ok(_) => {}
+    }
+    let mut out = Vec::new();
+    walk(campaign, &root, &mut out)?;
+    Ok(collect(out))
+}
+
+/// Whether a byte may stand in a path segment: the game's
+/// `Identifier.validPathChar`, less the `/` that separates segments.
+pub fn path_char(b: u8) -> bool {
+    matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-' | b'.')
+}
+
+/// A file the copy ships: its kind, its `<path>` and its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shipped {
+    /// The campaign-relative path it was read at.
+    pub rel: String,
+    /// Its kind.
+    pub kind: Kind,
+    /// Its `<path>`, under the kind's directory, with no extension.
+    pub path: String,
+    /// Its text.
+    pub text: String,
+}
+
+impl Shipped {
+    /// Where it ships in the build tree.
+    pub fn ships_at(&self, ns: &str) -> String {
+        format!(
+            "datapack/data/{ns}/{}/{}.{}",
+            self.kind.dir, self.path, self.kind.ext
+        )
+    }
+}
+
+/// Why a file under `content/` cannot ship, or what it ships as.
+pub fn read_file(rel: &str, bytes: &[u8]) -> Result<Shipped, String> {
+    let Some(under) = rel.strip_prefix(&format!("{DIR}/")) else {
+        return Err(format!("`{rel}` is not under `{DIR}/`"));
+    };
+    let (dir, rest) = if let Some(r) = under.strip_prefix("tags/") {
+        match r.split_once('/') {
+            Some((t, rest)) => (format!("tags/{t}"), rest),
+            None => (under.to_string(), ""),
+        }
+    } else {
+        match under.split_once('/') {
+            Some((k, rest)) => (k.to_string(), rest),
+            None => (under.to_string(), ""),
+        }
+    };
+    if rest.is_empty() {
+        return Err(format!(
+            "`{rel}` is not at `{DIR}/<kind>/<path>.<ext>`: a file sits under the directory of \
+             its kind, one of {}",
+            kinds_words()
+        ));
+    }
+    if let Some(seg) = under
+        .split('/')
+        .find(|s| s.is_empty() || !s.bytes().all(path_char))
+    {
+        return Err(format!(
+            "`{rel}` has the path segment `{seg}`, and a resource path takes only `a-z`, `0-9`, \
+             `_`, `-` and `.` in each segment (the game's resource-location grammar). Rename \
+             it in those characters"
+        ));
+    }
+    let Some(kind) = KINDS.iter().find(|k| k.dir == dir) else {
+        return Err(format!(
+            "`{rel}` is of the kind `{dir}`, which this step does not admit yet: the kinds a \
+             campaign's content holds are {}",
+            kinds_words()
+        ));
+    };
+    let Some(path) = rest.strip_suffix(&format!(".{}", kind.ext)) else {
+        return Err(format!(
+            "`{rel}` is under `{DIR}/{}/` and does not end in `.{}`, the extension of its kind",
+            kind.dir, kind.ext
+        ));
+    };
+    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        return Err(format!(
+            "`{rel}` begins with a byte-order mark; a content file is UTF-8 with none. Save it \
+             without one"
+        ));
+    }
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return Err(format!("`{rel}` is not UTF-8; a content file is UTF-8"));
+    };
+    if text.contains('\r') {
+        return Err(format!(
+            "`{rel}` holds a carriage return; a content file ends its lines with `\\n` alone. \
+             Save it with Unix line endings"
+        ));
+    }
+    if kind.json
+        && let Err(e) = serde_json::from_str::<Value>(text)
+    {
+        return Err(format!("`{rel}` is not JSON: {e}"));
+    }
+    Ok(Shipped {
+        rel: rel.to_string(),
+        kind: *kind,
+        path: path.to_string(),
+        text: text.to_string(),
+    })
+}
+
+fn kinds_words() -> String {
+    KINDS
+        .iter()
+        .map(|k| format!("`{}` (`.{}`)", k.dir, k.ext))
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
+/// The files that ship, by kind directory to their `<path>`s.
+struct Own(BTreeMap<&'static str, BTreeSet<String>>);
+
+impl OwnResources for Own {
+    fn holds(&self, kind: &str, path: &str) -> bool {
+        self.0.get(kind).is_some_and(|p| p.contains(path))
+    }
+}
+
+/// Every file of `content` that can ship, in path order, and the `DW1145` of
+/// every one that cannot.
+fn readable(content: &Content) -> (Vec<Shipped>, Vec<Diagnostic>) {
+    let mut diags = Vec::new();
+    for (rel, u) in &content.unheld {
+        let why = match u {
+            Unheld::Link => "is a symbolic link, and the copy follows none: put the file itself \
+                             there",
+            Unheld::NotAFile => "is neither a file nor a directory",
+            Unheld::NotUtf8Name => "has a name that is not UTF-8",
+        };
+        diags.push(Diagnostic::error(
+            DW_CONTENT_FILE_UNSHIPPABLE,
+            STAGE,
+            rel,
+            format!("`{rel}` {why}. Every file under `{DIR}/` ships or is refused"),
+        ));
+    }
+    let mut ok = Vec::new();
+    for (rel, bytes) in &content.files {
+        match read_file(rel, bytes) {
+            Ok(s) => ok.push(s),
+            Err(why) => diags.push(Diagnostic::error(
+                DW_CONTENT_FILE_UNSHIPPABLE,
+                STAGE,
+                rel,
+                format!("{why}. Every file under `{DIR}/` ships or is refused"),
+            )),
+        }
+    }
+    (ok, diags)
+}
+
+fn own_of(files: &[Shipped]) -> Own {
+    let mut m: BTreeMap<&'static str, BTreeSet<String>> = BTreeMap::new();
+    for f in files {
+        m.entry(f.kind.dir).or_default().insert(f.path.clone());
+    }
+    Own(m)
+}
+
+/// The content of a loaded campaign's build inputs: every input under
+/// `content/`.
+pub fn from_inputs(inputs: &BTreeMap<String, Vec<u8>>) -> Content {
+    collect(
+        inputs
+            .range(format!("{DIR}/")..)
+            .take_while(|(k, _)| k.starts_with(&format!("{DIR}/")))
+            .map(|(k, v)| (k.clone(), Entry::File(v.clone()))),
+    )
+}
+
+/// **The names `c` offers**, with the content's own files as `own` rows.
+pub fn offers(c: &Campaign, prefabs: &PrefabRegistry, content: &Content) -> Offers {
+    let (files, _) = readable(content);
+    let own: Vec<(String, String)> = files
+        .iter()
+        .map(|f| (f.path.clone(), format!("{} ({})", f.rel, f.kind.dir)))
+        .collect();
+    Offers::of(
+        c,
+        prefabs,
+        own.iter().map(|(p, d)| (p.as_str(), d.as_str())),
+    )
+}
+
+/// What the judgement of `content/` counted, zeroes included.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Binding {
+    /// Files under `content/`.
+    pub files: usize,
+    /// Of them, by kind directory.
+    pub kinds: BTreeMap<String, usize>,
+    /// Functions.
+    pub functions: usize,
+    /// Command lines judged (not blank, not a comment).
+    pub lines: usize,
+    /// Names resolved, by kind.
+    pub names: BTreeMap<NameKind, usize>,
+    /// Store writes to the content's own.
+    pub stores: usize,
+    /// Calls of the campaign's own functions.
+    pub calls: usize,
+    /// Authored functions nothing in the finished tree calls (build only).
+    pub uncalled: Vec<String>,
+}
+
+impl Binding {
+    /// The examined line `delvec validate` prints.
+    pub fn line(&self) -> String {
+        format!(
+            "content: {} file(s) of {} kind(s); {} line(s) in {} function(s) judged, {} name(s) \
+             resolved ({}), {} store write(s) to the content's own, {} call(s)",
+            self.files,
+            self.kinds.len(),
+            self.lines,
+            self.functions,
+            self.names.values().sum::<usize>(),
+            self.names_words(),
+            self.stores,
+            self.calls
+        )
+    }
+
+    fn names_words(&self) -> String {
+        NameKind::ALL
+            .iter()
+            .map(|k| format!("{} {}", k.word(), self.names.get(k).copied().unwrap_or(0)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+/// One text, judged: each name resolved (or refused) and the text with each
+/// replaced by `expand`.
+fn named_text(
+    f: &Shipped,
+    mut resolve: impl FnMut(NameKind, &str) -> Result<String, String>,
+    names_seen: &mut BTreeMap<NameKind, usize>,
+    diags: &mut Vec<Diagnostic>,
+    code_at: impl Fn(usize, usize) -> String,
+) -> String {
+    for m in names::scan(&f.text).into_iter().filter_map(Result::err) {
+        diags.push(Diagnostic::error(
+            DW_NAME_UNRESOLVED,
+            STAGE,
+            code_at(m.line, m.col),
+            format!(
+                "{}: {}. `{{{{` opens a name everywhere in an authored file, quoted strings \
+                 included; prose that wants the two characters writes them apart",
+                f.rel, m.why
+            ),
+        ));
+    }
+    let (text, _) = names::replace(&f.text, |n| {
+        if f.kind.json && n.kind != NameKind::Own {
+            diags.push(Diagnostic::error(
+                DW_NAME_UNRESOLVED,
+                STAGE,
+                code_at(n.line, n.col),
+                format!(
+                    "{}: `{}` is a `{}` name in a JSON resource, and a JSON resource takes only \
+                     `own` names in this step: a coordinate or a selector is not something its \
+                     strings hold",
+                    f.rel,
+                    n.text(),
+                    n.kind.word()
+                ),
+            ));
+            return n.text();
+        }
+        match resolve(n.kind, &n.id) {
+            Ok(s) => {
+                *names_seen.entry(n.kind).or_default() += 1;
+                s
+            }
+            Err(why) => {
+                diags.push(Diagnostic::error(
+                    DW_NAME_UNRESOLVED,
+                    STAGE,
+                    code_at(n.line, n.col),
+                    format!("{}: `{}` does not resolve: {why}", f.rel, n.text()),
+                ));
+                n.text()
+            }
+        }
+    });
+    text
+}
+
+/// Judge every line of a function, and the values of a function tag.
+#[allow(clippy::too_many_arguments)]
+fn judge_file(
+    f: &Shipped,
+    text: &str,
+    judge: &Judge<'_>,
+    tree: &CommandTree,
+    b: &mut Binding,
+    diags: &mut Vec<Diagnostic>,
+) {
+    if f.kind.dir == "function" {
+        b.functions += 1;
+        for (i, line) in text.lines().enumerate() {
+            let t = line.trim();
+            if t.is_empty() || t.starts_with('#') {
+                continue;
+            }
+            b.lines += 1;
+            let (findings, Counts { stores, calls }) = judge.line(tree, line);
+            b.stores += stores;
+            b.calls += calls;
+            for fd in findings {
+                diags.push(Diagnostic::error(
+                    fd.code,
+                    STAGE,
+                    format!("{}:{}", f.rel, i + 1),
+                    format!("{} line {}: {}", f.rel, i + 1, fd.message),
+                ));
+            }
+        }
+    } else if f.kind.dir == "tags/function" {
+        tag_values(f, text, judge, b, diags);
+    }
+}
+
+/// A function tag's values: each an authored function or function tag.
+fn tag_values(
+    f: &Shipped,
+    text: &str,
+    judge: &Judge<'_>,
+    b: &mut Binding,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let Ok(v) = serde_json::from_str::<Value>(text) else {
+        return;
+    };
+    let Some(values) = v.get("values").and_then(Value::as_array) else {
+        diags.push(Diagnostic::error(
+            DW_CONTENT_FILE_UNSHIPPABLE,
+            STAGE,
+            &f.rel,
+            format!(
+                "`{}` holds no `values` array: a function tag is `{{\"values\": [<function>, …]}}`",
+                f.rel
+            ),
+        ));
+        return;
+    };
+    for (i, value) in values.iter().enumerate() {
+        let id = value
+            .as_str()
+            .or_else(|| value.get("id").and_then(Value::as_str));
+        let Some(id) = id else {
+            diags.push(Diagnostic::error(
+                DW_CONTENT_FILE_UNSHIPPABLE,
+                STAGE,
+                format!("{}#/values/{i}", f.rel),
+                format!(
+                    "`{}` /values/{i} is neither an id nor `{{\"id\": …}}`",
+                    f.rel
+                ),
+            ));
+            continue;
+        };
+        let (kind, bare) = match id.strip_prefix('#') {
+            Some(t) => ("tags/function", t),
+            None => ("function", id),
+        };
+        let held = bare
+            .split_once(':')
+            .is_some_and(|(ns, p)| ns == judge.ns && judge.own.holds(kind, p));
+        if held {
+            b.calls += 1;
+        } else {
+            diags.push(Diagnostic::error(
+                DW_AUTHORED_ID_UNKNOWN,
+                STAGE,
+                format!("{}#/values/{i}", f.rel),
+                format!(
+                    "`{}` /values/{i} names `{id}`, and a function tag holds only the campaign's \
+                     own functions and tags: a file under `content/function/` or \
+                     `content/tags/function/`, named `{{{{own:<path>}}}}` or `{}:<path>`",
+                    f.rel, judge.ns
+                ),
+            ));
+        }
+    }
+}
+
+/// **Judge a campaign's `content/` at validate** (spec-0144 §2–§5): every file
+/// ships or is `DW1145`; every name resolves (`DW1146`) against the names the
+/// campaign offers; every function line, its names replaced by stand-ins of
+/// their shapes, is judged by the walk with the engine's prefixes as its
+/// reserved names (`DW1147`–`DW1151`); every function tag names the
+/// campaign's own (`DW1148`).
+pub fn check(c: &Campaign, prefabs: &PrefabRegistry, content: &Content) -> (Vec<Diagnostic>, Binding) {
+    let (files, mut diags) = readable(content);
+    let offers = offers(c, prefabs, content);
+    let own = own_of(&files);
+    let ns = crate::compiler::plan::namespace_of(c);
+    let reserved = Reserved::default();
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+    };
+    let tree = CommandTree::pinned();
+    let mut b = Binding {
+        files: content.files.len() + content.unheld.len(),
+        ..Binding::default()
+    };
+    for f in &files {
+        *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
+        let text = named_text(
+            f,
+            |k, id| offers.resolves(k, id).map(|()| offers.stand_in(k, id)),
+            &mut b.names,
+            &mut diags,
+            |l, col| format!("{}:{l}:{col}", f.rel),
+        );
+        judge_file(f, &text, &judge, tree, &mut b, &mut diags);
+    }
+    (diags, b)
+}
+
+/// The SHA-256 of `bytes`, as hex.
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// A refusal at the build, as the build reports it.
+fn refusal(code: DwCode, message: String) -> crate::compiler::emit::BuildFailure {
+    crate::compiler::emit::BuildFailure::Diagnostic { code, message }
+}
+
+/// **Ship a campaign's `content/` into the finished tree** (spec-0144 §2): after
+/// emission and before the checks over the finished tree. Each name is replaced
+/// by its expansion in the built world; a shipped path the emitter also writes
+/// is `DW1150`, naming both; each shipped function line is walked again with
+/// the engine's names taken from the emitted tree, so a store an emitted line
+/// names is `DW1150`. Writes `validation/content.json` and returns the binding.
+///
+/// # Errors
+///
+/// The first refusal, as a build diagnostic.
+pub fn ship(
+    plan: &Plan,
+    inputs: &BTreeMap<String, Vec<u8>>,
+    out: &mut BuildOutput,
+) -> Result<Binding, crate::compiler::emit::BuildFailure> {
+    let content = from_inputs(inputs);
+    let (files, unshippable) = readable(&content);
+    if let Some(d) = unshippable.into_iter().next() {
+        return Err(refusal(DW_CONTENT_FILE_UNSHIPPABLE, d.message));
+    }
+    let ns = plan.namespace.clone();
+    let own = own_of(&files);
+    let reserved = crate::compiler::reserved::reserved(out);
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+    };
+    let tree = CommandTree::pinned();
+    let mut b = Binding {
+        files: content.files.len(),
+        ..Binding::default()
+    };
+    let mut shipped: Vec<(String, &Shipped, Vec<u8>)> = Vec::new();
+    for f in &files {
+        *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
+        let mut diags = Vec::new();
+        let text = named_text(
+            f,
+            |k, id| names::expand(plan, k, id),
+            &mut b.names,
+            &mut diags,
+            |l, col| format!("{}:{l}:{col}", f.rel),
+        );
+        judge_file(f, &text, &judge, tree, &mut b, &mut diags);
+        if let Some(d) = diags.into_iter().next() {
+            let code = super::code_of(&d.code).unwrap_or(DW_NAME_UNRESOLVED);
+            return Err(refusal(code, format!("{} (at {})", d.message, d.path)));
+        }
+        let at = f.ships_at(&ns);
+        if out.contains_key(&at) {
+            return Err(refusal(
+                DW_AUTHORED_ENGINE_STATE,
+                format!(
+                    "`{}` ships at `{at}`, and the emitter writes `{at}` too: the engine's \
+                     resource names are its own, so the collision is learned here. Rename the \
+                     file",
+                    f.rel
+                ),
+            ));
+        }
+        shipped.push((at, f, text.into_bytes()));
+    }
+    for (at, _, bytes) in &shipped {
+        out.insert(at.clone(), bytes.clone());
+    }
+    // A function nothing in the finished tree calls is counted, not refused.
+    let mut called: BTreeSet<String> = BTreeSet::new();
+    for (path, bytes) in out.iter() {
+        if !path.starts_with("datapack/") {
+            continue;
+        }
+        let Ok(body) = std::str::from_utf8(bytes) else {
+            continue;
+        };
+        if path.ends_with(".mcfunction") {
+            for line in body.lines() {
+                if let Ok(parses) = tree.parse_line(line) {
+                    for p in &parses {
+                        called.extend(p.functions_named().map(str::to_string));
+                    }
+                }
+            }
+        } else if path.contains("/tags/function/")
+            && let Ok(v) = serde_json::from_str::<Value>(body)
+        {
+            for value in v.get("values").and_then(Value::as_array).into_iter().flatten() {
+                if let Some(id) = value
+                    .as_str()
+                    .or_else(|| value.get("id").and_then(Value::as_str))
+                {
+                    called.insert(id.to_string());
+                }
+            }
+        }
+    }
+    b.uncalled = files
+        .iter()
+        .filter(|f| f.kind.dir == "function")
+        .map(|f| format!("{ns}:{}", f.path))
+        .filter(|id| !called.contains(id))
+        .collect();
+    let ledger = ledger(plan, &b, &shipped, &content);
+    let mut bytes = serde_json::to_vec_pretty(&ledger).expect("the ledger serializes");
+    bytes.push(b'\n');
+    out.insert(LEDGER.to_string(), bytes);
+    crate::note!("{}", binding_line(plan, &b));
+    Ok(b)
+}
+
+/// The counts of the two tables this step reads: the command table's clause
+/// ends classed by a row over those the tree holds, and the component table's
+/// classed components over the registry.
+fn tables() -> ((usize, usize), (usize, usize)) {
+    let cov = crate::compiler::writes::WriteTable::pinned().coverage(CommandTree::pinned());
+    let reg = crate::compiler::registry::pinned(super::components::REGISTRY)
+        .expect("the component registry is vendored");
+    let classed = reg
+        .iter()
+        .filter(|id| super::components::table().contains_key(*id))
+        .count();
+    ((cov.classed, cov.clause_ends), (classed, reg.len()))
+}
+
+/// **The binding line** `delvec build` prints (spec-0144 §11), zeroes included.
+pub fn binding_line(plan: &Plan, b: &Binding) -> String {
+    let (_, comps) = super::components::check(plan.campaign);
+    let ((a, cb), (cc, cd)) = tables();
+    format!(
+        "content binding: {} file(s) of {} kind(s) — {} line(s) in {} function(s), {} name(s) \
+         resolved ({}), {} store write(s) to the content's own, {} call(s); {} function(s) \
+         nothing calls; {} stack(s) carrying {} component(s); tables: commands {a}/{cb} clause \
+         ends classed, components {cc}/{cd}",
+        b.files,
+        b.kinds.len(),
+        b.lines,
+        b.functions,
+        b.names.values().sum::<usize>(),
+        b.names_words(),
+        b.stores,
+        b.calls,
+        b.uncalled.len(),
+        comps.carrying,
+        comps.components,
+    )
+}
+
+/// `validation/content.json`: the binding's counts, the SHA-256 of each input
+/// and a row per file.
+fn ledger(plan: &Plan, b: &Binding, shipped: &[(String, &Shipped, Vec<u8>)], content: &Content) -> Value {
+    let (_, comps) = super::components::check(plan.campaign);
+    let ((a, cb), (cc, cd)) = tables();
+    let names: serde_json::Map<String, Value> = NameKind::ALL
+        .iter()
+        .map(|k| (k.word().to_string(), json!(b.names.get(k).copied().unwrap_or(0))))
+        .collect();
+    json!({
+        "files": b.files,
+        "kinds": b.kinds,
+        "functions": b.functions,
+        "lines": b.lines,
+        "names": names,
+        "stores": b.stores,
+        "calls": b.calls,
+        "uncalled": b.uncalled,
+        "stacks_carrying_components": comps.carrying,
+        "components": comps.components,
+        "tables": {
+            "commands": { "classed": a, "clause_ends": cb },
+            "components": { "classed": cc, "registry": cd },
+        },
+        "rows": shipped.iter().map(|(at, f, bytes)| json!({
+            "file": f.rel,
+            "kind": f.kind.dir,
+            "input_sha256": sha256(content.files.get(&f.rel).map_or(&[][..], Vec::as_slice)),
+            "ships_at": at,
+            "shipped_sha256": sha256(bytes),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_is_the_games_and_a_kind_is_admitted() {
+        assert!(read_file("content/function/a/b_c-1.d.mcfunction", b"say hi\n").is_ok());
+        assert!(read_file("content/tags/function/all.json", b"{\"values\":[]}").is_ok());
+        for (rel, bytes, says) in [
+            ("content/function/Tick.mcfunction", &b"say\n"[..], "path segment `Tick.mcfunction`"),
+            ("content/loot_table/x.json", b"{}", "does not admit yet"),
+            ("content/function/x.txt", b"say", "does not end in `.mcfunction`"),
+            ("content/x.mcfunction", b"say", "is not at"),
+            ("content/function/x.mcfunction", b"\xEF\xBB\xBFsay", "byte-order mark"),
+            ("content/function/x.mcfunction", b"say\r\n", "carriage return"),
+            ("content/function/x.mcfunction", b"\xff", "not UTF-8"),
+            ("content/tags/function/x.json", b"{", "is not JSON"),
+        ] {
+            let e = read_file(rel, bytes).unwrap_err();
+            assert!(e.contains(says), "{rel}: {e}");
+        }
+    }
+
+    #[test]
+    fn a_listing_in_any_order_is_the_same_content() {
+        let a = vec![
+            ("content/function/b.mcfunction".to_string(), Entry::File(b"say b".to_vec())),
+            ("content/function/a.mcfunction".to_string(), Entry::File(b"say a".to_vec())),
+            ("content/link".to_string(), Entry::Unheld(Unheld::Link)),
+        ];
+        let mut b = a.clone();
+        b.reverse();
+        assert_eq!(collect(a), collect(b));
+    }
+}

@@ -151,6 +151,9 @@ pub enum StepKind {
     Argument {
         /// The parser (`minecraft:entity`, `brigadier:string`, …).
         parser: String,
+        /// The registry the parser's `registry` property names
+        /// (`minecraft:resource` of `minecraft:mob_effect`), when it has one.
+        registry: Option<String>,
     },
 }
 
@@ -172,7 +175,16 @@ impl Step {
     pub fn parser(&self) -> Option<&str> {
         match &self.kind {
             StepKind::Literal => None,
-            StepKind::Argument { parser } => Some(parser),
+            StepKind::Argument { parser, .. } => Some(parser),
+        }
+    }
+
+    /// The registry the argument's parser names in its `registry` property,
+    /// `None` for a literal or a parser with none.
+    pub fn registry(&self) -> Option<&str> {
+        match &self.kind {
+            StepKind::Literal => None,
+            StepKind::Argument { registry, .. } => registry.as_deref(),
         }
     }
 
@@ -666,6 +678,12 @@ impl CommandTree {
                 continue;
             }
             let parser = child.parser.clone().unwrap_or_default();
+            let registry = child
+                .properties
+                .as_ref()
+                .and_then(|p| p.get("registry"))
+                .and_then(|r| r.as_str())
+                .map(str::to_string);
             match arity(child) {
                 Arity::Greedy => {
                     // A chat message longer than the parser takes is a parse
@@ -681,7 +699,10 @@ impl CommandTree {
                     if child.executable {
                         steps.push(Step {
                             name: name.clone(),
-                            kind: StepKind::Argument { parser },
+                            kind: StepKind::Argument {
+                                parser: parser.clone(),
+                                registry: registry.clone(),
+                            },
                             tokens: w.tokens[i..].to_vec(),
                         });
                         let mut clauses = done.clone();
@@ -698,7 +719,10 @@ impl CommandTree {
                     if i + n <= w.tokens.len() && (i..i + n).all(|k| loose_ok(w, k)) {
                         steps.push(Step {
                             name: name.clone(),
-                            kind: StepKind::Argument { parser },
+                            kind: StepKind::Argument {
+                                parser: parser.clone(),
+                                registry: registry.clone(),
+                            },
                             tokens: w.tokens[i..i + n].to_vec(),
                         });
                         self.after(child, start, done, steps, i + n, w);

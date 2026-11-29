@@ -460,6 +460,34 @@ impl AnchorProviders {
     }
 }
 
+/// **The anchor names a campaign offers, as `DW0142` asks for them** — the
+/// public face of [`AnchorProviders`] for a reader outside this crate
+/// (spec-0144 §4: a name in authored content resolves through the authority
+/// `DW0142` asks for existence).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AnchorVocabulary {
+    /// Every anchor name a known area provides.
+    pub names: BTreeSet<String>,
+    /// The campaign's answer is not knowable at validation (a pool area, or a
+    /// site plan with no layout graph), so a name outside [`Self::names`] is
+    /// not refused here.
+    pub deferred: bool,
+    /// The shape each name a site plan derives has; empty for prefabs, whose
+    /// metadata carries it.
+    pub kinds: BTreeMap<String, crate::layout::StationKind>,
+}
+
+/// [`AnchorVocabulary`] of `c` over the library `anchors` answers for.
+#[must_use]
+pub fn anchor_vocabulary(c: &Campaign, anchors: &dyn AnchorRegistry) -> AnchorVocabulary {
+    let p = AnchorProviders::build(c, anchors);
+    AnchorVocabulary {
+        names: p.union.clone(),
+        deferred: p.deferred,
+        kinds: p.kinds.clone(),
+    }
+}
+
 /// **`DW0871` for one reference site** (spec-0052 §7.3).
 ///
 /// One builder rather than a message per call site, for the reason the live

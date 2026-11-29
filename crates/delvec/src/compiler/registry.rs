@@ -817,24 +817,149 @@ fn load_rigs(
 }
 
 /// **A pinned registry, by its name in the game** (spec-0144 §3): the ids the
-/// pinned 1.21.11 game registers under `name` (namespaced, sorted), or `None`
-/// for a registry this tree does not vendor. The one entry point every check
-/// that asks "is this id in the pinned registry `name`" goes through; the
-/// registries no other vendored file holds are read from
+/// pinned 1.21.11 game registers under `name` (namespaced, sorted; a tag
+/// registry `tag/<registry>` holds tag ids without the `#`), or `None` for a
+/// registry this tree does not vendor. The one entry point every check that
+/// asks "is this id in the pinned registry `name`" goes through.
+///
+/// A registry the tree already vendors for another reader is answered from
+/// that file ([`ROUTED`]); every other one is read from
 /// `data/registries-1.21.11.json`, written by
-/// `tools/maintenance/extract-pinned-registries.py`.
+/// `tools/maintenance/extract-pinned-registries.py`. No registry is vendored
+/// twice.
 pub fn pinned(name: &str) -> Option<&'static BTreeSet<String>> {
     static VENDORED: std::sync::LazyLock<BTreeMap<String, BTreeSet<String>>> =
         std::sync::LazyLock::new(|| {
-            serde_json::from_str(include_str!("../../data/registries-1.21.11.json"))
-                .expect("the vendored registries are a map of id lists")
+            let mut all: BTreeMap<String, BTreeSet<String>> =
+                serde_json::from_str(include_str!("../../data/registries-1.21.11.json"))
+                    .expect("the vendored registries are a map of id lists");
+            for (registry, ids) in routed() {
+                let prior = all.insert(registry.to_string(), ids);
+                assert!(prior.is_none(), "`{registry}` is vendored twice");
+            }
+            all
         });
     VENDORED.get(name)
+}
+
+/// The registries [`pinned`] answers from a file another reader already
+/// vendors, with that file.
+pub const ROUTED: &[(&str, &str)] = &[
+    ("block", "crates/dsl/data/blocks-1.21.11.json"),
+    ("damage_type", "crates/delvec/data/damage-types-1.21.11.json"),
+    ("enchantment", "crates/dsl/src/registry.rs (ENCHANTMENT_IDS_1_21_11)"),
+    ("entity_type", "crates/delvec/data/entities-1.21.11.json"),
+    ("item", "crates/delvec/data/items-1.21.11.json"),
+    ("mob_effect", "crates/dsl/src/registry.rs (EFFECT_IDS_1_21_11)"),
+    ("particle_type", "crates/dsl/data/particles-1.21.11.json"),
+    ("sound_event", "crates/delvec/data/sounds-1.21.11.json"),
+    ("tag/entity_type", "crates/dsl/data/entity-tags-1.21.11.json"),
+];
+
+/// The routed registries' ids, read from the files [`ROUTED`] names.
+fn routed() -> Vec<(&'static str, BTreeSet<String>)> {
+    let list = |raw: &str| -> BTreeSet<String> {
+        serde_json::from_str::<Vec<String>>(raw).expect("a vendored id list")
+    };
+    let keys = |raw: &str| -> BTreeSet<String> {
+        serde_json::from_str::<BTreeMap<String, serde_json::Value>>(raw)
+            .expect("a vendored id map")
+            .into_keys()
+            .collect()
+    };
+    let consts = |ids: &[&str]| -> BTreeSet<String> { ids.iter().map(|s| s.to_string()).collect() };
+    let out = vec![
+        (
+            "block",
+            delvewright_dsl::blocks::BlockRegistry::v1_21_11()
+                .ids()
+                .map(|id| delvewright_dsl::perception::namespaced(id))
+                .collect(),
+        ),
+        (
+            "damage_type",
+            keys(include_str!("../../data/damage-types-1.21.11.json")),
+        ),
+        (
+            "enchantment",
+            consts(delvewright_dsl::ENCHANTMENT_IDS_1_21_11),
+        ),
+        (
+            "entity_type",
+            list(include_str!("../../data/entities-1.21.11.json")),
+        ),
+        ("item", list(include_str!("../../data/items-1.21.11.json"))),
+        ("mob_effect", consts(delvewright_dsl::EFFECT_IDS_1_21_11)),
+        (
+            "particle_type",
+            delvewright_dsl::perception::particle_registry()
+                .keys()
+                .cloned()
+                .collect(),
+        ),
+        ("sound_event", list(include_str!("../../data/sounds-1.21.11.json"))),
+        (
+            "tag/entity_type",
+            delvewright_dsl::entity_tags().keys().cloned().collect(),
+        ),
+    ];
+    debug_assert_eq!(
+        out.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
+        ROUTED.iter().map(|(n, _)| *n).collect::<Vec<_>>()
+    );
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **Every pinned registry has the count the pinned summary holds**
+    /// (`registries/data.min.json` of misode/mcmeta `1.21.11-summary`, sha256
+    /// `7efb1849…`): the vendored file's and every routed one's, so a routed
+    /// file that is a subset of its registry is red.
+    #[test]
+    fn every_pinned_registry_holds_the_summarys_count() {
+        let expected: &[(&str, usize)] = &[
+            ("advancement", 1584),
+            ("attribute", 35),
+            ("block", 1166),
+            ("damage_type", 50),
+            ("data_component_type", 104),
+            ("enchantment", 43),
+            ("enchantment_effect_component_type", 31),
+            ("enchantment_entity_effect_type", 15),
+            ("enchantment_location_based_effect_type", 16),
+            ("entity_type", 157),
+            ("item", 1505),
+            ("loot_condition_type", 19),
+            ("mob_effect", 40),
+            ("particle_type", 115),
+            ("point_of_interest_type", 21),
+            ("recipe", 1470),
+            ("sound_event", 1838),
+            ("tag/block", 204),
+            ("tag/enchantment", 22),
+            ("tag/entity_type", 46),
+            ("tag/item", 198),
+            ("tag/point_of_interest_type", 3),
+            ("tag/worldgen/biome", 68),
+            ("tag/worldgen/structure", 20),
+            ("test_instance", 1),
+            ("trigger_type", 58),
+            ("worldgen/biome", 65),
+            ("worldgen/configured_feature", 224),
+            ("worldgen/structure", 34),
+            ("worldgen/template_pool", 188),
+        ];
+        for (name, n) in expected {
+            let got = pinned(name).unwrap_or_else(|| panic!("`{name}` is not vendored"));
+            assert_eq!(got.len(), *n, "`{name}`");
+            assert!(got.iter().all(|id| id.starts_with("minecraft:")), "`{name}`");
+        }
+        println!("pinned registries: {} answered by `pinned`", expected.len());
+        assert!(pinned("no_such_registry").is_none());
+    }
 
     /// The library's one naming rule, on every shape it decides: a piece's
     /// metadata is a document; the pool declaration and a gate report are not;

@@ -19,7 +19,7 @@ use clap::{Parser, Subcommand};
 use delvec::compiler::blockout::Knob;
 use delvec::compiler::{DELVEC_VERSION, DSL_VERSION, MC_VERSION};
 
-use crate::cli::campaign::{run_analyze, run_build, run_textures, run_validate};
+use crate::cli::campaign::{run_analyze, run_build, run_names, run_textures, run_validate};
 use crate::cli::document::{run_allocation, run_codes, run_fmt, run_schema, schema_stage_help};
 use crate::cli::edit::{EditAction, run_edit};
 use crate::cli::l10n::{run_l10n_apply, run_l10n_inventory};
@@ -65,6 +65,15 @@ struct Cli {
 enum Command {
     /// Stages 1–7 schema + referential validation.
     Validate {
+        /// Campaign directory.
+        campaign_dir: PathBuf,
+    },
+    /// Every name a campaign offers its authored `content/` (spec-0144 §4),
+    /// one row per name in ascending order: the name as it is written, the
+    /// shape it expands to, and where the thing it names is declared. Prints
+    /// no coordinate; reads the documents and the prefab library and runs no
+    /// placement. Take every name from its output.
+    Names {
         /// Campaign directory.
         campaign_dir: PathBuf,
     },
@@ -346,6 +355,7 @@ fn main() -> ExitCode {
     let status = match command {
         Command::Validate { campaign_dir } => run_validate(campaign_dir, &cli.prefabs, cli.json),
         Command::Analyze { campaign_dir } => run_analyze(campaign_dir, &cli.prefabs, cli.json),
+        Command::Names { campaign_dir } => run_names(campaign_dir, &cli.prefabs, cli.json),
         Command::Build {
             campaign_dir,
             out,

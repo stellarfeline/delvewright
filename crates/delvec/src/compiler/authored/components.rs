@@ -11,6 +11,9 @@
 //! - Every other component takes its class from
 //!   `data/item-components-1.21.11.tsv`; a component no row reaches is `any`.
 //!   Only `none` is admitted; any other class is `DW1149`, naming the row.
+//! - A top-level key of `custom_data` under the engine's prefix
+//!   ([`crate::compiler::reserved::CUSTOM_DATA_PREFIX`]) is `DW1150`, at the
+//!   key's pointer: the engine's mark and the author's data are one compound.
 //!
 //! Whether the game accepts a value is judged by the pinned server: the
 //! generated class-apply PackTest asserts each authored component of a kit
@@ -37,6 +40,9 @@ pub const REGISTRY: &str = "data_component_type";
 
 /// The table's path, as a diagnostic names it.
 pub const TABLE: &str = "crates/delvec/data/item-components-1.21.11.tsv";
+
+/// The component the engine's mark and the author's own data share.
+pub const CUSTOM_DATA: &str = "minecraft:custom_data";
 
 /// The components whose fact a typed field of `Stack` owns, with that field.
 pub const OWNED: &[(&str, &str)] = &[
@@ -247,6 +253,34 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                     ),
                 ));
                 continue;
+            }
+            // spec-0144 §5.3: the engine's mark and the author's `custom_data`
+            // are one compound, so a key under the engine's prefix writes the
+            // engine's own state.
+            if k.id == CUSTOM_DATA && !k.removed {
+                let engines: Vec<&String> = value
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|o| o.keys())
+                    .filter(|key| crate::compiler::reserved::custom_data_key_is_engines(key))
+                    .collect();
+                for key in &engines {
+                    d.push(Diagnostic::error(
+                        super::DW_AUTHORED_ENGINE_STATE,
+                        at.stage,
+                        format!("{path}/{}", segment(key)),
+                        format!(
+                            "{what} carries the `custom_data` key `{key}`, under the prefix \
+                             `{}` the engine writes its own mark with: the two are one \
+                             compound on the stack, so the key writes the engine's state. Name \
+                             the key outside the prefix",
+                            crate::compiler::reserved::CUSTOM_DATA_PREFIX
+                        ),
+                    ));
+                }
+                if !engines.is_empty() {
+                    continue;
+                }
             }
             if k.removed && value != &Value::Object(serde_json::Map::new()) {
                 d.push(Diagnostic::error(
