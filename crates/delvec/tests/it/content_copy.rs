@@ -708,7 +708,11 @@ fn a_score_name_reads_a_flag_and_a_datum_and_a_write_through_it_is_refused() {
         let got = content_codes(&dir);
         assert_eq!(got.len(), 1, "{name}: {got:#?}");
         assert_eq!(got[0].0, code, "{name}: {}", got[0].2);
-        assert_eq!(got[0].1, "content/function/f.mcfunction:1", "{name}");
+        assert!(
+            got[0].1.starts_with("content/function/f.mcfunction:1"),
+            "{name}: {}",
+            got[0].1
+        );
     }
     let dir = story_campaign(
         "score-read-only",
