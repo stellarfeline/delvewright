@@ -131,7 +131,7 @@ fn engine_selector(audience: &Value) -> String {
         &[],
     );
     let out = try_build(&c, &inputs).expect("the reference builds");
-    let sel = functions(&out)
+    functions(&out)
         .into_values()
         .flatten()
         .find_map(|l| {
@@ -139,8 +139,7 @@ fn engine_selector(audience: &Value) -> String {
                 .and_then(|r| r.strip_suffix(" minecraft:glowing"))
                 .map(str::to_string)
         })
-        .expect("the reference emits `effect clear <selector> minecraft:glowing`");
-    sel
+        .expect("the reference emits `effect clear <selector> minecraft:glowing`")
 }
 
 /// **The emitted line, at each audience, at its place** (acceptance 9): no
