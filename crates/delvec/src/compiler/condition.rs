@@ -1265,7 +1265,7 @@ pub fn check(
                     ));
                 }
             }
-            for fd in crate::compiler::authored::content::judge_line(c, content, &line) {
+            for fd in crate::compiler::authored::content::judge_line(c, content, &line_of(&line)) {
                 if fd.code.id() == crate::compiler::authored::DW_AUTHORED_ID_UNKNOWN.id() {
                     d.push(Diagnostic::error(
                         fd.code,

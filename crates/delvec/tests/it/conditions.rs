@@ -51,6 +51,12 @@ fn cond_campaign(name: &str, conditions: Value, edit: impl FnOnce(&mut Value)) -
     q["content"]["conditions"] = conditions;
     edit(&mut q);
     std::fs::write(&path, serde_json::to_vec_pretty(&q).unwrap()).unwrap();
+    // The player datum is read where it is a player's: the lore's way back.
+    let path = dir.join("dialogue.json");
+    let mut d: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    d["content"]["dialogues"][0]["nodes"][1]["options"][0]["requires_state"] =
+        json!([{"state": "state/tokens", "op": "at-least", "value": 0}]);
+    std::fs::write(&path, serde_json::to_vec_pretty(&d).unwrap()).unwrap();
     dir
 }
 
