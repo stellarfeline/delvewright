@@ -1,0 +1,13 @@
+{
+  "code": "DW1158",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/conditions/4/test/0",
+      "value": "if score {{score:flag/lid-fell}} matches 0"
+    }
+  ],
+  "units": [],
+  "why": "The lid's condition made to read its flag as 0. A flag nothing has set has no score, so `matches 0` is false to it, which is not what the author means; refused at the clause, with the two right spellings. It declares no unit."
+}

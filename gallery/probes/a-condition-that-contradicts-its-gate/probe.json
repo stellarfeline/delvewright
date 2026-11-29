@@ -1,0 +1,17 @@
+{
+  "code": "DW0847",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/shops/0/offers/1/requires_state/-",
+      "value": {
+        "op": "at-least",
+        "state": "state/labels-read",
+        "value": 10
+      }
+    }
+  ],
+  "units": [],
+  "why": "The bread offer, whose gate requires `condition/labels-unread` (the labels read at most 9), made to require at least 10 of the same datum. The condition's lowered term and the gate's own cannot hold together, so the offer is never shown; refused at the gate. It declares no unit."
+}

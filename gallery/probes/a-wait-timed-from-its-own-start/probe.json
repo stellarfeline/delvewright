@@ -1,0 +1,20 @@
+{
+  "code": "DW1086",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/quests/1/objectives/10/limit",
+      "value": {
+        "from": {
+          "objective": "obj/hear-the-hall-fall-quiet"
+        },
+        "ticks": 600
+      }
+    }
+  ],
+  "units": [
+    "Objective::when.limit"
+  ],
+  "why": "The far hall's quiet given a window whose clock starts at the quiet itself. A clock started by the objective it closes starts once that objective is already open, so it measures nothing the party is told; refused at `limit.from`, with the remedy: an ancestor, or `activation`. It declares `Objective::when.limit`: a `when` takes a `limit` as every objective kind does, and this is where the `when` form is written."
+}

@@ -1,0 +1,13 @@
+{
+  "code": "DW0112",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/triggers/0/requires_conditions/-",
+      "value": "condition/nobody"
+    }
+  ],
+  "units": [],
+  "why": "The label's trigger gated on a condition no `conditions[]` entry declares. Refused as any reference to nothing is, at the gate's term. It declares no unit."
+}
