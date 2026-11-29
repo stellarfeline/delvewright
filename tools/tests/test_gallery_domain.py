@@ -374,7 +374,14 @@ def test_every_committed_probe_is_the_primary_plus_its_declared_edit():
         base = gallery_domain.base_overlay(pd)
         for op in ops:
             where = base if base is not None else GALLERY
-            assert (where / op["doc"]).is_file(), (
+            present = (where / op["doc"]).is_file()
+            if gallery_domain.is_content_file(op["doc"]) and op.get("op") == "add":
+                # A file under `content/` is added whole: the point must not hold it yet.
+                assert not present, (
+                    f"probe `{pd.name}` adds `{op['doc']}`, which its point already holds"
+                )
+                continue
+            assert present, (
                 f"probe `{pd.name}` edits `{op['doc']}`, which is not a document of its point"
             )
     assert edits or own, (
