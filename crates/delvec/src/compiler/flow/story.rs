@@ -564,7 +564,12 @@ impl<'a> Flow<'a> {
     /// Whether ambient act `id`'s own gate holds at `st`. A term on a counted
     /// datum is answered by the census the act's own step performs
     /// (`StateCompare::census_bodies`, spec-0134 §1) — the state-gate walk's
-    /// reading — since the step puts the bodies in the box before it acts.
+    /// reading — since the step puts the bodies in the box before it acts;
+    /// but only once a body it counts can stand in the world: a census no
+    /// wave has fed yet reads its zero ([`census_feeds`]), and no step puts a
+    /// body there that does not exist.
+    ///
+    /// [`census_feeds`]: super::census_feeds
     fn act_enabled(&self, id: &str, st: &ReplayState) -> bool {
         let Some(b) = self.acts().bundles.get(id) else {
             return false;
@@ -580,7 +585,11 @@ impl<'a> Flow<'a> {
             && !b.forbids.iter().any(|f| st.flags.contains(f))
             && b.state.iter().all(|t| {
                 if counted(t) {
-                    return t.holds(t.census_bodies());
+                    let unfed = self.census_feed.contains_key(t.state.as_str())
+                        && matches!(st.state.get(t.state.as_str()), Some(Datum::Known(_)));
+                    if !unfed {
+                        return t.holds(t.census_bodies());
+                    }
                 }
                 match st
                     .state
