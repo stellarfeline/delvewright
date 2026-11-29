@@ -1594,7 +1594,7 @@ mod tests {
     fn kept_summons() -> Vec<(&'static str, String)> {
         vec![
             (
-                "spawn",
+                "stand",
                 "execute unless entity @e[tag=dw_actor_x] run summon minecraft:zombie 0 64 0 {Tags:[\"dw_actor_x\",\"dw_pup_x\"]}".to_string(),
             ),
             (
