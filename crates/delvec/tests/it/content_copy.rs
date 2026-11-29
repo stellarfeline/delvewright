@@ -527,7 +527,10 @@ fn names_expand_and_none_is_left() {
     assert_eq!(lines[4], "function hello-world:helper");
     let left: Vec<&String> = t
         .iter()
-        .filter(|(k, v)| k.starts_with("datapack/") && v.windows(2).any(|w| w == b"{{"))
+        .filter(|(k, v)| {
+            k.starts_with("datapack/")
+                && std::str::from_utf8(v).is_ok_and(|text| text.contains("{{"))
+        })
         .map(|(k, _)| k)
         .collect();
     assert!(left.is_empty(), "a `{{{{` in the player tree: {left:?}");

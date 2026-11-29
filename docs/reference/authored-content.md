@@ -131,6 +131,14 @@ So spec-0144's statement holds on the server a delve ships, and does not hold on
 
 **U1 — the resource-location grammar.** Established from the same jar: `Identifier.validPathChar` admits `_`, `-`, `a` to `z`, `0` to `9`, `/` and `.`, and `Identifier.validNamespaceChar` the same without `/`. The path rule spec-0144 §2 states is that grammar.
 
+## Record: `{{` and the game's grammars (U2)
+
+A name opens at `{{` everywhere in an authored file, quoted strings included, which rests on no grammar the pinned game parses needing the two characters outside a quoted string.
+
+**Measured**: `tests/it/command_walk.rs` (`the_gallerys_emitted_tree_holds_no_double_brace`) searches every text file of the gallery's build for `{{`: 2,091 text files at the revision that adds this record, none holding it, so no line, JSON resource or SNBT value the engine writes for the pinned game needs the two characters. The search is the gallery's whole build, the player datapack, the PackTest and creator overlays and the validation ledgers included.
+
+**Stated, not read from the jar**: in JSON (RFC 8259 §4) `{` opens an object whose next token is a string or `}`, so `{{` stands only inside a string; SNBT writes a compound the same way, `{` followed by a key or `}`, and a list of compounds as `[{…},{…}]`. The SNBT half is the format as the game's own output writes it (every compound in the gallery's build) and was not read from the pinned jar's parser: a compound whose first key is itself a compound is not a form the engine writes, and whether the pinned parser would accept one is unread.
+
 ## Record: what each row of the command write table rests on
 
 `crates/delvec/data/command-writes-1.21.11.tsv` (spec-0144 §5.2) classes every clause of the pinned command tree; a clause no row reaches is `any`. A clause takes the longest row that is a prefix of its path; a row ending in `$` matches only a clause that ends at the node before it. No row is more adverse than a shorter row that is its prefix: `gamerule`, `difficulty`, `random roll` and `random value` are `engine` with their queries as `$` rows of class `none`, and `return` is `call` with `return fail` and `return value` as `none`. Each row below states its class, the class that registers its root, the handler method(s) the row reaches, and the call(s) in their bytecode that make the class what it is (U5, for these rows).
