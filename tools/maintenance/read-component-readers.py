@@ -96,43 +96,21 @@ def strip_generics(text):
     return "".join(out)
 
 
-def main(argv):
-    if len(argv) != 5:
-        print(__doc__, file=sys.stderr)
-        return 2
-    jar, mappings, registries, work = argv[1:]
-    if digest(jar, "sha256") != SERVER_SHA256:
-        print(f"refused: {jar} is not the pinned server jar", file=sys.stderr)
-        return 1
-    if digest(mappings, "sha1") != MAPPINGS_SHA1:
-        print(f"refused: {mappings} is not the pinned server mappings", file=sys.stderr)
-        return 1
-    if digest(registries, "sha256") != REGISTRIES_SHA256:
-        print(f"refused: {registries} is not the pinned registries summary", file=sys.stderr)
-        return 1
-    reg = sorted(json.loads(pathlib.Path(registries).read_text())["data_component_type"])
-
-    work = pathlib.Path(work)
-    work.mkdir(parents=True, exist_ok=True)
-    inner = work / "server-1.21.11.jar"
-    with zipfile.ZipFile(jar) as z:
-        inner.write_bytes(z.read("META-INF/versions/1.21.11/server-1.21.11.jar"))
-
-    classes, fields, methods = parse_mappings(pathlib.Path(mappings).read_text())
+def field_readers(inner, mappings_text, owner, labels):
+    """Every method of the unpacked server jar `inner` whose bytecode loads a
+    static field of the class `owner` (a Mojang name) that `labels` names
+    (Mojang field name -> label): `({(label, class, method)}, classes read)`,
+    named through the mappings `mappings_text`. Raises `RuntimeError` when
+    javap fails or a labelled field is not in the mappings."""
+    classes, fields, methods = parse_mappings(mappings_text)
     obf_of = {v: k for k, v in classes.items()}
-    dc_obf = obf_of[COMPONENTS]
+    owner_obf = obf_of[owner]
     field_of = {}
-    missing = []
-    for comp in reg:
-        name = comp.upper().replace("/", "_")
-        f = fields[COMPONENTS].get(name)
+    for name, label in labels.items():
+        f = fields[owner].get(name)
         if f is None:
-            missing.append(comp)
-        else:
-            field_of[f] = comp
-    if missing:
-        print(f"no DataComponents field for: {missing}", file=sys.stderr)
-        return 1
+            raise RuntimeError(f"no {owner} field {name}")
+        field_of[f] = label
 
     def obf_type(t):
         dims = t.count("[]")
@@ -153,7 +131,7 @@ def main(argv):
         )
 
     head = re.compile(r"^\s+(?:[\w$<>.,\[\] ]+ )?([\w$<>]+)\((.*?)\)(?: throws .*)?;$")
-    get = re.compile(r"getstatic\s+#\d+\s+// Field " + re.escape(dc_obf) + r"\.(\w+):")
+    get = re.compile(r"getstatic\s+#\d+\s+// Field " + re.escape(owner_obf) + r"\.(\w+):")
     reads = set()
     for i in range(0, len(names), BATCH):
         batch = names[i : i + BATCH]
@@ -163,8 +141,7 @@ def main(argv):
             text=True,
         )
         if out.returncode != 0:
-            print(out.stderr, file=sys.stderr)
-            return 1
+            raise RuntimeError(out.stderr)
         cls = None
         meth = None
         for line in out.stdout.splitlines():
@@ -200,12 +177,54 @@ def main(argv):
             m = get.search(line)
             if m and cls is not None and m.group(1) in field_of:
                 reads.add((field_of[m.group(1)], classes.get(cls, cls), meth or "?"))
+    return reads, len(names)
+
+
+def main(argv):
+    if len(argv) != 5:
+        print(__doc__, file=sys.stderr)
+        return 2
+    jar, mappings, registries, work = argv[1:]
+    if digest(jar, "sha256") != SERVER_SHA256:
+        print(f"refused: {jar} is not the pinned server jar", file=sys.stderr)
+        return 1
+    if digest(mappings, "sha1") != MAPPINGS_SHA1:
+        print(f"refused: {mappings} is not the pinned server mappings", file=sys.stderr)
+        return 1
+    if digest(registries, "sha256") != REGISTRIES_SHA256:
+        print(f"refused: {registries} is not the pinned registries summary", file=sys.stderr)
+        return 1
+    reg = sorted(json.loads(pathlib.Path(registries).read_text())["data_component_type"])
+
+    work = pathlib.Path(work)
+    work.mkdir(parents=True, exist_ok=True)
+    inner = work / "server-1.21.11.jar"
+    with zipfile.ZipFile(jar) as z:
+        inner.write_bytes(z.read("META-INF/versions/1.21.11/server-1.21.11.jar"))
+
+    _, fields, _ = parse_mappings(pathlib.Path(mappings).read_text())
+    labels = {}
+    missing = []
+    for comp in reg:
+        name = comp.upper().replace("/", "_")
+        if name not in fields[COMPONENTS]:
+            missing.append(comp)
+        else:
+            labels[name] = comp
+    if missing:
+        print(f"no DataComponents field for: {missing}", file=sys.stderr)
+        return 1
+    try:
+        reads, read_count = field_readers(inner, pathlib.Path(mappings).read_text(), COMPONENTS, labels)
+    except RuntimeError as e:
+        print(e, file=sys.stderr)
+        return 1
     for comp, c, meth in sorted(reads):
         if c == COMPONENTS:
             continue
         print(f"{comp}\t{c}\t{meth}")
     read = {r[0] for r in reads if r[1] != COMPONENTS}
-    print(f"# summary: {len(reg)} components, {len(read)} with a reader, {len(names)} classes read")
+    print(f"# summary: {len(reg)} components, {len(read)} with a reader, {read_count} classes read")
     return 0
 
 

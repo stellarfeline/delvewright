@@ -438,9 +438,9 @@ pub(crate) fn stack_checks(
     c: &Campaign,
     items: &dyn ItemRegistry,
     effects: &dyn EffectRegistry,
+    ench_reg: &dyn crate::registry::EnchantmentRegistry,
     d: &mut Vec<Diagnostic>,
 ) {
-    let ench_reg = crate::registry::VendoredEnchantmentRegistry::v1_21_11();
     let mut bounds: Vec<(String, &'static str, String)> = Vec::new();
     for_each_stack(c, &mut |at| {
         let s = &*at.stack;
@@ -463,7 +463,7 @@ pub(crate) fn stack_checks(
             &what,
             at.stage,
             &format!("{}/enchantments", at.path),
-            &ench_reg,
+            ench_reg,
             d,
         );
         crate::class::check_potion_contents(s, &what, at.stage, &at.path, effects, d);

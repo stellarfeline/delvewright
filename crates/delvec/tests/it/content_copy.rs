@@ -16,7 +16,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_delvec");
 
 /// The hello-world campaign at a fresh scratch directory, with `files`
 /// (campaign-relative path, bytes) written in the order given.
-fn campaign(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
+pub(crate) fn campaign(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("content-copy")
         .join(name);
@@ -31,7 +31,7 @@ fn campaign(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
     dir
 }
 
-fn run(verb: &str, dir: &Path, extra: &[&str]) -> Output {
+pub(crate) fn run(verb: &str, dir: &Path, extra: &[&str]) -> Output {
     Command::new(BIN)
         .arg(verb)
         .arg(dir)
@@ -44,7 +44,7 @@ fn run(verb: &str, dir: &Path, extra: &[&str]) -> Output {
 }
 
 /// Every diagnostic a `--json` run printed, as `(code, path, message)`.
-fn diags(o: &Output) -> Vec<(String, String, String)> {
+pub(crate) fn diags(o: &Output) -> Vec<(String, String, String)> {
     String::from_utf8_lossy(&o.stdout)
         .lines()
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
@@ -60,7 +60,7 @@ fn diags(o: &Output) -> Vec<(String, String, String)> {
 }
 
 /// The content diagnostics (`DW1145`–`DW1152`) a validate of `dir` raises.
-fn content_codes(dir: &Path) -> Vec<(String, String, String)> {
+pub(crate) fn content_codes(dir: &Path) -> Vec<(String, String, String)> {
     let o = run("validate", dir, &[]);
     diags(&o)
         .into_iter()
@@ -68,12 +68,12 @@ fn content_codes(dir: &Path) -> Vec<(String, String, String)> {
         .collect()
 }
 
-fn build(dir: &Path, out: &Path) -> Output {
+pub(crate) fn build(dir: &Path, out: &Path) -> Output {
     run("build", dir, &["-o", out.to_str().unwrap()])
 }
 
 /// Every file under `root`, by its `/`-joined path inside it.
-fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
+pub(crate) fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
     fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
         for e in std::fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();

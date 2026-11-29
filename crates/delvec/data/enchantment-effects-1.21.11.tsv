@@ -1,0 +1,48 @@
+# The write class of each enchantment effect an authored enchantment may carry (spec-0144 §6).
+# One row per entry of four pinned registries that is classed: the effect components
+# (`enchantment_effect_component_type`), the entity and location-based effects
+# (`enchantment_entity_effect_type`, `enchantment_location_based_effect_type`) and the
+# attributes the `attributes` component changes (`attribute`); an entry with no row is `any`.
+# Columns: registry, id (namespaced), class, and the registry whose entries the value holds
+# (`-` for none). A row that holds a registry writes nothing itself: the entry takes the most
+# adverse class of what it holds. Each row's read site (the pinned server jar's readers of the
+# component or attribute, the methods of the effect's class) is in
+# docs/reference/authored-content.md, read by tools/maintenance/read-enchantment-effects.py.
+attribute	minecraft:attack_damage	none	-
+attribute	minecraft:attack_knockback	none	-
+attribute	minecraft:attack_speed	none	-
+attribute	minecraft:luck	none	-
+attribute	minecraft:sweeping_damage_ratio	none	-
+enchantment_effect_component_type	minecraft:ammo_use	none	-
+enchantment_effect_component_type	minecraft:armor_effectiveness	none	-
+enchantment_effect_component_type	minecraft:attributes	none	attribute
+enchantment_effect_component_type	minecraft:block_experience	none	-
+enchantment_effect_component_type	minecraft:crossbow_charge_time	none	-
+enchantment_effect_component_type	minecraft:crossbow_charging_sounds	none	-
+enchantment_effect_component_type	minecraft:damage	none	-
+enchantment_effect_component_type	minecraft:hit_block	none	enchantment_entity_effect_type
+enchantment_effect_component_type	minecraft:item_damage	none	-
+enchantment_effect_component_type	minecraft:knockback	none	-
+enchantment_effect_component_type	minecraft:location_changed	none	enchantment_location_based_effect_type
+enchantment_effect_component_type	minecraft:mob_experience	none	-
+enchantment_effect_component_type	minecraft:post_attack	none	enchantment_entity_effect_type
+enchantment_effect_component_type	minecraft:post_piercing_attack	none	enchantment_entity_effect_type
+enchantment_effect_component_type	minecraft:projectile_count	none	-
+enchantment_effect_component_type	minecraft:projectile_piercing	none	-
+enchantment_effect_component_type	minecraft:projectile_spawned	none	enchantment_entity_effect_type
+enchantment_effect_component_type	minecraft:projectile_spread	none	-
+enchantment_effect_component_type	minecraft:repair_with_xp	none	-
+enchantment_effect_component_type	minecraft:smash_damage_per_fallen_block	none	-
+enchantment_effect_component_type	minecraft:tick	none	enchantment_entity_effect_type
+enchantment_effect_component_type	minecraft:trident_return_acceleration	none	-
+enchantment_effect_component_type	minecraft:trident_sound	none	-
+enchantment_entity_effect_type	minecraft:all_of	none	enchantment_entity_effect_type
+enchantment_entity_effect_type	minecraft:change_item_damage	none	-
+enchantment_entity_effect_type	minecraft:play_sound	none	-
+enchantment_entity_effect_type	minecraft:run_function	call	-
+enchantment_entity_effect_type	minecraft:spawn_particles	none	-
+enchantment_location_based_effect_type	minecraft:all_of	none	enchantment_location_based_effect_type
+enchantment_location_based_effect_type	minecraft:change_item_damage	none	-
+enchantment_location_based_effect_type	minecraft:play_sound	none	-
+enchantment_location_based_effect_type	minecraft:run_function	call	-
+enchantment_location_based_effect_type	minecraft:spawn_particles	none	-
