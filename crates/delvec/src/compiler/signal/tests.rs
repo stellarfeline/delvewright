@@ -1,5 +1,5 @@
 //! `DW1047` row by row (spec-0146 §5), each arm perturbed toward the vacuous
-//! shape (acceptance criterion 4), the tests `DW1000` and the shut-gate rule
+//! shape (acceptance criterion 4), the tests the sensor-reach rule and the shut-gate rule
 //! carried before they were this rule, and the emitted-lines model.
 
 use super::*;
@@ -344,7 +344,7 @@ fn with_the_diagonal_arm_removed_lit_dust_diagonally_above_dust_passes() {
 }
 
 // ---------------------------------------------------------------------------
-// The two arms of the retired DW1000, now this rule's
+// The two arms of the retired sensor-reach rule, now this rule's
 // ---------------------------------------------------------------------------
 
 /// A sensor's reach — its neighbours, extended through a conducting cell
