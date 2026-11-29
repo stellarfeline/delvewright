@@ -2012,7 +2012,7 @@ fn the_gallery_hands_the_courts_parts_and_none_to_the_annex() {
 
 /// `detail` asks `DW1047` over the piece it would write (through the admission
 /// audit, `compiler::signal::at_door`): a program that stands its lamps — lit
-/// redstone torches — on a course of redstone lamps is refused, and nothing is
+/// redstone torches — on a floor of redstone lamps is refused, and nothing is
 /// written.
 #[test]
 fn detail_refuses_a_piece_whose_origin_reaches_a_reader() {
@@ -2022,6 +2022,7 @@ fn detail_refuses_a_piece_whose_origin_reaches_a_reader() {
     let a = detail::allocation(&c, &NodeId("node/exit".into())).unwrap();
     let mut p = program_for(&a, None, true);
     p["palette"]["lamp"] = json!("minecraft:redstone_torch[lit=true]");
+    p["palette"]["floor"] = json!("minecraft:redstone_lamp[lit=false]");
     p["palette"]["wall"] = json!("minecraft:redstone_lamp[lit=false]");
     write_program(&campaign, "node/exit", &p);
     let t = refused(
