@@ -1551,7 +1551,13 @@ fn when_template(
     b.extend(objective_state_clear(plan, o));
     b.extend(packtest_guards(plan, qid, o, true));
     b.extend(condition_drive(
-        plan, &sel, cond, &terms, stand, place, false,
+        plan,
+        EVERY_MEMBER,
+        cond,
+        &terms,
+        stand,
+        place,
+        false,
     ));
     b.push(format!("function {ns}:tick"));
     b.push(format!("assert score {party} {} matches 0", obj_score(id)));
@@ -1752,6 +1758,18 @@ pub(super) fn emit_condition_packtests(plan: &Plan, out: &mut BuildOutput) {
         );
     }
 }
+
+/// **Who a template breaks a condition for before it asserts that what waits
+/// on it has not happened**: every member. A `when` objective completes, and
+/// a `when` trigger fires, on the first member whose condition holds, and the
+/// suite's other templates leave their own dummies where they stood — in a
+/// place, with an item in hand — so a break that moved and emptied only this
+/// template's dummy left the outcome to a sibling's leftovers (the gallery's
+/// `verb_when_raise_the_seal` passed on one run and failed on the next, the
+/// objective completed by another dummy holding paper in the hall). Each
+/// template is one function, so every sibling re-pins its own dummy before it
+/// reads it again; this is the one place a template writes every player.
+pub(super) const EVERY_MEMBER: &str = "@a";
 
 /// How far past the east face of the box a `when` waits in its template's
 /// dummy is held while the condition is broken: outside the box the

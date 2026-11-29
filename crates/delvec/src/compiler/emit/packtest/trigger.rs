@@ -220,7 +220,13 @@ pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
         b.extend(packtest_gate_drive(plan, t.gate(), true));
         b.extend(serves_drive(plan, &t, &sel));
         b.extend(super::objective::condition_drive(
-            plan, &sel, cond, &terms, stand, place, false,
+            plan,
+            super::objective::EVERY_MEMBER,
+            cond,
+            &terms,
+            stand,
+            place,
+            false,
         ));
         b.push(format!("function {ns}:tick"));
         b.push(format!("assert score #trig_{id} dw.sys matches 0"));

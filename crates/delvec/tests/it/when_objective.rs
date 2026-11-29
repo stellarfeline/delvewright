@@ -338,6 +338,13 @@ fn the_generated_packtest_completes_the_when_and_not_before() {
     let broken = &lines[..pending];
     let brought = &lines[pending..done];
     assert!(broken.iter().any(|l| l.ends_with("dw.s_laps 2")), "{body}");
+    // Broken for every member, not the dummy alone: a sibling's dummy left
+    // in the keep with a stick in hand would complete the objective.
+    assert!(
+        broken.contains(&"clear @a minecraft:stick")
+            && broken.iter().any(|l| l.starts_with("tp @a ")),
+        "{body}"
+    );
     assert!(
         broken
             .iter()

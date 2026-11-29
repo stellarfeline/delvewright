@@ -659,7 +659,7 @@ fn packtest_header(title: &str) -> Vec<String> {
 /// 2. An `@a` write hits every test's dummy, so a sibling template can pre-set
 ///    state this test believes it controls (round-5 island red:
 ///    `verb_flag_gate`'s "withheld" flag arrived via `verb_interact`'s `@a`).
-///    Templates never write `@a`-wide, and every score a template asserts on
+///    Templates never write `@a`-wide (but for breaking a condition before asserting that what waits on it has not happened, `objective::EVERY_MEMBER`), and every score a template asserts on
 ///    is actively initialized by that template ("never set" is not 0 here).
 /// 3. Fake-player scratch holders on `dw.sys` are batch-global: every template
 ///    suffixes its own (`#n_sidm`, `#bx_bret`, …) so no two templates share a
