@@ -651,6 +651,12 @@ pub(super) fn emit_verb_packtests(
     }
     let first_kill = first_armed_kill.or(first_kill);
 
+    // spec-0145 §5.2: the first `when` whose condition the engine derives,
+    // completed by bringing its condition about and by nothing else.
+    if let Some(b) = when_template(plan) {
+        write("verb_when", b);
+    }
+
     // kill: spawn the wave, drain the countdown via the kill reward, tick,
     // assert the objective completed.
     if let Some((qid, o)) = first_kill
@@ -1469,3 +1475,123 @@ fn first_marked_pair<'a>(plan: &Plan<'a>) -> Option<(Declared<'a>, Declared<'a>)
             .map(|b| (*a, *b))
     })
 }
+
+/// **The `when` template** (spec-0145 §5.2): the first `when` objective whose
+/// condition is derived, its guards held open. With the condition's terms
+/// broken — every `story` term driven to a value that breaks it, the dummy
+/// far from every place, its items taken — a tick leaves the objective
+/// pending; with them brought about — the terms driven to hold, the dummy put
+/// on the cell the build waits on it from, its items given, the hand one in
+/// the hand — a tick completes it. The condition tick the tick opens with is
+/// what judges it: the template drives the world and the story, never the
+/// condition's score. `None` for a campaign with no such objective.
+fn when_template(plan: &Plan) -> Option<Vec<String>> {
+    let ns = &plan.namespace;
+    let c = plan.campaign;
+    let table = delvewright_dsl::Conditions::of(c);
+    let (qid, o, cond) = c.quests.content.quests.iter().find_map(|q| {
+        q.objectives.iter().find_map(|o| {
+            let id = o.when_condition()?;
+            let r = table.get(id)?;
+            (r.standing() != delvewright_dsl::Standing::Opaque).then_some((q.id.as_str(), o, r))
+        })
+    })?;
+    let id = o.id().as_str();
+    let terms = cond.story_terms()?;
+    let (place, pos) = plan
+        .critical_path
+        .iter()
+        .find_map(|s| match s {
+            plan::Step::When {
+                objective_id,
+                place,
+                pos,
+                ..
+            } if objective_id == id => Some((*place, *pos)),
+            _ => None,
+        })
+        .unwrap_or((None, None));
+    let stand = plan
+        .act_stances
+        .get()
+        .and_then(|m| m.get(id))
+        .copied()
+        .or(pos);
+    if !cond.places().is_empty() && (stand.is_none() || place.is_none()) {
+        return None;
+    }
+    let (pin, sel) = pin_dummy("dw_t_vwhen");
+    let party = plan::PARTY;
+    let drive = |satisfy: bool| -> Vec<String> {
+        let mut p = Vec::new();
+        for f in &terms.requires_flags {
+            p.push(format!(
+                "scoreboard players set {party} {} {}",
+                plan::flag_score(f.as_str()),
+                u8::from(satisfy)
+            ));
+        }
+        for f in &terms.forbids_flags {
+            p.push(format!(
+                "scoreboard players set {party} {} {}",
+                plan::flag_score(f.as_str()),
+                u8::from(!satisfy)
+            ));
+        }
+        for cmp in &terms.requires_state {
+            p.push(format!(
+                "scoreboard players set {} {} {}",
+                dummy_state_holder(plan, &sel, &cmp.state),
+                plan::state_score(cmp.state.as_str()),
+                super::super::state::state_drive_value(cmp, satisfy)
+            ));
+        }
+        p
+    };
+    let mut b = packtest_header(&format!(
+        "{}: `when` objective `{id}` completes when `{}` holds, and not before",
+        artifact_title(c),
+        cond.id
+    ));
+    b.push(format!("function {ns}:setup"));
+    b.push(pin);
+    b.extend(objective_state_clear(plan, o));
+    b.extend(packtest_guards(plan, qid, o, true));
+    // Broken: the story terms broken where there are some, else the dummy
+    // out of every place and without its items.
+    b.extend(drive(false));
+    for item in cond.items() {
+        b.push(format!("clear {sel} {item}"));
+    }
+    if let (Some(at), Some((_, hi))) = (stand, place) {
+        b.push(format!(
+            "tp {sel} {} {} {}",
+            hi[0] + WHEN_AWAY,
+            at[1],
+            at[2]
+        ));
+    }
+    b.push(format!("function {ns}:tick"));
+    b.push(format!("assert score {party} {} matches 0", obj_score(id)));
+    // Brought about.
+    b.extend(drive(true));
+    for item in cond.items() {
+        b.push(format!("give {sel} {item}"));
+    }
+    if let Some(hand) = cond.hand_items().first() {
+        b.push(format!(
+            "item replace entity {sel} weapon.mainhand with {hand}"
+        ));
+    }
+    if let Some(at) = stand {
+        b.push(format!("tp {sel} {}.5 {} {}.5", at[0], at[1], at[2]));
+    }
+    b.push(format!("function {ns}:tick"));
+    b.push(format!("assert score {party} {} matches 1", obj_score(id)));
+    Some(b)
+}
+
+/// How far past the east face of the box a `when` waits in its template's
+/// dummy is held while the condition is broken: outside the box the
+/// condition's places share, so the condition does not hold for it.
+const WHEN_AWAY: i32 = 16;

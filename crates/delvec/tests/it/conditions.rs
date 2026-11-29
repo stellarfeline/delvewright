@@ -25,7 +25,11 @@ const CODES: [&str; 14] = [
 /// sets to 3, a player datum `state/tokens`, the flag `flag/talked` the same
 /// beat sets, `conditions` declared, and `edit` applied to the quests
 /// document after.
-fn cond_campaign(name: &str, conditions: Value, edit: impl FnOnce(&mut Value)) -> PathBuf {
+pub(crate) fn cond_campaign(
+    name: &str,
+    conditions: Value,
+    edit: impl FnOnce(&mut Value),
+) -> PathBuf {
     let dir = campaign(&format!("cond-{name}"), &[]);
     let path = dir.join("quests.json");
     let mut q: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
@@ -82,7 +86,7 @@ fn gate_beat_on(q: &mut Value, cond: &str) {
 }
 
 /// The diagnostics of `verb` over `dir` whose code this round raises.
-fn codes(verb: &str, dir: &Path) -> Vec<(String, String, String)> {
+pub(crate) fn codes(verb: &str, dir: &Path) -> Vec<(String, String, String)> {
     let o = run(verb, dir, &[]);
     diags(&o)
         .into_iter()
@@ -400,7 +404,7 @@ fn a_members_condition_holds_what_a_partys_may_not() {
 }
 
 /// The lowered tick line of the built tree for `dir`, and the tree.
-fn built(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+pub(crate) fn built(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
     let out = dir.join("out");
     let r = build(dir, &out);
     assert!(
@@ -412,7 +416,7 @@ fn built(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
     tree(&out)
 }
 
-fn text(t: &std::collections::BTreeMap<String, Vec<u8>>, path: &str) -> String {
+pub(crate) fn text(t: &std::collections::BTreeMap<String, Vec<u8>>, path: &str) -> String {
     String::from_utf8(
         t.get(path)
             .unwrap_or_else(|| panic!("no {path} in the tree"))

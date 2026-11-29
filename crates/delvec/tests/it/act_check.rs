@@ -116,7 +116,8 @@ fn one_objective_per_kind_titled_with_its_own_act_is_green() {
     assert_eq!(
         b.line(),
         "act binding (DW1045): 5 of 5 English title(s) read against 5 objective(s); 0 head(s) \
-         the lexicon does not know; 0 untitled; 0 refused"
+         the lexicon does not know; 0 untitled; 0 refused; 0 when objective(s) whose \
+         condition performs no act"
     );
 }
 

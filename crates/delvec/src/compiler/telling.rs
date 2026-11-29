@@ -2014,6 +2014,9 @@ pub struct ActBinding {
     pub untitled: usize,
     /// Judged titles refused.
     pub refused: usize,
+    /// Titled `when` objectives whose condition performs no act — every
+    /// clause a flag or a datum — whose title no act can be read against.
+    pub actless: usize,
 }
 
 impl ActBinding {
@@ -2021,13 +2024,15 @@ impl ActBinding {
     pub fn line(&self) -> String {
         let mut s = format!(
             "act binding (DW1045): {} of {} English title(s) read against {} objective(s); \
-             {} head(s) the lexicon does not know; {} untitled; {} refused",
+             {} head(s) the lexicon does not know; {} untitled; {} refused; {} when objective(s) \
+             whose condition performs no act",
             self.judged,
             self.titled,
             self.objectives,
             self.unknown.len(),
             self.untitled,
-            self.refused
+            self.refused,
+            self.actless
         );
         if !self.unknown.is_empty() {
             let listed: Vec<String> = self
@@ -2097,6 +2102,30 @@ pub fn check_acts(c: &Campaign) -> (Vec<Diagnostic>, ActBinding) {
 }
 
 /// [`check_acts`] against a given lexicon.
+/// **The acts `o`'s completion performs** ([`delvewright_dsl::Quest::objective_acts`]),
+/// with, for a `when` objective (spec-0145 §5.2), the acts its condition's
+/// atoms are: a member in a named place is [`Act::Reach`], an item a member
+/// holds is [`Act::Take`]; a `story` atom is no act of the party's.
+fn acts_of(
+    c: &Campaign,
+    q: &delvewright_dsl::Quest,
+    o: &delvewright_dsl::Objective,
+) -> std::collections::BTreeSet<Act> {
+    let mut done = q.objective_acts(o);
+    if let Some(r) = o
+        .when_condition()
+        .and_then(|id| delvewright_dsl::Conditions::of(c).get(id))
+    {
+        if !r.places().is_empty() {
+            done.insert(Act::Reach);
+        }
+        if !r.items().is_empty() {
+            done.insert(Act::Take);
+        }
+    }
+    done
+}
+
 pub fn check_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, ActBinding) {
     let mut bind = ActBinding::default();
     let mut d = Vec::new();
@@ -2117,8 +2146,12 @@ pub fn check_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, ActBind
                 bind.unknown.push((path, title));
                 continue;
             };
+            let done = acts_of(c, q, o);
+            if o.when_condition().is_some() && done.is_empty() {
+                bind.actless += 1;
+                continue;
+            }
             bind.judged += 1;
-            let done = q.objective_acts(o);
             if said.intersection(&done).next().is_some() {
                 continue;
             }
@@ -2222,8 +2255,11 @@ pub fn check_hint_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, Hi
             if found.is_empty() {
                 continue;
             }
+            let done = acts_of(c, q, o);
+            if o.when_condition().is_some() && done.is_empty() {
+                continue;
+            }
             bind.naming += 1;
-            let done = q.objective_acts(o);
             if found
                 .iter()
                 .any(|(_, said)| said.intersection(&done).next().is_some())
