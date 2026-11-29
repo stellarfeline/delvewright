@@ -1427,14 +1427,15 @@ pub fn trap_trigger_block(trigger: delvewright_dsl::TrapTrigger) -> &'static str
 }
 
 /// Every structure `plan` places, read from `dir`, with each trap's trigger
-/// block written into its trigger cell, and a dispenser facing west into each
-/// trap's `dispenser` socket.
+/// block written into its trigger cell, and a dispenser into each trap's
+/// `dispenser` socket, facing the first horizontal neighbour the piece leaves
+/// open.
 ///
 /// A trap's trigger and its dispenser are hardware the piece places (`DW0917`,
 /// `DW1167`), and the shared test library's pieces carry none: a fixture that
 /// hangs a trap on an existing anchor is a piece that places them there, and
-/// this is that piece. Every socket the fixtures name has open air to its
-/// west, the mouth the engine shoots into (`DW1166`).
+/// this is that piece. The fixtures put the socket in a wall, so the dispenser
+/// is no step a body can climb, with open air beside it for its mouth (`DW1166`).
 /// Only identity-rotated templates are written; a trap cell no such template
 /// covers is left alone, so the build says `DW0917` rather than this helper
 /// guessing.
@@ -1464,12 +1465,26 @@ pub fn plan_structures_with_trap_triggers(
                         }
                         if let Some(c) = trap.dispenser {
                             let local = [c[0] - t.pos[0], c[1] - t.pos[1], c[2] - t.pos[2]];
-                            if s.in_bounds(local) {
+                            // Faced at the first horizontal neighbour the piece
+                            // leaves open: the mouth the engine shoots into.
+                            let open = [
+                                ("north", [0, 0, -1]),
+                                ("south", [0, 0, 1]),
+                                ("west", [-1, 0, 0]),
+                                ("east", [1, 0, 0]),
+                            ]
+                            .into_iter()
+                            .find(|(_, d)| {
+                                let n = [local[0] + d[0], local[1] + d[1], local[2] + d[2]];
+                                s.in_bounds(n)
+                                    && s.entry_at(n).is_none_or(|e| e.name == "minecraft:air")
+                            });
+                            if let (true, Some((facing, _))) = (s.in_bounds(local), open) {
                                 s.set_cell(
                                     local,
                                     PaletteEntry::with_props(
                                         "minecraft:dispenser",
-                                        &[("facing", "west"), ("triggered", "false")],
+                                        &[("facing", facing), ("triggered", "false")],
                                     ),
                                     Some(delvec::schem::nbt::Nbt::Compound(
                                         [(

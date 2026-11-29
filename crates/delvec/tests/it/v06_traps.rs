@@ -31,7 +31,7 @@ fn tmp(name: &str) -> PathBuf {
 }
 
 /// A private prefab copy whose `hello-room.json` gains an `anchor/trap` (trigger
-/// cell [5,1,7] on the spawn→exit path, dispenser socket at [4,1,7]) and an
+/// cell [5,1,7] on the spawn→exit path, dispenser socket at [4,1,10], in the outer wall) and an
 /// `anchor/lever` disarm affordance at [3,1,6]. The trap stands one cell past
 /// the doorway, not in it: the door is a gate region the compiler clears, so a
 /// trigger placed inside it would be erased by the open-gate (`DW0917` reads the
@@ -47,7 +47,7 @@ fn patched_prefabs(name: &str, trigger_block: Option<&str>) -> PathBuf {
         .get_mut("anchors")
         .and_then(|a| a.as_object_mut())
         .unwrap();
-    let mut trap_anchor = serde_json::json!({ "pos": [5, 1, 7], "dispenser": [4, 1, 7] });
+    let mut trap_anchor = serde_json::json!({ "pos": [5, 1, 7], "dispenser": [4, 1, 10] });
     // The trigger hardware the prefab wired onto the trap cell, declared with its
     // blockstate exactly as a gate anchor declares its fill `block`. Only a
     // flag-gated trap needs it (`DW0363`), so it stays optional here.
@@ -332,13 +332,13 @@ fn trap_dispense_and_disarm_emit_end_to_end() {
     });
     let out = build_with_trap("trap-clean", trap).expect("harmful trap builds");
 
-    // Dispenser payload fill lands in setup_finish (dispenser socket = [4,65,6]).
+    // Dispenser payload fill lands in setup_finish (dispenser socket = [4,65,10]).
     let setup_finish = text(
         &out,
         &format!("datapack/data/{NS}/function/setup_finish.mcfunction"),
     );
     assert!(
-        setup_finish.contains("item replace block 4 65 7 container.0 with minecraft:arrow 8"),
+        setup_finish.contains("item replace block 4 65 10 container.0 with minecraft:arrow 8"),
         "dispenser payload fill missing:\n{setup_finish}"
     );
     // The disarm is its lever, placed at world init (spec-0117 §3a); open from
@@ -364,7 +364,7 @@ fn trap_dispense_and_disarm_emit_end_to_end() {
         &format!("datapack/data/{NS}/function/trap_disarm_dart_hall.mcfunction"),
     );
     assert!(
-        disarm.contains("data modify block 4 65 7 Items set value []"),
+        disarm.contains("data modify block 4 65 10 Items set value []"),
         "disarm must empty the dispenser:\n{disarm}"
     );
     assert!(
