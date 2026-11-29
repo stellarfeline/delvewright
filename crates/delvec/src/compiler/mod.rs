@@ -190,6 +190,7 @@ pub mod ending;
 pub mod engage;
 pub mod faces;
 pub mod failure;
+pub mod finished;
 pub mod firework;
 pub mod flow;
 pub mod framing;

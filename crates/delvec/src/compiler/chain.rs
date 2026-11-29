@@ -916,10 +916,9 @@ impl Measurer<'_> {
                 None => Chain::Bounded(1),
             };
             pass = match tail {
-                Chain::Bounded(n) => Chain::Bounded(
-                    p.saturating_add(line.cost.stages)
-                        .saturating_add(sources.saturating_mul(n)),
-                ),
+                Chain::Bounded(n) => {
+                    Chain::Bounded(p.saturating_add(units(&line.cost, sources, n)))
+                }
                 other => other,
             };
         }
@@ -933,6 +932,42 @@ impl Measurer<'_> {
     }
 }
 
+/// The quota one line spends: its stages once, then its tail — the command it
+/// ends in, or the chain of the function it calls — once per source.
+fn units(cost: &LineCost, sources: u64, tail: u64) -> u64 {
+    cost.stages.saturating_add(sources.saturating_mul(tail))
+}
+
+/// The line of `body` a refusal of its function is at, 1-based: the first
+/// that calls a function whose chain refuses, else the one that spends the
+/// most.
+fn refused_line(ledger: &ChainLedger, body: &str) -> usize {
+    let refused: BTreeSet<&str> = ledger.refused().into_iter().map(|(f, _)| f).collect();
+    let mut costliest = (0u64, 1usize);
+    for (i, raw) in body.lines().enumerate() {
+        let Some(line) = read_line(raw) else {
+            continue;
+        };
+        if let Some(callee) = &line.cost.calls
+            && refused.contains(callee.as_str())
+        {
+            return i + 1;
+        }
+        let tail = line
+            .cost
+            .calls
+            .as_ref()
+            .and_then(|c| ledger.chains.get(c))
+            .and_then(Chain::bounded)
+            .unwrap_or(1);
+        let u = units(&line.cost, line.cost.sources(ledger.party), tail);
+        if u > costliest.0 {
+            costliest = (u, i + 1);
+        }
+    }
+    costliest.1
+}
+
 /// A coded refusal of [`check`].
 #[derive(Debug, Clone)]
 pub struct ChainRefusal {
@@ -943,12 +978,19 @@ pub struct ChainRefusal {
 }
 
 /// [`measure`], refusing a tree with a function over the limit (`DW0984`).
-pub fn check(out: &BuildOutput) -> Result<ChainLedger, ChainRefusal> {
+///
+/// Every file is measured ([`crate::compiler::finished::CHAIN`]): a refused
+/// function a campaign's `content/` shipped is the author's to bound, and is
+/// refused first, in the author's words at its file and line.
+pub fn check(
+    out: &BuildOutput,
+    authored: &crate::compiler::finished::Authored,
+) -> Result<ChainLedger, ChainRefusal> {
     let ledger = measure(out);
     let refused = ledger.refused();
-    if let Some((f, c)) = refused.first() {
+    let what = |f: &str, c: &Chain| {
         let limit = ledger.limit_of(f);
-        let what = match c {
+        match c {
             Chain::Bounded(n) if ledger.load_rooted.contains(*f) => format!(
                 "costs {n} units of command quota inside a `load` context, which runs before \
                  any declared limit and holds {limit}"
@@ -967,7 +1009,35 @@ pub fn check(out: &BuildOutput) -> Result<ChainLedger, ChainRefusal> {
             Chain::Recursive => {
                 "reaches a call cycle in the same tick, so no bound on its chain exists".to_string()
             }
-        };
+        }
+    };
+    let mine: Vec<((&str, &str), &str, &Chain)> = refused
+        .iter()
+        .filter_map(|(f, c)| Some((authored.function(f)?, *f, *c)))
+        .collect();
+    if let Some(((at, file), f, c)) = mine.first() {
+        let body = out
+            .get(*at)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or("");
+        let line = refused_line(&ledger, body);
+        return Err(ChainRefusal {
+            code: DW_CHAIN_OVER_LIMIT,
+            message: format!(
+                "`{file}` line {line}: the function `{f}`, with every function it calls in the \
+                 same tick, {}. Past the limit of the context it runs in \
+                 (`{SEQUENCE_RULE}`, {MAX_COMMAND_SEQUENCE_LENGTH} by default on the pinned \
+                 server) the server stops the function part-way and logs `Command execution \
+                 stopped due to limit`. Bound it: give a loop a count it ends at, or split the \
+                 work across ticks (`schedule function`). {} authored function(s) refused in \
+                 all (at {file}:{line})",
+                what(f, c),
+                mine.len()
+            ),
+        });
+    }
+    if let Some((f, c)) = refused.first() {
+        let what = what(f, c);
         return Err(ChainRefusal {
             code: DW_CHAIN_OVER_LIMIT,
             message: format!(
@@ -990,6 +1060,7 @@ pub fn check(out: &BuildOutput) -> Result<ChainLedger, ChainRefusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::finished::Authored;
 
     fn tree(fns: &[(&str, String)]) -> BuildOutput {
         fns.iter()
@@ -1143,10 +1214,13 @@ mod tests {
         // build declares the party's chain and the check holds it there.
         assert!(1 + 2 + each <= MAX_COMMAND_SEQUENCE_LENGTH);
         let bare = out.clone();
-        assert_eq!(check(&bare).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&bare, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
         let need = declare(&mut out).expect("a declaration");
         assert_eq!(need, 1 + 2 + PARTY * each);
-        assert!(check(&out).is_ok());
+        assert!(check(&out, &Authored::default()).is_ok());
     }
 
     /// A fork whose selector states no bound is held to the game's fork
@@ -1168,9 +1242,12 @@ mod tests {
             "{:?}",
             l.fork_limited
         );
-        assert_eq!(check(&out).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&out, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
         assert_eq!(declare(&mut out), Some(1 + 1 + MOST_SOURCES));
-        assert!(check(&out).is_ok());
+        assert!(check(&out, &Authored::default()).is_ok());
 
         let limited = tree(&[(
             "each",
@@ -1195,7 +1272,10 @@ mod tests {
         );
         const { assert!(MOST_SOURCES * 40_000 > RULE_MAX) };
         assert_eq!(declare(&mut past), None);
-        assert_eq!(check(&past).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&past, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
     }
 
     #[test]
@@ -1222,7 +1302,7 @@ mod tests {
             ("left", body.clone()),
             ("right", body),
         ]);
-        let err = check(&out).unwrap_err();
+        let err = check(&out, &Authored::default()).unwrap_err();
         assert_eq!(err.code, DW_CHAIN_OVER_LIMIT);
         assert_eq!(err.code.id(), "DW0984");
         assert!(err.message.contains("`dw:root`"), "{}", err.message);
@@ -1237,7 +1317,7 @@ mod tests {
             "loop",
             "execute if entity @s run function dw:loop".to_string(),
         )]);
-        let err = check(&out).unwrap_err();
+        let err = check(&out, &Authored::default()).unwrap_err();
         assert_eq!(err.code.id(), "DW0984");
         assert!(err.message.contains("call cycle"), "{}", err.message);
     }
@@ -1258,7 +1338,7 @@ mod tests {
         // command, 2), the guard line (`unless`, `if`, `positioned` + the
         // call's line, 4) — 8; 256 passes.
         assert_eq!(l.chains["dw:ray"], Chain::Bounded(8 * 256));
-        assert!(check(&out).is_ok());
+        assert!(check(&out, &Authored::default()).is_ok());
 
         // Entered without setting the count first: no bound.
         let unset = tree(&[
@@ -1266,7 +1346,10 @@ mod tests {
             ("cast", "function dw:ray".to_string()),
         ]);
         assert_eq!(measure(&unset).counted_loops, 0);
-        assert_eq!(check(&unset).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&unset, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
 
         // A body that writes the count a second time is not one.
         let rewound = tree(&[
@@ -1274,7 +1357,10 @@ mod tests {
             ("cast", cast),
         ]);
         assert_eq!(measure(&rewound).counted_loops, 0);
-        assert_eq!(check(&rewound).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&rewound, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
     }
 
     /// A delve whose tick runs `n` lines, each a separate source of `setblock`,
@@ -1307,7 +1393,10 @@ mod tests {
         let over = (MAX_COMMAND_SEQUENCE_LENGTH as usize) + 1979;
         let mut out = delve(over, "function dw:setup");
         let bare = out.clone();
-        assert_eq!(check(&bare).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&bare, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
 
         let need = declare(&mut out).expect("a declaration");
         assert_eq!(need, over as u64 + 1, "the call and every line");
@@ -1317,7 +1406,7 @@ mod tests {
             load.lines().next(),
             Some(format!("gamerule max_command_sequence_length {need}").as_str())
         );
-        let l = check(&out).expect("every source within its context's limit");
+        let l = check(&out, &Authored::default()).expect("every source within its context's limit");
         assert_eq!(l.declared, Some(need));
         assert_eq!(l.longest(), Some(("dw:tick", need)));
         assert!(l.load_rooted.contains("dw:load") && l.load_rooted.contains("dw:setup"));
@@ -1329,7 +1418,10 @@ mod tests {
         let mut body = grown[&tick].clone();
         body.extend_from_slice(b"say one more\n");
         grown.insert(tick, body);
-        assert_eq!(check(&grown).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&grown, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
     }
 
     /// The default holds: nothing is declared and the tree is untouched.
@@ -1339,7 +1431,7 @@ mod tests {
         let before = out.clone();
         assert_eq!(declare(&mut out), None);
         assert_eq!(out, before);
-        assert_eq!(check(&out).unwrap().declared, None);
+        assert_eq!(check(&out, &Authored::default()).unwrap().declared, None);
     }
 
     /// The declaration does not reach the context that runs it: a `load` past
@@ -1354,7 +1446,7 @@ mod tests {
             setup,
             "setblock 0 0 0 minecraft:stone\n".repeat(over).into_bytes(),
         );
-        let err = check(&out).unwrap_err();
+        let err = check(&out, &Authored::default()).unwrap_err();
         assert!(err.message.contains("`load` context"), "{}", err.message);
         // Nor does a declaration outside a `load` entry count.
         let mut moved = delve(over, "function dw:setup");
@@ -1363,7 +1455,10 @@ mod tests {
         body.extend_from_slice(&moved[&tick]);
         moved.insert(tick, body);
         assert_eq!(measure(&moved).declared, None);
-        assert_eq!(check(&moved).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&moved, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
     }
 
     /// A tick that also calls `load` settles on the measure with the
@@ -1377,7 +1472,7 @@ mod tests {
         body.extend_from_slice(&out[&tick]);
         out.insert(tick, body);
         let need = declare(&mut out).unwrap();
-        assert!(check(&out).is_ok());
+        assert!(check(&out, &Authored::default()).is_ok());
         assert_eq!(measure(&out).longest().unwrap().1, need);
     }
 
@@ -1388,5 +1483,41 @@ mod tests {
         assert_eq!(s.iter().map(Vec::len).collect::<Vec<_>>(), vec![4, 4, 2]);
         assert_eq!(s.concat(), lines);
         assert!(steps(&[], 4).is_empty());
+    }
+
+    /// **A refused function a campaign shipped is the author's** (spec-0144
+    /// §2): a self-call with no count is refused in the author's words at the
+    /// line that recurses, and the same function in an emitted file is still
+    /// the engine's defect.
+    #[test]
+    fn an_authored_cycle_is_the_authors_and_an_emitted_one_the_engines() {
+        let at = "datapack/data/dw/function/again.mcfunction";
+        let mut out = tree(&[("again", "say once\nfunction dw:again\n".to_string())]);
+        let engine = check(&out, &Authored::default()).unwrap_err();
+        assert!(
+            engine.message.starts_with("ENGINE SELF-CHECK FAILED"),
+            "{}",
+            engine.message
+        );
+        out.insert(
+            crate::compiler::authored::content::LEDGER.to_string(),
+            serde_json::to_vec(&serde_json::json!({
+                "rows": [{ "file": "content/function/again.mcfunction", "ships_at": at }]
+            }))
+            .unwrap(),
+        );
+        let mine = check(&out, &Authored::of(&out)).unwrap_err();
+        assert_eq!(mine.code, DW_CHAIN_OVER_LIMIT);
+        assert!(
+            mine.message
+                .starts_with("`content/function/again.mcfunction` line 2:")
+                && mine.message.contains("call cycle")
+                && mine
+                    .message
+                    .contains("(at content/function/again.mcfunction:2)")
+                && !mine.message.contains("ENGINE"),
+            "{}",
+            mine.message
+        );
     }
 }

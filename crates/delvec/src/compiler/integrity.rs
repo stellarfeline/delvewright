@@ -174,6 +174,16 @@ fn callable_name(path: &str) -> Option<&str> {
 /// Iteration is over `BTreeMap`/`BTreeSet` throughout, so the reported fix list
 /// is byte-stable across runs (ADR-0006).
 pub fn check_functions(ns: &str, functions: &BTreeMap<String, String>) -> Result<(), Failure> {
+    check_calls(ns, functions, |_| true)
+}
+
+/// [`check_functions`], judging the call sites of the artifacts `judged`
+/// admits and resolving against every artifact.
+fn check_calls(
+    ns: &str,
+    functions: &BTreeMap<String, String>,
+    judged: impl Fn(&str) -> bool,
+) -> Result<(), Failure> {
     // The callable set per tier, keyed by the name a `function ns:<name>` uses.
     let mut emitted: BTreeMap<Tier, BTreeSet<&str>> = BTreeMap::new();
     for path in functions.keys() {
@@ -194,6 +204,9 @@ pub fn check_functions(ns: &str, functions: &BTreeMap<String, String>) -> Result
         let Some(tier) = Tier::of(path) else {
             continue;
         };
+        if !judged(path) {
+            continue;
+        }
         for site in call_sites(ns, body) {
             if resolves(tier, &site.target) {
                 continue;
@@ -232,9 +245,15 @@ pub fn check_functions(ns: &str, functions: &BTreeMap<String, String>) -> Result
 ///
 /// Reads every emitted `.mcfunction` — including the PackTest overlay's `test/`
 /// bodies, which are call sites too (the island's generated census test called
-/// the very machinery that was missing) — and resolves against every emitted
-/// `<tier>/data/<ns>/function/**` name.
-pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<(), Failure> {
+/// the very machinery that was missing) — and resolves against every
+/// `<tier>/data/<ns>/function/**` name the tree ships. An authored function is
+/// a callee and never a call site ([`crate::compiler::finished::INTEGRITY`]):
+/// `DW1148` judges its calls.
+pub fn check_tree(
+    ns: &str,
+    out: &BTreeMap<String, Vec<u8>>,
+    authored: &crate::compiler::finished::Authored,
+) -> Result<(), Failure> {
     let mut functions: BTreeMap<String, String> = BTreeMap::new();
     for (path, bytes) in out {
         if Tier::of(path).is_none() {
@@ -249,7 +268,9 @@ pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<(), Failu
             functions.insert(path.clone(), call);
         }
     }
-    check_functions(ns, &functions)
+    check_calls(ns, &functions, |p| {
+        crate::compiler::finished::INTEGRITY.judges(authored, p)
+    })
 }
 
 /// An advancement's `rewards.function` as the call it is, or `None` for any
@@ -399,5 +420,32 @@ mod tests {
             "# function isle:not_a_call\n",
         )]);
         assert!(check_functions("isle", &m).is_ok());
+    }
+
+    /// **An authored function is a callee and never a call site**
+    /// (spec-0144 §2, `finished::INTEGRITY`): an emitted call to an authored
+    /// function resolves; an authored call to nothing is `DW1148`'s, so this
+    /// check does not judge it; the same call in an emitted file is `DW0497`.
+    #[test]
+    fn an_authored_function_is_resolved_against_and_not_judged() {
+        let mine = "datapack/data/isle/function/mine.mcfunction";
+        let ledger = serde_json::to_vec(&serde_json::json!({
+            "rows": [{ "file": "content/function/mine.mcfunction", "ships_at": mine }]
+        }))
+        .unwrap();
+        let mut out: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        out.insert(
+            "datapack/data/isle/function/tick.mcfunction".to_string(),
+            b"function isle:mine\n".to_vec(),
+        );
+        out.insert(mine.to_string(), b"function isle:nowhere\n".to_vec());
+        let none = crate::compiler::finished::Authored::default();
+        assert_eq!(check_tree("isle", &out, &none).unwrap_err().code, "DW0497");
+        out.insert(
+            crate::compiler::authored::content::LEDGER.to_string(),
+            ledger,
+        );
+        let authored = crate::compiler::finished::Authored::of(&out);
+        assert!(check_tree("isle", &out, &authored).is_ok());
     }
 }
