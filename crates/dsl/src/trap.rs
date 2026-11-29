@@ -573,8 +573,8 @@ pub(crate) fn trap_checks(
                 _ => {}
             }
             for (kind, list) in [
-                ("requires_flags", eff.requires_flags()),
-                ("forbids_flags", eff.forbids_flags()),
+                ("requires_flags", eff.gate().written().requires_flags),
+                ("forbids_flags", eff.gate().written().forbids_flags),
             ] {
                 for (n, f) in list.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
@@ -639,7 +639,7 @@ pub(crate) fn trap_checks(
                 d,
             );
         }
-        for (m, f) in t.requires_flags.iter().enumerate() {
+        for (m, f) in t.gate().written().requires_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
                 d.push(Diagnostic::error(
                     codes::FLAG_UNKNOWN,
@@ -653,7 +653,7 @@ pub(crate) fn trap_checks(
             }
         }
         // Trap `forbids_flags` — same unknown-flag treatment (DW0172).
-        for (m, f) in t.forbids_flags.iter().enumerate() {
+        for (m, f) in t.gate().written().forbids_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
                 d.push(Diagnostic::error(
                     codes::FLAG_UNKNOWN,

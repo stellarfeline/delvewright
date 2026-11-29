@@ -343,5 +343,6 @@ mod water_route;
 mod wave_count;
 mod wave_lethal;
 mod wave_machinery;
+mod when_objective;
 mod world_difficulty;
 mod world_path_debts;

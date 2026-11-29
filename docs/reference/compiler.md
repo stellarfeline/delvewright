@@ -3343,9 +3343,16 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   the release image's `org.opencontainers.image.revision` and
   `ca.stellarfeline.delvewright.campaign-commit` labels.
 - `<out>/critical-path.json`: the bot contract. `version` is the **campaign's DSL
-  version**; `format_version` is the **contract's own** version, `18`
+  version**; `format_version` is the **contract's own** version, `19`
   (`plan::CRITICAL_PATH_FORMAT_VERSION`) — bumped when what the harness is told
-  about proving the path changes, independently of the DSL. **A step whose
+  about proving the path changes, independently of the DSL. **A step may be
+  `when`** (format 19, spec-0145 §5.2): `{objective, items, hand, pos?, stand?,
+  place?}` — the `when` objective's condition waited on: where it names a
+  place, `place` is the box its places share and `stand` the standable cell
+  the build fixes inside it (`nav::when_stances`), where the proven leg ends;
+  `items` are what its `holding` atoms read, `hand` the one read in the main
+  hand; its `census` rows are its `story` terms'. The harness walks to
+  `stand`, holds the items and waits for the objective's marker. **A step whose
   objective runs a race's course carries `race_wait_ticks`** (format 18,
   `emit::manifest::race_wait_ticks`): how long after its act the race may still
   run — the race's `grace_ticks`, or with no grace the longest planned walk of a

@@ -309,3 +309,64 @@ fn a_census_gate_on_the_path_is_answered_by_its_census() {
         "an uncounted datum nothing writes is still refused: {d:#?}"
     );
 }
+
+/// **A `when` on a counted datum carries its census** (spec-0145 §5.2,
+/// acceptance 9): the shrine's approach waits on a `when` whose condition is a
+/// `story` atom on the census, so the exported step names the census row its
+/// term needs — the box and the two bodies — as every gated step does, and it
+/// has no place and so no leg.
+#[test]
+fn a_when_on_a_counted_datum_carries_its_census_row() {
+    let q = quests(|q| {
+        q["content"]["conditions"] = json!([{
+            "id": "condition/flock-home", "subject": "party",
+            "test": ["if score {{score:state/sheep-home}} matches 2.."]
+        }]);
+        let trial = q["content"]["quests"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|x| x["id"] == "quest/trial")
+            .unwrap();
+        let objectives = trial["objectives"].as_array_mut().unwrap();
+        let at = objectives
+            .iter()
+            .position(|o| o["id"] == "obj/shrine")
+            .unwrap();
+        objectives.insert(
+            at,
+            json!({
+                "type": "when", "id": "obj/herd", "after": ["obj/door"],
+                "condition": "condition/flock-home",
+                "happening": {"text": "the flock is home", "verb": "learns"},
+            }),
+        );
+        objectives[at + 1]["after"] = json!(["obj/herd"]);
+    });
+    let mut c = campaign(&q);
+    delvec::compiler::condition::install(&mut c);
+    let d = validate_campaign(&c);
+    for code in ["DW0112", "DW1156", "DW1157"] {
+        assert!(codes(&d, code).is_empty(), "{code}: {d:#?}");
+    }
+    let out = build(&c);
+    let path: Value = serde_json::from_slice(&out["critical-path.json"]).unwrap();
+    let step = path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["action"] == "when")
+        .unwrap_or_else(|| panic!("no when step: {path:#}"));
+    println!("when step: {step}");
+    assert_eq!(step["objective"], "obj/herd");
+    assert!(
+        step.get("stand").is_none() && step.get("place").is_none(),
+        "no place, no leg"
+    );
+    let census = step["census"]
+        .as_array()
+        .expect("the step carries its census");
+    assert_eq!(census.len(), 1, "{step}");
+    assert_eq!(census[0]["state"], "state/sheep-home");
+    assert_eq!(census[0]["count"], 2);
+}

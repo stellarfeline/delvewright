@@ -1094,7 +1094,7 @@ pub fn key_situations(c: &Campaign) -> BTreeMap<String, Vec<String>> {
                     {
                         lines.push(format!(
                             "act: {}",
-                            crate::acts_line(&quest.objective_acts(obj))
+                            crate::acts_line(&quest.objective_acts(c, obj))
                         ));
                     }
                 }

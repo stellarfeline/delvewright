@@ -21,6 +21,7 @@ import type {
   MockStep,
   ExpireStep,
   RideStep,
+  WhenStep,
 } from "./critical-path.ts";
 import { landingCarrier, pursuersOf, censusOf } from "./critical-path.ts";
 import { BotDeathError } from "./death.ts";
@@ -75,6 +76,11 @@ export interface StepExecutor {
    * existing fakes keep compiling; a path carrying one against an executor
    * without it is a hard failure, never a silent skip. */
   ride?(step: RideStep, leadsTo?: string): Promise<void>;
+  /** Wait for a `when` objective's condition (spec-0145 §5.2): walk to its
+   * `stand`, hold its items, pass on its marker. Optional so existing fakes
+   * keep compiling; a path carrying one against an executor without it is a
+   * hard failure, never a silent skip. */
+  when?(step: WhenStep): Promise<void>;
   assertComplete(step: AssertCompleteStep): Promise<void>;
   /**
    * Optional (gap 8): after a step whose completion teleports the player to
@@ -323,6 +329,14 @@ async function dispatch(executor: StepExecutor, step: Step, next?: Step): Promis
       // The step a ride carries the party to: its objective's completion may
       // end the ride while the bot is aboard (spec-0139 §4).
       return executor.ride(step, next !== undefined && "objective" in next ? next.objective : undefined);
+    case "when":
+      if (!executor.when) {
+        throw new Error(
+          `critical path waits on ${step.objective}'s condition but this executor cannot wait ` +
+            `one out — the objective would never be stood for`,
+        );
+      }
+      return executor.when(step);
     case "assert-complete":
       return executor.assertComplete(step);
   }

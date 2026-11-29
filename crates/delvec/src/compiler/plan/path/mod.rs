@@ -267,6 +267,26 @@ pub enum Step {
         /// act from the seat.
         stays: bool,
     },
+    /// **Wait for a `when` objective's condition** (spec-0145 §5.2): walk to
+    /// a cell of the box its `place` atoms share, where it has one, hold its
+    /// items, and wait for its completion marker. The harness performs no game
+    /// logic: the condition tick completes the objective.
+    When {
+        /// The `obj/<id>` this step proves complete.
+        objective_id: String,
+        /// The box its `place` atoms share, inclusive corners; `None` for a
+        /// condition with no `place` atom, which has no leg.
+        place: Option<([i32; 3], [i32; 3])>,
+        /// The critical position: the box's centre column at its floor, which
+        /// the build replaces by the standable cell it proves the party
+        /// reaches ([`crate::compiler::nav::fix_stances`]).
+        pos: Option<[i32; 3]>,
+        /// The items its `holding` atoms name, namespaced: what the party holds.
+        items: Vec<String>,
+        /// The one of them a clause reads in the main hand, where one does:
+        /// what the party holds in the hand.
+        hand: Option<String>,
+    },
     /// Assert a scoreboard objective value.
     AssertComplete {
         /// The objective (`dw.campaign`).
@@ -288,6 +308,7 @@ impl Step {
             | Step::Kill { objective_id, .. }
             | Step::Collect { objective_id, .. }
             | Step::Interact { objective_id, .. }
+            | Step::When { objective_id, .. }
             | Step::Expire { objective_id, .. } => Some(objective_id.as_str()),
             Step::SelectClass { .. }
             | Step::AssertComplete { .. }
@@ -321,6 +342,7 @@ impl Step {
             | Step::Expire { pos, .. }
             | Step::Ride { pos, .. }
             | Step::Loop { pos, .. } => Some(*pos),
+            Step::When { pos, .. } => *pos,
             Step::SelectClass { .. } | Step::AssertComplete { .. } | Step::Mock { .. } => None,
         }
     }
@@ -401,6 +423,11 @@ impl Step {
                 _ if block.is_some() => within(*pos, BLOCK_INTERACTION_REACH),
                 _ => within(*pos, INTERACTION_REACH),
             },
+            // A `when` completes from a cell inside the box its places share;
+            // one with no place, from wherever the party stands.
+            Step::When { place, .. } => {
+                place.is_none_or(|(lo, hi)| (0..3).all(|i| lo[i] <= cell[i] && cell[i] <= hi[i]))
+            }
             Step::Collect {
                 dropped: Some(_), ..
             }
@@ -711,9 +738,16 @@ fn choices_before(
 ///   it would give a race that ends by its grace a fixed wait no longer than
 ///   the grace.
 ///
+/// * `19` — a step may be `when` (spec-0145 §5.2): `{objective, items, hand,
+///   pos?, stand?, place?}` — walk to `stand`, the cell the build proved the
+///   party reaches inside `place` (the box the condition's places share),
+///   where it names one; hold `items`, `hand` in the main hand; wait for the
+///   objective's marker. Its `census` rows are its `story` terms'. A format
+///   change for `7`'s reason: an older bot handed one would refuse the kind.
+///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.
-pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 18;
+pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 19;
 
 impl<'a> Plan<'a> {
     /// The EXECUTABLE critical path of one enumerated branch (spec-0025 §3).
@@ -753,6 +787,7 @@ impl<'a> Plan<'a> {
     ) -> Result<CriticalPath, PlanError> {
         build_critical_path(
             self.campaign,
+            &self.areas,
             &self.anchors,
             &self.npcs,
             flow,
@@ -1124,8 +1159,62 @@ impl PathFiring {
 /// of the FIRST leg, and therefore part of the population every crossing is
 /// decided over. `None` only for a world that resolves no entry anchor at all,
 /// whose refusal is [`DW_NO_ENTRY_ANCHOR`].
+/// **The box a `when` objective's `place` atoms share** (spec-0145 §5.2): the
+/// intersection of every place's box, `None` for a condition with no place,
+/// and `DW0850` when the boxes share no cell — no body stands in all of them
+/// at once.
+fn when_box(
+    campaign: &Campaign,
+    areas: &[AreaPlacement],
+    anchors: &AnchorTable,
+    objective: &str,
+    places: &[String],
+) -> Result<Option<crate::compiler::region_fill::Region>, PlanError> {
+    let mut acc: Option<crate::compiler::region_fill::Region> = None;
+    for p in places {
+        let (lo, hi) = crate::compiler::authored::names::place_box(campaign, areas, anchors, p)
+            .map_err(|why| {
+                PlanError::new(
+                    crate::compiler::authored::DW_NAME_UNRESOLVED,
+                    format!(
+                        "`when` objective `{objective}` waits on a member in `{p}`, which has no \
+                         box in the built world: {why}"
+                    ),
+                )
+            })?;
+        acc = Some(match acc {
+            None => (lo, hi),
+            Some((a, b)) => (
+                std::array::from_fn(|i| a[i].max(lo[i])),
+                std::array::from_fn(|i| b[i].min(hi[i])),
+            ),
+        });
+    }
+    if let Some((lo, hi)) = acc
+        && (0..3).any(|i| lo[i] > hi[i])
+    {
+        return Err(PlanError::new(
+            crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
+            format!(
+                "`when` objective `{objective}` completes only while a member stands in every one \
+                 of {}, and those boxes share no cell in the built world — no body is in all of \
+                 them at once, so the condition never holds for one member. Name places that \
+                 overlap, or split the condition into two objectives",
+                places
+                    .iter()
+                    .map(|p| format!("`{p}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ));
+    }
+    Ok(acc)
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_critical_path(
     campaign: &Campaign,
+    areas: &[AreaPlacement],
     anchors: &AnchorTable,
     npcs: &[NpcPlan],
     flow: &crate::compiler::flow::Flow<'_>,
@@ -1799,6 +1888,26 @@ pub(super) fn build_critical_path(
                             .filter(|s| s.open_unboxed())
                             .and_then(|s| s.prop.map(|p| p.block.clone())),
                         area: region,
+                    });
+                    obj_areas.push((id.as_str().to_string(), area.to_string(), steps.len() - 1));
+                }
+                Objective::When { id, .. } => {
+                    let places = crate::compiler::condition::when_places(campaign, obj);
+                    let place = when_box(campaign, areas, anchors, id.as_str(), &places)?;
+                    steps.push(Step::When {
+                        objective_id: id.as_str().to_string(),
+                        place,
+                        pos: place.map(|(lo, hi)| {
+                            [
+                                (lo[0] + hi[0]).div_euclid(2),
+                                lo[1],
+                                (lo[2] + hi[2]).div_euclid(2),
+                            ]
+                        }),
+                        items: crate::compiler::condition::when_items(campaign, obj),
+                        hand: crate::compiler::condition::when_hand_items(campaign, obj)
+                            .into_iter()
+                            .next(),
                     });
                     obj_areas.push((id.as_str().to_string(), area.to_string(), steps.len() - 1));
                 }

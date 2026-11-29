@@ -14,6 +14,7 @@ import type {
   Step,
   TalkToStep,
   TriggerStep,
+  WhenStep,
 } from "../src/critical-path.ts";
 import {
   runSequence,
@@ -794,5 +795,28 @@ test("a death loop on a pursued step fails the step by name", async () => {
   await assert.rejects(
     runSequence(pursuedPath(), ex),
     (err: unknown) => err instanceof StepExecutionError && err.index === 1 && /death loop/.test(String(err.message)),
+  );
+});
+
+// spec-0145 §5.2: a `when` step is dispatched to the executor's `when`, and a
+// path carrying one against an executor without it fails by name.
+const whenStep: WhenStep = { action: "when", objective: "obj/laps", items: [], hand: null };
+
+test("a when step is dispatched to the executor's when", async () => {
+  const executor = new (class extends RecordingExecutor {
+    when(_step: WhenStep): Promise<void> {
+      this.calls.push("when");
+      return Promise.resolve();
+    }
+  })();
+  await runSequence(path([selectClass, whenStep, assertComplete]), executor);
+  assert.deepEqual(executor.calls, ["select-class", "when", "assert-complete"]);
+});
+
+test("a path with a when step against an executor that cannot wait one out fails loudly", async () => {
+  const executor = new RecordingExecutor();
+  await assert.rejects(
+    () => runSequence(path([selectClass, whenStep, assertComplete]), executor),
+    (err: unknown) => err instanceof StepExecutionError && /cannot wait/.test(err.message),
   );
 });

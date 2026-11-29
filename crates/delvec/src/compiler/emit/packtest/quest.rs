@@ -231,6 +231,16 @@ fn campaign_progression_baseline(c: &delvewright_dsl::Campaign, comp_obj: &str) 
             plan::flag_score(&f)
         ));
     }
+    // spec-0145 §3: a `party` condition starts at 0, as `setup` seeds it;
+    // the condition tick recomputes it from the world on every tick.
+    for d in &c.quests.content.conditions {
+        if d.subject == delvewright_dsl::StateScope::Party {
+            b.push(format!(
+                "scoreboard players set {party} {} 0",
+                plan::condition_score(d.id.as_str())
+            ));
+        }
+    }
     for q in &c.quests.content.quests {
         b.push(format!(
             "scoreboard players set {party} {} 0",

@@ -752,6 +752,22 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
                 )
             };
 
+            // spec-0145 §7: a cast placement of this NPC, or an option of
+            // its tree, a condition the proof cannot lean on shuts.
+            let tree_at = c
+                .dialogue
+                .content
+                .dialogues
+                .iter()
+                .position(|t| t.npc == *npc)
+                .map(|di| format!("/content/dialogues/{di}/"));
+            let cast_at = format!("/content/quests/{qi}/cast/{}/", npc.as_str());
+            let shut = crate::compiler::condition::shut_sentence(
+                &crate::compiler::condition::shut_sites(c, &|site| {
+                    site.path.starts_with(cast_at.as_str())
+                        || tree_at.as_deref().is_some_and(|t| site.path.starts_with(t))
+                }),
+            );
             diags.push(Diagnostic::error(
                 DW_CAST_UNANSWERABLE,
                 "quests",
@@ -764,7 +780,7 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
                      Give `{npc}` a `dialogue` root in quest `{qid}`'s `cast` whose tree reaches \
                      an option with a `complete-objective` effect for `{id}`, or drop the \
                      objective. (`DW0123` is green here on purpose: the completing option exists \
-                     in the tree, it is just not what right-click opens during this beat.)"
+                     in the tree, it is just not what right-click opens during this beat.){shut}"
                 ),
             ));
         }

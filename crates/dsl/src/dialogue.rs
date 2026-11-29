@@ -584,7 +584,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
     for (i, tree) in c.dialogue.content.dialogues.iter().enumerate() {
         for (j, node) in tree.nodes.iter().enumerate() {
             for (k, opt) in node.options.iter().enumerate() {
-                for (m, f) in opt.requires_flags.iter().enumerate() {
+                for (m, f) in opt.gate().written().requires_flags.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
                         d.push(Diagnostic::error(
                             codes::FLAG_UNKNOWN,
@@ -608,7 +608,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
     for (i, tree) in c.dialogue.content.dialogues.iter().enumerate() {
         for (j, node) in tree.nodes.iter().enumerate() {
             for (k, opt) in node.options.iter().enumerate() {
-                for (m, f) in opt.forbids_flags.iter().enumerate() {
+                for (m, f) in opt.gate().written().forbids_flags.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
                         d.push(Diagnostic::error(
                             codes::FLAG_UNKNOWN,

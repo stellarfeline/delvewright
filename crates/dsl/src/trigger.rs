@@ -765,7 +765,7 @@ pub(crate) fn trigger_effect_flag_checks(c: &Campaign, d: &mut Vec<Diagnostic>) 
     // resolution (DW0172).
     for (i, t) in quests.triggers.iter().enumerate() {
         for_each_trigger_effect_deep(t, |path, eff| {
-            for (n, f) in eff.requires_flags().iter().enumerate() {
+            for (n, f) in eff.gate().written().requires_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
                     d.push(Diagnostic::error(
                         codes::FLAG_UNKNOWN,
@@ -779,7 +779,7 @@ pub(crate) fn trigger_effect_flag_checks(c: &Campaign, d: &mut Vec<Diagnostic>) 
                     ));
                 }
             }
-            for (n, f) in eff.forbids_flags().iter().enumerate() {
+            for (n, f) in eff.gate().written().forbids_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
                     d.push(Diagnostic::error(
                         codes::FLAG_UNKNOWN,
@@ -1031,7 +1031,7 @@ pub(crate) fn trigger_decl_checks(
                 ),
             ));
         }
-        for (m, f) in t.requires_flags.iter().enumerate() {
+        for (m, f) in t.gate().written().requires_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
                 d.push(Diagnostic::error(
                     codes::FLAG_UNKNOWN,
@@ -1047,7 +1047,7 @@ pub(crate) fn trigger_decl_checks(
         }
         // v0.6: trigger-level `forbids_flags` — same unknown-flag treatment as
         // `requires_flags` (DW0172).
-        for (m, f) in t.forbids_flags.iter().enumerate() {
+        for (m, f) in t.gate().written().forbids_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
                 d.push(Diagnostic::error(
                     codes::FLAG_UNKNOWN,

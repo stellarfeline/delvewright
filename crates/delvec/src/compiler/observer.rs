@@ -101,6 +101,17 @@ pub const ALLOWED: &[AllowedSite] = &[
                 && line.contains("minecraft:player_attack by @p")
         },
     },
+    AllowedSite {
+        site: "party condition",
+        reason: "a `party` condition's line in the condition tick (spec-0145 §3) runs only \
+                 `unless entity @a[tag=dw_cutscene]` — while no member is held as a watcher, \
+                 a cutscene's or a respawn wait's — so a clause the author wrote over `@a` \
+                 never sees one, and the value stays what it was while one is held",
+        matches: |name, line| {
+            name == crate::compiler::emit::CONDITION_TICK_FN
+                && line.starts_with(&format!("execute unless entity @a[tag={CUTSCENE_TAG}] "))
+        },
+    },
 ];
 
 /// The census of positional player selectors over a shipped tree.

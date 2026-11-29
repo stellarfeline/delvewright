@@ -59,8 +59,9 @@ use serde_json::Value;
 /// `teleport`) -> 35 (spec-0032's `drop-stake`, and the seventh gate consumer,
 /// `ShopOffer`) -> 36 (spec-0042's `open-way`) -> **11** (one `Guard` under an
 /// effect's `when`, in place of twenty-six per-verb declarations) -> 12
-/// (spec-0086's `Loop`, the eighth gate consumer: the gate is the release).
-const GATE_SITES: usize = 12;
+/// (spec-0086's `Loop`, the eighth gate consumer: the gate is the release) ->
+/// 13 (spec-0145's `when` objective, a sixth objective kind).
+const GATE_SITES: usize = 13;
 
 /// The gate's fields, as they are spelled in the schema. Every site must declare
 /// all of them.
