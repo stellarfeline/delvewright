@@ -23,7 +23,12 @@ pub(in crate::compiler::emit) fn emitted_lethal_templates(plan: &Plan, out: &Bui
         .count()
 }
 
-pub(super) fn emit_lethal_packtests(plan: &Plan, out: &mut BuildOutput) {
+///
+/// A staged volume whose gate requires a condition it does not lean on
+/// (spec-0145 §5.1) is killed through its sweep, as an unstaged one is, and its
+/// shut half — which no template can bring about — is skipped by name
+/// ([`Skip`]).
+pub(super) fn emit_lethal_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
     for v in &plan.lethal_volumes {
@@ -60,9 +65,20 @@ pub(super) fn emit_lethal_packtests(plan: &Plan, out: &mut BuildOutput) {
         // A staged volume (spec-0088) is driven through its guard with the gate
         // set OPEN, so a stripped sweep reds this template; the `_shut` one
         // below reds a stripped guard.
-        match &v.staged {
+        let staged = match &v.staged {
+            Some(gate) if !gate.unleaned.is_empty() => {
+                t.push(skip(
+                    skips,
+                    format!("lethal_{}{SHUT}", v.safe),
+                    gate.unleaned.clone(),
+                ));
+                None
+            }
+            s => s.as_ref(),
+        };
+        match staged {
             Some(gate) => {
-                t.extend(lethal_gate_lines(&gate.driven(plan.campaign), true));
+                t.extend(lethal_gate_lines(gate, true));
                 t.push(format!("function {ns}:lethal_{}_tick", v.safe));
             }
             None => t.push(format!("function {ns}:lethal_{}", v.safe)),
@@ -72,8 +88,8 @@ pub(super) fn emit_lethal_packtests(plan: &Plan, out: &mut BuildOutput) {
         ));
         t.push("assert score #hp_leth dw.sys matches ..0".to_string());
         t.push(format!("kill @e[tag={tag}]"));
-        if let Some(gate) = &v.staged {
-            t.extend(lethal_gate_reset(&gate.driven(plan.campaign)));
+        if let Some(gate) = staged {
+            t.extend(lethal_gate_reset(gate));
             // --- the shut half: the guard withholds the volume completely ---
             let stag = format!("dw_lethshut_{}", v.safe);
             let ssel = format!("@e[tag={stag},limit=1]");
@@ -96,14 +112,14 @@ pub(super) fn emit_lethal_packtests(plan: &Plan, out: &mut BuildOutput) {
                 lethal_box(v)
             ));
             sh.push("assert score #in_lshut dw.sys matches 1".to_string());
-            sh.extend(lethal_gate_lines(&gate.driven(plan.campaign), false));
+            sh.extend(lethal_gate_lines(gate, false));
             sh.push(format!("function {ns}:lethal_{}_tick", v.safe));
             sh.push(format!(
                 "execute store result score #hp_lshut dw.sys run data get entity {ssel} Health"
             ));
             sh.push("assert score #hp_lshut dw.sys matches 20".to_string());
             sh.push(format!("kill @e[tag={stag}]"));
-            sh.extend(lethal_gate_reset(&gate.driven(plan.campaign)));
+            sh.extend(lethal_gate_reset(gate));
             out.insert(template_path(ns, &v.safe, SHUT), lines(&sh).into_bytes());
         }
         out.insert(template_path(ns, &v.safe, KILL), lines(&t).into_bytes());

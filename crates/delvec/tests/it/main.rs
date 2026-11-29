@@ -62,6 +62,7 @@ mod codes;
 mod cohabit;
 mod combat;
 mod command_walk;
+mod condition_drives;
 mod conditions;
 mod content_copy;
 mod content_gallery;

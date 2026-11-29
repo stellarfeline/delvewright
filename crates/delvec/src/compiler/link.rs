@@ -90,18 +90,20 @@ pub struct LinkPlan {
     pub to: [i32; 3],
     /// The `sequence` tick the teleport fires at (`0` in a flat bundle).
     pub tick: u32,
-    /// The trigger's positive flag gate.
+    /// The trigger's positive flag gate, read to act
+    /// ([`crate::compiler::plan::ActTerms`]): its own flags and those of every
+    /// condition it leans on.
     pub requires_flags: Vec<String>,
     /// The trigger's negative flag gate.
     pub forbids_flags: Vec<String>,
     /// Every numeric term that must hold — the trigger's and every `when` on
-    /// the way down to the teleport.
+    /// the way down to the teleport, each read to act.
     pub requires_state: Vec<StateCompare>,
-    /// Conditions that must hold (spec-0145 §5.1), by id: each one more
-    /// `if score … matches 1` on the condition's holder.
-    pub requires_conditions: Vec<String>,
+    /// Conditions the trigger or a `when` on the way requires and does not
+    /// lean on (spec-0145 §7), by id: read shut, so the link is never live.
+    pub unleaned: Vec<String>,
     /// The `when` flag terms on the way down to the teleport (the enclosing
-    /// `sequence`'s and the teleport's own).
+    /// `sequence`'s and the teleport's own), read to act.
     pub when_requires: Vec<String>,
     /// The `when` negative flag terms on the way down to the teleport.
     pub when_forbids: Vec<String>,
@@ -121,12 +123,16 @@ impl LinkPlan {
         (0..3).all(|i| lo[i] <= cell[i] && cell[i] <= hi[i])
     }
 
-    /// Whether the flag half of this link's gate is open under `held`.
+    /// Whether the flag half of this link's gate is open under `held`. A
+    /// condition the gate does not lean on is read shut (spec-0145 §7): the
+    /// route proof leans on a link only where it is shown to fire.
     pub fn flags_open(&self, held: &BTreeSet<String>) -> bool {
-        self.requires_flags
-            .iter()
-            .chain(&self.when_requires)
-            .all(|f| held.contains(f))
+        self.unleaned.is_empty()
+            && self
+                .requires_flags
+                .iter()
+                .chain(&self.when_requires)
+                .all(|f| held.contains(f))
             && !self
                 .forbids_flags
                 .iter()
@@ -541,39 +547,17 @@ pub fn collect(campaign: &Campaign, anchors: &AnchorTable) -> (Vec<LinkPlan>, Ve
                     Some((_, r)) => cells_of(r),
                     None => Vec::new(),
                 };
-                let mut requires_state = trig.gate().written().requires_state.to_vec();
-                let mut requires_conditions: Vec<String> = trig
-                    .gate()
-                    .written()
-                    .requires_conditions
-                    .iter()
-                    .map(|c| c.as_str().to_string())
-                    .collect();
+                let own = crate::compiler::plan::ActTerms::of(campaign, trig.gate());
+                let mut requires_state = own.requires_state.clone();
+                let mut unleaned = own.unleaned.clone();
                 let mut when_requires = Vec::new();
                 let mut when_forbids = Vec::new();
                 for g in &t.guards {
-                    when_requires.extend(
-                        g.gate()
-                            .written()
-                            .requires_flags
-                            .iter()
-                            .map(|f| f.as_str().to_string()),
-                    );
-                    when_forbids.extend(
-                        g.gate()
-                            .written()
-                            .forbids_flags
-                            .iter()
-                            .map(|f| f.as_str().to_string()),
-                    );
-                    requires_state.extend(g.gate().written().requires_state.iter().cloned());
-                    requires_conditions.extend(
-                        g.gate()
-                            .written()
-                            .requires_conditions
-                            .iter()
-                            .map(|c| c.as_str().to_string()),
-                    );
+                    let w = crate::compiler::plan::ActTerms::of(campaign, g.gate());
+                    when_requires.extend(w.requires_flags);
+                    when_forbids.extend(w.forbids_flags);
+                    requires_state.extend(w.requires_state);
+                    unleaned.extend(w.unleaned);
                 }
                 links.push(LinkPlan {
                     trigger_id: trig.id.as_str().to_string(),
@@ -594,22 +578,10 @@ pub fn collect(campaign: &Campaign, anchors: &AnchorTable) -> (Vec<LinkPlan>, Ve
                     to_area: to_area.to_string(),
                     to: to_cell,
                     tick: t.tick,
-                    requires_flags: trig
-                        .gate()
-                        .written()
-                        .requires_flags
-                        .iter()
-                        .map(|f| f.as_str().to_string())
-                        .collect(),
-                    forbids_flags: trig
-                        .gate()
-                        .written()
-                        .forbids_flags
-                        .iter()
-                        .map(|f| f.as_str().to_string())
-                        .collect(),
+                    requires_flags: own.requires_flags,
+                    forbids_flags: own.forbids_flags,
                     requires_state,
-                    requires_conditions,
+                    unleaned,
                     when_requires,
                     when_forbids,
                     writes: writes.clone(),

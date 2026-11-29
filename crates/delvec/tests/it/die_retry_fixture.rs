@@ -312,6 +312,10 @@ fn a_fight_whose_bodies_may_fire_an_unperformed_trigger_names_it() {
     common::patch_file(&spent.join("quests.json"), |q| {
         q["content"]["quests"][1]["objectives"][0]["requires_flags"] =
             serde_json::json!(["flag/summoned", "flag/stone-overrun"]);
+        // The census counts no guard until the talk seats the wave, so the
+        // trigger, and the fight it arms, come after the talk: unannounced,
+        // the fight owes no line from the talk's stand (`DW0863`).
+        q["content"]["quests"][1]["objectives"][0]["announcement"] = serde_json::json!("hidden");
     });
     let campaign = parse_dir(&spent);
     let out = build(&campaign, &spent);

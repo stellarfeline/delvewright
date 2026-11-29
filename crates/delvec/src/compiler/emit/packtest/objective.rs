@@ -91,16 +91,17 @@ pub(super) fn emit_party_join_packtests(plan: &Plan, out: &mut BuildOutput) {
             // spec-0140: the guard the probe reads carries the held term of
             // the quest, so the template owns the map's mode too.
             baseline.extend(super::super::mode::mode_drive(c, quest));
-            for f in o.gate().written().requires_flags {
+            let act = plan::ActTerms::of(c, o.gate());
+            for f in &act.requires_flags {
                 baseline.push(format!(
                     "scoreboard players set {party} {} 1",
-                    plan::flag_score(f.as_str())
+                    plan::flag_score(f)
                 ));
             }
-            for f in o.gate().written().forbids_flags {
+            for f in &act.forbids_flags {
                 baseline.push(format!(
                     "scoreboard players set {party} {} 0",
-                    plan::flag_score(f.as_str())
+                    plan::flag_score(f)
                 ));
             }
         };
@@ -636,13 +637,13 @@ pub(super) fn emit_verb_packtests(
                 first_collect_adopted = Some((qid, o));
             }
             if first_flag_gated.is_none()
-                && !o.gate().written().requires_flags.is_empty()
+                && !plan::ActTerms::of(c, o.gate()).requires_flags.is_empty()
                 && matches!(o, Objective::Collect { .. } | Objective::Interact { .. })
             {
                 first_flag_gated = Some((qid, o));
             }
             if first_forbid_gated.is_none()
-                && !o.gate().written().forbids_flags.is_empty()
+                && !plan::ActTerms::of(c, o.gate()).forbids_flags.is_empty()
                 && matches!(o, Objective::Collect { .. } | Objective::Interact { .. })
             {
                 first_forbid_gated = Some((qid, o));
@@ -1060,17 +1061,16 @@ pub(super) fn emit_verb_packtests(
         // never pass at all. An objective carrying both gates therefore emitted a
         // test that could not go green, and nothing had ever written both on one
         // objective until the gallery did.
-        b.extend(state_drive_lines(
-            plan,
-            o.gate().written().requires_state,
-            true,
-        ));
+        // The gate read to act ([`plan::ActTerms`]): a leaned condition's
+        // terms are the gate's own.
+        let act = plan::ActTerms::of(c, o.gate());
+        b.extend(state_drive_lines(plan, &act.requires_state, true));
         driver(&mut b);
         b.push(format!("assert score {party} {} matches 0", obj_score(id)));
-        for f in o.gate().written().requires_flags {
+        for f in &act.requires_flags {
             b.push(format!(
                 "scoreboard players set {party} {} 1",
-                plan::flag_score(f.as_str())
+                plan::flag_score(f)
             ));
         }
         driver(&mut b);
@@ -1113,18 +1113,19 @@ pub(super) fn emit_verb_packtests(
         // Preamble satisfies quest/after/requires and CLEARS forbids; then set
         // the forbidden flags to prove suppression.
         b.extend(packtest_preamble(plan, qid, o, true, &sel));
-        for f in o.gate().written().forbids_flags {
+        let act = plan::ActTerms::of(c, o.gate());
+        for f in &act.forbids_flags {
             b.push(format!(
                 "scoreboard players set {party} {} 1",
-                plan::flag_score(f.as_str())
+                plan::flag_score(f)
             ));
         }
         driver(&mut b);
         b.push(format!("assert score {party} {} matches 0", obj_score(id)));
-        for f in o.gate().written().forbids_flags {
+        for f in &act.forbids_flags {
             b.push(format!(
                 "scoreboard players set {party} {} 0",
-                plan::flag_score(f.as_str())
+                plan::flag_score(f)
             ));
         }
         driver(&mut b);

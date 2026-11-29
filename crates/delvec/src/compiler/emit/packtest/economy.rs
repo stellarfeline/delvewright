@@ -25,17 +25,48 @@ use super::*;
 /// Every template pins its own dummy on the first post-`setup` line and addresses
 /// it exclusively by tag, and suffixes its `dw.sys` scratch holders, per the rules
 /// on [`pin_dummy`].
-pub(super) fn emit_economy_packtests(plan: &Plan, out: &mut BuildOutput) {
+pub(super) fn emit_economy_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
 
     // --- 1. the shop ------------------------------------------------------
-    if let Some((i, sh, _)) = shops(plan).into_iter().next()
-        && let Some((j, off)) = sh
+    // The first offer of the first shop that writes a datum and whose gates a
+    // template can open; an offer passed over because its gate or its debit's
+    // requires a condition the gate does not lean on is skipped by name.
+    let mut chosen = None;
+    if let Some((i, sh, _)) = shops(plan).into_iter().next() {
+        for (j, off) in sh
             .offers
             .iter()
             .enumerate()
-            .find(|(_, o)| o.effects.iter().any(|e| e.writes_state().is_some()))
+            .filter(|(_, o)| o.effects.iter().any(|e| e.writes_state().is_some()))
+        {
+            let debit = off
+                .effects
+                .iter()
+                .find(|e| e.writes_state().is_some())
+                .expect("the offer was chosen for its state write");
+            match (
+                packtest_gate_drive(plan, off.gate(), true),
+                packtest_gate_drive(plan, debit.gate(), true),
+            ) {
+                (Ok(a), Ok(b)) => {
+                    chosen = Some((i, j, off, a, b));
+                    break;
+                }
+                (a, b) => {
+                    let mut unleaned = a.err().unwrap_or_default();
+                    unleaned.extend(b.err().unwrap_or_default());
+                    skip(
+                        skips,
+                        format!("v10_shop_purchase: shop `{}` offer {j}", sh.id),
+                        unleaned,
+                    );
+                }
+            }
+        }
+    }
+    if let Some((i, j, off, offer_drive, debit_drive)) = chosen
         && let Some((state, _)) = off
             .effects
             .iter()
@@ -57,15 +88,7 @@ pub(super) fn emit_economy_packtests(plan: &Plan, out: &mut BuildOutput) {
         // the buyer: the suite is one batch, and a sibling may hold any `#party`
         // term the gate reads (the gallery's counter closes once a sibling has
         // driven `flag/hall-sealed`), so the template owns every one it reads.
-        let debit = off
-            .effects
-            .iter()
-            .find(|e| e.writes_state().is_some())
-            .expect("the offer was chosen for its state write");
-        for line in packtest_gate_drive(plan, off.gate(), true)
-            .into_iter()
-            .chain(packtest_gate_drive(plan, debit.gate(), true))
-        {
+        for line in offer_drive.into_iter().chain(debit_drive) {
             t.push(format!("execute as {me} run {line}"));
         }
         // Afford it: the balance the offer's own gate and its effects' gates both
@@ -127,14 +150,25 @@ pub(super) fn emit_economy_packtests(plan: &Plan, out: &mut BuildOutput) {
             t.push(pin);
             t.push(format!("clear {me}"));
             // The offer's gate and each stack's own `when`, driven open as the
-            // buyer, so a player-scoped datum is written on the dummy.
-            for line in packtest_gate_drive(plan, off.gate(), true) {
-                t.push(format!("execute as {me} run {line}"));
-            }
-            for (e, _, _) in &enchanted {
-                for line in packtest_gate_drive(plan, e.gate(), true) {
-                    t.push(format!("execute as {me} run {line}"));
+            // buyer, so a player-scoped datum is written on the dummy. A gate a
+            // template cannot open skips the offer's template by name.
+            let drives: Result<Vec<Vec<String>>, Vec<String>> =
+                std::iter::once(packtest_gate_drive(plan, off.gate(), true))
+                    .chain(
+                        enchanted
+                            .iter()
+                            .map(|(e, _, _)| packtest_gate_drive(plan, e.gate(), true)),
+                    )
+                    .collect();
+            let drives = match drives {
+                Ok(d) => d,
+                Err(unleaned) => {
+                    skip(skips, format!("shop_enchanted_stack_{i}_{j}"), unleaned);
+                    continue;
                 }
+            };
+            for line in drives.into_iter().flatten() {
+                t.push(format!("execute as {me} run {line}"));
             }
             let probes: Vec<(String, String)> = enchanted
                 .iter()

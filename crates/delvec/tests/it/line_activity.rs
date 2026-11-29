@@ -458,7 +458,9 @@ fn the_shipped_corpus_is_green() {
             detail_plan: None,
             design: None,
         };
-        let c = parse_campaign(&raw).unwrap_or_else(|e| panic!("{}: {e:?}", dir.display()));
+        // The compiler's one door, which reads the campaign's conditions.
+        let c = delvec::compiler::load::parse_raw(&raw)
+            .unwrap_or_else(|e| panic!("{}: {e:?}", dir.display()));
         let (d, b) = check_activity(&c);
         assert!(d.is_empty(), "{}: {d:?}", dir.display());
         assert!(b.judged > 0, "{}: no line judged", dir.display());

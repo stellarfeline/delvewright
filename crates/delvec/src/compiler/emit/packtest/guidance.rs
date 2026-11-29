@@ -124,12 +124,12 @@ fn isolate(plan: &Plan, open: &[&Watched], d: &mut Drive) {
     }
     for w in open {
         let o = &c.quests.content.quests[w.quest].objectives[w.objective];
-        let g = o.gate();
-        for f in g.written().requires_flags {
-            d.put(&plan::flag_score(f.as_str()), 1);
+        let g = plan::ActTerms::of(c, o.gate());
+        for f in &g.requires_flags {
+            d.put(&plan::flag_score(f), 1);
         }
-        for f in g.written().forbids_flags {
-            d.put(&plan::flag_score(f.as_str()), 0);
+        for f in &g.forbids_flags {
+            d.put(&plan::flag_score(f), 0);
         }
     }
 }
@@ -137,7 +137,9 @@ fn isolate(plan: &Plan, open: &[&Watched], d: &mut Drive) {
 /// Whether `w` can be made pending by [`isolate`]: its gate reads flags only.
 fn drivable(plan: &Plan, w: &Watched) -> bool {
     let o = &plan.campaign.quests.content.quests[w.quest].objectives[w.objective];
-    o.gate().written().requires_state.is_empty()
+    plan::ActTerms::of(plan.campaign, o.gate())
+        .requires_state
+        .is_empty()
 }
 
 /// Whether `a` (transitively) follows `b` inside their quest.
@@ -549,12 +551,12 @@ pub(super) fn emit_journal_packtests(
     isolate(plan, &[first], &mut d);
     if let Some(n) = next {
         let o = &c.quests.content.quests[n.quest].objectives[n.objective];
-        let gate = o.gate();
-        for f in gate.written().requires_flags {
-            d.put(&plan::flag_score(f.as_str()), 1);
+        let gate = plan::ActTerms::of(c, o.gate());
+        for f in &gate.requires_flags {
+            d.put(&plan::flag_score(f), 1);
         }
-        for f in gate.written().forbids_flags {
-            d.put(&plan::flag_score(f.as_str()), 0);
+        for f in &gate.forbids_flags {
+            d.put(&plan::flag_score(f), 0);
         }
     }
     let mut b = packtest_header(&format!(
@@ -658,7 +660,12 @@ pub(super) fn emit_journal_packtests(
 
 /// The highlight's templates (§7.3): a block or a person lit while a dummy is
 /// within range and the act is armed, and dark otherwise.
-pub(super) fn emit_highlight_packtests(plan: &Plan, out: &mut BuildOutput, g: &Guide) {
+pub(super) fn emit_highlight_packtests(
+    plan: &Plan,
+    out: &mut BuildOutput,
+    g: &Guide,
+    skips: &mut Skips,
+) {
     let ns = &plan.namespace;
     let c = plan.campaign;
     let title = artifact_title(c);
@@ -721,22 +728,27 @@ pub(super) fn emit_highlight_packtests(plan: &Plan, out: &mut BuildOutput, g: &G
                 else {
                     continue;
                 };
-                if !t.gate().written().requires_state.is_empty() {
+                let act = plan::ActTerms::of(c, t.gate());
+                if !act.drivable() {
+                    skip(skips, format!("guide_highlight_{s}"), act.unleaned);
                     continue;
                 }
-                for f in t.gate().written().requires_flags {
-                    d.put(&plan::flag_score(f.as_str()), 1);
+                if !act.requires_state.is_empty() {
+                    continue;
                 }
-                for f in t.gate().written().forbids_flags {
-                    d.put(&plan::flag_score(f.as_str()), 0);
+                for f in &act.requires_flags {
+                    d.put(&plan::flag_score(f), 1);
+                }
+                for f in &act.forbids_flags {
+                    d.put(&plan::flag_score(f), 0);
                 }
                 if t.once {
                     let l = format!("#trig_{}", plan::safe_local(tid));
                     arm.push(format!("scoreboard players set {l} dw.sys 0"));
                     disarm = Some(vec![format!("scoreboard players set {l} dw.sys 1")]);
                     latch = Some(l);
-                } else if let Some(f) = t.gate().written().requires_flags.first() {
-                    let fs = plan::flag_score(f.as_str());
+                } else if let Some(f) = act.requires_flags.first() {
+                    let fs = plan::flag_score(f);
                     arm.push(format!("scoreboard players set {} {fs} 1", plan::PARTY));
                     disarm = Some(vec![format!(
                         "scoreboard players set {} {fs} 0",
@@ -964,7 +976,12 @@ fn near_stand(h: &HlAct, at: [i32; 3]) -> Option<String> {
 /// anything else — nor after an objective completes. One template per block
 /// highlight whose act a firing or a completion ends: an objective's, and a
 /// trigger's that is `once` or whose block a press changes.
-pub(super) fn emit_highlight_spent_packtests(plan: &Plan, out: &mut BuildOutput, g: &Guide) {
+pub(super) fn emit_highlight_spent_packtests(
+    plan: &Plan,
+    out: &mut BuildOutput,
+    g: &Guide,
+    skips: &mut Skips,
+) {
     let ns = &plan.namespace;
     let c = plan.campaign;
     let title = artifact_title(c);
@@ -1027,7 +1044,12 @@ pub(super) fn emit_highlight_spent_packtests(plan: &Plan, out: &mut BuildOutput,
                 else {
                     continue;
                 };
-                if !t.gate().written().requires_state.is_empty() {
+                let act = plan::ActTerms::of(c, t.gate());
+                if !act.drivable() {
+                    skip(skips, format!("guide_highlight_spent_{s}"), act.unleaned);
+                    continue;
+                }
+                if !act.requires_state.is_empty() {
                     continue;
                 }
                 let pressed: Vec<([i32; 3], String, String)> = cells
@@ -1037,11 +1059,11 @@ pub(super) fn emit_highlight_spent_packtests(plan: &Plan, out: &mut BuildOutput,
                 if !t.once && pressed.is_empty() {
                     continue;
                 }
-                for f in t.gate().written().requires_flags {
-                    d.put(&plan::flag_score(f.as_str()), 1);
+                for f in &act.requires_flags {
+                    d.put(&plan::flag_score(f), 1);
                 }
-                for f in t.gate().written().forbids_flags {
-                    d.put(&plan::flag_score(f.as_str()), 0);
+                for f in &act.forbids_flags {
+                    d.put(&plan::flag_score(f), 0);
                 }
                 let l = format!("#trig_{}", plan::safe_local(tid));
                 b = packtest_header(&format!(

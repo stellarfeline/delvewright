@@ -114,6 +114,7 @@ pub(super) fn emit_v04_packtests(
     plan: &Plan,
     out: &mut BuildOutput,
     moves: &[crate::compiler::nav::MovePlan],
+    skips: &mut Skips,
 ) {
     let ns = &plan.namespace;
     let c = plan.campaign;
@@ -289,7 +290,16 @@ pub(super) fn emit_v04_packtests(
     // Simulating the record with `/data modify` reproduces exactly what vanilla
     // writes on a left-click — the primitive under test — without needing a bot
     // to swing. Emitted only when the collision exists.
-    if let Some((trigger, npc_id, npc_tag)) = first_strike_trigger_on_npc(plan) {
+    let strike = first_strike_trigger_on_npc(plan).and_then(|(trigger, npc_id, npc_tag)| {
+        match packtest_gate_drive(plan, trigger.gate(), true) {
+            Ok(drive) => Some((trigger, npc_id, npc_tag, drive)),
+            Err(unleaned) => {
+                skip(skips, "v04_strike_npc", unleaned);
+                None
+            }
+        }
+    });
+    if let Some((trigger, npc_id, npc_tag, gate_drive)) = strike {
         let id = plan::safe_local(trigger.id.as_str());
         let hitbox = format!("@e[type=minecraft:interaction,tag={npc_tag},limit=1]");
         let mut b = packtest_header(&format!(
@@ -324,7 +334,7 @@ pub(super) fn emit_v04_packtests(
         // arming gate reads — and those are batch-global, written by siblings and
         // held across ticks by the campaign-playthrough template. Leaving them to
         // whatever ran last is what made this test's verdict a race.
-        b.extend(packtest_gate_drive(plan, trigger.gate(), true));
+        b.extend(gate_drive);
         if trigger.once {
             b.push(format!("scoreboard players set #trig_{id} dw.sys 0"));
         }
@@ -582,7 +592,14 @@ pub(super) fn emit_v04_packtests(
             if gated.is_empty() {
                 continue;
             }
-            dialogue::emit_one_dialogue_mask_packtest(plan, npc, &probe.node_id, &gated, out);
+            dialogue::emit_one_dialogue_mask_packtest(
+                plan,
+                npc,
+                &probe.node_id,
+                &gated,
+                out,
+                skips,
+            );
         }
     }
 }

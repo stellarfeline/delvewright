@@ -251,6 +251,10 @@ pub(crate) fn liveness_of(
             .requires_state
             .iter()
             .all(|c| matches!(values.get(c.state.as_str()), Some(Some(v)) if satisfies(c, *v)));
+    // spec-0145 §7: a condition the gate does not lean on is absent to `may`
+    // (the volume may be live wherever its other terms allow) and shut to
+    // `is` (no proof rests on its coming true).
+    let is = is && gate.unleaned.is_empty();
     Liveness { may, is: is && may }
 }
 

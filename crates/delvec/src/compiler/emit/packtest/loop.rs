@@ -38,13 +38,27 @@ use super::*;
 /// function on the shared batch server, and the two never see each other's gate;
 /// each puts back every score it wrote ([`restoring_what_it_writes`]), so no
 /// other test of the batch sees it either.
-pub(super) fn emit_loop_packtests(plan: &Plan, out: &mut BuildOutput) {
+///
+/// The gate's terms are read to act ([`plan::ActTerms`]): its own and the
+/// lowered terms of every condition it leans on. A loop whose gate requires a
+/// condition it does not lean on has neither template, and both are skipped
+/// by name ([`Skip`]).
+pub(super) fn emit_loop_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
     for l in &plan.loops {
         let Some(decl) = loop_decl(plan, l) else {
             continue;
         };
+        let terms = plan::ActTerms::of(plan.campaign, decl.gate());
+        if !terms.drivable() {
+            skip(
+                skips,
+                format!("loop_{0}, loop_{0}_released", l.safe),
+                terms.unleaned,
+            );
+            continue;
+        }
         let tag = format!("dw_looptest_{}", l.safe);
         let sel = format!("@e[tag={tag},limit=1]");
         let at = l.cross();
@@ -77,30 +91,24 @@ pub(super) fn emit_loop_packtests(plan: &Plan, out: &mut BuildOutput) {
                 ));
             }
         };
-        let open: Vec<String> = decl
-            .gate()
-            .written()
+        let open: Vec<String> = terms
             .requires_flags
             .iter()
             .map(|f| {
                 format!(
                     "scoreboard players set {} {} 1",
                     plan::PARTY,
-                    plan::flag_score(f.as_str())
+                    plan::flag_score(f)
                 )
             })
-            .chain(decl.gate().written().forbids_flags.iter().map(|f| {
+            .chain(terms.forbids_flags.iter().map(|f| {
                 format!(
                     "scoreboard players reset {} {}",
                     plan::PARTY,
-                    plan::flag_score(f.as_str())
+                    plan::flag_score(f)
                 )
             }))
-            .chain(state_drive_lines(
-                plan,
-                decl.gate().written().requires_state,
-                true,
-            ))
+            .chain(state_drive_lines(plan, &terms.requires_state, true))
             .collect();
 
         // --- the loop holds and moves the body by exactly its offset ---
@@ -145,24 +153,20 @@ pub(super) fn emit_loop_packtests(plan: &Plan, out: &mut BuildOutput) {
         t.push(format!("kill @e[tag={tag}]"));
 
         // --- the loop stood down moves nothing ---
-        let shut: Vec<String> = if let Some(f) = decl.gate().written().forbids_flags.first() {
+        let shut: Vec<String> = if let Some(f) = terms.forbids_flags.first() {
             vec![format!(
                 "scoreboard players set {} {} 1",
                 plan::PARTY,
-                plan::flag_score(f.as_str())
+                plan::flag_score(f)
             )]
-        } else if let Some(f) = decl.gate().written().requires_flags.first() {
+        } else if let Some(f) = terms.requires_flags.first() {
             vec![format!(
                 "scoreboard players reset {} {}",
                 plan::PARTY,
-                plan::flag_score(f.as_str())
+                plan::flag_score(f)
             )]
         } else {
-            state_drive_lines(
-                plan,
-                decl.gate().written().requires_state.get(..1).unwrap_or(&[]),
-                false,
-            )
+            state_drive_lines(plan, terms.requires_state.get(..1).unwrap_or(&[]), false)
         };
         let mut r = packtest_header(&format!(
             "{title}: loop `{}` stood down moves nothing (spec-0086)",

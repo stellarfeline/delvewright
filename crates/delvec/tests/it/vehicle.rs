@@ -2785,7 +2785,13 @@ fn a_course_step_carries_how_long_its_race_may_still_run() {
     let step = exit(&graced);
     assert_eq!(step["race_wait_ticks"], 600, "{step:#}");
     let cp: serde_json::Value = serde_json::from_str(&text(&graced, "critical-path.json")).unwrap();
-    assert_eq!(cp["format_version"], 18);
+    // The format the export states is the engine's own: the `race_wait_ticks`
+    // field entered at 18 and the field set has grown since (spec-0145 §5.2,
+    // §5.3).
+    assert_eq!(
+        cp["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
+    );
     let open = course_build(
         "course-no-wait",
         course_bay(race(&["cp-bridge", "cp-east"], "")),

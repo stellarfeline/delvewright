@@ -107,7 +107,8 @@ pub(super) fn emit_packtest(
     waves: &WaveGeometry<'_>,
     payloads: &PayloadPlans,
     proved: &Proved<'_>,
-) {
+) -> Skips {
+    let mut skips = Skips::new();
     let Proved {
         asm_locks,
         watch_binding,
@@ -135,7 +136,7 @@ pub(super) fn emit_packtest(
 
     // spec-0082: per assembly, the body it spawns, every hit counter that rides
     // its hitbox, and its landing. Emits nothing for a campaign with none.
-    assembly::emit_assembly_packtests(plan, asm_locks, out);
+    assembly::emit_assembly_packtests(plan, asm_locks, out, &mut skips);
 
     // v0.3: one focused mechanism test per gameplay verb present in the campaign,
     // plus a flag-gate test. Each drives the compiler-generated mechanic functions
@@ -155,15 +156,15 @@ pub(super) fn emit_packtest(
     // the singleplayer pause-freeze contract. Emits nothing for a campaign with no
     // terminal dialogue option.
     dialogue::emit_dialogue_trigger_packtest(plan, out);
-    cast::emit_cast_packtests(plan, out);
+    cast::emit_cast_packtests(plan, out, &mut skips);
 
     // v0.4: prop-on-activation, despawn removes body+hitbox, move arrives at
     // target. Emits nothing when the campaign uses none of them.
-    npc::emit_v04_packtests(plan, out, moves);
+    npc::emit_v04_packtests(plan, out, moves, &mut skips);
 
     // round-8: two flag-gated click triggers on one NPC hitbox must both be
     // reachable. Emits nothing without such a pair.
-    trigger::emit_shared_hitbox_packtest(plan, out);
+    trigger::emit_shared_hitbox_packtest(plan, out, &mut skips);
 
     // The class trigger is one-shot per player. Emitted for every campaign
     // that declares a class, i.e. every campaign.
@@ -190,11 +191,11 @@ pub(super) fn emit_packtest(
 
     // spec-0031 lethal volumes: the runtime half — per volume its kill and
     // wording templates, and a staged volume's shut half.
-    lethal::emit_lethal_packtests(plan, out);
-    r#loop::emit_loop_packtests(plan, out);
+    lethal::emit_lethal_packtests(plan, out, &mut skips);
+    r#loop::emit_loop_packtests(plan, out, &mut skips);
     // spec-0102: a pulse's open edge, its cut and its re-arm. Emits nothing for
     // a campaign that declares no pulse.
-    pulse::emit_pulse_packtests(plan, out);
+    pulse::emit_pulse_packtests(plan, out, &mut skips);
     // spec-0135: a vehicle's seat and re-seat. Emits nothing for a campaign
     // that declares no vehicle.
     vehicle::emit_vehicle_packtests(plan, out);
@@ -207,7 +208,7 @@ pub(super) fn emit_packtest(
     // spec-0140: what a mode holds, gives back, and that it is left. Emits
     // nothing for a campaign that declares no mode.
     mode::emit_mode_packtests(plan, out);
-    economy::emit_economy_packtests(plan, out);
+    economy::emit_economy_packtests(plan, out, &mut skips);
     // spec-0076: a standing party datum's line follows the party value. Emits
     // nothing for a campaign whose standing datum, if any, is per-player.
     standing::emit_standing_packtests(plan, out);
@@ -236,7 +237,7 @@ pub(super) fn emit_packtest(
     trap::emit_trap_packtests(plan, out);
     // The gate's own template, independent of the dispenser one: a campaign
     // whose gated trap carries a command payload and no dispenser still owes it.
-    trap::emit_trap_gate_packtest(plan, out);
+    trap::emit_trap_gate_packtest(plan, out, &mut skips);
     trap::emit_payload_packtests(plan, out, payloads);
     // spec-0016 §1: resting at a bonfire moves the party respawn point and
     // re-seats its `respawns_on_rest` waves. Emits nothing without a bonfire.
@@ -284,23 +285,23 @@ pub(super) fn emit_packtest(
     guidance::emit_compass_packtests(plan, out, guide);
     guidance::emit_compass_wave_packtest(plan, out, guide);
     guidance::emit_journal_packtests(plan, out, guide, chrome);
-    guidance::emit_highlight_packtests(plan, out, guide);
-    guidance::emit_highlight_spent_packtests(plan, out, guide);
+    guidance::emit_highlight_packtests(plan, out, guide, &mut skips);
+    guidance::emit_highlight_spent_packtests(plan, out, guide, &mut skips);
     class::emit_class_apply_packtests(plan, out);
     npc::emit_npc_talk_packtests(plan, out);
     // Every environment trigger's own bundle, plus a presser's dispatch and
     // re-arm. Before this the presser bodies were the only per-object bodies in
     // the gallery the suite never executed at ANY depth — not driven, not even
     // reached transitively. Emits nothing for a campaign with no trigger.
-    trigger::emit_env_trigger_packtests(plan, out);
+    trigger::emit_env_trigger_packtests(plan, out, &mut skips);
     // spec-0145 §5.3: each `when` trigger the engine derives fires on its
     // condition turning true, and not before.
-    trigger::emit_when_trigger_packtests(plan, out);
+    trigger::emit_when_trigger_packtests(plan, out, &mut skips);
     objective::emit_condition_packtests(plan, out);
     trigger::emit_answer_heard_packtests(plan, out);
     // A left-click and a right-click on one block, one box: each reaches its
     // own press. Emits nothing for a campaign with no shared box.
-    trigger::emit_shared_box_packtests(plan, out);
+    trigger::emit_shared_box_packtests(plan, out, &mut skips);
     loot::emit_loot_packtests(plan, out, containers);
     // spec-0111 §5.3: every filled holder entity's own body, driven.
     holders::emit_holder_packtests(plan, out, holders);
@@ -352,6 +353,7 @@ pub(super) fn emit_packtest(
     // Last, over every template the emitters above wrote: a template that
     // re-runs `setup` and then the load takes the settled setup.
     settle_loads(ns, out);
+    skips
 }
 
 pub use party::{AbsentBinding, PartyBinding, absent_binding, party_binding};
@@ -727,13 +729,38 @@ fn wound_to_half(selector: &str) -> String {
 /// `q_far_hall` (which SETS that flag) and never clears it, and `v04_strike_npc`
 /// then failed or passed purely on whether it ran before or after that — the same
 /// bytes producing both verdicts. `DW0807` is the standing check.
-fn packtest_gate_drive(plan: &Plan, gate: Gate<'_>, satisfy: bool) -> Vec<String> {
+///
+/// **The terms it drives are the gate read to act** ([`plan::ActTerms`],
+/// spec-0145 §5.1): its own, with the lowered terms of every condition it
+/// leans on, which are what the guard writes for that condition. A condition
+/// the gate does not lean on is read by its score, which only the condition
+/// tick writes from the world, and nothing at a gate names the body or the
+/// script that would bring it about: no template can open such a gate or know
+/// it shut, so the drive is refused with the conditions' ids (`Err`), and
+/// the caller skips its template by name ([`Skip`]).
+fn packtest_gate_drive(
+    plan: &Plan,
+    gate: Gate<'_>,
+    satisfy: bool,
+) -> Result<Vec<String>, Vec<String>> {
+    let terms = plan::ActTerms::of(plan.campaign, gate);
+    if !terms.drivable() {
+        return Err(terms.unleaned);
+    }
+    Ok(act_terms_drive(plan, &terms, satisfy))
+}
+
+/// [`packtest_gate_drive`] over terms already read to act — the one body of
+/// the drive, for a gate a plan object keeps as copies
+/// ([`plan::ActTerms::of_copy`]). The caller has checked
+/// [`plan::ActTerms::drivable`].
+fn act_terms_drive(plan: &Plan, terms: &plan::ActTerms, satisfy: bool) -> Vec<String> {
     let party = plan::PARTY;
     let mut p: Vec<String> = Vec::new();
-    for f in gate.written().requires_flags {
+    for f in &terms.requires_flags {
         p.push(format!(
             "scoreboard players set {party} {} {}",
-            plan::flag_score(f.as_str()),
+            plan::flag_score(f),
             if satisfy { 1 } else { 0 }
         ));
     }
@@ -745,36 +772,65 @@ fn packtest_gate_drive(plan: &Plan, gate: Gate<'_>, satisfy: bool) -> Vec<String
     // wants the gate shut, and shutting it through the positive axis alone keeps
     // the template varying exactly one thing — a red then names its own cause
     // instead of leaving two candidate reasons the gate was closed.
-    for f in gate.written().forbids_flags {
+    for f in &terms.forbids_flags {
         p.push(format!(
             "scoreboard players set {party} {} 0",
-            plan::flag_score(f.as_str())
+            plan::flag_score(f)
         ));
     }
     // The v0.10 numeric axis (spec-0031): the datum is DRIVEN to a value that
     // opens or shuts the gate, for the same reason the flags are.
-    p.extend(state_drive_lines(
-        plan,
-        gate.written().requires_state,
-        satisfy,
-    ));
-    // spec-0145 §5.1: a condition the gate leans on (story-only) is written in
-    // the guard as its lowered terms, so the template drives those terms, by
-    // the one way a template brings a condition about or breaks it
-    // ([`objective::condition_drive`]); its holder is the acting player's
-    // `@s`, as `state_drive_lines`'. A condition the gate does not lean on is
-    // read by its score, which only the condition tick writes from the world:
-    // nothing at a gate names the body that would bring it about, so no line
-    // is driven for it and a template over such a gate proves the gate shut.
-    let table = delvewright_dsl::Conditions::of(plan.campaign);
-    for id in gate.written().requires_conditions {
-        if let (Some(r), Some(terms)) = (table.get(id), table.leaned_at_gate(id)) {
-            p.extend(objective::condition_drive(
-                plan, "@s", r, terms, None, None, satisfy,
-            ));
-        }
-    }
+    p.extend(state_drive_lines(plan, &terms.requires_state, satisfy));
     p
+}
+
+/// **A template the suite does not write** (spec-0145 §5.1), by name: the
+/// gate it would open requires a condition the gate does not lean on, which
+/// no template can bring about ([`packtest_gate_drive`]). The build counts
+/// every one on the `condition binding:` line and lists each in
+/// `validation/conditions.json`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Skip {
+    /// The template's name (its file under `test/`, without the extension),
+    /// or the template and the part of it left out (`dlg_mask_x: option 2`).
+    pub(crate) template: String,
+    /// The conditions the gate requires and does not lean on.
+    pub(crate) unleaned: Vec<String>,
+}
+
+/// [`packtest_gate_drive`] over an objective's gate. An objective whose gate
+/// requires a condition it does not lean on is `DW1157`, so a validated build
+/// never meets one; a tree that bypassed validation gets a line saying what
+/// is missing rather than a silent half drive.
+fn objective_gate_drive(plan: &Plan, o: &Objective, satisfy: bool) -> Vec<String> {
+    match packtest_gate_drive(plan, o.gate(), satisfy) {
+        Ok(lines) => lines,
+        Err(unleaned) => vec![format!(
+            "# objective `{}`: its gate requires {} which it does not lean on (DW1157)",
+            o.id().as_str(),
+            unleaned.join(", ")
+        )],
+    }
+}
+
+/// The skips of one suite, in the order the emitters met them.
+pub(crate) type Skips = Vec<Skip>;
+
+/// Record `template` as skipped for `unleaned`, and say so in a comment line
+/// for a template that is written without the part it skips.
+fn skip(skips: &mut Skips, template: impl Into<String>, unleaned: Vec<String>) -> String {
+    let template = template.into();
+    let line = format!(
+        "# skipped: {template} — its gate requires {}, which the gate does not lean on; no \
+         template brings it about (spec-0145 §5.1)",
+        unleaned
+            .iter()
+            .map(|c| format!("`{c}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    skips.push(Skip { template, unleaned });
+    line
 }
 
 /// The guard half of [`packtest_preamble`]: every progression term an
@@ -801,7 +857,7 @@ fn packtest_guards(plan: &Plan, quest_id: &str, o: &Objective, with_flags: bool)
     // the template owns it too — no mode, in both directions.
     p.extend(super::mode::mode_drive(plan.campaign, quest_id));
     p.extend(super::quorum::after_drive(plan.campaign, o));
-    p.extend(packtest_gate_drive(plan, o.gate(), with_flags));
+    p.extend(objective_gate_drive(plan, o, with_flags));
     // spec-0139 §4: an objective that declares a course reads its race's
     // finish latch, so the template owns it too — held, in both directions,
     // so a shut gate is shut by the one axis the caller varies.
