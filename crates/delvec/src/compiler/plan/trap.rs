@@ -89,12 +89,16 @@ pub(super) fn collect_traps(
             reset: t.reset,
             disarm,
             requires_flags: t
+                .gate()
+                .written()
                 .requires_flags
                 .iter()
                 .map(|f| f.as_str().to_string())
                 .collect(),
-            requires_state: t.requires_state.clone(),
+            requires_state: t.gate().written().requires_state.to_vec(),
             forbids_flags: t
+                .gate()
+                .written()
                 .forbids_flags
                 .iter()
                 .map(|f| f.as_str().to_string())

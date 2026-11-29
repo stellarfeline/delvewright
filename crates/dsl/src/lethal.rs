@@ -346,7 +346,7 @@ pub(crate) fn lethal_volume_checks(
 /// [`state_checks`], where every gate's `requires_state` is already read.
 pub(crate) fn lethal_stage_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     for (i, v) in c.quests.content.lethal_volumes.iter().enumerate() {
-        if v.when.is_some() && v.gate().is_empty() {
+        if v.when.is_some() && v.gate().written().is_empty() {
             d.push(Diagnostic::error(
                 codes::LETHAL_STAGE_GATE,
                 "quests",

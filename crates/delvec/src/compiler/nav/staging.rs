@@ -36,11 +36,15 @@ impl BranchGate {
     pub(in crate::compiler::nav) fn of(eff: &QuestEffect) -> Self {
         Self {
             requires: eff
+                .gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
                 .requires_flags()
                 .iter()
                 .map(|f| f.as_str().to_string())
                 .collect(),
             forbids: eff
+                .gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
                 .forbids_flags()
                 .iter()
                 .map(|f| f.as_str().to_string())

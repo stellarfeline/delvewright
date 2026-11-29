@@ -1007,9 +1007,31 @@ impl Walk<'_, '_> {
             .iter()
             .flat_map(|q| q.objectives.iter())
             .filter(|o| self.flow.objective_armed(o.id().as_str(), &self.st))
-            .filter(|o| self.state_terms_hold(o.requires_state(), undated_open))
+            .filter(|o| {
+                self.state_terms_hold(
+                    self.view(o.gate(), undated_open).requires_state(),
+                    undated_open,
+                )
+            })
             .map(|o| o.id().as_str().to_string())
             .collect()
+    }
+
+    /// The view of a gate this walk reads: a term the walk cannot decide reads
+    /// open (`undated_open`) to the proof that needs the gated thing not to act,
+    /// and shut to the one that needs it to act — the same choice
+    /// [`Self::state_terms_hold`] makes of an undatable datum.
+    fn view<'g>(
+        &self,
+        gate: delvewright_dsl::Gate<'g>,
+        undated_open: bool,
+    ) -> delvewright_dsl::Lowered<'g> {
+        let none = delvewright_dsl::Conditions::NONE;
+        if undated_open {
+            gate.to_abstain(&none)
+        } else {
+            gate.to_act(&none)
+        }
     }
 
     /// Whether every numeric term holds against the value this walk knows; a
@@ -1074,14 +1096,15 @@ impl Walk<'_, '_> {
         undated_open: bool,
     ) -> impl Iterator<Item = &delvewright_dsl::EnvTrigger> + '_ {
         self.flow.c.quests.content.triggers.iter().filter(move |t| {
-            t.requires_flags
+            let g = self.view(t.gate(), undated_open);
+            g.requires_flags()
                 .iter()
                 .all(|f| self.st.flags.contains(f.as_str()))
-                && !t
-                    .forbids_flags
+                && !g
+                    .forbids_flags()
                     .iter()
                     .any(|f| self.st.flags.contains(f.as_str()))
-                && self.state_terms_hold(&t.requires_state, undated_open)
+                && self.state_terms_hold(g.requires_state(), undated_open)
                 && match &t.serves {
                     Some(delvewright_dsl::Serves::Objective(o)) => {
                         !self.st.done_obj.contains(o.as_str())
@@ -1760,7 +1783,9 @@ impl<'a> Flow<'a> {
         let mut reads: Vec<String> = self
             .objective(&step.objective)
             .map(|o| {
-                o.requires_flags()
+                o.gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags()
                     .iter()
                     .map(|f| f.as_str().to_string())
                     .collect()
@@ -1874,12 +1899,24 @@ impl<'a> Flow<'a> {
         // spec-0133 §3 as amended: a clock settles its objective whatever the
         // objective's gate says, so an expiry is never held by the gate.
         let gated = !st8.expired.contains(&st.objective);
-        for f in obj.requires_flags().iter().filter(|_| gated) {
+        for f in obj
+            .gate()
+            .to_act(&delvewright_dsl::Conditions::NONE)
+            .requires_flags()
+            .iter()
+            .filter(|_| gated)
+        {
             if !st8.flags.contains(f.as_str()) {
                 return Some(Blocked::Requires(f.as_str().to_string()));
             }
         }
-        for f in obj.forbids_flags().iter().filter(|_| gated) {
+        for f in obj
+            .gate()
+            .to_act(&delvewright_dsl::Conditions::NONE)
+            .forbids_flags()
+            .iter()
+            .filter(|_| gated)
+        {
             if st8.flags.contains(f.as_str()) {
                 return Some(Blocked::Forbids(f.as_str().to_string()));
             }
@@ -1913,10 +1950,20 @@ impl<'a> Flow<'a> {
         if let Some(o) = self.objective(&step.objective) {
             r.objectives
                 .extend(o.after_edges().into_iter().map(|a| a.as_str().to_string()));
-            r.requires
-                .extend(o.requires_flags().iter().map(|f| f.as_str().to_string()));
-            r.forbids
-                .extend(o.forbids_flags().iter().map(|f| f.as_str().to_string()));
+            r.requires.extend(
+                o.gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string()),
+            );
+            r.forbids.extend(
+                o.gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .forbids_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string()),
+            );
             if let Objective::TalkTo { npc, .. } = o {
                 if let Some(t) = self.trees.iter().find(|t| t.npc == npc.as_str()) {
                     for opt in &t.options {
@@ -1942,12 +1989,24 @@ impl<'a> Flow<'a> {
             // gates read can move what the step finds.
             fn gates(effs: &[QuestEffect], r: &mut StepReads) {
                 for e in effs {
-                    r.requires
-                        .extend(e.requires_flags().iter().map(|f| f.as_str().to_string()));
-                    r.forbids
-                        .extend(e.forbids_flags().iter().map(|f| f.as_str().to_string()));
+                    r.requires.extend(
+                        e.gate()
+                            .to_act(&delvewright_dsl::Conditions::NONE)
+                            .requires_flags()
+                            .iter()
+                            .map(|f| f.as_str().to_string()),
+                    );
+                    r.forbids.extend(
+                        e.gate()
+                            .to_act(&delvewright_dsl::Conditions::NONE)
+                            .forbids_flags()
+                            .iter()
+                            .map(|f| f.as_str().to_string()),
+                    );
                     r.data.extend(
-                        e.requires_state()
+                        e.gate()
+                            .to_act(&delvewright_dsl::Conditions::NONE)
+                            .requires_state()
                             .iter()
                             .map(|c| c.state.as_str().to_string()),
                     );
@@ -2060,7 +2119,11 @@ impl<'a> Flow<'a> {
         for (i, step) in p.steps.iter().enumerate() {
             let pos = i + 1;
             if let Some(obj) = self.objective(&step.objective) {
-                for cmp in obj.requires_state() {
+                for cmp in obj
+                    .gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_state()
+                {
                     walk.gates += 1;
                     let id = cmp.state.as_str();
                     // A census gate is answered by the census its step
@@ -2355,6 +2418,8 @@ impl<'a> Flow<'a> {
             return false;
         }
         if obj
+            .gate()
+            .to_act(&delvewright_dsl::Conditions::NONE)
             .requires_flags()
             .iter()
             .any(|f| !st.flags.contains(f.as_str()))
@@ -2362,6 +2427,8 @@ impl<'a> Flow<'a> {
             return false;
         }
         if obj
+            .gate()
+            .to_act(&delvewright_dsl::Conditions::NONE)
             .forbids_flags()
             .iter()
             .any(|f| st.flags.contains(f.as_str()))
@@ -2654,8 +2721,18 @@ impl<'a> Flow<'a> {
             r.iter().any(|x| f.contains(x))
         };
         matches!((self.objective_quest(a), self.objective_quest(b)), (Some(qa), Some(qb)) if qa == qb)
-            && !exclusive(ga.requires_flags, gb.forbids_flags)
-            && !exclusive(gb.requires_flags, ga.forbids_flags)
+            && !exclusive(
+                ga.to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags(),
+                gb.to_act(&delvewright_dsl::Conditions::NONE)
+                    .forbids_flags(),
+            )
+            && !exclusive(
+                gb.to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags(),
+                ga.to_act(&delvewright_dsl::Conditions::NONE)
+                    .forbids_flags(),
+            )
             && !self.completes_before_armed(a, b)
             && !self.completes_before_armed(b, a)
     }
@@ -2717,10 +2794,14 @@ impl<'a> Flow<'a> {
             && self.objective(obj).is_none_or(|ob| {
                 self.after_open(ob, st)
                     && ob
+                        .gate()
+                        .to_abstain(&delvewright_dsl::Conditions::NONE)
                         .requires_flags()
                         .iter()
                         .all(|f| st.flags.contains(f.as_str()))
                     && !ob
+                        .gate()
+                        .to_abstain(&delvewright_dsl::Conditions::NONE)
                         .forbids_flags()
                         .iter()
                         .any(|f| st.flags.contains(f.as_str()))
@@ -2997,10 +3078,14 @@ impl<'a> Flow<'a> {
         };
         for (i, e) in effs.iter().enumerate() {
             let gated = !e
+                .gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
                 .requires_flags()
                 .iter()
                 .all(|f| st.flags.contains(f.as_str()))
-                || e.forbids_flags()
+                || e.gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .forbids_flags()
                     .iter()
                     .any(|f| st.flags.contains(f.as_str()));
             // A numeric term this walk can decide and that does not hold closes
@@ -3008,6 +3093,8 @@ impl<'a> Flow<'a> {
             // closing answer: `None` is undatable, and an undatable gate has not
             // been shown to close.
             let numerically_closed = e
+                .gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
                 .requires_state()
                 .iter()
                 .any(|cmp| value(st, &pinned, cmp.state.as_str()).satisfies(cmp) == Some(false));
@@ -3023,11 +3110,16 @@ impl<'a> Flow<'a> {
             let path = format!("{base}/{i}");
             // Open, but only because a term could not be dated: the walk goes
             // on through it, and the line is recorded as not decided.
-            let undatable = e.requires_state().iter().any(|cmp| {
-                value(st, &pinned, cmp.state.as_str())
-                    .satisfies(cmp)
-                    .is_none()
-            });
+            let undatable = e
+                .gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .requires_state()
+                .iter()
+                .any(|cmp| {
+                    value(st, &pinned, cmp.state.as_str())
+                        .satisfies(cmp)
+                        .is_none()
+                });
             if undatable {
                 st.undecided.push(path.clone());
             }
@@ -3204,6 +3296,8 @@ impl<'a> Flow<'a> {
                     let expires = expired.contains(oid);
                     if !expires
                         && !obj
+                            .gate()
+                            .to_act(&delvewright_dsl::Conditions::NONE)
                             .requires_flags()
                             .iter()
                             .all(|f| s.flags.contains(f.as_str()))
@@ -3321,12 +3415,16 @@ fn flatten_trees(c: &Campaign) -> Vec<TreeModel> {
                     node: ni,
                     next: opt.next.as_ref().map(|d| d.as_str().to_string()),
                     requires: opt
-                        .requires_flags
+                        .gate()
+                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .requires_flags()
                         .iter()
                         .map(|f| f.as_str().into())
                         .collect(),
                     forbids: opt
-                        .forbids_flags
+                        .gate()
+                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .forbids_flags()
                         .iter()
                         .map(|f| f.as_str().into())
                         .collect(),
@@ -3366,7 +3464,13 @@ fn cast_roots(c: &Campaign) -> BTreeMap<String, Vec<CastRoot>> {
                     .push(CastRoot {
                         quest: q.id.as_str().to_string(),
                         root: r.as_str().to_string(),
-                        requires: p.requires_flags.iter().map(|f| f.as_str().into()).collect(),
+                        requires: p
+                            .gate()
+                            .to_act(&delvewright_dsl::Conditions::NONE)
+                            .requires_flags()
+                            .iter()
+                            .map(|f| f.as_str().into())
+                            .collect(),
                     });
             }
         }
@@ -3656,36 +3760,96 @@ pub fn gate_flags(c: &Campaign) -> BTreeSet<String> {
     };
     for q in &c.quests.content.quests {
         for o in &q.objectives {
-            eat(o.requires_flags(), &mut out);
-            eat(o.forbids_flags(), &mut out);
+            eat(
+                o.gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags(),
+                &mut out,
+            );
+            eat(
+                o.gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .forbids_flags(),
+                &mut out,
+            );
         }
     }
     for t in &c.quests.content.triggers {
-        eat(&t.requires_flags, &mut out);
-        eat(&t.forbids_flags, &mut out);
+        eat(
+            t.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .requires_flags(),
+            &mut out,
+        );
+        eat(
+            t.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .forbids_flags(),
+            &mut out,
+        );
     }
     for t in &c.quests.content.traps {
-        eat(&t.requires_flags, &mut out);
-        eat(&t.forbids_flags, &mut out);
+        eat(
+            t.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .requires_flags(),
+            &mut out,
+        );
+        eat(
+            t.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .forbids_flags(),
+            &mut out,
+        );
     }
     // A loop's gate is its release (spec-0086): a branch flag only a loop reads
     // still decides which world the party walks.
     for l in &c.quests.content.loops {
-        eat(&l.requires_flags, &mut out);
-        eat(&l.forbids_flags, &mut out);
+        eat(
+            l.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .requires_flags(),
+            &mut out,
+        );
+        eat(
+            l.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .forbids_flags(),
+            &mut out,
+        );
     }
     for tree in &c.dialogue.content.dialogues {
         for node in &tree.nodes {
             for o in &node.options {
-                eat(&o.requires_flags, &mut out);
-                eat(&o.forbids_flags, &mut out);
+                eat(
+                    o.gate()
+                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .requires_flags(),
+                    &mut out,
+                );
+                eat(
+                    o.gate()
+                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .forbids_flags(),
+                    &mut out,
+                );
             }
         }
     }
     crate::compiler::plan::for_each_effect_root(c, &mut |_site, effs| {
         for e in effs {
             e.visit_deep(&mut |x| {
-                for f in x.requires_flags().iter().chain(x.forbids_flags()) {
+                for f in x
+                    .gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags()
+                    .iter()
+                    .chain(
+                        x.gate()
+                            .to_act(&delvewright_dsl::Conditions::NONE)
+                            .forbids_flags(),
+                    )
+                {
                     out.insert(f.as_str().to_string());
                 }
             });
@@ -3694,8 +3858,15 @@ pub fn gate_flags(c: &Campaign) -> BTreeSet<String> {
     // spec-0088: a lethal volume live from a story stage reads its flags too.
     for v in &c.quests.content.lethal_volumes {
         let g = v.gate();
-        eat(g.requires_flags, &mut out);
-        eat(g.forbids_flags, &mut out);
+        eat(
+            g.to_act(&delvewright_dsl::Conditions::NONE)
+                .requires_flags(),
+            &mut out,
+        );
+        eat(
+            g.to_act(&delvewright_dsl::Conditions::NONE).forbids_flags(),
+            &mut out,
+        );
     }
     out
 }

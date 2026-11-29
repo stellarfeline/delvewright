@@ -246,7 +246,16 @@ fn apply(
     state: &mut GateState,
     anchors: &BTreeMap<(String, String), ResolvedAnchor>,
 ) {
-    let conditional = !e.requires_flags().is_empty() || !e.forbids_flags().is_empty();
+    let conditional = !e
+        .gate()
+        .to_act(&delvewright_dsl::Conditions::NONE)
+        .requires_flags()
+        .is_empty()
+        || !e
+            .gate()
+            .to_act(&delvewright_dsl::Conditions::NONE)
+            .forbids_flags()
+            .is_empty();
     if let Some(a) = e.close_gate_anchor() {
         if let Some(region) = gate_region(anchors, a.as_str()) {
             if conditional {

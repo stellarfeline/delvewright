@@ -273,11 +273,25 @@ fn trigger_shut_under_open(
     a: &delvewright_dsl::EnvTrigger,
     b: &delvewright_dsl::EnvTrigger,
 ) -> bool {
-    let set: Vec<&str> = b.requires_flags.iter().map(|f| f.as_str()).collect();
+    let set: Vec<&str> = b
+        .gate()
+        .written()
+        .requires_flags
+        .iter()
+        .map(|f| f.as_str())
+        .collect();
     // Shut if a required flag is not among the flags this assignment sets, or a
     // forbidden flag is.
-    a.requires_flags.iter().any(|f| !set.contains(&f.as_str()))
-        || a.forbids_flags.iter().any(|f| set.contains(&f.as_str()))
+    a.gate()
+        .written()
+        .requires_flags
+        .iter()
+        .any(|f| !set.contains(&f.as_str()))
+        || a.gate()
+            .written()
+            .forbids_flags
+            .iter()
+            .any(|f| set.contains(&f.as_str()))
 }
 
 /// Generated PackTest for the round-8 island defect: **two flag-gated click triggers
@@ -317,7 +331,13 @@ pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput) {
     // the batch server is shared).
     let mut flags: Vec<&str> = Vec::new();
     for t in [early, late] {
-        for f in t.requires_flags.iter().chain(t.forbids_flags.iter()) {
+        for f in t
+            .gate()
+            .written()
+            .requires_flags
+            .iter()
+            .chain(t.gate().written().forbids_flags.iter())
+        {
             if !flags.contains(&f.as_str()) {
                 flags.push(f.as_str());
             }
@@ -333,7 +353,13 @@ pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput) {
         let mut v: Vec<String> = flags
             .iter()
             .map(|f| {
-                let want = usize::from(t.requires_flags.iter().any(|r| r.as_str() == *f));
+                let want = usize::from(
+                    t.gate()
+                        .written()
+                        .requires_flags
+                        .iter()
+                        .any(|r| r.as_str() == *f),
+                );
                 format!(
                     "scoreboard players set {} {} {want}",
                     plan::PARTY,
@@ -341,7 +367,11 @@ pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput) {
                 )
             })
             .collect();
-        v.extend(state_drive_lines(plan, t.requires_state.as_slice(), true));
+        v.extend(state_drive_lines(
+            plan,
+            t.gate().written().requires_state,
+            true,
+        ));
         v
     };
 
@@ -576,18 +606,22 @@ fn answer_drive(plan: &Plan, a: &crate::compiler::pressable::AnswerPlan, sel: &s
                 if !shut && t.once { 1 } else { 0 }
             ));
             if shut {
-                if let Some(f) = t.requires_flags.first() {
+                if let Some(f) = t.gate().written().requires_flags.first() {
                     v.push(format!(
                         "scoreboard players set {party} {} 0",
                         plan::flag_score(f.as_str())
                     ));
-                } else if let Some(f) = t.forbids_flags.first() {
+                } else if let Some(f) = t.gate().written().forbids_flags.first() {
                     v.push(format!(
                         "scoreboard players set {party} {} 1",
                         plan::flag_score(f.as_str())
                     ));
-                } else if !t.requires_state.is_empty() {
-                    v.extend(state_drive_lines(plan, &t.requires_state, false));
+                } else if !t.gate().written().requires_state.is_empty() {
+                    v.extend(state_drive_lines(
+                        plan,
+                        t.gate().written().requires_state,
+                        false,
+                    ));
                 }
             }
             match &t.serves {
@@ -595,9 +629,9 @@ fn answer_drive(plan: &Plan, a: &crate::compiler::pressable::AnswerPlan, sel: &s
                     plan,
                     o.as_str(),
                     if shut {
-                        if t.requires_flags.is_empty()
-                            && t.forbids_flags.is_empty()
-                            && t.requires_state.is_empty()
+                        if t.gate().written().requires_flags.is_empty()
+                            && t.gate().written().forbids_flags.is_empty()
+                            && t.gate().written().requires_state.is_empty()
                         {
                             None
                         } else {
@@ -611,9 +645,9 @@ fn answer_drive(plan: &Plan, a: &crate::compiler::pressable::AnswerPlan, sel: &s
                     if shut {
                         let gs = plan::safe_local(g.as_str());
                         if !plan.shortcuts.iter().any(|s| s.gate_anchor == g.as_str())
-                            && t.requires_flags.is_empty()
-                            && t.forbids_flags.is_empty()
-                            && t.requires_state.is_empty()
+                            && t.gate().written().requires_flags.is_empty()
+                            && t.gate().written().forbids_flags.is_empty()
+                            && t.gate().written().requires_state.is_empty()
                         {
                             v.push(format!("scoreboard players set #gseal_{gs} dw.sys 0"));
                             v.push(format!("scoreboard players set #gsealed_{gs} dw.sys 0"));

@@ -115,16 +115,20 @@ pub(super) fn plan_npc(npc: &Npc, tree: &NpcDialogue) -> NpcPlan {
                 completes,
                 sets_flags,
                 requires_flags: opt
+                    .gate()
+                    .written()
                     .requires_flags
                     .iter()
                     .map(|f| f.as_str().to_string())
                     .collect(),
                 forbids_flags: opt
+                    .gate()
+                    .written()
                     .forbids_flags
                     .iter()
                     .map(|f| f.as_str().to_string())
                     .collect(),
-                requires_state: opt.requires_state.clone(),
+                requires_state: opt.gate().written().requires_state.to_vec(),
                 sets_time,
                 sets_weather,
                 sets_checkpoints,

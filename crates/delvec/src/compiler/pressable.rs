@@ -1010,22 +1010,10 @@ impl AnswerPlan {
     /// owner's state, read by `press_<id>` from `#pst_<owner>`, never typed
     /// here.
     pub fn trigger(&self) -> EnvTrigger {
-        EnvTrigger {
-            id: delvewright_dsl::TriggerId(self.id()),
-            at: self.at.clone().map(delvewright_dsl::AnchorId),
-            prop: None,
-            answers: None,
-            release: false,
-            serves: None,
-            highlight: None,
-            clues: Vec::new(),
-            on: self.on.clone(),
-            requires_flags: Vec::new(),
-            forbids_flags: Vec::new(),
-            requires_state: Vec::new(),
-            once: false,
-            audience: delvewright_dsl::TriggerAudience::Presser,
-            effects: vec![
+        let mut t = EnvTrigger::ungated(
+            delvewright_dsl::TriggerId(self.id()),
+            self.on.clone(),
+            vec![
                 delvewright_dsl::Verb::Narrate(delvewright_dsl::Narration {
                     text: self.text.clone(),
                     style: Some(delvewright_dsl::NarrateStyle::Actionbar),
@@ -1033,7 +1021,11 @@ impl AnswerPlan {
                 })
                 .into(),
             ],
-        }
+        );
+        t.at = self.at.clone().map(delvewright_dsl::AnchorId);
+        t.once = false;
+        t.audience = delvewright_dsl::TriggerAudience::Presser;
+        t
     }
 }
 

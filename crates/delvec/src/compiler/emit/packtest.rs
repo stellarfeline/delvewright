@@ -726,7 +726,7 @@ fn wound_to_half(selector: &str) -> String {
 fn packtest_gate_drive(plan: &Plan, gate: Gate<'_>, satisfy: bool) -> Vec<String> {
     let party = plan::PARTY;
     let mut p: Vec<String> = Vec::new();
-    for f in gate.requires_flags {
+    for f in gate.written().requires_flags {
         p.push(format!(
             "scoreboard players set {party} {} {}",
             plan::flag_score(f.as_str()),
@@ -741,7 +741,7 @@ fn packtest_gate_drive(plan: &Plan, gate: Gate<'_>, satisfy: bool) -> Vec<String
     // wants the gate shut, and shutting it through the positive axis alone keeps
     // the template varying exactly one thing — a red then names its own cause
     // instead of leaving two candidate reasons the gate was closed.
-    for f in gate.forbids_flags {
+    for f in gate.written().forbids_flags {
         p.push(format!(
             "scoreboard players set {party} {} 0",
             plan::flag_score(f.as_str())
@@ -749,7 +749,11 @@ fn packtest_gate_drive(plan: &Plan, gate: Gate<'_>, satisfy: bool) -> Vec<String
     }
     // The v0.10 numeric axis (spec-0031): the datum is DRIVEN to a value that
     // opens or shuts the gate, for the same reason the flags are.
-    p.extend(state_drive_lines(plan, gate.requires_state, satisfy));
+    p.extend(state_drive_lines(
+        plan,
+        gate.written().requires_state,
+        satisfy,
+    ));
     p
 }
 

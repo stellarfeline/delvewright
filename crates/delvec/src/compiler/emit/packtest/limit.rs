@@ -132,13 +132,13 @@ pub(super) fn open_and_close(
         ));
     }
     open.extend(packtest_gate_drive(plan, o.gate(), true));
-    for f in o.requires_flags() {
+    for f in o.gate().written().requires_flags {
         close.push(format!(
             "scoreboard players set {p} {} 0",
             plan::flag_score(f.as_str())
         ));
     }
-    for cmp in o.requires_state() {
+    for cmp in o.gate().written().requires_state {
         close.push(format!(
             "scoreboard players set {} {} {}",
             super::super::state::state_holder(plan, &cmp.state),
@@ -201,7 +201,7 @@ pub(super) fn held_still(plan: &Plan, o: &Objective) -> (Vec<String>, Vec<String
     let ns = &plan.namespace;
     let q = &plan.campaign.quests.content;
     let (mut hold, mut give_back) = (Vec::new(), Vec::new());
-    let counted = o.requires_state().iter().any(|cmp| {
+    let counted = o.gate().written().requires_state.iter().any(|cmp| {
         q.state_decl(cmp.state.as_str())
             .is_some_and(|d| d.counts.is_some())
     });
@@ -457,7 +457,9 @@ fn shut_term(plan: &Plan, o: &Objective) -> Option<ShutTerm> {
     let (mut flags, mut data) = (BTreeSet::new(), BTreeSet::new());
     expiry_writes(o.limit()?.on_expire(), &mut flags, &mut data);
     if let Some(f) = o
-        .requires_flags()
+        .gate()
+        .written()
+        .requires_flags
         .iter()
         .find(|f| !flags.contains(f.as_str()))
     {
@@ -470,7 +472,7 @@ fn shut_term(plan: &Plan, o: &Objective) -> Option<ShutTerm> {
             restore: Vec::new(),
         });
     }
-    if let Some(cmp) = o.requires_state().iter().find(|cmp| {
+    if let Some(cmp) = o.gate().written().requires_state.iter().find(|cmp| {
         !data.contains(cmp.state.as_str())
             && super::super::state::state_holder(plan, &cmp.state) == p
     }) {
@@ -481,7 +483,9 @@ fn shut_term(plan: &Plan, o: &Objective) -> Option<ShutTerm> {
         });
     }
     let f = o
-        .forbids_flags()
+        .gate()
+        .written()
+        .forbids_flags
         .iter()
         .find(|f| !flags.contains(f.as_str()))?;
     let score = plan::flag_score(f.as_str());

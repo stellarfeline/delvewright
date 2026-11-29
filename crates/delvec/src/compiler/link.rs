@@ -538,13 +538,25 @@ pub fn collect(campaign: &Campaign, anchors: &AnchorTable) -> (Vec<LinkPlan>, Ve
                     Some((_, r)) => cells_of(r),
                     None => Vec::new(),
                 };
-                let mut requires_state = trig.requires_state.clone();
+                let mut requires_state = trig.gate().written().requires_state.to_vec();
                 let mut when_requires = Vec::new();
                 let mut when_forbids = Vec::new();
                 for g in &t.guards {
-                    when_requires.extend(g.requires_flags.iter().map(|f| f.as_str().to_string()));
-                    when_forbids.extend(g.forbids_flags.iter().map(|f| f.as_str().to_string()));
-                    requires_state.extend(g.requires_state.iter().cloned());
+                    when_requires.extend(
+                        g.gate()
+                            .written()
+                            .requires_flags
+                            .iter()
+                            .map(|f| f.as_str().to_string()),
+                    );
+                    when_forbids.extend(
+                        g.gate()
+                            .written()
+                            .forbids_flags
+                            .iter()
+                            .map(|f| f.as_str().to_string()),
+                    );
+                    requires_state.extend(g.gate().written().requires_state.iter().cloned());
                 }
                 links.push(LinkPlan {
                     trigger_id: trig.id.as_str().to_string(),
@@ -566,11 +578,15 @@ pub fn collect(campaign: &Campaign, anchors: &AnchorTable) -> (Vec<LinkPlan>, Ve
                     to: to_cell,
                     tick: t.tick,
                     requires_flags: trig
+                        .gate()
+                        .written()
                         .requires_flags
                         .iter()
                         .map(|f| f.as_str().to_string())
                         .collect(),
                     forbids_flags: trig
+                        .gate()
+                        .written()
                         .forbids_flags
                         .iter()
                         .map(|f| f.as_str().to_string())
@@ -687,13 +703,19 @@ fn pass_writes(list: &[QuestEffect]) -> Vec<GateContradiction> {
 
 /// Whether `a` and `b` can never both fire in one firing of `line`'s list:
 /// the `when` gates of the list effects they sit under exclude each other
-/// ([`delvewright_dsl::Gate::exclusions`]) on a flag or datum the list's own
+/// ([`delvewright_dsl::Lowered::exclusions`]) on a flag or datum the list's own
 /// pass never writes. Those two gates are tested in the one body that pass
 /// runs, so with that key unwritten they read one state, and a contradiction
 /// between them is a proof. Gates tested anywhere else — a `sequence` step's
 /// own `when`, run when the step runs — are never read as exclusive here.
 fn exclusive(line: &Line<'_>, writes: &[GateContradiction], a: &Timed<'_>, b: &Timed<'_>) -> bool {
-    let (ga, gb) = (line.list[a.top].gate(), line.list[b.top].gate());
+    // An exclusion withholds a refusal, so it rests only on what the two
+    // gates provably refuse together: each read as it reads to abstain.
+    let none = delvewright_dsl::Conditions::NONE;
+    let (ga, gb) = (
+        line.list[a.top].gate().to_abstain(&none),
+        line.list[b.top].gate().to_abstain(&none),
+    );
     ga.exclusions(&gb).iter().any(|k| !writes.contains(k))
 }
 

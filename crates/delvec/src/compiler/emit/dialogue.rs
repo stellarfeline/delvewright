@@ -234,8 +234,8 @@ pub(super) fn has_gated_dialogue(c: &delvewright_dsl::Campaign) -> bool {
         .flat_map(|t| &t.nodes)
         .flat_map(|n| &n.options)
         .any(|o| {
-            !o.requires_flags.is_empty()
-                || !o.forbids_flags.is_empty()
+            !o.gate().written().requires_flags.is_empty()
+                || !o.gate().written().forbids_flags.is_empty()
                 || o.effects
                     .iter()
                     .any(|e| matches!(e, DialogueEffect::CompleteObjective { .. }))
@@ -346,7 +346,7 @@ pub(super) fn emit_dialogs(plan: &Plan, chrome: &delvewright_dsl::Chrome) -> Vec
             .enumerate()
             .map(|(j, off)| {
                 (
-                    !off.gate().is_empty(),
+                    !off.gate().written().is_empty(),
                     dialog_button(
                         tr(&off.label),
                         off.tooltip.as_deref(),

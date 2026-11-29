@@ -254,10 +254,10 @@ pub(super) fn trigger_poll_guards(
     // uninitialized flag score counts as "not set").
     let required = format!(
         "{}{}",
-        party_flag_gate(&t.requires_flags),
+        party_flag_gate(t.gate().written().requires_flags),
         // DSL v0.10 (spec-0031). A trigger's arming gate is a party predicate
         // (`DW0503` keeps `player`-scoped data out of it).
-        state_cond(plan, &t.requires_state, false)
+        state_cond(plan, t.gate().written().requires_state, false)
     );
     let flag_guard = if required.is_empty() {
         required
@@ -265,6 +265,8 @@ pub(super) fn trigger_poll_guards(
         format!("{} ", required.trim_start())
     };
     let forbid_guard: String = t
+        .gate()
+        .written()
         .forbids_flags
         .iter()
         .map(|f| {

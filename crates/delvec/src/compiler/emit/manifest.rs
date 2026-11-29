@@ -968,20 +968,26 @@ pub(super) fn step_census(plan: &Plan, s: &plan::Step) -> Vec<Value> {
             }
             _ => None,
         });
-    let terms: &[delvewright_dsl::StateCompare] = if let Some(o) = s.objective() {
+    // The census rows a step needs are the ones its gate must hold at for the
+    // step to act: the gate read to act.
+    let conditions = delvewright_dsl::Conditions::NONE;
+    let gate = if let Some(o) = s.objective() {
         q.quests
             .iter()
             .flat_map(|x| &x.objectives)
             .find(|x| x.id().as_str() == o)
-            .map_or(&[], |x| x.requires_state())
+            .map(|x| x.gate())
     } else if let Some(t) = s.trigger() {
         q.triggers
             .iter()
             .find(|x| x.id.as_str() == t)
-            .map_or(&[], |x| x.requires_state.as_slice())
+            .map(|x| x.gate())
     } else {
-        &[]
-    };
+        None
+    }
+    .unwrap_or(delvewright_dsl::Gate::OPEN)
+    .to_act(&conditions);
+    let terms = gate.requires_state();
     census_needs(terms.iter().chain(entered.iter()))
         .into_iter()
         .filter_map(|(cmp, count)| {

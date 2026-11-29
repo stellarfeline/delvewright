@@ -217,16 +217,20 @@ pub fn npc_casts(c: &Campaign) -> BTreeMap<String, NpcCast> {
                     quest: qid.clone(),
                     scene: idx,
                     requires_flags: p
+                        .gate()
+                        .written()
                         .requires_flags
                         .iter()
                         .map(|f| f.as_str().to_string())
                         .collect(),
                     forbids_flags: p
+                        .gate()
+                        .written()
                         .forbids_flags
                         .iter()
                         .map(|f| f.as_str().to_string())
                         .collect(),
-                    requires_state: p.requires_state.clone(),
+                    requires_state: p.gate().written().requires_state.to_vec(),
                     placement: pi,
                 });
             }
@@ -242,8 +246,17 @@ pub fn npc_casts(c: &Campaign) -> BTreeMap<String, NpcCast> {
 /// [`crate::compiler::branch`]'s `DW0483` and [`station`] both read it, so "which
 /// placement governs this branch" has exactly one answer in the compiler.
 pub fn selects(p: &CastPlacement, flags: &BTreeSet<String>) -> bool {
-    p.requires_flags.iter().all(|f| flags.contains(f.as_str()))
-        && !p.forbids_flags.iter().any(|f| flags.contains(f.as_str()))
+    p.gate()
+        .to_act(&delvewright_dsl::Conditions::NONE)
+        .requires_flags()
+        .iter()
+        .all(|f| flags.contains(f.as_str()))
+        && !p
+            .gate()
+            .to_act(&delvewright_dsl::Conditions::NONE)
+            .forbids_flags()
+            .iter()
+            .any(|f| flags.contains(f.as_str()))
 }
 
 /// Where the ledger stations one NPC at one beat, once a branch's flags are

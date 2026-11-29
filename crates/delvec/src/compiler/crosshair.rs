@@ -272,8 +272,20 @@ fn scene<'a>(plan: &Plan<'a>, quest: &'a delvewright_dsl::Quest) -> Vec<Target<'
                 anchor: mark.display(),
                 cell,
                 root: root_of(p),
-                requires: p.requires_flags.iter().map(|f| f.as_str()).collect(),
-                forbids: p.forbids_flags.iter().map(|f| f.as_str()).collect(),
+                requires: p
+                    .gate()
+                    .to_abstain(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags()
+                    .iter()
+                    .map(|f| f.as_str())
+                    .collect(),
+                forbids: p
+                    .gate()
+                    .to_abstain(&delvewright_dsl::Conditions::NONE)
+                    .forbids_flags()
+                    .iter()
+                    .map(|f| f.as_str())
+                    .collect(),
             });
         }
     }

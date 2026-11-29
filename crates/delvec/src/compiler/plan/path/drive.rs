@@ -249,7 +249,18 @@ impl Scene<'_> {
         if t.once && h.spent.contains(t.id.as_str()) {
             return Pressed::Refused;
         }
-        match self.holds(h, &t.requires_flags, &t.forbids_flags, &t.requires_state) {
+        match self.holds(
+            h,
+            t.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .requires_flags(),
+            t.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .forbids_flags(),
+            t.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .requires_state(),
+        ) {
             None => return Pressed::Undecidable,
             Some(false) => return Pressed::Refused,
             Some(true) => {}
@@ -261,9 +272,15 @@ impl Scene<'_> {
         for e in &t.effects {
             match self.holds(
                 &next,
-                e.requires_flags(),
-                e.forbids_flags(),
-                e.requires_state(),
+                e.gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags(),
+                e.gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .forbids_flags(),
+                e.gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_state(),
             ) {
                 None => return Pressed::Undecidable,
                 Some(false) => continue,
@@ -322,9 +339,15 @@ impl Scene<'_> {
             for e in *list {
                 if !self.holds(
                     next,
-                    e.requires_flags(),
-                    e.forbids_flags(),
-                    e.requires_state(),
+                    e.gate()
+                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .requires_flags(),
+                    e.gate()
+                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .forbids_flags(),
+                    e.gate()
+                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .requires_state(),
                 )? {
                     continue;
                 }
@@ -508,7 +531,11 @@ pub(crate) fn flag_state_terms<'t>(
     ) {
         for e in list {
             let depth = above.len();
-            above.extend(e.requires_state());
+            above.extend(
+                e.gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_state(),
+            );
             if let delvewright_dsl::Verb::SetFlag { flag: f, .. } = &e.verb
                 && f.as_str() == flag
             {
@@ -531,10 +558,21 @@ pub(crate) fn flag_state_terms<'t>(
     let mut out: Vec<&delvewright_dsl::StateCompare> = Vec::new();
     let mut found = false;
     walk(&t.effects, flag, &mut Vec::new(), &mut out, &mut found);
-    if !found || (out.is_empty() && t.requires_state.is_empty()) {
+    if !found
+        || (out.is_empty()
+            && t.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .requires_state()
+                .is_empty())
+    {
         return Vec::new();
     }
-    let mut all: Vec<&delvewright_dsl::StateCompare> = t.requires_state.iter().collect();
+    let mut all: Vec<&delvewright_dsl::StateCompare> = t
+        .gate()
+        .to_act(&delvewright_dsl::Conditions::NONE)
+        .requires_state()
+        .iter()
+        .collect();
     for c in out {
         if !all.contains(&c) {
             all.push(c);
@@ -550,7 +588,12 @@ pub(crate) fn flag_state_terms<'t>(
 /// the path already performs. A flag set behind a numeric gate on a nested
 /// line is not a count.
 fn counted_opens(campaign: &Campaign, t: &EnvTrigger, flags: &[&str]) -> bool {
-    if !t.requires_state.is_empty() {
+    if !t
+        .gate()
+        .to_act(&delvewright_dsl::Conditions::NONE)
+        .requires_state()
+        .is_empty()
+    {
         return false;
     }
     flags.iter().all(|flag| {
@@ -569,7 +612,7 @@ fn counted_opens(campaign: &Campaign, t: &EnvTrigger, flags: &[&str]) -> bool {
         !nested_gate
             && t.effects.iter().enumerate().all(|(i, e)| {
                 !matches!(&e.verb, delvewright_dsl::Verb::SetFlag { flag: f, .. } if f.as_str() == *flag)
-                    || e.requires_state().is_empty()
+                    || e.gate().to_act(&delvewright_dsl::Conditions::NONE).requires_state().is_empty()
                     || super::triggers::count_needed(campaign, t, i).is_some()
             })
     })
@@ -901,6 +944,8 @@ pub(super) fn drive_presses(
             continue;
         };
         let goal: Vec<&delvewright_dsl::StateCompare> = obj
+            .gate()
+            .to_act(&delvewright_dsl::Conditions::NONE)
             .requires_state()
             .iter()
             .filter(|c| driven.contains(c.state.as_str()))

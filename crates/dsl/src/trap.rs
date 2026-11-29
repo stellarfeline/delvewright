@@ -90,17 +90,17 @@ pub struct Trap {
     /// Flags that must be set before the trap is considered active (mirrors
     /// [`EnvTrigger::requires_flags`]). Default empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_flags: Vec<FlagId>,
+    pub(crate) requires_flags: Vec<FlagId>,
     /// Negative flag gate (DSL v0.6): the trap is considered inactive while ANY
     /// listed flag is set (mirrors [`EnvTrigger::forbids_flags`]). Default empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forbids_flags: Vec<FlagId>,
+    pub(crate) forbids_flags: Vec<FlagId>,
     /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison must
     /// hold for this gate to be open. The third field of the one gate, carried by
     /// every gate consumer — never by the verb that first wanted it. Default
     /// empty: no numeric term.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_state: Vec<StateCompare>,
+    pub(crate) requires_state: Vec<StateCompare>,
 }
 
 impl Trap {

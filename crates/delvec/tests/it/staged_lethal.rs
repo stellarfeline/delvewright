@@ -552,7 +552,7 @@ fn the_volume_is_the_eighth_gate_consumer() {
     let mut seen: Vec<String> = Vec::new();
     let binding = for_each_gate(&c, &mut |site, gate| {
         if site.consumer == GateConsumer::LethalVolume {
-            seen.push(format!("{} {}", site.path, gate.terms()));
+            seen.push(format!("{} {}", site.path, gate.written().terms()));
         }
     });
     assert_eq!(

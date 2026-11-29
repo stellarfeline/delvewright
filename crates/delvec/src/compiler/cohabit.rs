@@ -301,8 +301,14 @@ pub fn check_one_body_per_mark<'a>(plan: &Plan<'a>) -> (CohabitBinding, Result<(
     let mut fold = |e: &'a QuestEffect, live: &mut BTreeSet<&'a str>| {
         // Only an UNCONDITIONAL entry of a permanent body proves anything about
         // what is standing later in this timeline.
-        if e.requires_flags().is_empty()
-            && e.forbids_flags().is_empty()
+        if e.gate()
+            .to_act(&delvewright_dsl::Conditions::NONE)
+            .requires_flags()
+            .is_empty()
+            && e.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .forbids_flags()
+                .is_empty()
             && let Some(id) = e.body_entry()
             && let Some(p) = at.get(id)
             && permanent(id)
@@ -342,9 +348,21 @@ pub fn check_one_body_per_mark<'a>(plan: &Plan<'a>) -> (CohabitBinding, Result<(
     for d in &c.dialogue.content.dialogues {
         for node in &d.nodes {
             for opt in &node.options {
-                let ungated = opt.requires_flags.is_empty()
-                    && opt.forbids_flags.is_empty()
-                    && opt.requires_state.is_empty();
+                let ungated = opt
+                    .gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags()
+                    .is_empty()
+                    && opt
+                        .gate()
+                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .forbids_flags()
+                        .is_empty()
+                    && opt
+                        .gate()
+                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .requires_state()
+                        .is_empty();
                 let mut live = live0.clone();
                 for e in &opt.effects {
                     let Some(id) = e.body_entry() else { continue };

@@ -470,10 +470,24 @@ fn read_deep(
     aftermath: &mut Vec<Aftermath>,
     terms: &mut Vec<StateCompare>,
 ) {
-    for f in e.requires_flags().iter().chain(e.forbids_flags()) {
+    for f in e
+        .gate()
+        .to_act(&delvewright_dsl::Conditions::NONE)
+        .requires_flags()
+        .iter()
+        .chain(
+            e.gate()
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .forbids_flags(),
+        )
+    {
         inputs.insert(InputKey::Flag(f.as_str().to_string()));
     }
-    for t in e.requires_state() {
+    for t in e
+        .gate()
+        .to_act(&delvewright_dsl::Conditions::NONE)
+        .requires_state()
+    {
         inputs.insert(InputKey::Datum(t.state.as_str().to_string()));
         terms.push(t.clone());
     }
@@ -834,13 +848,13 @@ fn gate_words(c: &Campaign, path: &str) -> String {
             return;
         }
         let mut parts: Vec<String> = Vec::new();
-        for f in e.requires_flags() {
+        for f in e.gate().written().requires_flags {
             parts.push(format!("requires {}", f.as_str()));
         }
-        for f in e.forbids_flags() {
+        for f in e.gate().written().forbids_flags {
             parts.push(format!("forbids {}", f.as_str()));
         }
-        for t in e.requires_state() {
+        for t in e.gate().written().requires_state {
             parts.push(format!("{} {} {}", t.state.as_str(), t.op.token(), t.value));
         }
         if !parts.is_empty() {

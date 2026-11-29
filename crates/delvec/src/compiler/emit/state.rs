@@ -431,7 +431,8 @@ pub(super) fn declared_flags(c: &delvewright_dsl::Campaign) -> std::collections:
     for q in &c.quests.content.quests {
         for entry in q.cast.values() {
             for p in entry.placements() {
-                for f in p.requires_flags.iter().chain(&p.forbids_flags) {
+                let gate = p.gate().written();
+                for f in gate.requires_flags.iter().chain(gate.forbids_flags) {
                     out.insert(f.as_str().to_string());
                 }
             }

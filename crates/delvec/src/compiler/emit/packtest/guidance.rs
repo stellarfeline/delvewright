@@ -125,10 +125,10 @@ fn isolate(plan: &Plan, open: &[&Watched], d: &mut Drive) {
     for w in open {
         let o = &c.quests.content.quests[w.quest].objectives[w.objective];
         let g = o.gate();
-        for f in g.requires_flags {
+        for f in g.written().requires_flags {
             d.put(&plan::flag_score(f.as_str()), 1);
         }
-        for f in g.forbids_flags {
+        for f in g.written().forbids_flags {
             d.put(&plan::flag_score(f.as_str()), 0);
         }
     }
@@ -137,7 +137,7 @@ fn isolate(plan: &Plan, open: &[&Watched], d: &mut Drive) {
 /// Whether `w` can be made pending by [`isolate`]: its gate reads flags only.
 fn drivable(plan: &Plan, w: &Watched) -> bool {
     let o = &plan.campaign.quests.content.quests[w.quest].objectives[w.objective];
-    o.requires_state().is_empty()
+    o.gate().written().requires_state.is_empty()
 }
 
 /// Whether `a` (transitively) follows `b` inside their quest.
@@ -550,10 +550,10 @@ pub(super) fn emit_journal_packtests(
     if let Some(n) = next {
         let o = &c.quests.content.quests[n.quest].objectives[n.objective];
         let gate = o.gate();
-        for f in gate.requires_flags {
+        for f in gate.written().requires_flags {
             d.put(&plan::flag_score(f.as_str()), 1);
         }
-        for f in gate.forbids_flags {
+        for f in gate.written().forbids_flags {
             d.put(&plan::flag_score(f.as_str()), 0);
         }
     }
@@ -721,13 +721,13 @@ pub(super) fn emit_highlight_packtests(plan: &Plan, out: &mut BuildOutput, g: &G
                 else {
                     continue;
                 };
-                if !t.requires_state.is_empty() {
+                if !t.gate().written().requires_state.is_empty() {
                     continue;
                 }
-                for f in &t.requires_flags {
+                for f in t.gate().written().requires_flags {
                     d.put(&plan::flag_score(f.as_str()), 1);
                 }
-                for f in &t.forbids_flags {
+                for f in t.gate().written().forbids_flags {
                     d.put(&plan::flag_score(f.as_str()), 0);
                 }
                 if t.once {
@@ -735,7 +735,7 @@ pub(super) fn emit_highlight_packtests(plan: &Plan, out: &mut BuildOutput, g: &G
                     arm.push(format!("scoreboard players set {l} dw.sys 0"));
                     disarm = Some(vec![format!("scoreboard players set {l} dw.sys 1")]);
                     latch = Some(l);
-                } else if let Some(f) = t.requires_flags.first() {
+                } else if let Some(f) = t.gate().written().requires_flags.first() {
                     let fs = plan::flag_score(f.as_str());
                     arm.push(format!("scoreboard players set {} {fs} 1", plan::PARTY));
                     disarm = Some(vec![format!(
@@ -1027,7 +1027,7 @@ pub(super) fn emit_highlight_spent_packtests(plan: &Plan, out: &mut BuildOutput,
                 else {
                     continue;
                 };
-                if !t.requires_state.is_empty() {
+                if !t.gate().written().requires_state.is_empty() {
                     continue;
                 }
                 let pressed: Vec<([i32; 3], String, String)> = cells
@@ -1037,10 +1037,10 @@ pub(super) fn emit_highlight_spent_packtests(plan: &Plan, out: &mut BuildOutput,
                 if !t.once && pressed.is_empty() {
                     continue;
                 }
-                for f in &t.requires_flags {
+                for f in t.gate().written().requires_flags {
                     d.put(&plan::flag_score(f.as_str()), 1);
                 }
-                for f in &t.forbids_flags {
+                for f in t.gate().written().forbids_flags {
                     d.put(&plan::flag_score(f.as_str()), 0);
                 }
                 let l = format!("#trig_{}", plan::safe_local(tid));

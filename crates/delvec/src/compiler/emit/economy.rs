@@ -22,7 +22,7 @@ pub(super) fn shops<'a>(plan: &'a Plan) -> Vec<(usize, &'a delvewright_dsl::Shop
 pub(super) fn gated_offers(sh: &delvewright_dsl::Shop) -> Vec<&delvewright_dsl::ShopOffer> {
     sh.offers
         .iter()
-        .filter(|off| !off.gate().is_empty())
+        .filter(|off| !off.gate().written().is_empty())
         .collect()
 }
 
@@ -181,21 +181,22 @@ pub(super) fn emit_shop_functions(plan: &Plan) -> Vec<(String, String)> {
         ));
         for (j, off) in sh.offers.iter().enumerate() {
             let mut body: Vec<String> = vec!["scoreboard players reset @s dw.shop".to_string()];
-            for f in &off.requires_flags {
+            let gate = off.gate().written();
+            for f in gate.requires_flags {
                 body.push(format!(
                     "execute unless score {} {} matches 1 run return fail",
                     plan::PARTY,
                     plan::flag_score(f.as_str())
                 ));
             }
-            for f in &off.forbids_flags {
+            for f in gate.forbids_flags {
                 body.push(format!(
                     "execute if score {} {} matches 1 run return fail",
                     plan::PARTY,
                     plan::flag_score(f.as_str())
                 ));
             }
-            for clause in state_clauses(plan, &off.requires_state, true) {
+            for clause in state_clauses(plan, gate.requires_state, true) {
                 body.push(format!("execute {clause} run return fail"));
             }
             body.extend(emit_effect_bundle(

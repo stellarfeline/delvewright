@@ -44,20 +44,37 @@
 use crate::StateCompare;
 use crate::envelope::Campaign;
 use crate::ids::FlagId;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 /// A gate, as one value: everything that decides whether the thing carrying it
 /// may happen.
 ///
 /// Borrowed rather than owned, so `gate()` is free on every consumer and no
 /// consumer has to store a second copy of its own fields.
+///
+/// **Its fields are private, and it is read through one of three views**
+/// (spec-0145 §7), so no reader can take a gate's terms without choosing what
+/// it proves:
+///
+/// * [`Gate::written`] — the terms as the document has them: for emission, for
+///   validity (`DW0847`, the reference checks, the ledgers) and for nothing that
+///   judges attainment;
+/// * [`Gate::to_act`] — the terms a proof reads when it needs the gated thing
+///   **to act**: a term the proof cannot lean on is read shut;
+/// * [`Gate::to_abstain`] — the terms a proof reads when it needs the gated
+///   thing **not to act**: a term the proof cannot lean on is read absent.
+///
+/// The two lowered views take the campaign's [`Conditions`]. A gate with no
+/// condition term reads the same through all three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gate<'a> {
     /// Flags that must all be set (DSL v0.3/v0.4).
-    pub requires_flags: &'a [FlagId],
+    requires_flags: &'a [FlagId],
     /// Flags whose being set suppresses this (DSL v0.6).
-    pub forbids_flags: &'a [FlagId],
+    forbids_flags: &'a [FlagId],
     /// Numeric comparisons that must all hold (DSL v0.10, spec-0031).
-    pub requires_state: &'a [StateCompare],
+    requires_state: &'a [StateCompare],
 }
 
 impl<'a> Gate<'a> {
@@ -83,6 +100,93 @@ impl<'a> Gate<'a> {
         requires_state: &[],
     };
 
+    /// **The gate as the document has it** (spec-0145 §7): for emission, for
+    /// validity and for ledgers — never for a judgement of attainment.
+    pub fn written(&self) -> Written<'a> {
+        Written {
+            requires_flags: self.requires_flags,
+            forbids_flags: self.forbids_flags,
+            requires_state: self.requires_state,
+        }
+    }
+
+    /// **The gate as a proof that needs the gated thing to act reads it**
+    /// (spec-0145 §7): the lowered flags and comparisons, shut on any term the
+    /// proof cannot lean on.
+    pub fn to_act(&self, conditions: &Conditions<'_>) -> Lowered<'a> {
+        self.lowered(conditions)
+    }
+
+    /// **The gate as a proof that needs the gated thing not to act reads it**
+    /// (spec-0145 §7): the lowered flags and comparisons, with every term the
+    /// proof cannot lean on absent.
+    pub fn to_abstain(&self, conditions: &Conditions<'_>) -> Lowered<'a> {
+        self.lowered(conditions)
+    }
+
+    /// The lowering both proof views share. With no condition term the lowered
+    /// gate is the written one, term for term.
+    fn lowered(&self, conditions: &Conditions<'_>) -> Lowered<'a> {
+        let _ = conditions;
+        Lowered {
+            requires_flags: self.requires_flags,
+            forbids_flags: self.forbids_flags,
+            requires_state: self.requires_state,
+        }
+    }
+}
+
+/// One gate field of an objective, whose terms only the views of [`Gate`]
+/// read outside this crate.
+///
+/// An objective is an enum, and a variant's field cannot be private; this
+/// newtype is what keeps its terms behind the views. It is transparent to serde
+/// and to the schema, so the document and the exported schema are unchanged.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct GateList<T>(pub(crate) Vec<T>);
+
+impl<T> Default for GateList<T> {
+    fn default() -> Self {
+        GateList(Vec::new())
+    }
+}
+
+impl<T> GateList<T> {
+    /// Whether the field is empty — what serde skips on.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// The conditions a campaign declares, as the two proof views of a [`Gate`]
+/// read them (spec-0145 §4, §7). A campaign declares none yet, so this is the
+/// empty table everywhere: [`Conditions::NONE`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Conditions<'c> {
+    _of: std::marker::PhantomData<&'c Campaign>,
+}
+
+impl<'c> Conditions<'c> {
+    /// The empty table: no condition is declared.
+    pub const NONE: Conditions<'static> = Conditions {
+        _of: std::marker::PhantomData,
+    };
+}
+
+/// A gate **as written** ([`Gate::written`]): the document's own terms, for
+/// emission, validity and ledgers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Written<'a> {
+    /// Flags that must all be set.
+    pub requires_flags: &'a [FlagId],
+    /// Flags whose being set suppresses the gated thing.
+    pub forbids_flags: &'a [FlagId],
+    /// Numeric comparisons that must all hold.
+    pub requires_state: &'a [StateCompare],
+}
+
+impl Written<'_> {
     /// True if this gate constrains nothing — the thing carrying it is
     /// unconditional, and emission writes it verbatim with no `execute` wrapper.
     pub fn is_empty(&self) -> bool {
@@ -95,6 +199,56 @@ impl<'a> Gate<'a> {
     /// ledger reports.
     pub fn terms(&self) -> usize {
         self.requires_flags.len() + self.forbids_flags.len() + self.requires_state.len()
+    }
+}
+
+/// A gate **as a proof reads it** ([`Gate::to_act`], [`Gate::to_abstain`]): the
+/// flags and comparisons the proof judges attainment by, lowered from every
+/// term the gate carries.
+///
+/// Read through its accessors, so its representation is the lowering's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lowered<'a> {
+    requires_flags: &'a [FlagId],
+    forbids_flags: &'a [FlagId],
+    requires_state: &'a [StateCompare],
+}
+
+impl<'a> Lowered<'a> {
+    /// Flags that must all be set.
+    pub fn requires_flags(&self) -> &'a [FlagId] {
+        self.requires_flags
+    }
+
+    /// Flags whose being set suppresses the gated thing.
+    pub fn forbids_flags(&self) -> &'a [FlagId] {
+        self.forbids_flags
+    }
+
+    /// Numeric comparisons that must all hold.
+    pub fn requires_state(&self) -> &'a [StateCompare] {
+        self.requires_state
+    }
+
+    /// True if the lowered gate constrains nothing.
+    pub fn is_empty(&self) -> bool {
+        self.requires_flags.is_empty()
+            && self.forbids_flags.is_empty()
+            && self.requires_state.is_empty()
+    }
+
+    /// **Every reason this gate and `other` can never both hold**, read as the
+    /// proof that took both views reads them — the arithmetic of
+    /// [`Written::exclusions`], asked of the lowered terms.
+    pub fn exclusions(&self, other: &Lowered<'_>) -> Vec<GateContradiction> {
+        conjunction_contradictions(&[
+            (self.requires_flags, self.forbids_flags, self.requires_state),
+            (
+                other.requires_flags,
+                other.forbids_flags,
+                other.requires_state,
+            ),
+        ])
     }
 }
 
@@ -116,6 +270,19 @@ impl crate::Objective {
             self.requires_flags(),
             self.forbids_flags(),
             self.requires_state(),
+        )
+    }
+}
+
+impl crate::Guard {
+    /// The gate this `when` declares, as one value — what an effect, a lethal
+    /// volume and a pulse answer, and what an enclosing `when` a walk carries
+    /// down is read through.
+    pub fn gate(&self) -> Gate<'_> {
+        Gate::of(
+            &self.requires_flags,
+            &self.forbids_flags,
+            &self.requires_state,
         )
     }
 }
@@ -178,10 +345,7 @@ impl crate::CastPlacement {
 impl crate::ShopOffer {
     /// This offer's whole gate, as one value (DSL v0.10, spec-0032) — a **price
     /// is a gate**, so a shop declares no comparison surface of its own.
-    ///
-    /// Defined beside the other six rather than on the type, for the reason the
-    /// section header gives: the list of gate consumers is one fact.
-    pub fn gate_view(&self) -> Gate<'_> {
+    pub fn gate(&self) -> Gate<'_> {
         Gate::of(
             &self.requires_flags,
             &self.forbids_flags,
@@ -208,10 +372,7 @@ impl crate::LethalVolume {
     ///
     /// [`Guard`]: crate::Guard
     pub fn gate(&self) -> Gate<'_> {
-        match &self.when {
-            Some(g) => Gate::of(&g.requires_flags, &g.forbids_flags, &g.requires_state),
-            None => Gate::OPEN,
-        }
+        self.when.as_ref().map_or(Gate::OPEN, crate::Guard::gate)
     }
 }
 
@@ -221,10 +382,7 @@ impl crate::Pulse {
     ///
     /// [`Guard`]: crate::Guard
     pub fn gate(&self) -> Gate<'_> {
-        match &self.when {
-            Some(g) => Gate::of(&g.requires_flags, &g.forbids_flags, &g.requires_state),
-            None => Gate::OPEN,
-        }
+        self.when.as_ref().map_or(Gate::OPEN, crate::Guard::gate)
     }
 }
 
@@ -472,10 +630,11 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
                      gated: &mut usize,
                      terms: &mut usize| {
         sites[slot_of(consumer)].1 += 1;
-        if !gate.is_empty() {
+        let written = gate.written();
+        if !written.is_empty() {
             *gated += 1;
         }
-        *terms += gate.terms();
+        *terms += written.terms();
         f(&GateSite { consumer, path }, gate);
     };
 
@@ -570,7 +729,7 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
             visit(
                 GateConsumer::ShopOffer,
                 format!("/content/shops/{si}/offers/{oi}"),
-                off.gate_view(),
+                off.gate(),
                 &mut sites,
                 &mut gated,
                 &mut terms,
@@ -650,7 +809,7 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
 /// terms leaves open — an interval with holes, or a pinned point.
 ///
 /// This is the arithmetic shared by every question of the form "can this gate
-/// ever open, and at what value?": [`Gate::contradiction`] asks it per gate,
+/// ever open, and at what value?": [`Written::contradiction`] asks it per gate,
 /// and the compiler's cast-ladder solver asks it per clause while also
 /// *refusing* sibling terms ([`DatumSet::forbid`]). It lives here, on the gate,
 /// because a gate is the object class the question is about — a copy beside
@@ -794,7 +953,7 @@ impl DatumSet {
     }
 }
 
-/// Why a gate can never open (see [`Gate::contradiction`]).
+/// Why a gate can never open (see [`Written::contradiction`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GateContradiction {
     /// The same flag is both required and forbidden.
@@ -804,7 +963,14 @@ pub enum GateContradiction {
     Datum(String),
 }
 
-impl Gate<'_> {
+/// A gate's three axes, as the one arithmetic of exclusion reads them.
+type Axes<'g> = (&'g [FlagId], &'g [FlagId], &'g [StateCompare]);
+
+impl<'g> Written<'g> {
+    fn axes(&self) -> Axes<'g> {
+        (self.requires_flags, self.forbids_flags, self.requires_state)
+    }
+
     /// The first reason this gate can NEVER open, or `None` for a satisfiable
     /// gate.
     ///
@@ -812,7 +978,9 @@ impl Gate<'_> {
     /// on both lists, or one datum's terms intersect to the empty set. Terms on
     /// distinct flags/datums are independent and cannot contradict each other.
     pub fn contradiction(&self) -> Option<GateContradiction> {
-        conjunction_contradictions(&[*self]).into_iter().next()
+        conjunction_contradictions(&[self.axes()])
+            .into_iter()
+            .next()
     }
 
     /// **Every reason this gate and `other` can never both hold** against one
@@ -820,7 +988,7 @@ impl Gate<'_> {
     /// satisfies both.
     ///
     /// Two gates are mutually exclusive exactly when their conjunction is a
-    /// gate that can never open, so this is [`Gate::contradiction`]'s
+    /// gate that can never open, so this is [`Written::contradiction`]'s
     /// arithmetic asked of the two together: a flag one requires and the other
     /// forbids, or a datum whose terms across both intersect to the empty set.
     /// Nothing else proves exclusivity — two gates on distinct flags or data
@@ -829,28 +997,28 @@ impl Gate<'_> {
     /// moments must also show that no write to the named flag or datum falls
     /// between them. Every reason is returned, not the first, so that caller
     /// can find one nothing writes.
-    pub fn exclusions(&self, other: &Gate<'_>) -> Vec<GateContradiction> {
-        conjunction_contradictions(&[*self, *other])
+    pub fn exclusions(&self, other: &Written<'_>) -> Vec<GateContradiction> {
+        conjunction_contradictions(&[self.axes(), other.axes()])
     }
 }
 
 /// Every flag and every datum on which the conjunction of `gates` is empty, in
 /// a fixed order: flags in first-required order, then data by id (ADR-0006).
-/// The one arithmetic behind [`Gate::contradiction`] and [`Gate::exclusions`].
-fn conjunction_contradictions(gates: &[Gate<'_>]) -> Vec<GateContradiction> {
+/// The one arithmetic behind [`Written::contradiction`] and [`Written::exclusions`].
+fn conjunction_contradictions(gates: &[Axes<'_>]) -> Vec<GateContradiction> {
     let mut out = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
-    for g in gates {
-        for f in g.requires_flags {
-            let forbidden = gates.iter().any(|h| h.forbids_flags.contains(f));
+    for (requires_flags, _, _) in gates {
+        for f in *requires_flags {
+            let forbidden = gates.iter().any(|(_, forbids, _)| forbids.contains(f));
             if forbidden && seen.insert(f.as_str()) {
                 out.push(GateContradiction::Flag(f.as_str().to_string()));
             }
         }
     }
     let mut per: std::collections::BTreeMap<&str, DatumSet> = std::collections::BTreeMap::new();
-    for g in gates {
-        for t in g.requires_state {
+    for (_, _, requires_state) in gates {
+        for t in *requires_state {
             per.entry(t.state.as_str())
                 .or_default()
                 .require(t.op, t.value);
@@ -870,8 +1038,8 @@ mod tests {
 
     #[test]
     fn open_gate_is_empty() {
-        assert!(Gate::OPEN.is_empty());
-        assert_eq!(Gate::OPEN.terms(), 0);
+        assert!(Gate::OPEN.written().is_empty());
+        assert_eq!(Gate::OPEN.written().terms(), 0);
     }
 
     /// Every consumer names a stage and a label, and the stages are exactly the
@@ -975,7 +1143,7 @@ mod tests {
         use crate::StateCompare;
         use crate::ids::FlagId;
         let f: Vec<FlagId> = vec![FlagId("flag/paid".to_string())];
-        let g = Gate::of(&f, &f, &[]);
+        let g = Gate::of(&f, &f, &[]).written();
         assert_eq!(
             g.contradiction(),
             Some(GateContradiction::Flag("flag/paid".to_string()))
@@ -992,12 +1160,12 @@ mod tests {
                 value: 3,
             },
         ];
-        let g = Gate::of(&[], &[], &terms);
+        let g = Gate::of(&[], &[], &terms).written();
         assert_eq!(
             g.contradiction(),
             Some(GateContradiction::Datum("state/toll".to_string()))
         );
-        assert_eq!(Gate::OPEN.contradiction(), None);
+        assert_eq!(Gate::OPEN.written().contradiction(), None);
     }
 
     /// Two gates exclude each other exactly when their conjunction cannot open:
@@ -1010,9 +1178,9 @@ mod tests {
         use crate::ids::{FlagId, StateId};
         let x = vec![FlagId("flag/x".to_string())];
         let y = vec![FlagId("flag/y".to_string())];
-        let requires_x = Gate::of(&x, &[], &[]);
-        let forbids_x = Gate::of(&[], &x, &[]);
-        let forbids_y = Gate::of(&[], &y, &[]);
+        let requires_x = Gate::of(&x, &[], &[]).written();
+        let forbids_x = Gate::of(&[], &x, &[]).written();
+        let forbids_y = Gate::of(&[], &y, &[]).written();
         assert_eq!(
             forbids_x.exclusions(&requires_x),
             vec![GateContradiction::Flag("flag/x".to_string())]
@@ -1027,7 +1195,7 @@ mod tests {
             "distinct flags can both hold"
         );
         assert!(requires_x.exclusions(&requires_x).is_empty());
-        assert!(requires_x.exclusions(&Gate::OPEN).is_empty());
+        assert!(requires_x.exclusions(&Gate::OPEN.written()).is_empty());
         let cmp = |op, value| StateCompare {
             state: StateId("state/tide".to_string()),
             op,
@@ -1037,19 +1205,22 @@ mod tests {
         let low = [cmp(AtMost, 4)];
         let mid = [cmp(AtMost, 5)];
         assert_eq!(
-            Gate::of(&[], &[], &high).exclusions(&Gate::of(&[], &[], &low)),
+            Gate::of(&[], &[], &high)
+                .written()
+                .exclusions(&Gate::of(&[], &[], &low).written()),
             vec![GateContradiction::Datum("state/tide".to_string())]
         );
         assert!(
             Gate::of(&[], &[], &high)
-                .exclusions(&Gate::of(&[], &[], &mid))
+                .written()
+                .exclusions(&Gate::of(&[], &[], &mid).written())
                 .is_empty(),
             "ranges meeting at 5 both hold at 5"
         );
         // Every reason is named, so a caller can pick one nothing writes.
-        let both = Gate::of(&x, &[], &high);
+        let both = Gate::of(&x, &[], &high).written();
         assert_eq!(
-            both.exclusions(&Gate::of(&[], &x, &low)),
+            both.exclusions(&Gate::of(&[], &x, &low).written()),
             vec![
                 GateContradiction::Flag("flag/x".to_string()),
                 GateContradiction::Datum("state/tide".to_string()),

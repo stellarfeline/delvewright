@@ -103,7 +103,7 @@ impl<'a> Plan<'a> {
 /// site.
 pub fn gate_terms_of(campaign: &Campaign, gate: delvewright_dsl::gate::Gate<'_>) -> Vec<GateTerm> {
     let mut out: Vec<GateTerm> = Vec::new();
-    for f in gate.requires_flags {
+    for f in gate.written().requires_flags {
         out.push(GateTerm {
             objective: flag_score(f.as_str()),
             party: true,
@@ -112,7 +112,7 @@ pub fn gate_terms_of(campaign: &Campaign, gate: delvewright_dsl::gate::Gate<'_>)
             negate: false,
         });
     }
-    for f in gate.forbids_flags {
+    for f in gate.written().forbids_flags {
         out.push(GateTerm {
             objective: flag_score(f.as_str()),
             party: true,
@@ -121,7 +121,7 @@ pub fn gate_terms_of(campaign: &Campaign, gate: delvewright_dsl::gate::Gate<'_>)
             negate: true,
         });
     }
-    out.extend(state_terms_of(campaign, gate.requires_state));
+    out.extend(state_terms_of(campaign, gate.written().requires_state));
     out
 }
 

@@ -410,7 +410,9 @@ impl<'a> Records<'a> {
                         OutcomeAt::Option {
                             tree, node, option, ..
                         } => c.dialogue.content.dialogues[*tree].nodes[*node].options[*option]
-                            .requires_flags
+                            .gate()
+                            .to_act(&delvewright_dsl::Conditions::NONE)
+                            .requires_flags()
                             .iter()
                             .all(|f| run.flags.contains(f.as_str())),
                         // A bundle the world performs fires where its gate holds.
@@ -426,6 +428,8 @@ impl<'a> Records<'a> {
                                 crate::compiler::ending::act_of_owner(other, root)
                                     .is_some_and(|a| world.performs.contains(&a))
                                     && effect
+                                        .gate()
+                                        .to_act(&delvewright_dsl::Conditions::NONE)
                                         .requires_flags()
                                         .iter()
                                         .all(|f| run.flags.contains(f.as_str()))

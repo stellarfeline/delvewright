@@ -295,7 +295,7 @@ fn a_guarded_move_is_gated_and_still_resolves_in_its_beat_area() {
         .collect();
     assert_eq!(moves.len(), 1, "the fixture declares exactly one move-npc");
     assert_eq!(
-        moves[0].requires_flags().len(),
+        moves[0].gate().written().requires_flags.len(),
         1,
         "the guard is read through the one accessor, off `when` and not off the verb"
     );

@@ -359,24 +359,10 @@ impl BodyAnswer<'_> {
             (BodyRef::Actor(_), BodyPress::Struck) => delvewright_dsl::TriggerOn::Strike,
             (BodyRef::Actor(_), BodyPress::Touched) => delvewright_dsl::TriggerOn::Use,
         };
-        EnvTrigger {
-            id: delvewright_dsl::TriggerId(self.trigger_id.clone()),
-            at: None,
-            prop: None,
-            answers: None,
-            release: false,
-            serves: None,
+        let mut t = EnvTrigger::ungated(
+            delvewright_dsl::TriggerId(self.trigger_id.clone()),
             on,
-            requires_flags: Vec::new(),
-            forbids_flags: Vec::new(),
-            requires_state: Vec::new(),
-            once: false,
-            audience: delvewright_dsl::TriggerAudience::Presser,
-            // An answer is a reply to a blow, not an act the party is guided
-            // to (spec-0104 §7): nothing lights the body for it.
-            highlight: None,
-            clues: Vec::new(),
-            effects: vec![
+            vec![
                 Verb::Narrate(delvewright_dsl::Narration {
                     text: self.text.clone(),
                     style: Some(delvewright_dsl::NarrateStyle::Actionbar),
@@ -384,7 +370,13 @@ impl BodyAnswer<'_> {
                 })
                 .into(),
             ],
-        }
+        );
+        t.once = false;
+        t.audience = delvewright_dsl::TriggerAudience::Presser;
+        // An answer is a reply to a blow, not an act the party is guided
+        // to (spec-0104 §7): nothing lights the body for it.
+        t.highlight = None;
+        t
     }
 
     /// The tag of the box this answer rides, and what owns it.
