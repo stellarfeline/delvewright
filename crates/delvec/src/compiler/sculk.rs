@@ -264,14 +264,63 @@ pub(crate) fn possible<'a>(
     writes: &'a [Write],
     c: [i32; 3],
 ) -> Vec<(&'a str, String)> {
+    possible_among(blocks, writes.iter(), c)
+}
+
+/// [`possible`] over `writes`, which hold every write whose region holds `c`
+/// in their order (a [`MayHold`] hands it the writes of `c`'s section).
+fn possible_among<'a>(
+    blocks: &'a BlockMap,
+    writes: impl Iterator<Item = &'a Write>,
+    c: [i32; 3],
+) -> Vec<(&'a str, String)> {
     let mut out = vec![(
         blocks.get(&c).map_or("minecraft:air", |s| s.as_str()),
         "in the world as placed".to_string(),
     )];
-    for w in writes.iter().filter(|w| w.contains(c)) {
+    for w in writes.filter(|w| w.contains(c)) {
         out.push((w.block.as_str(), format!("laid by {}", w.label)));
     }
     out
+}
+
+/// **[`possible`], asked of many cells**: the writes indexed once by the
+/// sections their regions reach, so a cell is asked only of the writes of its
+/// own section, in their order — the answer [`possible`] gives, at a cost
+/// that does not grow with every write the world is built through.
+pub(crate) struct MayHold<'a> {
+    blocks: &'a BlockMap,
+    writes: &'a [Write],
+    by_section: std::collections::HashMap<[i32; 3], Vec<usize>>,
+}
+
+impl<'a> MayHold<'a> {
+    pub(crate) fn new(blocks: &'a BlockMap, writes: &'a [Write]) -> Self {
+        let side = crate::compiler::sections::SIDE;
+        let mut by_section: std::collections::HashMap<[i32; 3], Vec<usize>> =
+            std::collections::HashMap::new();
+        for (i, w) in writes.iter().enumerate() {
+            let (a, b) = w.region;
+            let lo = [0, 1, 2].map(|k| a[k].min(b[k]).div_euclid(side));
+            let hi = [0, 1, 2].map(|k| a[k].max(b[k]).div_euclid(side));
+            for s in crate::compiler::assembled::region_cells(lo, hi) {
+                by_section.entry(s).or_default().push(i);
+            }
+        }
+        MayHold {
+            blocks,
+            writes,
+            by_section,
+        }
+    }
+
+    /// Every block `c` may hold, as [`possible`] answers.
+    pub(crate) fn at(&self, c: [i32; 3]) -> Vec<(&'a str, String)> {
+        let s = c.map(|v| v.div_euclid(crate::compiler::sections::SIDE));
+        let writes = self.writes;
+        let near = self.by_section.get(&s).map_or(&[][..], |v| v.as_slice());
+        possible_among(self.blocks, near.iter().map(|&i| &writes[i]), c)
+    }
 }
 
 /// The six face neighbours of `c`, in the fixed order down, up, north, south,
@@ -862,6 +911,44 @@ mod tests {
     }
 
     /// A write that lays a summoning shrieker is the rest rule's.
+    /// `MayHold::at` gives `possible`'s answer: every cell of a box around
+    /// writes that cross section borders, overlap, and lie far apart, asked
+    /// both ways; and a write planted across a border is read on both sides.
+    #[test]
+    fn may_hold_agrees_with_possible() {
+        let blocks = map(&[
+            ([0, 0, 0], "minecraft:stone"),
+            ([15, 15, 15], "minecraft:lever"),
+        ]);
+        let w = |a: [i32; 3], b: [i32; 3], block: &str| Write {
+            region: (a, b),
+            block: block.to_string(),
+            label: format!("{block} {a:?}"),
+        };
+        let writes = vec![
+            w([14, 14, 14], [17, 17, 17], "minecraft:redstone_wire"),
+            w([16, 0, 0], [-1, 0, 0], "minecraft:stone"),
+            w([15, 15, 15], [15, 15, 15], "minecraft:oak_door"),
+            w([40, -3, 40], [40, -3, 40], "minecraft:lever"),
+            w([-17, 2, 3], [-15, 2, 3], "minecraft:dispenser"),
+        ];
+        let may = MayHold::new(&blocks, &writes);
+        let mut asked = 0;
+        let mut laid = 0;
+        for c in crate::compiler::assembled::region_cells([-18, -4, -1], [41, 18, 41]) {
+            let (a, b) = (may.at(c), possible(&blocks, &writes, c));
+            assert_eq!(a, b, "{c:?}");
+            asked += 1;
+            laid += b.len() - 1;
+        }
+        eprintln!("{asked} cell(s) asked, {laid} write(s) found over them");
+        assert_eq!(
+            laid,
+            64 + 18 + 1 + 1 + 3,
+            "every write's every cell is found"
+        );
+    }
+
     #[test]
     fn a_write_laying_a_summoning_shrieker_is_judged_at_rest() {
         let w = Write {
