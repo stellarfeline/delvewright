@@ -236,7 +236,7 @@ test("rejects an unknown action with the closed enum in the message", () => {
     (err: unknown) =>
       err instanceof CriticalPathParseError &&
       err.pointer === "/steps/1/action" &&
-      /select-class, talk-to, choose, reach, kill, collect, interact, rest, trigger, witness-strike, loop, mock, expire, ride, assert-complete/.test(err.message),
+      /select-class, talk-to, choose, reach, kill, collect, interact, rest, trigger, witness-strike, loop, mock, expire, ride, when, assert-complete/.test(err.message),
   );
 });
 
@@ -1667,10 +1667,10 @@ test("format 13: a kill step carries the triggers its fight's bodies may fire wh
   }
 });
 
-test("format 18: the constant moved, and a format-17 artifact is refused", () => {
-  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 18);
+test("format 19: the constant moved, and a format-18 artifact is refused", () => {
+  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 19);
   const raw = validRaw();
-  raw["format_version"] = 17;
+  raw["format_version"] = 18;
   assert.throws(
     () => parseCriticalPath(raw),
     (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/format_version",
@@ -1807,4 +1807,73 @@ test("a reach that runs a course carries how long its race may still run", () =>
       JSON.stringify(bad),
     );
   }
+});
+
+// Format 19 (spec-0145 §5.2): a `when` step — the cell, the items, the box.
+function whenRaw(step: Record<string, unknown>): Record<string, unknown> {
+  const raw = validRaw();
+  (raw["steps"] as Record<string, unknown>[])[2] = step;
+  return raw;
+}
+
+test("parses a when step with a place, its items and its hand", () => {
+  const path = parseCriticalPath(
+    whenRaw({
+      action: "when",
+      objective: "obj/stand-in-the-pen",
+      items: ["minecraft:wheat", "minecraft:stick"],
+      hand: "minecraft:wheat",
+      pos: [10, 64, 12],
+      stand: [11, 64, 12],
+      place: { lo: [8, 64, 10], hi: [12, 66, 14] },
+    }),
+  );
+  assert.deepEqual(path.steps[2], {
+    action: "when",
+    objective: "obj/stand-in-the-pen",
+    items: ["minecraft:wheat", "minecraft:stick"],
+    hand: "minecraft:wheat",
+    pos: [10, 64, 12],
+    stand: [11, 64, 12],
+    place: { lo: [8, 64, 10], hi: [12, 66, 14] },
+  });
+});
+
+test("parses a when step with no place: no leg, nothing to stand on", () => {
+  const path = parseCriticalPath(
+    whenRaw({ action: "when", objective: "obj/laps", items: [], hand: null }),
+  );
+  assert.deepEqual(path.steps[2], { action: "when", objective: "obj/laps", items: [], hand: null });
+});
+
+test("refuses a when step whose stand is outside its place", () => {
+  assert.throws(
+    () =>
+      parseCriticalPath(
+        whenRaw({
+          action: "when",
+          objective: "obj/x",
+          items: [],
+          hand: null,
+          pos: [10, 64, 12],
+          stand: [20, 64, 12],
+          place: { lo: [8, 64, 10], hi: [12, 66, 14] },
+        }),
+      ),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/steps/2/stand",
+  );
+});
+
+test("refuses a when step whose hand is no item of it, and one with half a place", () => {
+  assert.throws(
+    () => parseCriticalPath(whenRaw({ action: "when", objective: "obj/x", items: [], hand: "minecraft:stick" })),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/steps/2/hand",
+  );
+  assert.throws(
+    () =>
+      parseCriticalPath(
+        whenRaw({ action: "when", objective: "obj/x", items: [], hand: null, stand: [1, 2, 3] }),
+      ),
+    (err: unknown) => err instanceof CriticalPathParseError && /present together/.test(err.message),
+  );
 });

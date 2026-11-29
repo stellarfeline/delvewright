@@ -825,6 +825,19 @@ pub(super) fn prove_world(
                 let (route_binding, route_verdict) =
                     crate::compiler::nav::check_critical_path_bound(plan, world);
                 crate::note!("{}", route_binding.line());
+                // spec-0145 §5.2: a `when`'s place holds a cell a body stands
+                // in (`DW0850`), judged before the route's verdict so a box
+                // nobody can stand in is named as that.
+                {
+                    let wb =
+                        crate::compiler::reach::check_when_places(plan, world).map_err(|f| {
+                            BuildFailure::Diagnostic {
+                                code: f.code,
+                                message: f.message,
+                            }
+                        })?;
+                    crate::note!("{}", wb.line());
+                }
                 // spec-0135 §4: the proofs over the vehicle class, judged before
                 // the route's verdict so a vehicle out of its medium is named
                 // as that, not as the leg it could not carry.

@@ -82,6 +82,16 @@ pub struct Gate<'a> {
     requires_state: &'a [StateCompare],
     /// Conditions that must all hold (spec-0145 §5.1).
     requires_conditions: &'a [ConditionId],
+    /// **The condition a `when` objective waits on** (spec-0145 §5.2): not a
+    /// term of the document's gate, so [`Gate::written`] does not carry it —
+    /// the objective is told, announced and activated whatever it says — but
+    /// a term of the gate the proofs read at the objective's own step, since
+    /// the objective completes only while it holds. To the two proof views it
+    /// is leaned on where it is derived (its `story` atoms are its terms; its
+    /// `place` and `holding` atoms are attained by the leg and the supply the
+    /// path proves, never by a term) and read shut or absent where it is
+    /// opaque.
+    awaits: Option<&'a ConditionId>,
 }
 
 impl<'a> Gate<'a> {
@@ -99,6 +109,7 @@ impl<'a> Gate<'a> {
             forbids_flags,
             requires_state,
             requires_conditions,
+            awaits: None,
         }
     }
 
@@ -108,7 +119,20 @@ impl<'a> Gate<'a> {
         forbids_flags: &[],
         requires_state: &[],
         requires_conditions: &[],
+        awaits: None,
     };
+
+    /// This gate, at the step of a `when` objective that waits on `awaits`
+    /// (spec-0145 §5.2): the two proof views read the condition as one more
+    /// term ([`Gate::awaits`]); the written view does not.
+    pub fn awaiting(self, awaits: Option<&'a ConditionId>) -> Self {
+        Gate { awaits, ..self }
+    }
+
+    /// The condition a `when` objective waits on, when this is its gate.
+    pub fn awaits(&self) -> Option<&'a ConditionId> {
+        self.awaits
+    }
 
     /// **The gate as the document has it** (spec-0145 §7): for emission, for
     /// validity and for ledgers — never for a judgement of attainment.
@@ -153,6 +177,28 @@ impl<'a> Gate<'a> {
         };
         for id in self.requires_conditions {
             match conditions.leaned_at_gate(id) {
+                Some(t) => {
+                    l.requires_flags
+                        .to_mut()
+                        .extend(t.requires_flags.iter().cloned());
+                    l.forbids_flags
+                        .to_mut()
+                        .extend(t.forbids_flags.iter().cloned());
+                    l.requires_state
+                        .to_mut()
+                        .extend(t.requires_state.iter().cloned());
+                }
+                None if shut => {
+                    l.requires_flags
+                        .to_mut()
+                        .push(FlagId(id.as_str().to_string()));
+                    l.shut_by.push(id.clone());
+                }
+                None => {}
+            }
+        }
+        if let Some(id) = self.awaits {
+            match conditions.awaited_terms(id) {
                 Some(t) => {
                     l.requires_flags
                         .to_mut()
@@ -321,7 +367,9 @@ impl Lowered<'_> {
 // the shape `crates/dsl/tests/it/gate_consumers.rs` fails on.
 
 impl crate::Objective {
-    /// This objective's whole gate, as one value (DSL v0.10).
+    /// This objective's whole gate, as one value (DSL v0.10). A `when`
+    /// objective's gate awaits its condition ([`Gate::awaiting`]): a term of
+    /// the two proof views at its step, and of no written view.
     pub fn gate(&self) -> Gate<'_> {
         Gate::of(
             self.requires_flags(),
@@ -329,6 +377,7 @@ impl crate::Objective {
             self.requires_state(),
             self.requires_conditions(),
         )
+        .awaiting(self.when_condition())
     }
 }
 

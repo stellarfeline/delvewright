@@ -1353,6 +1353,21 @@ pub(crate) fn quest_reference_checks(
                     anchor_resolves(&providers, set, anchor, i, j, "anchor", d);
                 }
                 Objective::TalkTo { .. } | Objective::ReachAnchor { .. } => {}
+                // spec-0145 §1: the condition a `when` waits on is declared.
+                Objective::When { condition, .. } => {
+                    if !quests.conditions.iter().any(|cd| cd.id == *condition) {
+                        d.push(Diagnostic::error(
+                            codes::DANGLING_REF,
+                            "quests",
+                            format!("/content/quests/{i}/objectives/{j}/condition"),
+                            format!(
+                                "`when` objective `{}` waits on `{condition}`, which the stage-5 \
+                                 `conditions` list never declares. Declare it, or fix the id",
+                                obj.id()
+                            ),
+                        ));
+                    }
+                }
             }
 
             for (m, f) in obj.requires_flags().iter().enumerate() {

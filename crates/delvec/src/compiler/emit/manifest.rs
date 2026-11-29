@@ -598,6 +598,29 @@ pub(super) fn critical_path_json(
                     }
                     v
                 }
+                // Format 19 (spec-0145 §5.2): a `when` — walk to `stand`, the
+                // cell the build proved the party reaches inside `place`, where
+                // the condition names a place; hold `items`; wait for the
+                // objective's marker. The census rows its `story` terms need
+                // ride on it as on every gated step.
+                Step::When { objective_id, place, pos, items, hand } => {
+                    let mut v = json!({
+                        "action": "when", "objective": objective_id, "items": items,
+                        "hand": hand,
+                    });
+                    if let (Some((lo, hi)), Some(obj)) = (place, v.as_object_mut()) {
+                        let stand = plan
+                            .act_stances
+                            .get()
+                            .and_then(|m| m.get(objective_id.as_str()))
+                            .copied()
+                            .or(*pos);
+                        obj.insert("pos".to_string(), json!(pos));
+                        obj.insert("stand".to_string(), json!(stand));
+                        obj.insert("place".to_string(), json!({ "lo": lo, "hi": hi }));
+                    }
+                    v
+                }
                 Step::AssertComplete { objective, value } => {
                     let mut v = json!({
                         "action": "assert-complete", "scoreboard": { "objective": objective, "value": value }

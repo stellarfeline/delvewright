@@ -1131,6 +1131,8 @@ pub(crate) fn objective_place(
                 .and_then(|a| at(a.as_str()))
                 .or_else(|| at(anchor.as_str()))
         }
+        // A `when` stands where its leg ends, which the step above gave.
+        Objective::When { .. } => None,
         Objective::TalkTo { npc, .. } => c
             .npcs
             .content

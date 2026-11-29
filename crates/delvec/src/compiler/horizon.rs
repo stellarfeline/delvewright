@@ -435,11 +435,21 @@ pub fn place_bounds(
     plan: &crate::compiler::plan::Plan,
     place: &str,
 ) -> Option<([i32; 3], [i32; 3])> {
-    if let Some(a) = plan.areas.iter().find(|a| a.area_id == place) {
+    place_bounds_in(plan.campaign, &plan.areas, place)
+}
+
+/// [`place_bounds`] before the plan exists: over the campaign and its placed
+/// areas.
+pub fn place_bounds_in(
+    campaign: &delvewright_dsl::Campaign,
+    areas: &[crate::compiler::plan::AreaPlacement],
+    place: &str,
+) -> Option<([i32; 3], [i32; 3])> {
+    if let Some(a) = areas.iter().find(|a| a.area_id == place) {
         return Some(a.bounds());
     }
     let mut reads = delvewright_dsl::metrics::Reads::new();
-    delvewright_dsl::placed_boxes(plan.campaign, &mut reads)
+    delvewright_dsl::placed_boxes(campaign, &mut reads)
         .iter()
         .find(|b| b.node.as_str() == place)
         .map(|b| {

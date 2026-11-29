@@ -465,7 +465,11 @@ pub(super) fn collect_required_elements(
                 Objective::ReachAnchor { anchor, .. }
                 | Objective::Collect { anchor, .. }
                 | Objective::Interact { anchor, .. } => anchor.as_str(),
-                Objective::Kill { .. } | Objective::TalkTo { .. } => continue,
+                // A `when` has no anchor of its own: a place its condition
+                // names is required of its area by `required_anchors_for_area`.
+                Objective::Kill { .. } | Objective::TalkTo { .. } | Objective::When { .. } => {
+                    continue;
+                }
             };
             let Some(step) = objective_steps.get(objective.id().as_str()).copied() else {
                 continue;
@@ -553,6 +557,15 @@ pub(crate) fn required_anchors_for_area(campaign: &Campaign, area_id: &str) -> V
                 // Wave spawn anchors are registered below via `wave_area`, driven
                 // by the `spawn-wave` effect (the true spawn site) rather than the
                 // `kill` objective — so a kill-less live-threat wave is placed too.
+                // spec-0145 §5.2: an anchor a `when`'s condition names as its
+                // place is owed the area as an objective's anchor is.
+                Objective::When { .. } => {
+                    set.extend(
+                        crate::compiler::condition::when_places(campaign, o)
+                            .into_iter()
+                            .filter(|p| p.starts_with("anchor/")),
+                    );
+                }
                 Objective::Kill { .. } | Objective::TalkTo { .. } => {}
             }
             // v0.8: an adopted container is a piece of hardware the

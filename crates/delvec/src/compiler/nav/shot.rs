@@ -275,8 +275,67 @@ pub fn fix_stances<'p>(
                 .iter()
                 .map(|(id, c)| (id.clone(), c.stance)),
         );
+        // A `when` with a place is waited on from a standable cell of the box
+        // its places share (spec-0145 §5.2).
+        m.extend(when_stances(plan, world));
         m
     })
+}
+
+/// **Where each `when` objective with a place is waited on** (spec-0145
+/// §5.2): a standable cell of the box its `place` atoms share, one in the
+/// walk region from where the party begins where there is one, the nearest
+/// the box's centre column at its floor, ties by cell (ADR-0006). A box with
+/// no standable cell has no stance: `DW0850` names it
+/// ([`crate::compiler::reach::check_when_places`]).
+pub fn when_stances(plan: &Plan, world: &World) -> std::collections::BTreeMap<String, [i32; 3]> {
+    let whens: Vec<(&str, [i32; 3], [i32; 3])> = plan
+        .critical_path
+        .iter()
+        .filter_map(|s| match s {
+            crate::compiler::plan::Step::When {
+                objective_id,
+                place: Some((lo, hi)),
+                ..
+            } => Some((objective_id.as_str(), *lo, *hi)),
+            _ => None,
+        })
+        .collect();
+    if whens.is_empty() {
+        return std::collections::BTreeMap::new();
+    }
+    let walk = match plan.campaign_start() {
+        Some((_, pos)) => world.walk_region(&[pos]),
+        None => world.walk_region_rooted(&crate::compiler::edit::anchor_starts(plan)),
+    };
+    let mut out = std::collections::BTreeMap::new();
+    for (id, lo, hi) in whens {
+        let centre = [
+            (lo[0] + hi[0]).div_euclid(2),
+            lo[1],
+            (lo[2] + hi[2]).div_euclid(2),
+        ];
+        let d2 = |c: &[i32; 3]| -> i64 { (0..3).map(|i| i64::from(c[i] - centre[i]).pow(2)).sum() };
+        let mut cells: Vec<[i32; 3]> = Vec::new();
+        for x in lo[0]..=hi[0] {
+            for y in lo[1]..=hi[1] {
+                for z in lo[2]..=hi[2] {
+                    if world.is_standable([x, y, z]) {
+                        cells.push([x, y, z]);
+                    }
+                }
+            }
+        }
+        let best = cells
+            .iter()
+            .filter(|c| walk.contains(*c))
+            .min_by_key(|c| (d2(c), **c))
+            .or_else(|| cells.iter().min_by_key(|c| (d2(c), **c)));
+        if let Some(c) = best {
+            out.insert(id.to_string(), *c);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

@@ -137,9 +137,15 @@ import type { GateTerm } from "./death-loop.ts";
  *   still run; the completion wait is that much longer. A format-17 bot would
  *   refuse the key.
  *
+ * * `19` — a step may be `when` (spec-0145 §5.2): `{objective, items, hand,
+ *   pos?, stand?, place?}` — walk to `stand` inside `place` where the step
+ *   names one, hold `items` with `hand` in the main hand, and wait for the
+ *   objective's marker; the condition tick completes it. A format-18 bot would
+ *   refuse the kind.
+ *
  * Rebuild the delve with a current `delvec` to produce a supported path.
  */
-export const CRITICAL_PATH_FORMAT_VERSION = 18;
+export const CRITICAL_PATH_FORMAT_VERSION = 19;
 
 /**
  * One census a step is gated on (spec-0134 §1): the datum, its scoreboard
@@ -222,6 +228,7 @@ export const STEP_ACTIONS = [
   "mock",
   "expire",
   "ride",
+  "when",
   "assert-complete",
 ] as const;
 
@@ -759,6 +766,31 @@ export interface ExpireStep extends PresentationMarkers, Pursued {
   readonly aboard?: string;
 }
 
+/**
+ * spec-0145 §5.2: wait for a `when` objective's condition. Walk to `stand`, the
+ * cell the build proved the party reaches inside `place`, where the step names
+ * a place; hold every item of `items`, `hand` in the main hand; and pass on the
+ * objective's completion marker, which the condition tick sends. The bot
+ * performs no game logic: it walks, holds and waits.
+ */
+export interface WhenStep extends PresentationMarkers, Pursued {
+  readonly action: "when";
+  /** The `obj/<id>` this step must prove complete. */
+  readonly objective: string;
+  /** The items the party holds, `minecraft:` ids. */
+  readonly items: readonly string[];
+  /** The one of them held in the main hand, or `null`. */
+  readonly hand: string | null;
+  /** The critical position, present exactly with {@link place}. */
+  readonly pos?: Vec3Tuple;
+  /** Where the bot stands: present exactly with {@link place}. */
+  readonly stand?: Vec3Tuple;
+  /** The box the condition's places share, inclusive corners. */
+  readonly place?: { readonly lo: Vec3Tuple; readonly hi: Vec3Tuple };
+  /** Cross-area teleport destination on completion, if any (gap 8). */
+  readonly transport?: Transport;
+}
+
 /** The kinds of vehicle a ride step names (spec-0135 §1). */
 export const VEHICLE_KINDS = ["boat", "minecart", "mount"] as const;
 export type VehicleKind = (typeof VEHICLE_KINDS)[number];
@@ -816,6 +848,7 @@ export type Step =
   | MockStep
   | ExpireStep
   | RideStep
+  | WhenStep
   | AssertCompleteStep;
 
 /**
@@ -1989,6 +2022,50 @@ function parseStepBody(value: unknown, pointer: string): Step {
         stand,
         pos,
         ...(aboard !== undefined ? { aboard } : {}),
+        ...presentationFields(obj, pointer),
+      };
+    }
+    case "when": {
+      rejectUnknownKeys(
+        obj,
+        ["action", "objective", "items", "hand", "pos", "stand", "place", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
+        pointer,
+      );
+      const items = obj["items"];
+      if (!Array.isArray(items) || items.some((i) => typeof i !== "string" || i.length === 0)) {
+        fail(`${pointer}/items`, `must be an array of item ids, got ${describe(items)}`);
+      }
+      const hand = obj["hand"];
+      if (hand !== null && (typeof hand !== "string" || !(items as string[]).includes(hand))) {
+        fail(`${pointer}/hand`, `must be null or one of the step's items, got ${describe(hand)}`);
+      }
+      const placed = obj["place"] !== undefined;
+      if (placed !== (obj["stand"] !== undefined) || placed !== (obj["pos"] !== undefined)) {
+        fail(pointer, "`place`, `stand` and `pos` are present together or not at all");
+      }
+      let where: { pos: Vec3Tuple; stand: Vec3Tuple; place: { lo: Vec3Tuple; hi: Vec3Tuple } } | undefined;
+      if (placed) {
+        const place = obj["place"];
+        if (typeof place !== "object" || place === null || Array.isArray(place)) {
+          fail(`${pointer}/place`, `must be an object, got ${describe(place)}`);
+        }
+        const p = place as Record<string, unknown>;
+        rejectUnknownKeys(p, ["lo", "hi"], `${pointer}/place`);
+        const lo = requireVec3(p, "lo", `${pointer}/place`);
+        const hi = requireVec3(p, "hi", `${pointer}/place`);
+        const stand = requireVec3(obj, "stand", pointer);
+        if ([0, 1, 2].some((i) => stand[i]! < lo[i]! || stand[i]! > hi[i]!)) {
+          fail(`${pointer}/stand`, `must be a cell of \`place\`, got ${JSON.stringify(stand)}`);
+        }
+        where = { pos: requirePos(obj, pointer), stand, place: { lo, hi } };
+      }
+      return {
+        action: "when",
+        objective: requireObjectiveId(obj, pointer),
+        items: items as string[],
+        hand: hand as string | null,
+        ...(where ?? {}),
+        ...transportFields(obj, pointer),
         ...presentationFields(obj, pointer),
       };
     }

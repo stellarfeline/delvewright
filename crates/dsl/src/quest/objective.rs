@@ -773,6 +773,67 @@ pub enum Objective {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         course: Option<crate::RaceId>,
     },
+    /// **Completed when its condition holds while it is pending** (spec-0145
+    /// §5.2): a level, not an edge — a condition that already holds when the
+    /// objective activates completes it then. With a `party` condition it
+    /// completes for the party; with a `player` condition it completes as the
+    /// first member whose own condition holds, the completing player to its
+    /// bundle. It has no anchor: a task whose point is to arrive at one is a
+    /// `reach-anchor`. Its condition must be derived — every clause a flag or
+    /// a datum read by its score, a member in a named place, or an item a
+    /// member holds — or the objective is `DW1157`.
+    When {
+        /// Objective id.
+        id: ObjectiveId,
+        /// Short player-facing objective name (optional).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// One-line location/direction hint (optional).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hint: Option<String>,
+        /// **What the task was** (spec-0137 §2.1): one line, read on the
+        /// journal's finished page once the objective is over.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        record: Option<String>,
+        /// **The clues this step's answer rests on** (spec-0143). Absent = no
+        /// clue is stated.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        clues: Vec<crate::Clue>,
+        /// Whether this objective is **announced** (spec-0093). Absent = the
+        /// campaign's [`Guidance::announcements`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        announcement: Option<Visibility>,
+        /// The condition (stage-5 `conditions` ref) whose holding completes
+        /// it.
+        condition: crate::ConditionId,
+        /// Prerequisite objectives.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        after: Vec<AfterTerm>,
+        /// Flags that must be set before this objective activates.
+        #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
+        requires_flags: GateList<FlagId>,
+        /// Negative flag gate: the objective is suppressed while ANY listed
+        /// flag is set.
+        #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
+        forbids_flags: GateList<FlagId>,
+        /// Numeric gate terms (spec-0031): every listed comparison must hold.
+        #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<StateCompare>")]
+        requires_state: GateList<StateCompare>,
+        /// Conditions that must all hold before this objective activates
+        /// (spec-0145 §5.1): the fourth field of the one gate.
+        #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<crate::ConditionId>")]
+        requires_conditions: GateList<crate::ConditionId>,
+        /// What this objective does to the story (spec-0025).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        happening: Option<Happening>,
+        /// **The window this objective is open for** (spec-0133).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<Limit>,
+    },
 }
 
 /// **An act a player performs**, as the pinned game adjudicates it (spec-0114
@@ -923,6 +984,10 @@ impl Objective {
             Objective::Kill { .. } => {
                 acts.insert(Act::Kill);
             }
+            // A `when` completes on its condition, which is no act of the
+            // closed vocabulary: its place and its held items are the
+            // condition's, read by the proofs, not by its title.
+            Objective::When { .. } => {}
             Objective::Collect { .. } => {
                 acts.insert(Act::Take);
             }
@@ -1001,7 +1066,8 @@ impl Objective {
             | Objective::ReachAnchor { id, .. }
             | Objective::Kill { id, .. }
             | Objective::Collect { id, .. }
-            | Objective::Interact { id, .. } => id,
+            | Objective::Interact { id, .. }
+            | Objective::When { id, .. } => id,
         }
     }
 
@@ -1012,7 +1078,8 @@ impl Objective {
             | Objective::ReachAnchor { after, .. }
             | Objective::Kill { after, .. }
             | Objective::Collect { after, .. }
-            | Objective::Interact { after, .. } => after,
+            | Objective::Interact { after, .. }
+            | Objective::When { after, .. } => after,
         }
     }
 
@@ -1073,7 +1140,8 @@ impl Objective {
             | Objective::ReachAnchor { title, .. }
             | Objective::Kill { title, .. }
             | Objective::Collect { title, .. }
-            | Objective::Interact { title, .. } => title.as_deref(),
+            | Objective::Interact { title, .. }
+            | Objective::When { title, .. } => title.as_deref(),
         }
     }
 
@@ -1084,7 +1152,8 @@ impl Objective {
             | Objective::ReachAnchor { hint, .. }
             | Objective::Kill { hint, .. }
             | Objective::Collect { hint, .. }
-            | Objective::Interact { hint, .. } => hint.as_deref(),
+            | Objective::Interact { hint, .. }
+            | Objective::When { hint, .. } => hint.as_deref(),
         }
     }
 
@@ -1095,7 +1164,8 @@ impl Objective {
             | Objective::ReachAnchor { record, .. }
             | Objective::Kill { record, .. }
             | Objective::Collect { record, .. }
-            | Objective::Interact { record, .. } => record.as_deref(),
+            | Objective::Interact { record, .. }
+            | Objective::When { record, .. } => record.as_deref(),
         }
     }
 
@@ -1107,7 +1177,8 @@ impl Objective {
             | Objective::ReachAnchor { clues, .. }
             | Objective::Kill { clues, .. }
             | Objective::Collect { clues, .. }
-            | Objective::Interact { clues, .. } => clues,
+            | Objective::Interact { clues, .. }
+            | Objective::When { clues, .. } => clues,
         }
     }
 
@@ -1118,7 +1189,8 @@ impl Objective {
             | Objective::ReachAnchor { record, .. }
             | Objective::Kill { record, .. }
             | Objective::Collect { record, .. }
-            | Objective::Interact { record, .. } => record,
+            | Objective::Interact { record, .. }
+            | Objective::When { record, .. } => record,
         }
     }
 
@@ -1129,7 +1201,8 @@ impl Objective {
             | Objective::ReachAnchor { title, .. }
             | Objective::Kill { title, .. }
             | Objective::Collect { title, .. }
-            | Objective::Interact { title, .. } => title,
+            | Objective::Interact { title, .. }
+            | Objective::When { title, .. } => title,
         }
     }
 
@@ -1140,7 +1213,8 @@ impl Objective {
             | Objective::ReachAnchor { hint, .. }
             | Objective::Kill { hint, .. }
             | Objective::Collect { hint, .. }
-            | Objective::Interact { hint, .. } => hint,
+            | Objective::Interact { hint, .. }
+            | Objective::When { hint, .. } => hint,
         }
     }
 
@@ -1151,7 +1225,8 @@ impl Objective {
             | Objective::ReachAnchor { announcement, .. }
             | Objective::Kill { announcement, .. }
             | Objective::Collect { announcement, .. }
-            | Objective::Interact { announcement, .. } => *announcement,
+            | Objective::Interact { announcement, .. }
+            | Objective::When { announcement, .. } => *announcement,
         }
     }
 
@@ -1163,6 +1238,7 @@ impl Objective {
             | Objective::Kill { compass, .. }
             | Objective::Collect { compass, .. }
             | Objective::Interact { compass, .. } => *compass,
+            Objective::When { .. } => None,
         }
     }
 
@@ -1174,7 +1250,7 @@ impl Objective {
             | Objective::Kill { highlight, .. }
             | Objective::Collect { highlight, .. }
             | Objective::Interact { highlight, .. } => *highlight,
-            Objective::ReachAnchor { .. } => None,
+            Objective::ReachAnchor { .. } | Objective::When { .. } => None,
         }
     }
 
@@ -1214,7 +1290,8 @@ impl Objective {
             | Objective::ReachAnchor { requires_flags, .. }
             | Objective::Kill { requires_flags, .. }
             | Objective::Collect { requires_flags, .. }
-            | Objective::Interact { requires_flags, .. } => &requires_flags.0,
+            | Objective::Interact { requires_flags, .. }
+            | Objective::When { requires_flags, .. } => &requires_flags.0,
         }
     }
 
@@ -1226,7 +1303,8 @@ impl Objective {
             | Objective::ReachAnchor { forbids_flags, .. }
             | Objective::Kill { forbids_flags, .. }
             | Objective::Collect { forbids_flags, .. }
-            | Objective::Interact { forbids_flags, .. } => &forbids_flags.0,
+            | Objective::Interact { forbids_flags, .. }
+            | Objective::When { forbids_flags, .. } => &forbids_flags.0,
         }
     }
 
@@ -1238,7 +1316,8 @@ impl Objective {
             | Objective::ReachAnchor { requires_state, .. }
             | Objective::Kill { requires_state, .. }
             | Objective::Collect { requires_state, .. }
-            | Objective::Interact { requires_state, .. } => &requires_state.0,
+            | Objective::Interact { requires_state, .. }
+            | Objective::When { requires_state, .. } => &requires_state.0,
         }
     }
 
@@ -1265,6 +1344,10 @@ impl Objective {
             | Objective::Interact {
                 requires_conditions,
                 ..
+            }
+            | Objective::When {
+                requires_conditions,
+                ..
             } => &requires_conditions.0,
         }
     }
@@ -1276,7 +1359,8 @@ impl Objective {
             | Objective::ReachAnchor { happening, .. }
             | Objective::Kill { happening, .. }
             | Objective::Collect { happening, .. }
-            | Objective::Interact { happening, .. } => happening.as_ref(),
+            | Objective::Interact { happening, .. }
+            | Objective::When { happening, .. } => happening.as_ref(),
         }
     }
 
@@ -1287,7 +1371,8 @@ impl Objective {
             | Objective::ReachAnchor { limit, .. }
             | Objective::Kill { limit, .. }
             | Objective::Collect { limit, .. }
-            | Objective::Interact { limit, .. } => limit.as_ref(),
+            | Objective::Interact { limit, .. }
+            | Objective::When { limit, .. } => limit.as_ref(),
         }
     }
 
@@ -1300,6 +1385,7 @@ impl Objective {
             | Objective::Kill { ride, .. }
             | Objective::Collect { ride, .. }
             | Objective::Interact { ride, .. } => ride.as_ref(),
+            Objective::When { .. } => None,
         }
     }
 
@@ -1312,6 +1398,7 @@ impl Objective {
             | Objective::Kill { course, .. }
             | Objective::Collect { course, .. }
             | Objective::Interact { course, .. } => course.as_ref(),
+            Objective::When { .. } => None,
         }
     }
 
@@ -1323,7 +1410,8 @@ impl Objective {
             | Objective::ReachAnchor { limit, .. }
             | Objective::Kill { limit, .. }
             | Objective::Collect { limit, .. }
-            | Objective::Interact { limit, .. } => limit.as_mut(),
+            | Objective::Interact { limit, .. }
+            | Objective::When { limit, .. } => limit.as_mut(),
         }
     }
 
@@ -1335,6 +1423,7 @@ impl Objective {
             | Objective::Kill { stealth, .. }
             | Objective::Collect { stealth, .. }
             | Objective::Interact { stealth, .. } => *stealth,
+            Objective::When { .. } => false,
         }
     }
 
@@ -1415,6 +1504,15 @@ impl Objective {
         matches!(self, Objective::Interact { release: true, .. })
     }
 
+    /// The condition a `when` objective completes on (spec-0145 §5.2); `None`
+    /// for every other kind.
+    pub fn when_condition(&self) -> Option<&crate::ConditionId> {
+        match self {
+            Objective::When { condition, .. } => Some(condition),
+            _ => None,
+        }
+    }
+
     /// The kebab type tag.
     pub fn kind(&self) -> &'static str {
         match self {
@@ -1423,6 +1521,7 @@ impl Objective {
             Objective::Kill { .. } => "kill",
             Objective::Collect { .. } => "collect",
             Objective::Interact { .. } => "interact",
+            Objective::When { .. } => "when",
         }
     }
 
@@ -1434,7 +1533,9 @@ impl Objective {
             Objective::Kill { .. } => Some("kill"),
             Objective::Collect { .. } => Some("collect"),
             Objective::Interact { .. } => Some("interact"),
-            Objective::TalkTo { .. } | Objective::ReachAnchor { .. } => None,
+            Objective::TalkTo { .. } | Objective::ReachAnchor { .. } | Objective::When { .. } => {
+                None
+            }
         }
     }
 }

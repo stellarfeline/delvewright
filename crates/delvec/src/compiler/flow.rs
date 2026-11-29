@@ -1759,6 +1759,32 @@ impl<'a> Flow<'a> {
                     ),
                 ));
             }
+            // spec-0145 §5.2: a `when` whose condition has a member hold an
+            // item completes only for a party holding it, as a presented
+            // item does.
+            if let Some(o) = obj
+                && !settled
+            {
+                let cond = o.when_condition().map(|c| c.as_str()).unwrap_or("");
+                for item in crate::compiler::condition::when_items(c, o) {
+                    if held.contains(&ns_item(&item)) {
+                        continue;
+                    }
+                    out.push((
+                        i,
+                        format!(
+                            "step {} (`{}`) waits on `{cond}`, which holds only while a member \
+                             holds `{item}` (its `holding` clause), and nothing earlier on the \
+                             path puts one in the party's hands — no `collect` of it, no `kill` \
+                             whose wave drops it, no `give-item` the path fires, and not every \
+                             class's kit; a `loot` fill is no supply, since no step of the path \
+                             takes from it",
+                            i + 1,
+                            step.objective
+                        ),
+                    ));
+                }
+            }
             held.extend(j.fired.iter().filter_map(|f| gives.get(f)).cloned());
             match obj {
                 Some(Objective::Collect { item, .. }) => {

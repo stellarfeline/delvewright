@@ -1282,6 +1282,24 @@ pub(super) fn emit_functions(
                         safe_obj_fn(id.as_str())
                     ));
                 }
+                // spec-0145 §5.2: a `when` completes while its condition
+                // holds and it is pending — a level, polled here. Its term is
+                // the gate's own reading of the condition
+                // (`plan::condition_gate_terms`): a story-only condition as its
+                // lowered terms, any other as its score on the party's holder
+                // or, for a `player` condition, on the member, who is the
+                // first to complete it and its completing player.
+                Objective::When { id, condition, .. } => {
+                    let terms: String = plan::condition_gate_terms(c, condition.as_str())
+                        .iter()
+                        .map(|t| format!(" {}", t.clause(false)))
+                        .collect();
+                    tick.push(format!(
+                        "execute as @a{}{terms} run function {ns}:complete_{}",
+                        pending_guard(plan, o, &qa),
+                        safe_obj_fn(id.as_str())
+                    ));
+                }
                 Objective::TalkTo { .. } => {}
             }
         }

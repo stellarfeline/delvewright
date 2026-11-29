@@ -631,7 +631,7 @@ pub(in crate::compiler::nav) fn positions_of(
                 trigger_id,
                 ..
             } => shots.and_then(|m| m.get(trigger_id.as_str())).copied(),
-            Step::Interact { objective_id, .. } => {
+            Step::Interact { objective_id, .. } | Step::When { objective_id, .. } => {
                 shots.and_then(|m| m.get(objective_id.as_str())).copied()
             }
             _ => None,

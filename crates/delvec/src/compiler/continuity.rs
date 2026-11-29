@@ -589,6 +589,8 @@ fn scene_anchor(obj: &Objective, state: &BTreeMap<String, NpcState>) -> Option<S
         | Objective::Collect { anchor, .. }
         | Objective::Interact { anchor, .. } => Some(anchor.as_str().to_string()),
         Objective::Kill { .. } => None, // wave anchors resolve per campaign; keep symbolic
+        // A `when` plays where its first anchored place is, when it has one.
+        Objective::When { .. } => None,
         Objective::TalkTo { npc, .. } => state
             .get(npc.as_str())
             .and_then(|s| s.on_stage.as_ref())

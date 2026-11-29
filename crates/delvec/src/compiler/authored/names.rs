@@ -496,28 +496,39 @@ fn body_of(id: &str) -> Option<BodyName<'_>> {
     }
 }
 
+/// **The box a place name stands for in the built world** — an anchor's
+/// region, an area, a site-plan box — or why it has none: what a `box` and a
+/// `within` name expand to ([`expand`]), and where a `when` objective's place
+/// atom stands (spec-0145 §5.2). The one resolution, read before the plan
+/// exists as after.
+pub fn place_box(
+    campaign: &Campaign,
+    areas: &[crate::compiler::plan::AreaPlacement],
+    anchors: &crate::compiler::plan::AnchorTable,
+    id: &str,
+) -> Result<([i32; 3], [i32; 3]), String> {
+    if id.starts_with("anchor/") {
+        let hit = anchors.iter().find(|((_, n), _)| n == id);
+        return match hit {
+            Some((_, ResolvedAnchor::Gate { from, to, .. })) => Ok((
+                std::array::from_fn(|i| from[i].min(to[i])),
+                std::array::from_fn(|i| from[i].max(to[i])),
+            )),
+            Some(_) => Err(format!(
+                "`{id}` resolves to a point in the built world, and a box is asked"
+            )),
+            None => Err(format!("no placed piece provides `{id}`")),
+        };
+    }
+    crate::compiler::horizon::place_bounds_in(campaign, areas, id)
+        .ok_or_else(|| format!("the built world places no `{id}`"))
+}
+
 /// **A name's expansion in the built world** (spec-0144 §4), or why it has
 /// none there.
 pub fn expand(plan: &Plan, kind: NameKind, id: &str) -> Result<String, String> {
     let three = |p: [i32; 3]| format!("{} {} {}", p[0], p[1], p[2]);
-    let boxed = || -> Result<([i32; 3], [i32; 3]), String> {
-        if id.starts_with("anchor/") {
-            let hit = plan.anchors.iter().find(|((_, n), _)| n == id);
-            return match hit {
-                Some((_, ResolvedAnchor::Gate { from, to, .. })) => Ok((
-                    std::array::from_fn(|i| from[i].min(to[i])),
-                    std::array::from_fn(|i| from[i].max(to[i])),
-                )),
-                Some(_) => Err(format!(
-                    "`{id}` resolves to a point in the built world, and `{}` asks a box",
-                    kind.word()
-                )),
-                None => Err(format!("no placed piece provides `{id}`")),
-            };
-        }
-        crate::compiler::horizon::place_bounds(plan, id)
-            .ok_or_else(|| format!("the built world places no `{id}`"))
-    };
+    let boxed = || place_box(plan.campaign, &plan.areas, &plan.anchors, id);
     match kind {
         NameKind::Pos => match plan.anchors.iter().find(|((_, n), _)| n == id) {
             Some((_, ResolvedAnchor::Point { pos, .. })) => Ok(three(*pos)),

@@ -208,6 +208,10 @@ fn objective_target(
             let w = wave_of(campaign, wave.as_str())?;
             Some((quest_area.to_string(), w.anchor.as_str().to_string()))
         }
+        // spec-0145 §5.2: a `when` stands at the anchored place its condition
+        // names, when it names one.
+        Objective::When { .. } => crate::compiler::condition::when_anchor(campaign, obj)
+            .map(|a| (quest_area.to_string(), a)),
     }
 }
 

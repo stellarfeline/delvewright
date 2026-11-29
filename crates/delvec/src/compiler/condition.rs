@@ -907,7 +907,10 @@ pub fn clause_atom(
                 max: range.max,
             },
             Form::Place { place, .. } => ClauseAtom::Place { place },
-            Form::Holding { item, .. } => ClauseAtom::Holding { item },
+            Form::Holding { item, slots, .. } => ClauseAtom::Holding {
+                item,
+                mainhand: slots == Slots::Mainhand,
+            },
             Form::Opaque(o) => ClauseAtom::Opaque {
                 why: opacity_words(&o),
             },
@@ -1049,6 +1052,8 @@ pub struct Binding {
     pub leaned: usize,
     /// Gate terms read at their worst.
     pub at_worst: usize,
+    /// `when` objectives, each naming a condition.
+    pub when_objectives: usize,
     /// Lines the condition tick writes.
     pub tick_lines: usize,
     /// Clause ends a row of the atom table reads, and every clause end.
@@ -1062,7 +1067,7 @@ impl Binding {
         format!(
             "condition binding: {} condition(s) — {} party, {} player; {} atom(s): {} story, {} \
              place, {} holding, {} opaque; standing: {} story-only, {} derived, {} opaque; {} gate \
-             term(s) at {} of {GATE_SITES} gate sites, 0 when objective(s), 0 when trigger(s) (0 \
+             term(s) at {} of {GATE_SITES} gate sites, {} when objective(s), 0 when trigger(s) (0 \
              consequence, 0 act, 0 free), {} read(s) by name from content; leaned on at {} \
              site(s), read at worst at {}; tick: {} line(s); atom table: {}/{} clause ends read",
             self.conditions,
@@ -1078,6 +1083,7 @@ impl Binding {
             n(&self.standing, "opaque"),
             self.gate_terms,
             self.sites.len(),
+            self.when_objectives,
             self.reads_by_name,
             self.leaned,
             self.at_worst,
@@ -1111,6 +1117,14 @@ pub fn binding(
             b.reads_by_name += 1;
         }
     }
+    b.when_objectives = c
+        .quests
+        .content
+        .quests
+        .iter()
+        .flat_map(|q| &q.objectives)
+        .filter(|o| o.when_condition().is_some())
+        .count();
     for r in t.iter() {
         for (_, a) in &r.clauses {
             *b.atoms.entry(a.word()).or_default() += 1;
@@ -1339,6 +1353,39 @@ pub fn check(
             ));
         }
     });
+    // spec-0145 §5.2: a `when` objective waits on a condition the engine can
+    // derive — the when arm of `DW1157`.
+    for (qi, q) in c.quests.content.quests.iter().enumerate() {
+        for (oi, o) in q.objectives.iter().enumerate() {
+            let Some(id) = o.when_condition() else {
+                continue;
+            };
+            required.insert(id.as_str().to_string());
+            let Some(r) = table.get(id) else {
+                continue;
+            };
+            if r.standing() != delvewright_dsl::Standing::Opaque {
+                continue;
+            }
+            d.push(Diagnostic::error(
+                DW_OBJECTIVE_ON_UNLEANED_CONDITION,
+                STAGE,
+                format!("/content/quests/{qi}/objectives/{oi}/condition"),
+                format!(
+                    "`when` objective `{}` waits on {}, which the engine cannot derive: a task \
+                     the story must be able to finish completes only on a condition whose every \
+                     clause reads a flag or a datum by its score, a member in a named place \
+                     (`if entity @a[{{{{within:<place>}}}}]`) or an item a member holds (`if \
+                     items entity @a container.* <item>`), since nothing the party does is \
+                     proven to bring any other clause about. Rewrite the clause in one of those \
+                     forms, or let a script's own score drive a trigger instead, which the story \
+                     need not wait on",
+                    o.id(),
+                    r.cause()
+                ),
+            ));
+        }
+    }
     for (i, cd) in c.quests.content.conditions.iter().enumerate() {
         if required.contains(cd.id.as_str()) || reads.contains(cd.id.as_str()) {
             continue;
@@ -1349,7 +1396,8 @@ pub fn check(
             format!("/content/conditions/{i}"),
             format!(
                 "condition `{}` is declared and nothing reads it: no gate's \
-                 `requires_conditions` names it and no function reads `{{{{score:{}}}}}`. A \
+                 `requires_conditions` names it, no `when` objective waits on it and no \
+                 function reads `{{{{score:{}}}}}`. A \
                  declared thing that does nothing has not worked. Gate something on it, or take \
                  it out",
                 cd.id, cd.id
@@ -1380,6 +1428,20 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
                 }));
         }
     });
+    for (qi, q) in c.quests.content.quests.iter().enumerate() {
+        for (oi, o) in q.objectives.iter().enumerate() {
+            if let Some(id) = o.when_condition() {
+                readers
+                    .entry(id.as_str().to_string())
+                    .or_default()
+                    .push(json!({
+                        "site": format!("/content/quests/{qi}/objectives/{oi}/condition"),
+                        "consumer": "when objective",
+                        "leans": t.awaited_terms(id).is_some(),
+                    }));
+            }
+        }
+    }
     let rows: Vec<serde_json::Value> = c
         .quests
         .content
@@ -1442,7 +1504,7 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
         },
         "gate_terms": b.gate_terms,
         "gate_sites": { "with_a_term": b.sites.iter().collect::<Vec<_>>(), "of": GATE_SITES },
-        "when_objectives": 0,
+        "when_objectives": b.when_objectives,
         "when_triggers": { "consequence": 0, "act": 0, "free": 0 },
         "reads_by_name": b.reads_by_name,
         "leaned": b.leaned,
@@ -1505,6 +1567,73 @@ pub fn shut_producers(
     out
 }
 
+/// **Every gated consumer under `under` that a condition shuts** (spec-0145
+/// §7), in words: what it is, where, and the cause — an objective, a cast
+/// placement, a dialogue option, a trigger whose gate the proof reads shut
+/// because it requires a condition the proof cannot lean on. What a
+/// completability message lists when the thing it names is blocked there.
+pub fn shut_sites(
+    c: &delvewright_dsl::Campaign,
+    under: &dyn Fn(&delvewright_dsl::GateSite) -> bool,
+) -> Vec<String> {
+    let t = delvewright_dsl::Conditions::of(c);
+    let mut out = Vec::new();
+    delvewright_dsl::for_each_gate(c, &mut |site, gate| {
+        if !under(site) {
+            return;
+        }
+        let words: Vec<String> = gate
+            .to_act(t)
+            .shut_by()
+            .iter()
+            .filter_map(|id| t.get(id).map(delvewright_dsl::ConditionRead::cause))
+            .collect();
+        if !words.is_empty() {
+            out.push(format!(
+                "the {} at {} is shut by {}",
+                site.consumer.label(),
+                site.path,
+                words.join(", ")
+            ));
+        }
+    });
+    out
+}
+
+/// **The cause a completability message names for the objectives of the
+/// quests `quests`** (spec-0145 §7): every consumer that would set a flag one
+/// of their objectives needs and is shut by a condition ([`shut_producers`]),
+/// and every gated consumer of those quests that a condition shuts
+/// ([`shut_sites`]) — the sentence [`shut_sentence`] writes, or nothing.
+pub fn shut_cause_of_quests(
+    c: &delvewright_dsl::Campaign,
+    quests: &std::collections::BTreeSet<String>,
+) -> String {
+    let t = delvewright_dsl::Conditions::of(c);
+    let mut needs: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut prefixes: Vec<String> = Vec::new();
+    for (qi, q) in c.quests.content.quests.iter().enumerate() {
+        if !quests.contains(q.id.as_str()) {
+            continue;
+        }
+        prefixes.push(format!("/content/quests/{qi}/"));
+        for o in &q.objectives {
+            needs.extend(
+                o.gate()
+                    .to_act(t)
+                    .requires_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string()),
+            );
+        }
+    }
+    let mut all = shut_producers(c, &needs);
+    all.extend(shut_sites(c, &|site| {
+        prefixes.iter().any(|p| site.path.starts_with(p.as_str()))
+    }));
+    shut_sentence(&all)
+}
+
 /// The sentence a completability message ends with when consumers that would
 /// produce what it misses are shut by a condition (spec-0145 §7), or nothing.
 pub fn shut_sentence(producers: &[String]) -> String {
@@ -1518,6 +1647,48 @@ pub fn shut_sentence(producers: &[String]) -> String {
          to finish rests on flags and data",
         producers.join("; ")
     )
+}
+
+/// **The places a `when` objective's condition names** (spec-0145 §5.2): the
+/// boxes a member stands in for it to hold, in clause order; empty for every
+/// other objective, and for a `when` whose condition is undeclared.
+pub fn when_places(c: &delvewright_dsl::Campaign, o: &delvewright_dsl::Objective) -> Vec<String> {
+    o.when_condition()
+        .and_then(|id| delvewright_dsl::Conditions::of(c).get(id))
+        .map(|r| r.places().into_iter().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// The items a `when` objective's condition has a member hold (spec-0145
+/// §5.2), namespaced, in clause order; empty for every other objective.
+pub fn when_items(c: &delvewright_dsl::Campaign, o: &delvewright_dsl::Objective) -> Vec<String> {
+    o.when_condition()
+        .and_then(|id| delvewright_dsl::Conditions::of(c).get(id))
+        .map(|r| r.items().into_iter().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// The items a `when` objective's condition reads in the main hand (spec-0145
+/// §5.2), namespaced, in clause order: what the party holds in the hand.
+pub fn when_hand_items(
+    c: &delvewright_dsl::Campaign,
+    o: &delvewright_dsl::Objective,
+) -> Vec<String> {
+    o.when_condition()
+        .and_then(|id| delvewright_dsl::Conditions::of(c).get(id))
+        .map(|r| r.hand_items().into_iter().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// The first named place of a `when` objective that is an anchor's region:
+/// the anchor a reader that names an objective's place by an anchor takes.
+pub fn when_anchor(
+    c: &delvewright_dsl::Campaign,
+    o: &delvewright_dsl::Objective,
+) -> Option<String> {
+    when_places(c, o)
+        .into_iter()
+        .find(|p| p.starts_with("anchor/"))
 }
 
 /// Where the build writes [`ledger`].

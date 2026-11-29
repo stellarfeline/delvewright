@@ -1133,6 +1133,7 @@ impl<'a> Plan<'a> {
         let start = resolve_campaign_start(&areas, &anchors);
         let cp = build_critical_path(
             campaign,
+            &areas,
             &anchors,
             &npcs,
             &flow,

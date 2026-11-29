@@ -77,6 +77,9 @@ pub enum ClauseAtom {
     Holding {
         /// The item id.
         item: String,
+        /// Whether the clause reads the held stack (`weapon.mainhand`) rather
+        /// than every inventory slot (`container.*`).
+        mainhand: bool,
     },
     /// A clause the engine does not read, and why.
     Opaque {
@@ -268,6 +271,73 @@ impl ConditionRead {
         self.lowered.as_ref()
     }
 
+    /// **The terms a `when` objective's step leans on** (spec-0145 §5.2): when
+    /// the condition is derived (no atom opaque), the lowered terms of its
+    /// `story` atoms — empty when it has none; `None` when it is opaque. Its
+    /// `place` and `holding` atoms are no term: the leg ([`Self::places`]) and
+    /// the supply ([`Self::items`]) the path proves attain them.
+    pub fn story_terms(&self) -> Option<Terms> {
+        if self.standing() == Standing::Opaque {
+            return None;
+        }
+        let mut acc = Terms::default();
+        for (_, a) in &self.clauses {
+            if let ClauseAtom::Story {
+                var,
+                unless,
+                min,
+                max,
+            } = a
+            {
+                let t = lower_story(var, *unless, *min, *max).ok()?;
+                acc.requires_flags.extend(t.requires_flags);
+                acc.forbids_flags.extend(t.forbids_flags);
+                acc.requires_state.extend(t.requires_state);
+            }
+        }
+        Some(acc)
+    }
+
+    /// The places its `place` atoms name, in clause order: the boxes a member
+    /// stands in for it to hold.
+    pub fn places(&self) -> Vec<&str> {
+        self.clauses
+            .iter()
+            .filter_map(|(_, a)| match a {
+                ClauseAtom::Place { place } => Some(place.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The items its `holding` atoms name, namespaced, in clause order: what a
+    /// member holds for it to hold.
+    pub fn items(&self) -> Vec<&str> {
+        self.clauses
+            .iter()
+            .filter_map(|(_, a)| match a {
+                ClauseAtom::Holding { item, .. } => Some(item.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The item its `holding` atoms read in the hand (`weapon.mainhand`),
+    /// namespaced, in clause order: what a member holds in the main hand for
+    /// it to hold.
+    pub fn hand_items(&self) -> Vec<&str> {
+        self.clauses
+            .iter()
+            .filter_map(|(_, a)| match a {
+                ClauseAtom::Holding {
+                    item,
+                    mainhand: true,
+                } => Some(item.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The clauses that keep it from being leaned on at a gate: every clause
     /// that is not a `story` atom that lowers, as written.
     pub fn unleaned_clauses(&self) -> Vec<&str> {
@@ -402,6 +472,13 @@ impl Conditions {
     /// declared and story-only.
     pub fn leaned_at_gate(&self, id: &ConditionId) -> Option<&Terms> {
         self.read.get(id).and_then(ConditionRead::lowered)
+    }
+
+    /// Whether a `when` objective's step may lean on the condition `id`
+    /// (spec-0145 §5.2): it is declared and derived, with the terms of its
+    /// `story` atoms ([`ConditionRead::story_terms`]).
+    pub fn awaited_terms(&self, id: &ConditionId) -> Option<Terms> {
+        self.read.get(id).and_then(ConditionRead::story_terms)
     }
 }
 
