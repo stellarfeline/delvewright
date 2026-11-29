@@ -2918,7 +2918,7 @@ fn lift_metadata(meta: &serde_json::Value) -> serde_json::Value {
                             continue;
                         }
                     }
-                    if matches!(k.as_str(), "pos" | "local_pos" | "from" | "to") {
+                    if matches!(k.as_str(), "pos" | "local_pos" | "from" | "to" | "dispenser") {
                         if let Some(a) = child.as_array_mut() {
                             if a.len() == 3 {
                                 let y = a[1].as_i64().expect("a position's y is an integer");
