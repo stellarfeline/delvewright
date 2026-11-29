@@ -4742,6 +4742,7 @@ mod tests {
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Default::default(),
+            overwritten: Default::default(),
         };
         let walk_with = |placements: &[([i32; 3], &str)]| {
             let relight = Relight {

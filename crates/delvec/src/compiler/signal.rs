@@ -53,7 +53,7 @@ use crate::compiler::blockstate::BlockMap;
 use crate::compiler::failure::Failure;
 use crate::compiler::plan::Plan;
 use crate::compiler::plan::ResolvedAnchor;
-use crate::compiler::sculk::{Write, neighbours, possible, runtime_writes};
+use crate::compiler::sculk::{MayHold, Write, neighbours, runtime_writes};
 
 delvewright_dsl::dw_code! {
     /// `DW1047`: **a redstone signal can change a block** (spec-0146). A cell
@@ -392,6 +392,7 @@ fn prove_with(
     writes: &[Write],
 ) -> (SignalBinding, Option<Failure>) {
     let mut b = SignalBinding::default();
+    let may = MayHold::new(blocks, writes);
 
     // Every cell that may hold a source, and every cell that may hold a
     // reader: as placed (each reading made once per distinct state), then
@@ -429,7 +430,7 @@ fn prove_with(
     b.reading_above = reader_cells
         .iter()
         .filter(|c| {
-            possible(blocks, writes, **c)
+            may.at(**c)
                 .iter()
                 .any(|(n, _)| redstone_reader(n) && (facts.reads_above)(n))
         })
@@ -438,7 +439,7 @@ fn prove_with(
     // Class every source cell, and keep the origins each may hold.
     let mut origins: Vec<([i32; 3], Vec<Block>)> = Vec::new();
     for s in &source_cells {
-        let here = possible(blocks, writes, *s);
+        let here = may.at(*s);
         let found: Vec<Block> = here
             .iter()
             .filter(|(n, _)| redstone_source(n) && (facts.origin)(n))
@@ -500,10 +501,7 @@ fn prove_with(
         let mut reach: Vec<([i32; 3], Option<Through>)> =
             neighbours(*s).into_iter().map(|n| (n, None)).collect();
         for n in neighbours(*s) {
-            if let Some((cond, how)) = possible(blocks, writes, n)
-                .into_iter()
-                .find(|(m, _)| redstone_conductor(m))
-            {
+            if let Some((cond, how)) = may.at(n).into_iter().find(|(m, _)| redstone_conductor(m)) {
                 for m in neighbours(n) {
                     if m != *s {
                         reach.push((m, Some((n, format!("`{cond}` ({how})")))));
@@ -516,7 +514,8 @@ fn prove_with(
             if r == *s || !reader_cells.contains(&r) || pairs.contains_key(&(*s, r)) {
                 return;
             }
-            if let Some((n, how)) = possible(blocks, writes, r)
+            if let Some((n, how)) = may
+                .at(r)
                 .into_iter()
                 .find(|(n, _)| redstone_reader(n) && ok(n))
             {
@@ -792,10 +791,22 @@ fn literal_cell(tokens: &[String]) -> Option<[i32; 3]> {
     Some([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])
 }
 
-/// Why a `space` clause lays nothing [`emitted_coverage`] can compare.
+/// Why a `space` clause lays nothing [`emitted_coverage`] can compare, each
+/// counted under its reason. A clause that writes a block entity's data or a
+/// biome changes no block a signal reads.
 const NO_BLOCK: &str = "write a block entity's data or a biome and lay no block";
+/// A block that neither originates, reads nor conducts a signal cannot be
+/// either end of a pair, nor carry power between them.
 const INERT: &str = "lay a block that neither originates, reads nor conducts a signal";
+/// A cell relative to an executor or a macro's is not known to the build; a
+/// line that lays a source, a reader or a conductor there is counted here,
+/// and the gallery's points hold none.
 const NOT_LITERAL: &str = "lay at a cell that is not literal (relative to an executor, or a macro)";
+/// A `place` lays a template's bytes, and the engine emits one only in the
+/// world's placement (`place_all`), whose templates the assembly decodes and
+/// the model holds where it lays them (as placed, or as a block a later write
+/// replaces). A `clone` copies cells to cells the model does not follow; the
+/// engine emits none, so one is an authored line, counted here.
 const COPIES: &str = "lay blocks copied from a template or a region (`place`, `clone`)";
 
 /// **Every block the emitter lays is one the model holds possible** (spec-0146
@@ -814,6 +825,7 @@ pub fn emitted_coverage(
 ) -> EmittedCoverage {
     use crate::compiler::writes::{WriteClass, WriteTable};
     let table = WriteTable::pinned();
+    let may = MayHold::new(blocks, writes);
     let mut cov = EmittedCoverage::default();
     for (file, bytes) in out {
         if !file.ends_with(".mcfunction") || file.starts_with("packtest-datapack/") {
@@ -885,11 +897,8 @@ pub fn emitted_coverage(
                 };
                 let lo = [a[0].min(z[0]), a[1].min(z[1]), a[2].min(z[2])];
                 let hi = [a[0].max(z[0]), a[1].max(z[1]), a[2].max(z[2])];
-                miss = crate::compiler::assembled::region_cells(lo, hi).find(|c| {
-                    !possible(blocks, writes, *c)
-                        .iter()
-                        .any(|(n, _)| same_to_the_rule(n, &block))
-                });
+                miss = crate::compiler::assembled::region_cells(lo, hi)
+                    .find(|c| !may.at(*c).iter().any(|(n, _)| same_to_the_rule(n, &block)));
                 if miss.is_some() {
                     break;
                 }

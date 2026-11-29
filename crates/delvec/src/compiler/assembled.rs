@@ -784,6 +784,8 @@ struct Placed {
     gate_seals: Vec<GateSeal>,
     /// The cells a build write reached ([`Assembled::reached`]).
     reached: Reached,
+    /// The blocks a later write replaced ([`Assembled::overwritten`]).
+    overwritten: Overwrites,
 }
 
 /// The un-settled cell→block map: placed structures + solver seals + gate clears,
@@ -1026,15 +1028,19 @@ fn placed_blocks(plan: &Plan, structures: &BTreeMap<String, Vec<u8>>) -> Placed 
     // of tiles shares its border sections with the next row, and write by
     // write that row is the store's working set, O(width) in sections.
     let footprints: Vec<_> = program.iter().map(AssemblyWrite::footprint).collect();
+    // Every block the program lays that a later write of it replaces is a
+    // block the world holds while it is built (spec-0146 §4): kept, where it
+    // can matter to a signal, in `overwritten`.
+    let mut overwritten = Overwrites::default();
     let sweep = write_by_section_column(
         &footprints,
         |i| program[i].cells(structures),
         |cell, block, open| {
             reached.mark(cell);
-            match block {
+            let prior = match block {
                 None => {
-                    blocks.remove(&cell);
                     open_gates.remove(&cell);
+                    blocks.remove(&cell)
                 }
                 Some(name) => {
                     if opens_by_hand(&name) && open == Some(true) {
@@ -1042,9 +1048,10 @@ fn placed_blocks(plan: &Plan, structures: &BTreeMap<String, Vec<u8>>) -> Placed 
                     } else {
                         open_gates.remove(&cell); // a later block overwrites the cell
                     }
-                    blocks.insert(cell, name);
+                    blocks.insert(cell, name)
                 }
-            }
+            };
+            overwritten.replaced(cell, prior, block, LAID_BY_ASSEMBLY);
         },
     );
     crate::note!(
@@ -1070,7 +1077,8 @@ fn placed_blocks(plan: &Plan, structures: &BTreeMap<String, Vec<u8>>) -> Placed 
     for resolved in plan.anchors.values() {
         if let ResolvedAnchor::Gate { from, to, .. } = resolved {
             for cell in region_cells(*from, *to) {
-                blocks.remove(&cell);
+                let prior = blocks.remove(&cell);
+                overwritten.replaced(cell, prior, None, LAID_IN_A_GATE);
                 open_gates.remove(&cell);
             }
         }
@@ -1080,6 +1088,123 @@ fn placed_blocks(plan: &Plan, structures: &BTreeMap<String, Vec<u8>>) -> Placed 
         open_gates,
         gate_seals,
         reached,
+        overwritten,
+    }
+}
+
+/// **A block the world holds while it is built, and not once it is**
+/// (spec-0146 §4): a block a build write laid in a cell that a later build
+/// write replaced — an area's ground under a template, a template's block
+/// under a seal or a later template, a gate's block as its piece places it,
+/// a falling block where it was placed before it settles, the block an edit
+/// batch applied at load replaces. Kept only for a block that can matter to
+/// a signal ([`crate::compiler::signal::matters`]), each once per cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Overwritten {
+    pub cell: [i32; 3],
+    pub block: BlockState,
+    /// The step that laid it, in words.
+    pub by: &'static str,
+}
+
+/// What laid a block the assembly program replaces.
+const LAID_BY_ASSEMBLY: &str = "the world build's assembly (an area's ground, a template or a seal), before a later write \
+     of it replaces it";
+/// What laid a gate's block the world-load clear removes.
+const LAID_IN_A_GATE: &str = "the gate's piece as it is placed, before the world-load clear";
+/// What laid a falling block where it stood before it settled.
+const LAID_BEFORE_SETTLING: &str = "a falling block where it is placed, before it settles";
+/// What laid the block an edit batch applied at load replaces.
+pub(crate) const LAID_BEFORE_AN_EDIT: &str =
+    "the world as built before an edit batch applied at load replaces it";
+
+/// The one rule of [`Overwritten`]: `prior` stood in a cell and `now`
+/// replaces it (`None`: air); the block kept, if any. `matters` answers
+/// whether a block can matter to a signal.
+fn replaced_block(
+    prior: Option<BlockState>,
+    now: Option<BlockState>,
+    matters: impl FnOnce(BlockState) -> bool,
+) -> Option<BlockState> {
+    let p = prior?;
+    (now != Some(p) && matters(p)).then_some(p)
+}
+
+/// The assembly's recorder of [`Overwritten`]: [`replaced_block`], with
+/// "can it matter to a signal" asked once per state and each block kept
+/// once per cell — the assembly writes every cell of every template.
+#[derive(Default)]
+struct Overwrites {
+    list: Vec<Overwritten>,
+    seen: BTreeSet<([i32; 3], BlockState)>,
+    matters: std::collections::HashMap<(usize, usize), bool>,
+}
+
+impl Overwrites {
+    fn replaced(
+        &mut self,
+        cell: [i32; 3],
+        prior: Option<BlockState>,
+        now: Option<BlockState>,
+        by: &'static str,
+    ) {
+        let memo = &mut self.matters;
+        let kept = replaced_block(prior, now, |p| {
+            *memo
+                .entry(p.key())
+                .or_insert_with(|| crate::compiler::signal::matters(p.as_str()))
+        });
+        if let Some(block) = kept
+            && self.seen.insert((cell, block))
+        {
+            self.list.push(Overwritten { cell, block, by });
+        }
+    }
+
+    /// Every falling block `settled` moved, at the cell it was placed in.
+    fn settled(&mut self, settled: &[Settled]) {
+        for s in settled_away(settled) {
+            self.replaced(s.0, Some(s.1), None, LAID_BEFORE_SETTLING);
+        }
+    }
+
+    fn into_list(self) -> Vec<Overwritten> {
+        self.list
+    }
+}
+
+/// Every falling block a settle moved: the cell it was placed in, and the
+/// block.
+fn settled_away(settled: &[Settled]) -> impl Iterator<Item = ([i32; 3], BlockState)> + '_ {
+    settled
+        .iter()
+        .filter(|s| s.to != Some(s.from))
+        .map(|s| (s.from, BlockState::new(&s.block)))
+}
+
+impl Assembled {
+    /// `prior` stood in `cell` and `now` replaces it, after the assembly (an
+    /// edit batch applied at load): kept in [`Assembled::overwritten`] by
+    /// [`replaced_block`].
+    pub(crate) fn replaced(
+        &mut self,
+        cell: [i32; 3],
+        prior: Option<BlockState>,
+        now: Option<BlockState>,
+        by: &'static str,
+    ) {
+        if let Some(block) =
+            replaced_block(prior, now, |p| crate::compiler::signal::matters(p.as_str()))
+        {
+            std::sync::Arc::make_mut(&mut self.overwritten).push(Overwritten { cell, block, by });
+        }
+    }
+
+    /// Every falling block `settled` moved, after the assembly.
+    pub(crate) fn settled_away(&mut self, settled: &[Settled]) {
+        for (cell, block) in settled_away(settled) {
+            self.replaced(cell, Some(block), None, LAID_BEFORE_SETTLING);
+        }
     }
 }
 
@@ -1435,6 +1560,10 @@ pub struct Assembled {
     /// holds what the level generator laid there
     /// ([`crate::compiler::plan::ocean_layer_at`] on an `ocean` horizon base).
     pub reached: Reached,
+    /// **Every block the world holds while it is built and not once it is**
+    /// ([`Overwritten`]), in the order the build laid them: what the signal
+    /// rule reads beside the finished world (spec-0146 §4).
+    pub overwritten: std::sync::Arc<Vec<Overwritten>>,
 }
 
 /// Which cells at or under [`Reached::CEILING`] a build write reached, as one
@@ -1637,12 +1766,15 @@ pub fn assemble(plan: &Plan, structures: &BTreeMap<String, Vec<u8>>) -> Assemble
     let mut placed = placed_blocks(plan, structures);
     let settled = settle(&mut placed.blocks);
     turn_unkept(&mut placed.blocks);
+    let mut overwritten = placed.overwritten;
+    overwritten.settled(&settled);
     Assembled {
         blocks: std::sync::Arc::new(placed.blocks),
         settled,
         open_gates: placed.open_gates,
         gate_seals: placed.gate_seals,
         reached: placed.reached,
+        overwritten: std::sync::Arc::new(overwritten.into_list()),
     }
 }
 
@@ -1783,6 +1915,7 @@ impl Assembled {
                 .collect(),
             gate_seals: self.gate_seals.clone(),
             reached: self.reached.clone(),
+            overwritten: self.overwritten.clone(),
         };
         Some((
             judged,
@@ -4111,6 +4244,7 @@ mod judged_tests {
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Reached::default(),
+            overwritten: Default::default(),
         }
     }
 

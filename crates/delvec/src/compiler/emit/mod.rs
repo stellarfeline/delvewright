@@ -1005,7 +1005,7 @@ fn emit_all(
     // block, because a collapse's debris is planned there. The line prints
     // before the verdict, zeroes included, and the ledger is written beside
     // it.
-    let signal_extra = signal_writes(&payload_plans, plan, edit_replay.as_ref(), assembled);
+    let signal_extra = signal_writes(&payload_plans, plan, assembled);
     if assembles_world(plan) {
         let (binding, refused) = crate::compiler::signal::check(
             plan,
@@ -2255,14 +2255,15 @@ fn emit_all(
 
 /// **The writes `DW1047` reads that only the build knows** (spec-0146 §4):
 /// every block a `collapse` leaves its debris cells holding and the floor it
-/// paves over them (`nav::CollapseGeometry::laid`), and every block an edit
-/// batch applied at load lays in a cell a later batch overwrites — a world
-/// the build passes through while it is built. Only a block the rule reads is
-/// carried.
+/// paves over them (`nav::CollapseGeometry::laid`), and every block the world
+/// holds while it is built and not once it is
+/// ([`crate::compiler::assembled::Overwritten`]: an area's ground under a
+/// template, a template's block under a seal, a gate's block before the
+/// world-load clear, a falling block before it settles, the block an edit
+/// batch applied at load replaces). Only a block the rule reads is carried.
 fn signal_writes(
     payloads: &trap::PayloadPlans,
     plan: &Plan,
-    edit_replay: Option<&crate::compiler::edit::EditReplay>,
     assembled: &crate::compiler::assembled::Assembled,
 ) -> Vec<crate::compiler::sculk::Write> {
     use crate::compiler::sculk::Write;
@@ -2292,22 +2293,12 @@ fn signal_writes(
             }
         }
     }
-    if let Some(er) = edit_replay {
-        for (bid, writes) in &er.load_writes {
-            for (c, block) in writes {
-                let kept = assembled.blocks.get(c).map(|s| s.as_str()) == Some(block.as_str());
-                if !kept && crate::compiler::signal::matters(block) {
-                    out.push(Write {
-                        region: (*c, *c),
-                        block: block.clone(),
-                        label: format!(
-                            "edit batch `{bid}` while the world is built, before a later batch \
-                             overwrites it"
-                        ),
-                    });
-                }
-            }
-        }
+    for o in assembled.overwritten.iter() {
+        out.push(Write {
+            region: (o.cell, o.cell),
+            block: o.block.as_str().to_string(),
+            label: o.by.to_string(),
+        });
     }
     out
 }

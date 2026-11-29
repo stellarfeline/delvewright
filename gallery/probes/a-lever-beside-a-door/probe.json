@@ -1,0 +1,121 @@
+{
+  "code": "DW1047",
+  "patch": [
+    {
+      "doc": "world-edits.json",
+      "op": "add",
+      "path": "/content/batches/-",
+      "value": {
+        "area": "area/hall",
+        "edits": [
+          {
+            "name": "region/probe-door-lower",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-hall"
+              },
+              "kind": "box",
+              "max": [
+                18,
+                3,
+                7
+              ],
+              "min": [
+                18,
+                3,
+                7
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:oak_door[facing=south,half=lower,hinge=left,open=false,powered=false]",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/probe-door-lower",
+            "verb": "fill"
+          },
+          {
+            "name": "region/probe-door-upper",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-hall"
+              },
+              "kind": "box",
+              "max": [
+                18,
+                4,
+                7
+              ],
+              "min": [
+                18,
+                4,
+                7
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:oak_door[facing=south,half=upper,hinge=left,open=false,powered=false]",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/probe-door-upper",
+            "verb": "fill"
+          },
+          {
+            "name": "region/probe-lever",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-hall"
+              },
+              "kind": "box",
+              "max": [
+                17,
+                3,
+                7
+              ],
+              "min": [
+                17,
+                3,
+                7
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:lever[face=floor,facing=east,powered=false]",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/probe-lever",
+            "verb": "fill"
+          }
+        ],
+        "id": "batch/hang-a-lever-beside-a-door",
+        "note": "An oak door standing on the near hall's floor, and a lever on the floor beside it."
+      }
+    }
+  ],
+  "units": [],
+  "why": "A lever wired to a door by standing beside it. Thrown, the lever powers the door's cell and the door swings open: a second way to change the world that no trigger declares and no proof sees. The build refuses it naming the lever's cell, the door's cell and that the power reaches the door as a face neighbour; the repair is to move the lever out of the door's reach and give it a trigger whose effect opens the door. It declares no unit: both blocks are legal on their own, and what must not compile is the pair."
+}
