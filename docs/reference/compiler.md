@@ -5642,9 +5642,16 @@ up or down. No reader may be in reach of an origin. A relay at rest is no
 origin because, in a world the rule accepts, no origin reaches any relay, so
 none leaves rest. A cell's blocks are the world as placed and every block a
 runtime write, a prop, a pressable's setup block, a relight fixture, a shut
-gate's seal, a collapse's debris and floor, or an edit batch applied at load
-in a cell a later batch overwrites may lay there (`sculk::possible` over
-`signal::model_writes`). The
+gate's seal, or a collapse's debris and floor may lay there, and every block
+the world holds while it is built and not once it is
+(`assembled::Overwritten`: an area's ground under a template, a template's
+block under a seal or a later template, a gate's block before the world-load
+clear, a falling block where it was placed before it settles, the block an
+edit batch applied at load replaces — kept where the step that replaces it is
+decided, `assembled::placed_blocks`' sweep, `assemble`'s settle,
+`edit::write_cell` and the replay's resettle) (`sculk::possible` over
+`signal::model_writes`, asked of many cells through `sculk::MayHold`, which
+indexes the writes by section and gives `possible`'s answer). The
 build prints `DW1047 binding: …` before the verdict and writes
 `validation/signal.json`; every door a piece enters by (`signal::DOORS`) asks
 the same function over the piece's own blocks before it writes a `.nbt`. The

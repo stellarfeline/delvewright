@@ -791,10 +791,22 @@ fn literal_cell(tokens: &[String]) -> Option<[i32; 3]> {
     Some([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])
 }
 
-/// Why a `space` clause lays nothing [`emitted_coverage`] can compare.
+/// Why a `space` clause lays nothing [`emitted_coverage`] can compare, each
+/// counted under its reason. A clause that writes a block entity's data or a
+/// biome changes no block a signal reads.
 const NO_BLOCK: &str = "write a block entity's data or a biome and lay no block";
+/// A block that neither originates, reads nor conducts a signal cannot be
+/// either end of a pair, nor carry power between them.
 const INERT: &str = "lay a block that neither originates, reads nor conducts a signal";
+/// A cell relative to an executor or a macro's is not known to the build; a
+/// line that lays a source, a reader or a conductor there is counted here,
+/// and the gallery's points hold none.
 const NOT_LITERAL: &str = "lay at a cell that is not literal (relative to an executor, or a macro)";
+/// A `place` lays a template's bytes, and the engine emits one only in the
+/// world's placement (`place_all`), whose templates the assembly decodes and
+/// the model holds where it lays them (as placed, or as a block a later write
+/// replaces). A `clone` copies cells to cells the model does not follow; the
+/// engine emits none, so one is an authored line, counted here.
 const COPIES: &str = "lay blocks copied from a template or a region (`place`, `clone`)";
 
 /// **Every block the emitter lays is one the model holds possible** (spec-0146

@@ -1,0 +1,53 @@
+{
+  "code": "DW1047",
+  "patch": [
+    {
+      "doc": "world-edits.json",
+      "op": "add",
+      "path": "/content/batches/-",
+      "value": {
+        "area": "area/hall",
+        "edits": [
+          {
+            "name": "region/probe-lit-dust",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-hall"
+              },
+              "kind": "box",
+              "max": [
+                28,
+                3,
+                10
+              ],
+              "min": [
+                28,
+                3,
+                10
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:redstone_wire[east=side,north=none,power=15,south=none,west=side]",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/probe-lit-dust",
+            "verb": "fill"
+          }
+        ],
+        "id": "batch/light-a-cell-of-the-dust",
+        "note": "The middle cell of the near hall's dust line laid at power 15."
+      }
+    }
+  ],
+  "units": [],
+  "why": "One cell of the dust line laid lit. Dust at power 0 is a relay at rest, which emits nothing and is a marking on a floor; dust laid at power 15 is a relay that is not at rest, which the rule reads as an origin, and the dust beside it reads it. The build refuses it naming the lit cell, the dust beside it and that the power reaches it as a face neighbour. It declares no unit: the surface is the block's state, and what must not compile is a relay that is not at rest beside a reader."
+}

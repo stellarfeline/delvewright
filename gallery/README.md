@@ -295,6 +295,12 @@ holding them at once.
 | `a-shrieker-that-can-summon` | `DW0998` | `validate` | refilling the listening floor's shrieker with `can_summon=true`, a warden no wave declares |
 | `a-sensor-caught-mid-click` | `DW0999` | `validate` | refilling the listening floor's sensor with `sculk_sensor_phase=active`, a click nobody made |
 | `an-iron-door-beside-a-sensor` | `DW1047` | `build` | setting an iron door into the floor beside the listening floor's sensor, a door every footstep would open |
+| `a-lever-beside-a-door` | `DW1047` | `build` | standing an oak door on the near hall's floor with a lever beside it: thrown, the lever opens the door with no trigger declaring it |
+| `a-lever-over-a-dispenser` | `DW1047` | `build` | hanging a lever on the far hall's south wall two courses over the march's dispenser: its power reaches the cell above the dispenser, which the dispenser reads, and not the dispenser itself |
+| `a-dust-line-laid-lit` | `DW1047` | `build` | laying the middle cell of the near hall's dust line at power 15: a relay not at rest is an origin, and the dust beside it reads it |
+| `a-trap-that-dispenses-lava` | `DW1165` | `validate` | loading the plate's dispenser with a lava bucket, an item the dispenser does not shoot and the engine has no command form for |
+| `a-dispenser-facing-a-wall` | `DW1166` | `build` | walling up the cell the march's dispenser faces, so the shot the plate's trap declares cannot happen |
+| `a-dispense-with-no-dispenser` | `DW1167` | `build` | giving the strongbox's trapped chest a dispense effect on an anchor that names no dispenser socket |
 | `a-catalyst-over-the-floor` | `DW1001` | `build` | setting a sculk catalyst into the near hall's floor, under a cell the party walks |
 | `a-watcher-for-a-class-nobody-plays` | `DW0996` | `validate` | setting the Warden to watch the nearest `class/pilgrim`, a class stage 3 does not declare |
 | `a-watcher-nobody-can-reach` | `DW0997` | `build` | setting the destrier at the annex threshold to watch within one block, where no cell the party walks to stands |
