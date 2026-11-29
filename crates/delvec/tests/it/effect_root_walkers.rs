@@ -534,6 +534,77 @@ fn every_root_is_visited_by_every_walker() {
     );
 }
 
+/// **A `run` is emitted at every root** (spec-0144 §9, acceptance 9): the
+/// bundle `[run, run audience party]` over an authored function, bound at each
+/// root the enumeration holds, lowers to the call and to the call as each
+/// player addressed, in that order, in the function that bundle ships in.
+#[test]
+fn a_run_is_emitted_at_every_root() {
+    let mut rows = 0usize;
+    for k in EffectRootKind::ALL {
+        rows += 1;
+        let mut loaded = load(k);
+        loaded.inputs.insert(
+            "content/function/probe.mcfunction".to_string(),
+            b"say a function the campaign wrote\n".to_vec(),
+        );
+        let bundle = format!(
+            r#"[
+              {{ "type": "narrate", "style": "chat", "text": "{text}" }},
+              {{ "type": "run", "function": "probe" }},
+              {{ "type": "run", "function": "probe", "audience": "party" }}
+            ]"#,
+            text = probe_text(k)
+        );
+        let c = probe_at(&loaded, k, &bundle);
+        assert_validates(&c, k);
+        let sites: Vec<_> = delvec::compiler::authored::content::run_effects(&c);
+        assert_eq!(
+            sites.len(),
+            2,
+            "the {} root binds the two `run` effects: {sites:?}",
+            k.label()
+        );
+        let out = build(&loaded, &c, k)
+            .unwrap_or_else(|e| panic!("the {} fixture with a `run` builds: {e:?}", k.label()));
+        let ns = ns_for(k);
+        let want = [
+            format!("function {ns}:probe"),
+            format!("execute as @a at @s run function {ns}:probe"),
+        ];
+        let (file, text) = out
+            .iter()
+            .filter(|(p, _)| p.ends_with(".mcfunction"))
+            .filter_map(|(p, b)| Some((p, std::str::from_utf8(b).ok()?)))
+            .find(|(_, t)| t.contains(&probe_text(k)))
+            .unwrap_or_else(|| panic!("the {} bundle is emitted", k.label()));
+        let lines: Vec<&str> = text.lines().collect();
+        let pos = |needle: &str| {
+            lines.iter().position(|l| *l == needle).unwrap_or_else(|| {
+                panic!(
+                    "the {} root's bundle in {file} holds no `{needle}`: {lines:#?}",
+                    k.label()
+                )
+            })
+        };
+        let said = lines
+            .iter()
+            .position(|l| l.contains(&probe_text(k)))
+            .expect("the narrate is in the bundle");
+        assert!(
+            said < pos(&want[0]) && pos(&want[0]) < pos(&want[1]),
+            "the {} root keeps the document's order in {file}: {lines:#?}",
+            k.label()
+        );
+    }
+    assert_eq!(
+        rows,
+        EffectRootKind::COUNT,
+        "the `run` row examined {rows} roots of {} — fewer is vacuous, not a pass",
+        EffectRootKind::COUNT
+    );
+}
+
 /// **`DW0360` is total over the roots too** — the seventh walker, asked
 /// separately because its observable is a rejected build.
 ///

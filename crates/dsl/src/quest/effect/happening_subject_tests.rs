@@ -366,6 +366,12 @@ fn every_verb_answers_the_census() {
             serde_json::json!({"type":"resize","scale":1.25,"audience":{"npc":"npc/keeper"}}),
             None,
         ),
+        // spec-0144 §9: a function the campaign wrote is not a story subject.
+        (
+            "run",
+            serde_json::json!({"type":"run","function":"probe"}),
+            None,
+        ),
     ];
     // The binding: the table answers for every verb the schema declares, and
     // for no name the schema does not.

@@ -509,7 +509,7 @@ pub(crate) fn body_name_selector(body: BodyName<'_>) -> String {
 /// bodies `sel` names (spec-0134 §9). `damage … by: actor` credits the acting
 /// player: they are tagged for the line, so each body's `damage` names them
 /// as its source while `@s` is the body.
-fn emit_body_effect(eff: &QuestEffect, sel: &str, body: &mut Vec<String>) {
+fn emit_body_effect(ns: &str, eff: &QuestEffect, sel: &str, body: &mut Vec<String>) {
     match &eff.verb {
         Verb::GiveEffect { .. } => {
             if let Some((effect, seconds, amplifier, hide, _)) = eff.give_effect() {
@@ -543,9 +543,17 @@ fn emit_body_effect(eff: &QuestEffect, sel: &str, body: &mut Vec<String>) {
                 None => body.push(format!("execute as {sel} run damage @s {amount} {kind}")),
             }
         }
+        // spec-0144 §9: the function runs as each body, at its place.
+        Verb::Run { function } => body.push(run_as(ns, sel, function)),
         // Refused at validation (`DW0942`): a body hears, reads and carries nothing.
         _ => {}
     }
+}
+
+/// **The call of a `run` effect, as each one `who` selects** (spec-0144 §9):
+/// the function runs as that player or body, at its place.
+fn run_as(ns: &str, who: &str, function: &str) -> String {
+    format!("execute as {who} at @s run function {ns}:{function}")
 }
 
 /// The tag the acting player wears for the one line a `damage … by: actor`
@@ -632,7 +640,7 @@ pub(super) fn emit_quest_effect(
     if let Some(sels) = body_selector(plan, eff) {
         // An unresolved `in` box is `DW0142` at validation.
         for sel in sels {
-            emit_body_effect(eff, &sel, body);
+            emit_body_effect(ns, eff, &sel, body);
         }
         return;
     }
@@ -1140,6 +1148,15 @@ pub(super) fn emit_quest_effect(
         }
         Verb::SpawnNpc { npc, .. } => {
             body.push(format!("function {ns}:{}", spawn_npc_fn(npc.as_str())));
+        }
+        // spec-0144 §9: with no `audience` and no `in` the function runs once, in
+        // the bundle's own context; with either, once as each player addressed.
+        Verb::Run { function } => {
+            if eff.audience.is_none() && eff.within.is_none() {
+                body.push(format!("function {ns}:{function}"));
+            } else {
+                body.push(run_as(ns, who, function));
+            }
         }
         // spec-0136: lowered above, before the audience is resolved.
         Verb::Hop { .. }
