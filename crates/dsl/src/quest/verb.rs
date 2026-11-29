@@ -1097,6 +1097,16 @@ pub enum Verb {
         #[schemars(range(min = 0.0625, max = 16.0))]
         scale: f64,
     },
+    /// **Runs a function the campaign wrote** (spec-0144 §9): the file
+    /// `content/function/<function>.mcfunction`, called where the effect
+    /// stands in its bundle. With no `audience` and no `in` the function runs
+    /// once in the bundle's own context; with either, once for each player or
+    /// body addressed, as that one, at its place.
+    Run {
+        /// The path of a file under `content/function/`, with no extension
+        /// and no namespace (`DW1148` when the campaign ships no such file).
+        function: String,
+    },
 }
 
 /// Where a [`Verb::Particle`] spawns (spec-0085 §4.3): a mark, or the literal
@@ -1345,6 +1355,7 @@ impl Verb {
             Verb::Face { .. } => "face",
             Verb::Hold { .. } => "hold",
             Verb::Resize { .. } => "resize",
+            Verb::Run { .. } => "run",
         }
     }
 
@@ -1361,6 +1372,8 @@ impl Verb {
                 | Verb::Damage { .. }
                 // spec-0135 §13: a named body takes a place as a player does.
                 | Verb::PlaceOnBoard { .. }
+                // spec-0144 §9: a function runs as each body addressed.
+                | Verb::Run { .. }
         )
     }
 
@@ -1391,7 +1404,9 @@ impl Verb {
             | Verb::ClearEffect { .. }
             | Verb::Particle { .. }
             // spec-0135 §13: a place is given to whom the effect addresses.
-            | Verb::PlaceOnBoard { .. } => true,
+            | Verb::PlaceOnBoard { .. }
+            // spec-0144 §9: a function runs as each player addressed.
+            | Verb::Run { .. } => true,
             Verb::OpenGate { .. }
             | Verb::CloseGate { .. }
             | Verb::CampaignComplete { .. }
@@ -1544,6 +1559,9 @@ impl Verb {
             | Verb::StopSound { .. }
             | Verb::Firework { .. }
             | Verb::Particle { .. }
+            // spec-0144 §9: what a function writes is the campaign's own, and
+            // no claim reads it in this step.
+            | Verb::Run { .. }
             | Verb::Cutscene { .. }
             | Verb::CampaignComplete { .. }
             | Verb::Sequence { .. } => false,

@@ -31,7 +31,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use delvewright_dsl::{Campaign, Diagnostic, DwCode};
+use delvewright_dsl::{Campaign, Diagnostic, DwCode, QuestEffect, Verb, for_each_effect_root};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -447,6 +447,10 @@ pub struct Binding {
     /// Effect entries of the campaign's enchantments judged against the
     /// enchantment-effect table.
     pub effects: usize,
+    /// `run` effects, at every effect root and nesting depth.
+    pub runs: usize,
+    /// The distinct authored functions the `run` effects name.
+    pub run_functions: BTreeSet<String>,
     /// Authored functions nothing in the finished tree calls (build only).
     pub uncalled: Vec<String>,
 }
@@ -457,7 +461,7 @@ impl Binding {
         format!(
             "content: {} file(s) of {} kind(s); {} line(s) in {} function(s) judged, {} name(s) \
              resolved ({}), {} store write(s) to the content's own, {} call(s), {} enchantment \
-             effect(s) judged",
+             effect(s) judged; {} run effect(s) naming {} function(s)",
             self.files,
             self.kinds.len(),
             self.lines,
@@ -466,7 +470,9 @@ impl Binding {
             self.names_words(),
             self.stores,
             self.calls,
-            self.effects
+            self.effects,
+            self.runs,
+            self.run_functions.len()
         )
     }
 
@@ -597,6 +603,60 @@ fn judge_file(
     }
 }
 
+/// **Every `run` effect of a campaign** (spec-0144 §9): at every effect root
+/// [`for_each_effect_root`] enumerates and at any nesting depth, with the
+/// stage and the JSON pointer of the effect and the function it names.
+pub fn run_effects(c: &Campaign) -> Vec<(&'static str, String, &str)> {
+    fn descend<'a>(
+        stage: &'static str,
+        path: String,
+        eff: &'a QuestEffect,
+        out: &mut Vec<(&'static str, String, &'a str)>,
+    ) {
+        if let Verb::Run { function } = &eff.verb {
+            out.push((stage, path.clone(), function.as_str()));
+        }
+        for (pseg, _key, list) in eff.nested_effect_lists_labeled() {
+            for (j, inner) in list.iter().enumerate() {
+                descend(stage, format!("{path}/{pseg}/{j}"), inner, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for_each_effect_root(c, &mut |site, effs| {
+        for (i, eff) in effs.iter().enumerate() {
+            descend(site.stage, format!("{}/{i}", site.path), eff, &mut out);
+        }
+    });
+    out
+}
+
+/// **Judge the `run` effects** (spec-0144 §9): each names a function the
+/// campaign ships under `content/function/` (`DW1148`, at the effect's
+/// pointer), counted into the binding.
+fn judge_runs(c: &Campaign, own: &dyn OwnResources, b: &mut Binding, diags: &mut Vec<Diagnostic>) {
+    for (stage, at, function) in run_effects(c) {
+        b.runs += 1;
+        if own.holds("function", function) {
+            b.run_functions.insert(function.to_string());
+            continue;
+        }
+        diags.push(Diagnostic::error(
+            DW_AUTHORED_ID_UNKNOWN,
+            stage,
+            format!("{at}/function"),
+            format!(
+                "`run` names the function `{function}`, and the campaign ships no \
+                 `{DIR}/function/{function}.mcfunction`. `function` is the path of a file \
+                 under `{DIR}/function/` with no extension and no namespace; a `run` calls \
+                 only the campaign's own functions, never a function tag, an engine function \
+                 or another namespace's. Run `delvec names` for the paths the campaign \
+                 offers, or write the file"
+            ),
+        ));
+    }
+}
+
 /// **Judge a campaign's `content/` at validate** (spec-0144 §2–§5): every file
 /// ships or is `DW1145`; every name resolves (`DW1146`) against the names the
 /// campaign offers; every function line, its names replaced by stand-ins of
@@ -634,6 +694,7 @@ pub fn check(
         );
         judge_file(f, (&text, &refused), &judge, tree, &mut b, &mut diags);
     }
+    judge_runs(c, &own, &mut b, &mut diags);
     (diags, b)
 }
 
@@ -713,6 +774,14 @@ pub fn ship(
         }
         shipped.push((at, f, text.into_bytes()));
     }
+    let mut run_diags = Vec::new();
+    judge_runs(plan.campaign, &own, &mut b, &mut run_diags);
+    if let Some(d) = run_diags.into_iter().next() {
+        return Err(refusal(
+            DW_AUTHORED_ID_UNKNOWN,
+            format!("{} (at {})", d.message, d.path),
+        ));
+    }
     for (at, _, bytes) in &shipped {
         out.insert(at.clone(), bytes.clone());
     }
@@ -781,9 +850,9 @@ pub fn binding_line(plan: &Plan, b: &Binding) -> String {
     format!(
         "content binding: {} file(s) of {} kind(s) — {} line(s) in {} function(s), {} name(s) \
          resolved ({}), {} store write(s) to the content's own, {} call(s), {} enchantment \
-         effect(s); {} function(s) nothing calls; {} stack(s) carrying {} component(s); tables: \
-         commands {a}/{cb} clause ends classed, components {cc}/{cd}, enchantment effects \
-         {e}/{ef}",
+         effect(s); {} run effect(s) naming {} function(s), {} function(s) nothing calls; {} \
+         stack(s) carrying {} component(s); tables: commands {a}/{cb} clause ends classed, \
+         components {cc}/{cd}, enchantment effects {e}/{ef}",
         b.files,
         b.kinds.len(),
         b.lines,
@@ -793,6 +862,8 @@ pub fn binding_line(plan: &Plan, b: &Binding) -> String {
         b.stores,
         b.calls,
         b.effects,
+        b.runs,
+        b.run_functions.len(),
         b.uncalled.len(),
         comps.carrying,
         comps.components,
@@ -827,6 +898,8 @@ fn ledger(
         "stores": b.stores,
         "calls": b.calls,
         "enchantment_effects": b.effects,
+        "run_effects": b.runs,
+        "run_functions": b.run_functions,
         "uncalled": b.uncalled,
         "stacks_carrying_components": comps.carrying,
         "components": comps.components,

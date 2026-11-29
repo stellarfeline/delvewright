@@ -64,6 +64,8 @@ Admitted enchantment effects: the components `ammo_use`, `armor_effectiveness`, 
 
 **An enchantment on a stack.** A stack's `enchantments` names a pinned enchantment or `<campaign id>:<path>` of a file under `content/enchantment/`; any other id is `DW0433`.
 
+**Calling a function from the story.** `{"type": "run", "function": "<path>"}` in any effect bundle calls the file `content/function/<path>.mcfunction` (the path, with no extension and no namespace) where it stands in the bundle, in the same tick. With no `audience` and no `in` it is one call and the function is promised no executor and no position; with an `audience` (`party`, `actor`, a wave's or an actor's bodies) or an `in` it runs once as each one addressed, at its place. A path the campaign ships nothing at is `DW1148`; `repeat` on it is `DW1102` (a function that wants a cadence schedules itself); a function that calls itself with no count that bounds it is `DW0984`. Take the path from the `{{own:<path>}}` rows of `delvec names`.
+
 At the build, a file whose shipped path the engine also writes, and a store a line of the engine's own names, are `DW1150`: rename the file or the store. A function nothing calls is counted and shipped.
 
 ## Record: what each row of the component table rests on
