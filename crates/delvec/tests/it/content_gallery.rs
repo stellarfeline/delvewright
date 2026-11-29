@@ -139,12 +139,20 @@ fn the_gallerys_content_binds_every_kind_and_every_name_kind() {
     );
 }
 
-/// The bodies the gallery's quests and dialogue aim an effect at, by an
+/// The verbs whose body audience the emitter aims through the body selector
+/// (`emit::effect::body_selector`); a body move is lowered by its own driver.
+const BODY_VERBS: &[&str] = &["give-effect", "clear-effect", "damage", "run"];
+
+/// The bodies the gallery's quests and dialogue aim a body verb at, by an
 /// `audience` naming an actor's or a wave's bodies.
 fn aimed_bodies(v: &Value, out: &mut BTreeSet<String>) {
     match v {
         Value::Object(m) => {
-            if let Some(a) = m.get("audience") {
+            let body_verb = m
+                .get("type")
+                .and_then(Value::as_str)
+                .is_some_and(|t| BODY_VERBS.contains(&t));
+            if let Some(a) = m.get("audience").filter(|_| body_verb) {
                 for key in ["actor", "wave"] {
                     if let Some(id) = a.get(key).and_then(Value::as_str) {
                         out.insert(id.to_string());
