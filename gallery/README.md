@@ -149,7 +149,7 @@ arrival to the curator, and the walk from the arrival to the marshal pass it on
 cells no step completes from, and carry it.
 Four probes each refill one cell: the shrieker with summoning on (`DW0998`), the
 sensor caught mid-click (`DW0999`), an iron door in the floor beside the sensor
-(`DW1000`), and a catalyst set into the near hall's floor (`DW1001`).
+(`DW1047`), and a catalyst set into the near hall's floor (`DW1001`).
 
 Every block the build writes is one the server keeps (`DW1002`): the build judges
 each block whose pinned `canSurvive` rule asks a neighbour for something — the
@@ -294,7 +294,7 @@ holding them at once.
 | `a-ladder-with-nothing-behind-it` | `DW0991` | `build` | turning the cabin ladder's four rungs to face into the cabin's wall, so each hangs on the open hall behind it |
 | `a-shrieker-that-can-summon` | `DW0998` | `validate` | refilling the listening floor's shrieker with `can_summon=true`, a warden no wave declares |
 | `a-sensor-caught-mid-click` | `DW0999` | `validate` | refilling the listening floor's sensor with `sculk_sensor_phase=active`, a click nobody made |
-| `an-iron-door-beside-a-sensor` | `DW1000` | `build` | setting an iron door into the floor beside the listening floor's sensor, a door every footstep would open |
+| `an-iron-door-beside-a-sensor` | `DW1047` | `build` | setting an iron door into the floor beside the listening floor's sensor, a door every footstep would open |
 | `a-catalyst-over-the-floor` | `DW1001` | `build` | setting a sculk catalyst into the near hall's floor, under a cell the party walks |
 | `a-watcher-for-a-class-nobody-plays` | `DW0996` | `validate` | setting the Warden to watch the nearest `class/pilgrim`, a class stage 3 does not declare |
 | `a-watcher-nobody-can-reach` | `DW0997` | `build` | setting the destrier at the annex threshold to watch within one block, where no cell the party walks to stands |

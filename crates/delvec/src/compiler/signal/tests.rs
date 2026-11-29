@@ -268,7 +268,14 @@ fn a_comparator_beside_a_chest_stands() {
             "minecraft:comparator[facing=west,mode=compare,powered=false]",
         ),
     ]));
-    assert_eq!(b.origins, 1, "a comparator is an origin in every state");
+    // A comparator is an origin in every state, and a player's use sets its
+    // mode, so it is classed an entry.
+    assert_eq!((b.entries, b.origins), (1, 0));
+    for powered in ["false", "true"] {
+        assert!(redstone_origin(&format!(
+            "minecraft:comparator[facing=west,mode=compare,powered={powered}]"
+        )));
+    }
 }
 
 /// A trapped chest sunk in a floor beside a shut seam's hatch, as the gate

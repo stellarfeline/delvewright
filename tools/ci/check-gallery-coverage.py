@@ -1040,6 +1040,27 @@ def main() -> int:
     return 0
 
 
+def signal_zeroes(doc: dict) -> list[str]:
+    """The arms of `validation/signal.json` that bound nothing (spec-0146 §10)."""
+    out: list[str] = []
+    counts = {
+        "readers_judged": doc.get("readers_judged"),
+        "reading_above": doc.get("reading_above"),
+        "relays_at_rest": doc.get("relays_at_rest"),
+        "origins (entries + other origins)": (doc.get("entries") or 0) + (doc.get("origins") or 0),
+        "in_gate": doc.get("in_gate"),
+    }
+    for k, v in counts.items():
+        if not v:
+            out.append(f"signal.json: `{k}` is 0")
+    if doc.get("readers_judged") != doc.get("readers"):
+        out.append(
+            f"signal.json: {doc.get('readers_judged')} reader(s) judged of {doc.get('readers')} "
+            "that may hold one"
+        )
+    return out
+
+
 def read_build_ledgers(out: Path) -> tuple[dict, list[str]]:
     """The build's own binding ledgers, and which of them bound to nothing.
 
@@ -1137,15 +1158,21 @@ def read_build_ledgers(out: Path) -> tuple[dict, list[str]]:
                 "threshold-gate.json: absent beside a critical path that performs a trigger — "
                 "no walk to the step that needs one was judged (DW1044)"
             )
-    # …and a build that resolved a gate with no DW1047 ledger beside it is a
-    # build whose redstone proof was never written. Its zero — no gate
-    # examined — is the generic `gates_examined` row above.
-    seal = ledgers.get("gate-seal.json")
-    if "gate-signal.json" not in ledgers and isinstance(seal, dict) and seal.get("gates_examined"):
+    # …and the signal rule (DW1047, spec-0146 §10): the gallery binds each arm
+    # of it — a reader judged, a reader that reads the cell above, a relay at
+    # rest, an origin (an entry or another), a reader in a shut gate — so any of
+    # those reading zero, or a reader left unjudged, is a rule that stopped
+    # reaching what the document writes. Every build that assembles a world
+    # writes the ledger beside its cost ledger, so its absence there is the
+    # same zero.
+    signal = ledgers.get("signal.json")
+    if signal is None and "resource-cost.json" in ledgers:
         zeroes.append(
-            "gate-signal.json: absent beside a build that resolves a gate — no shut gate "
-            "was judged for a signal that opens it (DW1047)"
+            "signal.json: absent — no reader of the assembled world was judged against an "
+            "origin (DW1047)"
         )
+    elif isinstance(signal, dict):
+        zeroes.extend(signal_zeroes(signal))
     # …and a path that proves an objective with no act ledger beside it is a
     # build whose titles nothing read (spec-0114 §9.6). Its zero — titles
     # present, none judged — is the generic `examined` row above:
