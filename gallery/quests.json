@@ -346,6 +346,22 @@
                   "category": "block",
                   "sound": "minecraft:block.anvil.land",
                   "type": "play-sound"
+                },
+                {
+                  "function": "count/mark",
+                  "type": "run"
+                },
+                {
+                  "audience": "party",
+                  "function": "count/cheer",
+                  "type": "run"
+                },
+                {
+                  "audience": {
+                    "npc": "npc/curator"
+                  },
+                  "function": "count/bow",
+                  "type": "run"
                 }
               ],
               "strike": "strike",
@@ -626,6 +642,22 @@
                 }
               ]
             }
+          },
+          {
+            "function": "count/mark",
+            "type": "run"
+          },
+          {
+            "audience": "party",
+            "function": "count/cheer",
+            "type": "run"
+          },
+          {
+            "audience": {
+              "npc": "npc/curator"
+            },
+            "function": "count/bow",
+            "type": "run"
           }
         ],
         "region": {
@@ -680,6 +712,9 @@
         "id": "loot/pedestal-case",
         "items": [
           {
+            "components": {
+              "rarity": "rare"
+            },
             "count": 1,
             "enchantments": {
               "minecraft:unbreaking": 2
@@ -848,6 +883,22 @@
             "flag/muster-cleared"
           ]
         }
+      },
+      {
+        "function": "count/mark",
+        "type": "run"
+      },
+      {
+        "audience": "party",
+        "function": "count/cheer",
+        "type": "run"
+      },
+      {
+        "audience": {
+          "npc": "npc/curator"
+        },
+        "function": "count/bow",
+        "type": "run"
       }
     ],
     "pulses": [
@@ -1344,6 +1395,22 @@
                 }
               ]
             }
+          },
+          {
+            "function": "count/mark",
+            "type": "run"
+          },
+          {
+            "audience": "party",
+            "function": "count/cheer",
+            "type": "run"
+          },
+          {
+            "audience": {
+              "npc": "npc/curator"
+            },
+            "function": "count/bow",
+            "type": "run"
           }
         ],
         "on_objective_complete": {
@@ -1367,6 +1434,9 @@
             },
             {
               "carrier": "all",
+              "components": {
+                "enchantment_glint_override": true
+              },
               "count": 1,
               "item": "minecraft:torch",
               "name": "Hall Torch",
@@ -1750,6 +1820,22 @@
                 }
               ],
               "type": "sequence"
+            },
+            {
+              "function": "count/open",
+              "type": "run"
+            },
+            {
+              "audience": "party",
+              "function": "count/cheer",
+              "type": "run"
+            },
+            {
+              "audience": {
+                "npc": "npc/curator"
+              },
+              "function": "count/bow",
+              "type": "run"
             }
           ],
           "obj/press-the-case": [
@@ -2486,6 +2572,22 @@
                   "line": "We were too slow; the lamps went out before we climbed.",
                   "objective": "obj/climb-the-loft",
                   "type": "record-outcome"
+                },
+                {
+                  "function": "count/mark",
+                  "type": "run"
+                },
+                {
+                  "audience": "party",
+                  "function": "count/cheer",
+                  "type": "run"
+                },
+                {
+                  "audience": {
+                    "npc": "npc/curator"
+                  },
+                  "function": "count/bow",
+                  "type": "run"
                 }
               ],
               "ticks": 700
@@ -4922,6 +5024,22 @@
                     }
                   ]
                 }
+              },
+              {
+                "function": "count/mark",
+                "type": "run"
+              },
+              {
+                "audience": "party",
+                "function": "count/cheer",
+                "type": "run"
+              },
+              {
+                "audience": {
+                  "npc": "npc/curator"
+                },
+                "function": "count/bow",
+                "type": "run"
               }
             ],
             "label": "A case key, four tokens",
@@ -5066,6 +5184,22 @@
                 }
               ]
             }
+          },
+          {
+            "function": "count/mark",
+            "type": "run"
+          },
+          {
+            "audience": "party",
+            "function": "count/cheer",
+            "type": "run"
+          },
+          {
+            "audience": {
+              "npc": "npc/curator"
+            },
+            "function": "count/bow",
+            "type": "run"
           }
         ],
         "prop": {
@@ -5380,6 +5514,22 @@
                 }
               ]
             }
+          },
+          {
+            "function": "count/mark",
+            "type": "run"
+          },
+          {
+            "audience": "party",
+            "function": "count/cheer",
+            "type": "run"
+          },
+          {
+            "audience": {
+              "npc": "npc/curator"
+            },
+            "function": "count/bow",
+            "type": "run"
           }
         ],
         "reset": "rearm",
@@ -5487,6 +5637,22 @@
             "line": "We read the label under the case before we took a single stone.",
             "objective": "obj/take-the-emeralds",
             "type": "record-outcome"
+          },
+          {
+            "function": "count/mark",
+            "type": "run"
+          },
+          {
+            "audience": "party",
+            "function": "count/cheer",
+            "type": "run"
+          },
+          {
+            "audience": {
+              "npc": "npc/curator"
+            },
+            "function": "count/bow",
+            "type": "run"
           }
         ],
         "forbids_flags": [
@@ -6600,6 +6766,22 @@
               "amount": 1,
               "state": "state/tokens",
               "type": "add-state"
+            },
+            {
+              "function": "count/mark",
+              "type": "run"
+            },
+            {
+              "audience": "party",
+              "function": "count/cheer",
+              "type": "run"
+            },
+            {
+              "audience": {
+                "npc": "npc/curator"
+              },
+              "function": "count/bow",
+              "type": "run"
             }
           ],
           "fires": "every-kill"
