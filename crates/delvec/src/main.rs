@@ -564,6 +564,127 @@ mod tests {
         Cli::command().debug_assert();
     }
 
+    /// Every command of the command line that is no door `DW1047` judges a
+    /// piece at (spec-0146 §4), with the reason it writes and admits no
+    /// prefab's `.nbt`.
+    const NOT_DOORS: &[(&str, &str)] = &[
+        (
+            "allocation",
+            "prints a place's allocation and writes nothing",
+        ),
+        ("analyze", "reads documents and writes nothing"),
+        (
+            "build",
+            "the gate itself: `signal::check` judges the assembled world, every seated piece in it",
+        ),
+        ("blocking-chart", "writes pictures of a built world"),
+        ("calibrate", "writes a patch of anchor offsets"),
+        ("cameras", "writes pictures"),
+        ("codes", "prints the code registry"),
+        ("contact-sheet", "writes pictures"),
+        (
+            "edit apply",
+            "rewrites the edit script; the build judges what it lays",
+        ),
+        (
+            "edit preview",
+            "writes pictures of the edit script's batches",
+        ),
+        ("fmt", "rewrites JSON documents"),
+        ("frames", "writes pictures"),
+        ("grammar audit", "judges every program and writes no prefab"),
+        ("grammar blocks", "prints the block vocabulary"),
+        ("grammar check", "judges one program and writes no prefab"),
+        ("grammar coverage", "measures demonstration coverage"),
+        ("grammar list", "lists the corpus"),
+        ("grammar show", "prints one program"),
+        ("grammar survey", "measures a program's survey"),
+        ("harvest", "pairs a playtest log's stamps into a report"),
+        ("l10n-apply", "writes a language sidecar"),
+        ("l10n-inventory", "prints the l10n keys"),
+        (
+            "metrics",
+            "prints the metrics table, or writes the gym's documents and no prefab",
+        ),
+        ("names", "prints the names a campaign offers"),
+        ("palette", "writes pictures"),
+        ("panorama", "writes pictures"),
+        ("place-camera", "writes a camera row"),
+        (
+            "prefab anchor",
+            "writes a piece's metadata, never its `.nbt`",
+        ),
+        ("prefab anchors", "prints the anchors of a pool"),
+        ("prefab catalog validate", "judges catalog cards"),
+        ("prefab curate", "writes a curation report"),
+        ("prefab curate-merge", "writes catalog cards"),
+        (
+            "prefab gallery",
+            "lays candidate pieces in a world to look at, broken ones included; admits nothing to \
+             a library",
+        ),
+        (
+            "prefab lighting",
+            "writes a piece's metadata, never its `.nbt`",
+        ),
+        (
+            "prefab planes",
+            "writes a piece's metadata, never its `.nbt`",
+        ),
+        ("prefab seating", "judges a library against a base"),
+        ("render batch", "writes pictures"),
+        ("render fidelity-gate", "judges textures"),
+        ("render piece", "writes pictures"),
+        ("rig describe", "prints a rig"),
+        ("schema", "prints a schema"),
+        ("textures", "writes pictures"),
+        ("validate", "reads documents and writes nothing"),
+        ("viewer", "writes a viewer page"),
+        (
+            "written-world",
+            "builds in memory, so the build's own `signal::check` judges every seated piece",
+        ),
+    ];
+
+    /// **Every command that writes or admits a prefab's `.nbt` is a door**
+    /// (spec-0146 acceptance criterion 6): the leaves of the command-line type
+    /// are exactly `signal::DOORS` and [`NOT_DOORS`], each named once, so a
+    /// command added later is classed the day it exists.
+    #[test]
+    fn every_command_that_writes_a_prefab_is_a_door() {
+        fn leaves(cmd: &Command, path: &str, out: &mut Vec<String>) {
+            for sub in cmd.get_subcommands() {
+                let here = if path.is_empty() {
+                    sub.get_name().to_string()
+                } else {
+                    format!("{path} {}", sub.get_name())
+                };
+                if sub.get_subcommands().next().is_none() {
+                    out.push(here);
+                } else {
+                    leaves(sub, &here, out);
+                }
+            }
+        }
+        let mut tree = Vec::new();
+        leaves(&Cli::command(), "", &mut tree);
+        tree.sort();
+        let doors = delvec::compiler::signal::DOORS;
+        let mut classed: Vec<String> = doors
+            .iter()
+            .map(|d| d.to_string())
+            .chain(NOT_DOORS.iter().map(|(c, _)| c.to_string()))
+            .collect();
+        classed.sort();
+        eprintln!(
+            "DW1047 doors: {} of {} command(s) write or admit a prefab's `.nbt`: {}",
+            doors.len(),
+            tree.len(),
+            doors.join(", ")
+        );
+        assert_eq!(classed, tree, "every command is a door or names its reason");
+    }
+
     /// **One id per meaning across the whole mounted tree.** A global argument
     /// (`--json`, `--prefabs`, `--lang`, `--version`) is propagated into every
     /// subcommand's matches under its id; a subcommand that declares an

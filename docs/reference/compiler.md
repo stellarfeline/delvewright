@@ -50,7 +50,7 @@ Methodology; CI enforces the DW-code subset — see `tools/ci/check-dw-codes.py`
 | 7 | Assemble world model (placed pieces → voxel grid; ocean sea-level datum check) | `compiler::plan` | `DW030x`/`DW0344` (exit 3) |
 | 8 | Replay the stage-7 edit script over the assembled model (spec-0017; per-batch invariant re-proofs — trap-hardware integrity, gravity, relight, walkability, fluid containment against the horizon, sea seepage into the built volume, boundary safety, block support; plus the advisory gate-region check). Skipped entirely for a campaign without one (byte-identical). | `compiler::edit` | `DW0318`/`DW0322`/`DW0323`/`DW0352`/`DW0354`/`DW0851` + reused invariant codes, batch-attributed (tier per code); advisory `DW0353`/`DW0354` |
 | 9 | Assembled-light + relight (measure, place fixtures; over the **edited** model when a script exists); a stand-in's cells are not judged by `DW0210`, and the build prints `DW0210 binding: N reachable cell(s) judged, D dark; E cell(s) under M stand-in(s) not judged` (spec-0122 §7.4), then `DW0210 reach cost: S survey(s) charged W (launch states simulated and template arcs credited) of ceiling C (R rest cell(s) × at most P per node)` — the surveys' reach graphs' work against the ceilings their worlds give them (`nav::Ceiling`); a world-edits batch's re-check prints the same line, prefixed with the batch it judged, its surveys counting the one over the world before the batch, which is taken first | `compiler::light` | `DW0210`/`DW0211` (**exit 2**) |
-| 10 | Nav checks (**the ambient sea inside the built volume** (`DW0851`) and **boundary safety over the finished world** (`DW0322`, error tier) for every campaign that assembles one — the floor under the per-batch stage-8 call, which an edit-free campaign never reached; no redstone signal can open a shut gate (`DW1047`, `compiler::gatesignal`, after the sculk proofs; prints `DW1047 binding:` and writes `validation/gate-signal.json`); then A* `move-npc`/`move-actor` (footprint-aware, each walk routed over its **own timeline's** gate state), cutscene clip (authored polyline + rendered keyframe chords) + angular budget, critical-path walkability — incl. relight fixtures + water flood, and **per reachable branch** over each branch's own path under its own gate-seal step space; talk-to endpoint snap; a body talked to faces the party's approach on every configuration, or watches it (`DW1025`, `compiler::approach`; prints `approach binding (DW1025):`), and, after the world block, a body declaring `"watch": "none"` faces every cell of the walked population a player can talk to it from, at every stance (`DW1025`, `compiler::approach::check_held`; prints `held-facing binding (DW1025):`); waypoint self-check (critical path + per branch); a trigger the path relies on is entered by every walk to the step that needs it (`DW1044`); v0.6 checkpoint no-stranding/placement + no place a body gets into and not out of (`DW0921`), and none a trapdoor shuts a body into (`DW1066`) + no walked leg crosses a door's or trapdoor's leaf its mover cannot set (`DW1068`, `compiler::nav::check_leaves`, after the furniture binding; prints `DW1068 binding:` and writes `validation/door-leaves.json`) + no shut gate a body gets round (`DW1011`) + every shut way the party meets says how it is learned and the world confirms it (`DW1053`/`DW1054`, `compiler::nav::learned`, over `DW1011`'s configurations, faces and reach; prints `shut ways (DW1053/DW1054):` and writes `validation/shut-ways.json`) + stealth-zone/onset + trap completability proofs; spec-0016 §6 TD lane polylines; spec-0016 §1 bonfire safe zone) — all over the **edited** model when a script exists | `compiler::nav` + `compiler::timeline` + `compiler::gatesignal` | `DW0307`/`DW0308`/`DW0311`/`DW0314`/`DW0315`/`DW0316`/`DW0318`/`DW0322`/`DW0325`/`DW0327`/`DW0342`/`DW0347`/`DW0355`/`DW0386`/`DW0410`/`DW0430`/`DW0478`/`DW0488`/`DW0851`/`DW0921`/`DW1066`/`DW1068`/`DW1025`/`DW1044`/`DW1047`/`DW1053`/`DW1054` (exit 3; `DW0342` → exit 2) |
+| 10 | Nav checks (**the ambient sea inside the built volume** (`DW0851`) and **boundary safety over the finished world** (`DW0322`, error tier) for every campaign that assembles one — the floor under the per-batch stage-8 call, which an edit-free campaign never reached; no signal changes a block — no cell that may hold an origin can power a cell that may hold a reader (`DW1047`, `compiler::signal`, right after the world block; prints `DW1047 binding:` and writes `validation/signal.json`); then A* `move-npc`/`move-actor` (footprint-aware, each walk routed over its **own timeline's** gate state), cutscene clip (authored polyline + rendered keyframe chords) + angular budget, critical-path walkability — incl. relight fixtures + water flood, and **per reachable branch** over each branch's own path under its own gate-seal step space; talk-to endpoint snap; a body talked to faces the party's approach on every configuration, or watches it (`DW1025`, `compiler::approach`; prints `approach binding (DW1025):`), and, after the world block, a body declaring `"watch": "none"` faces every cell of the walked population a player can talk to it from, at every stance (`DW1025`, `compiler::approach::check_held`; prints `held-facing binding (DW1025):`); waypoint self-check (critical path + per branch); a trigger the path relies on is entered by every walk to the step that needs it (`DW1044`); v0.6 checkpoint no-stranding/placement + no place a body gets into and not out of (`DW0921`), and none a trapdoor shuts a body into (`DW1066`) + no walked leg crosses a door's or trapdoor's leaf its mover cannot set (`DW1068`, `compiler::nav::check_leaves`, after the furniture binding; prints `DW1068 binding:` and writes `validation/door-leaves.json`) + no shut gate a body gets round (`DW1011`) + every shut way the party meets says how it is learned and the world confirms it (`DW1053`/`DW1054`, `compiler::nav::learned`, over `DW1011`'s configurations, faces and reach; prints `shut ways (DW1053/DW1054):` and writes `validation/shut-ways.json`) + stealth-zone/onset + trap completability proofs; spec-0016 §6 TD lane polylines; spec-0016 §1 bonfire safe zone) — all over the **edited** model when a script exists | `compiler::nav` + `compiler::timeline` + `compiler::signal` | `DW0307`/`DW0308`/`DW0311`/`DW0314`/`DW0315`/`DW0316`/`DW0318`/`DW0322`/`DW0325`/`DW0327`/`DW0342`/`DW0347`/`DW0355`/`DW0386`/`DW0410`/`DW0430`/`DW0478`/`DW0488`/`DW0851`/`DW0921`/`DW1066`/`DW1068`/`DW1025`/`DW1044`/`DW1047`/`DW1053`/`DW1054` (exit 3; `DW0342` → exit 2) |
 | 11 | Referential + placement seals inside emission: every anchor-bearing effect resolves (`DW0360`), no generated name collides (`DW0361`), no body eclipses an interaction affordance (`DW0359`, `compiler::eclipse`), no body, destination or cast row stands at a mark whose offset leaves its anchor's piece (`DW0897`, `compiler::mark`), no two bodies whose lifetimes overlap are declared on one cell (`DW0896`, `compiler::cohabit`), no body occupies block geometry at its anchor or on any walked leg (`DW0450`/`DW0451`, `compiler::clearance`; every body is sized by `nav::entity_dims` from the pinned registry table, `armor_stand`/`player`/`mannequin` from the player metrics, and an id the registry lacks, which the game cannot summon, takes the known default 0.6 x 1.95), no walked leg contains a move its own body cannot make and no body's `traversal` declaration goes unexercised (`DW0452`/`DW0453`/`DW0454`, `compiler::traversal`), no two bodies the party clicks contest one crosshair in a scene the cast ledger declares (`DW0489`, `compiler::crosshair`), no daylight-burning body, a wave stack's mount included, is staged for a fight whose walkable ground reaches open sky in an hour and weather it can stand in that burn it (`DW0496`, `compiler::daylight`, measured off the seated wave cells), no body whose AI takes no land target while the level is bright is staged as a fight that is bright until its `kill` completes with no water for the party's feet in reach (`DW0920`, `compiler::engage`, the same seated cells and the same clock; prints `engagement binding:`), and every block the build writes is one the server keeps: the load world, then every configuration the critical path passes around its laid writes, judged by the pinned jar's measured `canSurvive` table (`DW1002`, [`compiler::attached`](delvec/compiler/attached.md), after the route proofs; prints `attached blocks (DW1002):`), and every block of that load world reads as resting on what holds it, by the jar's outlines (`DW1076`, [`compiler::resting`](delvec/compiler/resting.md), reported; prints `resting blocks (DW1076):`) | `compiler::emit`, `compiler::attached`, `compiler::resting` | `DW0359`/`DW0360`/`DW0361`/`DW0450`/`DW0452`/`DW0489`/`DW0496`/`DW0896`/`DW0920`/`DW1002` (exit 3); advisory `DW0359`/`DW0451`/`DW0453`/`DW0489`/`DW1076` |
 | 12 | Emit (datapack incl. the world build — the mass, seal and stage-7 writes in steps across ticks, packtest, server, critical-path, resourcepack, and the visual tier's `render-plan.json` — whose every camera is stood up in open air and then proven clear-eyed against the assembled world, `DW0724`) | `compiler::emit`, `compiler::render_plan` | `DW0300`+/`DW0724` (exit 3) |
 | 13 | The campaign's `content/` is shipped into the finished tree (`compiler::authored::content::ship`, after every emitter and before the checks below; each check reads the tree its kind decides, [The checks over the finished tree](#the-checks-over-the-finished-tree)): each name expanded, a shipped path the emitter also writes and a store an emitted line names refused (`DW1150`), `validation/content.json` written and `content binding:` printed. Then the emission self-checks over the **finished tree**: no engine fixture is reachable by a box-narrowed selector (`DW0545`), every click box placed at a cell encloses the outline of the block it stands over, inside its cell(s) expanded by the margin (`DW1013`, `compiler::clickbox`, which keeps every click box), the call graph is closed — no `function <ns>:<name>` points at a function that was never emitted (`DW0497`) — and the score reads are closed: no `if score` / `unless score` / `scores={…}` reads a scoreboard entry the pack never creates (`DW0495`) — and no shipped function's command chain, with every function it calls in the same tick, can pass the `max_command_sequence_length` of the context it runs in, the default inside a `load` and the quota the build declares elsewhere (`DW0984`, `compiler::chain`) | `compiler::authored::content` + `compiler::affordance` + `compiler::clickbox` + `compiler::integrity` + `compiler::seeding` + `compiler::chain` | `DW1145`–`DW1151` (exit 3 at the build), `DW0495`/`DW0497`/`DW0545`/`DW0984`/`DW1013` (exit 3) |
@@ -4528,16 +4528,19 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   `judged` (also as `examined`), `entered`, `no_debt`, `by_hand`, `carried`.
   Written on every build that passes the proof, zeroes included.
 - `<out>/validation/party-division.json`: the party-division checks' **binding ledger** (`compiler::emit::PartyBinding`, spec-0018), counted off the emitted suite and printed as the `party binding (spec-0018):` line: `objectives`, `and_joins` and `and_joins_bound` (a `party_join_<obj>` template is in the suite), `party_join_templates` of `templates`, `gives` (every `give-item` at every root and depth), `carrier_one`, `carrier_one_judged` (asserted by a `party_carrier_<obj>` template), `carrier_one_enveloped` (top level of an objective's completion, under `when`/`in`) and `carrier_one_elsewhere` (any other site), `min_players`, and `division` (`null` for a party of one; else the analyzer's join and each agent's arms). `unbound: true` when a join or a judgeable give has no template. Written on every build, zeroes included.
-- `<out>/validation/gate-signal.json`: the `DW1047` proof's **binding ledger**
-  (`compiler::gatesignal::GateSignalBinding`): `gates_examined` (every gate
-  region the plan resolves, and every shut seam), `gates` (of those, whose
-  block reads a signal — judged), `floor_gates`, `cells` (their cells),
-  `inert_gates` (whose block reads none — a wall's iron bars — not judged),
-  `sources` (cells that may hold a signal source, as placed or laid),
-  `sources_written` (of those, laid by a runtime write or prop) and `nearest`
-  (the least Manhattan distance from a source to a judged cell, `null` with
-  none). Written on every build that assembles a world, before the verdict,
-  zeroes included.
+- `<out>/validation/signal.json`: the `DW1047` rule's **binding ledger**
+  (`compiler::signal::SignalBinding`, spec-0146 §4): `readers` (cells that may
+  hold a reader) and `readers_judged`, `reading_above`, `in_gate` (of the
+  reader cells, those in a shut gate), `readers_written`, `sources` (cells that
+  may hold a signal source), `entries`, `relays_at_rest` and `origins` (their
+  three classes), `origins_written`, `pair_count` and `pairs` (every reader in
+  an origin's reach, with both cells, blocks and how each comes there, and the
+  arm that carries it), `nearest` (the least Manhattan distance from an origin
+  to a reader in another cell, `null` with none), `source_cells` (one row per
+  source cell with its class and the inputs that set it), and `emitted` (the
+  emitted-lines measure: lines, `space` lines, covered, each exclusion by
+  reason, every uncovered line). Written on every build that assembles a world,
+  before the verdict, zeroes included.
 - `<out>/validation/clear-width.json`: the clear-width check's **binding
   ledger** (`compiler::nav::width::WidthBinding`, spec-0120): the ways judged
   and their denominators, the states, the plane columns left to `DW0836`, the
@@ -5590,9 +5593,9 @@ built with `canOpenByHand` (and `canOpenByWindCharge`) `false`: no hand opens it
 in adventure mode or any other. `TrapDoorBlock.neighborChanged` opens it on
 `Level.hasNeighborSignal`: a redstone source beside a hatch opens it.
 
-**No signal opens a shut gate (`DW1047`).** *Cited* (the pinned jar, read with
-`javap -c -p` and the server mappings, sha1 `5621e925…5955`, while this was
-built): `TrapDoorBlock.neighborChanged` (lines 124–140) reads
+**No signal changes a block (`DW1047`, spec-0146).** *Cited* (the pinned jar,
+read with `javap -c -p` and the server mappings, sha1 `5621e925…5955`):
+`TrapDoorBlock.neighborChanged` (lines 124–140) reads
 `hasSignal = level.hasNeighborSignal(pos)` and, when it differs from `powered`,
 sets `open` to it — so a signal opens a closed iron trapdoor and its loss shuts
 it again. `Level` inherits `SignalGetter.hasNeighborSignal` (81–96): true when
@@ -5602,24 +5605,52 @@ neighbour's own **weak** signal toward the cell (`BlockState.getSignal`) and,
 when the neighbour `isRedstoneConductor`, the greater of that and
 `getDirectSignalTo(neighbour)` (19–44): the greatest **strong** signal
 (`BlockState.getDirectSignal`) any of the neighbour's six neighbours sends into
-it. A conductor sends no signal of its own, so power reaches a trapdoor from a
-source in a face neighbour (weak or strong), or from a source's strong signal
-into a conductor in a face neighbour, and from nowhere further. Which way a
-source sends strong power is the source's: `LeverBlock.getSignal` is 15 on every
-face while powered, `getDirectSignal` 15 only toward its attached face.
-*Authored* (the model, which can only refuse more): `gatesignal::prove` powers,
-from every cell that may hold a signal source (`blockshape::redstone_source`),
-its six face neighbours and the six neighbours of each that may hold a
-conductor (`blockshape::redstone_conductor`), reading every source as on and
-strong toward every face. Every gate region the plan resolves and every shut
-seam is examined (`gatesignal::shut_gates`); one whose block, or any block a
-cell of it may hold, reads a signal (`blockshape::redstone_reader`) is judged —
-a seam through a floor (`SEAM_HATCH`, `SEAM_COVER`) among them; a wall's
-`minecraft:iron_bars` reads none and is counted, not judged. A cell's blocks are
-the world as placed and every block a runtime write, a prop or a relight fixture
-may lay there (`sculk::possible` over `sculk::runtime_writes`). The build
-prints `DW1047 binding: …` before the verdict and writes
-`validation/gate-signal.json`.
+it. A conductor sends no signal of its own, so power reaches a reader that asks
+at its own cell from a source in a face neighbour (weak or strong), or from a
+source's strong signal into a conductor in a face neighbour, and from nowhere
+further. Which way a source sends strong power is the source's:
+`LeverBlock.getSignal` is 15 on every face while powered, `getDirectSignal` 15
+only toward its attached face. `DispenserBlock.neighborChanged` (which
+`DropperBlock` does not override) also asks `hasNeighborSignal` of the cell
+above, and `PistonBaseBlock.getNeighborSignal` asks of its own neighbours but
+the one it faces and of the neighbours of the cell above but itself: those four
+**read above**. `RedStoneWireBlock.getSignal` and `getDirectSignal` emit its
+`power` and nothing at 0, and its power is set only from the signal reaching
+its cell and from wire beside it
+(`DefaultRedstoneWireEvaluator.calculateTargetStrength`,
+`RedstoneWireEvaluator.getIncomingWireSignal`, `RedStoneWireBlock.getBlockSignal`);
+`DiodeBlock.getSignal` emits nothing unless `powered`, and `shouldTurnOn` turns a
+repeater on only when the signal behind it is above 0: wire and a repeater are
+**relays**, at rest at `power=0` and `powered=false`. `getIncomingWireSignal`
+reads the `power` of wire at each horizontal neighbour, at the cell above a
+neighbour and at the cell below one: wire reads wire **across a diagonal**. A
+comparator reads the analog output of what stands behind it
+(`ComparatorBlock.getInputSignal`), so it can turn on with no signal and is no
+relay. The relay and reads-above facts are the columns `relay` and
+`reads_above` of `crates/dsl/data/redstone-1.21.11.tsv`, each read entry
+declared in `tools/maintenance/dump-redstone.py`.
+*Authored* (the model, which can only refuse more; spec-0146 §3, §4):
+`signal::prove` is the one implementation. An **origin**
+(`blockshape::redstone_origin`) is every source in every state but a relay at
+rest, read as on and strong toward every face. Its **reach** is its six face
+neighbours and the six neighbours of each that may hold a conductor
+(`blockshape::redstone_conductor`), itself excluded. A reader
+(`blockshape::redstone_reader`) at `r` is in reach when `r` is in it; when it
+reads above (`blockshape::redstone_reads_above`) and the cell above `r` is in
+it; or when both are wire, the origin's not at rest, one step sideways and one
+up or down. No reader may be in reach of an origin. A relay at rest is no
+origin because, in a world the rule accepts, no origin reaches any relay, so
+none leaves rest. A cell's blocks are the world as placed and every block a
+runtime write, a prop, a pressable's setup block, a relight fixture, a shut
+gate's seal, a collapse's debris and floor, or an edit batch applied at load
+in a cell a later batch overwrites may lay there (`sculk::possible` over
+`signal::model_writes`). The
+build prints `DW1047 binding: …` before the verdict and writes
+`validation/signal.json`; every door a piece enters by (`signal::DOORS`) asks
+the same function over the piece's own blocks before it writes a `.nbt`. The
+emitter's `space` lines are measured against the model at the end of the build
+(`signal::emitted_coverage`, the ledger's `emitted`). The catalog row is
+[`delvec/compiler/signal.md`](delvec/compiler/signal.md).
 **A body climbs (spec-0099).** A climbable the assembled world **keeps** is a
 fourth kind of place beside standing, floating and falling: a body whose feet
 cell holds one, with its body's cells unoccupied, **holds** there
@@ -5653,19 +5684,14 @@ ladder dams a flood; a vine does not, and a flooded cell holds no climb.
 `PartialFloor(8)` — a bottom slab to a body — and `sculk_catalyst` a full cube;
 their light is already in `compiler::light` (catalyst 6, sensors 1). Nothing
 else is modelled: they enter the world at rest and stay deterministic because
-of four rules the build proves over this model. The **rest rule**
+of three rules the build proves over this model and `DW1047`. The **rest rule**
 (`delvewright_dsl::blocks::sculk_rest`) judges every acting sculk cell of the
 assembled world and every block a runtime write lays (`DW0998` a shrieker that
 can summon, `DW0999` a block not at rest); the entry points judge the same state
-where it is typed. The **reach** (`sculk::prove_reach`, `DW1000`): a sensor's six
-face neighbours, plus the five other neighbours of the cell above when it
-conducts, hold no block that reads a redstone signal, and a calibrated sensor's
-input cell holds neither a source nor a conductor — read from the pinned jar's
-redstone table (`crates/dsl/data/redstone-1.21.11.tsv`, `dump-redstone.py`;
-`blockshape::redstone_conductor` / `redstone_source` / `redstone_reader`), over
-the world as placed and every block a runtime write may lay — an effect, a laid
-way, a timed gate's phase, and every prop an `interact` objective or a click
-trigger sets (`sculk::runtime_writes`). The **catalyst
+where it is typed. The **reach** is `DW1047`'s (*No signal changes a block*):
+a sensor is an origin, so no reader stands in its reach, and a calibrated
+sensor is a reader, so no origin stands in its — over the world as placed and
+every block a runtime write, prop or fixture may lay. The **catalyst
 proof** (`sculk::prove_catalysts`, `DW1001`): no cell of the closure of
 the reach graph from every put-at root, or of `mob_moves` from every wave seat,
 lies within integer `distSqr ≤ 64` of a catalyst. A sensor is never a story

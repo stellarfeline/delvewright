@@ -149,7 +149,7 @@ arrival to the curator, and the walk from the arrival to the marshal pass it on
 cells no step completes from, and carry it.
 Four probes each refill one cell: the shrieker with summoning on (`DW0998`), the
 sensor caught mid-click (`DW0999`), an iron door in the floor beside the sensor
-(`DW1000`), and a catalyst set into the near hall's floor (`DW1001`).
+(`DW1047`), and a catalyst set into the near hall's floor (`DW1001`).
 
 Every block the build writes is one the server keeps (`DW1002`): the build judges
 each block whose pinned `canSurvive` rule asks a neighbour for something — the
@@ -294,7 +294,7 @@ holding them at once.
 | `a-ladder-with-nothing-behind-it` | `DW0991` | `build` | turning the cabin ladder's four rungs to face into the cabin's wall, so each hangs on the open hall behind it |
 | `a-shrieker-that-can-summon` | `DW0998` | `validate` | refilling the listening floor's shrieker with `can_summon=true`, a warden no wave declares |
 | `a-sensor-caught-mid-click` | `DW0999` | `validate` | refilling the listening floor's sensor with `sculk_sensor_phase=active`, a click nobody made |
-| `an-iron-door-beside-a-sensor` | `DW1000` | `build` | setting an iron door into the floor beside the listening floor's sensor, a door every footstep would open |
+| `an-iron-door-beside-a-sensor` | `DW1047` | `build` | setting an iron door into the floor beside the listening floor's sensor, a door every footstep would open |
 | `a-catalyst-over-the-floor` | `DW1001` | `build` | setting a sculk catalyst into the near hall's floor, under a cell the party walks |
 | `a-watcher-for-a-class-nobody-plays` | `DW0996` | `validate` | setting the Warden to watch the nearest `class/pilgrim`, a class stage 3 does not declare |
 | `a-watcher-nobody-can-reach` | `DW0997` | `build` | setting the destrier at the annex threshold to watch within one block, where no cell the party walks to stands |
@@ -584,16 +584,18 @@ refused: a walk exists that never stands where the selector is sure to catch a
 body, and the message names range 2 as the least range every walk enters. The coverage gate reds if that ledger ever judges no
 trigger; the refusal side is `probes/a-threshold-the-party-walks-round`.
 
-**No signal opens a shut gate.** Every gate the hall resolves is examined for a
-redstone signal that could open it (`DW1047`): the five divider gates are iron
-bars, which read no signal, so the build prints `5 shut gate(s) examined; 0 …
-judged …, 5 whose block reads none not judged` beside the signal sources it
-examined, as placed and as the quests' props and effects lay them, and writes
-the counts to `validation/gate-signal.json`. The judged side is
-the site-plan point: the shaft's hatch and the crawl's cover are closed iron
-trapdoors, which do read one, and no source stands where its power reaches
-them. The coverage gate reds if the ledger ever examines no gate; the refusal
-side is `probes/a-strongbox-beside-the-hatch`.
+**No signal changes a block.** Every cell of the built world that may hold a
+block reading a redstone signal is judged against every cell that may hold one
+originating it (`DW1047`): the build prints `DW1047 binding: 16 cell(s) that may
+hold a reader judged of 16 …; 20 cell(s) that may hold a source examined — 16 a
+player's input sets, …, 4 other origin(s) …; 0 pair(s) in reach, the nearest
+origin 3 block(s) from a reader`, counting the quests' props and effects beside
+the world as placed, and writes the counts, every pair and every source cell to
+`validation/signal.json`. The five divider gates are iron bars, which read no
+signal; their 30 cells are the shut-gate cells the ledger counts. The judged
+gate side is the site-plan point: the shaft's hatch and the crawl's cover are
+closed iron trapdoors, readers in a shut gate, and no origin stands where its
+power reaches them. The refusal side is `probes/a-strongbox-beside-the-hatch`.
 
 ## The barrier pocket
 

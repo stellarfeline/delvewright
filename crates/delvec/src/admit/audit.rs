@@ -121,6 +121,10 @@ pub struct AuditReport {
     /// `DW0730` for a kind that is not an item holder, `DW1036` for an
     /// owned key on a holder. Always present, a zero included.
     pub entities: crate::admit::entities::EntityBinding,
+    /// **What `DW1047` judged over the piece's own blocks** (spec-0146 §4):
+    /// its binding line, always present, zeroes included. The whole piece is
+    /// judged, never a tile.
+    pub signal: String,
     pub findings: Vec<Finding>,
     /// **What the spatial contract's second door did** — always present, in
     /// every arm, including the arms where it judged nothing.
@@ -353,12 +357,28 @@ fn to_finding(d: &Diagnostic) -> Finding {
 /// `Structure` gets both halves by calling this.
 pub fn audit(asset: &str, s: &Structure) -> (AuditReport, Vec<Diagnostic>) {
     let (mut report, mut diags) = audit_palette(asset, s);
+    let grid = crate::admit::spatial::grid(s);
+    signal_in(&mut report, &mut diags, &grid);
     fold_in(
         &mut report,
         &mut diags,
-        crate::admit::settling::judge(&crate::admit::spatial::grid(s)),
+        crate::admit::settling::judge(&grid),
     );
     (report, diags)
+}
+
+/// `DW1047` over the piece's own blocks (`compiler::signal::at_door`): its
+/// binding line always, its refusal when it has one.
+fn signal_in(
+    report: &mut AuditReport,
+    diags: &mut Vec<Diagnostic>,
+    grid: &crate::grammar::model::VoxelModel,
+) {
+    let (binding, refused) = crate::compiler::signal::at_door(grid);
+    report.signal = binding.line();
+    if let Some(f) = refused {
+        diags.push(Diagnostic::error(f.code.id(), f.message));
+    }
 }
 
 /// Fold a settling verdict into a report: its counts always, its diagnostics
@@ -598,6 +618,7 @@ fn audit_palette(asset: &str, s: &Structure) -> (AuditReport, Vec<Diagnostic>) {
         fluid_held_cells: 0,
         fluid_at_edge: 0,
         entities,
+        signal: String::new(),
         findings: diags.iter().map(to_finding).collect(),
         contract: crate::admit::spatial::DoorBinding::default(),
         waterline: WaterlineBinding::no_document(),
@@ -665,9 +686,15 @@ pub fn audit_tile_set(
     // The settling rules read neighbours, so they judge the ASSEMBLED zone and
     // never a tile: a channel or a stair run that crosses a seam is one piece
     // of geometry that happens to be packaged in two files.
-    let settling =
-        crate::admit::settling::judge(&crate::admit::settling::zone_grid(zone_size, tiles));
+    let zone = crate::admit::settling::zone_grid(zone_size, tiles);
+    let settling = crate::admit::settling::judge(&zone);
     all_diags.extend(settling.diagnostics);
+    // `DW1047` over the assembled zone, for the same reason: a pair across a
+    // seam is a pair in the piece.
+    let (signal, refused) = crate::compiler::signal::at_door(&zone);
+    if let Some(f) = refused {
+        all_diags.push(Diagnostic::error(f.code.id(), f.message));
+    }
 
     let verdict = if all_diags.iter().any(|d| d.is_error()) {
         "fail"
@@ -689,6 +716,7 @@ pub fn audit_tile_set(
         fluid_held_cells: settling.fluid_held_cells,
         fluid_at_edge: settling.fluid_at_edge,
         entities,
+        signal: signal.line(),
         findings: all_diags.iter().map(to_finding).collect(),
         contract: crate::admit::spatial::DoorBinding::default(),
         waterline: WaterlineBinding::no_document(),

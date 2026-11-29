@@ -968,6 +968,32 @@ fn emit_all(
         &layout,
     )?;
 
+    // ---- `DW1047` (spec-0146): no signal changes a block ----
+    //
+    // No cell that may hold an origin — as placed, or laid by any runtime
+    // write, prop, fixture, seal, collapse or edit batch the world is built
+    // through — can power a cell that may hold a reader. After the world
+    // block, because a collapse's debris is planned there. The line prints
+    // before the verdict, zeroes included, and the ledger is written beside
+    // it.
+    let signal_extra = signal_writes(&payload_plans, plan, edit_replay.as_ref(), assembled);
+    if assembles_world(plan) {
+        let (binding, refused) = crate::compiler::signal::check(
+            plan,
+            &assembled.blocks,
+            &relight.placements,
+            &signal_extra,
+        );
+        crate::note!("{}", binding.line());
+        put_json(&mut out, "validation/signal.json", &binding.to_json());
+        if let Some(f) = refused {
+            return Err(BuildFailure::Diagnostic {
+                code: f.code,
+                message: f.message,
+            });
+        }
+    }
+
     // ---- `DW1025`: a body that holds its facing faces every approach ----
     //
     // After the world block, because it reads the walks that leave a body
@@ -2140,6 +2166,26 @@ fn emit_all(
         );
     }
 
+    // **The signal model covers what the emitter lays** (spec-0146 §4): every
+    // block the finished tree's `space` lines lay that the rule reads is one
+    // `DW1047`'s model holds possible in that cell. Measured here, where the
+    // tree, the world and the writes stand together, and written beside the
+    // rule's ledger, which the gallery's test holds at zero uncovered.
+    if let Some(mut ledger) = out
+        .get("validation/signal.json")
+        .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+    {
+        let cov = crate::compiler::signal::emitted_coverage(
+            &out,
+            tree,
+            &assembled.blocks,
+            &crate::compiler::signal::model_writes(plan, &relight.placements, &signal_extra),
+        );
+        crate::note!("{}", cov.line());
+        ledger["emitted"] = cov.to_json();
+        put_json(&mut out, "validation/signal.json", &ledger);
+    }
+
     // ---- manifest (hashes of inputs + all other outputs) ----
     let manifest = emit_manifest(plan, input_bytes, &out, language, resource_pack.as_ref());
     put_json(&mut out, "manifest.json", &manifest);
@@ -2162,6 +2208,65 @@ fn emit_all(
     crate::compiler::notes::mark("emit: done");
     warnings.extend(pacing);
     Ok((out, warnings))
+}
+
+/// **The writes `DW1047` reads that only the build knows** (spec-0146 §4):
+/// every block a `collapse` leaves its debris cells holding and the floor it
+/// paves over them (`nav::CollapseGeometry::laid`), and every block an edit
+/// batch applied at load lays in a cell a later batch overwrites — a world
+/// the build passes through while it is built. Only a block the rule reads is
+/// carried.
+fn signal_writes(
+    payloads: &trap::PayloadPlans,
+    plan: &Plan,
+    edit_replay: Option<&crate::compiler::edit::EditReplay>,
+    assembled: &crate::compiler::assembled::Assembled,
+) -> Vec<crate::compiler::sculk::Write> {
+    use crate::compiler::sculk::Write;
+    let mut out = Vec::new();
+    for eff in effect::all_campaign_effects(plan.campaign) {
+        let Some((_, falling, floor)) = eff.collapse() else {
+            continue;
+        };
+        let key = trap::payload_verb_key(eff);
+        let Some(c) = payloads.collapses.iter().find(|c| c.key == key) else {
+            continue;
+        };
+        for d in &c.geom.debris {
+            out.push(Write {
+                region: (*d, *d),
+                block: falling.to_string(),
+                label: format!("the debris of collapse `{key}`"),
+            });
+        }
+        for (d, block) in c.geom.laid(falling, floor) {
+            if block != falling {
+                out.push(Write {
+                    region: (d, d),
+                    block: block.to_string(),
+                    label: format!("the floor collapse `{key}` paves"),
+                });
+            }
+        }
+    }
+    if let Some(er) = edit_replay {
+        for (bid, writes) in &er.load_writes {
+            for (c, block) in writes {
+                let kept = assembled.blocks.get(c).map(|s| s.as_str()) == Some(block.as_str());
+                if !kept && crate::compiler::signal::matters(block) {
+                    out.push(Write {
+                        region: (*c, *c),
+                        block: block.clone(),
+                        label: format!(
+                            "edit batch `{bid}` while the world is built, before a later batch \
+                             overwrites it"
+                        ),
+                    });
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Re-validate every emitted vanilla `.mcfunction` in a built tree (used by
