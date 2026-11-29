@@ -157,13 +157,13 @@ fn a_run_is_emitted_at_its_place_for_each_audience() {
     };
     let (c, inputs) = campaign(
         vec![
-            json!({"type": "narrate", "style": "chat", "text": "Before the calls."}),
+            json!({"type": "play-sound", "sound": "minecraft:block.note_block.bell"}),
             run(json!({})),
             run(json!({"audience": "party"})),
             run(json!({"audience": wave})),
             run(json!({"audience": actor})),
             run(json!({"in": boxed})),
-            json!({"type": "narrate", "style": "chat", "text": "After the calls."}),
+            json!({"type": "play-sound", "sound": "minecraft:block.note_block.harp"}),
         ],
         &[("content/function/probe.mcfunction", PROBE)],
     );
@@ -180,7 +180,7 @@ fn a_run_is_emitted_at_its_place_for_each_audience() {
     let fns = functions(&out);
     let (file, lines) = fns
         .iter()
-        .find(|(_, ls)| ls.iter().any(|l| l.contains("Before the calls.")))
+        .find(|(_, ls)| ls.iter().any(|l| l.contains("block.note_block.bell")))
         .expect("the bundle is emitted");
     let at = |needle: &dyn Fn(&str) -> bool, what: &str| {
         lines
@@ -188,7 +188,7 @@ fn a_run_is_emitted_at_its_place_for_each_audience() {
             .position(|l| needle(l))
             .unwrap_or_else(|| panic!("{file} holds no {what}: {lines:#?}"))
     };
-    let before = at(&|l| l.contains("Before the calls."), "first line");
+    let before = at(&|l| l.contains("block.note_block.bell"), "first line");
     let bare = at(&|l| *l == want_bare, "bare call");
     let party = at(&|l| *l == call("@a"), "party call");
     let waves = at(&|l| *l == call(&wave_sel), "wave call");
@@ -200,7 +200,7 @@ fn a_run_is_emitted_at_its_place_for_each_audience() {
         },
         "boxed call",
     );
-    let after = at(&|l| l.contains("After the calls."), "last line");
+    let after = at(&|l| l.contains("block.note_block.harp"), "last line");
     assert!(
         before < bare
             && bare < party
