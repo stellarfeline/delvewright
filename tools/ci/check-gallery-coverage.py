@@ -1048,7 +1048,7 @@ def signal_zeroes(doc: dict) -> list[str]:
         "reading_above": doc.get("reading_above"),
         "relays_at_rest": doc.get("relays_at_rest"),
         "origins (entries + other origins)": (doc.get("entries") or 0) + (doc.get("origins") or 0),
-        "in_gate": doc.get("in_gate"),
+        "gate_cells": doc.get("gate_cells"),
     }
     for k, v in counts.items():
         if not v:
@@ -1160,7 +1160,7 @@ def read_build_ledgers(out: Path) -> tuple[dict, list[str]]:
             )
     # …and the signal rule (DW1047, spec-0146 §10): the gallery binds each arm
     # of it — a reader judged, a reader that reads the cell above, a relay at
-    # rest, an origin (an entry or another), a reader in a shut gate — so any of
+    # rest, an origin (an entry or another), a shut gate's cell — so any of
     # those reading zero, or a reader left unjudged, is a rule that stopped
     # reaching what the document writes. Every build that assembles a world
     # writes the ledger beside its cost ledger, so its absence there is the

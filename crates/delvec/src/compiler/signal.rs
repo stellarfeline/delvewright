@@ -240,6 +240,9 @@ pub struct SignalBinding {
     pub reading_above: usize,
     /// Of which stand in a shut gate (counted at the build).
     pub in_gate: usize,
+    /// Every cell of every shut gate the build examined, a reader or not
+    /// (counted at the build).
+    pub gate_cells: usize,
     /// Of which a write may lay the reader.
     pub readers_written: usize,
     /// Cells that may hold a signal source, examined.
@@ -304,6 +307,7 @@ impl SignalBinding {
             "readers_judged": self.judged,
             "reading_above": self.reading_above,
             "in_gate": self.in_gate,
+            "gate_cells": self.gate_cells,
             "readers_written": self.readers_written,
             "sources": self.sources,
             "entries": self.entries,
@@ -633,6 +637,7 @@ pub fn check(
     let gate_cells: BTreeSet<[i32; 3]> =
         shut_gates(plan).into_iter().flat_map(|g| g.cells).collect();
     b.in_gate = b.reader_cells.intersection(&gate_cells).count();
+    b.gate_cells = gate_cells.len();
     (b, refused)
 }
 

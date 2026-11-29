@@ -659,19 +659,19 @@ def test_a_party_ledger_that_binds_no_join_or_carrier_is_a_zero_binding(tmp_path
 def test_a_signal_ledger_with_an_arm_unbound_is_a_zero_binding(tmp_path):
     """DW1047 on the gallery (spec-0146 §10): the gallery binds every arm of the
     rule, so a `signal.json` reading zero readers judged, readers reading above,
-    relays at rest, origins or readers in a shut gate is a rule that stopped
+    relays at rest, origins or shut-gate cells is a rule that stopped
     reaching what the gallery writes, as is a reader left unjudged and a build
     that assembled a world with no ledger beside it."""
     mod = _load_checker()
     out = tmp_path / "build"
     (out / "validation").mkdir(parents=True)
     row = {"code": "DW1047", "readers": 40, "readers_judged": 40, "reading_above": 1,
-           "in_gate": 5, "readers_written": 6, "sources": 9, "entries": 2,
+           "in_gate": 0, "gate_cells": 5, "readers_written": 6, "sources": 9, "entries": 2,
            "relays_at_rest": 2, "origins": 5, "origins_written": 1, "pair_count": 0}
     ledger = out / "validation" / "signal.json"
     ledger.write_text(json.dumps(row))
     assert mod.read_build_ledgers(out)[1] == []
-    for k in ("readers_judged", "reading_above", "relays_at_rest", "in_gate"):
+    for k in ("readers_judged", "reading_above", "relays_at_rest", "gate_cells"):
         ledger.write_text(json.dumps({**row, k: 0}))
         zeroes = mod.read_build_ledgers(out)[1]
         assert f"signal.json: `{k}` is 0" in zeroes, (k, zeroes)
