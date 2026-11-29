@@ -2004,3 +2004,101 @@ fn the_gallery_hands_the_courts_parts_and_none_to_the_annex() {
     assert_eq!(ids, ["part/court", "part/well-house", "part/bed"]);
     assert!(delvec::compiler::plot::handed_parts(&c, &NodeId("node/annex".into())).is_empty());
 }
+
+// ---------------------------------------------------------------------------
+// spec-0146 §4: `DW1047` at `detail`'s door, and at the build of a world that
+// seats a piece no door judged
+// ---------------------------------------------------------------------------
+
+/// `detail` asks `DW1047` over the piece it would write (through the admission
+/// audit, `compiler::signal::at_door`): a program that stands its lamps — lit
+/// redstone torches — on a floor of redstone lamps is refused, and nothing is
+/// written.
+#[test]
+fn detail_refuses_a_piece_whose_origin_reaches_a_reader() {
+    let tmp = tempdir("dw1047");
+    let (campaign, prefabs) = fixture(&tmp, &["node/exit"]);
+    let c = common::campaign_at(&campaign);
+    let a = detail::allocation(&c, &NodeId("node/exit".into())).unwrap();
+    let mut p = program_for(&a, None, true);
+    p["palette"]["lamp"] = json!("minecraft:redstone_torch[lit=true]");
+    p["palette"]["floor"] = json!("minecraft:redstone_lamp[lit=false]");
+    p["palette"]["wall"] = json!("minecraft:redstone_lamp[lit=false]");
+    write_program(&campaign, "node/exit", &p);
+    let t = refused(
+        &campaign,
+        &prefabs,
+        &[
+            "--prefabs",
+            prefabs.to_str().unwrap(),
+            "detail",
+            campaign.to_str().unwrap(),
+            "node/exit",
+        ],
+    );
+    assert!(t.contains("DW1047 binding:"), "{t}");
+    assert!(t.contains("DW1047 [error]"), "{t}");
+    assert!(!prefabs.join("blockout-exit.nbt").exists());
+}
+
+/// **The build is the gate**: a lever and a trapdoor laid beside each other
+/// into a piece after its door judged it — the shape a piece an outside
+/// generator writes arrives in — are refused by `DW1047` over the assembled
+/// world.
+#[test]
+fn the_build_refuses_a_seated_piece_whose_origin_reaches_a_reader() {
+    use delvec::admit::structure::{PaletteEntry, Structure};
+    let tmp = tempdir("dw1047-build");
+    let (campaign, prefabs) = fixture(&tmp, &["node/exit"]);
+    let cs = campaign.to_str().unwrap();
+    let ps = prefabs.to_str().unwrap();
+    let out = delvec(&["--prefabs", ps, "detail", cs, "node/exit"]);
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let nbt = prefabs.join("blockout-exit.nbt");
+    let mut s = Structure::read(&std::fs::read(&nbt).unwrap()).unwrap();
+    // A lamp's cell, and the air above it and beside that.
+    let lamp = (0..s.size[0])
+        .flat_map(|x| (0..s.size[1]).flat_map(move |y| (0..s.size[2]).map(move |z| [x, y, z])))
+        .find(|c| {
+            s.entry_at(*c)
+                .is_some_and(|e| e.name == "minecraft:sea_lantern")
+        })
+        .expect("the piece holds a lamp");
+    let up = [lamp[0], lamp[1] + 1, lamp[2]];
+    let beside = [lamp[0] + 1, lamp[1] + 1, lamp[2]];
+    s.set_cell(
+        up,
+        PaletteEntry::with_props(
+            "minecraft:lever",
+            &[("face", "floor"), ("facing", "north"), ("powered", "false")],
+        ),
+        None,
+    );
+    s.set_cell(
+        beside,
+        PaletteEntry::with_props(
+            "minecraft:oak_trapdoor",
+            &[
+                ("facing", "north"),
+                ("half", "bottom"),
+                ("open", "false"),
+                ("powered", "false"),
+                ("waterlogged", "false"),
+            ],
+        ),
+        None,
+    );
+    std::fs::write(&nbt, s.write()).unwrap();
+    let built = delvec(&[
+        "--prefabs",
+        ps,
+        "build",
+        cs,
+        "-o",
+        tmp.join("out").to_str().unwrap(),
+    ]);
+    let t = text(&built);
+    assert_ne!(code(&built), 0, "accepted: {t}");
+    assert!(t.contains("DW1047"), "{t}");
+    assert!(t.contains("can originate a redstone signal"), "{t}");
+}

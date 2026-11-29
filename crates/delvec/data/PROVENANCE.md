@@ -359,7 +359,7 @@ not third-party reconstructions.
   of a signal may reach a reader (spec-0146). Consumed by
   `delvewright_dsl::blockshape::redstone_conductor` / `redstone_source` /
   `redstone_reader` / `redstone_reads_above` / `redstone_origin`, which
-  `compiler::sculk` and `compiler::gatesignal` read; an id the table does not hold
+  `compiler::signal` reads; an id the table does not hold
   answers `true` to each. **Cross-checked** against the
   Minecraft Wiki's *Conductivity* and *Mechanism* pages by
   `blockshape::tests::the_redstone_table_agrees_with_the_wiki` (the rows compared

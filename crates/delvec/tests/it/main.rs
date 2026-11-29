@@ -262,6 +262,8 @@ mod server_properties;
 mod shortcut_wrong_side;
 mod shot;
 mod shut_way_surface;
+mod signal_doors;
+mod signal_emitted;
 mod skin_namespace;
 mod skin_parts;
 mod solver;

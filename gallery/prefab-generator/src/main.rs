@@ -139,7 +139,8 @@ const CABIN_LADDER_STATE: &[(&str, &str)] = &[("facing", "east")];
 /// stays open and it hears every vibration within sixteen blocks.
 ///
 /// Nothing in either sensor's reach reads a redstone signal — the cells around
-/// them are floor stone and air — which is what `DW1000` judges. The plain
+/// them are floor stone and air — which is what `DW1047` judges, a sensor
+/// being an origin and a calibrated sensor a reader. The plain
 /// sensor and the shrieker stand west of the loft, clear of the muster room's
 /// fight (`anchor/muster`), which is over before the party walks past them;
 /// the calibrated sensor is more than eight blocks from the shrieker, so only
