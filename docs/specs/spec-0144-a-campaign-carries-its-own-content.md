@@ -209,7 +209,7 @@ Read, with the site: the datapack's directories, the registries and their sizes,
 
 Unsupported, each owed by a named round before the row or rule it carries is entered as measured:
 
-- **U2** that `{{` occurs in no grammar of the pinned game outside a quoted string. Owed by round 4, by a search of the gallery's whole emitted tree for the two characters and a statement of the SNBT and JSON grammars' first tokens.
+- **U2** that `{{` occurs in no grammar of the pinned game outside a quoted string. Half of it is measured and recorded in `docs/reference/authored-content.md` (`{{` and the game's grammars): the gallery's whole build holds no `{{` (`the_gallerys_emitted_tree_holds_no_double_brace`), and the JSON half is stated from RFC 8259 §4. The SNBT half is stated from the game's own output and was not read from the pinned jar's parser, so whether the pinned parser accepts a compound whose first token after `{` is `{` stays unsupported; no round of this spec owes its reading, and it stands as a debt.
 - **U5** every class in §5.2, §6 and §7 entered as anything but `any`. The assignment here is made from what each command, effect and component is documented to do; a row is entered as measured only with its read site in the pinned jar or a run on the pinned server, in `docs/reference/authored-content.md`, and a row whose reading disagrees with this spec is entered as read and reported. Owed by rounds 1, 2 and 5.
 - **U7** that tags of one id merge across packs. Nothing here rests on it: an authored tag is in the campaign's namespace, and a path the emitter also writes is refused.
 
