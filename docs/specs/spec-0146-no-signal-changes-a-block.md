@@ -118,26 +118,28 @@ A block has an input in its set when the hook, as its class or an ancestor below
 
 **The detector is the one the tree has.** `trap_fire_tick` already detects every trap that carries a command `payload`: for a plate or a tripwire, one line per tick testing whether a player's box meets the trigger cell, latched on `#trapfire_<id>`; for a trapped chest, the chest's own reported use. That detector is now emitted for every trap, and `trap_fire_<id>` exists for every trap: it sets the latch, performs the dispense act if the trap declares one, then runs the payload bundle if it has one. The gate (`#trapgate_<id>`), the disarm latch (`#trapdis_<id>`), `reset` and the hardware a gate removes are unchanged. It fires for a player and for nothing else, where a wire fired for any body or dropped item that pressed the plate.
 
-**The act.** With `d` the socket cell, `f` the unit step of the dispenser's `facing` as the assembled world holds it at `d`, and `m` the centre of `d` plus 0.7 of `f`:
+**The act.** With `d` the socket cell, `f` the unit step of the dispenser's `facing` as the assembled world holds it at `d`, `c` the centre of `d`, and `m` = `c` + 0.7·`f` + (0, 0.1, 0):
 
 ```
 # in trap_fire_<id>
-execute unless items block <d> container.0 <item> run playsound minecraft:block.dispenser.fail block @a <d>
+execute unless items block <d> container.0 <item> run playsound minecraft:block.dispenser.fail block @a <c> 1.0 1.2
 execute if items block <d> container.0 <item> run function <ns>:trap_dispense_<id>
 
 # trap_dispense_<id>
 item modify block <d> container.0 <ns>:trap_spend
 summon <entity> <m> {Motion:[<1.1 f>],pickup:0b,crit:0b,item:{id:"<item>",count:1}}
-playsound minecraft:block.dispenser.launch block @a <d>
+playsound minecraft:block.dispenser.launch block @a <c> 1.0 1.2
 ```
 
 `<ns>:trap_spend` is one emitted item modifier, `set_count` of −1 added. Numbers are written through `motion_component`, as a volley's are.
 
 - **The ammunition is the dispenser's own contents.** `count` means what it meant: each firing spends one, and an empty dispenser clicks and fires nothing **[read: `DispenserBlock.dispenseFrom` posts level event 1001 and no behaviour when `getRandomSlot` is negative; `ProjectileDispenseBehavior.execute` shrinks the stack by one]**. A disarm keeps its one line (`data modify block <d> Items set value []`), and the guard above is what makes it stop the trap. A player who empties the dispenser by hand has disarmed it, as with a wire.
-- **The shot is the game's, without its scatter.** The dispenser places a projectile at its centre plus 0.7 of its facing **[read: `DispenserBlock.getDispensePosition`]** and shoots it along its facing at power 1.1 with uncertainty 6.0 **[read: `ProjectileItem$DispenseConfig$Builder`'s defaults; `ProjectileDispenseBehavior.execute`]**, where the motion is the unit direction plus a random term per axis, times the power **[read: `Projectile.getMovementToShoot`]**. The command writes the direction times the power and no random term **[authored: ADR-0006]**. Gravity is the arrow's own.
+- **The shot is the game's, without its scatter.** The dispenser places a projectile at its centre plus 0.7 of its facing and 0.1 up **[read: `ProjectileItem$DispenseConfig$Builder`'s default position function is `DispenserBlock.getDispensePosition(source, 0.7, new Vec3(0, 0.1, 0))`]** and shoots it along its facing at power 1.1 with uncertainty 6.0 **[read: `ProjectileItem$DispenseConfig$Builder`'s defaults; `ProjectileDispenseBehavior.execute`]**, where the motion is the unit direction plus a random term per axis, times the power **[read: `Projectile.getMovementToShoot`]**. The command writes the direction times the power and no random term **[authored: ADR-0006]**. Gravity is the arrow's own.
 - **The arrow is not a holding.** A dispenser's arrow may be picked up **[read: `ArrowItem.asProjectile` sets `AbstractArrow$Pickup.ALLOWED`]**; the command's may not (`pickup:0b`), as a volley's may not **[authored]**: a trap is harm, and what the party can come to hold is the supply proofs' to know.
 
-**Which items have a command form.** `tools/maintenance/dump-dispenser-acts.py` writes `crates/delvec/data/dispenser-acts-1.21.11.tsv`: for every item of the pinned item registry, the behaviour class the game's dispenser gives it (`DispenserBlock.DISPENSER_REGISTRY`, and the default of `getDefaultDispenseMethod` for an item that map does not hold), and the command form where one is read. A test holds the row count equal to the pinned item registry's. The forms are a declared list in the dumper, each with its read site, as §2's are.
+**The sound is the client's.** The server posts level event 1002 on a launch **[read: `ProjectileDispenseBehavior.playSound`]** and 1001 on an empty fire **[read: `DispenserBlock.dispenseFrom`]**; the pinned client plays `SoundEvents.DISPENSER_LAUNCH` and `DISPENSER_FAIL` (`block.dispenser.launch`, `block.dispenser.fail`) for them, on `SoundSource.BLOCKS` (`block`), at the block's centre, volume 1.0, pitch 1.2 **[read: the client jar's `LevelEventHandler.levelEvent`]** (U2).
+
+**Which items have a command form.** `tools/maintenance/dump-dispenser-acts.py` writes `crates/dsl/data/dispenser-acts-1.21.11.tsv` (beside the other pinned tables `delvewright_dsl` reads, since `DW1165` is declared there): for every item of the pinned item registry, the behaviour class the game's dispenser gives it (`DispenserBlock.DISPENSER_REGISTRY`, and the default of `getDefaultDispenseMethod` for an item that map does not hold), and the command form where one is read. A test holds the row count equal to the pinned item registry's. The forms are a declared list in the dumper, each with its read site, as §2's are.
 
 | Item | The dispenser's act | Command form | Standing |
 |---|---|---|---|
@@ -150,7 +152,7 @@ playsound minecraft:block.dispenser.launch block @a <d>
 
 An item with no command form is refused where the trap declares it (`DW1165`), naming the behaviour class and the effect verbs that do what that dispenser would. A row gains a form by a reading entered in the dumper's list with its read site; that is data, and needs no spec.
 
-**What the piece owes the verb.** The anchor names a `dispenser` socket and that cell holds a dispenser (`ClaimKey::AnchorDispenser`, unchanged). A trap that declares an effect on an anchor with no socket is refused (`DW1167`); today it is silent. The cell the dispenser faces holds, in every block it may hold, nothing a body could not pass through (`DW1166`): the projectile is placed 0.2 of a block into that cell. And the dispenser is a reader that reads above, so no trigger, and no other origin, stands in reach of it or of the cell above it (`DW1047`).
+**What the piece owes the verb.** The anchor names a `dispenser` socket and that cell holds a dispenser (`ClaimKey::AnchorDispenser`, unchanged). A trap that declares an effect on an anchor with no socket is refused (`DW1167`); today it is silent. The cell the dispenser faces holds, in every block it may hold, nothing a body could not pass through (`DW1166`): the projectile is placed 0.2 of a block into that cell (0.3 facing up, 0.1 facing down). And the dispenser is a reader that reads above, so no trigger, and no other origin, stands in reach of it or of the cell above it (`DW1047`).
 
 **Tick cost.** A plate or tripwire trap costs one `execute` per tick, and a second when it is `rearm`; a trapped-chest trap costs none to detect and one when it is `rearm`. A dispense effect adds no line per tick to a trap that also carries a payload, and gives an effect-only trap the cost a payload trap has. The firing itself is four commands in two functions, inside `DW0984`'s chain count like any emitted function.
 
@@ -174,7 +176,7 @@ An item with no command form is refused where the trap declares it (`DW1165`), n
 | `DW1000` (retired) | — | — | — | its two arms are `DW1047` |
 | `DW1165` | validation | a trap's dispense `item` with no command form (§7) | every trap that declares an effect | validity |
 | `DW1166` | build | a trap's dispenser whose facing cell may hold a block a body cannot pass through | every trap that declares an effect and resolves a socket | claim: a declared act that cannot happen |
-| `DW1167` | build | a trap that declares a dispense effect on an anchor whose seated piece names no `dispenser` socket | every trap that declares an effect | claim: a declared act that does nothing |
+| `DW1167` | build | a trap that declares a dispense effect on an anchor whose seated piece names no `dispenser` socket, or whose socket holds no dispenser in the assembled world | every trap that declares an effect | claim: a declared act that does nothing |
 
 `DW1047` is declared in `compiler::signal`; `DW1165` in `crates/dsl/src/trap.rs` beside `DW0341`; `DW1166` and `DW1167` in a new `compiler::dispense`, which reads the acts table and resolves the socket, the facing and the mouth for the emitter. Each has its row on the page of its declaring module.
 
@@ -210,7 +212,7 @@ Read in the pinned jar while this was written, each a class and method named whe
 Unsupported, each owed by a named round of §14 before the row or line it carries ships:
 
 - **U1** every row of `set_by`. The measure is stated; no table is written. Owed by round 1, with the three agreement tests of §6.
-- **U2** that level events 1002 and 1001 are heard as `block.dispenser.launch` and `block.dispenser.fail`: the mapping is the client's and is not in the server jar. Owed by round 3, from the pinned client jar; the sounds stand by their names until then.
+- **U2** that level events 1002 and 1001 are heard as `block.dispenser.launch` and `block.dispenser.fail`: the mapping is the client's and is not in the server jar. Paid by round 3, from the pinned client jar's `LevelEventHandler.levelEvent`, read by `dump-dispenser-acts.py` (§7).
 - **U3** that `summon minecraft:arrow` with the NBT of §7 is the entity `ArrowItem.asProjectile` builds, that `minecraft:arrow` and `minecraft:spectral_arrow` are the ids of `Arrow` and `SpectralArrow`, and that `set_count` of −1 added empties a slot holding one. Owed by round 3, each asserted by the PackTest of §7.
 - **U4** the command form of the ten other projectile items, and what each non-projectile behaviour does. Owed by nobody: each is `unsupported` in the shipped table and refused, until a campaign wants one.
 - **U5** that the experimental wire evaluator (`ExperimentalRedstoneWireEvaluator`) reads no cell the default one does not. A delve's world does not enable the experiment; nothing rests on it.
@@ -251,7 +253,7 @@ Checked against `32339a909`: criterion 9's first clause holds there as a scan an
 8. **`DW1000` is gone.** No source declares it, no catalog row holds it, `check-dw-codes.py` is green, and the probe `an-iron-door-beside-a-sensor` is refused with `DW1047`.
 9. **No wiring.** The generator's source names no dust, repeater, comparator, redstone torch or dispenser beyond those §10 adds; the gallery's build and each of its overlays' print a binding line with zero pairs.
 10. **The entry class.** `block-behaviour-1.21.11.tsv` holds one row per block of the pinned registry; `dump-block-behaviour.py --check` is green; the three agreement tests of §6 pass and print the blocks they compared; an id the table does not hold answers all four inputs. Binds to the registry's block count and to the three lists.
-11. **The trap fires by command.** For the gallery's `trap/plate`: the tree holds `trap_dispense_plate` with the three lines of §7, its `Motion` equal to 1.1 along the dispenser's facing and its position 0.7 from the dispenser's centre; `trap_fire_plate` holds the two guarded lines; the item modifier ships; the three perturbations of §10 each move the byte named. A unit test emits the act for all six facings.
+11. **The trap fires by command.** For the gallery's `trap/plate`: the tree holds `trap_dispense_plate` with the three lines of §7, its `Motion` equal to 1.1 along the dispenser's facing and its position 0.7 from the dispenser's centre along it and 0.1 up; `trap_fire_plate` holds the two guarded lines; the item modifier ships; the three perturbations of §10 each move the byte named. A unit test emits the act for all six facings.
 12. **The trap's refusals.** `DW1165` for `minecraft:lava_bucket` and for `minecraft:snowball`, naming the behaviour class; `DW1166` for a dispenser facing a full block; `DW1167` for an effect on an anchor with no socket; each silent on the repaired document.
 13. **The acts table.** `dispenser-acts-1.21.11.tsv` holds one row per item of the pinned item registry; exactly the rows §7 marks read carry a form; `--check` is green. Binds to the registry's item count.
 14. **The pinned game.** The second PackTest of §7 passes on the gallery's ladder for `trap/plate`: one arrow and one round less per call, and nothing on the call after the last round.
