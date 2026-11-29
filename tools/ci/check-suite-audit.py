@@ -20,7 +20,8 @@ WHAT IT ASSERTS (exit 1 on any)
   target stands there; a `held by` test is a function of its file there; a
   `kill set` path holds `with/` and `without/` outcomes with equal caught sets
   and a `command.txt` that names every binary the row's `proof` lists;
-- every `shared_state = disk` row's file calls `common::built`.
+- every `shared_state = disk` row's file calls `common::built`, directly or
+  through a function of its package's `tests/common/mod.rs` that calls it.
 
   --merges     also prints, per `merge into` row, the assertion-macro count and
                the DW-code multiset over the touched files at `tree` and now,
@@ -99,6 +100,33 @@ def caught(path: pathlib.Path) -> set[str]:
 
 
 SHARED_STATE = re.compile(r"OnceLock|LazyLock|lazy_static|static [A-Z_0-9]+: *(std::sync::)?Mutex")
+TOP_FN = re.compile(r"^(?:pub(?:\([^)]*\))? )?fn (\w+)", re.M)
+
+
+def built_helpers(root: pathlib.Path, file: str) -> set[str]:
+    """The functions of the file's package `tests/common/mod.rs` whose own body
+    calls `built::built(`: a call to `common::<one of them>` reaches the shared
+    disk build as a direct `common::built` call does."""
+    common = root / "/".join(file.split("/")[:3]) / "common" / "mod.rs"
+    if not common.is_file():
+        return set()
+    text = common.read_text(encoding="utf-8")
+    starts = list(TOP_FN.finditer(text))
+    out = set()
+    for i, m in enumerate(starts):
+        end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
+        if "built::built(" in text[m.start():end]:
+            out.add(m.group(1))
+    return out
+
+
+def reaches_built(root: pathlib.Path, file: str, text: str) -> bool:
+    """Does this test file call the shared disk build, directly or through a
+    `common` function that calls it? The one rule the measured column and the
+    `disk` assertion both read."""
+    if "common::built" in text or "built::built(" in text:
+        return True
+    return any(re.search(rf"\bcommon::{f}\s*\(", text) for f in built_helpers(root, file))
 
 
 def suite_of(file: str) -> str:
@@ -206,7 +234,7 @@ def measure(args, root: pathlib.Path) -> int:
         uniq = len({i for k in mine for i in first[k] if owner[i] == b})
         here = now_path(root, f)
         text = here.read_text(encoding="utf-8") if here else ""
-        if "common::built" in text or "built::built(" in text:
+        if reaches_built(root, f, text):
             state = "disk"
         elif SHARED_STATE.search(show(root, args.tree, f)):
             state = "cheap"
@@ -310,7 +338,7 @@ def main() -> int:
             errors.append(f"{f}: kept, but it stands nowhere in the tree being judged")
         if state == "disk":
             text = here.read_text(encoding="utf-8") if here else ""
-            if "common::built" not in text and "built::built(" not in text:
+            if not reaches_built(root, f, text):
                 errors.append(f"{f}: shared_state disk, but the file never calls common::built")
         if m.group("into"):
             if now_path(root, m.group("into")) is None:
