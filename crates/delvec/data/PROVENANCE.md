@@ -331,7 +331,7 @@ not third-party reconstructions.
   no obfuscated member; the dumper's item count must equal the rows; two runs give
   the same bytes.
 
-- **`redstone-1.21.11.tsv`** (in `crates/dsl/data/`) — three redstone facts of
+- **`redstone-1.21.11.tsv`** (in `crates/dsl/data/`) — five redstone facts of
   every 1.21.11 block, one row per block id (1,166 rows over 29,671 states; same
   jar sha256 and mappings sha1 as the collision table, both recorded in the
   file's header): `conductor` (`shape` / `always` / `never`), the game's own
@@ -344,10 +344,23 @@ not third-party reconstructions.
   in them invoke one of `SignalGetter`'s seven methods on a receiver assignable to
   `SignalGetter`, read from `javap -c -p` with names and descriptors resolved from
   the mappings. 55 sources, 114 readers, 2 `always` (mud, soul sand), 56 `never`.
+  Two columns are readings held against the jar (spec-0146 §2): `relay`, for a
+  source that emits only what it receives, the state in which it emits nothing
+  (`power=0` for `redstone_wire`, `powered=false` for `repeater`; `-` for every
+  other block), from the dumper's declared `RELAYS` list, one entry per source
+  class (22); and `reads_above`, a reader one of whose reading methods asks at the
+  cell above it (`dispenser`, `dropper`, `piston`, `sticky_piston`), from the
+  declared `READINGS` list, one entry per method that invokes a `SignalGetter`
+  read (39), each with the call sequence read in its bytecode. The dumper refuses
+  while a reading method or a source class has no entry, or an entry names one
+  the jar no longer has.
   **Why it exists**: a sculk sensor is a signal source; what its power can reach
-  is a fact about its neighbours' block classes (spec-0100 §4.2). Consumed by
+  is a fact about its neighbours' block classes (spec-0100 §4.2); and no origin
+  of a signal may reach a reader (spec-0146). Consumed by
   `delvewright_dsl::blockshape::redstone_conductor` / `redstone_source` /
-  `redstone_reader`, which `compiler::sculk` reads. **Cross-checked** against the
+  `redstone_reader` / `redstone_reads_above` / `redstone_origin`, which
+  `compiler::sculk` and `compiler::gatesignal` read; an id the table does not hold
+  answers `true` to each. **Cross-checked** against the
   Minecraft Wiki's *Conductivity* and *Mechanism* pages by
   `blockshape::tests::the_redstone_table_agrees_with_the_wiki` (the rows compared
   and the page wording are in the test).
@@ -357,6 +370,32 @@ not third-party reconstructions.
   `tools/maintenance/collision/RedstoneDump.java` names no obfuscated member; the
   dumper's state count must equal the rows' coverage; two runs give the same
   bytes.
+- **`block-behaviour-1.21.11.tsv`** (in `crates/dsl/data/`) — the behaviour
+  classes of every 1.21.11 block that are measured, one row per block id (1,166
+  rows; same jar sha256 and mappings sha1 as the collision table, both recorded in
+  the file's header). One column: `set_by`, the inputs of a player that may set a
+  block of the id — `use` (`BlockBehaviour.useWithoutItem`, `useItemOn`), `touch`
+  (`BlockBehaviour.entityInside`, `Block.stepOn`, `Block.fallOn`), `strike`
+  (`BlockBehaviour.attack`), `shot` (`BlockBehaviour.onProjectileHit`) — each in
+  the set when one of its hooks, as the block's class or an ancestor below
+  `BlockBehaviour` declares it, reaches `LevelWriter.setBlock` / `removeBlock` /
+  `destroyBlock` or `Level.setBlockAndUpdate` on a receiver assignable to
+  `LevelWriter` through methods of the block's own class set (the one
+  `dump-redstone.py` reads), every dispatch target and `invokedynamic` method
+  handle followed. 225 blocks are set by an input: `use` 186, `touch` 49,
+  `strike` 3, `shot` 42.
+  **Why it exists**: an entry is a block whose own state a player's input sets
+  (ADR-0041 §4.3, spec-0146 §6). Consumed by
+  `delvewright_dsl::blockshape::block_set_by`, which answers all four inputs for
+  an id the table does not hold. **Cross-checked** by three agreement tests in
+  `blockshape::tests`, each against a list made by another method: the blocks
+  `is_hand_pressed` names (each `use`, the bell none), `stepped_blocks` (each
+  `touch`), and `minecraft:target` (`shot`).
+  **Reproduce it**: `python3 tools/maintenance/dump-block-behaviour.py [--check]
+  [--work DIR]` (JDK ≥ 21 with `javap` on `PATH`, network for the mappings). Its
+  pin, fetch and mapping steps are `dump-collision-tops.py`'s, and its class set,
+  bytecode read and mapped names `dump-redstone.py`'s, imported; it names no
+  obfuscated member.
 - **`block-entities-1.21.11.tsv`** — the block entity type of every 1.21.11
   block that carries one (200 of 1,166 blocks over 29,671 states, 48 types;
   same jar sha256 and mappings sha1 as the collision table, both recorded in
@@ -907,7 +946,8 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `faces-1.21.11.tsv` | `ba718f855a73609ebd15f9ede83b43fec9f2bc1db2f53de0ba10ad8289ce8ad4` |
 | `occlusion-1.21.11.tsv` | `a867d92c5144be884c17c4627735e691fb395b6ab5f0c302cd99e188447c3cc7` |
 | `light-block-1.21.11.tsv` | `78125571c524732059d502b5144307d34dcb62a15c897f3e943f2793a19f4de9` |
-| `redstone-1.21.11.tsv` | `8a2ca8673d01d420125e1bb0b288533d72d5847d0f69a7f51286593f6bc6d496` |
+| `redstone-1.21.11.tsv` | `89d9aec6b59532b8bdd52ee80fc701b359aee938e4779422528e16c54427df12` |
+| `block-behaviour-1.21.11.tsv` | `f26bcf564b14a6c6ea29cdb47248c8583270b59917b0f63767105efd6804fb01` |
 | `dispenser-acts-1.21.11.tsv` | `b07dde05f2682edbba2c8b650d7033df6b753c91ef786a87673a635fe7f73d77` |
 | `block-entities-1.21.11.tsv` | `0c302bdc0e3830886accc0c7f1305e65cceae0faf7b936050e1db635ddab2ca0` |
 | `support-1.21.11.tsv` | `c70c0fab67a9c236b7df85f7107a667f4c56f9142f3c1300f7ead807ca45cd4b` |
