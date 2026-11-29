@@ -159,6 +159,17 @@ Effects left to `any`, with the write calls their classes make: `apply_exhaustio
 
 The three forms a stack is written in (a command's item argument, entity NBT, a loot table's `set_components`) are written from one conversion of the JSON value (`emit::stack::snbt_of`): an integer is an int (a long past an int's range) and any other number a double, whatever numeric type the component's codec reads. That rests on the game's codecs reading a number from whichever numeric tag carries it.
 
+## Record: `!<id>` removes a default component
+
+`"!<id>": {}` in a stack's `components` removes a component the item has by default, and is classed as a write of that component (spec-0144 §7). **Read site**: the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c`:
+
+| Step | What the game does | Read site |
+|---|---|---|
+| the key | a key that starts with `!` has the `!` cut off and is read as a removal of the component the rest names; a key naming no component, or a transient one, is an error | `DataComponentPatch$PatchKey.lambda$static$2`: `String.startsWith("!")`, `String.substring(1)`, `Identifier.parse`, the `data_component_type` registry's lookup, `DataComponentType.isTransient`, `new PatchKey(type, removed)` |
+| the value | a removal's value is read by `Codec.EMPTY`, so it is `{}` | `DataComponentPatch$PatchKey.valueCodec`: `removed` selects `Codec.EMPTY.codec()`, else the component's own codec |
+| the patch | a removal enters the stack's patch as an empty value | `DataComponentPatch.lambda$static$0`: `Optional.empty()` for a removed key, `Optional.of(value)` otherwise |
+| the stack | a component the patch holds empty is absent from the stack, whatever the item's default | `PatchedDataComponentMap.get`: the patch's `Optional` answers first (`orElse(null)`), the prototype only when the patch holds no entry |
+
 ## What the pinned server says at load
 
 The PackTest ladder boots the pinned 1.21.11 jar (Fabric and PackTest over it) on the build's datapacks, as the game's test server (`Started game test server` in its log), and that server logs what it refused at load. It is not the dedicated server a delve ships: it reads no `server.properties` and compiles every function at `owners`, so it loads a function a delve's server drops for its level (U3 below), and the load check never sees one. `tools/lib/load-check.sh` is the one reading of those lines; `validation/packtest-run.sh` runs it over every ladder's log, and `validation/load-check-plants.sh` hands the server one broken resource of each kind to prove it.

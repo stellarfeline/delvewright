@@ -856,3 +856,81 @@ def test_a_shard_with_no_probe_is_red(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         main("--shard", "3/3", "--shard-report", str(tmp_path / "3.json"))
     assert "ZERO" in capsys.readouterr().err
+
+
+def test_a_content_file_edit_is_a_whole_file_and_refused_where_it_misses(tmp_path):
+    """spec-0144 §11: a probe's patch may add, replace or remove a file under
+    `content/`, the file's text as the value; one that misses is a refusal."""
+    import gallery_domain
+
+    mod = _load_checker()
+    ok = {"code": "DW0001", "units": [], "why": "because"}
+    add = {"doc": "content/function/x.mcfunction", "op": "add", "value": "say x\n"}
+    assert mod.probe_patch("p", {**ok, "patch": [add]}) == [add]
+    for broken, what in (
+        ({**add, "path": "/x"}, "a pointer into a file edited whole"),
+        ({k: v for k, v in add.items() if k != "value"}, "an add with no text"),
+        ({**add, "value": {"text": "x"}}, "a value that is not text"),
+    ):
+        with pytest.raises(SystemExit):
+            mod.probe_patch("p", {**ok, "patch": [broken]})
+        del what
+
+    dest = tmp_path / "point"
+    (dest / "content" / "function").mkdir(parents=True)
+    (dest / "content" / "function" / "here.mcfunction").write_text("say here\n")
+    gallery_domain._apply_file_op(dest, add)
+    assert (dest / "content/function/x.mcfunction").read_text() == "say x\n"
+    gallery_domain._apply_file_op(
+        dest, {"doc": "content/function/here.mcfunction", "op": "replace", "value": "say there\n"}
+    )
+    assert (dest / "content/function/here.mcfunction").read_text() == "say there\n"
+    gallery_domain._apply_file_op(dest, {"doc": "content/function/x.mcfunction", "op": "remove"})
+    assert not (dest / "content/function/x.mcfunction").exists()
+    for miss in (
+        {"doc": "content/function/here.mcfunction", "op": "add", "value": "x"},
+        {"doc": "content/function/gone.mcfunction", "op": "replace", "value": "x"},
+        {"doc": "content/function/gone.mcfunction", "op": "remove"},
+        {"doc": "content/../world.json", "op": "add", "value": "x"},
+        {"doc": "content/function/new.mcfunction", "op": "add", "value": "x", "path": "/a"},
+    ):
+        with pytest.raises(gallery_domain.PatchError):
+            gallery_domain._apply_file_op(dest, miss)
+
+
+def test_a_ledgered_stage_is_bound_from_the_build_and_unbound_without_it(tmp_path):
+    """spec-0144 §11: the `content` stage names the ledger its document is in;
+    its units bind from that document and from nothing a campaign directory holds."""
+    import gallery_units
+
+    stage = {
+        "title": "Content",
+        "x-delvewright-ledger": {"file": "validation/content.json", "pointer": "/binds"},
+        "type": "object",
+        "properties": {
+            "kinds": {
+                "type": "array",
+                "items": {"oneOf": [{"type": "string", "const": k} for k in ("function", "tags/item")]},
+            }
+        },
+    }
+    export = {**_schema(), "content": stage}
+    assert "content" not in gallery_units.stage_files(export), "no stage document is looked for"
+    assert gallery_units.ledger_stages(export) == {"content": ("validation/content.json", "/binds")}
+    e = Enumerator(export)
+    units = e.run()
+    assert {"Content.kinds::function", "Content.kinds::tags/item"} <= set(units)
+
+    mod = _load_checker()
+    out = tmp_path / "build"
+    (out / "validation").mkdir(parents=True)
+    (out / "validation/content.json").write_text(json.dumps({"binds": {"kinds": ["function"]}}))
+    doc = mod.ledger_document(out, "validation/content.json", "/binds")
+    b = Binder(e)
+    b.walk(stage, doc, "build")
+    assert "Content.kinds::function" in b.bound
+    assert "Content.kinds::tags/item" not in b.bound, "a kind the build shipped no file of is unbound"
+    with pytest.raises(SystemExit):
+        mod.ledger_document(out, "validation/content.json", "/nothing")
+    with pytest.raises(SystemExit):
+        mod.ledger_document(tmp_path / "elsewhere", "validation/content.json", "/binds")
