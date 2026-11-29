@@ -6,6 +6,9 @@
         "anchor": "anchor/east-bay",
         "drops": [
           {
+            "components": {
+              "rarity": "uncommon"
+            },
             "count": 2,
             "item": "minecraft:feather"
           },
