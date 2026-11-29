@@ -522,6 +522,64 @@ mod tests {
         assert!(scan("say { {not one} }").is_empty());
     }
 
+    /// **A `body` name agrees with the emitter's own selector for every body
+    /// the gallery declares** (spec-0144 §4, acceptance 3): each actor's and
+    /// each wave's name expands to the selector an effect aimed at it is
+    /// written with, and each NPC's to the highlight's spelling of its body.
+    #[test]
+    fn every_gallery_body_name_is_the_emitters_selector() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery");
+        let loaded = crate::compiler::load::load_campaign_dir(&dir).expect("the gallery loads");
+        let c = crate::compiler::load::parse_loaded(&loaded).expect("the gallery parses");
+        let offers = Offers::default();
+        let template: delvewright_dsl::QuestEffect =
+            serde_json::from_value(serde_json::json!({"type": "campaign-complete"})).unwrap();
+        let emitted = |aud: delvewright_dsl::EffectAudience| -> Vec<String> {
+            let mut e = template.clone();
+            e.audience = Some(aud);
+            crate::compiler::emit::audience_bodies(&e)
+                .unwrap()
+                .into_iter()
+                .map(body_name_selector)
+                .collect()
+        };
+        let (mut actors, mut waves, mut npcs) = (0, 0, 0);
+        for a in &c.quests.content.actors {
+            actors += 1;
+            let name = offers.stand_in(NameKind::Body, a.id.as_str());
+            assert_eq!(
+                vec![name],
+                emitted(delvewright_dsl::EffectAudience::Body(a.id.clone()))
+            );
+        }
+        for w in &c.quests.content.waves {
+            waves += 1;
+            let name = offers.stand_in(NameKind::Body, w.id.as_str());
+            assert_eq!(
+                vec![name],
+                emitted(delvewright_dsl::EffectAudience::Wave(w.id.clone()))
+            );
+        }
+        for n in &c.npcs.content.npcs {
+            npcs += 1;
+            assert_eq!(
+                offers.stand_in(NameKind::Body, n.id.as_str()),
+                format!(
+                    "@e[tag=dw_npc_{},type=!minecraft:interaction]",
+                    crate::compiler::plan::safe_local(n.id.as_str())
+                )
+            );
+        }
+        println!(
+            "body names held to the emitter's selector: {actors} actor(s), {waves} wave(s), \
+             {npcs} NPC(s) the gallery declares"
+        );
+        assert!(
+            actors > 0 && waves > 0 && npcs > 0,
+            "binds to the gallery's bodies"
+        );
+    }
+
     #[test]
     fn a_body_name_is_the_emitters_selector() {
         assert_eq!(

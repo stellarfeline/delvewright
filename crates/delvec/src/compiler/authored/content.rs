@@ -418,8 +418,10 @@ fn named_text(
     names_seen: &mut BTreeMap<NameKind, usize>,
     diags: &mut Vec<Diagnostic>,
     code_at: impl Fn(usize, usize) -> String,
-) -> String {
+) -> (String, BTreeSet<usize>) {
+    let mut refused: BTreeSet<usize> = BTreeSet::new();
     for m in names::scan(&f.text).into_iter().filter_map(Result::err) {
+        refused.insert(m.line);
         diags.push(Diagnostic::error(
             DW_NAME_UNRESOLVED,
             STAGE,
@@ -433,6 +435,7 @@ fn named_text(
     }
     let (text, _) = names::replace(&f.text, |n| {
         if f.kind.json && n.kind != NameKind::Own {
+            refused.insert(n.line);
             diags.push(Diagnostic::error(
                 DW_NAME_UNRESOLVED,
                 STAGE,
@@ -454,6 +457,7 @@ fn named_text(
                 s
             }
             Err(why) => {
+                refused.insert(n.line);
                 diags.push(Diagnostic::error(
                     DW_NAME_UNRESOLVED,
                     STAGE,
@@ -464,14 +468,15 @@ fn named_text(
             }
         }
     });
-    text
+    (text, refused)
 }
 
-/// Judge every line of a function, and the values of a function tag.
-#[allow(clippy::too_many_arguments)]
+/// Judge every line of a function, and the values of a function tag. A line
+/// whose name was refused (`refused`, 1-based) is counted and not walked: its
+/// refusal is the name's.
 fn judge_file(
     f: &Shipped,
-    text: &str,
+    (text, refused): (&str, &BTreeSet<usize>),
     judge: &Judge<'_>,
     tree: &CommandTree,
     b: &mut Binding,
@@ -485,6 +490,9 @@ fn judge_file(
                 continue;
             }
             b.lines += 1;
+            if refused.contains(&(i + 1)) {
+                continue;
+            }
             let (findings, Counts { stores, calls }) = judge.line(tree, line);
             b.stores += stores;
             b.calls += calls;
@@ -497,7 +505,7 @@ fn judge_file(
                 ));
             }
         }
-    } else if f.kind.dir == "tags/function" {
+    } else if f.kind.dir == "tags/function" && refused.is_empty() {
         tag_values(f, text, judge, b, diags);
     }
 }
@@ -594,14 +602,14 @@ pub fn check(
     };
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
-        let text = named_text(
+        let (text, refused) = named_text(
             f,
             |k, id| offers.resolves(k, id).map(|()| offers.stand_in(k, id)),
             &mut b.names,
             &mut diags,
             |l, col| format!("{}:{l}:{col}", f.rel),
         );
-        judge_file(f, &text, &judge, tree, &mut b, &mut diags);
+        judge_file(f, (&text, &refused), &judge, tree, &mut b, &mut diags);
     }
     (diags, b)
 }
@@ -656,14 +664,14 @@ pub fn ship(
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
         let mut diags = Vec::new();
-        let text = named_text(
+        let (text, refused) = named_text(
             f,
             |k, id| names::expand(plan, k, id),
             &mut b.names,
             &mut diags,
             |l, col| format!("{}:{l}:{col}", f.rel),
         );
-        judge_file(f, &text, &judge, tree, &mut b, &mut diags);
+        judge_file(f, (&text, &refused), &judge, tree, &mut b, &mut diags);
         if let Some(d) = diags.into_iter().next() {
             let code = super::code_of(&d.code).unwrap_or(DW_NAME_UNRESOLVED);
             return Err(refusal(code, format!("{} (at {})", d.message, d.path)));

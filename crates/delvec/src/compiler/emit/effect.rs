@@ -434,20 +434,7 @@ pub(super) fn effect_audience(eff: &QuestEffect, aud: Audience) -> Audience {
 /// (spec-0136) is one selector per actor it lists, in order; an NPC in it is
 /// refused at validation (`DW0942`) and yields none.
 pub(crate) fn body_selector(plan: &Plan, eff: &QuestEffect) -> Option<Vec<String>> {
-    use delvewright_dsl::{BodyKey, EffectAudience};
-    let bodies: Vec<BodyName<'_>> = match eff.audience.as_ref()? {
-        EffectAudience::Wave(w) => vec![BodyName::Wave(w.as_str())],
-        EffectAudience::Body(a) => vec![BodyName::Actor(a.as_str())],
-        EffectAudience::Npc(_) => Vec::new(),
-        EffectAudience::Bodies(keys) => keys
-            .iter()
-            .filter_map(|k| match k {
-                BodyKey::Actor(a) => Some(BodyName::Actor(a.actor.as_str())),
-                BodyKey::Npc(_) => None,
-            })
-            .collect(),
-        EffectAudience::Party | EffectAudience::Actor => return None,
-    };
+    let bodies = audience_bodies(eff)?;
     Some(
         bodies
             .into_iter()
@@ -466,6 +453,25 @@ pub(crate) fn body_selector(plan: &Plan, eff: &QuestEffect) -> Option<Vec<String
             })
             .collect(),
     )
+}
+
+/// The bodies an effect's audience names, in order — `None` when it names
+/// players. An NPC is no body audience here (`DW0942`) and yields none.
+pub(crate) fn audience_bodies(eff: &QuestEffect) -> Option<Vec<BodyName<'_>>> {
+    use delvewright_dsl::{BodyKey, EffectAudience};
+    Some(match eff.audience.as_ref()? {
+        EffectAudience::Wave(w) => vec![BodyName::Wave(w.as_str())],
+        EffectAudience::Body(a) => vec![BodyName::Actor(a.as_str())],
+        EffectAudience::Npc(_) => Vec::new(),
+        EffectAudience::Bodies(keys) => keys
+            .iter()
+            .filter_map(|k| match k {
+                BodyKey::Actor(a) => Some(BodyName::Actor(a.actor.as_str())),
+                BodyKey::Npc(_) => None,
+            })
+            .collect(),
+        EffectAudience::Party | EffectAudience::Actor => return None,
+    })
 }
 
 /// **A body, by its declared id**: an NPC, an actor or a wave.
