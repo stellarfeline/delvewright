@@ -332,8 +332,8 @@ async function dispatch(executor: StepExecutor, step: Step, next?: Step): Promis
     case "when":
       if (!executor.when) {
         throw new Error(
-          `critical path waits on ${step.objective}'s condition but this executor cannot wait ` +
-            `one out — the objective would never be stood for`,
+          `critical path waits on ${step.objective ?? step.trigger}'s condition but this executor ` +
+            `cannot wait one out — it would never be stood for`,
         );
       }
       return executor.when(step);

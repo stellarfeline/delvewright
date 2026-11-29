@@ -1818,7 +1818,7 @@ pub fn redeclare_plan(dir: &Path) {
         detail_plan: read("detail-plan.json"),
         design: read("design.json"),
     };
-    let Ok(c) = delvewright_dsl::parse_campaign(&raw) else {
+    let Ok(c) = parse_raw(&raw) else {
         return;
     };
     let by_id: std::collections::BTreeMap<&str, &delvewright_dsl::Quest> = c
@@ -1846,11 +1846,21 @@ pub fn redeclare_plan(dir: &Path) {
     std::fs::write(&plan_path, patch_doc(&text, |p| *p = v)).unwrap();
 }
 
+/// **The one door a helper here parses a campaign by**: the compiler's
+/// [`delvec::compiler::load::parse_raw`], which reads the campaign's
+/// conditions, so no helper can hand a proof a campaign whose conditions
+/// nobody read.
+pub fn parse_raw(
+    raw: &delvewright_dsl::RawCampaign,
+) -> Result<delvewright_dsl::Campaign, Vec<delvewright_dsl::Diagnostic>> {
+    delvec::compiler::load::parse_raw(raw)
+}
+
 /// [`redeclare_plan`] for a campaign held in memory: the plan of `raw`
 /// re-declared from the expansion it carries. A campaign that does not parse
 /// is returned unchanged.
 pub fn declared(mut raw: delvewright_dsl::RawCampaign) -> delvewright_dsl::RawCampaign {
-    let Ok(c) = delvewright_dsl::parse_campaign(&raw) else {
+    let Ok(c) = parse_raw(&raw) else {
         return raw;
     };
     let by_id: std::collections::BTreeMap<&str, &delvewright_dsl::Quest> = c

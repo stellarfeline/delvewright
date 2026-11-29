@@ -228,8 +228,9 @@ fn trigger_root_step(
             plan.point_any(t.at_anchor()?)?,
             f64::from(crate::compiler::nav::SHOT_REACH_MAX),
         ),
-        // spec-0134 §1: a body of the census fires it, never the party.
-        delvewright_dsl::TriggerOn::BodyEnters { .. } => return None,
+        // spec-0145 §5.3: a condition turning true has no firing cell of its
+        // own; a `when` the path performs is rooted at its step above.
+        delvewright_dsl::TriggerOn::When { .. } => return None,
     };
     let r = radius.ceil() as i32;
     let r2 = radius * radius;

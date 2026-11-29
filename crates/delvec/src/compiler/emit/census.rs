@@ -1,7 +1,8 @@
 //! **The census** (spec-0134 §1): a counted datum is written by the engine —
 //! the count of a set's bodies whose hitbox meets an anchor-centred box — on a
-//! self-scheduling `census_tick` every [`CENSUS_PERIOD_TICKS`] ticks, and a
-//! `body-enters` trigger fires when its datum rises from zero.
+//! self-scheduling `census_tick` every [`CENSUS_PERIOD_TICKS`] ticks; a `when`
+//! trigger over its datum fires when the count rises from zero (spec-0145
+//! §5.3).
 //!
 //! The tick is started once in `setup`, in replace mode, and exists only when
 //! the campaign declares a census: a campaign that declares none emits no
@@ -106,19 +107,11 @@ pub(super) fn census_setup(plan: &Plan) -> Vec<String> {
     )]
 }
 
-/// The latch a `body-enters` trigger holds while its count is above zero.
-pub(crate) fn body_enters_latch(id: &str) -> String {
-    format!("#be_{id}")
-}
-
-/// `census_tick` and each `body-enters` trigger's dispatch `be_<id>`, or
-/// nothing when the campaign declares no census.
-///
-/// The tick writes every census, then offers each `body-enters` trigger its
-/// edge: the trigger fires when its datum is at least 1 and its latch is
-/// down, with its own `once` and flag gates; the latch comes down when the
-/// count returns to 0, which re-arms a trigger with `once: false`.
-pub(super) fn census_fns(plan: &Plan, chrome: &delvewright_dsl::Chrome) -> Vec<(String, String)> {
+/// `census_tick`, or nothing when the campaign declares no census: every
+/// census written, then the tick schedules itself again. A trigger that fires
+/// when a body enters a counted box is a `when` over its datum (spec-0145
+/// §5.3), polled on the main tick with every other `when`.
+pub(super) fn census_fns(plan: &Plan) -> Vec<(String, String)> {
     let all = censuses(plan);
     if all.is_empty() {
         return Vec::new();
@@ -128,35 +121,10 @@ pub(super) fn census_fns(plan: &Plan, chrome: &delvewright_dsl::Chrome) -> Vec<(
         .iter()
         .flat_map(|(s, k, b)| census_store_lines(plan, s, k, *b))
         .collect();
-    let mut out = Vec::new();
-    for t in &plan.emitted_triggers(chrome) {
-        let delvewright_dsl::TriggerOn::BodyEnters { state } = &t.on else {
-            continue;
-        };
-        let id = plan::safe_local(t.id.as_str());
-        let latch = body_enters_latch(&id);
-        let score = format!("{} {}", plan::PARTY, plan::state_score(state.as_str()));
-        let (once_guard, forbid_guard, flag_guard) = trigger_poll_guards(plan, t);
-        tick.push(format!(
-            "execute {once_guard}{forbid_guard}unless score {latch} dw.sys matches 1 if score \
-             {score} matches 1.. {flag_guard}run function {ns}:be_{id}"
-        ));
-        tick.push(format!(
-            "execute if score {score} matches ..0 run scoreboard players set {latch} dw.sys 0"
-        ));
-        out.push((
-            format!("be_{id}"),
-            lines(&[
-                format!("scoreboard players set {latch} dw.sys 1"),
-                format!("function {ns}:trig_{id}"),
-            ]),
-        ));
-    }
     tick.push(format!(
         "schedule function {ns}:{CENSUS_TICK_FN} {CENSUS_PERIOD_TICKS}t replace"
     ));
-    out.insert(0, (CENSUS_TICK_FN.to_string(), lines(&tick)));
-    out
+    vec![(CENSUS_TICK_FN.to_string(), lines(&tick))]
 }
 
 /// **Each body a census places stands on a cell of its own** (spec-0134

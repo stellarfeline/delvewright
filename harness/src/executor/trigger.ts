@@ -262,11 +262,6 @@ export const methods = {
       await this.walkTo(step.pos, Math.max(0, (step.range ?? 1) - 1), label);
       await this.atStance();
       await this.raiseItem(step, label);
-    } else if (step.on === "body-enters") {
-      // spec-0134 §1: the body that enters was put in the box by the step's
-      // own census, placed here at its stance; the bot then only waits for
-      // the marker.
-      await this.atStance();
     } else if (step.on === "approach") {
       if (!step.stand) {
         await this.walkTo(step.pos, approachGoalRange(step.range ?? 1), label, step.sneak);

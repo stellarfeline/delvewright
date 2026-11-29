@@ -1585,9 +1585,9 @@ pub(super) fn emit_functions(
     fns.extend(grant_fns(plan));
     fns.extend(cutscene_fns(plan, moves, actor_moves));
     fns.extend(env_trigger_fns(plan, chrome));
-    // spec-0134 §1: the census tick and each `body-enters` dispatch. Empty
-    // for a campaign that counts nothing -> byte-identical.
-    fns.extend(census::census_fns(plan, chrome));
+    // spec-0134 §1: the census tick. Empty for a campaign that counts
+    // nothing -> byte-identical.
+    fns.extend(census::census_fns(plan));
     // spec-0145 §3: the condition tick. Empty for a campaign that declares
     // no condition -> byte-identical.
     fns.extend(condition::condition_fns(plan));

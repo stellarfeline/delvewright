@@ -1054,6 +1054,8 @@ pub struct Binding {
     pub at_worst: usize,
     /// `when` objectives, each naming a condition.
     pub when_objectives: usize,
+    /// `when` triggers, by standing word (`consequence`, `act`, `free`).
+    pub when_triggers: BTreeMap<&'static str, usize>,
     /// Lines the condition tick writes.
     pub tick_lines: usize,
     /// Clause ends a row of the atom table reads, and every clause end.
@@ -1067,8 +1069,8 @@ impl Binding {
         format!(
             "condition binding: {} condition(s) — {} party, {} player; {} atom(s): {} story, {} \
              place, {} holding, {} opaque; standing: {} story-only, {} derived, {} opaque; {} gate \
-             term(s) at {} of {GATE_SITES} gate sites, {} when objective(s), 0 when trigger(s) (0 \
-             consequence, 0 act, 0 free), {} read(s) by name from content; leaned on at {} \
+             term(s) at {} of {GATE_SITES} gate sites, {} when objective(s), {} when trigger(s) \
+             ({} consequence, {} act, {} free), {} read(s) by name from content; leaned on at {} \
              site(s), read at worst at {}; tick: {} line(s); atom table: {}/{} clause ends read",
             self.conditions,
             self.party,
@@ -1084,6 +1086,10 @@ impl Binding {
             self.gate_terms,
             self.sites.len(),
             self.when_objectives,
+            self.when_triggers.values().sum::<usize>(),
+            n(&self.when_triggers, "consequence"),
+            n(&self.when_triggers, "act"),
+            n(&self.when_triggers, "free"),
             self.reads_by_name,
             self.leaned,
             self.at_worst,
@@ -1125,6 +1131,11 @@ pub fn binding(
         .flat_map(|q| &q.objectives)
         .filter(|o| o.when_condition().is_some())
         .count();
+    for tr in &c.quests.content.triggers {
+        if let Some(st) = trigger_standing(c, tr) {
+            *b.when_triggers.entry(st.word()).or_default() += 1;
+        }
+    }
     for r in t.iter() {
         for (_, a) in &r.clauses {
             *b.atoms.entry(a.word()).or_default() += 1;
@@ -1386,6 +1397,12 @@ pub fn check(
             ));
         }
     }
+    // spec-0145 §5.3: a `when` trigger reads its condition.
+    for tr in &c.quests.content.triggers {
+        if let Some(id) = tr.on.when_condition() {
+            required.insert(id.as_str().to_string());
+        }
+    }
     for (i, cd) in c.quests.content.conditions.iter().enumerate() {
         if required.contains(cd.id.as_str()) || reads.contains(cd.id.as_str()) {
             continue;
@@ -1396,8 +1413,8 @@ pub fn check(
             format!("/content/conditions/{i}"),
             format!(
                 "condition `{}` is declared and nothing reads it: no gate's \
-                 `requires_conditions` names it, no `when` objective waits on it and no \
-                 function reads `{{{{score:{}}}}}`. A \
+                 `requires_conditions` names it, no `when` objective waits on it, no `when` \
+                 trigger watches it and no function reads `{{{{score:{}}}}}`. A \
                  declared thing that does nothing has not worked. Gate something on it, or take \
                  it out",
                 cd.id, cd.id
@@ -1440,6 +1457,18 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
                         "leans": t.awaited_terms(id).is_some(),
                     }));
             }
+        }
+    }
+    for (ti, tr) in c.quests.content.triggers.iter().enumerate() {
+        if let (Some(id), Some(st)) = (tr.on.when_condition(), trigger_standing(c, tr)) {
+            readers
+                .entry(id.as_str().to_string())
+                .or_default()
+                .push(json!({
+                    "site": format!("/content/triggers/{ti}/on/condition"),
+                    "consumer": format!("when trigger ({})", st.word()),
+                    "leans": st != TriggerStanding::Free,
+                }));
         }
     }
     let rows: Vec<serde_json::Value> = c
@@ -1505,7 +1534,11 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
         "gate_terms": b.gate_terms,
         "gate_sites": { "with_a_term": b.sites.iter().collect::<Vec<_>>(), "of": GATE_SITES },
         "when_objectives": b.when_objectives,
-        "when_triggers": { "consequence": 0, "act": 0, "free": 0 },
+        "when_triggers": {
+            "consequence": n(&b.when_triggers, "consequence"),
+            "act": n(&b.when_triggers, "act"),
+            "free": n(&b.when_triggers, "free"),
+        },
         "reads_by_name": b.reads_by_name,
         "leaned": b.leaned,
         "at_worst": b.at_worst,
@@ -1649,23 +1682,59 @@ pub fn shut_sentence(producers: &[String]) -> String {
     )
 }
 
+/// The reading of the condition `id`, when it is declared.
+fn read_of<'c>(
+    c: &'c delvewright_dsl::Campaign,
+    id: Option<&delvewright_dsl::ConditionId>,
+) -> Option<&'c delvewright_dsl::ConditionRead> {
+    id.and_then(|id| delvewright_dsl::Conditions::of(c).get(id))
+}
+
+/// **The places the condition `id` names** (spec-0145 §5.2, §5.3): the
+/// boxes a member stands in for it to hold, in clause order; empty for no
+/// condition and for an undeclared one.
+pub fn places_of(
+    c: &delvewright_dsl::Campaign,
+    id: Option<&delvewright_dsl::ConditionId>,
+) -> Vec<String> {
+    read_of(c, id)
+        .map(|r| r.places().into_iter().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// The items the condition `id` has a member hold, namespaced, in clause
+/// order.
+pub fn items_of(
+    c: &delvewright_dsl::Campaign,
+    id: Option<&delvewright_dsl::ConditionId>,
+) -> Vec<String> {
+    read_of(c, id)
+        .map(|r| r.items().into_iter().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// The items the condition `id` reads in the main hand, namespaced, in
+/// clause order.
+pub fn hand_items_of(
+    c: &delvewright_dsl::Campaign,
+    id: Option<&delvewright_dsl::ConditionId>,
+) -> Vec<String> {
+    read_of(c, id)
+        .map(|r| r.hand_items().into_iter().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
 /// **The places a `when` objective's condition names** (spec-0145 §5.2): the
 /// boxes a member stands in for it to hold, in clause order; empty for every
 /// other objective, and for a `when` whose condition is undeclared.
 pub fn when_places(c: &delvewright_dsl::Campaign, o: &delvewright_dsl::Objective) -> Vec<String> {
-    o.when_condition()
-        .and_then(|id| delvewright_dsl::Conditions::of(c).get(id))
-        .map(|r| r.places().into_iter().map(str::to_string).collect())
-        .unwrap_or_default()
+    places_of(c, o.when_condition())
 }
 
 /// The items a `when` objective's condition has a member hold (spec-0145
 /// §5.2), namespaced, in clause order; empty for every other objective.
 pub fn when_items(c: &delvewright_dsl::Campaign, o: &delvewright_dsl::Objective) -> Vec<String> {
-    o.when_condition()
-        .and_then(|id| delvewright_dsl::Conditions::of(c).get(id))
-        .map(|r| r.items().into_iter().map(str::to_string).collect())
-        .unwrap_or_default()
+    items_of(c, o.when_condition())
 }
 
 /// The items a `when` objective's condition reads in the main hand (spec-0145
@@ -1674,10 +1743,7 @@ pub fn when_hand_items(
     c: &delvewright_dsl::Campaign,
     o: &delvewright_dsl::Objective,
 ) -> Vec<String> {
-    o.when_condition()
-        .and_then(|id| delvewright_dsl::Conditions::of(c).get(id))
-        .map(|r| r.hand_items().into_iter().map(str::to_string).collect())
-        .unwrap_or_default()
+    hand_items_of(c, o.when_condition())
 }
 
 /// The first named place of a `when` objective that is an anchor's region:
@@ -1689,6 +1755,93 @@ pub fn when_anchor(
     when_places(c, o)
         .into_iter()
         .find(|p| p.starts_with("anchor/"))
+}
+
+/// **What a `when` trigger is to the proofs** (spec-0145 §5.3), decided by its
+/// condition's standing and by nothing the author states.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TriggerStanding {
+    /// Its condition is story-only over data the walk dates: it fires by
+    /// itself as soon as its terms hold, in every world — forced.
+    Consequence,
+    /// Its condition is derived and needs the party to do something — stand
+    /// in a place, hold a thing, or bring bodies into a counted box: an
+    /// ambient act the path performs with a `when` step.
+    Act,
+    /// Its condition is opaque: not leaned on, read at its worst.
+    Free,
+}
+
+impl TriggerStanding {
+    /// The standing's word, as the binding line prints it.
+    pub fn word(self) -> &'static str {
+        match self {
+            TriggerStanding::Consequence => "consequence",
+            TriggerStanding::Act => "act",
+            TriggerStanding::Free => "free",
+        }
+    }
+}
+
+/// **The counted data a `when` trigger's condition reads** (spec-0134 §1,
+/// spec-0145 §5.3): each datum of its `story` terms that carries `counts`,
+/// in term order, with its census. A census is written by the bodies in its
+/// box, never by the path, so a condition over one comes true only where a
+/// step puts the bodies there.
+pub fn trigger_censuses<'c>(
+    c: &'c delvewright_dsl::Campaign,
+    t: &delvewright_dsl::EnvTrigger,
+) -> Vec<(&'c str, &'c delvewright_dsl::StateCounts)> {
+    let Some(terms) =
+        t.on.when_condition()
+            .and_then(|id| delvewright_dsl::Conditions::of(c).awaited_terms(id))
+    else {
+        return Vec::new();
+    };
+    let mut out: Vec<(&str, &delvewright_dsl::StateCounts)> = Vec::new();
+    for cmp in &terms.requires_state {
+        if let Some(d) = c.quests.content.state_decl(cmp.state.as_str())
+            && let Some(k) = d.counts.as_ref()
+            && !out.iter().any(|(s, _)| *s == d.id.as_str())
+        {
+            out.push((d.id.as_str(), k));
+        }
+    }
+    out
+}
+
+/// **The standing of trigger `t`**, when it is a `when` (spec-0145 §5.3):
+/// a consequence where its condition is story-only and reads no census; an
+/// act where it is derived otherwise — a place, a held thing or a census the
+/// party must bring about; free where it is opaque or undeclared.
+pub fn trigger_standing(
+    c: &delvewright_dsl::Campaign,
+    t: &delvewright_dsl::EnvTrigger,
+) -> Option<TriggerStanding> {
+    let id = t.on.when_condition()?;
+    let Some(r) = delvewright_dsl::Conditions::of(c).get(id) else {
+        return Some(TriggerStanding::Free);
+    };
+    Some(match r.standing() {
+        delvewright_dsl::Standing::Opaque => TriggerStanding::Free,
+        delvewright_dsl::Standing::StoryOnly if trigger_censuses(c, t).is_empty() => {
+            TriggerStanding::Consequence
+        }
+        _ => TriggerStanding::Act,
+    })
+}
+
+/// The ids of every `when` trigger that is a consequence (spec-0145 §5.3):
+/// the triggers every walk credits wherever their gate holds, performed by
+/// nobody.
+pub fn consequences(c: &delvewright_dsl::Campaign) -> std::collections::BTreeSet<String> {
+    c.quests
+        .content
+        .triggers
+        .iter()
+        .filter(|t| trigger_standing(c, t) == Some(TriggerStanding::Consequence))
+        .map(|t| t.id.as_str().to_string())
+        .collect()
 }
 
 /// Where the build writes [`ledger`].

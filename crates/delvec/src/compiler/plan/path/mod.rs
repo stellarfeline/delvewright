@@ -267,13 +267,15 @@ pub enum Step {
         /// act from the seat.
         stays: bool,
     },
-    /// **Wait for a `when` objective's condition** (spec-0145 §5.2): walk to
-    /// a cell of the box its `place` atoms share, where it has one, hold its
-    /// items, and wait for its completion marker. The harness performs no game
-    /// logic: the condition tick completes the objective.
+    /// **Wait for a condition** (spec-0145 §5.2, §5.3): walk to a cell of
+    /// the box its `place` atoms share, where it has one, hold its items, and
+    /// wait for the marker of what it brings about — a `when` objective's
+    /// completion, or the firing of a `when` trigger the path performs as an
+    /// act. The harness performs no game logic: the condition tick completes
+    /// the objective or fires the trigger.
     When {
-        /// The `obj/<id>` this step proves complete.
-        objective_id: String,
+        /// What the step waits for.
+        of: WhenOf,
         /// The box its `place` atoms share, inclusive corners; `None` for a
         /// condition with no `place` atom, which has no leg.
         place: Option<([i32; 3], [i32; 3])>,
@@ -296,6 +298,25 @@ pub enum Step {
     },
 }
 
+/// **What a `when` step waits for** (spec-0145 §5.2, §5.3): one objective
+/// it proves complete, or one trigger it performs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WhenOf {
+    /// A `when` objective, `obj/<id>`.
+    Objective(String),
+    /// A `when` trigger the path performs as an ambient act, `trigger/<id>`.
+    Trigger(String),
+}
+
+impl WhenOf {
+    /// The id it names.
+    pub fn id(&self) -> &str {
+        match self {
+            WhenOf::Objective(id) | WhenOf::Trigger(id) => id.as_str(),
+        }
+    }
+}
+
 impl Step {
     /// The `obj/<id>` this step proves, when it stands for a DSL objective.
     ///
@@ -308,8 +329,12 @@ impl Step {
             | Step::Kill { objective_id, .. }
             | Step::Collect { objective_id, .. }
             | Step::Interact { objective_id, .. }
-            | Step::When { objective_id, .. }
             | Step::Expire { objective_id, .. } => Some(objective_id.as_str()),
+            Step::When {
+                of: WhenOf::Objective(id),
+                ..
+            } => Some(id.as_str()),
+            Step::When { .. } => None,
             Step::SelectClass { .. }
             | Step::AssertComplete { .. }
             | Step::Trigger { .. }
@@ -328,11 +353,6 @@ impl Step {
     /// ground it put there.
     pub fn pos(&self) -> Option<[i32; 3]> {
         match self {
-            // spec-0134 §1: a body entering a census's box is placed there by
-            // command; the party is required nowhere.
-            Step::Trigger {
-                on: "body-enters", ..
-            } => None,
             Step::TalkTo { pos, .. }
             | Step::Reach { pos, .. }
             | Step::Kill { pos, .. }
@@ -347,10 +367,16 @@ impl Step {
         }
     }
 
-    /// The `trigger/<id>` this step performs, when it is a trigger step.
+    /// The `trigger/<id>` this step performs, when it is a trigger step — a
+    /// press, a step, an approach, or a `when` step that performs a `when`
+    /// trigger (spec-0145 §5.3).
     pub fn trigger(&self) -> Option<&str> {
         match self {
             Step::Trigger { trigger_id, .. } => Some(trigger_id.as_str()),
+            Step::When {
+                of: WhenOf::Trigger(id),
+                ..
+            } => Some(id.as_str()),
             _ => None,
         }
     }
@@ -417,7 +443,6 @@ impl Step {
                 block,
                 ..
             } => match (*on, range) {
-                ("body-enters", _) => false,
                 ("approach" | "use-item", Some(r)) => within(*pos, f64::from(*r)),
                 ("step", _) => within(*pos, STEP_REACH),
                 _ if block.is_some() => within(*pos, BLOCK_INTERACTION_REACH),
@@ -745,9 +770,15 @@ fn choices_before(
 ///   objective's marker. Its `census` rows are its `story` terms'. A format
 ///   change for `7`'s reason: an older bot handed one would refuse the kind.
 ///
+/// * `20` — a `when` step names exactly one of `objective` and `trigger`
+///   (spec-0145 §5.3): a `when` trigger the path performs as an act is waited
+///   on by its own fired marker, and a body entering a counted box is such a
+///   trigger over its datum — `body-enters` is no trigger kind. A format-19
+///   bot would refuse the key.
+///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.
-pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 19;
+pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 20;
 
 impl<'a> Plan<'a> {
     /// The EXECUTABLE critical path of one enumerated branch (spec-0025 §3).
@@ -1167,9 +1198,10 @@ fn when_box(
     campaign: &Campaign,
     areas: &[AreaPlacement],
     anchors: &AnchorTable,
-    objective: &str,
+    of: &WhenOf,
     places: &[String],
 ) -> Result<Option<crate::compiler::region_fill::Region>, PlanError> {
+    let what = when_words(of);
     let mut acc: Option<crate::compiler::region_fill::Region> = None;
     for p in places {
         let (lo, hi) = crate::compiler::authored::names::place_box(campaign, areas, anchors, p)
@@ -1177,8 +1209,8 @@ fn when_box(
                 PlanError::new(
                     crate::compiler::authored::DW_NAME_UNRESOLVED,
                     format!(
-                        "`when` objective `{objective}` waits on a member in `{p}`, which has no \
-                         box in the built world: {why}"
+                        "{what} waits on a member in `{p}`, which has no box in the built \
+                         world: {why}"
                     ),
                 )
             })?;
@@ -1196,10 +1228,10 @@ fn when_box(
         return Err(PlanError::new(
             crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
             format!(
-                "`when` objective `{objective}` completes only while a member stands in every one \
-                 of {}, and those boxes share no cell in the built world — no body is in all of \
-                 them at once, so the condition never holds for one member. Name places that \
-                 overlap, or split the condition into two objectives",
+                "{what} happens only while a member stands in every one of {}, and those boxes \
+                 share no cell in the built world — no body is in all of them at once, so the \
+                 condition never holds for one member. Name places that overlap, or split the \
+                 condition in two",
                 places
                     .iter()
                     .map(|p| format!("`{p}`"))
@@ -1209,6 +1241,45 @@ fn when_box(
         ));
     }
     Ok(acc)
+}
+
+/// How a message names the thing a `when` step waits for.
+pub(crate) fn when_words(of: &WhenOf) -> String {
+    match of {
+        WhenOf::Objective(id) => format!("`when` objective `{id}`"),
+        WhenOf::Trigger(id) => format!("`when` trigger `{id}`"),
+    }
+}
+
+/// **The `when` step that waits for `condition`** (spec-0145 §5.2, §5.3):
+/// the box its places share ([`when_box`]) with the box's centre column at
+/// its floor as the critical position, the items its `holding` atoms name and
+/// the first one read in the main hand. The one constructor a `when`
+/// objective's step and a performed `when` trigger's step share.
+pub(super) fn when_step(
+    campaign: &Campaign,
+    areas: &[AreaPlacement],
+    anchors: &AnchorTable,
+    of: WhenOf,
+    condition: &delvewright_dsl::ConditionId,
+) -> Result<Step, PlanError> {
+    let places = crate::compiler::condition::places_of(campaign, Some(condition));
+    let place = when_box(campaign, areas, anchors, &of, &places)?;
+    Ok(Step::When {
+        of,
+        place,
+        pos: place.map(|(lo, hi)| {
+            [
+                (lo[0] + hi[0]).div_euclid(2),
+                lo[1],
+                (lo[2] + hi[2]).div_euclid(2),
+            ]
+        }),
+        items: crate::compiler::condition::items_of(campaign, Some(condition)),
+        hand: crate::compiler::condition::hand_items_of(campaign, Some(condition))
+            .into_iter()
+            .next(),
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1327,7 +1398,7 @@ pub(super) fn build_critical_path(
     }
     // The environment triggers this path performs, keyed by the path step each
     // is performed in front of. See [`path_triggers`].
-    let due = path_triggers(campaign, anchors, flow, path, &flags_at, &begun);
+    let due = path_triggers(campaign, areas, anchors, flow, path, &flags_at, &begun);
     // Every flag each trigger is performed to pay, and the objective that
     // reads it: a flag whose `set-flag` waits on a numeric term is credited
     // only once the presses that make the term hold are on the path (`DW1080`).
@@ -1471,8 +1542,8 @@ pub(super) fn build_critical_path(
             {
                 loops.before(&mut steps, &mut trigger_step, pos, area, entry, anchors);
             }
-            if let Step::Trigger { trigger_id, .. } = step {
-                trigger_step.insert(trigger_id.clone(), steps.len());
+            if let Some(trigger_id) = step.trigger() {
+                trigger_step.insert(trigger_id.to_string(), steps.len());
             }
             steps.push(step.clone());
             loops.record();
@@ -1891,24 +1962,14 @@ pub(super) fn build_critical_path(
                     });
                     obj_areas.push((id.as_str().to_string(), area.to_string(), steps.len() - 1));
                 }
-                Objective::When { id, .. } => {
-                    let places = crate::compiler::condition::when_places(campaign, obj);
-                    let place = when_box(campaign, areas, anchors, id.as_str(), &places)?;
-                    steps.push(Step::When {
-                        objective_id: id.as_str().to_string(),
-                        place,
-                        pos: place.map(|(lo, hi)| {
-                            [
-                                (lo[0] + hi[0]).div_euclid(2),
-                                lo[1],
-                                (lo[2] + hi[2]).div_euclid(2),
-                            ]
-                        }),
-                        items: crate::compiler::condition::when_items(campaign, obj),
-                        hand: crate::compiler::condition::when_hand_items(campaign, obj)
-                            .into_iter()
-                            .next(),
-                    });
+                Objective::When { id, condition, .. } => {
+                    steps.push(when_step(
+                        campaign,
+                        areas,
+                        anchors,
+                        WhenOf::Objective(id.as_str().to_string()),
+                        condition,
+                    )?);
                     obj_areas.push((id.as_str().to_string(), area.to_string(), steps.len() - 1));
                 }
             }
@@ -2481,9 +2542,8 @@ pub(super) fn build_critical_path(
     let performed: BTreeSet<&str> = steps
         .iter()
         .filter_map(|s| match s {
-            Step::Trigger { trigger_id, .. } => Some(trigger_id.as_str()),
             Step::Mock { act, .. } => Some(act.as_str()),
-            _ => None,
+            s => s.trigger(),
         })
         .collect();
     // A trigger the path performs is the path's to fire from the step that
@@ -2491,8 +2551,12 @@ pub(super) fn build_critical_path(
     // still fire it first, out of the order the path walks.
     let mut first_performed: BTreeMap<&str, usize> = BTreeMap::new();
     for (k, s) in steps.iter().enumerate() {
-        if let Step::Trigger { trigger_id: t, .. } | Step::Mock { act: t, .. } = s {
-            first_performed.entry(t.as_str()).or_insert(k);
+        let t = match s {
+            Step::Mock { act, .. } => Some(act.as_str()),
+            s => s.trigger(),
+        };
+        if let Some(t) = t {
+            first_performed.entry(t).or_insert(k);
         }
     }
     for (k, u) in unattended_by_step.iter_mut().enumerate() {
@@ -2573,10 +2637,10 @@ fn path_fired_lines(
     let mut walk = flow.walk_performing();
     for (si, step) in path.steps.iter().enumerate() {
         for performed in due.get(&si).into_iter().flatten() {
-            let Step::Trigger { trigger_id, .. } = performed else {
+            let Some(trigger_id) = performed.trigger() else {
                 continue;
             };
-            if let Some((base, effs)) = roots.get(trigger_id.as_str()) {
+            if let Some((base, effs)) = roots.get(trigger_id) {
                 let (f, u) = walk.probe(trigger_id, effs, base);
                 fired.extend(f);
                 undecided.extend(u);

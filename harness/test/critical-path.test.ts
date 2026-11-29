@@ -904,7 +904,7 @@ test("a census row placed by teleport must carry its cells, and a riders row non
   );
 });
 
-test("a body-enters deed names no anchor and is performed by its census, which it must carry", () => {
+test("a census trigger is a when step that names its trigger and carries its census", () => {
   const census = [
     {
       state: "state/muster-mustered",
@@ -918,23 +918,18 @@ test("a body-enters deed names no anchor and is performed by its census, which i
       cells: [[15, 66, 19]],
     },
   ];
-  const deed = {
-    action: "trigger",
-    trigger: "trigger/the-muster-forms",
-    on: "body-enters",
-    pos: [15, 66, 19],
-  };
-  const step = parseCriticalPath(withStep({ ...deed, census })).steps[2];
-  assert.equal(step!.action === "trigger" && step!.on, "body-enters");
-  assert.equal(step!.action === "trigger" && step!.anchor, undefined);
+  const step = parseCriticalPath(
+    withStep({ action: "when", trigger: "trigger/the-muster-forms", items: [], hand: null, census }),
+  ).steps[2];
+  assert.equal(step!.action === "when" && step!.trigger, "trigger/the-muster-forms");
+  assert.equal(step!.action === "when" && step!.objective, undefined);
   assert.equal(step!.census?.length, 1);
   assert.throws(
-    () => parseCriticalPath(withStep(deed)),
-    /body-enters trigger is performed by its census/,
-  );
-  assert.throws(
-    () => parseCriticalPath(withStep({ ...deed, anchor: "anchor/muster", census })),
-    /watches no anchor/,
+    () =>
+      parseCriticalPath(
+        withStep({ action: "trigger", trigger: "trigger/the-muster-forms", on: "body-enters", pos: [15, 66, 19] }),
+      ),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/steps/2/on",
   );
 });
 
@@ -1667,10 +1662,10 @@ test("format 13: a kill step carries the triggers its fight's bodies may fire wh
   }
 });
 
-test("format 19: the constant moved, and a format-18 artifact is refused", () => {
-  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 19);
+test("format 20: the constant moved, and a format-19 artifact is refused", () => {
+  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 20);
   const raw = validRaw();
-  raw["format_version"] = 18;
+  raw["format_version"] = 19;
   assert.throws(
     () => parseCriticalPath(raw),
     (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/format_version",
@@ -1876,4 +1871,26 @@ test("refuses a when step whose hand is no item of it, and one with half a place
       ),
     (err: unknown) => err instanceof CriticalPathParseError && /present together/.test(err.message),
   );
+});
+
+test("a when step names exactly one of objective and trigger (format 20)", () => {
+  assert.throws(
+    () => parseCriticalPath(whenRaw({ action: "when", items: [], hand: null })),
+    (err: unknown) => err instanceof CriticalPathParseError && /exactly one of/.test(err.message),
+  );
+  assert.throws(
+    () =>
+      parseCriticalPath(
+        whenRaw({ action: "when", objective: "obj/x", trigger: "trigger/x", items: [], hand: null }),
+      ),
+    (err: unknown) => err instanceof CriticalPathParseError && /exactly one of/.test(err.message),
+  );
+  assert.throws(
+    () => parseCriticalPath(whenRaw({ action: "when", trigger: "obj/x", items: [], hand: null })),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/steps/2/trigger",
+  );
+  const path = parseCriticalPath(
+    whenRaw({ action: "when", trigger: "trigger/stand-in-the-ring", items: [], hand: null }),
+  );
+  assert.deepEqual(path.steps[2], { action: "when", trigger: "trigger/stand-in-the-ring", items: [], hand: null });
 });

@@ -802,13 +802,14 @@ pub fn judge_reach_completion(
     // places share — the same half of the sentence, for the same reason.
     for (step_ix, s) in plan.critical_path.iter().enumerate() {
         let Step::When {
-            objective_id,
+            of,
             place: Some((lo, hi)),
             ..
         } = s
         else {
             continue;
         };
+        let what = crate::compiler::plan::when_words(of);
         let Some(&arrival) = arrivals.get(&step_ix) else {
             continue;
         };
@@ -818,9 +819,8 @@ pub fn judge_reach_completion(
         return Err(Failure {
             code: DW_REACH_UNCOMPLETABLE,
             message: format!(
-                "`when` objective `{objective_id}` completes only while a member stands in \
-                 {lo:?}..={hi:?}, and the route this build proves and exports delivers the party \
-                 to {arrival:?}, outside it — so arriving does not bring its condition about. Give \
+                "{what} happens only while a member stands in {lo:?}..={hi:?}, and the route \
+                 this build proves and exports delivers the party to {arrival:?}, outside it — so arriving does not bring its condition about. Give \
                  the box standable floor the party reaches, or name a place it does"
             ),
         });
@@ -870,14 +870,10 @@ pub fn check_when_places(plan: &Plan, world: &World) -> Result<WhenPlaceBinding,
     let stances = crate::compiler::nav::fix_stances(plan, world);
     let mut b = WhenPlaceBinding::default();
     for s in &plan.critical_path {
-        let Step::When {
-            objective_id,
-            place,
-            ..
-        } = s
-        else {
+        let Step::When { of, place, .. } = s else {
             continue;
         };
+        let what = crate::compiler::plan::when_words(of);
         b.whens += 1;
         let Some((lo, hi)) = place else { continue };
         let mut n = 0;
@@ -888,18 +884,18 @@ pub fn check_when_places(plan: &Plan, world: &World) -> Result<WhenPlaceBinding,
                 }
             }
         }
-        let Some(&at) = stances.get(objective_id.as_str()).filter(|_| n > 0) else {
+        let Some(&at) = stances.get(of.id()).filter(|_| n > 0) else {
             return Err(Failure {
                 code: DW_REACH_UNCOMPLETABLE,
                 message: format!(
-                    "`when` objective `{objective_id}` completes only while a member stands in \
-                     {lo:?}..={hi:?}, and no cell of that box is standable in the final assembled \
+                    "{what} happens only while a member stands in {lo:?}..={hi:?}, and no cell \
+                     of that box is standable in the final assembled \
                      world — so no body is ever in it and its condition never holds. Give the box \
                      standable floor, or name a place a body can stand in"
                 ),
             });
         };
-        b.placed.push((objective_id.clone(), (*lo, *hi), n, at));
+        b.placed.push((of.id().to_string(), (*lo, *hi), n, at));
     }
     Ok(b)
 }

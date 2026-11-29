@@ -39,8 +39,10 @@ use super::*;
 /// turn a proof red. Numeric gates (`requires_state`) are not evaluated here: a
 /// trigger performed while one does not hold never broadcasts its marker, and
 /// the step fails where it stands rather than further on.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn path_triggers(
     campaign: &Campaign,
+    areas: &[AreaPlacement],
     anchors: &AnchorTable,
     flow: &crate::compiler::flow::Flow<'_>,
     path: &crate::compiler::flow::Playthrough,
@@ -85,6 +87,10 @@ pub(super) fn path_triggers(
         .map(|(i, act)| (act.as_str(), *i))
         .collect();
     for t in &campaign.quests.content.triggers {
+        // spec-0145 §5.3: a consequence fires by itself; nobody performs it.
+        if flow.is_consequence(t.id.as_str()) {
+            continue;
+        }
         let deed = deed_at.get(t.id.as_str()).copied();
         let reader = debts
             .iter()
@@ -212,36 +218,12 @@ pub(super) fn path_triggers(
                     begun,
                     &flags_at[si],
                 ),
-                // spec-0134 §1: a body entering is placed in the census's own
-                // box; the deed stands where that box does. A vehicle's riders
-                // are placed by boarding, which no deed performs.
-                None if matches!(t.on, delvewright_dsl::TriggerOn::BodyEnters { .. }) => {
-                    let delvewright_dsl::TriggerOn::BodyEnters { state } = &t.on else {
-                        return None;
-                    };
-                    let k = campaign
-                        .quests
-                        .content
-                        .state_decl(state.as_str())?
-                        .counts
-                        .as_ref()?;
-                    if matches!(k.of, delvewright_dsl::CensusOf::Riders(_)) {
-                        return None;
-                    }
-                    let area = anchors
-                        .iter()
-                        .find(|((_, n), _)| n == k.region.anchor.as_str())
-                        .map(|((a, _), _)| a.clone())?;
-                    let (lo, hi) = crate::compiler::plan::zone_box_in(anchors, &k.region)?;
-                    Some((
-                        area,
-                        [
-                            lo[0] + (hi[0] - lo[0]) / 2,
-                            lo[1],
-                            lo[2] + (hi[2] - lo[2]) / 2,
-                        ],
-                    ))
-                }
+                // spec-0145 §5.3: a `when` act is performed where its
+                // condition puts a body — the box a census counts (a vehicle's
+                // riders are placed by boarding, which no step performs), the
+                // area of its first place — and anywhere where it names
+                // neither: its step stands nowhere.
+                None if t.on.when_condition().is_some() => when_target(campaign, areas, anchors, t),
                 None => {
                     let at = t.at_anchor()?;
                     anchors
@@ -260,7 +242,14 @@ pub(super) fn path_triggers(
             }
         };
         let last = reader.unwrap_or(path.steps.len() - 1);
-        let in_area = |si: usize| enabled(si) && target(si).is_some_and(|(a, _)| a == area_of(si));
+        // A `when` act whose condition names no place and no census is done
+        // wherever the party stands.
+        let anywhere = t.on.when_condition().is_some()
+            && crate::compiler::condition::trigger_censuses(campaign, t).is_empty()
+            && crate::compiler::condition::places_of(campaign, t.on.when_condition()).is_empty();
+        let in_area = |si: usize| {
+            enabled(si) && (anywhere || target(si).is_some_and(|(a, _)| a == area_of(si)))
+        };
         // An entry deed is performed as late as its run performed it (spec-0108
         // §4.1): the latest step at or before it where the party shares the
         // target's area — never earlier, where a door the mainline opens later
@@ -271,6 +260,34 @@ pub(super) fn path_triggers(
         }
         .or_else(|| reader.filter(|&r| enabled(r)));
         let Some(si) = at else { continue };
+        // spec-0145 §5.3: a `when` act is performed by the step a `when`
+        // objective exports — walk, hold and wait for the trigger's marker.
+        if let Some(condition) = t.on.when_condition() {
+            if !anywhere && target(si).is_none() {
+                continue;
+            }
+            let Ok(step) = super::when_step(
+                campaign,
+                areas,
+                anchors,
+                super::WhenOf::Trigger(t.id.as_str().to_string()),
+                condition,
+            ) else {
+                continue;
+            };
+            let times = if deed.is_some() {
+                1
+            } else {
+                fires_needed(campaign, t)
+            };
+            if reader.is_none() && times == 1 {
+                for_the_way.insert(t.id.as_str().to_string());
+            }
+            for _ in 0..times {
+                out.entry(si).or_default().push(step.clone());
+            }
+            continue;
+        }
         let Some((_, pos)) = target(si) else { continue };
         // A count is N performances (spec-0082 §10): a repeatable trigger whose
         // way-opening or flag-paying effect waits on a datum the trigger itself
@@ -353,15 +370,15 @@ fn opening_performed(
     let mut walk = flow.walk_performing();
     for (si, step) in path.steps.iter().enumerate() {
         for performed in due.get(&si).into_iter().flatten() {
-            let Step::Trigger { trigger_id, .. } = performed else {
+            let Some(trigger_id) = performed.trigger() else {
                 out.entry(si).or_default().push(performed.clone());
                 continue;
             };
             if for_the_way.contains(trigger_id)
-                && let Some((base, effs)) = roots.get(trigger_id.as_str())
+                && let Some((base, effs)) = roots.get(trigger_id)
             {
                 let (fired, undecided) = walk.probe(trigger_id, effs, base);
-                let opens = openings.get(trigger_id.as_str()).is_some_and(|lines| {
+                let opens = openings.get(trigger_id).is_some_and(|lines| {
                     lines
                         .iter()
                         .any(|l| fired.contains(l) && !undecided.contains(l))
@@ -570,4 +587,48 @@ pub(in crate::compiler::plan) fn dialogue_fire_step(
         })
         .min()
         .unwrap_or(0)
+}
+
+/// **Where a `when` trigger is performed** (spec-0145 §5.3): the area and
+/// cell of the box its condition's first census counts — a vehicle's riders
+/// excepted, whom only boarding places — or else of its first place; `None`
+/// for a condition that names neither, which is performed wherever the party
+/// stands.
+fn when_target(
+    campaign: &Campaign,
+    areas: &[AreaPlacement],
+    anchors: &AnchorTable,
+    t: &delvewright_dsl::EnvTrigger,
+) -> Option<(String, [i32; 3])> {
+    let centre = |(lo, hi): ([i32; 3], [i32; 3])| {
+        [
+            lo[0] + (hi[0] - lo[0]) / 2,
+            lo[1],
+            lo[2] + (hi[2] - lo[2]) / 2,
+        ]
+    };
+    let area_of_anchor = |a: &str| {
+        anchors
+            .iter()
+            .find(|((_, n), _)| n == a)
+            .map(|((area, _), _)| area.clone())
+    };
+    if let Some((_, k)) = crate::compiler::condition::trigger_censuses(campaign, t).first() {
+        if matches!(k.of, delvewright_dsl::CensusOf::Riders(_)) {
+            return None;
+        }
+        let area = area_of_anchor(k.region.anchor.as_str())?;
+        let b = crate::compiler::plan::zone_box_in(anchors, &k.region)?;
+        return Some((area, centre(b)));
+    }
+    let place = crate::compiler::condition::places_of(campaign, t.on.when_condition())
+        .into_iter()
+        .next()?;
+    let b = crate::compiler::authored::names::place_box(campaign, areas, anchors, &place).ok()?;
+    let area = if place.starts_with("anchor/") {
+        area_of_anchor(&place)?
+    } else {
+        place
+    };
+    Some((area, centre(b)))
 }

@@ -452,7 +452,8 @@ impl Conditions {
             ),
             None => panic!(
                 "the campaign declares {} condition(s) and no condition table is installed: \
-                 the compiler's loader reads them (`condition::install`)",
+                 parse it through the compiler's one door, `compiler::load::parse_raw` (or \
+                 `parse_loaded`), which reads them",
                 declared.len()
             ),
         }
@@ -602,6 +603,31 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
             &terms.requires_state,
             &[],
         );
+        // One main hand holds one stack (spec-0145 §4.1, the `holding` row): a
+        // condition whose clauses read two different items in it never holds,
+        // as a contradiction of its story terms never does.
+        let mut hands: Vec<&str> = read.hand_items();
+        hands.sort_unstable();
+        hands.dedup();
+        if hands.len() > 1 {
+            d.push(Diagnostic::error(
+                crate::state::GATE_NEVER_OPENS,
+                "quests",
+                format!("/content/conditions/{i}/test"),
+                format!(
+                    "condition `{}` contradicts itself: its clauses read {} in the main hand \
+                     (`weapon.mainhand`), and a hand holds one stack at a time. It never holds, \
+                     so whatever it gates never happens — read the others in `container.*`, \
+                     which every slot answers, or split the condition",
+                    cd.id,
+                    hands
+                        .iter()
+                        .map(|h| format!("`{h}`"))
+                        .collect::<Vec<_>>()
+                        .join(" and ")
+                ),
+            ));
+        }
         if let Some(contra) = g.written().contradiction() {
             d.push(Diagnostic::error(
                 crate::state::GATE_NEVER_OPENS,

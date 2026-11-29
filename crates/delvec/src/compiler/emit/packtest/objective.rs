@@ -1503,11 +1503,11 @@ fn when_template(plan: &Plan) -> Option<Vec<String>> {
         .iter()
         .find_map(|s| match s {
             plan::Step::When {
-                objective_id,
+                of: plan::WhenOf::Objective(o),
                 place,
                 pos,
                 ..
-            } if objective_id == id => Some((*place, *pos)),
+            } if o == id => Some((*place, *pos)),
             _ => None,
         })
         .unwrap_or((None, None));

@@ -748,7 +748,7 @@ impl<'a> Flow<'a> {
     /// data), once.
     fn debt_credit(&self, g: &GatedFlag, paid: &BTreeSet<String>) -> bool {
         if let Some(t) = &g.trigger {
-            return paid.contains(t);
+            return paid.contains(t) || self.is_consequence(t);
         }
         match &g.act {
             Some(a) if self.acts().elective_ids.contains(a) => false,
@@ -779,6 +779,7 @@ impl<'a> Flow<'a> {
         for g in self.ambient.iter().filter(|g| g.flag == flag) {
             if let Some(t) = &g.trigger
                 && open(t)
+                && !self.is_consequence(t)
                 && !out.contains(&Payer::Trigger(t.clone()))
             {
                 out.push(Payer::Trigger(t.clone()));
@@ -1527,7 +1528,13 @@ impl<'a> Flow<'a> {
                                 .to_act(delvewright_dsl::Conditions::of(self.c))
                                 .requires_state()
                                 .to_vec(),
-                            debts.contains(t.id.as_str()) || opens || presses || link,
+                            // spec-0145 §5.3: a consequence fires by itself
+                            // in every world.
+                            debts.contains(t.id.as_str())
+                                || opens
+                                || presses
+                                || link
+                                || self.is_consequence(t.id.as_str()),
                         )
                     }
                     delvewright_dsl::EffectRootOwner::TrapPayload(t) => (
