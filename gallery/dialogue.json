@@ -62,7 +62,7 @@
                       },
                       {
                         "audience": {
-                          "npc": "npc/curator"
+                          "actor": "actor/hall-usher"
                         },
                         "function": "count/bow",
                         "type": "run"
