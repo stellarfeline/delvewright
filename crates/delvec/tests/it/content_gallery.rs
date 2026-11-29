@@ -286,11 +286,27 @@ fn every_gallery_score_name_is_the_emitters_own_read() {
         .iter()
         .map(|d| d.id.as_str())
         .collect();
+    let conditions: Vec<&str> = c
+        .quests
+        .content
+        .conditions
+        .iter()
+        .map(|d| d.id.as_str())
+        .collect();
+    assert!(!conditions.is_empty(), "the gallery declares conditions");
     assert_eq!(
         scores.len(),
-        flags.len() + data.len(),
-        "one `score` row per flag and per datum"
+        flags.len() + data.len() + conditions.len(),
+        "one `score` row per flag, per datum and per condition (spec-0145 §6)"
     );
+    for id in &conditions {
+        let t = delvec::compiler::plan::condition_term(&c, id);
+        assert_eq!(
+            offers.stand_in(NameKind::Score, id),
+            format!("{} {}", t.holder(), t.objective),
+            "{id}"
+        );
+    }
     for f in &flags {
         let t = delvec::compiler::plan::flag_term(f, false);
         assert_eq!(
