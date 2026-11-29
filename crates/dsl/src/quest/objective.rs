@@ -148,6 +148,11 @@ pub enum Objective {
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
         #[schemars(with = "Vec<StateCompare>")]
         requires_state: GateList<StateCompare>,
+        /// Conditions that must all hold before this objective activates
+        /// (spec-0145 §5.1): the fourth field of the one gate.
+        #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<crate::ConditionId>")]
+        requires_conditions: GateList<crate::ConditionId>,
         /// Bot stealth hint (DSL v0.4): mark this leg as one the critical-path
         /// bot should traverse sneaking (sprint disabled). Emitted into
         /// `critical-path.json` as `sneak: true` on the step. Purely a harness
@@ -246,6 +251,11 @@ pub enum Objective {
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
         #[schemars(with = "Vec<StateCompare>")]
         requires_state: GateList<StateCompare>,
+        /// Conditions that must all hold before this objective activates
+        /// (spec-0145 §5.1): the fourth field of the one gate.
+        #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<crate::ConditionId>")]
+        requires_conditions: GateList<crate::ConditionId>,
         /// Bot stealth hint (DSL v0.4): mark this leg as one the critical-path
         /// bot should traverse sneaking (sprint disabled). Emitted into
         /// `critical-path.json` as `sneak: true` on the step. Purely a harness
@@ -345,6 +355,11 @@ pub enum Objective {
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
         #[schemars(with = "Vec<StateCompare>")]
         requires_state: GateList<StateCompare>,
+        /// Conditions that must all hold before this objective activates
+        /// (spec-0145 §5.1): the fourth field of the one gate.
+        #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<crate::ConditionId>")]
+        requires_conditions: GateList<crate::ConditionId>,
         /// Bot stealth hint (DSL v0.4): mark this leg as one the critical-path
         /// bot should traverse sneaking (sprint disabled). Emitted into
         /// `critical-path.json` as `sneak: true` on the step. Purely a harness
@@ -556,6 +571,11 @@ pub enum Objective {
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
         #[schemars(with = "Vec<StateCompare>")]
         requires_state: GateList<StateCompare>,
+        /// Conditions that must all hold before this objective activates
+        /// (spec-0145 §5.1): the fourth field of the one gate.
+        #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<crate::ConditionId>")]
+        requires_conditions: GateList<crate::ConditionId>,
         /// Bot stealth hint (DSL v0.4): mark this leg as one the critical-path
         /// bot should traverse sneaking (sprint disabled). Emitted into
         /// `critical-path.json` as `sneak: true` on the step. Purely a harness
@@ -715,6 +735,11 @@ pub enum Objective {
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
         #[schemars(with = "Vec<StateCompare>")]
         requires_state: GateList<StateCompare>,
+        /// Conditions that must all hold before this objective activates
+        /// (spec-0145 §5.1): the fourth field of the one gate.
+        #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<crate::ConditionId>")]
+        requires_conditions: GateList<crate::ConditionId>,
         /// Bot stealth hint (DSL v0.4): mark this leg as one the critical-path
         /// bot should traverse sneaking (sprint disabled). Emitted into
         /// `critical-path.json` as `sneak: true` on the step. Purely a harness
@@ -1214,6 +1239,33 @@ impl Objective {
             | Objective::Kill { requires_state, .. }
             | Objective::Collect { requires_state, .. }
             | Objective::Interact { requires_state, .. } => &requires_state.0,
+        }
+    }
+
+    /// The condition terms (spec-0145 §5.1): conditions that must hold before
+    /// this objective activates.
+    pub(crate) fn requires_conditions(&self) -> &[crate::ConditionId] {
+        match self {
+            Objective::TalkTo {
+                requires_conditions,
+                ..
+            }
+            | Objective::ReachAnchor {
+                requires_conditions,
+                ..
+            }
+            | Objective::Kill {
+                requires_conditions,
+                ..
+            }
+            | Objective::Collect {
+                requires_conditions,
+                ..
+            }
+            | Objective::Interact {
+                requires_conditions,
+                ..
+            } => &requires_conditions.0,
         }
     }
 

@@ -94,6 +94,8 @@ pub fn validate_campaign_with_enchantments(
     // spec-0031: the runtime-state surface. Every loop inside is empty for a
     // campaign that declares no datum and no comparison.
     crate::state::state_checks(c, &mut d);
+    // spec-0145: the conditions, their references and their subjects.
+    crate::condition::condition_checks(c, &mut d);
     // A gate that contradicts itself can never open (`DW0847`). Unconditional
     // and over the whole closed consumer set — an ungated site contributes no
     // terms and cannot contradict.

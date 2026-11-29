@@ -153,6 +153,11 @@ pub struct DialogueOption {
     /// *gated* for `DW0191`, as a flag-gated one does.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
     /// Effects fired when this option is chosen.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<DialogueEffect>,

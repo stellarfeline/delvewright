@@ -139,6 +139,7 @@ impl Ambush {
             requires_flags: Vec::new(),
             forbids_flags: Vec::new(),
             requires_state: Vec::new(),
+            requires_conditions: Vec::new(),
             once: true,
             // An ambush is a party beat by construction — it springs actors at
             // the room, not a reply to the one who walked in.

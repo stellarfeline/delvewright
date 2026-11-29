@@ -302,11 +302,11 @@ pub fn check_one_body_per_mark<'a>(plan: &Plan<'a>) -> (CohabitBinding, Result<(
         // Only an UNCONDITIONAL entry of a permanent body proves anything about
         // what is standing later in this timeline.
         if e.gate()
-            .to_act(&delvewright_dsl::Conditions::NONE)
+            .to_act(delvewright_dsl::Conditions::of(c))
             .requires_flags()
             .is_empty()
             && e.gate()
-                .to_act(&delvewright_dsl::Conditions::NONE)
+                .to_act(delvewright_dsl::Conditions::of(c))
                 .forbids_flags()
                 .is_empty()
             && let Some(id) = e.body_entry()
@@ -350,17 +350,17 @@ pub fn check_one_body_per_mark<'a>(plan: &Plan<'a>) -> (CohabitBinding, Result<(
             for opt in &node.options {
                 let ungated = opt
                     .gate()
-                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .to_act(delvewright_dsl::Conditions::of(c))
                     .requires_flags()
                     .is_empty()
                     && opt
                         .gate()
-                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .to_act(delvewright_dsl::Conditions::of(c))
                         .forbids_flags()
                         .is_empty()
                     && opt
                         .gate()
-                        .to_act(&delvewright_dsl::Conditions::NONE)
+                        .to_act(delvewright_dsl::Conditions::of(c))
                         .requires_state()
                         .is_empty();
                 let mut live = live0.clone();

@@ -970,7 +970,7 @@ pub(super) fn step_census(plan: &Plan, s: &plan::Step) -> Vec<Value> {
         });
     // The census rows a step needs are the ones its gate must hold at for the
     // step to act: the gate read to act.
-    let conditions = delvewright_dsl::Conditions::NONE;
+    let conditions = delvewright_dsl::Conditions::of(plan.campaign);
     let gate = if let Some(o) = s.objective() {
         q.quests
             .iter()
@@ -986,7 +986,7 @@ pub(super) fn step_census(plan: &Plan, s: &plan::Step) -> Vec<Value> {
         None
     }
     .unwrap_or(delvewright_dsl::Gate::OPEN)
-    .to_act(&conditions);
+    .to_act(conditions);
     let terms = gate.requires_state();
     census_needs(terms.iter().chain(entered.iter()))
         .into_iter()

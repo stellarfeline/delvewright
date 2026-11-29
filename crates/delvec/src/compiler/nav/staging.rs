@@ -32,20 +32,22 @@ pub struct BranchGate {
 }
 
 impl BranchGate {
-    /// The gate an effect carries.
+    /// The gate an effect carries, as written: its flags, and each condition
+    /// it requires as a term of its own (spec-0145 §7). A driver's key is a
+    /// name the emitter writes, so it is read off the document; and a
+    /// condition, never provably true to this chaining, is a requirement
+    /// nothing upstream proves — the walk chains only from what is.
     pub(in crate::compiler::nav) fn of(eff: &QuestEffect) -> Self {
+        let w = eff.gate().written();
         Self {
-            requires: eff
-                .gate()
-                .to_act(&delvewright_dsl::Conditions::NONE)
-                .requires_flags()
+            requires: w
+                .requires_flags
                 .iter()
                 .map(|f| f.as_str().to_string())
+                .chain(w.requires_conditions.iter().map(|c| c.as_str().to_string()))
                 .collect(),
-            forbids: eff
-                .gate()
-                .to_act(&delvewright_dsl::Conditions::NONE)
-                .forbids_flags()
+            forbids: w
+                .forbids_flags
                 .iter()
                 .map(|f| f.as_str().to_string())
                 .collect(),

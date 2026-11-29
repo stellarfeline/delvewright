@@ -791,6 +791,162 @@ pub fn party_reads(clauses: &[Clause]) -> Vec<PartyRead> {
     out
 }
 
+// ---------------------------------------------------------------------------
+// A campaign's conditions, read
+// ---------------------------------------------------------------------------
+
+/// The names one clause holds, by what they stand as on its line: what
+/// [`Names`] answers for that clause and nothing else, so a `score` or a
+/// `within` resolves to the name its author wrote there.
+struct ClauseNames {
+    /// Each `{{score:…}}` name's id, with its expansion.
+    scores: Vec<(String, String)>,
+    /// Each `{{within:…}}` name's id, with its stand-in.
+    withins: Vec<(String, String)>,
+}
+
+impl Names for ClauseNames {
+    fn story(&self, holder: &str, objective: &str) -> Option<String> {
+        let want = format!("{holder} {objective}");
+        let hits: Vec<&String> = self
+            .scores
+            .iter()
+            .filter(|(id, e)| *e == want && !id.starts_with("condition/"))
+            .map(|(id, _)| id)
+            .collect();
+        match hits.as_slice() {
+            [one] => Some((*one).clone()),
+            _ => None,
+        }
+    }
+    fn place(&self, selector_args: &str) -> Option<String> {
+        match self.withins.as_slice() {
+            [(id, stand)] if stand == selector_args => Some(id.clone()),
+            _ => None,
+        }
+    }
+}
+
+/// One clause of a condition, its names replaced by what they stand as when
+/// the clause is read for the proofs (`delvec validate`'s stand-ins), with the
+/// names that answer [`Names`] for it — or `None` when a name cannot stand
+/// (malformed, a kind or id with no stand-in, a `condition/` under `score`):
+/// the validity check refuses that clause by name.
+fn clause_line(c: &delvewright_dsl::Campaign, clause: &str) -> Option<(String, ClauseNames)> {
+    use crate::compiler::authored::names::{self, NameKind};
+    if names::scan(clause).iter().any(Result::is_err) {
+        return None;
+    }
+    let mut ok = true;
+    let mut cn = ClauseNames {
+        scores: Vec::new(),
+        withins: Vec::new(),
+    };
+    let (text, _) = names::replace(clause, |n| {
+        if n.kind == NameKind::Score && n.id.starts_with("condition/") {
+            ok = false;
+            return n.text();
+        }
+        match names::stand_in_of(c, n.kind, &n.id) {
+            Some(s) => {
+                match n.kind {
+                    NameKind::Score => cn.scores.push((n.id.clone(), s.clone())),
+                    NameKind::Within => cn.withins.push((n.id.clone(), s.clone())),
+                    _ => {}
+                }
+                s
+            }
+            None => {
+                ok = false;
+                n.text()
+            }
+        }
+    });
+    ok.then_some((text, cn))
+}
+
+/// **The atom one clause of a condition is to the proofs** (spec-0145 §4.1),
+/// read by [`read_clause`] off the parse of its line. A clause that is not one
+/// test, that a `party` condition may not hold, that the tree does not parse,
+/// or whose names cannot stand, is [`ClauseAtom::Refused`]: its refusal is a
+/// validity code, and nothing leans on it.
+pub fn clause_atom(
+    c: &delvewright_dsl::Campaign,
+    subject: delvewright_dsl::StateScope,
+    clause: &str,
+) -> delvewright_dsl::ClauseAtom {
+    use delvewright_dsl::ClauseAtom;
+    if clause.contains("$(") {
+        return ClauseAtom::Refused;
+    }
+    let Some((line, names)) = clause_line(c, clause) else {
+        return ClauseAtom::Refused;
+    };
+    let subject = subject_of(subject);
+    let Ok(r) = read_clause(
+        CommandTree::pinned(),
+        AtomTable::pinned(),
+        &line,
+        subject,
+        &names,
+    ) else {
+        return ClauseAtom::Refused;
+    };
+    if subject == Subject::Party && !r.party_reads.is_empty() {
+        return ClauseAtom::Refused;
+    }
+    match r.atom {
+        Err(_) => ClauseAtom::Refused,
+        Ok(a) => match a.form {
+            Form::Story { var, range } => ClauseAtom::Story {
+                var,
+                unless: a.polarity == Polarity::Unless,
+                min: range.min,
+                max: range.max,
+            },
+            Form::Place { place, .. } => ClauseAtom::Place { place },
+            Form::Holding { item, .. } => ClauseAtom::Holding { item },
+            Form::Opaque(o) => ClauseAtom::Opaque {
+                why: opacity_words(&o),
+            },
+        },
+    }
+}
+
+/// Why an atom is opaque, in words.
+pub fn opacity_words(o: &Opacity) -> String {
+    match o {
+        Opacity::NoRow => "no row of the atom table reads its clause end".to_string(),
+        Opacity::Polarity => "its reading takes `if` only".to_string(),
+        Opacity::Form(w) => (*w).to_string(),
+        Opacity::Parses => "its parses read differently".to_string(),
+    }
+}
+
+/// The reading's subject for a declared one.
+pub fn subject_of(s: delvewright_dsl::StateScope) -> Subject {
+    match s {
+        delvewright_dsl::StateScope::Party => Subject::Party,
+        delvewright_dsl::StateScope::Player => Subject::Player,
+    }
+}
+
+/// **A campaign's conditions, read** ([`clause_atom`] for every clause): the
+/// table the proof views of a gate take.
+pub fn table_of(c: &delvewright_dsl::Campaign) -> delvewright_dsl::Conditions {
+    delvewright_dsl::Conditions::read(&c.quests.content.conditions, |d, _, text| {
+        clause_atom(c, d.subject, text)
+    })
+}
+
+/// **Install the reading on the campaign** ([`table_of`]), which
+/// [`delvewright_dsl::Conditions::of`] reads back. The loader calls it; a
+/// caller that changes `conditions` calls it again.
+pub fn install(c: &mut delvewright_dsl::Campaign) {
+    let t = table_of(c);
+    c.condition_reading = Some(t);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

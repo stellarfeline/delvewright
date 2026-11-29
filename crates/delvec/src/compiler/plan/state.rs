@@ -111,7 +111,34 @@ pub fn gate_terms_of(campaign: &Campaign, gate: delvewright_dsl::gate::Gate<'_>)
         out.push(flag_term(f.as_str(), true));
     }
     out.extend(state_terms_of(campaign, written.requires_state));
+    for id in written.requires_conditions {
+        out.push(condition_term(campaign, id.as_str()));
+    }
     out
+}
+
+/// Whether the condition `condition_id` is the party's: its declared subject,
+/// and the party for an undeclared condition (already `DW0112`).
+pub fn condition_is_party(campaign: &Campaign, condition_id: &str) -> bool {
+    !campaign
+        .quests
+        .content
+        .conditions
+        .iter()
+        .any(|c| c.id.as_str() == condition_id && c.subject == delvewright_dsl::StateScope::Player)
+}
+
+/// **A condition's term** (spec-0145 §5.1): its score read as holding — one
+/// more `if score … matches 1` in the guard the gate already writes, on the
+/// party's holder for a `party` condition and on `@s` for a `player` one.
+pub fn condition_term(campaign: &Campaign, condition_id: &str) -> GateTerm {
+    GateTerm {
+        objective: condition_score(condition_id),
+        party: condition_is_party(campaign, condition_id),
+        min: Some(1),
+        max: Some(1),
+        negate: false,
+    }
 }
 
 /// **A flag's term**: the party's score in the flag's objective, read as set
@@ -142,9 +169,10 @@ pub fn state_is_party(campaign: &Campaign, state_id: &str) -> bool {
     )
 }
 
-/// **The holder and objective the emitter reads a flag or a datum by**, written
-/// as the two tokens `if score`, `scoreboard players get` take (spec-0145 §6);
-/// `None` for an id that is neither `flag/…` nor `state/…`. A flag's term is
+/// **The holder and objective the emitter reads a flag, a datum or a condition
+/// by**, written as the two tokens `if score`, `scoreboard players get` take
+/// (spec-0145 §6); `None` for an id that is none of `flag/…`, `state/…`,
+/// `condition/…`. A condition's term is [`condition_term`]. A flag's term is
 /// [`flag_term`] and a datum's is [`state_terms_of`]'s: this is the same answer,
 /// never a second one.
 pub fn score_read(campaign: &Campaign, id: &str) -> Option<String> {
@@ -158,6 +186,8 @@ pub fn score_read(campaign: &Campaign, id: &str) -> Option<String> {
             max: None,
             negate: false,
         }
+    } else if id.starts_with("condition/") {
+        condition_term(campaign, id)
     } else {
         return None;
     };

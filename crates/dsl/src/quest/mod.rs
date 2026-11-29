@@ -93,6 +93,12 @@ pub struct QuestsContent {
     /// against in any gate. A campaign that declares none emits none of it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub state: Vec<StateDecl>,
+    /// Conditions (spec-0145): declared tests in the game's own `execute`
+    /// clauses, kept by the engine as one value each that a gate's
+    /// `requires_conditions` reads by id. A campaign that declares none emits
+    /// none of it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditions: Vec<crate::ConditionDecl>,
     /// **The campaign's death beat** (DSL v0.10, spec-0031): effects run at the
     /// moment a player dies, for that player. Effect root **R7**
     /// ([`crate::EffectRootKind::OnDeath`]); a campaign that declares none emits

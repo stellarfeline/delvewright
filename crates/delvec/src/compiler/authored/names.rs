@@ -9,7 +9,7 @@
 //! | `within` | what `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…` ([`box_selector_args`]) |
 //! | `body` | `npc/…`, `actor/…`, `wave/…` | the selector the emitter aims an effect at that body with ([`body_name_selector`]) |
 //! | `own` | a path `content/` holds | `<ns>:<path>` |
-//! | `score` | `flag/…`, `state/…` | a holder and an objective ([`score_read`]) |
+//! | `score` | `flag/…`, `state/…`, `condition/…` | a holder and an objective ([`score_read`]) |
 //!
 //! Existence is judged at `delvec validate` ([`Offers`]), from the documents and
 //! the prefab library; coordinates are substituted at `delvec build`
@@ -37,7 +37,8 @@ pub enum NameKind {
     Body,
     /// An id in the campaign's namespace.
     Own,
-    /// The holder and objective the emitter reads a flag or a datum by.
+    /// The holder and objective the emitter reads a flag, a datum or a
+    /// condition by.
     Score,
 }
 
@@ -360,6 +361,14 @@ impl Offers {
             );
             scores.extend(score_read(c, d.id.as_str()).map(|r| (d.id.as_str().to_string(), r)));
         }
+        for (i, d) in c.quests.content.conditions.iter().enumerate() {
+            put(
+                NameKind::Score,
+                d.id.as_str(),
+                format!("quests.json /content/conditions/{i}"),
+            );
+            scores.extend(score_read(c, d.id.as_str()).map(|r| (d.id.as_str().to_string(), r)));
+        }
         Offers {
             scores,
             rows,
@@ -458,6 +467,22 @@ impl Offers {
     }
 }
 
+/// **What a name stands as on a line read before any coordinate exists**,
+/// from the campaign alone: a stand-in of its shape, and for a `score` the
+/// expansion itself ([`score_read`]); `None` for a body id of no body kind or
+/// a `score` id of no score kind. The one stand-in [`Offers::stand_in`] and a
+/// condition's clause ([`crate::compiler::condition`]) both read.
+pub fn stand_in_of(c: &Campaign, kind: NameKind, id: &str) -> Option<String> {
+    Some(match kind {
+        NameKind::Pos => "0 0 0".to_string(),
+        NameKind::Box => "0 0 0 0 0 0".to_string(),
+        NameKind::Within => box_selector_args([0; 3], [0; 3]),
+        NameKind::Body => body_name_selector(body_of(id)?),
+        NameKind::Own => format!("{}:{id}", crate::compiler::plan::namespace_of(c)),
+        NameKind::Score => score_read(c, id)?,
+    })
+}
+
 /// The body a `body` id names, by its prefix.
 fn body_of(id: &str) -> Option<BodyName<'_>> {
     if id.starts_with("npc/") {
@@ -508,7 +533,7 @@ pub fn expand(plan: &Plan, kind: NameKind, id: &str) -> Result<String, String> {
             .ok_or_else(|| format!("`{id}` is no body")),
         NameKind::Own => Ok(format!("{}:{id}", plan.namespace)),
         NameKind::Score => score_read(plan.campaign, id)
-            .ok_or_else(|| format!("`{id}` is neither a flag nor a datum")),
+            .ok_or_else(|| format!("`{id}` is none of a flag, a datum and a condition")),
     }
 }
 

@@ -180,6 +180,11 @@ pub struct CastPlacement {
     /// empty: no numeric term.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
 }
 
 /// What an NPC's right-click offers for a quest's duration.

@@ -584,6 +584,8 @@ pub struct LoopReplay {
     initial: BTreeMap<String, i64>,
     /// Flags an exercise's `on_cross` set.
     flags: BTreeSet<String>,
+    /// The campaign's conditions, as an effect's gate is read through them.
+    conditions: delvewright_dsl::Conditions,
 }
 
 impl LoopReplay {
@@ -641,6 +643,7 @@ impl LoopReplay {
             values,
             initial,
             flags: BTreeSet::new(),
+            conditions: delvewright_dsl::Conditions::of(campaign).clone(),
         }
     }
 
@@ -675,13 +678,13 @@ impl LoopReplay {
         for (i, e) in effs.iter().enumerate() {
             let gate = e.gate();
             let requires: Vec<String> = gate
-                .to_act(&delvewright_dsl::Conditions::NONE)
+                .to_act(&self.conditions)
                 .requires_flags()
                 .iter()
                 .map(|f| f.as_str().to_string())
                 .collect();
             let forbids: Vec<String> = gate
-                .to_act(&delvewright_dsl::Conditions::NONE)
+                .to_act(&self.conditions)
                 .forbids_flags()
                 .iter()
                 .map(|f| f.as_str().to_string())
@@ -689,8 +692,7 @@ impl LoopReplay {
             if st.open(
                 &requires,
                 &forbids,
-                gate.to_act(&delvewright_dsl::Conditions::NONE)
-                    .requires_state(),
+                gate.to_act(&self.conditions).requires_state(),
             ) != Some(true)
             {
                 continue;

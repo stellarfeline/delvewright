@@ -60,6 +60,11 @@ pub struct Loop {
     /// carried by every gate consumer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
     /// A `party`-scoped datum the loop raises by one on every move, before
     /// `on_cross` runs — the counter a crossing-counted release reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]

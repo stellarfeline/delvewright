@@ -128,13 +128,13 @@ pub(super) fn path_triggers(
             };
             serving
                 && t.gate()
-                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .to_act(delvewright_dsl::Conditions::of(campaign))
                     .requires_flags()
                     .iter()
                     .all(|f| held.contains(f.as_str()))
                 && !t
                     .gate()
-                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .to_act(delvewright_dsl::Conditions::of(campaign))
                     .forbids_flags()
                     .iter()
                     .any(|f| held.contains(f.as_str()) && !own.contains(f.as_str()))
@@ -411,12 +411,12 @@ pub(super) fn count_needed(
     if t.once {
         return None;
     }
-    let terms = t
+    let lowered = t
         .effects
         .get(i)?
         .gate()
-        .to_act(&delvewright_dsl::Conditions::NONE)
-        .requires_state();
+        .to_act(delvewright_dsl::Conditions::of(campaign));
+    let terms = lowered.requires_state();
     if terms.is_empty() {
         return None;
     }
