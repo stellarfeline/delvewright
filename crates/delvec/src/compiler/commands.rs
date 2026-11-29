@@ -376,6 +376,14 @@ impl<'a> Selector<'a> {
             .filter(|t| !t.is_empty())
     }
 
+    /// The tags the selector requires (`tag=x`), by name; a forbidden tag
+    /// (`tag=!x`) and the bare `tag=` are not among them.
+    pub fn required_tags(&self) -> impl Iterator<Item = &'a str> {
+        self.terms()
+            .filter_map(|t| t.strip_prefix("tag="))
+            .filter(|t| !t.is_empty() && !t.starts_with('!'))
+    }
+
     /// The teams the selector names (`team=x`, `team=!x`).
     pub fn teams(&self) -> impl Iterator<Item = &'a str> {
         self.terms()

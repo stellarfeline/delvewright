@@ -358,6 +358,13 @@
                   "audience": "party",
                   "function": "count/cheer",
                   "type": "run"
+                },
+                {
+                  "audience": {
+                    "actor": "actor/hall-usher"
+                  },
+                  "function": "count/bow",
+                  "type": "run"
                 }
               ],
               "strike": "strike",
@@ -647,6 +654,13 @@
             "audience": "party",
             "function": "count/cheer",
             "type": "run"
+          },
+          {
+            "audience": {
+              "actor": "actor/hall-usher"
+            },
+            "function": "count/bow",
+            "type": "run"
           }
         ],
         "region": {
@@ -880,6 +894,13 @@
       {
         "audience": "party",
         "function": "count/cheer",
+        "type": "run"
+      },
+      {
+        "audience": {
+          "actor": "actor/hall-usher"
+        },
+        "function": "count/bow",
         "type": "run"
       }
     ],
@@ -1385,6 +1406,13 @@
           {
             "audience": "party",
             "function": "count/cheer",
+            "type": "run"
+          },
+          {
+            "audience": {
+              "actor": "actor/hall-usher"
+            },
+            "function": "count/bow",
             "type": "run"
           }
         ],
@@ -2555,6 +2583,13 @@
                 {
                   "audience": "party",
                   "function": "count/cheer",
+                  "type": "run"
+                },
+                {
+                  "audience": {
+                    "actor": "actor/hall-usher"
+                  },
+                  "function": "count/bow",
                   "type": "run"
                 }
               ],
@@ -5001,6 +5036,13 @@
                 "audience": "party",
                 "function": "count/cheer",
                 "type": "run"
+              },
+              {
+                "audience": {
+                  "actor": "actor/hall-usher"
+                },
+                "function": "count/bow",
+                "type": "run"
               }
             ],
             "label": "A case key, four tokens",
@@ -5153,6 +5195,13 @@
           {
             "audience": "party",
             "function": "count/cheer",
+            "type": "run"
+          },
+          {
+            "audience": {
+              "actor": "actor/hall-usher"
+            },
+            "function": "count/bow",
             "type": "run"
           }
         ],
@@ -5477,6 +5526,13 @@
             "audience": "party",
             "function": "count/cheer",
             "type": "run"
+          },
+          {
+            "audience": {
+              "actor": "actor/hall-usher"
+            },
+            "function": "count/bow",
+            "type": "run"
           }
         ],
         "reset": "rearm",
@@ -5592,6 +5648,13 @@
           {
             "audience": "party",
             "function": "count/cheer",
+            "type": "run"
+          },
+          {
+            "audience": {
+              "actor": "actor/hall-usher"
+            },
+            "function": "count/bow",
             "type": "run"
           }
         ],
@@ -6714,6 +6777,13 @@
             {
               "audience": "party",
               "function": "count/cheer",
+              "type": "run"
+            },
+            {
+              "audience": {
+                "actor": "actor/hall-usher"
+              },
+              "function": "count/bow",
               "type": "run"
             }
           ],

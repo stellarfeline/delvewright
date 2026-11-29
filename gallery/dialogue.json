@@ -59,6 +59,13 @@
                         "audience": "party",
                         "function": "count/cheer",
                         "type": "run"
+                      },
+                      {
+                        "audience": {
+                          "actor": "actor/hall-usher"
+                        },
+                        "function": "count/bow",
+                        "type": "run"
                       }
                     ],
                     "type": "set-checkpoint"
