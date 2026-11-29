@@ -133,17 +133,20 @@ pub enum Objective {
         after: Vec<AfterTerm>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
         requires_flags: GateList<FlagId>,
         /// Negative flag gate (DSL v0.6): the
         /// objective is suppressed (cannot activate or complete) while ANY listed
         /// flag is set for the player — the dual of `requires_flags`.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
         forbids_flags: GateList<FlagId>,
         /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison
         /// must hold for this gate to be open. The third field of the one gate,
         /// carried by every gate consumer — never by the verb that first wanted
         /// it. Default empty: no numeric term.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<StateCompare>")]
         requires_state: GateList<StateCompare>,
         /// Bot stealth hint (DSL v0.4): mark this leg as one the critical-path
         /// bot should traverse sneaking (sprint disabled). Emitted into
@@ -228,17 +231,20 @@ pub enum Objective {
         after: Vec<AfterTerm>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
         requires_flags: GateList<FlagId>,
         /// Negative flag gate (DSL v0.6): the
         /// objective is suppressed (cannot activate or complete) while ANY listed
         /// flag is set for the player — the dual of `requires_flags`.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
         forbids_flags: GateList<FlagId>,
         /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison
         /// must hold for this gate to be open. The third field of the one gate,
         /// carried by every gate consumer — never by the verb that first wanted
         /// it. Default empty: no numeric term.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<StateCompare>")]
         requires_state: GateList<StateCompare>,
         /// Bot stealth hint (DSL v0.4): mark this leg as one the critical-path
         /// bot should traverse sneaking (sprint disabled). Emitted into
@@ -324,17 +330,20 @@ pub enum Objective {
         after: Vec<AfterTerm>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
         requires_flags: GateList<FlagId>,
         /// Negative flag gate (DSL v0.6): the
         /// objective is suppressed (cannot activate or complete) while ANY listed
         /// flag is set for the player — the dual of `requires_flags`.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
         forbids_flags: GateList<FlagId>,
         /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison
         /// must hold for this gate to be open. The third field of the one gate,
         /// carried by every gate consumer — never by the verb that first wanted
         /// it. Default empty: no numeric term.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<StateCompare>")]
         requires_state: GateList<StateCompare>,
         /// Bot stealth hint (DSL v0.4): mark this leg as one the critical-path
         /// bot should traverse sneaking (sprint disabled). Emitted into
@@ -532,17 +541,20 @@ pub enum Objective {
         after: Vec<AfterTerm>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
         requires_flags: GateList<FlagId>,
         /// Negative flag gate (DSL v0.6): the
         /// objective is suppressed (cannot activate or complete) while ANY listed
         /// flag is set for the player — the dual of `requires_flags`.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
         forbids_flags: GateList<FlagId>,
         /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison
         /// must hold for this gate to be open. The third field of the one gate,
         /// carried by every gate consumer — never by the verb that first wanted
         /// it. Default empty: no numeric term.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<StateCompare>")]
         requires_state: GateList<StateCompare>,
         /// Bot stealth hint (DSL v0.4): mark this leg as one the critical-path
         /// bot should traverse sneaking (sprint disabled). Emitted into
@@ -688,17 +700,20 @@ pub enum Objective {
         after: Vec<AfterTerm>,
         /// Flags that must be set before this objective activates (v0.3).
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
         requires_flags: GateList<FlagId>,
         /// Negative flag gate (DSL v0.6): the
         /// objective is suppressed (cannot activate or complete) while ANY listed
         /// flag is set for the player — the dual of `requires_flags`.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<FlagId>")]
         forbids_flags: GateList<FlagId>,
         /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison
         /// must hold for this gate to be open. The third field of the one gate,
         /// carried by every gate consumer — never by the verb that first wanted
         /// it. Default empty: no numeric term.
         #[serde(default, skip_serializing_if = "GateList::is_empty")]
+        #[schemars(with = "Vec<StateCompare>")]
         requires_state: GateList<StateCompare>,
         /// Bot stealth hint (DSL v0.4): mark this leg as one the critical-path
         /// bot should traverse sneaking (sprint disabled). Emitted into

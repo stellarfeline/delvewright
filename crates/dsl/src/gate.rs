@@ -48,7 +48,6 @@
 use crate::StateCompare;
 use crate::envelope::Campaign;
 use crate::ids::FlagId;
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A gate, as one value: everything that decides whether the thing carrying it
@@ -144,9 +143,10 @@ impl<'a> Gate<'a> {
 /// read outside this crate.
 ///
 /// An objective is an enum, and a variant's field cannot be private; this
-/// newtype is what keeps its terms behind the views. It is transparent to serde
-/// and to the schema, so the document and the exported schema are unchanged.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+/// newtype is what keeps its terms behind the views. It is transparent to serde,
+/// and each field that carries it exports the schema of the list it holds, so
+/// the document and the exported schema are unchanged.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct GateList<T>(pub(crate) Vec<T>);
 
