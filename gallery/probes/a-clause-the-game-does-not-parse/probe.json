@@ -5,9 +5,9 @@
       "doc": "quests.json",
       "op": "replace",
       "path": "/content/conditions/8/test/0",
-      "value": "if score #marks gallery.count matches three"
+      "value": "if score #marks gallery.count is 3"
     }
   ],
   "units": [],
-  "why": "The Count's clause given a range the game does not read. The pinned command tree refuses the line at the level a delve's functions run at; refused at the clause, naming the pinned tree. It declares no unit."
+  "why": "The Count's clause given a word the game's `if score` does not take. The pinned command tree refuses the line at the level a delve's functions run at; refused at the clause, naming the pinned tree. It declares no unit."
 }

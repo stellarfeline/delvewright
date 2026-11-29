@@ -13,10 +13,12 @@
     {
       "doc": "quests.json",
       "op": "add",
-      "path": "/content/quests/1/objectives/10/requires_flags/-",
-      "value": "flag/count-kept"
+      "path": "/content/quests/2/objectives/2/requires_flags",
+      "value": [
+        "flag/count-kept"
+      ]
     }
   ],
   "units": [],
-  "why": "The far hall's quiet made to require a flag only the Count's free trigger sets. The trigger's condition reads a score the campaign's own function keeps, which no proof leans on, so to a proof that needs the flag set the trigger is shut and the flag is set nowhere; refused naming the flag, the trigger and its condition's opaque clause. It declares no unit."
+  "why": "The well in the reliquary made to require a flag only the Count's free trigger sets. The trigger's condition reads a score the campaign's own function keeps, which no proof leans on, so to a proof that needs the flag set the trigger is shut and the flag is set nowhere: the well can never be reached in any branch. Refused naming the flag, the trigger and its condition's opaque clause. It declares no unit."
 }

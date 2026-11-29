@@ -14,7 +14,7 @@
     {
       "doc": "quests.json",
       "op": "remove",
-      "path": "/content/quests/1/on_objective_complete/obj/take-the-bone/0"
+      "path": "/content/quests/1/on_objective_complete/obj~1take-the-bone/0"
     }
   ],
   "units": [],
