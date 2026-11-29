@@ -15,7 +15,7 @@ use delvec::compiler::load::{
 };
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::{FullEntityRegistry, FullItemRegistry, PrefabRegistry};
-use delvewright_dsl::{Diagnostic, DwCode, validate_campaign_with};
+use delvewright_dsl::{Diagnostic, DwCode, validate_campaign_with_enchantments};
 
 use crate::EXIT_INTERNAL;
 use crate::cli::report::{binding_notes, print_build_error, print_diags, report_binding_notes};
@@ -289,7 +289,17 @@ fn validate_loaded_with(
 
     match delvec::compiler::load::parse_loaded(&loaded) {
         Ok(campaign) => {
-            let mut diags = validate_campaign_with(&campaign, &items, &prefabs, &entities);
+            // spec-0144 §6: a stack's `enchantments` names a pinned
+            // enchantment or one of the campaign's own (`DW0433`).
+            let enchantments =
+                delvec::compiler::authored::content::Enchantments::of(&campaign, &loaded.content);
+            let mut diags = validate_campaign_with_enchantments(
+                &campaign,
+                &items,
+                &prefabs,
+                &entities,
+                &enchantments,
+            );
             // **What this run examined, held back until the author's lines are
             // out.** These counts are not optional — a check that reports no
             // binding is one nobody can tell apart from a check that never ran,
@@ -300,7 +310,7 @@ fn validate_loaded_with(
             // `print_diags`, under a heading, unchanged.
             let mut examined: Vec<String> = vec![
                 // spec-0067: what the equipment fit rule (`DW0898`, raised inside
-                // `validate_campaign_with` above) examined, zeroes included.
+                // `validate_campaign_with_enchantments` above) examined, zeroes included.
                 delvewright_dsl::EquipmentBinding::of(&campaign, &items).line(),
                 // spec-0071 §2: what the purchase rule (`DW0901`) examines — the
                 // charges it counts, the `(list, datum)` pairs they bind, and the
@@ -309,7 +319,7 @@ fn validate_loaded_with(
                 // `DW0527`: bundles and effects the read-after-write rule walked.
                 delvewright_dsl::ReadAfterWriteBinding::of(&campaign).line(),
                 // spec-0073: what the health-bar rules (`DW0909`/`DW0910`/`DW0912`,
-                // raised inside `validate_campaign_with` above) examined — fights
+                // raised inside `validate_campaign_with_enchantments` above) examined — fights
                 // carrying a bar over fights declared, zeroes included.
                 delvewright_dsl::HealthBarBinding::of(&campaign).line(),
                 // spec-0074: what the `on_kill` rules examine — fights carrying a
@@ -415,6 +425,27 @@ fn validate_loaded_with(
             // its volumes (DW0929), an atmosphere declared against itself or
             // against nothing (DW0930). No-op for a campaign that declares none.
             diags.extend(delvec::compiler::atmosphere::check(&campaign));
+            // spec-0144 §7: every stack's authored `components`, judged by key —
+            // the pinned registry (DW1148), a typed field's fact (DW1152) and the
+            // component table's class (DW1149) — with what it examined.
+            {
+                let (cd, cbind) = delvec::compiler::authored::components::check(&campaign);
+                examined.push(cbind.line());
+                diags.extend(cd);
+            }
+            // spec-0144 §2–§5: the campaign's `content/` — every file ships or
+            // is refused (DW1145), every name resolves (DW1146), every function
+            // line is judged by the one walk (DW1147–DW1151) — with what it
+            // examined, zeroes included.
+            {
+                let (cd, cbind) = delvec::compiler::authored::content::check(
+                    &campaign,
+                    &prefabs,
+                    &loaded.content,
+                );
+                examined.push(cbind.line());
+                diags.extend(cd);
+            }
             // On-screen narrate text that overruns the title/subtitle/art width
             // budget (DW0330). Advisory tier — see `textfit` for why this warns
             // rather than rejects. Runs over the English source and every
@@ -475,7 +506,7 @@ fn validate_loaded_with(
             // spec-0131: what the player does on every line of the plan — the
             // activity census, stated with its denominator whatever it counts —
             // and what the activity check (`DW1079`, raised inside
-            // `validate_campaign_with` above) examined.
+            // `validate_campaign_with_enchantments` above) examined.
             {
                 let table = delvewright_dsl::metrics::Metrics::table();
                 let mut reads = delvewright_dsl::metrics::Reads::new();
@@ -745,7 +776,7 @@ fn validate_loaded_with(
             // it resolves to — printed on every run, zeroes included.
             examined.extend(delvec::compiler::clock::binding_lines(&campaign));
             // spec-0091: the served view distance and the site-plan lines judged
-            // against it (the diagnostics were raised in `validate_campaign_with`).
+            // against it (the diagnostics were raised in `validate_campaign_with_enchantments`).
             examined.push(delvewright_dsl::viewdistance::checks(&campaign, &mut Vec::new()).line());
             // spec-0138 §8: what the grade did, on every campaign with a site
             // plan, zeroes included.
@@ -789,6 +820,52 @@ pub(crate) fn run_validate(campaign_dir: &Path, prefabs_dir: &Path, json: bool) 
         Ok(_) => ExitCode::from(1),
         Err(code) => ExitCode::from(code),
     }
+}
+
+/// `delvec names` (spec-0144 §4): every name the campaign offers its authored
+/// content, so a name is handed and never typed.
+pub(crate) fn run_names(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> ExitCode {
+    let loaded = match load_or_refuse(campaign_dir, json) {
+        Ok(l) => l,
+        Err(code) => return ExitCode::from(code),
+    };
+    let campaign = match delvec::compiler::load::parse_loaded(&loaded) {
+        Ok(c) => c,
+        Err(diags) => {
+            print_diags(&diags, json);
+            return ExitCode::from(1);
+        }
+    };
+    let prefabs = match load_library(prefabs_dir, json) {
+        Ok(p) => p,
+        Err(code) => return ExitCode::from(code),
+    };
+    let offers = delvec::compiler::authored::content::offers(&campaign, &prefabs, &loaded.content);
+    let rows: Vec<&delvec::compiler::authored::names::Offer> = offers.rows().collect();
+    if json {
+        let arr: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|o| {
+                serde_json::json!({
+                    "name": o.text(),
+                    "kind": o.kind.word(),
+                    "id": o.id,
+                    "shape": o.kind.shape(),
+                    "declared": o.declared,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::Value::Array(arr)).expect("serializes")
+        );
+    } else {
+        for o in &rows {
+            println!("{}\t{}\t{}", o.text(), o.kind.shape(), o.declared);
+        }
+    }
+    eprintln!("names: {} name(s) offered", rows.len());
+    ExitCode::SUCCESS
 }
 
 pub(crate) fn run_analyze(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> ExitCode {

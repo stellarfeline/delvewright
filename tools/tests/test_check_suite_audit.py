@@ -89,6 +89,28 @@ def test_a_disk_row_that_never_calls_built_is_red(repo):
     assert "never calls common::built" in run(repo).stderr
 
 
+def disk_through_helper(repo, helper_body: str) -> subprocess.CompletedProcess:
+    (repo / "crates/x/tests/common/mod.rs").write_text(
+        "pub fn helper() {}\n\n"
+        f"pub fn shared_build() -> u32 {{\n    {helper_body}\n}}\n\n"
+        "fn after() {}\n"
+    )
+    (repo / "crates/x/tests/a.rs").write_text(A + "\nfn out() { common::shared_build(); }\n")
+    t = table(repo)
+    write(repo, t["tree"], [row("crates/x/tests/a.rs", state="disk"), t["rows"][1]])
+    return run(repo)
+
+
+def test_a_disk_row_that_reaches_built_through_a_common_function_is_green(repo):
+    r = disk_through_helper(repo, 'built::built("k", inputs, |d| {}).len() as u32')
+    assert r.returncode == 0, r.stderr
+
+
+def test_a_disk_row_whose_common_function_never_calls_built_is_red(repo):
+    r = disk_through_helper(repo, "7")
+    assert r.returncode == 1 and "never calls common::built" in r.stderr
+
+
 def test_a_merge_that_drops_an_assertion_is_red(repo):
     t = table(repo)
     write(repo, t["tree"], [row("crates/x/tests/a.rs", verdict="merge into crates/x/tests/b.rs"), t["rows"][1]])

@@ -705,7 +705,7 @@ impl<'a> Plan<'a> {
         link_takes: LinkTakes,
         announce: bool,
     ) -> Result<Self, PlanError> {
-        let namespace = campaign.world.campaign_id.as_str().to_string();
+        let namespace = namespace_of(campaign);
         let seed = campaign.world.content.seed;
 
         // ---- placements + anchors ----

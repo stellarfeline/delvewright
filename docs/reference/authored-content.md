@@ -1,0 +1,550 @@
+# Content a campaign authors
+
+This page is for the agent that writes a campaign's own content in the game's own form (spec-0144): what the engine admits, what it refuses and the repair, and, as its record half, what each row of the engine's tables rests on.
+
+## A stack's components
+
+Every item stack — a class kit entry, a `loot` fill, a `give-item`, a worn piece, a drop — takes `components`: a map from a component id of the pinned game to its value in the game's own JSON form (`{"rarity": "epic", "lore": [{"text": "Forged at the tide"}]}`). A key with no namespace is in `minecraft:`; `"!<id>": {}` removes a component the item has by default.
+
+| Refused | Code | Repair |
+|---|---|---|
+| a key the pinned `data_component_type` registry does not hold | `DW1148` | write a component the game registers; the message names the nearest |
+| `custom_name`, `enchantments`, `stored_enchantments`, `potion_contents`, `fireworks` | `DW1152` | write the stack's own field (`name`, `enchantments`, `contents`, `fireworks`) |
+| a component of any class but `none` | `DW1149` | remove it; only what changes how a stack looks, sounds, reads or strikes is admitted |
+| a top-level `custom_data` key that begins `dw_` | `DW1150` | name the key outside the prefix; the engine's mark and the author's data are one compound on the stack |
+| a removal whose value is not `{}`, a `null`, one component under two keys | `DW0100` | as the message says |
+
+Admitted (class `none`): `banner_patterns`, `base_color`, `break_sound`, `custom_data`, `custom_model_data`, `damage_resistant`, `dyed_color`, `enchantable`, `enchantment_glint_override`, `item_model`, `item_name`, `lore`, `minimum_attack_charge`, `profile`, `rarity`, `repair_cost`, `swing_animation`, `tooltip_display`, `tooltip_style`, `trim`, `unbreakable`, `use_cooldown`, `weapon`.
+
+What the engine checks is the key and its class. Whether the game accepts the value is judged by the pinned server: the generated class-apply PackTest asserts each authored component of a kit stack, as an exact item-predicate test, on the player handed it.
+
+## A campaign's `content/`
+
+A campaign directory may hold `content/` beside its stage documents. A file at `content/<kind>/<path>.<ext>` ships in the delve's datapack at `data/<campaign id>/<kind>/<path>.<ext>`; it cannot reach another namespace.
+
+**The kinds.** `function` (`content/function/<path>.mcfunction`), and as `.json`: `advancement`, `predicate`, `enchantment`, and the tags `tags/function`, `tags/item`, `tags/block`, `tags/entity_type`, `tags/enchantment` (`{"values": [...]}`). Every other directory is refused.
+
+**A file.** Each path segment takes only `a-z`, `0-9`, `_`, `-` and `.`. A file is UTF-8 with no byte-order mark and lines ended by `\n` alone. Every file ships or is refused; there is no ignore list, and a symbolic link is refused.
+
+**Names.** A position is the compiler's, so content names things and never holds a coordinate. Run `delvec names <campaign>` before writing a file under `content/`, and take every name from its output.
+
+| Name | Takes | Expands to |
+|---|---|---|
+| `{{pos:<anchor>}}` | a point anchor | `x y z` |
+| `{{box:<id>}}` | a region anchor, an `area/…`, a `node/…` | `x1 y1 z1 x2 y2 z2`, the low corner then the high (what `fill`, `clone` and `if blocks` take) |
+| `{{within:<id>}}` | the ids `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…`, for inside a selector's brackets |
+| `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies |
+| `{{own:<path>}}` | a path `content/` holds | `<campaign id>:<path>` |
+
+A name is read everywhere in a file, quoted strings included, so `{{` cannot stand for itself: write the two characters apart. A JSON resource takes only `own`.
+
+**What a function line may do.** Every line is read by the command tree the pinned game parses, at the level a delve's functions run at. Reading anything is admitted: a score, a tag, a block, a body. Writing is judged by what the clause writes:
+
+| A line that | Code | Repair |
+|---|---|---|
+| does not parse, or needs a level above a function's (`op`, `stop`, `ban`, …), a macro line included | `DW1147` | write a command the game parses at `function-permission-level=2` |
+| names an id no pinned registry holds, or one in the campaign's namespace it does not ship | `DW1148` | name a registered id, or ship the file |
+| calls a function that is not the campaign's own | `DW1148` | call `{{own:<path>}}` of a file under `content/function/` (`#` before a tag) |
+| writes blocks, moves or makes a body, changes what a player holds, or harms (`setblock`, `fill`, `tp`, `summon`, `give`, `kill`, `effect`, …) | `DW1149` | remove the line; the story's documents say it |
+| sets a rule of the world (`gamerule … <value>`, `difficulty <level>`, `time set`, `weather`, `team` writes, …), or writes a store that is the engine's | `DW1150` | remove it, or name the store as the content's own: a literal name, outside `dw.` (objectives) and `dw_` (tags), in the campaign's namespace (storages, bossbars, advancements, stopwatches) |
+| acts on the server (`reload`, `datapack enable`, …) | `DW1151` | remove the line |
+
+**What a JSON resource may hold.** The engine reads its discriminators and its references; the pinned game judges the rest when it loads the pack.
+
+| A resource that | Code | Repair |
+|---|---|---|
+| does not parse as JSON, or is a tag with no `values` array | `DW1145` | write it as the game's JSON |
+| names a trigger, a loot condition, an effect component, an effect `type` or an attribute the pinned game does not register | `DW1148` | name one the game registers; the message says which registry |
+| names a tag value, an item, an enchantment or a tag of them that neither the game nor the campaign has | `DW1148` | name a registered id, or ship the file (`{{own:<path>}}`) |
+| has a `parent`, a `rewards.function`, a `run_function` or a `reference` naming nothing the campaign ships | `DW1148` | point it at the campaign's own advancement, function or predicate |
+| rewards `loot`, `recipes` or `experience` | `DW1149` | remove it; reward with a function of the campaign's own |
+| carries an enchantment effect that writes blocks, makes, moves, harms or changes a body, or that no row of the table reads (`replace_block`, `summon_entity`, `damage_entity`, `apply_mob_effect`, `damage_protection`, …) | `DW1149` | remove it; what sounds, draws, tunes a blow or calls the campaign's own function is admitted |
+
+Admitted enchantment effects: the components `ammo_use`, `armor_effectiveness`, `block_experience`, `crossbow_charge_time`, `crossbow_charging_sounds`, `damage`, `item_damage`, `knockback`, `mob_experience`, `projectile_count`, `projectile_piercing`, `projectile_spread`, `repair_with_xp`, `smash_damage_per_fallen_block`, `trident_return_acceleration`, `trident_sound`; the components that hold effects, `post_attack`, `post_piercing_attack`, `hit_block`, `tick`, `projectile_spawned`, `location_changed`, judged by the effects they hold; the effects `play_sound`, `spawn_particles`, `change_item_damage`, `all_of` (judged by its members) and `run_function` of a function the campaign ships; `attributes` changing `attack_damage`, `attack_knockback`, `attack_speed`, `sweeping_damage_ratio` or `luck`.
+
+**An enchantment on a stack.** A stack's `enchantments` names a pinned enchantment or `<campaign id>:<path>` of a file under `content/enchantment/`; any other id is `DW0433`.
+
+**Calling a function from the story.** `{"type": "run", "function": "<path>"}` in any effect bundle calls the file `content/function/<path>.mcfunction` (the path, with no extension and no namespace) where it stands in the bundle, in the same tick. With no `audience` and no `in` it is one call and the function is promised no executor and no position; with an `audience` (`party`, `actor`, a wave's or an actor's bodies) or an `in` it runs once as each one addressed, at its place. A path the campaign ships nothing at is `DW1148`; `repeat` on it is `DW1102` (a function that wants a cadence schedules itself); a function that calls itself with no count that bounds it is `DW0984`. Take the path from the `{{own:<path>}}` rows of `delvec names`.
+
+At the build, a file whose shipped path the engine also writes, and a store a line of the engine's own names, are `DW1150`: rename the file or the store. A function nothing calls is counted and shipped.
+
+## Record: what each row of the component table rests on
+
+`crates/delvec/data/item-components-1.21.11.tsv` classes the components of the pinned `data_component_type` registry (104 entries, `registries/data.min.json` of misode/mcmeta `1.21.11-summary`, sha256 `7efb184902cfef62b431bc9826ebcbcde2c23746e5624326ffcf922e15cf28f9`); a component with no row is `any`. 23 rows are entered, all `none`; 81 components are `any`.
+
+**Read site** (U5, for these rows): the methods of the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`) whose bytecode loads the component's `DataComponents` field, named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read by `tools/maintenance/read-component-readers.py` at the revision that adds this page (7,163 classes read; 102 of the 104 components have a reader; the output's sha256 is `ff21cb90a8b1b4b9af56ad1c72ec22c6152d2426db11ba6e48bb44bd6e8a0d0e`). A component is `none` when every reader shows, sounds, names or tunes a blow, and none moves, keeps alive, hands over or places anything a proof reads. `Items.<clinit>` and `Item$Properties.*` are the vanilla items' own defaults and are not listed. Every row agrees with the class spec-0144 §7 assigns it.
+
+| Component | Readers in the pinned server jar | What they do |
+|---|---|---|
+| `banner_patterns` | `BannerBlockEntity.applyImplicitComponents`, `BannerBlockEntity.collectImplicitComponents`, `BannerDuplicateRecipe.assemble`, `BannerDuplicateRecipe.getRemainingItems`, `BannerDuplicateRecipe.matches`, `BlockLootSubProvider.createBannerDrop`, `CauldronInteraction.bannerInteraction`, `EntityEquipmentPredicate.captainPredicate`, `ItemStack.addDetailsToTooltip`, `LoomMenu.setupResultSlot`, `LoomMenu.slotsChanged`, `Raid.getOminousBannerInstance`, `SetBannerPatternFunction.run`, `ShieldDecorationRecipe.assemble`, `ShieldDecorationRecipe.matches` | the banner's and shield's drawing, the loom and the banner recipes, a placed banner's block entity (placing is a write of Space, refused to an adventure-mode player); nothing a proof reads |
+| `base_color` | `ShieldDecorationRecipe.assemble`, `ShieldItem.getName` | a shield's name and its decoration recipe |
+| `break_sound` | `LivingEntity.breakItem` | the sound `LivingEntity.breakItem` plays |
+| `custom_data` | `ConversionType.<clinit>`, `CopyCustomDataFunction.lambda$run$3`, `CopyCustomDataFunction.run`, `Entity.applyImplicitComponent`, `Entity.applyImplicitComponents`, `Entity.get`, `NbtPredicate.matches`, `SetCustomDataFunction.run` | `NbtPredicate.matches`, the `custom_data` loot functions and an entity's components when it is made from the stack |
+| `custom_model_data` | `SetCustomModelDataFunction.run` | the `set_custom_model_data` loot function; the client's model selection |
+| `damage_resistant` | `ItemStack.canBeHurtBy` | `ItemStack.canBeHurtBy`: which damage the dropped item entity survives |
+| `dyed_color` | `CauldronInteraction.dyedItemIteration`, `DyedItemColor.applyDyes`, `DyedItemColor.getOrDefault`, `ItemStack.addDetailsToTooltip` | the stack's tooltip and colour, and a cauldron washing the dye off the stack |
+| `enchantable` | `EnchantmentHelper.getEnchantmentCost`, `EnchantmentHelper.selectEnchantment`, `ItemStack.isEnchantable` | the enchanting table's and the anvil's enchantability arithmetic |
+| `enchantment_glint_override` | `ItemStack.hasFoil` | `ItemStack.hasFoil`, the glint |
+| `item_model` | none | the client's model; on the server only the item's default components |
+| `item_name` | `BlockLootSubProvider.createBannerDrop`, `EntityEquipmentPredicate.captainPredicate`, `Item.getName`, `Raid.getOminousBannerInstance`, `SetNameFunction$Target.component`, `VillagerTrades$TreasureMapForEmeralds.getOffer` | `Item.getName`, the stack's displayed name |
+| `lore` | `ItemStack.addDetailsToTooltip`, `SetLoreFunction.run` | the stack's tooltip lines |
+| `minimum_attack_charge` | `Player.cannotAttackWithItem` | `Player.cannotAttackWithItem`: a blow below the charge is not dealt; the engine's time-to-kill counts only fully charged blows (`compiler::combat`), so no swing it counts is removed |
+| `profile` | `FillPlayerHead.run`, `ItemStack.addDetailsToTooltip`, `Mannequin.applyImplicitComponent`, `Mannequin.applyImplicitComponents`, `Mannequin.get`, `PlayerHeadItem.getName`, `SkullBlockEntity.applyImplicitComponents`, `SkullBlockEntity.collectImplicitComponents`, `VanillaBlockLoot.lambda$generate$209` | a head's displayed name and skin, and the profile a placed skull or a mannequin made from the stack takes (placing and summoning are writes of Space and Bodies, refused) |
+| `rarity` | `BlockLootSubProvider.createBannerDrop`, `ItemStack.getRarity`, `Raid.getOminousBannerInstance` | `ItemStack.getRarity`, the name's colour |
+| `repair_cost` | `AnvilMenu.createResult`, `GrindstoneMenu.removeNonCursesFrom` | the anvil's and the grindstone's repair cost |
+| `swing_animation` | `ItemStack.getSwingAnimation` | `ItemStack.getSwingAnimation`, the arm's swing |
+| `tooltip_display` | `BlockLootSubProvider.createBannerDrop`, `BundleItem.getTooltipImage`, `ChargedProjectiles.addProjectileTooltip`, `ItemStack.getTooltipLines`, `Raid.getOminousBannerInstance`, `ToggleTooltips.run` | the tooltip lines hidden and shown |
+| `tooltip_style` | none | no reader in the server jar: the client's tooltip sprite |
+| `trim` | `ItemStack.addDetailsToTooltip`, `SmithingTrimRecipe.applyTrim`, `SpawnArmorTrimsCommand.spawnArmorTrims`, `TrimPredicate.componentType`, `VanillaEquipmentLoot.trialChamberEquipment` | the armour's drawn trim and the smithing trim recipe |
+| `unbreakable` | `ItemStack.addDetailsToTooltip`, `ItemStack.isDamageableItem` | `ItemStack.isDamageableItem`: the stack loses no durability |
+| `use_cooldown` | `ItemCooldowns.getCooldownGroup`, `ItemStack.applyAfterUseComponentSideEffects` | the cooldown group and the cooldown a use starts |
+| `weapon` | `ItemStack.hurtEnemy`, `ItemStack.postHurtEnemy`, `LivingEntity.getSecondsToDisableBlocking`, `ToolMaterial.applySwordProperties`, `ToolMaterial.applyToolProperties` | `ItemStack.hurtEnemy` / `postHurtEnemy` (the durability a hit costs) and `LivingEntity.getSecondsToDisableBlocking` |
+
+## Record: what each row of the enchantment-effect table rests on
+
+`crates/delvec/data/enchantment-effects-1.21.11.tsv` (spec-0144 §6) classes the entries of four pinned registries an authored enchantment can carry: `enchantment_effect_component_type` (31), `enchantment_entity_effect_type` (15), `enchantment_location_based_effect_type` (16) and `attribute` (35), from `registries/data.min.json` of misode/mcmeta `1.21.11-summary`. An entry with no row is `any`. A row whose fourth column names a registry holds entries of it and writes nothing itself: the entry takes the most adverse class of what it holds. `location_changed` holds location-based effects, not entity effects; an entity effect registered as a location-based one runs its `apply` from `EnchantmentEntityEffect.onChangedBlock`, a default method whose bytecode is one call of `apply`, which is why a location-based row's read site is the class's `apply`. `change_item_damage` and the `item_damage` component change a stack's durability, which no proof models (as the `weapon` component's own durability cost). An effect's discriminator is `type`, the default key of `Codec.dispatch` in the bundled `datafixerupper-9.0.19.jar` (`EnchantmentEntityEffect.<clinit>` and `EnchantmentLocationBasedEffect.<clinit>` call its two-argument form, which loads the string `type`; read with `javap -p -c`). Each row below states its class, its read site and what it does (U5, for these rows).
+
+<!-- read-enchantment-effects: begin -->
+
+Read by `tools/maintenance/read-enchantment-effects.py` against the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), with `javap -p -c`, over the registries of `registries/data.min.json` (sha256 `7efb184902cfef62b431bc9826ebcbcde2c23746e5624326ffcf922e15cf28f9`). 38 of 97 entries classed by a row; the other 59 are `any`. For an effect row of class `none`, its class makes none of the 14 write calls (`AttributeMap.addTransientAttributeModifiers`, `Entity.addDeltaMovement`, `Entity.hurtServer`, `Entity.igniteForSeconds`, `Entity.push`, `Entity.setDeltaMovement`, `EntityType.spawn`, `Level.setBlock`, `Level.setBlockAndUpdate`, `LivingEntity.addEffect`, `Player.causeFoodExhaustion`, `ServerFunctionManager.execute`, `ServerLevel.explode`, `ServerScoreboard.addPlayerToTeam`); for a component or attribute row, the readers are every method whose bytecode loads its field.
+
+An advancement's `rewards.function` and an enchantment's `run_function` call a function: `AdvancementRewards.lambda$grant$2` and `RunFunction.apply` call `ServerFunctionManager.execute`. The JSON field names the engine reads are string constants of the codecs that read them: `Advancement` `parent`, `criteria`, `rewards`; `Criterion` `trigger`, `conditions`; `AdvancementRewards` `function`, `loot`, `recipes`, `experience`; `LootItemCondition` `condition`; `ConditionReference` `name`; `Enchantment` `effects`, `exclusive_set`; `Enchantment$EnchantmentDefinition` `supported_items`, `primary_items`; `ConditionalEffect` `effect`, `requirements`; `TargetedConditionalEffect` `effect`, `requirements`; `AllOf` `effects`; `RunFunction` `function`; `EnchantmentAttributeEffect` `attribute`; `TagFile` `values`; `TagEntry` `id`.
+
+| Row | Class | Read site | Calls or readers | What it does |
+|-----|-------|-----------|------------------|--------------|
+| `attribute` `attack_damage` | `none` | readers | `AbstractNautilus.createAttributes`, `Allay.createAttributes`, `Axolotl.createAttributes`, `Bee.createAttributes`, `Bee.doHurtTarget`, `Blaze.createAttributes`, `Breeze.createAttributes`, `Cat.createAttributes`, `ChargeAttack.dealDamageToTarget`, `Creaking.createAttributes`, `Dolphin.createAttributes`, `ElderGuardian.createAttributes`, `EnderMan.createAttributes`, `Endermite.createAttributes`, `Fox.createAttributes`, `Frog.createAttributes`, `Giant.createAttributes`, `Goat.ageBoundaryReached`, `Goat.createAttributes`, `Guardian.createAttributes`, `Hoglin.ageBoundaryReached`, `Hoglin.createAttributes`, `HoglinBase.hurtAndThrowTarget`, `IronGolem.createAttributes`, `IronGolem.getAttackDamage`, `Item$Properties.spear`, `ItemAttributeModifiers$Display$Default.apply`, `KineticWeapon.damageEntities`, `MaceItem.createAttributes`, `Mob.compareWeapons`, `Mob.doHurtTarget`, `MobEffects.<clinit>`, `Monster.createMonsterAttributes`, `Ocelot.createAttributes`, `Panda.createAttributes`, `Parrot.createAttributes`, `Phantom.updatePhantomSizeInfo`, `PiercingWeapon.attack`, `Piglin.createAttributes`, `PiglinBrute.createAttributes`, `Pillager.createAttributes`, `Player.attack`, `Player.createAttributes`, `PolarBear.createAttributes`, `Rabbit.createAttributes`, `Rabbit.setVariant`, `RamTarget.tick`, `Ravager.createAttributes`, `Silverfish.createAttributes`, `Slime.getAttackDamage`, `Slime.setSize`, `ToolMaterial.createSwordAttributes`, `ToolMaterial.createToolAttributes`, `TridentItem.createAttributes`, `Vex.createAttributes`, `Vindicator.createAttributes`, `Warden.createAttributes`, `WitherSkeleton.finalizeSpawn`, `Wolf.createAttributes`, `Zoglin.createAttributes`, `Zoglin.setBaby`, `Zombie.createAttributes`, `ZombifiedPiglin.createAttributes` | the damage a blow deals |
+| `attribute` `attack_knockback` | `none` | readers | `Hoglin.createAttributes`, `HoglinBase.throwTarget`, `LivingEntity.createLivingAttributes`, `LivingEntity.getKnockback`, `Ravager.createAttributes`, `Warden.createAttributes`, `Zoglin.createAttributes` | the knockback a blow deals |
+| `attribute` `attack_speed` | `none` | readers | `Item$Properties.spear`, `ItemAttributeModifiers$Display$Default.apply`, `MaceItem.createAttributes`, `MobEffects.<clinit>`, `Player.createAttributes`, `Player.getCurrentItemAttackStrengthDelay`, `ToolMaterial.createSwordAttributes`, `ToolMaterial.createToolAttributes`, `TridentItem.createAttributes` | how soon a blow recharges |
+| `attribute` `luck` | `none` | readers | `MobEffects.<clinit>`, `Player.createAttributes`, `Player.getLuck` | the luck a loot roll and a catch read (the engine writes no `quality` or `bonus_rolls`) |
+| `attribute` `sweeping_damage_ratio` | `none` | readers | `Enchantments.bootstrap`, `Player.createAttributes`, `Player.doSweepAttack` | the damage a sweep deals to the bodies beside the target |
+| `enchantment_effect_component_type` `ammo_use` | `none` | readers | `Enchantment.modifyAmmoCount`, `Enchantments.bootstrap` | the ammunition a shot uses |
+| `enchantment_effect_component_type` `armor_effectiveness` | `none` | readers | `Enchantment.modifyArmorEffectivness`, `Enchantments.bootstrap` | how much of a victim's armour a blow ignores, in the damage arithmetic |
+| `enchantment_effect_component_type` `attributes` | `none` | readers | `EnchantmentHelper.lambda$forEachModifier$30`, `EnchantmentHelper.lambda$forEachModifier$32`, `Enchantments.bootstrap` | the attribute modifiers the item applies while equipped; judged by the attribute each changes |
+| `enchantment_effect_component_type` `block_experience` | `none` | readers | `Enchantment.modifyBlockExperience`, `Enchantments.bootstrap` | the experience a broken block drops (breaking is refused to an adventure-mode player) |
+| `enchantment_effect_component_type` `crossbow_charge_time` | `none` | readers | `Enchantment.modifyCrossbowChargeTime`, `Enchantments.bootstrap` | a crossbow's charge time |
+| `enchantment_effect_component_type` `crossbow_charging_sounds` | `none` | readers | `CrossbowItem.getChargingSounds`, `Enchantments.bootstrap` | a crossbow's charging sounds |
+| `enchantment_effect_component_type` `damage` | `none` | readers | `Enchantment.modifyDamage`, `Enchantments.bootstrap` | the damage a blow deals |
+| `enchantment_effect_component_type` `hit_block` | `none` | readers | `Enchantment.onHitBlock`, `Enchantments.bootstrap` | the effects run when a projectile or a blow hits a block; it holds entity effects, judged by theirs |
+| `enchantment_effect_component_type` `item_damage` | `none` | readers | `Enchantment.modifyDurabilityChange`, `Enchantments.bootstrap` | the durability a use costs (the proofs model no durability, as the `weapon` component) |
+| `enchantment_effect_component_type` `knockback` | `none` | readers | `Enchantment.modifyKnockback`, `Enchantments.bootstrap` | the knockback a blow deals |
+| `enchantment_effect_component_type` `location_changed` | `none` | readers | `Enchantment.runLocationChangedEffects`, `Enchantments.bootstrap` | the effects run when the wearer moves; it holds location-based effects, judged by theirs |
+| `enchantment_effect_component_type` `mob_experience` | `none` | readers | `Enchantment.modifyMobExperience` | the experience a killed mob drops |
+| `enchantment_effect_component_type` `post_attack` | `none` | readers | `Enchantment.doPostAttack`, `Enchantments.bootstrap` | the effects run after a blow lands; it holds entity effects, judged by theirs |
+| `enchantment_effect_component_type` `post_piercing_attack` | `none` | readers | `Enchantment.doLunge`, `Enchantments.bootstrap` | the effects run after a piercing blow; it holds entity effects, judged by theirs |
+| `enchantment_effect_component_type` `projectile_count` | `none` | readers | `Enchantment.modifyProjectileCount`, `Enchantments.bootstrap` | how many projectiles a shot fires |
+| `enchantment_effect_component_type` `projectile_piercing` | `none` | readers | `Enchantment.modifyPiercingCount`, `Enchantments.bootstrap` | how many bodies a projectile passes |
+| `enchantment_effect_component_type` `projectile_spawned` | `none` | readers | `Enchantment.onProjectileSpawned`, `Enchantments.bootstrap` | the effects run on a projectile when it is fired; it holds entity effects, judged by theirs |
+| `enchantment_effect_component_type` `projectile_spread` | `none` | readers | `Enchantment.modifyProjectileSpread`, `Enchantments.bootstrap` | the spread of a shot |
+| `enchantment_effect_component_type` `repair_with_xp` | `none` | readers | `Enchantment.modifyDurabilityToRepairFromXp`, `Enchantments.bootstrap`, `ExperienceOrb.repairPlayerItems` | the durability picked-up experience repairs |
+| `enchantment_effect_component_type` `smash_damage_per_fallen_block` | `none` | readers | `Enchantment.modifyFallBasedDamage`, `Enchantments.bootstrap` | a mace's damage per block fallen |
+| `enchantment_effect_component_type` `tick` | `none` | readers | `Enchantment.tick`, `Enchantments.bootstrap` | the effects run each tick the item is worn or held; it holds entity effects, judged by theirs |
+| `enchantment_effect_component_type` `trident_return_acceleration` | `none` | readers | `Enchantment.modifyTridentReturnToOwnerAcceleration`, `Enchantments.bootstrap` | how fast a loyal trident returns |
+| `enchantment_effect_component_type` `trident_sound` | `none` | readers | `Enchantments.bootstrap`, `TridentItem.releaseUsing` | the sound a thrown trident plays |
+| `enchantment_entity_effect_type` `all_of` | `none` | `AllOf$EntityEffects.apply` | `EnchantmentEntityEffect.apply` | calls each held effect's own: what it does is what they do |
+| `enchantment_entity_effect_type` `change_item_damage` | `none` | `ChangeItemDamage.apply` | `DataComponentHolder.has`, `EnchantedItemInUse.itemStack`, `EnchantedItemInUse.onBreak`, `EnchantedItemInUse.owner`, `ItemStack.hurtAndBreak`, `LevelBasedValue.calculate` | none of the write calls |
+| `enchantment_entity_effect_type` `play_sound` | `none` | `PlaySoundEffect.apply` | `Entity.getRandom`, `Entity.getSoundSource`, `Entity.isSilent`, `Level.playSound`, `SampledFloat.sample` | none of the write calls |
+| `enchantment_entity_effect_type` `run_function` | `call` | `RunFunction.apply` | `CommandSourceStack.withEntity`, `CommandSourceStack.withLevel`, `CommandSourceStack.withPermission`, `CommandSourceStack.withPosition`, `CommandSourceStack.withRotation`, `CommandSourceStack.withSuppressedOutput`, `Entity.getRotationVector`, `Logger.error`, `MinecraftServer.createCommandSourceStack`, `MinecraftServer.getFunctions`, `ServerFunctionManager.execute`, `ServerFunctionManager.get`, `ServerLevel.getServer` | runs the named function: `ServerFunctionManager.execute` |
+| `enchantment_entity_effect_type` `spawn_particles` | `none` | `SpawnParticlesEffect.apply` | `Entity.getBbHeight`, `Entity.getBbWidth`, `Entity.getKnownMovement`, `Entity.getRandom`, `SampledFloat.sample`, `ServerLevel.sendParticles`, `SpawnParticlesEffect$PositionSource.getCoordinate`, `SpawnParticlesEffect$VelocitySource.getVelocity` | none of the write calls |
+| `enchantment_location_based_effect_type` `all_of` | `none` | `AllOf$LocationBasedEffects.onChangedBlock`, `AllOf$LocationBasedEffects.onDeactivated` | `EnchantmentLocationBasedEffect.onChangedBlock`, `EnchantmentLocationBasedEffect.onDeactivated` | calls each held effect's own: what it does is what they do |
+| `enchantment_location_based_effect_type` `change_item_damage` | `none` | `ChangeItemDamage.apply` | `DataComponentHolder.has`, `EnchantedItemInUse.itemStack`, `EnchantedItemInUse.onBreak`, `EnchantedItemInUse.owner`, `ItemStack.hurtAndBreak`, `LevelBasedValue.calculate` | none of the write calls |
+| `enchantment_location_based_effect_type` `play_sound` | `none` | `PlaySoundEffect.apply` | `Entity.getRandom`, `Entity.getSoundSource`, `Entity.isSilent`, `Level.playSound`, `SampledFloat.sample` | none of the write calls |
+| `enchantment_location_based_effect_type` `run_function` | `call` | `RunFunction.apply` | `CommandSourceStack.withEntity`, `CommandSourceStack.withLevel`, `CommandSourceStack.withPermission`, `CommandSourceStack.withPosition`, `CommandSourceStack.withRotation`, `CommandSourceStack.withSuppressedOutput`, `Entity.getRotationVector`, `Logger.error`, `MinecraftServer.createCommandSourceStack`, `MinecraftServer.getFunctions`, `ServerFunctionManager.execute`, `ServerFunctionManager.get`, `ServerLevel.getServer` | runs the named function: `ServerFunctionManager.execute` |
+| `enchantment_location_based_effect_type` `spawn_particles` | `none` | `SpawnParticlesEffect.apply` | `Entity.getBbHeight`, `Entity.getBbWidth`, `Entity.getKnownMovement`, `Entity.getRandom`, `SampledFloat.sample`, `ServerLevel.sendParticles`, `SpawnParticlesEffect$PositionSource.getCoordinate`, `SpawnParticlesEffect$VelocitySource.getVelocity` | none of the write calls |
+
+Effects left to `any`, with the write calls their classes make: `apply_exhaustion` (entity): changes a player's hunger (Bodies); `apply_impulse` (entity): moves a body (Bodies); `apply_mob_effect` (entity): changes a body (Bodies); `damage_entity` (entity): harms a body (Harm); `explode` (entity): writes blocks and harms (Space, Harm); `ignite` (entity): sets a body alight (Harm); `replace_block` (entity): writes a block (Space); `replace_disk` (entity): writes a block (Space); `set_block_properties` (entity): writes a block (Space); `summon_entity` (entity): makes a body (Bodies), puts a body on a team (the engine's); `apply_exhaustion` (location-based): changes a player's hunger (Bodies); `apply_impulse` (location-based): moves a body (Bodies); `apply_mob_effect` (location-based): changes a body (Bodies); `attribute` (location-based): changes a body's attributes (Bodies); `damage_entity` (location-based): harms a body (Harm); `explode` (location-based): writes blocks and harms (Space, Harm); `ignite` (location-based): sets a body alight (Harm); `replace_block` (location-based): writes a block (Space); `replace_disk` (location-based): writes a block (Space); `set_block_properties` (location-based): writes a block (Space); `summon_entity` (location-based): makes a body (Bodies), puts a body on a team (the engine's).
+
+<!-- read-enchantment-effects: end -->
+
+## Record: one conversion serves every component (U6)
+
+The three forms a stack is written in (a command's item argument, entity NBT, a loot table's `set_components`) are written from one conversion of the JSON value (`emit::stack::snbt_of`): an integer is an int (a long past an int's range) and any other number a double, whatever numeric type the component's codec reads. That rests on the game's codecs reading a number from whichever numeric tag carries it.
+
+**Read on the pinned server** (U6): the gallery's Gallery Blade carries `use_cooldown` `{"seconds": 2}` (an int where the codec reads a float), `weapon` `{"disable_blocking_for_seconds": 0.5, "item_damage_per_attack": 1}` (a double where it reads a float, and an int), `custom_model_data` `{"floats": [1]}` (a list of ints where it reads floats), `rarity`, `enchantment_glint_override`, `custom_data` and `!tooltip_display`. The generated class-apply PackTest of `class/wanderer` hands the kit and asserts the stack the player holds with `if items entity @s container.* <item>[<component>=<value>,…]`, an exact test of every authored component written by the same conversion, so a number the game dropped, refused or read as another value leaves no stack to count. On the gallery's PackTest ladder (the pinned 1.21.11 jar, 434 of 434 required tests passed, the load check bound to 1,958 shipped resources of 17 kinds with no refusal) the test passes: each codec read the number the conversion wrote, from the tag it was written in.
+
+## Record: `!<id>` removes a default component
+
+`"!<id>": {}` in a stack's `components` removes a component the item has by default, and is classed as a write of that component (spec-0144 §7). **Read site**: the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c`:
+
+| Step | What the game does | Read site |
+|---|---|---|
+| the key | a key that starts with `!` has the `!` cut off and is read as a removal of the component the rest names; a key naming no component, or a transient one, is an error | `DataComponentPatch$PatchKey.lambda$static$2`: `String.startsWith("!")`, `String.substring(1)`, `Identifier.parse`, the `data_component_type` registry's lookup, `DataComponentType.isTransient`, `new PatchKey(type, removed)` |
+| the value | a removal's value is read by `Codec.EMPTY`, so it is `{}` | `DataComponentPatch$PatchKey.valueCodec`: `removed` selects `Codec.EMPTY.codec()`, else the component's own codec |
+| the patch | a removal enters the stack's patch as an empty value | `DataComponentPatch.lambda$static$0`: `Optional.empty()` for a removed key, `Optional.of(value)` otherwise |
+| the stack | a component the patch holds empty is absent from the stack, whatever the item's default | `PatchedDataComponentMap.get`: the patch's `Optional` answers first (`orElse(null)`), the prototype only when the patch holds no entry |
+
+## What the pinned server says at load
+
+The PackTest ladder boots the pinned 1.21.11 jar (Fabric and PackTest over it) on the build's datapacks, as the game's test server (`Started game test server` in its log), and that server logs what it refused at load. It is not the dedicated server a delve ships: it reads no `server.properties` and compiles every function at `owners`, so it loads a function a delve's server drops for its level (U3 below), and the load check never sees one. `tools/lib/load-check.sh` is the one reading of those lines; `validation/packtest-run.sh` runs it over every ladder's log, and `validation/load-check-plants.sh` hands the server one broken resource of each kind to prove it.
+
+**Read site**: a boot of the gallery build with `validation/load-check-plants/` laid into `datapack/data/dwplant/`, its log recorded under `tools/tests/fixtures/load-check/`. The lines come from the game's loaders; the jar was not decompiled, so the wording is a reading of the server's output, held by `validation/load-check-plants.sh` on the pinned image.
+
+| Line (colour codes removed) | What it means | Plant |
+|---|---|---|
+| `Failed to load <what> <id> - <reason>` | the resource was dropped; `<what>` is the game's own noun: `function`, `advancement`, `predicate`, `loot table`, `tag`, `tags/function` | a function with an unknown command; a function whose component value is out of range; a function tag holding unparseable JSON; an advancement with unparseable JSON and one with an unknown trigger; a predicate with an unknown condition; a loot table whose component value is out of range; a function tag, item tag, block tag and entity-type tag naming a value that does not exist |
+| `<N> resources failed to load :(` then `   - <what> <id>` per resource | PackTest's recap of the same lines, after the suite; N joins the exit code, which is why a ladder with refused resources exits with a number that is also a failed-test count | the same |
+| `>> Errors in element <id>:` under `Registry loading errors:` | a registry element did not parse; the server stops, no suite runs, no count | an enchantment with no required field |
+| `Unbound values in registry ...: [<ids>]` | a tag of a registry (an enchantment tag) names a value the registry lacks; the server stops | an enchantment tag naming a missing value |
+| `Failed to load vanilla datapack` | the pack set did not load; follows either registry line | both |
+
+A tag of the item, block, entity-type or function registry naming a missing value is not fatal: the tag is dropped and the line names the tag, not the missing value. A tag of the enchantment registry is fatal and the line names the missing value, not the tag.
+
+The loader's lines name the resource by its id, and the plants are named by their plant (`dwplant:function_bad_command`), so a line names the plant that caused it.
+
+**What the binding is.** The load check prints the number of shipped resources it enumerated from the tree by kind, over the three datapacks the ladder mounts (`datapack`, `packtest-datapack`, `creator-datapack`), the server's own `Loaded N advancements`, and the server's `Loaded N tests` beside the test files the tree holds. It is red on a tree that ships no resource, on a kind directory holding no file, on a log that never reports `Loaded N advancements` (the server did not reach the load, so an empty list says nothing), and on a count of tests loaded that differs from the files shipped. Measured on the gallery build: 1,958 resources of 17 kinds (its content's enchantment, predicate and four tag kinds among them), 433 of 433 tests, 1,669 advancements loaded; the count includes the game's own advancements, so it is stated and not compared.
+
+## Readings owed to the load check
+
+**U4 — the log lines a refused resource produces.** Established: the table above, by one plant per kind the spec admits (`function`, `tags/function`, `advancement`, `predicate`, `enchantment`, `tags/item`, `tags/block`, `tags/entity_type`, `tags/enchantment`) and a broken component in a command line and in a JSON resource. The plants are kept as `validation/load-check-plants/`. The baseline log of a clean boot holds other failure lines, which the rule must not read as a refusal of a resource: `Failed to load properties from file: server.properties`, `Failed to load eula.txt`, and the mannequin `Serialization errors` warning; the rule's pattern needs a `<namespace>:<path>` id followed by ` - `, and the recorded clean log is held to read as zero refusals.
+
+**U3 — a command above the function level.** Established for the three moments, from the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its bundled `brigadier-1.3.10.jar`, named through the server mappings of sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`, read with `javap -c -p`), and from two boots of that jar with no mod and no network, which differ in `function-permission-level` alone.
+
+| Moment | What the game does | Read site in the jar |
+|---|---|---|
+| parse | a node whose requirement the source fails is skipped, so to a source below its level the node is not in the tree: the line is `Unknown or incomplete command` at a root and `Incorrect argument for command` after `execute run` | `CommandFunction.parseCommand` calls `CommandDispatcher.parse` with the function library's compilation source and then `Commands.validateParseResults`; brigadier's `CommandDispatcher.parseNodes` continues past a child when `CommandNode.canUse` is false; `OpCommand.register` requires `Commands.hasPermission(LEVEL_ADMINS)` |
+| load, a delve's server | the function is dropped whole: `Failed to load function <id>`, with the parse error and its line number | the compilation source carries the server's function level (`Commands.createCompilationContext`, handed `MinecraftServer.getFunctionCompilationPermissions`); `DedicatedServer` answers `DedicatedServerProperties.functionPermissions`, the key `function-permission-level` with the default `LevelBasedPermissionSet.GAMEMASTER`, and `server.Main` hands the same value to the first load |
+| load, the game's test server | the function loads | `GameTestServer.getFunctionCompilationPermissions` returns `LevelBasedPermissionSet.OWNER`, and `GameTestServer.create` hands `OWNER` to the first load; no property is read |
+| run | a plain line is parsed once, at load, into the chain the call executes. A macro line is not parsed at load: its text is kept with the compilation source and parsed at each call, so a macro line above the level loads, and a call of its function instantiates nothing: no line of that function runs, and the caller goes on | `FunctionBuilder.addMacro` builds a `MacroFunction.MacroEntry` holding the compilation source; `MacroEntry.instantiate` calls `CommandFunction.parseCommand` with it |
+
+The two boots hold one datapack: `control` (`say`), `level2` (`gamemode adventure @a`), `op` (`say before`, `op Steve`), `stop` (`stop`), `ban` (`ban Steve`), `nested_op` (`execute run op Steve`), `macro_stop` (`say macro body before`, `$stop$(e)`, `say macro body after`) and `caller` (`say caller before`, `function dwplant:macro_stop {e:""}`, `say caller after`), with `control` and `caller` in the `load` tag.
+
+| `function-permission-level` | Dropped at load | What the `load` tag ran |
+|---|---|---|
+| 2, the default | `op`, `stop`, `ban`, `nested_op` | `control`; `caller` before and after, and no line of `macro_stop`; the server keeps running |
+| 4 | none | `control`; `caller` and every line of `macro_stop`; the server stops |
+
+So spec-0144's statement holds on the server a delve ships, and does not hold on the server the ladder boots. Three things follow. The engine's static read of the tree's `permissions` is the only place a line above the level is refused before a player meets a missing function, for an emitted line as for an authored one. The load check above is silent about level by construction. A macro line above the level is never a load refusal on any server. The plants for this reading are not kept: vanilla behaviour is established once and is not a recurring check.
+
+**U1 — the resource-location grammar.** Established from the same jar: `Identifier.validPathChar` admits `_`, `-`, `a` to `z`, `0` to `9`, `/` and `.`, and `Identifier.validNamespaceChar` the same without `/`. The path rule spec-0144 §2 states is that grammar.
+
+## Record: `{{` and the game's grammars (U2)
+
+A name opens at `{{` everywhere in an authored file, quoted strings included, which rests on no grammar the pinned game parses needing the two characters outside a quoted string.
+
+**Measured**: `tests/it/command_walk.rs` (`the_gallerys_emitted_tree_holds_no_double_brace`) searches every text file of the gallery's build for `{{`: 2,091 text files at the revision that adds this record, none holding it, so no line, JSON resource or SNBT value the engine writes for the pinned game needs the two characters. The search is the gallery's whole build, the player datapack, the PackTest and creator overlays and the validation ledgers included.
+
+**Stated, not read from the jar**: in JSON (RFC 8259 §4) `{` opens an object whose next token is a string or `}`, so `{{` stands only inside a string; SNBT writes a compound the same way, `{` followed by a key or `}`, and a list of compounds as `[{…},{…}]`. The SNBT half is the format as the game's own output writes it (every compound in the gallery's build) and was not read from the pinned jar's parser: a compound whose first key is itself a compound is not a form the engine writes, and whether the pinned parser would accept one is unread.
+
+## Record: what each row of the command write table rests on
+
+`crates/delvec/data/command-writes-1.21.11.tsv` (spec-0144 §5.2) classes every clause of the pinned command tree; a clause no row reaches is `any`. A clause takes the longest row that is a prefix of its path; a row ending in `$` matches only a clause that ends at the node before it. No row is more adverse than a shorter row that is its prefix: `gamerule`, `difficulty`, `random roll` and `random value` are `engine` with their queries as `$` rows of class `none`, and `return` is `call` with `return fail` and `return value` as `none`. Each row below states its class, the class that registers its root, the handler method(s) the row reaches, and the call(s) in their bytecode that make the class what it is (U5, for these rows).
+
+<!-- read-command-writes: begin -->
+
+Read by `tools/maintenance/read-command-writes.py` against the pinned server jar (`versions.toml [minecraft]`, sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the server mappings piston-meta publishes for the version (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), with `javap -p -c`. 312 of 312 row(s) read; for a `none` row, no handler named calls any of the 75 write calls the other rows cite.
+
+| Row | Class | Registered by | Read site | Calls that make it so |
+|-----|-------|---------------|-----------|-----------------------|
+| `advancement grant targets everything` | `engine` | `AdvancementCommands.register` | `AdvancementCommands$Action$1` (every method) | `PlayerAdvancements.award` |
+| `advancement grant targets from` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$1` (every method) | `PlayerAdvancements.award` |
+| `advancement grant targets only` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$1` (every method) | `PlayerAdvancements.award` |
+| `advancement grant targets through` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$1` (every method) | `PlayerAdvancements.award` |
+| `advancement grant targets until` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$1` (every method) | `PlayerAdvancements.award` |
+| `advancement revoke targets everything` | `engine` | `AdvancementCommands.register` | `AdvancementCommands$Action$2` (every method) | `PlayerAdvancements.revoke` |
+| `advancement revoke targets from` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$2` (every method) | `PlayerAdvancements.revoke` |
+| `advancement revoke targets only` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$2` (every method) | `PlayerAdvancements.revoke` |
+| `advancement revoke targets through` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$2` (every method) | `PlayerAdvancements.revoke` |
+| `advancement revoke targets until` | `store` | `AdvancementCommands.register` | `AdvancementCommands$Action$2` (every method) | `PlayerAdvancements.revoke` |
+| `attribute` | `bodies` | `AttributeCommand.register` | `AttributeCommand.setAttributeBase,addModifier,removeModifier` | `AttributeInstance.setBaseValue`, `AttributeInstance.addPermanentModifier`, `AttributeInstance.removeModifier` |
+| `attribute target attribute base get` | `none` | `AttributeCommand.register` | `AttributeCommand.getAttributeBase` | `LivingEntity.getAttributeBaseValue` |
+| `attribute target attribute get` | `none` | `AttributeCommand.register` | `AttributeCommand.getAttributeValue` | `LivingEntity.getAttributeValue` |
+| `attribute target attribute modifier value get` | `none` | `AttributeCommand.register` | `AttributeCommand.getAttributeModifier` | `LivingEntity.getAttributes` |
+| `ban` | `server` | `BanPlayerCommands.register` | `BanPlayerCommands.banPlayers` | `UserBanListEntry."<init>"` |
+| `ban-ip` | `server` | `BanIpCommands.register` | `BanIpCommands.banIp` | `IpBanListEntry."<init>"` |
+| `banlist` | `server` | `BanListCommands.register` | `BanListCommands` (every method) | registration only (a command above a function's level) |
+| `bossbar add` | `store` | `BossBarCommands.register` | `BossBarCommands.createBar` | `CustomBossEvents.create` |
+| `bossbar get` | `none` | `BossBarCommands.register` | `BossBarCommands.getValue,getMax,getVisible,getPlayers` | `CustomBossEvent.getValue` |
+| `bossbar list` | `none` | `BossBarCommands.register` | `BossBarCommands.listBars` | `CustomBossEvents.getEvents` |
+| `bossbar remove` | `store` | `BossBarCommands.register` | `BossBarCommands.removeBar` | `CustomBossEvents.remove` |
+| `bossbar set` | `store` | `BossBarCommands.register` | `BossBarCommands.setValue,setMax,setColor,setStyle,setName,setPlayers,setVisible` | `CustomBossEvent.setValue` |
+| `clear` | `holdings` | `ClearInventoryCommands.register` | `ClearInventoryCommands.clearInventory` | `Inventory.clearOrCountMatchingItems` |
+| `clone` | `space` | `CloneCommands.register` | `CloneCommands.clone` | `Level.setBlock` |
+| `damage` | `harm` | `DamageCommand.register` | `DamageCommand.damage` | `Entity.hurtServer` |
+| `data get` | `none` | `DataCommands.register` | `DataCommands.getData` | `DataAccessor.getData` |
+| `data merge block` | `space` | `DataCommands.register` | `BlockDataAccessor.setData` | `BlockEntity.loadWithComponents` |
+| `data merge entity` | `bodies` | `DataCommands.register` | `EntityDataAccessor.setData` | `Entity.load` |
+| `data merge storage` | `store` | `DataCommands.register` | `StorageDataAccessor.setData` | `CommandStorage.set` |
+| `data modify block` | `space` | `DataCommands.register` | `BlockDataAccessor.setData` | `BlockEntity.loadWithComponents` |
+| `data modify entity` | `bodies` | `DataCommands.register` | `EntityDataAccessor.setData` | `Entity.load` |
+| `data modify storage` | `store` | `DataCommands.register` | `StorageDataAccessor.setData` | `CommandStorage.set` |
+| `data remove block` | `space` | `DataCommands.register` | `BlockDataAccessor.setData` | `BlockEntity.loadWithComponents` |
+| `data remove entity` | `bodies` | `DataCommands.register` | `EntityDataAccessor.setData` | `Entity.load` |
+| `data remove storage` | `store` | `DataCommands.register` | `StorageDataAccessor.setData` | `CommandStorage.set` |
+| `datapack` | `server` | `DataPackCommand.register` | `DataPackCommand.enablePack,disablePack` | `ReloadCommand.reloadPacks` |
+| `datapack list` | `none` | `DataPackCommand.register` | `DataPackCommand.listEnabledPacks,listAvailablePacks` | `PackRepository.getSelectedPacks` |
+| `debug` | `server` | `DebugCommand.register` | `DebugCommand.start` | `MinecraftServer.startTimeProfiler` |
+| `defaultgamemode` | `engine` | `DefaultGameModeCommands.register` | `DefaultGameModeCommands.setMode` | `MinecraftServer.setDefaultGameType` |
+| `deop` | `server` | `DeOpCommands.register` | `DeOpCommands.deopPlayers` | `MinecraftServer.kickUnlistedPlayers` |
+| `dialog` | `engine` | `DialogCommand.register` | `DialogCommand.showDialog` | `ServerPlayer.openDialog` |
+| `difficulty` | `engine` | `DifficultyCommand.register` | `DifficultyCommand.setDifficulty` | `MinecraftServer.setDifficulty` |
+| `difficulty $` | `none` | `DifficultyCommand.register` | `DifficultyCommand.lambda$register$3` | `LevelAccessor.getDifficulty` |
+| `effect` | `bodies` | `EffectCommands.register` | `EffectCommands.giveEffect,clearEffect,clearEffects` | `LivingEntity.addEffect`, `LivingEntity.removeEffect` |
+| `enchant` | `holdings` | `EnchantCommand.register` | `EnchantCommand.enchant` | `ItemStack.enchant` |
+| `execute align` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$12` | `CommandSourceStack.withPosition` |
+| `execute anchored` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$13` | `CommandSourceStack.withAnchor` |
+| `execute as` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$3` | `CommandSourceStack.withEntity` |
+| `execute at` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$4` | `CommandSourceStack.withLevel`, `CommandSourceStack.withPosition`, `CommandSourceStack.withRotation` |
+| `execute facing` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$10,lambda$register$11` | `CommandSourceStack.facing` |
+| `execute if biome` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$36` | `LevelReader.getBiome` |
+| `execute if block` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$35` | `BlockInWorld."<init>"` |
+| `execute if blocks` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkRegions` | `BoundingBox.fromCorners` |
+| `execute if data` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkMatchingData` | `NbtPathArgument$NbtPath.countMatching` |
+| `execute if dimension` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$38` | `DimensionArgument.getDimension` |
+| `execute if entity` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$50,lambda$addConditionals$51` | `EntityArgument.getOptionalEntities` |
+| `execute if function` | `call` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `CallFunction."<init>"` |
+| `execute if items` | `none` | `ExecuteCommand.register` | `ExecuteCommand.countItems` | `SlotAccess.get` |
+| `execute if loaded` | `none` | `ExecuteCommand.register` | `ExecuteCommand.isChunkLoaded` | `ServerLevel.areEntitiesLoaded` |
+| `execute if predicate` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkCustomPredicate` | `LootContext$Builder.create` |
+| `execute if score` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkScore` | `Scoreboard.getPlayerScoreInfo` |
+| `execute if stopwatch` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkStopwatch` | `Stopwatch.elapsedSeconds` |
+| `execute in` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$14` | `CommandSourceStack.withLevel` |
+| `execute on` | `none` | `ExecuteCommand.register` | `ExecuteCommand.createRelationOperations` | `LiteralArgumentBuilder.fork` |
+| `execute positioned` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$5,lambda$register$6,lambda$register$7` | `CommandSourceStack.withPosition` |
+| `execute rotated` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$8,lambda$register$9` | `CommandSourceStack.withRotation` |
+| `execute run` | `call` | `ExecuteCommand.register` | `ExecuteCommand.register` | `CommandDispatcher.getRoot` |
+| `execute store result block` | `space` | `ExecuteCommand.register` | `BlockDataAccessor.setData` | `BlockEntity.loadWithComponents` |
+| `execute store result bossbar` | `store` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `CustomBossEvent.setValue`, `CustomBossEvent.setMax` |
+| `execute store result entity` | `bodies` | `ExecuteCommand.register` | `EntityDataAccessor.setData` | `Entity.load` |
+| `execute store result score` | `store` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `Scoreboard.getOrCreatePlayerScore`, `ScoreAccess.set` |
+| `execute store result storage` | `store` | `ExecuteCommand.register` | `StorageDataAccessor.setData` | `CommandStorage.set` |
+| `execute store success block` | `space` | `ExecuteCommand.register` | `BlockDataAccessor.setData` | `BlockEntity.loadWithComponents` |
+| `execute store success bossbar` | `store` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `CustomBossEvent.setValue`, `CustomBossEvent.setMax` |
+| `execute store success entity` | `bodies` | `ExecuteCommand.register` | `EntityDataAccessor.setData` | `Entity.load` |
+| `execute store success score` | `store` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `Scoreboard.getOrCreatePlayerScore`, `ScoreAccess.set` |
+| `execute store success storage` | `store` | `ExecuteCommand.register` | `StorageDataAccessor.setData` | `CommandStorage.set` |
+| `execute summon` | `bodies` | `ExecuteCommand.register` | `ExecuteCommand.spawnEntityAndRedirect` | `SummonCommand.createEntity` |
+| `execute unless biome` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$36` | `LevelReader.getBiome` |
+| `execute unless block` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$35` | `BlockInWorld."<init>"` |
+| `execute unless blocks` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkRegions` | `BoundingBox.fromCorners` |
+| `execute unless data` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkMatchingData` | `NbtPathArgument$NbtPath.countMatching` |
+| `execute unless dimension` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$38` | `DimensionArgument.getDimension` |
+| `execute unless entity` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$addConditionals$50,lambda$addConditionals$51` | `EntityArgument.getOptionalEntities` |
+| `execute unless function` | `call` | `ExecuteCommand.register` | `ExecuteCommand` (every method) | `CallFunction."<init>"` |
+| `execute unless items` | `none` | `ExecuteCommand.register` | `ExecuteCommand.countItems` | `SlotAccess.get` |
+| `execute unless loaded` | `none` | `ExecuteCommand.register` | `ExecuteCommand.isChunkLoaded` | `ServerLevel.areEntitiesLoaded` |
+| `execute unless predicate` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkCustomPredicate` | `LootContext$Builder.create` |
+| `execute unless score` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkScore` | `Scoreboard.getPlayerScoreInfo` |
+| `execute unless stopwatch` | `none` | `ExecuteCommand.register` | `ExecuteCommand.checkStopwatch` | `Stopwatch.elapsedSeconds` |
+| `experience` | `holdings` | `ExperienceCommand.register` | `ExperienceCommand$Type` (every method) | `ServerPlayer.setExperiencePoints`, `ServerPlayer.setExperienceLevels` |
+| `experience query` | `none` | `ExperienceCommand.register` | `ExperienceCommand.queryExperience` | registration only (a command above a function's level) |
+| `fetchprofile` | `server` | `FetchProfileCommand.register` | `FetchProfileCommand.resolveName,resolveId` | `Services.profileResolver` |
+| `fill` | `space` | `FillCommand.register` | `FillCommand.fillBlocks` | `BlockInput.place` |
+| `fillbiome` | `space` | `FillBiomeCommand.register` | `FillBiomeCommand` (every method) | `ChunkAccess.fillBiomesFromNoise` |
+| `forceload` | `engine` | `ForceLoadCommand.register` | `ForceLoadCommand.changeForceLoad` | `ServerLevel.setChunkForced` |
+| `forceload query` | `none` | `ForceLoadCommand.register` | `ForceLoadCommand.queryForceLoad,listForceLoad` | `ServerLevel.getForceLoadedChunks` |
+| `function` | `call` | `FunctionCommand.register` | `FunctionCommand` (every method) | `CallFunction."<init>"` |
+| `gamemode` | `engine` | `GameModeCommand.register` | `GameModeCommand.setGameMode` | `ServerPlayer.setGameMode` |
+| `gamerule` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule advance_time $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule advance_weather $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule allow_entering_nether_using_portals $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule block_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule block_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule command_block_output $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule command_blocks_work $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule drowning_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule elytra_movement_check $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule ender_pearls_vanish_on_death $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule entity_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule fall_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule fire_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule fire_spread_radius_around_player $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule forgive_dead_players $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule freeze_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule global_sound_events $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule immediate_respawn $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule keep_inventory $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule lava_source_conversion $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule limited_crafting $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule locator_bar $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule log_admin_commands $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_block_modifications $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_command_forks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_command_sequence_length $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_entity_cramming $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_minecart_speed $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_snow_accumulation_height $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:advance_time $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:advance_weather $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:allow_entering_nether_using_portals $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:block_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:block_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:command_block_output $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:command_blocks_work $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:drowning_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:elytra_movement_check $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:ender_pearls_vanish_on_death $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:entity_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:fall_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:fire_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:fire_spread_radius_around_player $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:forgive_dead_players $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:freeze_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:global_sound_events $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:immediate_respawn $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:keep_inventory $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:lava_source_conversion $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:limited_crafting $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:locator_bar $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:log_admin_commands $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_block_modifications $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_command_forks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_command_sequence_length $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_entity_cramming $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_minecart_speed $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_snow_accumulation_height $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:mob_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:mob_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:mob_griefing $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:natural_health_regeneration $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:player_movement_check $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:players_nether_portal_creative_delay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:players_nether_portal_default_delay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:players_sleeping_percentage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:projectiles_can_break_blocks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:pvp $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:raids $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:random_tick_speed $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:reduced_debug_info $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:respawn_radius $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:send_command_feedback $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:show_advancement_messages $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:show_death_messages $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_mobs $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_monsters $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_patrols $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_phantoms $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_wandering_traders $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_wardens $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawner_blocks_work $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spectators_generate_chunks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spread_vines $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:tnt_explodes $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:tnt_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:universal_anger $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:water_source_conversion $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule mob_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule mob_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule mob_griefing $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule natural_health_regeneration $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule player_movement_check $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule players_nether_portal_creative_delay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule players_nether_portal_default_delay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule players_sleeping_percentage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule projectiles_can_break_blocks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule pvp $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule raids $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule random_tick_speed $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule reduced_debug_info $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule respawn_radius $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule send_command_feedback $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule show_advancement_messages $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule show_death_messages $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_mobs $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_monsters $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_patrols $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_phantoms $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_wandering_traders $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_wardens $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawner_blocks_work $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spectators_generate_chunks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spread_vines $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule tnt_explodes $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule tnt_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule universal_anger $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule water_source_conversion $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `give` | `holdings` | `GiveCommand.register` | `GiveCommand.giveItem` | `Inventory.add` |
+| `help` | `none` | `HelpCommand.register` | `HelpCommand` (every method) | `CommandSourceStack.sendSuccess` |
+| `item` | `holdings` | `ItemCommands.register` | `ItemCommands.setEntityItem,setBlockItem` | `SlotAccess.set`, `Container.setItem` |
+| `jfr` | `server` | `JfrCommand.register` | `JfrCommand.startJfr` | `JvmProfiler.start` |
+| `kick` | `server` | `KickCommand.register` | `KickCommand.kickPlayers` | `ServerCommonPacketListenerImpl.disconnect` |
+| `kill` | `harm` | `KillCommand.register` | `KillCommand.kill` | `Entity.kill` |
+| `list` | `none` | `ListPlayersCommand.register` | `ListPlayersCommand` (every method) | `CommandSourceStack.sendSuccess` |
+| `locate` | `none` | `LocateCommand.register` | `LocateCommand` (every method) | `CommandSourceStack.sendSuccess` |
+| `loot` | `holdings` | `LootCommand.register` | `LootCommand.playerGive,setSlots,blockReplace` | `Inventory.add`, `SlotAccess.set`, `Container.setItem` |
+| `me` | `none` | `EmoteCommands.register` | `EmoteCommands` (every method) | `ChatType.bind` |
+| `msg` | `none` | `MsgCommand.register` | `MsgCommand.sendMessage` | `ServerPlayer.sendChatMessage` |
+| `op` | `server` | `OpCommand.register` | `OpCommand.opPlayers` | `MinecraftServer.getPlayerList` |
+| `pardon` | `server` | `PardonCommand.register` | `PardonCommand.pardonPlayers` | `MinecraftServer.getPlayerList` |
+| `pardon-ip` | `server` | `PardonIpCommand.register` | `PardonIpCommand.unban` | `MinecraftServer.getPlayerList` |
+| `particle` | `none` | `ParticleCommand.register` | `ParticleCommand.sendParticles` | `ServerLevel.sendParticles` |
+| `perf` | `server` | `PerfCommand.register` | `PerfCommand.startProfilingDedicatedServer` | `MinecraftServer.startRecordingMetrics` |
+| `place` | `space` | `PlaceCommand.register` | `PlaceCommand.placeTemplate,placeFeature,placeJigsaw,placeStructure` | `StructureTemplate.placeInWorld`, `ConfiguredFeature.place`, `JigsawPlacement.generateJigsaw` |
+| `playsound` | `none` | `PlaySoundCommand.register` | `PlaySoundCommand.playSound` | `ClientboundSoundPacket."<init>"` |
+| `publish` | `server` | `PublishCommand.register` | `PublishCommand.publish` | `MinecraftServer.publishServer` |
+| `random reset` | `engine` | `RandomCommand.register` | `RandomCommand.resetSequence,resetAllSequences` | `RandomSequences.reset`, `RandomSequences.clear` |
+| `random roll` | `engine` | `RandomCommand.register` | `RandomCommand.randomSample` | `ServerLevel.getRandomSequence` |
+| `random roll range $` | `none` | `RandomCommand.register` | `RandomCommand.randomSample` | `Level.getRandom`; `ServerLevel.getRandomSequence` only on the branch another row classes (read by hand) |
+| `random value` | `engine` | `RandomCommand.register` | `RandomCommand.randomSample` | `ServerLevel.getRandomSequence` |
+| `random value range $` | `none` | `RandomCommand.register` | `RandomCommand.randomSample` | `Level.getRandom`; `ServerLevel.getRandomSequence` only on the branch another row classes (read by hand) |
+| `recipe` | `holdings` | `RecipeCommand.register` | `RecipeCommand.giveRecipes,takeRecipes` | `ServerPlayer.awardRecipes`, `ServerPlayer.resetRecipes` |
+| `reload` | `server` | `ReloadCommand.register` | `ReloadCommand.reloadPacks` | `MinecraftServer.reloadResources` |
+| `return` | `call` | `ReturnCommand.register` | `ReturnCommand` (every method) | `ReturnCommand$ReturnFromCommandCustomModifier."<init>"` |
+| `return fail` | `none` | `ReturnCommand.register` | `ReturnCommand` (every method) | `ReturnCommand$ReturnValueCustomExecutor."<init>"` |
+| `return value` | `none` | `ReturnCommand.register` | `ReturnCommand` (every method) | `ReturnCommand$ReturnValueCustomExecutor."<init>"` |
+| `ride` | `bodies` | `RideCommand.register` | `RideCommand.mount,dismount` | `Entity.startRiding`, `Entity.stopRiding` |
+| `rotate` | `bodies` | `RotateCommand.register` | `RotateCommand.rotate` | `Entity.forceSetRotation` |
+| `save-all` | `server` | `SaveAllCommand.register` | `SaveAllCommand.saveAll` | `MinecraftServer.saveEverything` |
+| `save-off` | `server` | `SaveOffCommand.register` | `SaveOffCommand` (every method) | registration only (a command above a function's level) |
+| `save-on` | `server` | `SaveOnCommand.register` | `SaveOnCommand` (every method) | registration only (a command above a function's level) |
+| `say` | `none` | `SayCommand.register` | `SayCommand` (every method) | `ChatType.bind` |
+| `schedule clear` | `call` | `ScheduleCommand.register` | `ScheduleCommand.remove` | `TimerQueue.remove` |
+| `schedule function` | `call` | `ScheduleCommand.register` | `ScheduleCommand` (every method) | `TimerQueue.schedule` |
+| `scoreboard objectives add` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.addObjective` | `Scoreboard.addObjective` |
+| `scoreboard objectives list` | `none` | `ScoreboardCommand.register` | `ScoreboardCommand.listObjectives` | `Scoreboard.getObjectives` |
+| `scoreboard objectives modify` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.setDisplayName,setRenderType,setDisplayAutoUpdate,setObjectiveFormat` | `Objective.setDisplayName`, `Objective.setRenderType` |
+| `scoreboard objectives remove` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.removeObjective` | `Scoreboard.removeObjective` |
+| `scoreboard objectives setdisplay` | `engine` | `ScoreboardCommand.register` | `ScoreboardCommand.setDisplaySlot,clearDisplaySlot` | `Scoreboard.setDisplayObjective` |
+| `scoreboard players add` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.addScore` | `ScoreAccess.set` |
+| `scoreboard players display` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.setScoreDisplay,setScoreNumberFormat` | `ScoreAccess.display`, `ScoreAccess.numberFormatOverride` |
+| `scoreboard players enable` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.enableTrigger` | `ScoreAccess.unlock` |
+| `scoreboard players get` | `none` | `ScoreboardCommand.register` | `ScoreboardCommand.getScore` | `Scoreboard.getPlayerScoreInfo` |
+| `scoreboard players list` | `none` | `ScoreboardCommand.register` | `ScoreboardCommand.listTrackedPlayers,listTrackedPlayerScores` | `Scoreboard.getTrackedPlayers` |
+| `scoreboard players operation` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.performOperation` | `Scoreboard.getOrCreatePlayerScore`, `OperationArgument$Operation.apply` |
+| `scoreboard players remove` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.removeScore` | `ScoreAccess.set` |
+| `scoreboard players reset` | `engine` | `ScoreboardCommand.register` | `ScoreboardCommand.resetScores` | `Scoreboard.resetAllPlayerScores` |
+| `scoreboard players reset targets objective` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.resetScore` | `Scoreboard.resetSinglePlayerScore` |
+| `scoreboard players set` | `store` | `ScoreboardCommand.register` | `ScoreboardCommand.setScore` | `Scoreboard.getOrCreatePlayerScore`, `ScoreAccess.set` |
+| `seed` | `none` | `SeedCommand.register` | `SeedCommand` (every method) | `ServerLevel.getSeed` |
+| `setblock` | `space` | `SetBlockCommand.register` | `SetBlockCommand.setBlock` | `BlockInput.place` |
+| `setidletimeout` | `server` | `SetPlayerIdleTimeoutCommand.register` | `SetPlayerIdleTimeoutCommand.setIdleTimeout` | `MinecraftServer.setPlayerIdleTimeout` |
+| `setworldspawn` | `engine` | `SetWorldSpawnCommand.register` | `SetWorldSpawnCommand.setSpawn` | `ServerLevel.setRespawnData` |
+| `spawnpoint` | `engine` | `SetSpawnCommand.register` | `SetSpawnCommand.setSpawn` | `ServerPlayer.setRespawnPosition` |
+| `spectate` | `bodies` | `SpectateCommand.register` | `SpectateCommand.spectate` | `ServerPlayer.setCamera` |
+| `spreadplayers` | `bodies` | `SpreadPlayersCommand.register` | `SpreadPlayersCommand.setPlayerPositions` | `Entity.teleportTo` |
+| `stop` | `server` | `StopCommand.register` | `StopCommand` (every method) | `MinecraftServer.halt` |
+| `stopsound` | `none` | `StopSoundCommand.register` | `StopSoundCommand.stopSound` | `ServerCommonPacketListenerImpl.send` |
+| `stopwatch create` | `store` | `StopwatchCommand.register` | `StopwatchCommand.createStopwatch` | `Stopwatches.add` |
+| `stopwatch query` | `none` | `StopwatchCommand.register` | `StopwatchCommand.queryStopwatch` | `Stopwatch.elapsedSeconds` |
+| `stopwatch remove` | `store` | `StopwatchCommand.register` | `StopwatchCommand.removeStopwatch` | `Stopwatches.remove` |
+| `stopwatch restart` | `store` | `StopwatchCommand.register` | `StopwatchCommand.restartStopwatch` | `Stopwatches.update` |
+| `summon` | `bodies` | `SummonCommand.register` | `SummonCommand.createEntity` | `EntityType.loadEntityRecursive` |
+| `tag targets add` | `store` | `TagCommand.register` | `TagCommand.addTag` | `Entity.addTag` |
+| `tag targets list` | `none` | `TagCommand.register` | `TagCommand.listTags` | `Entity.getTags` |
+| `tag targets remove` | `store` | `TagCommand.register` | `TagCommand.removeTag` | `Entity.removeTag` |
+| `team` | `engine` | `TeamCommand.register` | `TeamCommand.createTeam,joinTeam` | `Scoreboard.addPlayerTeam`, `Scoreboard.addPlayerToTeam` |
+| `team list` | `none` | `TeamCommand.register` | `TeamCommand.listTeams,listMembers` | `Scoreboard.getPlayerTeams` |
+| `teammsg` | `none` | `TeamMsgCommand.register` | `TeamMsgCommand.sendMessage` | `ServerPlayer.sendChatMessage` |
+| `teleport` | `bodies` | `TeleportCommand.register` | `TeleportCommand.performTeleport` | `Entity.teleportTo` |
+| `tell` | `none` | `MsgCommand.register` | `MsgCommand` (every method) | `LiteralArgumentBuilder.redirect` |
+| `tellraw` | `none` | `TellRawCommand.register` | `TellRawCommand` (every method) | `ServerPlayer.sendSystemMessage` |
+| `test` | `server` | `TestCommand.register` | `TestCommand` (every method) | registration only (a command above a function's level) |
+| `tick` | `server` | `TickCommand.register` | `TickCommand.setTickingRate,setFreeze` | `ServerTickRateManager.setTickRate` |
+| `time add` | `engine` | `TimeCommand.register` | `TimeCommand.addTime` | `ServerLevel.setDayTime` |
+| `time query` | `none` | `TimeCommand.register` | `TimeCommand.getDayTime` | `Level.getDayTime` |
+| `time set` | `engine` | `TimeCommand.register` | `TimeCommand.setTime` | `ServerLevel.setDayTime` |
+| `title` | `none` | `TitleCommand.register` | `TitleCommand` (every method) | `ServerCommonPacketListenerImpl.send` |
+| `tm` | `none` | `TeamMsgCommand.register` | `TeamMsgCommand` (every method) | `LiteralArgumentBuilder.redirect` |
+| `tp` | `bodies` | `TeleportCommand.register` | `TeleportCommand.performTeleport` | `Entity.teleportTo` |
+| `transfer` | `server` | `TransferCommand.register` | `TransferCommand.transfer` | `ClientboundTransferPacket."<init>"` |
+| `trigger` | `store` | `TriggerCommand.register` | `TriggerCommand.addValue,setValue,simpleTrigger` | `ScoreAccess.add`, `ScoreAccess.set` |
+| `version` | `none` | `VersionCommand.register` | `VersionCommand` (every method) | `WorldVersion.id` |
+| `w` | `none` | `MsgCommand.register` | `MsgCommand` (every method) | `LiteralArgumentBuilder.redirect` |
+| `waypoint` | `engine` | `WaypointCommand.register` | `WaypointCommand.mutateIcon` | `ServerWaypointManager.trackWaypoint` |
+| `waypoint list` | `none` | `WaypointCommand.register` | `WaypointCommand.listWaypoints` | `ServerWaypointManager.transmitters` |
+| `weather` | `engine` | `WeatherCommand.register` | `WeatherCommand.setClear,setRain,setThunder` | `ServerLevel.setWeatherParameters` |
+| `whitelist` | `server` | `WhitelistCommand.register` | `WhitelistCommand.addPlayers,enableWhitelist` | `UserWhiteListEntry."<init>"`, `MinecraftServer.setUsingWhitelist` |
+| `worldborder` | `engine` | `WorldBorderCommand.register` | `WorldBorderCommand.setSize,setCenter` | `WorldBorder.setSize`, `WorldBorder.setCenter` |
+| `worldborder get` | `none` | `WorldBorderCommand.register` | `WorldBorderCommand.getSize` | `WorldBorder.getSize` |
+| `xp` | `none` | `ExperienceCommand.register` | `ExperienceCommand.register` | `LiteralArgumentBuilder.redirect` |
+
+<!-- read-command-writes: end -->

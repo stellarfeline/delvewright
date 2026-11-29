@@ -424,6 +424,12 @@ not third-party reconstructions.
 - **`commands-1.21.11.json`** — the Brigadier command tree from `commands/data.min.json`,
   re-serialized deterministically (`json.dumps(sort_keys=True, indent=2)`) so it is
   diffable and byte-stable. Semantically identical to the source (key order only).
+- **`command-writes-1.21.11.tsv`** — authored, not extracted (spec-0144 §5.2): the
+  write class of every clause of `commands-1.21.11.json`, read by `compiler::writes`.
+  Its unit tests hold it to that tree in both directions (every row a path the tree
+  holds, every clause end reached by a row); every row is read against the pinned
+  server jar by `tools/maintenance/read-command-writes.py`, whose record of each
+  reading is in `docs/reference/authored-content.md`.
 - **`entities-1.21.11.json`** — the `entity_type` registry array from
   `registries/data.min.json`, each id namespaced (`minecraft:<id>`), de-duplicated
   and sorted (same transform as the item registry). 157 entity types. Validates
@@ -475,6 +481,36 @@ not third-party reconstructions.
   **Reproduce it**: `python3 tools/maintenance/extract-item-combat-stats.py
   <item_components/data.min.json> crates/delvec/data/item-combat-1.21.11.json`.
   The script refuses any non-`add_value` operation rather than mis-summing it.
+
+- **`registries-1.21.11.json`** — the pinned registries no other vendored file
+  holds (spec-0144 §3), from `registries/data.min.json` of the same summary
+  (SHA-256 above), each id namespaced and each list sorted (a tag registry's
+  ids without the `#`): `advancement` (1584), `attribute` (35),
+  `data_component_type` (104), `enchantment_effect_component_type` (31),
+  `enchantment_entity_effect_type` (15), `enchantment_location_based_effect_type`
+  (16), `loot_condition_type` (19), `point_of_interest_type` (21), `recipe`
+  (1470), `tag/block` (204), `tag/enchantment` (22), `tag/item` (198),
+  `tag/point_of_interest_type` (3), `tag/worldgen/biome` (68),
+  `tag/worldgen/structure` (20), `test_instance` (1), `trigger_type` (58),
+  `worldgen/biome` (65), `worldgen/configured_feature` (224),
+  `worldgen/structure` (34), `worldgen/template_pool` (188). Read through
+  `compiler::registry::pinned`, the one entry point a check asks a pinned
+  registry through, which answers `block`, `damage_type`, `enchantment`,
+  `entity_type`, `item`, `mob_effect`, `particle_type`, `sound_event` and
+  `tag/entity_type` from the files that already vend them, so no registry is
+  vendored twice; `DW1148` reads it.
+  **Reproduce it**: `python3 tools/maintenance/extract-pinned-registries.py
+  <registries/data.min.json> crates/delvec/data/registries-1.21.11.json`. The
+  script pins and checks the source SHA-256 and every count.
+
+- **`item-components-1.21.11.tsv`** — the capability class of each item data
+  component a stack may carry (spec-0144 §7): one `<component>\t<class>` row per
+  classed component of `data_component_type`, a component with no row `any`.
+  Authored, not extracted: each row's read site (the methods of the pinned
+  server jar that read the component, by
+  `tools/maintenance/read-component-readers.py`) is in
+  `docs/reference/authored-content.md`. 23 rows, all `none`. `DW1149`'s
+  component arm reads it; a test holds every row to the registry.
 
 - **`damage-types-1.21.11.json`** — every damage type's `scaling` field plus its
   membership of the vanilla `#minecraft:bypasses_armor` tag, from
@@ -844,6 +880,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `particles-1.21.11.json` | `a64121b11f5fe66ea4a03a16d655cd09dfe590e5434ea142688078b780b027c7` |
 | `entity-bodies-1.21.11.json` | `77fd204e55ec3212359dd2bbca5124c403c76c25953924a38d07dcfdb27b14a9` |
 | `entity-engagement-1.21.11.json` | `a15902706bba27d8a8e09825a489fc8d23e6778521287c3f80d288705dc9670c` |
+| `registries-1.21.11.json` | `736cad122e348b580b734c42c43f3a41bd43406885af42947748aa3aa5b9d150` |
 
 ## Not committed
 

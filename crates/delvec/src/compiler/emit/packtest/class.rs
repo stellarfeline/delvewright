@@ -180,6 +180,16 @@ pub(super) fn emit_class_apply_packtests(plan: &Plan, out: &mut BuildOutput) {
         // Park away from the entry cell, so the warp this class performs is
         // visible rather than assumed. Distinct from the entry by construction.
         b.push(format!("tp @s {} {} {}", entry[0] + 32, entry[1], entry[2]));
+        // spec-0144 §8: a party-unique kit stack that carries authored
+        // components is handed by this apply whatever an earlier template took,
+        // so the assertion below reads a stack the apply really gave.
+        for (k, item) in class.kit.iter().enumerate() {
+            if !item.stack.components.is_empty()
+                && matches!(item.carrier, Some(delvewright_dsl::Carrier::One))
+            {
+                b.push(format!("scoreboard players reset #kit_{safe}_{k} dw.sys"));
+            }
+        }
         b.push(format!(
             "execute as @s run function {ns}:class_apply_{safe}"
         ));
@@ -187,6 +197,18 @@ pub(super) fn emit_class_apply_packtests(plan: &Plan, out: &mut BuildOutput) {
             "execute store success score #cap_{safe} dw.sys if score @s dw.classed matches 1"
         ));
         b.push(format!("assert score #cap_{safe} dw.sys matches 1"));
+        // spec-0144 §8: each kit stack's authored components, on the stack the
+        // player was handed — an exact test of each, so a component the game
+        // dropped or read as another value leaves no stack to count.
+        for (k, item) in class.kit.iter().enumerate() {
+            if let Some(pred) = super::super::stack::authored_predicate(&item.stack) {
+                b.push(format!(
+                    "execute store result score #capc_{safe}_{k} dw.sys if items entity @s \
+                     container.* {pred}"
+                ));
+                b.push(format!("assert score #capc_{safe}_{k} dw.sys matches 1.."));
+            }
+        }
         // The class the player WEARS, when the campaign tags it (the flask path).
         if !plan.flasks().is_empty() {
             b.push(format!(

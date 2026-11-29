@@ -23,6 +23,36 @@ pub(super) fn emit_despawn_actor(
     body.extend(removal_lines(ns, &tag, declares_drops, exit));
 }
 
+/// **The population of each actor's body tag** (`dw_actor_<id>`), the ledger
+/// [`crate::compiler::chain::POPULATION_LEDGER`] the chain measure reads: the
+/// most entities that carry the tag at once. They are the actor's puppet and
+/// its twin, which stand together only inside `unleash_<id>` while the one
+/// replaces the other, and its answer box when it declares answers. Every
+/// site that summons one of them is guarded on a tag the summoned entity
+/// carries, or removes what it replaces; the measure confirms that shape
+/// against the finished tree before it bounds a fork by the count
+/// ([`crate::compiler::chain::populations`]).
+pub(super) fn tag_populations(plan: &Plan) -> Value {
+    let tags: serde_json::Map<String, Value> = plan
+        .campaign
+        .quests
+        .content
+        .actors
+        .iter()
+        .map(|a| {
+            let boxed = u64::from(actor_has_answer_box(plan.campaign, a.id.as_str()));
+            (
+                format!("dw_actor_{}", plan::safe_local(a.id.as_str())),
+                json!(2 + boxed),
+            )
+        })
+        .collect();
+    json!({
+        "quantifier": "per engine tag: the most entities that carry it at once, as the build declares its bodies",
+        "tags": tags,
+    })
+}
+
 /// Whether an actor wears an **answer box** (spec-0119): it declares
 /// `answers`. A body owed answers and declaring none never reaches emission
 /// (`DW1055`), and a `vulnerable` one may declare none (`DW1056`).

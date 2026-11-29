@@ -17,6 +17,7 @@
 //! - [`atmos`]: sound-event validation (`DW0326`) and the `delve:art` banner font (`DW0328`).
 //! - [`atmosphere`]: a campaign's declared skies (spec-0080) — the attribute, paint and declaration refusals (`DW0928`–`DW0930`), the biome each atmosphere ships as, and the one writer of `fillbiome`.
 //! - [`attached`]: every block the build writes is one the server keeps, by the jar's measured `canSurvive` (`DW1002`).
+//! - [`authored`]: content a campaign writes in the game's own form — what the engine refuses of it, and the classes a write is judged by (spec-0144).
 //! - [`ballistics`]: the one-time ballistic instrument that measured the reach graph's simulator against the pinned jar (spec-0113 §8.2); no build emits it and no CI job runs it.
 //! - [`batchstate`]: a generated PackTest that drives an outcome owns every `#party` term the gates on it read (`DW0807`).
 //! - [`blind`]: a blinding beside a drop — the reach a `give-effect` of blindness or darkness owes the world it lands in (`DW0943`).
@@ -39,7 +40,7 @@
 //! - [`clue`]: a step's stated clue is presented before the step on the main line (`DW1137`, `DW1136`; spec-0143).
 //! - [`cohabit`]: one mark, one body — two bodies whose lifetimes overlap may not be declared on one cell (`DW0896`).
 //! - [`combat`]: compile-time combat winnability — the arithmetic half of the combat proofs.
-//! - [`commands`]: the vendored 1.21.11 Brigadier command-tree validator.
+//! - [`commands`]: the vendored 1.21.11 Brigadier command tree and its one walk — every parse of a line, as clauses of tree nodes.
 //! - [`continuity`]: the NPC location-continuity lint (`DW0351`).
 //! - [`cost`]: the build's computed cost, stated before the whole-map stages start and
 //!   written as `validation/resource-cost.json` (ADR-0037 §3); nothing measured.
@@ -56,6 +57,7 @@
 //! - [`engage`]: a body staged as a fight is one its own vanilla AI will fight under the delve's hour, weather and footing (`DW0920`).
 //! - [`faces`]: does the piece next to this one answer the way out it declares?
 //! - [`failure`]: the one type a compiler pass fails with — a DW code and the message that goes with it.
+//! - [`finished`]: the checks over the finished tree, each with the kind that says whether it reads emitted files only or authored files too (spec-0144 §2).
 //! - [`firework`]: `DW0899` — a rocket bursts in open air, clear of every posted body (spec-0068).
 //! - [`flow`]: the branch-coherent flag/quest flow model and the critical-path extraction (`DW0204`).
 //! - [`framing`]: what a frame frames — the camera, the occupancy grid a sight line is asked of, the one sight rule, the targets a review names and the frame manifest; and a shot frames its subject — the per-tick shot proof (`DW1033`, `DW1034`) and every assembly's derived `view_range` (spec-0110).
@@ -106,6 +108,7 @@
 //! - [`registry`]: the full pinned-MC item registry and the prefab/anchor metadata.
 //! - [`rehearsal`]: the compile-time inventory of every rehearsable cutscene beat and every shot inside it.
 //! - [`render_plan`]: `render-plan.json` emission.
+//! - [`reserved`]: the engine's own store names — its prefixes, and every name its emitted lines name (spec-0144 §5.3).
 //! - [`resourcepack`]: the per-delve skin resource pack.
 //! - [`respawn`]: what separates a retry from a soft-lock — the evidence `DW0478` accepts.
 //! - [`resting`]: every block the build writes reads as resting on what holds it, by the jar's outlines (`DW1076`, reported).
@@ -136,6 +139,7 @@
 //! - [`watching`]: a still body that turns to face the nearest player in reach (spec-0101).
 //! - [`waypoints`]: the compiler-proven critical-path waypoint polyline, as validation metadata.
 //! - [`ways`]: what a campaign does with a piece's contingent ways.
+//! - [`writes`]: what each clause of the pinned command tree writes — the write-class table and its completeness over the tree (spec-0144 §5.2).
 //! - [`wrongside`]: which side of a sealed shortcut door a player is standing on.
 
 pub mod absent;
@@ -148,6 +152,7 @@ pub mod assembly;
 pub mod atmos;
 pub mod atmosphere;
 pub mod attached;
+pub mod authored;
 pub mod ballistics;
 pub mod batchstate;
 pub mod blind;
@@ -186,6 +191,7 @@ pub mod ending;
 pub mod engage;
 pub mod faces;
 pub mod failure;
+pub mod finished;
 pub mod firework;
 pub mod flow;
 pub mod framing;
@@ -237,6 +243,7 @@ pub mod region_fill;
 pub mod registry;
 pub mod rehearsal;
 pub mod render_plan;
+pub mod reserved;
 pub mod resourcepack;
 pub mod respawn;
 pub mod resting;
@@ -267,6 +274,7 @@ pub mod watch;
 pub mod watching;
 pub mod waypoints;
 pub mod ways;
+pub mod writes;
 pub mod wrongside;
 
 /// This compiler's version (reported by `--version`, stamped in `manifest.json`).

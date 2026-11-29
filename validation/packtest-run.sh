@@ -104,6 +104,9 @@ esac
 # The heap default and the OOM rule every server this engine starts shares.
 # shellcheck source=tools/lib/server-heap.sh
 . "$here/../tools/lib/server-heap.sh"
+# The one reading of what the pinned server refused at load (spec-0144 §8).
+# shellcheck source=tools/lib/load-check.sh
+. "$here/../tools/lib/load-check.sh"
 # The tree compose boots is `$output` resolved against THIS directory (the
 # compose file's); the heap statement is read from that same tree.
 build_dir="$(dw_compose_build_dir "$here" "$output")" || exit 2
@@ -237,6 +240,20 @@ if [ -n "$fetched" ]; then
   echo "  The bootstrap cache did not bind. Re-run validation/server-bootstrap-cache.sh --force;" >&2
   echo "  if it persists, the pinned toolserver image's baked Fabric launcher has moved." >&2
   rc=1
+fi
+
+# BINDING: what the pinned server refused to load. PackTest counts some refused
+# resources into the exit code and names none of them; a registry that does not
+# load ends the server with no count at all. The shared rule
+# (`tools/lib/load-check.sh`) reads the server's own words from this run's log,
+# names every refused resource, and states what it bound to; a run whose log
+# never reached the loading report, or whose tree ships a kind with no resource,
+# is red as well, because a clean list over nothing is not a pass.
+if [ "$verdict" -eq 0 ]; then
+  if ! dw_load_check "$build_dir" "$runlog"; then
+    echo "::error::the pinned server refused resources of the build in '$project' at load (named above), or the load check bound to nothing" >&2
+    if [ "$rc" -eq 0 ]; then rc=1; fi
+  fi
 fi
 
 echo "==> packtest: tearing down project '$project'"

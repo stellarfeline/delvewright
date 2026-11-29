@@ -11,7 +11,7 @@ a comment asserting the bot took no fall damage. `validation/warden-probe.sh`
 built its pad with `doMobSpawning` and `randomTickSpeed`. None of the three read
 a reply.
 
-Two checks, each driven by a PINNED artifact rather than a list somebody typed:
+Three checks, the first two driven by a PINNED artifact rather than a list somebody typed:
 
 1. **A live command site imports the repo's one rejection rule.** Any shell/Node
    file that invokes `rcon-cli` must reach it through `tools/lib/rcon.sh` or
@@ -24,6 +24,11 @@ Two checks, each driven by a PINNED artifact rather than a list somebody typed:
    (`crates/delvec/data/commands-1.21.11.json`) — the same artifact the
    compiler validates every emitted line against — so this cannot drift from the
    pin, and it needs no maintained list of "the bad old names".
+
+3. **A server boot over a built datapack reads what the server refused.** Any
+   shell file that boots the `packtest` compose profile sources
+   `tools/lib/load-check.sh` and calls `dw_load_check`, the one reading of the
+   server's refusals at load (spec-0144 §8); a run nobody reads cannot fail.
 
 Exit 0 clean, 1 with findings. Both checks print their binding count: a check
 that matched nothing is a finding, not a pass (CLAUDE.md).
@@ -291,6 +296,40 @@ def check_readiness(files: list[str]) -> tuple[list[str], int]:
     return findings, bound
 
 
+# A boot of the PackTest runner over a built tree: the profile name on a compose
+# invocation. Only a shell file can boot it.
+PACKTEST_BOOT = re.compile(r"--profile\s+packtest\b|--profile=packtest\b")
+LOAD_RULE = "tools/lib/load-check.sh"
+LOAD_CALL = re.compile(r"\bdw_load_check\b")
+
+
+def check_load_readers(files: list[str]) -> tuple[list[str], int]:
+    """Every file that boots the PackTest runner reads its log through the load rule.
+
+    Returns `(findings, booted)`: `booted` is the number of files that boot the
+    runner, the sites the rule protects. The rule's own file is never a boot site.
+    """
+    findings: list[str] = []
+    booted = 0
+    for path in files:
+        if path == LOAD_RULE or Path(path).suffix not in (".sh", ".bash"):
+            continue
+        text = (ROOT / path).read_text(errors="replace")
+        code = "\n".join(strip_comment(line, ".sh") for line in text.splitlines())
+        if not PACKTEST_BOOT.search(code):
+            continue
+        booted += 1
+        if LOAD_RULE in text and LOAD_CALL.search(code):
+            continue
+        findings.append(
+            f"{path}: boots the `packtest` profile without reading the server's refusals\n"
+            f"    The pinned server says at load which resource of the datapack it dropped; "
+            f"PackTest counts some into its exit code and names none. Source `{LOAD_RULE}` and "
+            f"call `dw_load_check <build-dir> <log-file>` over the run's log."
+        )
+    return findings, booted
+
+
 def main() -> int:
     files = tracked_files()
     registry = gamerule_registry()
@@ -306,6 +345,7 @@ def main() -> int:
     gamerule_findings, gamerule_bound, exemptions = check_gamerules(files, registry)
     parity_findings, parity_bound = check_rule_parity()
     ready_findings, ready_bound = check_readiness(files)
+    load_findings, load_bound = check_load_readers(files)
 
     print(
         f"check-live-commands: {judged} file(s) judged for a raw rcon-cli "
@@ -313,11 +353,12 @@ def main() -> int:
         f"{gamerule_bound} `gamerule` line(s) checked against "
         f"{len(registry)} pinned identifiers; "
         f"{parity_bound} refusal shape(s) compared across the two rule halves; "
-        f"{ready_bound} shell/node file(s) read for a poll on the probe's bytes"
+        f"{ready_bound} shell/node file(s) read for a poll on the probe's bytes; "
+        f"{load_bound} file(s) booting the packtest profile held to the load rule"
     )
     for e in exemptions:
         print(f"check-live-commands: exempt — {e}")
-    if channel_sites == 0 or gamerule_bound == 0 or parity_bound == 0 or ready_bound == 0:
+    if channel_sites == 0 or gamerule_bound == 0 or parity_bound == 0 or ready_bound == 0 or load_bound == 0:
         print(
             "check-live-commands: a check that binds to nothing is vacuous — "
             "expected live command sites, gamerule lines and refusal shapes to exist",
@@ -325,7 +366,7 @@ def main() -> int:
         )
         return 1
 
-    findings = channel_findings + gamerule_findings + parity_findings + ready_findings
+    findings = channel_findings + gamerule_findings + parity_findings + ready_findings + load_findings
     for f in findings:
         print(f"check-live-commands: {f}", file=sys.stderr)
     if findings:

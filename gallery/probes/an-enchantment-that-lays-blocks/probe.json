@@ -1,0 +1,11 @@
+{
+  "code": "DW1149",
+  "patch": [
+    {
+      "doc": "content/enchantment/mason.json",
+      "op": "add",
+      "value": "{\n  \"anvil_cost\": 1,\n  \"description\": {\n    \"text\": \"Mason\"\n  },\n  \"effects\": {\n    \"minecraft:post_attack\": [\n      {\n        \"affected\": \"victim\",\n        \"effect\": {\n          \"block_state\": {\n            \"state\": {\n              \"Name\": \"minecraft:cobblestone\"\n            },\n            \"type\": \"minecraft:simple_state_provider\"\n          },\n          \"type\": \"minecraft:replace_block\"\n        },\n        \"enchanted\": \"attacker\"\n      }\n    ]\n  },\n  \"max_cost\": {\n    \"base\": 1,\n    \"per_level_above_first\": 0\n  },\n  \"max_level\": 1,\n  \"min_cost\": {\n    \"base\": 1,\n    \"per_level_above_first\": 0\n  },\n  \"slots\": [\n    \"mainhand\"\n  ],\n  \"supported_items\": \"#{{own:blades}}\",\n  \"weight\": 1\n}\n"
+    }
+  ],
+  "why": "An enchantment lays a block of cobblestone where its blow lands (`replace_block` under `post_attack`). An enchantment's effect is a write by a second door, classed by the same classes: `replace_block` writes Space, which no proof here bounds. Refused at the effect."
+}

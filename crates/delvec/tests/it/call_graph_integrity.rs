@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 
 use delvec::compiler::commands::CommandTree;
 use delvec::compiler::emit::{self, BuildFailure, BuildOutput};
+use delvec::compiler::finished::Authored;
 use delvec::compiler::integrity;
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::PrefabRegistry;
@@ -151,7 +152,7 @@ fn shipped_fixtures_emit_a_closed_call_graph() {
         let ns = campaign.world.campaign_id.as_str().to_string();
         let out = build(&campaign, &dir)
             .unwrap_or_else(|e| panic!("fixture `{}` must build: {e:?}", dir.display()));
-        integrity::check_tree(&ns, &out).unwrap_or_else(|e| {
+        integrity::check_tree(&ns, &out, &Authored::of(&out)).unwrap_or_else(|e| {
             panic!(
                 "fixture `{}` emits a dangling call: {}",
                 dir.display(),
@@ -284,7 +285,7 @@ fn a_dangling_advancement_reward_is_dw0497() {
         "datapack/data/isle/advancement/k_edge.json".to_string(),
         br#"{"criteria":{},"rewards":{"function":"isle:k_reward_edge"}}"#.to_vec(),
     );
-    let err = integrity::check_tree("isle", &out)
+    let err = integrity::check_tree("isle", &out, &Authored::of(&out))
         .expect_err("a reward naming a function nobody emitted must fail the build");
     assert_eq!(err.code, "DW0497", "{}", err.message);
     for needle in ["advancement/k_edge.json", "k_reward_edge"] {
@@ -300,7 +301,7 @@ fn a_dangling_advancement_reward_is_dw0497() {
         b"say paid\n".to_vec(),
     );
     assert!(
-        integrity::check_tree("isle", &out).is_ok(),
+        integrity::check_tree("isle", &out, &Authored::of(&out)).is_ok(),
         "a reward whose function is emitted resolves"
     );
 }
@@ -339,7 +340,8 @@ fn every_reward_names_a_function_that_exists() {
     let ns = campaign.world.campaign_id.as_str().to_string();
     let out = build(&campaign, &dir)
         .unwrap_or_else(|e| panic!("the fight fixture must build with a closed call graph: {e:?}"));
-    integrity::check_tree(&ns, &out).unwrap_or_else(|e| panic!("{}", e.message));
+    integrity::check_tree(&ns, &out, &Authored::of(&out))
+        .unwrap_or_else(|e| panic!("{}", e.message));
     let rewards: Vec<(&String, String)> = out
         .iter()
         .filter(|(p, _)| p.contains("/advancement/") && p.ends_with(".json"))

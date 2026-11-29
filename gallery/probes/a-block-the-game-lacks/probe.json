@@ -1,0 +1,11 @@
+{
+  "code": "DW1148",
+  "patch": [
+    {
+      "doc": "content/function/count/stray.mcfunction",
+      "op": "add",
+      "value": "# A test for a block the game does not have.\nexecute if block {{pos:anchor/pedestal}} minecraft:moonstone run scoreboard players add #moon gallery.count 1\n"
+    }
+  ],
+  "why": "A function tests the pedestal for `minecraft:moonstone`, which the pinned block registry does not hold. The line parses (the walk reads structure, not values) and the id is held to the pinned registry. Refused at the line."
+}

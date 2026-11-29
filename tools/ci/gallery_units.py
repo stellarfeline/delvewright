@@ -85,7 +85,38 @@ def stage_files(export: dict) -> dict[str, str]:
     camera record, `design/cameras.json` (spec-0079 §7) — names its own path in
     its export under `FILE_KEY`, and that path is read, never typed here.
     """
-    return {stage: doc.get(FILE_KEY) or f"{stage}.json" for stage, doc in export.items()}
+    return {
+        stage: doc.get(FILE_KEY) or f"{stage}.json"
+        for stage, doc in export.items()
+        if LEDGER_KEY not in doc
+    }
+
+
+def ledger_stages(export: dict) -> dict[str, tuple[str, str]]:
+    """stage name -> `(file, pointer)` of the build ledger its document is in.
+
+    A stage whose export carries `LEDGER_KEY` is not a document a campaign
+    directory holds: the compiler states, in a build's ledger, what the
+    campaign wrote of it (`delvec schema --stage content`, spec-0144 §11). The
+    file and the pointer are read from the export, never typed here.
+    """
+    out = {}
+    for stage, doc in export.items():
+        where = doc.get(LEDGER_KEY)
+        if where is None:
+            continue
+        if not isinstance(where, dict) or not isinstance(where.get("file"), str):
+            raise SystemExit(
+                f"stage `{stage}` names its ledger as {where!r}; want "
+                '`{"file": <path in a build>, "pointer": <JSON pointer>}`'
+            )
+        out[stage] = (where["file"], str(where.get("pointer") or ""))
+    return out
+
+
+# The key under which a stage's schema export names the build ledger, and the
+# pointer in it, that its binding document is (`content::SCHEMA_LEDGER_KEY`).
+LEDGER_KEY = "x-delvewright-ledger"
 
 
 # The key under which a non-stage document's schema export names the file the

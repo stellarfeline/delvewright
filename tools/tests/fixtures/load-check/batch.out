@@ -1,0 +1,149 @@
+==> packtest: project 'dw-fcl-nonfatal', build tree '/Users/steve235lab/Documents/projects/delvewright-worktrees/wt-fc-loadcheck/../.scratch-fc-loadcheck/t-nonfatal'
+==> bootstrap cache already warm at /Users/steve235lab/Documents/projects/delvewright-worktrees/wt-fc-loadcheck/validation/server-cache (no fetch: 1.21.11, sha256 verified)
+fresh-volumes: project 'dw-fcl-nonfatal' verified clean (containers + volumes + networks + images: 0 examined, 0 removed, 0 B of image size, 0 kept). Build cache is content-addressed and global — no project owns one, so none is pruned.
+==> packtest: seeding the server bootstrap into 'dw-fcl-nonfatal' world volume
+ Volume dw-fcl-nonfatal_packtest-data Creating
+ Volume dw-fcl-nonfatal_packtest-data Creating
+ Network dw-fcl-nonfatal_default Creating
+ Network dw-fcl-nonfatal_default Creating
+ Volume dw-fcl-nonfatal_packtest-data Created
+ Volume dw-fcl-nonfatal_packtest-data Created
+ Network dw-fcl-nonfatal_default Created
+ Network dw-fcl-nonfatal_default Created
+ Container dw-fcl-nonfatal-packtest-run-979517be07f0 Creating
+ Container dw-fcl-nonfatal-packtest-run-979517be07f0 Created
+seeded 13 bootstrap files into /data
+==> packtest: heap ceiling 5G; bounded at 905s, the build's budget: 900s start-up + 100 tick(s) the 1 test(s) declare at 20/s; an OutOfMemoryError ends the run at once
+ Container dw-fcl-nonfatal-packtest-1 Creating
+ Container dw-fcl-nonfatal-packtest-1 Created
+Attaching to packtest-1
+ Container dw-fcl-nonfatal-packtest-1 Starting
+packtest-1  | [init] The campaign requires its resource pack (require-resource-pack=true)
+packtest-1  | [init] Java heap: MEMORY= INIT_MEMORY= MAX_MEMORY=5G (the build states heap-max=5G)
+ Container dw-fcl-nonfatal-packtest-1 Started
+packtest-1  | [init] Running as uid=1000 gid=1000 with /data as 'drwxr-xr-x 1 1000 1000 362 Nov 28 23:21 /data'
+packtest-1  | [init] Image info: buildtime=2026-07-29T13:06:58.110Z,version=java21,revision=162bd9b5f19a0de2870407a4406506aeb0fe5a99
+packtest-1  | [init] Resolving type given FABRIC
+packtest-1  | [39m[mc-image-helper] 23:24:27.420 INFO  : Fabric launcher for minecraft 1.21.11 loader 0.19.3 is already available
+packtest-1  | [0;39m[init] Copying datapack from /packs/datapack
+packtest-1  | [init] Copying datapack from /packs/packtest-datapack
+packtest-1  | [init] Copying datapack from /packs/creator-datapack
+packtest-1  | [0;39m[39m[mc-image-helper] 23:24:28.251 INFO  : Copying new file from /opt/delvewright/mods/packtest.jar to /data/mods/packtest.jar
+packtest-1  | [0;39m[init] Copying any mods from /mods to /data/mods
+packtest-1  | [init] Copying any configs from /config to /data/config
+packtest-1  | [init] Creating server properties in /data/server.properties
+packtest-1  | [init] Disabling whitelist functionality
+packtest-1  | [init] Setting mode
+packtest-1  | [39m[mc-image-helper] 23:24:29.668 INFO  : Created/updated 20 properties in /data/server.properties
+packtest-1  | [0;39m[init] Setting initial memory to 1G and max to 5G
+packtest-1  | [init] Starting the Minecraft server...
+packtest-1  | Unpacking 1.21.11/server-1.21.11.jar (versions:1.21.11) to versions/1.21.11/server-1.21.11.jar
+packtest-1  | Unpacking at/yawk/lz4/lz4-java/1.8.1/lz4-java-1.8.1.jar (libraries:at.yawk.lz4:lz4-java:1.8.1) to libraries/at/yawk/lz4/lz4-java/1.8.1/lz4-java-1.8.1.jar
+packtest-1  | Unpacking com/azure/azure-json/1.4.0/azure-json-1.4.0.jar (libraries:com.azure:azure-json:1.4.0) to libraries/com/azure/azure-json/1.4.0/azure-json-1.4.0.jar
+packtest-1  | Unpacking com/github/oshi/oshi-core/6.9.0/oshi-core-6.9.0.jar (libraries:com.github.oshi:oshi-core:6.9.0) to libraries/com/github/oshi/oshi-core/6.9.0/oshi-core-6.9.0.jar
+packtest-1  | Unpacking com/google/code/gson/gson/2.13.2/gson-2.13.2.jar (libraries:com.google.code.gson:gson:2.13.2) to libraries/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar
+packtest-1  | Unpacking com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar (libraries:com.google.guava:failureaccess:1.0.3) to libraries/com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar
+packtest-1  | Unpacking com/google/guava/guava/33.5.0-jre/guava-33.5.0-jre.jar (libraries:com.google.guava:guava:33.5.0-jre) to libraries/com/google/guava/guava/33.5.0-jre/guava-33.5.0-jre.jar
+packtest-1  | Unpacking com/microsoft/azure/msal4j/1.23.1/msal4j-1.23.1.jar (libraries:com.microsoft.azure:msal4j:1.23.1) to libraries/com/microsoft/azure/msal4j/1.23.1/msal4j-1.23.1.jar
+packtest-1  | Unpacking com/mojang/authlib/7.0.61/authlib-7.0.61.jar (libraries:com.mojang:authlib:7.0.61) to libraries/com/mojang/authlib/7.0.61/authlib-7.0.61.jar
+packtest-1  | Unpacking com/mojang/brigadier/1.3.10/brigadier-1.3.10.jar (libraries:com.mojang:brigadier:1.3.10) to libraries/com/mojang/brigadier/1.3.10/brigadier-1.3.10.jar
+packtest-1  | Unpacking com/mojang/datafixerupper/9.0.19/datafixerupper-9.0.19.jar (libraries:com.mojang:datafixerupper:9.0.19) to libraries/com/mojang/datafixerupper/9.0.19/datafixerupper-9.0.19.jar
+packtest-1  | Unpacking com/mojang/jtracy/1.0.37/jtracy-1.0.37.jar (libraries:com.mojang:jtracy:1.0.37) to libraries/com/mojang/jtracy/1.0.37/jtracy-1.0.37.jar
+packtest-1  | Unpacking com/mojang/logging/1.6.11/logging-1.6.11.jar (libraries:com.mojang:logging:1.6.11) to libraries/com/mojang/logging/1.6.11/logging-1.6.11.jar
+packtest-1  | Unpacking commons-io/commons-io/2.20.0/commons-io-2.20.0.jar (libraries:commons-io:commons-io:2.20.0) to libraries/commons-io/commons-io/2.20.0/commons-io-2.20.0.jar
+packtest-1  | Unpacking io/netty/netty-buffer/4.2.7.Final/netty-buffer-4.2.7.Final.jar (libraries:io.netty:netty-buffer:4.2.7.Final) to libraries/io/netty/netty-buffer/4.2.7.Final/netty-buffer-4.2.7.Final.jar
+packtest-1  | Unpacking io/netty/netty-codec-base/4.2.7.Final/netty-codec-base-4.2.7.Final.jar (libraries:io.netty:netty-codec-base:4.2.7.Final) to libraries/io/netty/netty-codec-base/4.2.7.Final/netty-codec-base-4.2.7.Final.jar
+packtest-1  | Unpacking io/netty/netty-codec-compression/4.2.7.Final/netty-codec-compression-4.2.7.Final.jar (libraries:io.netty:netty-codec-compression:4.2.7.Final) to libraries/io/netty/netty-codec-compression/4.2.7.Final/netty-codec-compression-4.2.7.Final.jar
+packtest-1  | Unpacking io/netty/netty-codec-http/4.2.7.Final/netty-codec-http-4.2.7.Final.jar (libraries:io.netty:netty-codec-http:4.2.7.Final) to libraries/io/netty/netty-codec-http/4.2.7.Final/netty-codec-http-4.2.7.Final.jar
+packtest-1  | Unpacking io/netty/netty-common/4.2.7.Final/netty-common-4.2.7.Final.jar (libraries:io.netty:netty-common:4.2.7.Final) to libraries/io/netty/netty-common/4.2.7.Final/netty-common-4.2.7.Final.jar
+packtest-1  | Unpacking io/netty/netty-handler/4.2.7.Final/netty-handler-4.2.7.Final.jar (libraries:io.netty:netty-handler:4.2.7.Final) to libraries/io/netty/netty-handler/4.2.7.Final/netty-handler-4.2.7.Final.jar
+packtest-1  | Unpacking io/netty/netty-resolver/4.2.7.Final/netty-resolver-4.2.7.Final.jar (libraries:io.netty:netty-resolver:4.2.7.Final) to libraries/io/netty/netty-resolver/4.2.7.Final/netty-resolver-4.2.7.Final.jar
+packtest-1  | Unpacking io/netty/netty-transport/4.2.7.Final/netty-transport-4.2.7.Final.jar (libraries:io.netty:netty-transport:4.2.7.Final) to libraries/io/netty/netty-transport/4.2.7.Final/netty-transport-4.2.7.Final.jar
+packtest-1  | Unpacking io/netty/netty-transport-classes-epoll/4.2.7.Final/netty-transport-classes-epoll-4.2.7.Final.jar (libraries:io.netty:netty-transport-classes-epoll:4.2.7.Final) to libraries/io/netty/netty-transport-classes-epoll/4.2.7.Final/netty-transport-classes-epoll-4.2.7.Final.jar
+packtest-1  | Unpacking io/netty/netty-transport-classes-kqueue/4.2.7.Final/netty-transport-classes-kqueue-4.2.7.Final.jar (libraries:io.netty:netty-transport-classes-kqueue:4.2.7.Final) to libraries/io/netty/netty-transport-classes-kqueue/4.2.7.Final/netty-transport-classes-kqueue-4.2.7.Final.jar
+packtest-1  | Unpacking io/netty/netty-transport-native-epoll/4.2.7.Final/netty-transport-native-epoll-4.2.7.Final-linux-x86_64.jar (libraries:io.netty:netty-transport-native-epoll:4.2.7.Final:linux-x86_64) to libraries/io/netty/netty-transport-native-epoll/4.2.7.Final/netty-transport-native-epoll-4.2.7.Final-linux-x86_64.jar
+packtest-1  | Unpacking io/netty/netty-transport-native-epoll/4.2.7.Final/netty-transport-native-epoll-4.2.7.Final-linux-aarch_64.jar (libraries:io.netty:netty-transport-native-epoll:4.2.7.Final:linux-aarch_64) to libraries/io/netty/netty-transport-native-epoll/4.2.7.Final/netty-transport-native-epoll-4.2.7.Final-linux-aarch_64.jar
+packtest-1  | Unpacking io/netty/netty-transport-native-kqueue/4.2.7.Final/netty-transport-native-kqueue-4.2.7.Final-osx-x86_64.jar (libraries:io.netty:netty-transport-native-kqueue:4.2.7.Final:osx-x86_64) to libraries/io/netty/netty-transport-native-kqueue/4.2.7.Final/netty-transport-native-kqueue-4.2.7.Final-osx-x86_64.jar
+packtest-1  | Unpacking io/netty/netty-transport-native-kqueue/4.2.7.Final/netty-transport-native-kqueue-4.2.7.Final-osx-aarch_64.jar (libraries:io.netty:netty-transport-native-kqueue:4.2.7.Final:osx-aarch_64) to libraries/io/netty/netty-transport-native-kqueue/4.2.7.Final/netty-transport-native-kqueue-4.2.7.Final-osx-aarch_64.jar
+packtest-1  | Unpacking io/netty/netty-transport-native-unix-common/4.2.7.Final/netty-transport-native-unix-common-4.2.7.Final.jar (libraries:io.netty:netty-transport-native-unix-common:4.2.7.Final) to libraries/io/netty/netty-transport-native-unix-common/4.2.7.Final/netty-transport-native-unix-common-4.2.7.Final.jar
+packtest-1  | Unpacking it/unimi/dsi/fastutil/8.5.18/fastutil-8.5.18.jar (libraries:it.unimi.dsi:fastutil:8.5.18) to libraries/it/unimi/dsi/fastutil/8.5.18/fastutil-8.5.18.jar
+packtest-1  | Unpacking net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar (libraries:net.java.dev.jna:jna:5.17.0) to libraries/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar
+packtest-1  | Unpacking net/java/dev/jna/jna-platform/5.17.0/jna-platform-5.17.0.jar (libraries:net.java.dev.jna:jna-platform:5.17.0) to libraries/net/java/dev/jna/jna-platform/5.17.0/jna-platform-5.17.0.jar
+packtest-1  | Unpacking net/sf/jopt-simple/jopt-simple/5.0.4/jopt-simple-5.0.4.jar (libraries:net.sf.jopt-simple:jopt-simple:5.0.4) to libraries/net/sf/jopt-simple/jopt-simple/5.0.4/jopt-simple-5.0.4.jar
+packtest-1  | Unpacking org/apache/commons/commons-lang3/3.19.0/commons-lang3-3.19.0.jar (libraries:org.apache.commons:commons-lang3:3.19.0) to libraries/org/apache/commons/commons-lang3/3.19.0/commons-lang3-3.19.0.jar
+packtest-1  | Unpacking org/apache/logging/log4j/log4j-api/2.25.2/log4j-api-2.25.2.jar (libraries:org.apache.logging.log4j:log4j-api:2.25.2) to libraries/org/apache/logging/log4j/log4j-api/2.25.2/log4j-api-2.25.2.jar
+packtest-1  | Unpacking org/apache/logging/log4j/log4j-core/2.25.2/log4j-core-2.25.2.jar (libraries:org.apache.logging.log4j:log4j-core:2.25.2) to libraries/org/apache/logging/log4j/log4j-core/2.25.2/log4j-core-2.25.2.jar
+packtest-1  | Unpacking org/apache/logging/log4j/log4j-slf4j2-impl/2.25.2/log4j-slf4j2-impl-2.25.2.jar (libraries:org.apache.logging.log4j:log4j-slf4j2-impl:2.25.2) to libraries/org/apache/logging/log4j/log4j-slf4j2-impl/2.25.2/log4j-slf4j2-impl-2.25.2.jar
+packtest-1  | Unpacking org/joml/joml/1.10.8/joml-1.10.8.jar (libraries:org.joml:joml:1.10.8) to libraries/org/joml/joml/1.10.8/joml-1.10.8.jar
+packtest-1  | Unpacking org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar (libraries:org.jspecify:jspecify:1.0.0) to libraries/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar
+packtest-1  | Unpacking org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar (libraries:org.slf4j:slf4j-api:2.0.17) to libraries/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar
+packtest-1  | Starting net.fabricmc.loader.impl.game.minecraft.BundlerClassPathCapture
+packtest-1  | [23:24:33] [main/INFO]: Loading Minecraft 1.21.11 with Fabric Loader 0.19.3
+packtest-1  | [23:24:33] [main/INFO]: Fabric is preparing JARs on first launch, this may take a few seconds...
+packtest-1  | [23:24:33] [main/INFO]: Loading 42 mods:
+packtest-1  | [23:24:33] [main/INFO]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/data/libraries/net/fabricmc/sponge-mixin/0.17.3+mixin.0.8.7/sponge-mixin-0.17.3+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+packtest-1  | [23:24:33] [main/INFO]: Compatibility level set to JAVA_21
+packtest-1  | [23:24:33] [main/INFO]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.4).
+packtest-1  | [23:24:36] [main/INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+packtest-1  | [23:24:36] [main/INFO]: [0;31mFailed to load tag dwplant:tag_block_missing_entry - Missing references: dwplant:nothing_here (from file/datapack)[0m
+packtest-1  | [23:24:36] [main/INFO]: [0;31mFailed to load tag dwplant:tag_item_missing_entry - Missing references: dwplant:nothing_here (from file/datapack)[0m
+packtest-1  | [23:24:36] [main/INFO]: [0;31mFailed to load tag dwplant:tag_entity_type_missing_entry - Missing references: dwplant:nothing_here (from file/datapack)[0m
+packtest-1  | [23:24:37] [Worker-Main-1/INFO]: [0;31mFailed to load predicate dwplant:predicate_bad_condition - Failed to parse either. First: Unknown registry key in ResourceKey[minecraft:root / minecraft:loot_condition_type]: minecraft:no_such_condition; Second: Not a json array: {"condition":"minecraft:no_such_condition"}[0m
+packtest-1  | [23:24:37] [Worker-Main-3/INFO]: [0;31mFailed to load loot table dwplant:loot_table_bad_component - Value must be within range [1;99]: 999 missed input: {"minecraft:max_stack_size":999}[0m
+packtest-1  | [23:24:37] [Worker-Main-1/INFO]: [0;31mFailed to load tags/function dwplant:tag_function_bad_json - End of input at line 2 column 1 path $.values[0][0m
+packtest-1  | [23:24:37] [Worker-Main-5/INFO]: [0;31mFailed to load advancement dwplant:advancement_bad_json - com.google.gson.JsonSyntaxException: java.io.EOFException: End of input at line 2 column 1 path $.criteria[0m
+packtest-1  | [23:24:37] [Worker-Main-5/INFO]: [0;31mFailed to load advancement dwplant:advancement_unknown_trigger - Unknown registry key in ResourceKey[minecraft:root / minecraft:trigger_type]: minecraft:no_such_trigger missed input: {"c":{"trigger":"minecraft:no_such_trigger"}}; Advancement criteria cannot be empty[0m
+packtest-1  | [23:24:37] [main/INFO]: Loaded 1470 recipes
+packtest-1  | [23:24:37] [main/INFO]: [0;31mFailed to load function dwplant:function_bad_command - Whilst parsing command on line 2: Unknown or incomplete command. See below for error at position 0: <--[HERE][0m
+packtest-1  | [23:24:37] [main/INFO]: [0;31mFailed to load function dwplant:function_bad_component - Whilst parsing command on line 1: Malformed 'minecraft:max_stack_size' component: 'Value must be within range [1;99]: 999' at position 49: ...tack_size=<--[HERE][0m
+packtest-1  | [23:24:37] [main/INFO]: [0;31mFailed to load tag dwplant:tag_function_missing_entry - Missing references: dwplant:nothing_here (from file/datapack)[0m
+packtest-1  | [23:24:37] [main/INFO]: Loaded 1668 advancements
+packtest-1  | [23:24:37] [ForkJoinPool.commonPool-worker-1/INFO]: Loaded 1 tests
+packtest-1  | [23:24:37] [main/INFO]: Applied 0 biome modifications to 0 of 70 new biomes in 777.5 μs
+packtest-1  | [23:24:37] [Server thread/INFO]: Selecting global world spawn...
+packtest-1  | [23:24:38] [Server thread/INFO]: Loading 0 persistent chunks...
+packtest-1  | [23:24:38] [Server thread/INFO]: Preparing spawn area: 100%
+packtest-1  | [23:24:38] [Server thread/INFO]: Time elapsed: 320 ms
+packtest-1  | [23:24:38] [Server thread/INFO]: Started game test server
+packtest-1  | [23:24:38] [Server thread/INFO]: 2 tests are now running at position -12671636, -59, -5475290!
+packtest-1  | [23:24:38] [Server thread/INFO]: Running test environment 'minecraft:default' batch 0 (2 tests)...
+packtest-1  | [23:24:39] [Server thread/INFO]: Dummy943[local] logged in with entity id 35 at (0.0, 0.0, 0.0)
+packtest-1  | [23:24:39] [Server thread/INFO]: Dummy943 joined the game
+packtest-1  | [23:24:39] [Server thread/INFO]: Dummy943 lost connection: Test succeeded
+packtest-1  | [23:24:39] [Server thread/INFO]: Dummy943 left the game
+packtest-1  | [23:24:39] [Server thread/INFO]: [++]
+packtest-1  | [23:24:39] [Server thread/INFO]: ========= 2 GAME TESTS COMPLETE IN 569.8 ms ======================
+packtest-1  | [23:24:39] [Server thread/INFO]: 11 resources failed to load :(
+packtest-1  | [23:24:39] [Server thread/INFO]:    - tag dwplant:tag_block_missing_entry
+packtest-1  | [23:24:39] [Server thread/INFO]:    - tag dwplant:tag_item_missing_entry
+packtest-1  | [23:24:39] [Server thread/INFO]:    - tag dwplant:tag_entity_type_missing_entry
+packtest-1  | [23:24:39] [Server thread/INFO]:    - predicate dwplant:predicate_bad_condition
+packtest-1  | [23:24:39] [Server thread/INFO]:    - loot table dwplant:loot_table_bad_component
+packtest-1  | [23:24:39] [Server thread/INFO]:    - tags/function dwplant:tag_function_bad_json
+packtest-1  | [23:24:39] [Server thread/INFO]:    - advancement dwplant:advancement_bad_json
+packtest-1  | [23:24:39] [Server thread/INFO]:    - advancement dwplant:advancement_unknown_trigger
+packtest-1  | [23:24:39] [Server thread/INFO]:    - function dwplant:function_bad_command
+packtest-1  | [23:24:39] [Server thread/INFO]:    - function dwplant:function_bad_component
+packtest-1  | [23:24:39] [Server thread/INFO]:    - tag dwplant:tag_function_missing_entry
+packtest-1  | [23:24:39] [Server thread/INFO]: All 2 required tests passed :)
+packtest-1  | [23:24:39] [Server thread/INFO]: ====================================================
+packtest-1  | [23:24:39] [Server thread/INFO]: Stopping server
+packtest-1  | [23:24:39] [Server thread/INFO]: Saving players
+packtest-1  | [23:24:39] [Server thread/INFO]: Saving worlds
+packtest-1  | [23:24:40] [Server thread/INFO]: Saving chunks for level 'ServerLevel[Test Level]'/minecraft:overworld
+packtest-1  | [23:24:51] [Server thread/INFO]: Saving chunks for level 'ServerLevel[Test Level]'/minecraft:the_nether
+packtest-1  | [23:24:51] [Server thread/INFO]: Saving chunks for level 'ServerLevel[Test Level]'/minecraft:the_end
+packtest-1  | [23:24:51] [Server thread/INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+packtest-1  | [23:24:51] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+packtest-1  | [23:24:51] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+packtest-1  | [23:24:51] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+packtest-1  | [23:24:51] [Server thread/INFO]: Game test server shutting down
+[Kpacktest-1 exited with code 11
+ Compose Stopping Aborting on container exit...
+ Container dw-fcl-nonfatal-packtest-1 Stopping
+ Container dw-fcl-nonfatal-packtest-1 Stopped
+
+==> packtest: tearing down project 'dw-fcl-nonfatal'
+fresh-volumes: project 'dw-fcl-nonfatal' verified clean (containers + volumes + networks + images: 0 examined, 0 removed, 0 B of image size, 0 kept). Build cache is content-addressed and global — no project owns one, so none is pruned.
+::error:: PackTest FAILED in project 'dw-fcl-nonfatal' over '/Users/steve235lab/Documents/projects/delvewright-worktrees/wt-fc-loadcheck/../.scratch-fc-loadcheck/t-nonfatal' (exit 11 = failed tests)
+exit=11

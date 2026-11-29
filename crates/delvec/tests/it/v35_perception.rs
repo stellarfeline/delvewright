@@ -563,6 +563,15 @@ fn samples() -> Vec<(&'static str, Value)> {
             "resize",
             json!({"type":"resize","scale":1.25,"audience":{"npc":"npc/keeper"}}),
         ),
+        // spec-0144 §9: a function runs once as each player its envelope
+        // addresses; with no `audience` and no `in` it is one call in the
+        // bundle's own context and names no selector, so the sample carries the
+        // box (`audience` alone changes nothing between `@a` and `@s`, since an
+        // explicit audience names its own selector).
+        (
+            "run",
+            json!({"type":"run","function":"probe","in":{"anchor":"anchor/exit","extent":[1,1,1]}}),
+        ),
         // spec-0133: a lost task is the party's, settled once for everyone.
         (
             "fail-objective",

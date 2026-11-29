@@ -1584,10 +1584,24 @@ def test_the_live_label_precondition_binds_on_a_dialogue_node(gate, tmp_path):
         assert adjudicate_on(gate, silent, build, r)["verdict"] == "INAPPLICABLE"
 
 
-def actor_campaign(tmp_path, where, *, equipment_in_quests=False, equipment_in_npcs=False):
+def actor_campaign(tmp_path, where, *, equipment_in_quests=False, equipment_in_npcs=False,
+                   equipment_predicate_in_content=False):
     """A campaign of two actors, with the equipment block declared where the test says."""
     d = tmp_path / where
     d.mkdir(parents=True, exist_ok=True)
+    if equipment_predicate_in_content:
+        # The game's own entity predicate, which names an `equipment` map of its own.
+        p = d / "content" / "predicate" / "holds_a_sword.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            json.dumps(
+                {
+                    "condition": "minecraft:entity_properties",
+                    "entity": "this",
+                    "predicate": {"equipment": {"mainhand": {"items": "minecraft:iron_sword"}}},
+                }
+            )
+        )
     actors = [{"id": "actor/a"}, {"id": "actor/b"}]
     if equipment_in_quests:
         actors[0]["equipment"] = {"head": "minecraft:iron_helmet"}
@@ -1617,15 +1631,18 @@ def test_the_live_equipment_row_counts_the_declaration_not_the_body(gate, tmp_pa
     """An actor that wears nothing carries no equipment-slot defect: the
     declaration is optional by design, and a campaign that makes none is a
     declaration of zero objects, which passes with its count stated. The row's
-    precondition is the equipment block itself, read a second way (the key as
-    text, across every document the campaign ships), so it answers the question
-    the DSL walk cannot ask of itself — did the campaign declare equipment where
-    the walk did not look? Four subjects, one variable each."""
+    precondition is the equipment block itself, walked across every stage
+    document, so it answers the question the binding's walk of `quests.json`
+    cannot ask of itself — did the campaign declare equipment where that walk
+    did not look? A file under `content/` is the game's own vocabulary, read by
+    the game: an entity predicate's `equipment` there is not the engine's
+    block. Four subjects, one variable each."""
     row = live_rows(gate, {"doune-04"})["doune-04"]
     build = make_build(tmp_path)
     bare = actor_campaign(tmp_path, "bare")
     worn = actor_campaign(tmp_path, "worn", equipment_in_quests=True)
     unseen = actor_campaign(tmp_path, "unseen", equipment_in_npcs=True)
+    vanilla = actor_campaign(tmp_path, "vanilla", equipment_predicate_in_content=True)
 
     # Actors exist, none wears anything: the zero is measured, not refused.
     r = adjudicate_on(gate, bare, build, row)
@@ -1637,11 +1654,17 @@ def test_the_live_equipment_row_counts_the_declaration_not_the_body(gate, tmp_pa
     r = adjudicate_on(gate, worn, build, row)
     assert r["verdict"] == "BOUND" and r["binding"] == 1, r
     # Equipment declared in a document the binding does not read: the walk
-    # counts zero, the text finds it — the check is inert over a declaration
-    # that exists, which is the refusal this gate is for.
+    # counts zero, the precondition's wider walk finds it — the check is inert
+    # over a declaration that exists, which is the refusal this gate is for.
     r = adjudicate_on(gate, unseen, build, row)
     assert r["verdict"] == "UNBOUND", r
     assert r["binding"] == 0 and r["precondition"] == 1
+    # The game's own predicate under `content/` names an `equipment` map and no
+    # body wears anything: nothing the engine's slot set governs is declared.
+    assert "equipment" in (vanilla / "content" / "predicate" / "holds_a_sword.json").read_text()
+    r = adjudicate_on(gate, vanilla, build, row)
+    assert r["verdict"] == "INAPPLICABLE", r
+    assert (r["binding"], r["precondition"]) == (0, 0)
 
 
 def test_the_live_cast_precondition_counts_the_npcs_a_ledger_is_keyed_by(gate, tmp_path):

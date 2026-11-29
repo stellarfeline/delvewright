@@ -1,0 +1,14 @@
+{
+  "code": "DW1152",
+  "patch": [
+    {
+      "doc": "classes.json",
+      "op": "add",
+      "path": "/content/classes/0/kit/0/components/custom_name",
+      "value": {
+        "text": "Blade of the Hall"
+      }
+    }
+  ],
+  "why": "The Gallery Blade writes its name twice: as the stack's `name` and as the `custom_name` component. One fact has one home, so the component the typed field owns is refused, naming the field. Refused at the component's key."
+}

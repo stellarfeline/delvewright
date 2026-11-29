@@ -56,6 +56,17 @@ pub struct Stack {
     /// `DW1095`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fireworks: Option<StackFireworks>,
+    /// **Any other component, in the game's own JSON form** (DSL v0.90,
+    /// spec-0144 §7): a map from a component id of the pinned
+    /// `data_component_type` registry (`minecraft:` taken when no namespace is
+    /// written; `!<id>` with the value `{}` removes a component the item has by
+    /// default) to its value. The key is held to the registry (`DW1148`), to
+    /// the component table's class (`DW1149`: only a component that changes
+    /// how a stack looks, sounds, reads or strikes is admitted), and to the
+    /// typed fields above, which own their facts (`DW1152`). Whether the game
+    /// accepts the value is judged by the pinned server.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub components: BTreeMap<String, serde_json::Value>,
 }
 
 fn one_u32() -> u32 {
@@ -72,6 +83,7 @@ pub const STACK_FIELDS: &[&str] = &[
     "enchantments",
     "contents",
     "fireworks",
+    "components",
 ];
 
 impl Stack {
@@ -84,6 +96,7 @@ impl Stack {
             enchantments: BTreeMap::new(),
             contents: None,
             fireworks: None,
+            components: BTreeMap::new(),
         }
     }
 
@@ -401,7 +414,7 @@ pub fn for_each_stack<'a>(c: &'a Campaign, f: &mut dyn FnMut(StackAt<'a>)) {
                     stage: "quests",
                     path: format!("{base}/{n}"),
                     bare: false,
-                    stack: Cow::Borrowed(s),
+                    stack: Cow::Borrowed(&**s),
                 });
             }
         }
@@ -425,9 +438,9 @@ pub(crate) fn stack_checks(
     c: &Campaign,
     items: &dyn ItemRegistry,
     effects: &dyn EffectRegistry,
+    ench_reg: &dyn crate::registry::EnchantmentRegistry,
     d: &mut Vec<Diagnostic>,
 ) {
-    let ench_reg = crate::registry::VendoredEnchantmentRegistry::v1_21_11();
     let mut bounds: Vec<(String, &'static str, String)> = Vec::new();
     for_each_stack(c, &mut |at| {
         let s = &*at.stack;
@@ -450,7 +463,7 @@ pub(crate) fn stack_checks(
             &what,
             at.stage,
             &format!("{}/enchantments", at.path),
-            &ench_reg,
+            ench_reg,
             d,
         );
         crate::class::check_potion_contents(s, &what, at.stage, &at.path, effects, d);

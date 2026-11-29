@@ -84,6 +84,7 @@
 use delvewright_dsl::{DwCode, ExitTier};
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::compiler::commands::{Clause, ClauseEnd, CommandTree, Parse};
 use crate::compiler::failure::Failure;
 use crate::compiler::integrity::Tier;
 
@@ -165,7 +166,7 @@ fn spelling_is_unset_safe(spec: &str) -> bool {
 type Key = (String, String);
 
 /// One score comparison the emitted tree performs.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Read {
     /// `if|unless score <holder> <objective> matches <spec>`.
     Matches {
@@ -198,7 +199,7 @@ impl Read {
 }
 
 /// One write the emitted tree performs.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Write {
     key: Key,
     /// The literal value the entry ends up holding, when the command names one
@@ -243,241 +244,211 @@ fn resolve(holder: &str, binding: Option<&str>) -> String {
     }
 }
 
-/// Every `<objective>=<spec>` clause of every `scores={…}` block in one token.
+/// Parse one emitted command, through the walk ([`CommandTree::parse_line`]).
 ///
-/// Only tokens that are selectors (`@…`) are read, so the word `scores` inside a
-/// `tellraw` payload is not a clause.
-fn score_clauses(token: &str) -> Vec<Vec<(String, String)>> {
-    let mut out = Vec::new();
-    if !token.starts_with('@') {
-        return out;
-    }
-    let mut rest = token;
-    while let Some(i) = rest.find("scores={") {
-        let after = &rest[i + "scores={".len()..];
-        let Some(end) = after.find('}') else { break };
-        let mut block = Vec::new();
-        for pair in after[..end].split(',') {
-            if let Some((o, spec)) = pair.split_once('=') {
-                block.push((o.trim().to_string(), spec.trim().to_string()));
+/// The clauses are read left to right, so that `as` rebinding, the order of
+/// conditions, and the boundary at `run` are all honoured; the command after
+/// `run` is a fresh clause from the root, which is how a nested `execute` and
+/// `return run function …` come out right. Nothing is read out of position, so
+/// a chat payload naming `score` or `function` is not a command. A line the
+/// pinned tree does not parse (a PackTest-only command) does nothing this check
+/// reads.
+///
+/// A read or a write whose holder or objective is a macro argument (`$(h)`)
+/// names its entry at run time, so it is neither evidence nor a comparison this
+/// check can judge, and is not read.
+///
+/// Where a line has more than one parse, the most adverse reading stands: every
+/// read any parse makes, the writes every parse makes, and a call only when
+/// every parse makes it.
+fn parse_line(ns: &str, raw: &str) -> Line {
+    let Ok(parses) = CommandTree::pinned().parse_line(raw) else {
+        return Line::default();
+    };
+    let literal = |k: &Key| !k.0.contains("$(") && !k.1.contains("$(");
+    let mut lines = parses.iter().map(|p| {
+        let mut l = read_parse(ns, p);
+        l.reads.retain(|r| literal(r.key()));
+        l.writes.retain(|w| literal(&w.key));
+        l
+    });
+    let Some(mut line) = lines.next() else {
+        return Line::default();
+    };
+    for other in lines {
+        for r in other.reads {
+            if !line.reads.contains(&r) {
+                line.reads.push(r);
             }
         }
-        if !block.is_empty() {
-            out.push(block);
-        }
-        rest = &after[end..];
-    }
-    out
-}
-
-/// Record every `scores={…}` clause carried by one token, as one guarded block.
-fn push_clauses(token: &str, blocks: &mut usize, out: &mut Line) {
-    for block in score_clauses(token) {
-        let idx = *blocks;
-        *blocks += 1;
-        for (objective, spec) in block {
-            out.reads.push(Read::Clause {
-                key: (token.to_string(), objective),
-                spec,
-                block: idx,
-            });
+        line.writes.retain(|w| other.writes.contains(w));
+        if other.unconditional_call != line.unconditional_call
+            || other.call_binding != line.call_binding
+        {
+            line.unconditional_call = None;
+            line.call_binding = None;
         }
     }
-}
-
-/// Parse one emitted command.
-///
-/// The `execute` grammar is walked left to right so that `as` rebinding, the
-/// order of conditions, and the boundary at `run` are all honoured; the command
-/// after `run` is parsed as a fresh command, which is how a nested `execute` and
-/// `return run function …` come out right. Nothing is read out of position, so a
-/// chat payload naming `score` or `function` is not a command.
-fn parse_line(ns: &str, raw: &str) -> Line {
-    let mut line = Line::default();
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.starts_with('#') {
-        return line;
-    }
-    let tokens: Vec<&str> = trimmed.split_whitespace().collect();
-    parse_command(ns, &tokens, None, false, &mut 0, &mut line);
     line
 }
 
-/// One command (possibly an `execute` chain), from `tokens[0]`.
-///
-/// `binding` is the `as` executor in force on entry; `conditioned` says whether
-/// any `if`/`unless` has already been crossed. `blocks` numbers the `scores={…}`
-/// blocks across the whole line so siblings can be recognised.
-fn parse_command(
-    ns: &str,
-    tokens: &[&str],
-    binding: Option<&str>,
-    conditioned: bool,
-    blocks: &mut usize,
-    out: &mut Line,
-) {
-    // `return run <command>` is a tail call, still one command.
-    let tokens = match tokens {
-        ["return", "run", rest @ ..] if !rest.is_empty() => rest,
-        _ => tokens,
-    };
-    let Some(head) = tokens.first() else { return };
-
-    if *head != "execute" {
-        for t in tokens {
-            push_clauses(t, blocks, out);
+/// What one parse of a line does that this check reads.
+fn read_parse(ns: &str, parse: &Parse) -> Line {
+    let mut out = Line::default();
+    let mut bind: Option<String> = None;
+    let mut cond = false;
+    let mut blocks = 0usize;
+    // A segment is one command: the clauses up to and including the one that
+    // runs the next (`execute … run`, `return run`), or to the end of the line.
+    let mut segments: Vec<&[Clause]> = Vec::new();
+    let mut from = 0;
+    for (k, clause) in parse.clauses.iter().enumerate() {
+        if clause.end == ClauseEnd::Run || k + 1 == parse.clauses.len() {
+            segments.push(&parse.clauses[from..=k]);
+            from = k + 1;
         }
-        parse_terminal(ns, tokens, binding, conditioned, out);
-        return;
     }
-
-    // The chain ends at its first bare `run`; everything after it is a fresh
-    // command, parsed below with the binding and the conditioning this chain
-    // established.
-    let chain_end = tokens
-        .iter()
-        .position(|t| *t == "run")
-        .unwrap_or(tokens.len());
-    // Selector `scores={…}` reads on every modifier the chain crosses — including
-    // the ones consumed as operands (`as @a[scores={…}]`), which a walk that only
-    // looked at the tokens it stopped on would step straight over.
-    for t in &tokens[1..chain_end] {
-        push_clauses(t, blocks, out);
-    }
-
-    let mut bind = binding.map(str::to_string);
-    let mut cond = conditioned;
-    let mut i = 1;
-    while i < chain_end {
-        match tokens[i] {
-            "as" if i + 1 < tokens.len() => {
-                bind = Some(tokens[i + 1].to_string());
-                i += 2;
-            }
-            "if" | "unless" if tokens.get(i + 1) == Some(&"score") && i + 5 < tokens.len() => {
-                let positive = tokens[i] == "if";
-                let holder = resolve(tokens[i + 2], bind.as_deref());
-                let objective = tokens[i + 3].to_string();
-                if tokens[i + 4] == "matches" {
-                    out.reads.push(Read::Matches {
-                        key: (holder, objective),
-                        spec: tokens[i + 5].to_string(),
-                        positive,
+    for segment in segments {
+        // Every `scores={…}` block of every selector the command holds, each one
+        // guarded block — including the selectors consumed as operands (`as
+        // @a[scores={…}]`), which a walk that only looked at the clauses it
+        // acts on would step straight over. Read before the command's own
+        // comparisons, so a guard is the one an earlier command crossed.
+        let one = Parse {
+            clauses: segment.to_vec(),
+        };
+        for sel in one.selectors() {
+            for clauses in sel.score_blocks() {
+                for (objective, spec) in clauses {
+                    out.reads.push(Read::Clause {
+                        key: (sel.token.to_string(), objective),
+                        spec,
+                        block: blocks,
                     });
-                    i += 6;
-                } else if i + 6 < tokens.len() {
-                    let src = resolve(tokens[i + 5], bind.as_deref());
-                    out.reads.push(Read::Operand {
-                        key: (holder, objective),
-                    });
-                    out.reads.push(Read::Operand {
-                        key: (src, tokens[i + 6].to_string()),
-                    });
-                    i += 7;
-                } else {
-                    i += 5;
                 }
-                cond = true;
+                blocks += 1;
             }
-            "if" | "unless" => {
-                cond = true;
-                i += 1;
-            }
-            // `execute … store result|success score <holder> <objective> …`
-            "store" if tokens.get(i + 2) == Some(&"score") && i + 4 < tokens.len() => {
-                out.writes.push(Write {
-                    key: (
-                        resolve(tokens[i + 3], bind.as_deref()),
-                        tokens[i + 4].to_string(),
-                    ),
-                    value: None,
-                    unconditional: !cond,
-                    removes: false,
-                });
-                i += 5;
-            }
-            _ => i += 1,
         }
-    }
-    if chain_end + 1 < tokens.len() {
-        parse_command(
-            ns,
-            &tokens[chain_end + 1..],
-            bind.as_deref(),
-            cond,
-            blocks,
-            out,
-        );
-    }
-}
-
-/// A command that is not an `execute` chain: a `scoreboard players …` write, an
-/// internal `function` call, or anything else (which this check ignores).
-fn parse_terminal(
-    ns: &str,
-    tokens: &[&str],
-    binding: Option<&str>,
-    conditioned: bool,
-    out: &mut Line,
-) {
-    match tokens {
-        ["scoreboard", "players", verb, holder, objective, tail @ ..] => {
-            let key = (resolve(holder, binding), objective.to_string());
-            match *verb {
-                "set" => out.writes.push(Write {
-                    key,
-                    value: tail.first().and_then(|v| v.parse::<i64>().ok()),
-                    unconditional: !conditioned,
-                    removes: false,
-                }),
-                "add" | "remove" | "operation" | "enable" => {
+        for clause in segment {
+            let arg = |name: &str| clause.arg(name).unwrap_or("").to_string();
+            let path = clause.path();
+            match path.as_slice() {
+                ["execute", "as", "targets"] => bind = Some(arg("targets")),
+                [
+                    "execute",
+                    "if" | "unless",
+                    "score",
+                    "target",
+                    "targetObjective",
+                    rest @ ..,
+                ] => {
+                    let positive = path[1] == "if";
+                    let holder = resolve(&arg("target"), bind.as_deref());
+                    let objective = arg("targetObjective");
+                    match rest {
+                        ["matches", "range"] => out.reads.push(Read::Matches {
+                            key: (holder, objective),
+                            spec: arg("range"),
+                            positive,
+                        }),
+                        [_op, "source", "sourceObjective"] => {
+                            out.reads.push(Read::Operand {
+                                key: (holder, objective),
+                            });
+                            out.reads.push(Read::Operand {
+                                key: (
+                                    resolve(&arg("source"), bind.as_deref()),
+                                    arg("sourceObjective"),
+                                ),
+                            });
+                        }
+                        _ => {}
+                    }
+                    cond = true;
+                }
+                ["execute", "if" | "unless", ..] => cond = true,
+                // `execute … store result|success score <holder> <objective> …`
+                ["execute", "store", _, "score", "targets", "objective"] => {
                     out.writes.push(Write {
-                        key,
+                        key: (resolve(&arg("targets"), bind.as_deref()), arg("objective")),
                         value: None,
-                        unconditional: !conditioned,
+                        unconditional: !cond,
                         removes: false,
-                    });
-                    // An `operation` reads its SOURCE through the same
-                    // create-if-absent path as its target, so it establishes both
-                    // (measured 1.21.11: `operation Dst = SrcGhost` leaves
-                    // `SrcGhost` holding 0 where it had no entry at all).
-                    if *verb == "operation"
-                        && let [_op, src, sobj, ..] = tail
-                    {
-                        out.writes.push(Write {
-                            key: (resolve(src, binding), sobj.to_string()),
-                            value: None,
-                            unconditional: !conditioned,
+                    })
+                }
+                [
+                    "scoreboard",
+                    "players",
+                    verb,
+                    "targets",
+                    objective,
+                    rest @ ..,
+                ] if matches!(*objective, "objective" | "targetObjective") => {
+                    let key = (resolve(&arg("targets"), bind.as_deref()), arg(objective));
+                    match *verb {
+                        "set" => out.writes.push(Write {
+                            key,
+                            value: clause.arg("score").and_then(|v| v.parse::<i64>().ok()),
+                            unconditional: !cond,
                             removes: false,
-                        });
+                        }),
+                        "add" | "remove" | "operation" | "enable" => {
+                            out.writes.push(Write {
+                                key,
+                                value: None,
+                                unconditional: !cond,
+                                removes: false,
+                            });
+                            // An `operation` reads its SOURCE through the same
+                            // create-if-absent path as its target, so it establishes
+                            // both (measured 1.21.11: `operation Dst = SrcGhost`
+                            // leaves `SrcGhost` holding 0 where it had no entry at
+                            // all).
+                            if *verb == "operation"
+                                && rest.ends_with(&["source", "sourceObjective"])
+                            {
+                                out.writes.push(Write {
+                                    key: (
+                                        resolve(&arg("source"), bind.as_deref()),
+                                        arg("sourceObjective"),
+                                    ),
+                                    value: None,
+                                    unconditional: !cond,
+                                    removes: false,
+                                });
+                            }
+                        }
+                        "reset" => out.writes.push(Write {
+                            key,
+                            value: None,
+                            unconditional: !cond,
+                            removes: true,
+                        }),
+                        _ => {}
                     }
                 }
-                "reset" => out.writes.push(Write {
-                    key,
+                // `scoreboard players reset <holder>` — every objective at once.
+                ["scoreboard", "players", "reset", "targets"] => out.writes.push(Write {
+                    key: (resolve(&arg("targets"), bind.as_deref()), String::new()),
                     value: None,
-                    unconditional: !conditioned,
+                    unconditional: !cond,
                     removes: true,
                 }),
+                ["function", "name", ..] if !cond => {
+                    if let Some(name) = arg("name")
+                        .strip_prefix(ns)
+                        .and_then(|r| r.strip_prefix(':'))
+                        && out.unconditional_call.is_none()
+                    {
+                        out.unconditional_call = Some(name.to_string());
+                        out.call_binding = bind.clone();
+                    }
+                }
                 _ => {}
             }
         }
-        // `scoreboard players reset <holder>` — every objective at once.
-        ["scoreboard", "players", "reset", holder] => out.writes.push(Write {
-            key: (resolve(holder, binding), String::new()),
-            value: None,
-            unconditional: !conditioned,
-            removes: true,
-        }),
-        ["function", target, ..] if !conditioned => {
-            if let Some(name) = target.strip_prefix(ns).and_then(|r| r.strip_prefix(':'))
-                && out.unconditional_call.is_none()
-            {
-                out.unconditional_call = Some(name.to_string());
-                out.call_binding = binding.map(str::to_string);
-            }
-        }
-        _ => {}
     }
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -505,8 +476,34 @@ pub struct SeedingCensus {
     /// Reads admitted because a tick/load driver seeds the objective for every
     /// entity before play.
     pub admitted_by_driver: usize,
-    /// One line per read admitted by nothing, `path:line` first.
-    pub findings: Vec<String>,
+    /// Every read admitted by nothing.
+    pub findings: Vec<Unseeded>,
+}
+
+/// A read admitted by nothing: where it stands and what it reads.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Unseeded {
+    /// The artifact path of the function that reads.
+    pub path: String,
+    /// The line, 1-based.
+    pub line: usize,
+    /// The line as it ships, trimmed.
+    pub command: String,
+    /// The holder read.
+    pub holder: String,
+    /// The objective read.
+    pub objective: String,
+}
+
+impl std::fmt::Display for Unseeded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "`{}` line {}: `{}` reads `{} {}`, and nothing in the emitted pack creates that \
+             entry before it",
+            self.path, self.line, self.command, self.holder, self.objective
+        )
+    }
 }
 
 /// Every emitted `.mcfunction` body, keyed by artifact path.
@@ -758,14 +755,13 @@ pub fn census(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> SeedingCensus {
                     // A `#` singleton the pack writes somewhere.
                     census.admitted_by_write += 1;
                 } else {
-                    census.findings.push(format!(
-                        "`{path}` line {}: `{}` reads `{} {}`, and nothing in the emitted \
-                         pack creates that entry before it",
-                        n + 1,
-                        lines_of(&fns[path], n),
-                        key.0,
-                        key.1
-                    ));
+                    census.findings.push(Unseeded {
+                        path: path.clone(),
+                        line: n + 1,
+                        command: lines_of(&fns[path], n).to_string(),
+                        holder: key.0.clone(),
+                        objective: key.1.clone(),
+                    });
                 }
 
                 // An `if … matches <R>` with `0 ∉ R` that has been crossed proves
@@ -815,13 +811,52 @@ fn apply_line(l: &Line, summary: &BTreeMap<String, BTreeSet<Key>>, est: &mut BTr
     }
 }
 
-/// Prove the emitted tree never compares against an entry it does not create
-/// (`DW0495`).
-pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<(), Failure> {
+/// Prove the finished tree never compares against an entry it does not create
+/// (`DW0495`). Every file is read ([`crate::compiler::finished::SEEDING`]): a
+/// read in an authored function is the author's to repair, and is refused in
+/// the author's words at its file and line, before any of the engine's.
+pub fn check_tree(
+    ns: &str,
+    out: &BTreeMap<String, Vec<u8>>,
+    authored: &crate::compiler::finished::Authored,
+) -> Result<(), Failure> {
     let c = census(ns, out);
     if c.findings.is_empty() {
         return Ok(());
     }
+    let mine: Vec<(&str, &Unseeded)> = c
+        .findings
+        .iter()
+        .filter_map(|u| Some((authored.file(&u.path)?, u)))
+        .collect();
+    if let Some((file, u)) = mine.first() {
+        return Err(Failure {
+            code: DW_UNSEEDED_SCORE_READ,
+            message: format!(
+                "`{file}` line {}: `{}` reads `{} {}`, and nothing in the pack creates that \
+                 entry before it. On the pinned 1.21.11 server an entry that does not exist is \
+                 not zero: every comparison against it is false, so an `if` never fires and an \
+                 `unless` always does. Write the entry first on a path that reaches the read \
+                 (`scoreboard players add {} {} 0` creates it and changes no value), or write \
+                 the read so a missing entry cannot change its answer (a `matches` range that \
+                 excludes 0). {} authored read(s) of this kind in all (at {file}:{})",
+                u.line,
+                u.command,
+                u.holder,
+                u.objective,
+                u.holder,
+                u.objective,
+                mine.len(),
+                u.line
+            ),
+        });
+    }
+    let list = c
+        .findings
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
     Err(Failure {
         code: DW_UNSEEDED_SCORE_READ,
         message: format!(
@@ -838,7 +873,6 @@ pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<(), Failu
              answer (a `matches` range that excludes 0). Never silence this by deleting \
              the comparison.\n{list}",
             n = c.findings.len(),
-            list = c.findings.join("\n"),
         ),
     })
 }
@@ -846,6 +880,7 @@ pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<(), Failu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::finished::Authored;
 
     fn tree(entries: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
         entries
@@ -863,7 +898,8 @@ mod tests {
             "execute unless data entity @s {Health:0.0f} if score @s dw.deaths > @s dw.death_ack \
              run function isle:cp_respawn_fire\n",
         )]);
-        let e = check_tree("isle", &m).expect_err("an unseeded acknowledgement must be refused");
+        let e = check_tree("isle", &m, &Authored::default())
+            .expect_err("an unseeded acknowledgement must be refused");
         assert_eq!(e.code, "DW0495");
         assert!(e.message.contains("dw.death_ack"), "{}", e.message);
     }
@@ -878,7 +914,7 @@ mod tests {
              execute unless data entity @s {Health:0.0f} if score @s dw.deaths > @s dw.death_ack \
              run function isle:cp_respawn_fire\n",
         )]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// A write that only happens when the comparison already passed is no
@@ -892,7 +928,7 @@ mod tests {
              dw.death_ack = @s dw.deaths\n",
         )]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("written only behind a condition")
                 .code,
             "DW0495"
@@ -910,7 +946,7 @@ mod tests {
              execute if score @s dw.i_grind matches 1.. run say c\n\
              execute as @a[scores={dw.dlg_x=9}] run say d\n",
         )]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// …and a range that includes zero is not.
@@ -921,7 +957,7 @@ mod tests {
             "execute if score @s dw.dmask matches 0 run say a\n",
         )]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("`matches 0` is not unset-safe")
                 .code,
             DW_UNSEEDED_SCORE_READ
@@ -937,7 +973,7 @@ mod tests {
             "execute store success score #cls dw.sys if score @s dw.class matches \
              -2147483648..2147483647\n",
         )]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// The dialogue-mask shape: a callee seeds the score unconditionally, and the
@@ -955,7 +991,7 @@ mod tests {
                 "scoreboard players set @s dw.dmask 0\n",
             ),
         ]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// …but only when the call itself is unconditional.
@@ -973,7 +1009,7 @@ mod tests {
             ),
         ]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("the callee may not have run")
                 .code,
             "DW0495",
@@ -1000,7 +1036,7 @@ mod tests {
                  execute if score @s dw.kl0 matches 1 if score @s dw.kx0 = #stk_x dw.sys run say a\n",
             ),
         ]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// …and the guard proves nothing about an objective the pack writes on its own.
@@ -1018,7 +1054,7 @@ mod tests {
             ),
         ]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("kx0 is never written")
                 .code,
             "DW0495",
@@ -1045,7 +1081,7 @@ mod tests {
                 "say a\n",
             ),
         ]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// A once-per-player seeding hook the tick driver reaches with no condition on
@@ -1070,7 +1106,7 @@ mod tests {
                 "execute if score @s dw.s_embers matches ..0 run say broke\n",
             ),
         ]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// …and a hook the driver only reaches THROUGH a score condition does not: that
@@ -1096,7 +1132,7 @@ mod tests {
             ),
         ]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("the seed may never have run")
                 .code,
             "DW0495",
@@ -1114,7 +1150,7 @@ mod tests {
              execute if score @s dw.x matches 0 run say a\n",
         )]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("the entry was destroyed")
                 .code,
             "DW0495",
@@ -1135,13 +1171,13 @@ mod tests {
                 "execute if score #t_scene dw.sys matches 0 run say a\n",
             ),
         ]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
         let bad = tree(&[(
             "datapack/data/isle/function/cs_tick.mcfunction",
             "execute if score #t_never dw.sys matches 0 run say a\n",
         )]);
         assert_eq!(
-            check_tree("isle", &bad)
+            check_tree("isle", &bad, &Authored::default())
                 .expect_err("nothing writes it at all")
                 .code,
             "DW0495",
@@ -1156,7 +1192,7 @@ mod tests {
             "scoreboard players operation #dst dw.sys = @s dw.src\n\
              execute if score @s dw.src matches 0 run say a\n",
         )]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// The census is the binding count: a check that examined nothing is not a
@@ -1184,5 +1220,40 @@ mod tests {
             "say if score @s dw.nothing matches 0\n",
         )]);
         assert_eq!(census("isle", &m).comparisons, 0);
+    }
+
+    /// **A read in an authored function is the author's** (spec-0144 §2): the
+    /// same unseeded read is refused in the author's words at the authored
+    /// file and line, and in an emitted file it is still the engine's defect.
+    #[test]
+    fn an_authored_read_is_the_authors_and_an_emitted_one_the_engines() {
+        let at = "datapack/data/isle/function/mine.mcfunction";
+        let body = "say first\nexecute if score #k own.n matches 0 run say zero\n";
+        let mut m = tree(&[(at, body)]);
+        let engine = check_tree("isle", &m, &Authored::default()).expect_err("unseeded");
+        assert!(
+            engine.message.contains("Fix the EMITTER"),
+            "{}",
+            engine.message
+        );
+        m.insert(
+            crate::compiler::authored::content::LEDGER.to_string(),
+            serde_json::to_vec(&serde_json::json!({
+                "rows": [{ "file": "content/function/mine.mcfunction", "ships_at": at }]
+            }))
+            .unwrap(),
+        );
+        let mine = check_tree("isle", &m, &Authored::of(&m)).expect_err("unseeded");
+        assert_eq!(mine.code, DW_UNSEEDED_SCORE_READ);
+        assert!(
+            mine.message
+                .starts_with("`content/function/mine.mcfunction` line 2:")
+                && mine
+                    .message
+                    .contains("(at content/function/mine.mcfunction:2)")
+                && !mine.message.contains("EMITTER"),
+            "{}",
+            mine.message
+        );
     }
 }

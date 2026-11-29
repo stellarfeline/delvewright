@@ -47,6 +47,7 @@
 //!   creator function never calls into the PackTest suite, which a playtest
 //!   server does not load.
 
+use crate::compiler::commands::CommandTree;
 use crate::compiler::failure::Failure;
 use delvewright_dsl::{DwCode, ExitTier};
 use std::collections::{BTreeMap, BTreeSet};
@@ -110,47 +111,43 @@ pub struct CallSite {
 
 /// Every internal (`<ns>:`) function call in one function body, in line order.
 ///
-/// Recognises exactly the call forms the emitter produces: a bare `function
-/// ns:x`, `execute … run function ns:x`, `schedule function ns:x 30t`, `execute
-/// … run schedule function ns:x 30t` and `return run function ns:x`. The
-/// `function` keyword is only read as a command when it opens the line or
-/// follows `run`/`schedule`, so the word appearing inside a `tellraw` payload is
-/// not a call site.
+/// Read off the walk ([`CommandTree::parse_line`]): every argument the pinned
+/// tree parses with `minecraft:function` — `function`, `schedule function`,
+/// `execute if|unless function`, at any depth of `execute … run` and `return
+/// run`, on a macro line too. So the word inside a `tellraw` payload or a
+/// quoted string is never a call, and no call form is missed because nobody
+/// wrote it down. A function tag (`#ns:tag`) is not a function, and a line the
+/// tree does not parse (a PackTest-only command) calls nothing. A macro
+/// argument (`$function ns:x_$(k)`) names its function at run time, so it is
+/// not a name this check can resolve and is not read. Where a line has more
+/// than one parse, the calls of every parse are read, once each.
 pub fn call_sites(ns: &str, body: &str) -> Vec<CallSite> {
+    let tree = CommandTree::pinned();
     let mut out = Vec::new();
     for (i, raw) in body.lines().enumerate() {
-        let line = raw.trim();
-        // `#` opens an mcfunction comment.
-        if line.is_empty() || line.starts_with('#') {
+        let Ok(parses) = tree.parse_line(raw) else {
             continue;
-        }
-        let tokens: Vec<&str> = line.split_whitespace().collect();
-        for (t, tok) in tokens.iter().enumerate() {
-            if *tok != "function" {
-                continue;
+        };
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for parse in &parses {
+            for named in parse.functions_named() {
+                // `function #ns:tag` names a function TAG, not a function; a
+                // macro argument names nothing until it runs.
+                if named.starts_with('#') || named.contains("$(") {
+                    continue;
+                }
+                let Some((arg_ns, name)) = named.split_once(':') else {
+                    continue;
+                };
+                if arg_ns != ns || !seen.insert(named) {
+                    continue;
+                }
+                out.push(CallSite {
+                    target: name.to_string(),
+                    line: i + 1,
+                    command: raw.trim().to_string(),
+                });
             }
-            let in_command_position = t == 0 || matches!(tokens[t - 1], "run" | "schedule");
-            if !in_command_position {
-                continue;
-            }
-            let Some(arg) = tokens.get(t + 1) else {
-                continue;
-            };
-            // `function #ns:tag` names a function TAG, not a function.
-            if arg.starts_with('#') {
-                continue;
-            }
-            let Some((arg_ns, name)) = arg.split_once(':') else {
-                continue;
-            };
-            if arg_ns != ns {
-                continue;
-            }
-            out.push(CallSite {
-                target: name.to_string(),
-                line: i + 1,
-                command: line.to_string(),
-            });
         }
     }
     out
@@ -177,6 +174,16 @@ fn callable_name(path: &str) -> Option<&str> {
 /// Iteration is over `BTreeMap`/`BTreeSet` throughout, so the reported fix list
 /// is byte-stable across runs (ADR-0006).
 pub fn check_functions(ns: &str, functions: &BTreeMap<String, String>) -> Result<(), Failure> {
+    check_calls(ns, functions, |_| true)
+}
+
+/// [`check_functions`], judging the call sites of the artifacts `judged`
+/// admits and resolving against every artifact.
+fn check_calls(
+    ns: &str,
+    functions: &BTreeMap<String, String>,
+    judged: impl Fn(&str) -> bool,
+) -> Result<(), Failure> {
     // The callable set per tier, keyed by the name a `function ns:<name>` uses.
     let mut emitted: BTreeMap<Tier, BTreeSet<&str>> = BTreeMap::new();
     for path in functions.keys() {
@@ -197,6 +204,9 @@ pub fn check_functions(ns: &str, functions: &BTreeMap<String, String>) -> Result
         let Some(tier) = Tier::of(path) else {
             continue;
         };
+        if !judged(path) {
+            continue;
+        }
         for site in call_sites(ns, body) {
             if resolves(tier, &site.target) {
                 continue;
@@ -235,9 +245,15 @@ pub fn check_functions(ns: &str, functions: &BTreeMap<String, String>) -> Result
 ///
 /// Reads every emitted `.mcfunction` — including the PackTest overlay's `test/`
 /// bodies, which are call sites too (the island's generated census test called
-/// the very machinery that was missing) — and resolves against every emitted
-/// `<tier>/data/<ns>/function/**` name.
-pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<(), Failure> {
+/// the very machinery that was missing) — and resolves against every
+/// `<tier>/data/<ns>/function/**` name the tree ships. An authored function is
+/// a callee and never a call site ([`crate::compiler::finished::INTEGRITY`]):
+/// `DW1148` judges its calls.
+pub fn check_tree(
+    ns: &str,
+    out: &BTreeMap<String, Vec<u8>>,
+    authored: &crate::compiler::finished::Authored,
+) -> Result<(), Failure> {
     let mut functions: BTreeMap<String, String> = BTreeMap::new();
     for (path, bytes) in out {
         if Tier::of(path).is_none() {
@@ -252,7 +268,9 @@ pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<(), Failu
             functions.insert(path.clone(), call);
         }
     }
-    check_functions(ns, &functions)
+    check_calls(ns, &functions, |p| {
+        crate::compiler::finished::INTEGRITY.judges(authored, p)
+    })
 }
 
 /// An advancement's `rewards.function` as the call it is, or `None` for any
@@ -377,6 +395,24 @@ mod tests {
         assert_eq!(e.code, "DW0497");
     }
 
+    /// The call forms the walk reads: `execute if function` runs its function,
+    /// so it is a call; a macro argument names nothing until it runs; a word in
+    /// a chat payload is never a call.
+    #[test]
+    fn every_function_argument_is_a_call_and_nothing_else_is() {
+        let body = "execute if function isle:a run say hi\n\
+                    $function isle:b_$(k)\n\
+                    $execute as @a run function isle:c\n\
+                    tellraw @a {\"text\":\"run function isle:d\"}\n\
+                    say function isle:e\n\
+                    return run function isle:f\n";
+        let targets: Vec<String> = call_sites("isle", body)
+            .into_iter()
+            .map(|c| c.target)
+            .collect();
+        assert_eq!(targets, vec!["a", "c", "f"]);
+    }
+
     #[test]
     fn a_comment_naming_a_function_is_not_a_call() {
         let m = tree(&[(
@@ -384,5 +420,32 @@ mod tests {
             "# function isle:not_a_call\n",
         )]);
         assert!(check_functions("isle", &m).is_ok());
+    }
+
+    /// **An authored function is a callee and never a call site**
+    /// (spec-0144 §2, `finished::INTEGRITY`): an emitted call to an authored
+    /// function resolves; an authored call to nothing is `DW1148`'s, so this
+    /// check does not judge it; the same call in an emitted file is `DW0497`.
+    #[test]
+    fn an_authored_function_is_resolved_against_and_not_judged() {
+        let mine = "datapack/data/isle/function/mine.mcfunction";
+        let ledger = serde_json::to_vec(&serde_json::json!({
+            "rows": [{ "file": "content/function/mine.mcfunction", "ships_at": mine }]
+        }))
+        .unwrap();
+        let mut out: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        out.insert(
+            "datapack/data/isle/function/tick.mcfunction".to_string(),
+            b"function isle:mine\n".to_vec(),
+        );
+        out.insert(mine.to_string(), b"function isle:nowhere\n".to_vec());
+        let none = crate::compiler::finished::Authored::default();
+        assert_eq!(check_tree("isle", &out, &none).unwrap_err().code, "DW0497");
+        out.insert(
+            crate::compiler::authored::content::LEDGER.to_string(),
+            ledger,
+        );
+        let authored = crate::compiler::finished::Authored::of(&out);
+        assert!(check_tree("isle", &out, &authored).is_ok());
     }
 }

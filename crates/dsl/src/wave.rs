@@ -522,7 +522,7 @@ pub enum MobDrop {
     Slot(SlotDrop),
     /// A quest token the fight yields (not worn): the one [`crate::Stack`]
     /// every item site writes.
-    Item(crate::Stack),
+    Item(Box<crate::Stack>),
 }
 
 /// The worn-piece form of a [`MobDrop`].
@@ -1605,7 +1605,8 @@ pub(crate) fn mob_effect_checks(
 
 crate::dw_code! {
     /// (spec-0021) An `equipment` or `loot` enchantment id is not in the pinned
-    /// 1.21.11 enchantment registry.
+    /// 1.21.11 enchantment registry, nor (spec-0144 §6) one of the campaign's
+    /// own, a file under its `content/enchantment/`.
     pub const ENCHANTMENT_UNKNOWN: DwCode = DwCode::new("DW0433", ExitTier::Build);
 }
 
@@ -1639,9 +1640,10 @@ pub(crate) fn check_enchantments(
                 format!("{path}/{id}"),
                 format!(
                     "{what} enchantment `{id}` is not in the pinned 1.21.11 enchantment \
-                     registry — use a valid namespaced enchantment id (e.g. \
-                     `minecraft:protection`, `minecraft:sharpness`). Note the vanilla \
-                     ids for curses are `minecraft:binding_curse` and \
+                     registry and is not one of the campaign's own — use a valid namespaced \
+                     enchantment id (e.g. `minecraft:protection`, `minecraft:sharpness`), or \
+                     `<campaign id>:<path>` of a file under `content/enchantment/`. Note the \
+                     vanilla ids for curses are `minecraft:binding_curse` and \
                      `minecraft:vanishing_curse`, NOT `curse_of_binding`."
                 ),
             ));

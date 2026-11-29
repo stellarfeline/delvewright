@@ -33,6 +33,26 @@ pub fn validate_campaign_with(
     anchors: &dyn AnchorRegistry,
     entities: &dyn EntityRegistry,
 ) -> Vec<Diagnostic> {
+    validate_campaign_with_enchantments(
+        c,
+        items,
+        anchors,
+        entities,
+        &crate::registry::VendoredEnchantmentRegistry::v1_21_11(),
+    )
+}
+
+/// [`validate_campaign_with`], with the enchantments a stack's `enchantments`
+/// may name supplied by the caller (spec-0144 §6): the compiler hands the
+/// pinned registry together with the campaign's own enchantments, the files
+/// under its `content/enchantment/`.
+pub fn validate_campaign_with_enchantments(
+    c: &Campaign,
+    items: &dyn ItemRegistry,
+    anchors: &dyn AnchorRegistry,
+    entities: &dyn EntityRegistry,
+    enchantments: &dyn crate::registry::EnchantmentRegistry,
+) -> Vec<Diagnostic> {
     let mut d: Vec<Diagnostic> = Vec::new();
 
     crate::envelope::envelope_checks(c, &mut d);
@@ -240,7 +260,7 @@ pub fn validate_campaign_with(
     let effects_reg = VendoredEffectRegistry::v1_21_11();
     // spec-0134 §5: every item stack, at every site, asked one set of
     // questions — the item, its enchantments, its potion, its stars.
-    crate::stack::stack_checks(c, items, &effects_reg, &mut d);
+    crate::stack::stack_checks(c, items, &effects_reg, enchantments, &mut d);
     crate::stack::give_from_checks(c, &mut d);
     // spec-0031: the stage-5 lethal volumes. Structural only — the
     // completability half (`DW0510` the forced route, `DW0511` the respawn seat)
@@ -457,6 +477,34 @@ impl AnchorProviders {
     /// [`crate::placement`].
     pub(crate) fn anchor_remedy<'a>(&self, prefab: &'a str) -> &'a str {
         self.placement.anchor_remedy(prefab)
+    }
+}
+
+/// **The anchor names a campaign offers, as `DW0142` asks for them** — the
+/// public face of [`AnchorProviders`] for a reader outside this crate
+/// (spec-0144 §4: a name in authored content resolves through the authority
+/// `DW0142` asks for existence).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AnchorVocabulary {
+    /// Every anchor name a known area provides.
+    pub names: BTreeSet<String>,
+    /// The campaign's answer is not knowable at validation (a pool area, or a
+    /// site plan with no layout graph), so a name outside [`Self::names`] is
+    /// not refused here.
+    pub deferred: bool,
+    /// The shape each name a site plan derives has; empty for prefabs, whose
+    /// metadata carries it.
+    pub kinds: BTreeMap<String, crate::layout::StationKind>,
+}
+
+/// [`AnchorVocabulary`] of `c` over the library `anchors` answers for.
+#[must_use]
+pub fn anchor_vocabulary(c: &Campaign, anchors: &dyn AnchorRegistry) -> AnchorVocabulary {
+    let p = AnchorProviders::build(c, anchors);
+    AnchorVocabulary {
+        names: p.union.clone(),
+        deferred: p.deferred,
+        kinds: p.kinds.clone(),
     }
 }
 

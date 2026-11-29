@@ -182,7 +182,7 @@ in it: a campaign is judged at its own release, by the engine it pins.
 
 [[pin]]
 id = "skill-page-engine"
-value = "delvec--v1.17.0"
+value = "delvec--v1.18.0"
 sites = [
     ".claude/skills/delvewright/skills/new-delve/versions.toml",
 ]
@@ -314,7 +314,11 @@ this digest is restated here and in versions.toml together.
 [[pin]]
 id = "server-jar"
 value = "f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726"
-sites = ["tools/maintenance/extract-environment-attributes.py", "versions.toml"]
+sites = [
+    "tools/maintenance/extract-environment-attributes.py",
+    "tools/maintenance/read-component-readers.py",
+    "versions.toml",
+]
 policy = "immutable"
 why = """
 sha256 of the pinned Minecraft 1.21.11 server jar. The bootstrap cache refuses
@@ -338,7 +342,11 @@ refuses any other bytes. Moving it is moving the pinned Minecraft version
 [[pin]]
 id = "server-mappings-sha1"
 value = "5621e9253f05fd57872bbe7f8ddf5f9a7d525955"
-sites = ["tools/maintenance/extract-environment-attributes.py"]
+sites = [
+    "tools/maintenance/extract-environment-attributes.py",
+    "tools/maintenance/read-command-writes.py",
+    "tools/maintenance/read-component-readers.py",
+]
 policy = "immutable"
 why = """
 The sha1 piston-meta publishes for Mojang's official 1.21.11 server mappings
@@ -429,6 +437,7 @@ sites = [
     "tools/maintenance/extract-block-defaults.py",
     "tools/maintenance/extract-block-registry.py",
     "tools/maintenance/extract-item-equippable.py",
+    "tools/maintenance/extract-pinned-registries.py",
 ]
 policy = "immutable"
 why = "The misode/mcmeta commit the pinned block summaries and item components were retrieved from."
@@ -489,9 +498,13 @@ why = "sha256 of the mcmeta entity-type TAG summary."
 [[pin]]
 id = "mcmeta-sound-registry"
 value = "7efb184902cfef62b431bc9826ebcbcde2c23746e5624326ffcf922e15cf28f9"
-sites = ["tools/maintenance/extract-sound-registry.py"]
+sites = [
+    "tools/maintenance/extract-pinned-registries.py",
+    "tools/maintenance/extract-sound-registry.py",
+    "tools/maintenance/read-component-readers.py",
+]
 policy = "immutable"
-why = "sha256 of the mcmeta registries summary the sound table is derived from."
+why = "sha256 of the mcmeta registries summary the sound table and the pinned registries are derived from."
 
 [[pin]]
 id = "mcmeta-block-tags"

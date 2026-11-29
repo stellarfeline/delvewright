@@ -1,0 +1,326 @@
+# The write class of every clause of the pinned 1.21.11 command tree (spec-0144 §5.2).
+#
+# One row per line: a path of node names from the root, a class, and for a
+# `store` the argument (or arguments, comma-separated) that names the store and
+# the kind of store it names. A clause takes the class of the longest row that is
+# a prefix of its path; a clause no row reaches is `any`. A path that ends in `$`
+# is an end row: it matches only a clause that ends at the node before the `$`,
+# and is longer than that node's row. No row is more adverse than a shorter row
+# that is a prefix of it, so a root holds the most adverse class beneath it and a
+# longer row or an end row states the exception that is less. Columns are
+# separated by one tab; `#` opens a comment line. Every row is read against the pinned game in
+# `docs/reference/authored-content.md`, which states its read site.
+#
+# path	class	store-argument	store-kind
+advancement grant targets everything	engine
+advancement grant targets from	store	advancement	advancement
+advancement grant targets only	store	advancement	advancement
+advancement grant targets through	store	advancement	advancement
+advancement grant targets until	store	advancement	advancement
+advancement revoke targets everything	engine
+advancement revoke targets from	store	advancement	advancement
+advancement revoke targets only	store	advancement	advancement
+advancement revoke targets through	store	advancement	advancement
+advancement revoke targets until	store	advancement	advancement
+attribute	bodies
+attribute target attribute base get	none
+attribute target attribute get	none
+attribute target attribute modifier value get	none
+ban	server
+ban-ip	server
+banlist	server
+bossbar add	store	id	bossbar
+bossbar get	none
+bossbar list	none
+bossbar remove	store	id	bossbar
+bossbar set	store	id	bossbar
+clear	holdings
+clone	space
+damage	harm
+data get	none
+data merge block	space
+data merge entity	bodies
+data merge storage	store	target	storage
+data modify block	space
+data modify entity	bodies
+data modify storage	store	target	storage
+data remove block	space
+data remove entity	bodies
+data remove storage	store	target	storage
+datapack	server
+datapack list	none
+debug	server
+defaultgamemode	engine
+deop	server
+dialog	engine
+difficulty	engine
+difficulty $	none
+effect	bodies
+enchant	holdings
+execute align	none
+execute anchored	none
+execute as	none
+execute at	none
+execute facing	none
+execute if biome	none
+execute if block	none
+execute if blocks	none
+execute if data	none
+execute if dimension	none
+execute if entity	none
+execute if function	call
+execute if items	none
+execute if loaded	none
+execute if predicate	none
+execute if score	none
+execute if stopwatch	none
+execute in	none
+execute on	none
+execute positioned	none
+execute rotated	none
+execute run	call
+execute store result block	space
+execute store result bossbar	store	id	bossbar
+execute store result entity	bodies
+execute store result score	store	objective	objective
+execute store result storage	store	target	storage
+execute store success block	space
+execute store success bossbar	store	id	bossbar
+execute store success entity	bodies
+execute store success score	store	objective	objective
+execute store success storage	store	target	storage
+execute summon	bodies
+execute unless biome	none
+execute unless block	none
+execute unless blocks	none
+execute unless data	none
+execute unless dimension	none
+execute unless entity	none
+execute unless function	call
+execute unless items	none
+execute unless loaded	none
+execute unless predicate	none
+execute unless score	none
+execute unless stopwatch	none
+experience	holdings
+experience query	none
+fetchprofile	server
+fill	space
+fillbiome	space
+forceload	engine
+forceload query	none
+function	call
+gamemode	engine
+gamerule	engine
+gamerule advance_time $	none
+gamerule advance_weather $	none
+gamerule allow_entering_nether_using_portals $	none
+gamerule block_drops $	none
+gamerule block_explosion_drop_decay $	none
+gamerule command_block_output $	none
+gamerule command_blocks_work $	none
+gamerule drowning_damage $	none
+gamerule elytra_movement_check $	none
+gamerule ender_pearls_vanish_on_death $	none
+gamerule entity_drops $	none
+gamerule fall_damage $	none
+gamerule fire_damage $	none
+gamerule fire_spread_radius_around_player $	none
+gamerule forgive_dead_players $	none
+gamerule freeze_damage $	none
+gamerule global_sound_events $	none
+gamerule immediate_respawn $	none
+gamerule keep_inventory $	none
+gamerule lava_source_conversion $	none
+gamerule limited_crafting $	none
+gamerule locator_bar $	none
+gamerule log_admin_commands $	none
+gamerule max_block_modifications $	none
+gamerule max_command_forks $	none
+gamerule max_command_sequence_length $	none
+gamerule max_entity_cramming $	none
+gamerule max_minecart_speed $	none
+gamerule max_snow_accumulation_height $	none
+gamerule minecraft:advance_time $	none
+gamerule minecraft:advance_weather $	none
+gamerule minecraft:allow_entering_nether_using_portals $	none
+gamerule minecraft:block_drops $	none
+gamerule minecraft:block_explosion_drop_decay $	none
+gamerule minecraft:command_block_output $	none
+gamerule minecraft:command_blocks_work $	none
+gamerule minecraft:drowning_damage $	none
+gamerule minecraft:elytra_movement_check $	none
+gamerule minecraft:ender_pearls_vanish_on_death $	none
+gamerule minecraft:entity_drops $	none
+gamerule minecraft:fall_damage $	none
+gamerule minecraft:fire_damage $	none
+gamerule minecraft:fire_spread_radius_around_player $	none
+gamerule minecraft:forgive_dead_players $	none
+gamerule minecraft:freeze_damage $	none
+gamerule minecraft:global_sound_events $	none
+gamerule minecraft:immediate_respawn $	none
+gamerule minecraft:keep_inventory $	none
+gamerule minecraft:lava_source_conversion $	none
+gamerule minecraft:limited_crafting $	none
+gamerule minecraft:locator_bar $	none
+gamerule minecraft:log_admin_commands $	none
+gamerule minecraft:max_block_modifications $	none
+gamerule minecraft:max_command_forks $	none
+gamerule minecraft:max_command_sequence_length $	none
+gamerule minecraft:max_entity_cramming $	none
+gamerule minecraft:max_minecart_speed $	none
+gamerule minecraft:max_snow_accumulation_height $	none
+gamerule minecraft:mob_drops $	none
+gamerule minecraft:mob_explosion_drop_decay $	none
+gamerule minecraft:mob_griefing $	none
+gamerule minecraft:natural_health_regeneration $	none
+gamerule minecraft:player_movement_check $	none
+gamerule minecraft:players_nether_portal_creative_delay $	none
+gamerule minecraft:players_nether_portal_default_delay $	none
+gamerule minecraft:players_sleeping_percentage $	none
+gamerule minecraft:projectiles_can_break_blocks $	none
+gamerule minecraft:pvp $	none
+gamerule minecraft:raids $	none
+gamerule minecraft:random_tick_speed $	none
+gamerule minecraft:reduced_debug_info $	none
+gamerule minecraft:respawn_radius $	none
+gamerule minecraft:send_command_feedback $	none
+gamerule minecraft:show_advancement_messages $	none
+gamerule minecraft:show_death_messages $	none
+gamerule minecraft:spawn_mobs $	none
+gamerule minecraft:spawn_monsters $	none
+gamerule minecraft:spawn_patrols $	none
+gamerule minecraft:spawn_phantoms $	none
+gamerule minecraft:spawn_wandering_traders $	none
+gamerule minecraft:spawn_wardens $	none
+gamerule minecraft:spawner_blocks_work $	none
+gamerule minecraft:spectators_generate_chunks $	none
+gamerule minecraft:spread_vines $	none
+gamerule minecraft:tnt_explodes $	none
+gamerule minecraft:tnt_explosion_drop_decay $	none
+gamerule minecraft:universal_anger $	none
+gamerule minecraft:water_source_conversion $	none
+gamerule mob_drops $	none
+gamerule mob_explosion_drop_decay $	none
+gamerule mob_griefing $	none
+gamerule natural_health_regeneration $	none
+gamerule player_movement_check $	none
+gamerule players_nether_portal_creative_delay $	none
+gamerule players_nether_portal_default_delay $	none
+gamerule players_sleeping_percentage $	none
+gamerule projectiles_can_break_blocks $	none
+gamerule pvp $	none
+gamerule raids $	none
+gamerule random_tick_speed $	none
+gamerule reduced_debug_info $	none
+gamerule respawn_radius $	none
+gamerule send_command_feedback $	none
+gamerule show_advancement_messages $	none
+gamerule show_death_messages $	none
+gamerule spawn_mobs $	none
+gamerule spawn_monsters $	none
+gamerule spawn_patrols $	none
+gamerule spawn_phantoms $	none
+gamerule spawn_wandering_traders $	none
+gamerule spawn_wardens $	none
+gamerule spawner_blocks_work $	none
+gamerule spectators_generate_chunks $	none
+gamerule spread_vines $	none
+gamerule tnt_explodes $	none
+gamerule tnt_explosion_drop_decay $	none
+gamerule universal_anger $	none
+gamerule water_source_conversion $	none
+give	holdings
+help	none
+item	holdings
+jfr	server
+kick	server
+kill	harm
+list	none
+locate	none
+loot	holdings
+me	none
+msg	none
+op	server
+pardon	server
+pardon-ip	server
+particle	none
+perf	server
+place	space
+playsound	none
+publish	server
+random reset	engine
+random roll	engine
+random roll range $	none
+random value	engine
+random value range $	none
+recipe	holdings
+reload	server
+return	call
+return fail	none
+return value	none
+ride	bodies
+rotate	bodies
+save-all	server
+save-off	server
+save-on	server
+say	none
+schedule clear	call
+schedule function	call
+scoreboard objectives add	store	objective	objective
+scoreboard objectives list	none
+scoreboard objectives modify	store	objective	objective
+scoreboard objectives remove	store	objective	objective
+scoreboard objectives setdisplay	engine
+scoreboard players add	store	objective	objective
+scoreboard players display	store	objective	objective
+scoreboard players enable	store	objective	objective
+scoreboard players get	none
+scoreboard players list	none
+scoreboard players operation	store	targetObjective,sourceObjective	objective
+scoreboard players remove	store	objective	objective
+scoreboard players reset	engine
+scoreboard players reset targets objective	store	objective	objective
+scoreboard players set	store	objective	objective
+seed	none
+setblock	space
+setidletimeout	server
+setworldspawn	engine
+spawnpoint	engine
+spectate	bodies
+spreadplayers	bodies
+stop	server
+stopsound	none
+stopwatch create	store	id	stopwatch
+stopwatch query	none
+stopwatch remove	store	id	stopwatch
+stopwatch restart	store	id	stopwatch
+summon	bodies
+tag targets add	store	name	tag
+tag targets list	none
+tag targets remove	store	name	tag
+team	engine
+team list	none
+teammsg	none
+teleport	bodies
+tell	none
+tellraw	none
+test	server
+tick	server
+time add	engine
+time query	none
+time set	engine
+title	none
+tm	none
+tp	bodies
+transfer	server
+trigger	store	objective	objective
+version	none
+w	none
+waypoint	engine
+waypoint list	none
+weather	engine
+whitelist	server
+worldborder	engine
+worldborder get	none
+xp	none

@@ -3,6 +3,7 @@
 //! and the checks read off the finished tree after emission.
 
 use super::*;
+use crate::compiler::finished::{self, Authored};
 
 /// The assemblies (`DW0936`–`DW0938`), judged over the world the other proofs
 /// read, before any route is derived. Returns the binding the critical path
@@ -347,7 +348,10 @@ pub(super) fn prove_declarations(
 /// The checks read off the finished tree, in order: the command tree, the
 /// affordance hardware, the fixture class, the stand-ins, the observer census,
 /// the effect-root ledger, call-graph integrity, batch-state ownership, the
-/// watch ledger and claims, and score seeding.
+/// watch ledger and claims, and score seeding. Each reads the tree its kind
+/// decides (`crate::compiler::finished::CHECKS`): an emission check runs with
+/// every authored file withheld.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn check_finished_tree(
     plan: &Plan,
     tree: &CommandTree,
@@ -355,12 +359,15 @@ pub(super) fn check_finished_tree(
     out: &mut BuildOutput,
     warnings: &mut Vec<delvewright_dsl::Diagnostic>,
     holders: &[crate::compiler::holders::OwnedHolder],
+    authored: &Authored,
 ) -> Result<(), BuildFailure> {
     let ns = &plan.namespace;
+    crate::note!("{}", finished::binding(authored));
     // ---- validate every emitted vanilla mcfunction ----
     let mut errors = Vec::new();
     for (path, bytes) in out.iter() {
         if is_vanilla_function(path)
+            && finished::COMMAND_TREE.judges(authored, path)
             && let Ok(body) = std::str::from_utf8(bytes)
         {
             errors.extend(tree.validate_function(body));
@@ -376,10 +383,11 @@ pub(super) fn check_finished_tree(
     // the default inside a `load`, the delve's declared quota elsewhere: past
     // it the server stops the function part-way and nothing reads the log
     // line. Feature-blind, read off the finished tree, run on every build.
-    let chains = crate::compiler::chain::check(out).map_err(|e| BuildFailure::Diagnostic {
-        code: e.code,
-        message: e.message,
-    })?;
+    let chains =
+        crate::compiler::chain::check(out, authored).map_err(|e| BuildFailure::Diagnostic {
+            code: e.code,
+            message: e.message,
+        })?;
     crate::note!("{}", chains.binding());
     put_json(out, "validation/chain-length.json", &chains.to_json());
 
@@ -391,7 +399,9 @@ pub(super) fn check_finished_tree(
     // display declares whether it is a PLACE or is carried by a BODY, and no
     // box-narrowed entity selector may reach a place. Feature-blind, so a region verb nobody
     // has written yet is covered by existing.
-    let mut fixture_gate = crate::compiler::affordance::check_fixtures(out)?;
+    let mut fixture_gate = finished::over(&finished::FIXTURES, out, authored, |t| {
+        crate::compiler::affordance::check_fixtures(t)
+    })?;
     // Counted off the shipped tree rather than reported by the emitter that wrote
     // them, so the ledger states what a reader can go and open.
     fixture_gate.packtests = out
@@ -405,11 +415,12 @@ pub(super) fn check_finished_tree(
     // the block it stands over (spec-0117 §3a), or the block wins the pick and
     // the press acts or goes unreported. Read off the shipped tree, so every
     // emitter that summons a box is an entry point by existing.
-    let click_boxes = crate::compiler::clickbox::check(out, &gate_blocks(plan)).map_err(|e| {
-        BuildFailure::Diagnostic {
-            code: e.code,
-            message: e.message,
-        }
+    let click_boxes = finished::over(&finished::CLICK_BOXES, out, authored, |t| {
+        crate::compiler::clickbox::check(t, &gate_blocks(plan))
+    })
+    .map_err(|e| BuildFailure::Diagnostic {
+        code: e.code,
+        message: e.message,
     })?;
     crate::note!("{}", click_boxes.line());
     put_json(out, "validation/click-box.json", &click_boxes.to_json());
@@ -420,7 +431,9 @@ pub(super) fn check_finished_tree(
     // none. Read off the shipped tree against the declarations.
     let parties = cutscene_parties(plan);
     if !parties.is_empty() {
-        let gate = crate::compiler::standin::check(ns, &parties, out)?;
+        let gate = finished::over(&finished::STAND_INS, out, authored, |t| {
+            crate::compiler::standin::check(ns, &parties, t)
+        })?;
         crate::note!("{}", gate.line());
         put_json(out, "validation/stand-in-gate.json", &gate.to_json());
     }
@@ -432,7 +445,13 @@ pub(super) fn check_finished_tree(
     // `crate::compiler::observer::ALLOWED` names with its reason (an engine
     // self-check: see `crate::compiler::observer::check`). Feature-blind, read
     // off the shipped bytes, and run on every build.
-    let census = crate::compiler::observer::check(out).map_err(|e| BuildFailure::Diagnostic {
+    let census = finished::over(
+        &finished::OBSERVER,
+        out,
+        authored,
+        crate::compiler::observer::check,
+    )
+    .map_err(|e| BuildFailure::Diagnostic {
         code: e.code,
         message: e.message,
     })?;
@@ -445,7 +464,12 @@ pub(super) fn check_finished_tree(
     // names with its rule, or the build is refused (`DW1126`, `DW1127`: an
     // engine self-check). Feature-blind, read off the shipped bytes, and run on
     // every build.
-    let absent = match crate::compiler::absent::check(out) {
+    let absent = match finished::over(
+        &finished::ABSENT,
+        out,
+        authored,
+        crate::compiler::absent::check,
+    ) {
         Ok(c) => c,
         Err(e) => {
             return Err(BuildFailure::Diagnostic {
@@ -476,9 +500,11 @@ pub(super) fn check_finished_tree(
     // exactly how the island's round-21 build lost two of its three storm waves
     // (see `crate::compiler::integrity`). Feature-blind and last, so it guards every
     // emitter, including ones not yet written.
-    crate::compiler::integrity::check_tree(ns, out).map_err(|e| BuildFailure::Diagnostic {
-        code: e.code,
-        message: e.message,
+    crate::compiler::integrity::check_tree(ns, out, authored).map_err(|e| {
+        BuildFailure::Diagnostic {
+            code: e.code,
+            message: e.message,
+        }
     })?;
 
     // ---- PackTest batch-state ownership (DW0807) ----
@@ -488,11 +514,13 @@ pub(super) fn check_finished_tree(
     // whichever sibling ran last, and the campaign-playthrough template holds the
     // whole party ledger across ticks (see `crate::compiler::batchstate`). Feature-blind and
     // read off the shipped bytes, so it guards templates not yet written.
-    let batch_binding =
-        crate::compiler::batchstate::check_tree(ns, out).map_err(|e| BuildFailure::Diagnostic {
-            code: e.code,
-            message: e.message,
-        })?;
+    let batch_binding = finished::over(&finished::BATCH_STATE, out, authored, |t| {
+        crate::compiler::batchstate::check_tree(ns, t)
+    })
+    .map_err(|e| BuildFailure::Diagnostic {
+        code: e.code,
+        message: e.message,
+    })?;
     warnings.extend(batch_binding.finding());
 
     // ---- runtime-watch coverage of per-object bodies (DW0810) ----
@@ -504,7 +532,9 @@ pub(super) fn check_finished_tree(
     // `crate::compiler::watch`). Read off the shipped bytes with no table of mechanics, so
     // it guards emitters not yet written.
     let watch_ids = crate::compiler::watch::declared_ids(input_bytes);
-    let (watch_binding, unwatched) = crate::compiler::watch::check_tree(ns, out, &watch_ids);
+    let (watch_binding, unwatched) = finished::over(&finished::WATCH, out, authored, |t| {
+        crate::compiler::watch::check_tree(ns, t, &watch_ids)
+    });
 
     // ---- undischarged per-object watch claims (DW0811) ----
     // The refusal half, and it is drawn one step in from `DW0810` on purpose.
@@ -517,7 +547,9 @@ pub(super) fn check_finished_tree(
     // judged against the shipped suite: `declared` cannot shrink when the walk
     // skips members, and `invoked` cannot be faked because it is read off bytes.
     let watch_claims = packtest::watch_claims(plan, holders);
-    let (claim_binding, breaches) = crate::compiler::watch::check_claims(ns, out, &watch_claims);
+    let (claim_binding, breaches) = finished::over(&finished::WATCH, out, authored, |t| {
+        crate::compiler::watch::check_claims(ns, t, &watch_claims)
+    });
 
     put_json(
         out,
@@ -546,9 +578,11 @@ pub(super) fn check_finished_tree(
     // `if score @s dw.deaths > @s dw.death_ack` silently swallowed every player's
     // FIRST death for as long as checkpoints have existed (see `crate::compiler::seeding`).
     // Feature-blind and read off the finished tree, beside the call-graph proof.
-    crate::compiler::seeding::check_tree(ns, out).map_err(|e| BuildFailure::Diagnostic {
-        code: e.code,
-        message: e.message,
+    crate::compiler::seeding::check_tree(ns, out, authored).map_err(|e| {
+        BuildFailure::Diagnostic {
+            code: e.code,
+            message: e.message,
+        }
     })?;
     Ok(())
 }

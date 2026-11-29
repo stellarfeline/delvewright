@@ -433,32 +433,19 @@ pub(super) fn effect_audience(eff: &QuestEffect, aud: Audience) -> Audience {
 /// envelope's `in` box — or `None` when the audience names players. A cast
 /// (spec-0136) is one selector per actor it lists, in order; an NPC in it is
 /// refused at validation (`DW0942`) and yields none.
-pub(super) fn body_selector(plan: &Plan, eff: &QuestEffect) -> Option<Vec<String>> {
-    use delvewright_dsl::{BodyKey, EffectAudience};
-    let tags: Vec<String> = match eff.audience.as_ref()? {
-        EffectAudience::Wave(w) => vec![plan::wave_tag(w.as_str())],
-        EffectAudience::Body(a) => vec![format!("dw_actor_{}", plan::safe_local(a.as_str()))],
-        EffectAudience::Npc(_) => Vec::new(),
-        EffectAudience::Bodies(keys) => keys
-            .iter()
-            .filter_map(|k| match k {
-                BodyKey::Actor(a) => {
-                    Some(format!("dw_actor_{}", plan::safe_local(a.actor.as_str())))
-                }
-                BodyKey::Npc(_) => None,
-            })
-            .collect(),
-        EffectAudience::Party | EffectAudience::Actor => return None,
-    };
+pub(crate) fn body_selector(plan: &Plan, eff: &QuestEffect) -> Option<Vec<String>> {
+    let bodies = audience_bodies(eff)?;
     Some(
-        tags.into_iter()
-            .filter_map(|tag| match eff.within.as_ref() {
-                None => Some(format!("@e[tag={tag}]")),
+        bodies
+            .into_iter()
+            .filter_map(|body| match eff.within.as_ref() {
+                None => Some(body_name_selector(body)),
                 Some(zone) => plan.zone_box(zone).map(|(lo, hi)| {
                     // A box carries the one class exclusion every box-narrowed
                     // entity selector here does (`DW0545`).
                     format!(
-                        "@e[tag={tag},{},tag=!{}]",
+                        "@e[tag={},{},tag=!{}]",
+                        body_tag(body),
                         box_selector_args(lo, hi),
                         crate::compiler::affordance::FIXTURE_TAG
                     )
@@ -468,11 +455,61 @@ pub(super) fn body_selector(plan: &Plan, eff: &QuestEffect) -> Option<Vec<String
     )
 }
 
+/// The bodies an effect's audience names, in order — `None` when it names
+/// players. An NPC is no body audience here (`DW0942`) and yields none.
+pub(crate) fn audience_bodies(eff: &QuestEffect) -> Option<Vec<BodyName<'_>>> {
+    use delvewright_dsl::{BodyKey, EffectAudience};
+    Some(match eff.audience.as_ref()? {
+        EffectAudience::Wave(w) => vec![BodyName::Wave(w.as_str())],
+        EffectAudience::Body(a) => vec![BodyName::Actor(a.as_str())],
+        EffectAudience::Npc(_) => Vec::new(),
+        EffectAudience::Bodies(keys) => keys
+            .iter()
+            .filter_map(|k| match k {
+                BodyKey::Actor(a) => Some(BodyName::Actor(a.actor.as_str())),
+                BodyKey::Npc(_) => None,
+            })
+            .collect(),
+        EffectAudience::Party | EffectAudience::Actor => return None,
+    })
+}
+
+/// **A body, by its declared id**: an NPC, an actor or a wave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BodyName<'a> {
+    /// A stage-2 NPC (`npc/<id>`).
+    Npc(&'a str),
+    /// An actor (`actor/<id>`).
+    Actor(&'a str),
+    /// A wave's bodies (`wave/<id>`).
+    Wave(&'a str),
+}
+
+/// The tag the engine puts on a body.
+pub(crate) fn body_tag(body: BodyName<'_>) -> String {
+    match body {
+        BodyName::Npc(n) => format!("dw_npc_{}", plan::safe_local(n)),
+        BodyName::Actor(a) => format!("dw_actor_{}", plan::safe_local(a)),
+        BodyName::Wave(w) => plan::wave_tag(w),
+    }
+}
+
+/// **The selector of a body, through the tag the engine puts on it**: the one
+/// spelling an effect aimed at bodies, a highlight of an NPC and a `body` name
+/// in authored content (spec-0144 §4) are written with. An NPC's interaction
+/// hitbox carries its tag too and is not the body, so it is left out.
+pub(crate) fn body_name_selector(body: BodyName<'_>) -> String {
+    match body {
+        BodyName::Npc(_) => format!("@e[tag={},type=!minecraft:interaction]", body_tag(body)),
+        BodyName::Actor(_) | BodyName::Wave(_) => format!("@e[tag={}]", body_tag(body)),
+    }
+}
+
 /// The commands of a `give-effect`, `clear-effect` or `damage` aimed at the
 /// bodies `sel` names (spec-0134 §9). `damage … by: actor` credits the acting
 /// player: they are tagged for the line, so each body's `damage` names them
 /// as its source while `@s` is the body.
-fn emit_body_effect(eff: &QuestEffect, sel: &str, body: &mut Vec<String>) {
+fn emit_body_effect(ns: &str, eff: &QuestEffect, sel: &str, body: &mut Vec<String>) {
     match &eff.verb {
         Verb::GiveEffect { .. } => {
             if let Some((effect, seconds, amplifier, hide, _)) = eff.give_effect() {
@@ -506,9 +543,17 @@ fn emit_body_effect(eff: &QuestEffect, sel: &str, body: &mut Vec<String>) {
                 None => body.push(format!("execute as {sel} run damage @s {amount} {kind}")),
             }
         }
+        // spec-0144 §9: the function runs as each body, at its place.
+        Verb::Run { function } => body.push(run_as(ns, sel, function)),
         // Refused at validation (`DW0942`): a body hears, reads and carries nothing.
         _ => {}
     }
+}
+
+/// **The call of a `run` effect, as each one `who` selects** (spec-0144 §9):
+/// the function runs as that player or body, at its place.
+fn run_as(ns: &str, who: &str, function: &str) -> String {
+    format!("execute as {who} at @s run function {ns}:{function}")
 }
 
 /// The tag the acting player wears for the one line a `damage … by: actor`
@@ -595,7 +640,7 @@ pub(super) fn emit_quest_effect(
     if let Some(sels) = body_selector(plan, eff) {
         // An unresolved `in` box is `DW0142` at validation.
         for sel in sels {
-            emit_body_effect(eff, &sel, body);
+            emit_body_effect(ns, eff, &sel, body);
         }
         return;
     }
@@ -1103,6 +1148,15 @@ pub(super) fn emit_quest_effect(
         }
         Verb::SpawnNpc { npc, .. } => {
             body.push(format!("function {ns}:{}", spawn_npc_fn(npc.as_str())));
+        }
+        // spec-0144 §9: with no `audience` and no `in` the function runs once, in
+        // the bundle's own context; with either, once as each player addressed.
+        Verb::Run { function } => {
+            if eff.audience.is_none() && eff.within.is_none() {
+                body.push(format!("function {ns}:{function}"));
+            } else {
+                body.push(run_as(ns, who, function));
+            }
         }
         // spec-0136: lowered above, before the audience is resolved.
         Verb::Hop { .. }

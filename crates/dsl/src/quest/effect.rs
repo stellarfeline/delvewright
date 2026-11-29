@@ -600,6 +600,8 @@ impl QuestEffect {
             | Verb::Face { .. }
             | Verb::Hold { .. }
             | Verb::Resize { .. }
+            // spec-0144's `run`.
+            | Verb::Run { .. }
             | Verb::DropStake { .. } => None,
         }
     }

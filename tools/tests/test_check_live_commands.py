@@ -68,6 +68,7 @@ def _run_main(gate, monkeypatch, files, capsys):
     monkeypatch.setattr(gate, "check_gamerules", lambda *_: ([], 1, []))
     monkeypatch.setattr(gate, "check_rule_parity", lambda: ([], 1))
     monkeypatch.setattr(gate, "check_readiness", lambda *_: ([], 1))
+    monkeypatch.setattr(gate, "check_load_readers", lambda *_: ([], 1))
     code = gate.main()
     return code, capsys.readouterr()
 
@@ -86,3 +87,45 @@ def test_the_gate_is_green_when_the_shared_rule_has_call_sites(gate, tmp_path, m
     code, out = _run_main(gate, monkeypatch, [EXEMPT_FILE, CHANNEL_USER], capsys)
     assert code == 0, out.err
     assert "1 call site(s) on the shared rule" in out.out
+
+
+BOOT_SITE = "validation/ladder.sh"
+
+
+def test_a_packtest_boot_that_never_reads_the_load_rule_is_refused(gate, tmp_path):
+    f = _put(tmp_path, BOOT_SITE, 'docker compose --profile packtest up\n')
+    findings, booted = gate.check_load_readers([f])
+    assert booted == 1 and len(findings) == 1
+    assert "without reading the server's refusals" in findings[0]
+
+
+def test_a_packtest_boot_that_calls_the_load_rule_binds_and_passes(gate, tmp_path):
+    f = _put(
+        tmp_path,
+        BOOT_SITE,
+        '. "$here/../tools/lib/load-check.sh"\ndocker compose --profile packtest up\ndw_load_check "$b" "$log"\n',
+    )
+    findings, booted = gate.check_load_readers([f])
+    assert (findings, booted) == ([], 1)
+
+
+def test_naming_the_rule_without_calling_it_is_refused(gate, tmp_path):
+    f = _put(tmp_path, BOOT_SITE, '. tools/lib/load-check.sh\ndocker compose --profile packtest up\n')
+    findings, booted = gate.check_load_readers([f])
+    assert booted == 1 and len(findings) == 1
+
+
+def test_a_comment_naming_the_profile_is_not_a_boot(gate, tmp_path):
+    f = _put(tmp_path, BOOT_SITE, '# docker compose --profile packtest up\necho hi\n')
+    assert gate.check_load_readers([f]) == ([], 0)
+
+
+def test_the_gate_reds_when_no_file_boots_the_packtest_profile(gate, tmp_path, monkeypatch, capsys):
+    _put(tmp_path, CHANNEL_USER, 'source tools/lib/rcon.sh\ndw_rcon c "say hi"\n')
+    monkeypatch.setattr(gate, "tracked_files", lambda: [CHANNEL_USER])
+    monkeypatch.setattr(gate, "gamerule_registry", lambda: {f"r{i}" for i in range(60)})
+    monkeypatch.setattr(gate, "check_gamerules", lambda *_: ([], 1, []))
+    monkeypatch.setattr(gate, "check_rule_parity", lambda: ([], 1))
+    monkeypatch.setattr(gate, "check_readiness", lambda *_: ([], 1))
+    assert gate.main() == 1
+    assert "binds to nothing" in capsys.readouterr().err

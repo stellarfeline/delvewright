@@ -264,6 +264,8 @@ const SURFACE: &[(&str, &str, Kind)] = &[
     ("QuestEffect", "place", Reference),
     ("QuestEffect", "effect", Reference),
     ("QuestEffect", "falling_block", Reference),
+    // spec-0144 §9: the path of a file under `content/function/` that `run` calls.
+    ("QuestEffect", "function", Reference),
     ("QuestEffect", "item", Reference),
     ("QuestEffect", "particle", Reference),
     ("QuestEffect", "name", Inventoried),

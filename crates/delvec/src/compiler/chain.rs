@@ -20,15 +20,17 @@
 //!
 //! [`measure`] reads the shipped tree and states, for every function, its
 //! **chain**: one for the call, plus every line's cost, where a line costs its
-//! `execute` stages once (every `execute` sub-command keyword before `run`, as
-//! the pinned command tree names them — an upper bound, since a keyword can
-//! also be an argument's literal), and its final command, or a called
+//! `execute` stages once (every `execute` sub-command clause of the line's
+//! parse that ends in a redirect, as [`CommandTree::parse_line`] walks it), and
+//! its final command, or a called
 //! function's chain, once per source its forks leave. The chain is measured at
 //! a full party ([`PARTY`]): a fork over the players (`execute as @a …`) runs
 //! its tail once per player, a fork over other entities once per entity its
 //! selector's `limit` admits, and a fork whose selector states no bound (`@e`
 //! with no `limit`, `on passengers`) once per source the game's fork limit
-//! lets a stage leave ([`MOST_SOURCES`]). A function whose chain exceeds the
+//! lets a stage leave ([`MOST_SOURCES`]) — unless the selector requires one of
+//! the engine's own body tags whose population the build declares and the tree
+//! confirms ([`populations`]), when the fork is that population. A function whose chain exceeds the
 //! limit — or that reaches a call cycle no count bounds — refuses the build
 //! ([`check`]); since a caller's chain contains its callee's, refusing every
 //! function refuses every root.
@@ -61,13 +63,11 @@
 //! context it runs in.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::LazyLock;
 
 use delvewright_dsl::wave::MAX_PARTY;
 use delvewright_dsl::{DwCode, ExitTier};
 
-use crate::compiler::affordance::selector_terms;
-use crate::compiler::commands::{CommandTree, tokenize};
+use crate::compiler::commands::{Clause, ClauseEnd, CommandTree, Parse, Selector};
 use crate::compiler::emit::BuildOutput;
 
 delvewright_dsl::dw_code! {
@@ -75,8 +75,10 @@ delvewright_dsl::dw_code! {
     /// every function it calls in the same tick — could exceed the
     /// `max_command_sequence_length` of the context it runs in (the default
     /// inside a `load`, the quota the build declares elsewhere), so the server
-    /// would stop it part-way. An **engine self-check**: the emitter that wrote
-    /// the function owes the bound.
+    /// would stop it part-way. An **engine self-check** where only emitted
+    /// functions are in the chain, whose bound the emitter owes; the author's
+    /// where the chain holds a function the campaign's `content/` shipped,
+    /// named by its file.
     pub const DW_CHAIN_OVER_LIMIT: DwCode = DwCode::new("DW0984", ExitTier::Build);
 }
 
@@ -143,18 +145,6 @@ fn is_build_step(name: &str) -> bool {
     })
 }
 
-/// The `execute` sub-commands of the pinned command tree, `run` excluded: each
-/// one before `run` is a stage that costs a unit.
-static EXECUTE_STAGES: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
-    CommandTree::v1_21_11()
-        .literals_under(&["execute"])
-        .expect("the pinned command tree has `execute`")
-        .into_iter()
-        .filter(|l| *l != "run")
-        .map(str::to_string)
-        .collect()
-});
-
 /// The party every chain is measured at: the most players a delve is made
 /// for ([`MAX_PARTY`]), so a quota measured here holds for every party.
 pub const PARTY: u64 = MAX_PARTY as u64;
@@ -170,6 +160,130 @@ pub const MAX_COMMAND_FORKS: u64 = 65_536;
 /// limit, whatever the selectors answer with.
 pub const MOST_SOURCES: u64 = MAX_COMMAND_FORKS - 1;
 
+/// The most entities that carry each of the engine's own tags at once, by
+/// tag: what a fork over a selector that requires the tag leaves.
+pub type Populations = BTreeMap<String, u64>;
+
+/// Where the build declares its tags' populations: a ledger of the tree,
+/// `{"tags": {"<tag>": <n>, …}}`, written by the emitter from the bodies it
+/// declares (`emit::actor::tag_populations`) before anything measures a
+/// chain.
+pub const POPULATION_LEDGER: &str = "validation/tag-population.json";
+
+/// The populations the tree declares ([`POPULATION_LEDGER`]), each held to
+/// the tree before a fork is bounded by it: a declared tag is **confirmed**
+/// when every line of every shipped function that can give an entity the tag
+/// is a `summon` of one entity that carries it, in one of the three shapes
+/// that keep the declared count — guarded by `unless entity` on a tag the
+/// summoned entity itself carries, so it stands only when no other does;
+/// after an unconditional removal of every entity carrying the tag earlier in
+/// the same function; or at one entity of a tag a later line of the same
+/// function removes, which replaces that entity — and no line adds the tag
+/// with `tag … add`, carries it in any other command, or names it in a macro
+/// line. A tag that is not confirmed is returned with why, and a fork over it
+/// stays at the game's fork limit. Only a tag under the engine's prefix is
+/// read: no authored line may write one (`DW1150`).
+pub fn populations(out: &BuildOutput) -> (Populations, Vec<(String, String)>) {
+    let declared: Populations = out
+        .get(POPULATION_LEDGER)
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+        .and_then(|v| v["tags"].as_object().cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(t, n)| Some((t, n.as_u64()?)))
+        .filter(|(t, _)| t.starts_with(crate::compiler::reserved::TAG_PREFIX))
+        .collect();
+    let bodies: Vec<Vec<&str>> = out
+        .iter()
+        .filter(|(p, _)| function_id(p).is_some())
+        .filter_map(|(_, b)| std::str::from_utf8(b).ok())
+        .map(|b| b.lines().map(str::trim).collect())
+        .collect();
+    let mut confirmed = Populations::new();
+    let mut refused = Vec::new();
+    for (tag, n) in declared {
+        match bodies.iter().find_map(|body| unkept(&tag, body)) {
+            None => {
+                confirmed.insert(tag, n);
+            }
+            Some(why) => refused.push((tag, why)),
+        }
+    }
+    (confirmed, refused)
+}
+
+/// Does `line` remove, unconditionally, every entity that carries `tag`: a
+/// `kill` of them, or the merge that strips their tags (`emit::removal`)?
+fn removes(line: &str, tag: &str) -> bool {
+    line == format!("kill @e[tag={tag}]")
+        || line.starts_with(&format!(
+            "execute as @e[tag={tag}] run data merge entity @s {{Tags:["
+        )) && !line.contains(&format!("\"{tag}\""))
+}
+
+/// Why `body` does not keep `tag`'s population, or `None` when every line of
+/// it that can give an entity the tag is one of [`populations`]' shapes.
+fn unkept(tag: &str, body: &[&str]) -> Option<String> {
+    let quoted = format!("\"{tag}\"");
+    for (i, line) in body.iter().enumerate() {
+        if line.starts_with('$') && line.contains(tag) {
+            return Some(format!("the macro line `{line}` names it"));
+        }
+        let parses = CommandTree::pinned().parse_line(line).unwrap_or_default();
+        let adds = parses.iter().any(|p| {
+            p.clauses.iter().any(|c| {
+                c.path().first() == Some(&"tag")
+                    && c.path().contains(&"add")
+                    && c.arg("name") == Some(tag)
+            })
+        });
+        if adds {
+            return Some(format!("`{line}` adds it to whatever it selects"));
+        }
+        if !line.contains(&quoted) {
+            continue;
+        }
+        let Some(parse) = parses.first().filter(|_| parses.len() == 1) else {
+            return Some(format!("`{line}` carries it, and is not one parse"));
+        };
+        if parse.last().path().first() != Some(&"summon") {
+            return Some(format!("`{line}` carries it, and is no `summon`"));
+        }
+        if cost_of(parse, &Populations::new()).sources(PARTY) != 1 {
+            return Some(format!("`{line}` summons it from more than one source"));
+        }
+        let selectors = |path: &[&str], arg: &str| -> Vec<Selector<'_>> {
+            parse
+                .clauses
+                .iter()
+                .filter(|c| c.is(path))
+                .filter_map(|c| c.arg(arg))
+                .filter_map(Selector::read)
+                .collect()
+        };
+        let guarded = selectors(&["execute", "unless", "entity", "entities"], "entities")
+            .iter()
+            .any(|s| {
+                s.required_tags()
+                    .any(|g| line.contains(&format!("\"{g}\"")))
+            });
+        let reset = body[..i].iter().any(|l| removes(l, tag));
+        let replaces = selectors(&["execute", "at", "targets"], "targets")
+            .iter()
+            .filter(|s| s.limit() == Some(1))
+            .any(|s| {
+                s.required_tags()
+                    .any(|p| body[i + 1..].iter().any(|l| removes(l, p)))
+            });
+        if !(guarded || reset || replaces) {
+            return Some(format!(
+                "`{line}` summons it with no guard, no removal before it and no replacement"
+            ));
+        }
+    }
+    None
+}
+
 /// How many executing sources a forking `execute` stage leaves for the rest
 /// of the line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -183,6 +297,15 @@ pub enum Fork {
     /// Over at most this many entities, whatever the party: a selector's
     /// stated `limit`.
     AtMost(u64),
+    /// Over the bodies that carry one of the engine's own tags: never more
+    /// than the population the build declares for the tag and the tree
+    /// confirms ([`populations`]).
+    Bodies {
+        /// The tag the selector requires.
+        tag: String,
+        /// The most entities that carry it at once.
+        bound: u64,
+    },
     /// Over a count no reading of the bytes bounds, with why: the game's
     /// fork limit bounds it ([`MOST_SOURCES`]).
     AtTheForkLimit(String),
@@ -194,6 +317,7 @@ impl Fork {
         match self {
             Fork::Players { limit } => limit.map_or(party, |l| l.min(party)),
             Fork::AtMost(n) => *n,
+            Fork::Bodies { bound, .. } => *bound,
             Fork::AtTheForkLimit(_) => MOST_SOURCES,
         }
     }
@@ -201,76 +325,65 @@ impl Fork {
 
 /// The fork an entity argument makes: a name or a UUID is one entity, `@s`
 /// the source itself, a player selector at most the party, any other
-/// selector its stated `limit`, and a selector that states none the game's
-/// fork limit.
-pub fn selector_fork(token: &str) -> Option<Fork> {
+/// selector its stated `limit` or the population of an engine tag it requires
+/// (`pops`, the confirmed [`populations`]), whichever is less, and a selector
+/// that states neither the game's fork limit.
+pub fn selector_fork(token: &str, pops: &Populations) -> Option<Fork> {
     if token.contains("$(") {
         return Some(Fork::AtTheForkLimit(format!(
             "`{token}` is a macro argument, which names its entities at run time"
         )));
     }
-    let Some(kind) = token.get(..2).filter(|k| k.starts_with('@')) else {
-        // A player name or a UUID: one entity.
-        return None;
-    };
-    let args = token[2..]
-        .strip_prefix('[')
-        .and_then(|a| a.strip_suffix(']'))
-        .unwrap_or("");
-    let limit = selector_terms(args)
-        .find_map(|t| t.strip_prefix("limit="))
-        .and_then(|n| n.parse::<u64>().ok());
-    let player = selector_terms(args).any(|t| t == "type=player" || t == "type=minecraft:player");
-    let fork = match kind {
+    // A player name or a UUID: one entity.
+    let sel = Selector::read(token)?;
+    let limit = sel.limit();
+    let fork = match sel.kind {
         "@s" => return None,
         "@p" | "@r" => Fork::Players {
             limit: Some(limit.unwrap_or(1)),
         },
         "@a" => Fork::Players { limit },
         "@n" => Fork::AtMost(limit.unwrap_or(1)),
-        "@e" if player => Fork::Players { limit },
-        "@e" => match limit {
-            Some(n) => Fork::AtMost(n),
-            None => Fork::AtTheForkLimit(format!(
+        "@e" if sel.is_player_type() => Fork::Players { limit },
+        "@e" => match (limit, populated(&sel, pops)) {
+            (limit, Some((tag, bound))) if limit.is_none_or(|n| bound < n) => {
+                Fork::Bodies { tag, bound }
+            }
+            (Some(n), _) => Fork::AtMost(n),
+            (None, _) => Fork::AtTheForkLimit(format!(
                 "`{token}` states no `limit` and no player `type`, so any number of entities may \
                  answer it"
             )),
         },
         _ => Fork::AtTheForkLimit(format!("`{token}` is no selector the pinned game knows")),
     };
-    (fork != Fork::AtMost(1)).then_some(fork)
+    (fork != Fork::AtMost(1) && !matches!(fork, Fork::Bodies { bound: 1, .. })).then_some(fork)
 }
 
-/// The forks the `execute` sub-commands `subs` make, in order: `as`, `at`,
-/// `positioned as`, `rotated as` and `facing entity` fork over their entity
-/// argument, `on passengers` over every passenger; every other stage keeps
-/// one source per source.
-fn forks_of(subs: &[String]) -> Vec<Fork> {
-    let mut forks = Vec::new();
-    let mut j = 0usize;
-    let at = |k: usize| subs.get(k).map(String::as_str);
-    while j < subs.len() {
-        let (arg, step) = match (at(j), at(j + 1)) {
-            (Some("positioned" | "rotated"), Some("as")) | (Some("facing"), Some("entity")) => {
-                (at(j + 2), 3)
-            }
-            (Some("as" | "at"), _) => (at(j + 1), 2),
-            (Some("on"), Some("passengers")) => {
-                forks.push(Fork::AtTheForkLimit(
-                    "`on passengers` forks over every passenger, which no reading bounds"
-                        .to_string(),
-                ));
-                j += 2;
-                continue;
-            }
-            _ => (None, 1),
-        };
-        if let Some(fork) = arg.and_then(selector_fork) {
-            forks.push(fork);
+/// The least population among the engine tags `sel` requires, with its tag.
+fn populated(sel: &Selector<'_>, pops: &Populations) -> Option<(String, u64)> {
+    sel.required_tags()
+        .filter_map(|t| pops.get(t).map(|n| (t.to_string(), *n)))
+        .min_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)))
+}
+
+/// The fork one `execute` sub-command clause makes: `as`, `at`, `positioned
+/// as`, `rotated as` and `facing entity` fork over their entity argument, `on
+/// passengers` over every passenger; every other stage keeps one source per
+/// source.
+fn fork_of(clause: &Clause, pops: &Populations) -> Option<Fork> {
+    let path = clause.path();
+    match path.as_slice() {
+        ["execute", "as" | "at", "targets"]
+        | ["execute", "positioned" | "rotated", "as", "targets"]
+        | ["execute", "facing", "entity", "targets", ..] => {
+            clause.arg("targets").and_then(|t| selector_fork(t, pops))
         }
-        j += step;
+        ["execute", "on", "passengers"] => Some(Fork::AtTheForkLimit(
+            "`on passengers` forks over every passenger, which no reading bounds".to_string(),
+        )),
+        _ => None,
     }
-    forks
 }
 
 /// One command line's cost: the quota its `execute` stages take, the forks
@@ -316,58 +429,77 @@ impl LineCost {
     }
 }
 
-/// The cost of one line; `None` for a blank line or a comment.
-pub fn line_cost(line: &str) -> Option<LineCost> {
-    let t = line.trim();
-    if t.is_empty() || t.starts_with('#') {
-        return None;
-    }
-    let tokens = tokens_of(t);
+/// The cost of one parse of a line.
+///
+/// Each `execute` sub-command clause that ends in a redirect is one stage
+/// (`BuildContexts.execute` charges a stage once, whatever it forks into), and
+/// so is a `return run`; a terminal `execute if …` clause is the command the
+/// line ends in. The line calls a function when its last clause is `function`.
+fn cost_of(parse: &Parse, pops: &Populations) -> LineCost {
     let mut stages = 0u64;
     let mut forks = Vec::new();
-    let mut i = 0usize;
-    loop {
-        match tokens.get(i).map(String::as_str) {
-            Some("execute") => {
-                let run = tokens[i + 1..].iter().position(|t| t == "run");
-                let end = run.map_or(tokens.len(), |r| i + 1 + r);
-                let subs = tokens[i + 1..end]
-                    .iter()
-                    .filter(|t| EXECUTE_STAGES.contains(t.as_str()))
-                    .count() as u64;
-                forks.extend(forks_of(&tokens[i + 1..end]));
-                match run {
-                    Some(_) => {
-                        stages += subs;
-                        i = end + 1;
-                    }
-                    // A terminal `execute if …`: its last stage is the
-                    // command itself, run once per source.
-                    None => {
-                        return Some(LineCost {
-                            stages: stages + subs.saturating_sub(1),
-                            forks,
-                            calls: None,
-                        });
-                    }
-                }
-            }
-            Some("return") if tokens.get(i + 1).map(String::as_str) == Some("run") => {
+    for clause in &parse.clauses {
+        match clause.end {
+            ClauseEnd::Redirect if clause.is_execute() => {
                 stages += 1;
-                i += 2;
+                forks.extend(fork_of(clause, pops));
             }
-            _ => break,
+            ClauseEnd::Run if clause.is(&["return", "run"]) => stages += 1,
+            _ => {}
         }
     }
-    let calls = match tokens.get(i).map(String::as_str) {
-        Some("function") => tokens.get(i + 1).cloned(),
-        _ => None,
-    };
-    Some(LineCost {
+    let last = parse.last();
+    let calls = (last.path().first() == Some(&"function"))
+        .then(|| last.arg("name").map(str::to_string))
+        .flatten();
+    LineCost {
         stages,
         forks,
         calls,
+    }
+}
+
+/// One line read through the walk: its cost, and the parse it was taken
+/// from — the most adverse of the line's parses, the one whose tail runs for
+/// the most sources at a full party, then the one with the most stages. A
+/// line the pinned tree does not parse (a PackTest-only command in the
+/// validation overlay) is one command, with no fork and no call. `None` for a
+/// blank line or a comment.
+fn read_line(line: &str, pops: &Populations) -> Option<Line> {
+    let parses = match CommandTree::pinned().parse_line(line) {
+        Ok(p) if p.is_empty() => return None,
+        Ok(p) => p,
+        Err(_) => {
+            return Some(Line {
+                cost: LineCost {
+                    stages: 0,
+                    forks: Vec::new(),
+                    calls: None,
+                },
+                parse: None,
+            });
+        }
+    };
+    let mut best: Option<(LineCost, Parse)> = None;
+    for parse in parses {
+        let cost = cost_of(&parse, pops);
+        let worse = best
+            .as_ref()
+            .is_none_or(|(b, _)| (cost.sources(PARTY), cost.stages) > (b.sources(PARTY), b.stages));
+        if worse {
+            best = Some((cost, parse));
+        }
+    }
+    best.map(|(cost, parse)| Line {
+        cost,
+        parse: Some(parse),
     })
+}
+
+/// The cost of one line, with no population declared; `None` for a blank
+/// line or a comment.
+pub fn line_cost(line: &str) -> Option<LineCost> {
+    read_line(line, &Populations::new()).map(|l| l.cost)
 }
 
 /// Pack a one-shot sequence of lines that call no function into steps, each
@@ -432,6 +564,13 @@ pub struct ChainLedger {
     /// The lines whose fork only the game's fork limit bounds, as
     /// `(function, why)`, in the functions' order.
     pub fork_limited: Vec<(String, String)>,
+    /// The lines whose fork the population of an engine tag bounds.
+    pub population_bound: usize,
+    /// The populations the tree declares and confirms ([`populations`]).
+    pub populations: Populations,
+    /// The tags the tree declares a population for and does not confirm,
+    /// with why: a fork over one stays at the game's fork limit.
+    pub unconfirmed: Vec<(String, String)>,
     /// The quota the delve's `load` declares for every later context
     /// (`gamerule max_command_sequence_length <n>`), if it declares one.
     pub declared: Option<u64>,
@@ -511,6 +650,9 @@ impl ChainLedger {
                 },
             })).collect::<Vec<_>>(),
             "at_the_fork_limit": self.fork_limited.len(),
+            "population_bound": self.population_bound,
+            "populations": self.populations,
+            "unconfirmed": self.unconfirmed.iter().map(|(t, why)| serde_json::json!({ "tag": t, "why": why })).collect::<Vec<_>>(),
             "fork_limit": MAX_COMMAND_FORKS,
             "quantifier": "per root, at a full party: a fork over the players multiplies its tail by the party, a fork over other entities by its selector's limit, or by the game's fork limit when it states none",
         })
@@ -534,8 +676,9 @@ impl ChainLedger {
             "chain binding: {} shipped function(s) measured, {} counted loop(s), {} world-build \
              step(s); longest chain {n} (`{f}`) at a party of {} ({sn} (`{sf}`) at one player), \
              against {limit}, and {} function(s) a `load` runs against {}; {} line(s) fork over \
-             entities only the game's fork limit of {MAX_COMMAND_FORKS} bounds; {} refused \
-             (DW0984).",
+             entities only the game's fork limit of {MAX_COMMAND_FORKS} bounds, {} over the \
+             bodies of an engine tag whose population the build declares ({} tag(s) confirmed, \
+             {} not); {} refused (DW0984).",
             self.functions,
             self.counted_loops,
             self.build_steps,
@@ -543,6 +686,9 @@ impl ChainLedger {
             self.load_rooted.len(),
             self.limit().min(MAX_COMMAND_SEQUENCE_LENGTH),
             self.fork_limited.len(),
+            self.population_bound,
+            self.populations.len(),
+            self.unconfirmed.len(),
             self.refused().len()
         )
     }
@@ -572,25 +718,60 @@ fn tag_id(path: &str) -> Option<String> {
     (!ns.contains('/')).then(|| format!("#{ns}:{name}"))
 }
 
-/// A line's tokens, as the command validator splits them.
-fn tokens_of(line: &str) -> Vec<String> {
-    let t = line.trim();
-    let t = t.strip_prefix('$').unwrap_or(t);
-    let t = t.strip_prefix('/').unwrap_or(t);
-    match tokenize(t) {
-        Ok((tokens, _)) => tokens,
-        Err(_) => t.split_whitespace().map(str::to_string).collect(),
+/// One measured line: its cost and the parse it was read from.
+struct Line {
+    cost: LineCost,
+    parse: Option<Parse>,
+}
+
+impl Line {
+    /// The tokens the parse took, empty for a line the tree does not parse.
+    fn tokens(&self) -> Vec<&str> {
+        self.parse
+            .as_ref()
+            .map(|p| p.tokens().collect())
+            .unwrap_or_default()
+    }
+
+    /// The line as one clause at `path`, with the tokens of its arguments
+    /// `args` — `None` for any other line.
+    fn only<'a>(&'a self, path: &[&str], args: &[&str]) -> Option<Vec<&'a str>> {
+        let parse = self.parse.as_ref()?;
+        let [clause] = parse.clauses.as_slice() else {
+            return None;
+        };
+        if !clause.is(path) {
+            return None;
+        }
+        args.iter().map(|a| clause.arg(a)).collect()
+    }
+
+    /// The `if score <h> <o> matches <range>` stage before the line's first
+    /// `run`, as `(h, o, range)`.
+    fn score_guard(&self) -> Option<(&str, &str, &str)> {
+        let parse = self.parse.as_ref()?;
+        parse
+            .clauses
+            .iter()
+            .take_while(|c| c.end != ClauseEnd::Run)
+            .find(|c| {
+                c.end == ClauseEnd::Redirect
+                    && c.is(&[
+                        "execute",
+                        "if",
+                        "score",
+                        "target",
+                        "targetObjective",
+                        "matches",
+                        "range",
+                    ])
+            })
+            .and_then(|c| Some((c.arg("target")?, c.arg("targetObjective")?, c.arg("range")?)))
     }
 }
 
-/// One measured line: its cost and its tokens.
-struct Line {
-    cost: LineCost,
-    tokens: Vec<String>,
-}
-
 /// Does the line name the score `h o` anywhere?
-fn touches(tokens: &[String], h: &str, o: &str) -> bool {
+fn touches(tokens: &[&str], h: &str, o: &str) -> bool {
     tokens.windows(2).any(|w| w[0] == h && w[1] == o)
 }
 
@@ -607,42 +788,48 @@ fn counted_loops(bodies: &BTreeMap<String, Vec<Line>>) -> BTreeMap<String, u64> 
             continue;
         };
         // The guard: `if score <h> <o> matches ..<n>`, the same on every self call.
-        let guard = |t: &[String]| -> Option<(String, String, i64)> {
-            let run = t.iter().position(|x| x == "run")?;
-            t[..run].windows(6).find_map(|w| {
-                (w[0] == "if" && w[1] == "score" && w[4] == "matches")
-                    .then(|| w[5].strip_prefix(".."))
-                    .flatten()
-                    .and_then(|n| n.parse::<i64>().ok())
-                    .map(|n| (w[2].clone(), w[3].clone(), n))
-            })
+        let guard = |l: &Line| -> Option<(String, String, i64)> {
+            let (h, o, range) = l.score_guard()?;
+            let n = range.strip_prefix("..")?.parse::<i64>().ok()?;
+            Some((h.to_string(), o.to_string(), n))
         };
-        let Some((h, o, n)) = guard(&body[first_call].tokens) else {
+        let Some((h, o, n)) = guard(&body[first_call]) else {
             continue;
         };
         if self_calls
             .iter()
-            .any(|&i| guard(&body[i].tokens) != Some((h.clone(), o.clone(), n)))
+            .any(|&i| guard(&body[i]) != Some((h.clone(), o.clone(), n)))
         {
             continue;
         }
         // The count: one unconditional `add <h> <o> 1` before the first call,
         // and no other line of the body writes the score.
-        let is_add = |t: &[String]| {
-            t.len() == 6
-                && t[..3] == ["scoreboard", "players", "add"]
-                && t[3] == h
-                && t[4] == o
-                && t[5] == "1"
+        const ADD: [&str; 6] = [
+            "scoreboard",
+            "players",
+            "add",
+            "targets",
+            "objective",
+            "score",
+        ];
+        const SET: [&str; 6] = [
+            "scoreboard",
+            "players",
+            "set",
+            "targets",
+            "objective",
+            "score",
+        ];
+        let is_add = |l: &Line| {
+            l.only(&ADD, &["targets", "objective", "score"])
+                .is_some_and(|a| a == [h.as_str(), o.as_str(), "1"])
         };
-        let adds: Vec<usize> = (0..body.len())
-            .filter(|&i| is_add(&body[i].tokens))
-            .collect();
+        let adds: Vec<usize> = (0..body.len()).filter(|&i| is_add(&body[i])).collect();
         if adds.len() != 1 || adds[0] > first_call {
             continue;
         }
         if (0..body.len()).any(|i| {
-            touches(&body[i].tokens, &h, &o) && !is_add(&body[i].tokens) && !self_calls.contains(&i)
+            touches(&body[i].tokens(), &h, &o) && !is_add(&body[i]) && !self_calls.contains(&i)
         }) {
             continue;
         }
@@ -660,15 +847,11 @@ fn counted_loops(bodies: &BTreeMap<String, Vec<Line>>) -> BTreeMap<String, u64> 
                 let last = cbody[..i]
                     .iter()
                     .rev()
-                    .find(|l| touches(&l.tokens, &h, &o))
-                    .map(|l| &l.tokens);
-                let k = last.and_then(|t| {
-                    (t.len() == 6
-                        && t[..3] == ["scoreboard", "players", "set"]
-                        && t[3] == h
-                        && t[4] == o)
-                        .then(|| t[5].parse::<i64>().ok())
-                        .flatten()
+                    .find(|l| touches(&l.tokens(), &h, &o));
+                let k = last.and_then(|l| {
+                    l.only(&SET, &["targets", "objective", "score"])
+                        .filter(|a| a[0] == h && a[1] == o)
+                        .and_then(|a| a[2].parse::<i64>().ok())
                 });
                 match k {
                     Some(k) => start = Some(start.map_or(k, |s| s.min(k))),
@@ -694,6 +877,7 @@ pub fn measure(out: &BuildOutput) -> ChainLedger {
 
 /// [`measure`] at a party of `party` players.
 pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
+    let (pops, unconfirmed) = populations(out);
     let mut bodies: BTreeMap<String, Vec<Line>> = BTreeMap::new();
     let mut tags: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (path, bytes) in out {
@@ -703,12 +887,7 @@ pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
             bodies
                 .entry(id)
                 .or_default()
-                .extend(body.lines().filter_map(|l| {
-                    line_cost(l).map(|cost| Line {
-                        cost,
-                        tokens: tokens_of(l),
-                    })
-                }));
+                .extend(body.lines().filter_map(|l| read_line(l, &pops)));
         } else if let Some(id) = tag_id(path)
             && let Ok(v) = serde_json::from_slice::<serde_json::Value>(bytes)
         {
@@ -756,6 +935,18 @@ pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
                 })
             })
             .collect(),
+        population_bound: bodies
+            .values()
+            .flatten()
+            .filter(|l| {
+                l.cost
+                    .forks
+                    .iter()
+                    .any(|f| matches!(f, Fork::Bodies { .. }))
+            })
+            .count(),
+        populations: pops,
+        unconfirmed,
         declared: declared(out, &bodies),
         load_rooted: load_rooted(&bodies, &tags),
     }
@@ -783,9 +974,9 @@ fn declared(out: &BuildOutput, bodies: &BTreeMap<String, Vec<Line>>) -> Option<u
         .iter()
         .filter_map(|f| bodies.get(f))
         .flatten()
-        .filter_map(|l| match l.tokens.as_slice() {
-            [g, r, n] if g == "gamerule" && r == SEQUENCE_RULE => n.parse::<u64>().ok(),
-            _ => None,
+        .filter_map(|l| {
+            l.only(&["gamerule", SEQUENCE_RULE, "value"], &["value"])
+                .and_then(|v| v[0].parse::<u64>().ok())
         })
         .rfind(|n| *n <= RULE_MAX)
 }
@@ -902,10 +1093,9 @@ impl Measurer<'_> {
                 None => Chain::Bounded(1),
             };
             pass = match tail {
-                Chain::Bounded(n) => Chain::Bounded(
-                    p.saturating_add(line.cost.stages)
-                        .saturating_add(sources.saturating_mul(n)),
-                ),
+                Chain::Bounded(n) => {
+                    Chain::Bounded(p.saturating_add(units(&line.cost, sources, n)))
+                }
                 other => other,
             };
         }
@@ -919,6 +1109,90 @@ impl Measurer<'_> {
     }
 }
 
+/// The quota one line spends: its stages once, then its tail — the command it
+/// ends in, or the chain of the function it calls — once per source.
+fn units(cost: &LineCost, sources: u64, tail: u64) -> u64 {
+    cost.stages.saturating_add(sources.saturating_mul(tail))
+}
+
+/// The line of `body` a refusal of its function is at, 1-based: the first
+/// that calls a function whose chain refuses, else the one that spends the
+/// most.
+fn refused_line(ledger: &ChainLedger, body: &str) -> usize {
+    let refused: BTreeSet<&str> = ledger.refused().into_iter().map(|(f, _)| f).collect();
+    let mut costliest = (0u64, 1usize);
+    for (i, raw) in body.lines().enumerate() {
+        let Some(line) = read_line(raw, &ledger.populations) else {
+            continue;
+        };
+        if let Some(callee) = &line.cost.calls
+            && refused.contains(callee.as_str())
+        {
+            return i + 1;
+        }
+        let tail = line
+            .cost
+            .calls
+            .as_ref()
+            .and_then(|c| ledger.chains.get(c))
+            .and_then(Chain::bounded)
+            .unwrap_or(1);
+        let u = units(&line.cost, line.cost.sources(ledger.party), tail);
+        if u > costliest.0 {
+            costliest = (u, i + 1);
+        }
+    }
+    costliest.1
+}
+
+/// The first function the campaign's `content/` shipped that `f` calls in
+/// the same tick, directly or through emitted functions, as `(id, file)`.
+fn calls_authored(
+    out: &BuildOutput,
+    ledger: &ChainLedger,
+    authored: &crate::compiler::finished::Authored,
+    f: &str,
+) -> Option<(String, String)> {
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![f.to_string()];
+    while let Some(id) = stack.pop() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        if id != f
+            && let Some((_, file)) = authored.function(&id)
+        {
+            return Some((id, file.to_string()));
+        }
+        if id.starts_with('#') {
+            let members: Vec<String> = out
+                .iter()
+                .filter(|(p, _)| tag_id(p).as_deref() == Some(id.as_str()))
+                .filter_map(|(_, b)| serde_json::from_slice::<serde_json::Value>(b).ok())
+                .flat_map(|v| v["values"].as_array().cloned().unwrap_or_default())
+                .filter_map(|e| e.as_str().or_else(|| e["id"].as_str()).map(str::to_string))
+                .collect();
+            stack.extend(members.into_iter().rev());
+            continue;
+        }
+        let Some(body) = out
+            .iter()
+            .find(|(p, _)| function_id(p).as_deref() == Some(id.as_str()))
+            .and_then(|(_, b)| std::str::from_utf8(b).ok())
+        else {
+            continue;
+        };
+        let mut callees: Vec<String> = body
+            .lines()
+            .filter_map(|l| read_line(l, &ledger.populations))
+            .filter_map(|l| l.cost.calls)
+            .collect();
+        callees.reverse();
+        stack.extend(callees);
+    }
+    None
+}
+
 /// A coded refusal of [`check`].
 #[derive(Debug, Clone)]
 pub struct ChainRefusal {
@@ -929,13 +1203,20 @@ pub struct ChainRefusal {
 }
 
 /// [`measure`], refusing a tree with a function over the limit (`DW0984`).
-pub fn check(out: &BuildOutput) -> Result<ChainLedger, ChainRefusal> {
+///
+/// Every file is measured ([`crate::compiler::finished::CHAIN`]): a refused
+/// function a campaign's `content/` shipped is the author's to bound, and is
+/// refused first, in the author's words at its file and line.
+pub fn check(
+    out: &BuildOutput,
+    authored: &crate::compiler::finished::Authored,
+) -> Result<ChainLedger, ChainRefusal> {
     let ledger = measure(out);
     let refused = ledger.refused();
-    if let Some((f, c)) = refused.first() {
+    let what = |f: &str, c: &Chain| {
         let limit = ledger.limit_of(f);
-        let what = match c {
-            Chain::Bounded(n) if ledger.load_rooted.contains(*f) => format!(
+        match c {
+            Chain::Bounded(n) if ledger.load_rooted.contains(f) => format!(
                 "costs {n} units of command quota inside a `load` context, which runs before \
                  any declared limit and holds {limit}"
             ),
@@ -953,7 +1234,54 @@ pub fn check(out: &BuildOutput) -> Result<ChainLedger, ChainRefusal> {
             Chain::Recursive => {
                 "reaches a call cycle in the same tick, so no bound on its chain exists".to_string()
             }
-        };
+        }
+    };
+    let mine: Vec<((&str, &str), &str, &Chain)> = refused
+        .iter()
+        .filter_map(|(f, c)| Some((authored.function(f)?, *f, *c)))
+        .collect();
+    if let Some(((at, file), f, c)) = mine.first() {
+        let body = out
+            .get(*at)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or("");
+        let line = refused_line(&ledger, body);
+        return Err(ChainRefusal {
+            code: DW_CHAIN_OVER_LIMIT,
+            message: format!(
+                "`{file}` line {line}: the function `{f}`, with every function it calls in the \
+                 same tick, {}. Past the limit of the context it runs in \
+                 (`{SEQUENCE_RULE}`, {MAX_COMMAND_SEQUENCE_LENGTH} by default on the pinned \
+                 server) the server stops the function part-way and logs `Command execution \
+                 stopped due to limit`. Bound it: give a loop a count it ends at, or split the \
+                 work across ticks (`schedule function`). {} authored function(s) refused in \
+                 all (at {file}:{line})",
+                what(f, c),
+                mine.len()
+            ),
+        });
+    }
+    if let Some((f, c, (g, file))) = refused
+        .iter()
+        .find_map(|(f, c)| Some((*f, *c, calls_authored(out, &ledger, authored, f)?)))
+    {
+        return Err(ChainRefusal {
+            code: DW_CHAIN_OVER_LIMIT,
+            message: format!(
+                "the function `{f}`, with every function it calls in the same tick, {}, and it \
+                 runs the campaign's own `{g}` (`{file}`) inside that chain. Past the limit of \
+                 the context it runs in (`{SEQUENCE_RULE}`, {MAX_COMMAND_SEQUENCE_LENGTH} by \
+                 default on the pinned server) the server stops the function part-way and logs \
+                 `Command execution stopped due to limit`. Bound it: make `{file}` cheaper, give \
+                 a loop a count it ends at, split the work across ticks (`schedule function`), \
+                 or run it for fewer bodies. {} shipped function(s) refused in all",
+                what(f, c),
+                refused.len()
+            ),
+        });
+    }
+    if let Some((f, c)) = refused.first() {
+        let what = what(f, c);
         return Err(ChainRefusal {
             code: DW_CHAIN_OVER_LIMIT,
             message: format!(
@@ -976,6 +1304,7 @@ pub fn check(out: &BuildOutput) -> Result<ChainLedger, ChainRefusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::finished::Authored;
 
     fn tree(fns: &[(&str, String)]) -> BuildOutput {
         fns.iter()
@@ -1129,10 +1458,13 @@ mod tests {
         // build declares the party's chain and the check holds it there.
         assert!(1 + 2 + each <= MAX_COMMAND_SEQUENCE_LENGTH);
         let bare = out.clone();
-        assert_eq!(check(&bare).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&bare, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
         let need = declare(&mut out).expect("a declaration");
         assert_eq!(need, 1 + 2 + PARTY * each);
-        assert!(check(&out).is_ok());
+        assert!(check(&out, &Authored::default()).is_ok());
     }
 
     /// A fork whose selector states no bound is held to the game's fork
@@ -1154,9 +1486,12 @@ mod tests {
             "{:?}",
             l.fork_limited
         );
-        assert_eq!(check(&out).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&out, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
         assert_eq!(declare(&mut out), Some(1 + 1 + MOST_SOURCES));
-        assert!(check(&out).is_ok());
+        assert!(check(&out, &Authored::default()).is_ok());
 
         let limited = tree(&[(
             "each",
@@ -1181,7 +1516,10 @@ mod tests {
         );
         const { assert!(MOST_SOURCES * 40_000 > RULE_MAX) };
         assert_eq!(declare(&mut past), None);
-        assert_eq!(check(&past).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&past, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
     }
 
     #[test]
@@ -1197,6 +1535,175 @@ mod tests {
         assert_eq!(l.functions, 2);
     }
 
+    /// An emitted function over the limit only because it runs an authored
+    /// one is refused in the author's terms, naming the authored file, and
+    /// never as an engine defect.
+    #[test]
+    fn an_emitted_chain_past_the_limit_through_authored_content_names_the_file() {
+        let mut out = tree(&[
+            (
+                "bundle",
+                "execute as @e[tag=dw_thing] at @s run function dw:count/bow".to_string(),
+            ),
+            ("count/bow", "say a\nsay b".to_string()),
+        ]);
+        out.insert(
+            "datapack/data/minecraft/tags/function/load.json".to_string(),
+            br#"{"values": ["dw:bundle"]}"#.to_vec(),
+        );
+        out.insert(
+            crate::compiler::authored::content::LEDGER.to_string(),
+            serde_json::to_vec(&serde_json::json!({
+                "rows": [{
+                    "file": "content/function/count/bow.mcfunction",
+                    "ships_at": "datapack/data/dw/function/count/bow.mcfunction",
+                }]
+            }))
+            .unwrap(),
+        );
+        let err = check(&out, &Authored::of(&out)).unwrap_err();
+        assert_eq!(err.code, DW_CHAIN_OVER_LIMIT);
+        assert!(
+            err.message.contains("`dw:bundle`")
+                && err
+                    .message
+                    .contains("`dw:count/bow` (`content/function/count/bow.mcfunction`)")
+                && !err.message.contains("ENGINE"),
+            "{}",
+            err.message
+        );
+        // The same tree with no authored file is the engine's.
+        let engine = check(&out, &Authored::default()).unwrap_err();
+        assert!(engine.message.starts_with("ENGINE SELF-CHECK FAILED"));
+    }
+
+    /// A tree with the population ledger declaring `dw_actor_x` at `n`.
+    fn declaring(mut out: BuildOutput, n: u64) -> BuildOutput {
+        out.insert(
+            POPULATION_LEDGER.to_string(),
+            serde_json::to_vec(&serde_json::json!({ "tags": { "dw_actor_x": n, "x_free": 1 } }))
+                .unwrap(),
+        );
+        out
+    }
+
+    /// The summons of an actor's bodies, in the three shapes that keep a
+    /// declared population: guarded on a tag the body carries, after a
+    /// removal of every carrier, and in place of a carrier a later line
+    /// removes.
+    fn kept_summons() -> Vec<(&'static str, String)> {
+        vec![
+            (
+                "stand",
+                "execute unless entity @e[tag=dw_actor_x] run summon minecraft:zombie 0 64 0 {Tags:[\"dw_actor_x\",\"dw_pup_x\"]}".to_string(),
+            ),
+            (
+                "unleash",
+                "execute at @e[tag=dw_pup_x,limit=1] run summon minecraft:zombie ~ ~ ~ {Tags:[\"dw_actor_x\"]}\n\
+                 execute as @e[tag=dw_pup_x] run data merge entity @s {Tags:[\"dw_unseen\"],NoAI:1b}".to_string(),
+            ),
+            (
+                "restand",
+                "kill @e[tag=dw_actor_x]\nsummon minecraft:zombie 0 64 0 {Tags:[\"dw_actor_x\"]}".to_string(),
+            ),
+            (
+                "box",
+                "execute at @e[tag=dw_pup_x,limit=1] unless entity @e[tag=dw_abody_x] run summon minecraft:interaction ~ ~ ~ {Tags:[\"dw_actor_x\",\"dw_abody_x\"]}".to_string(),
+            ),
+        ]
+    }
+
+    /// **A fork over an engine tag the build declares** is its population,
+    /// once every summon of the tag keeps it; a tag outside the engine's
+    /// prefix is never read, and a tree that declares nothing is held to the
+    /// fork limit as before.
+    #[test]
+    fn a_fork_over_a_declared_body_tag_is_its_population() {
+        let mut fns = kept_summons();
+        fns.push((
+            "each",
+            "execute as @e[tag=dw_actor_x] at @s run function dw:bow\n\
+             execute as @e[tag=x_free] run say free"
+                .to_string(),
+        ));
+        fns.push(("bow", "say a\nsay b".to_string()));
+        let bare = tree(&fns);
+        assert_eq!(
+            measure(&bare).chains["dw:each"],
+            Chain::Bounded(1 + 2 + MOST_SOURCES * 3 + 1 + MOST_SOURCES),
+            "nothing declared: both forks at the fork limit"
+        );
+        let l = measure(&declaring(bare, 3));
+        assert_eq!(l.populations.get("dw_actor_x"), Some(&3));
+        assert!(!l.populations.contains_key("x_free"), "not the engine's");
+        assert!(l.unconfirmed.is_empty(), "{:?}", l.unconfirmed);
+        assert_eq!(
+            l.chains["dw:each"],
+            Chain::Bounded(1 + 2 + 3 * 3 + 1 + MOST_SOURCES)
+        );
+        assert_eq!(l.population_bound, 1);
+        assert!(l.binding().contains("1 over the bodies of an engine tag"));
+        // A stated limit below the population stands.
+        let limited = declaring(
+            tree(&[(
+                "each",
+                "execute as @e[tag=dw_actor_x,limit=2] run say hi".to_string(),
+            )]),
+            3,
+        );
+        assert_eq!(
+            measure(&limited).chains["dw:each"],
+            Chain::Bounded(1 + 1 + 2)
+        );
+    }
+
+    /// A declaration the tree does not keep bounds nothing: each line that
+    /// could give the tag to more entities than the count leaves the fork at
+    /// the game's limit, and the ledger says why.
+    #[test]
+    fn a_population_the_tree_does_not_keep_bounds_nothing() {
+        for (breaker, why) in [
+            (
+                "summon minecraft:zombie 0 64 0 {Tags:[\"dw_actor_x\"]}",
+                "no guard",
+            ),
+            ("tag @e[type=minecraft:zombie] add dw_actor_x", "adds it"),
+            (
+                "execute as @e[tag=dw_pup_x] run data merge entity @s {Tags:[\"dw_actor_x\"]}",
+                "no `summon`",
+            ),
+            (
+                "execute as @e[tag=dw_pup_x] run summon minecraft:zombie ~ ~ ~ {Tags:[\"dw_actor_x\"]}",
+                "more than one source",
+            ),
+            (
+                "execute at @e[tag=dw_pup_x,limit=1] run summon minecraft:zombie ~ ~ ~ {Tags:[\"dw_actor_x\"]}",
+                "no guard",
+            ),
+            ("$tag @s add $(t) dw_actor_x", "macro"),
+        ] {
+            let mut fns = kept_summons();
+            fns.push((
+                "each",
+                "execute as @e[tag=dw_actor_x] run say hi".to_string(),
+            ));
+            fns.push(("broken", breaker.to_string()));
+            let l = measure(&declaring(tree(&fns), 3));
+            assert!(l.populations.is_empty(), "{breaker}");
+            assert_eq!(l.unconfirmed.len(), 1, "{breaker}");
+            assert!(
+                l.unconfirmed[0].1.contains(why),
+                "{breaker}: {:?}",
+                l.unconfirmed
+            );
+            assert_eq!(
+                l.chains["dw:each"],
+                Chain::Bounded(1 + 1 + MOST_SOURCES),
+                "{breaker}"
+            );
+        }
+    }
+
     /// `DW0984` on a crafted chain: no single function is near the limit, but
     /// one tick's chain through them is past it.
     #[test]
@@ -1208,7 +1715,7 @@ mod tests {
             ("left", body.clone()),
             ("right", body),
         ]);
-        let err = check(&out).unwrap_err();
+        let err = check(&out, &Authored::default()).unwrap_err();
         assert_eq!(err.code, DW_CHAIN_OVER_LIMIT);
         assert_eq!(err.code.id(), "DW0984");
         assert!(err.message.contains("`dw:root`"), "{}", err.message);
@@ -1223,7 +1730,7 @@ mod tests {
             "loop",
             "execute if entity @s run function dw:loop".to_string(),
         )]);
-        let err = check(&out).unwrap_err();
+        let err = check(&out, &Authored::default()).unwrap_err();
         assert_eq!(err.code.id(), "DW0984");
         assert!(err.message.contains("call cycle"), "{}", err.message);
     }
@@ -1244,7 +1751,7 @@ mod tests {
         // command, 2), the guard line (`unless`, `if`, `positioned` + the
         // call's line, 4) — 8; 256 passes.
         assert_eq!(l.chains["dw:ray"], Chain::Bounded(8 * 256));
-        assert!(check(&out).is_ok());
+        assert!(check(&out, &Authored::default()).is_ok());
 
         // Entered without setting the count first: no bound.
         let unset = tree(&[
@@ -1252,7 +1759,10 @@ mod tests {
             ("cast", "function dw:ray".to_string()),
         ]);
         assert_eq!(measure(&unset).counted_loops, 0);
-        assert_eq!(check(&unset).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&unset, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
 
         // A body that writes the count a second time is not one.
         let rewound = tree(&[
@@ -1260,7 +1770,10 @@ mod tests {
             ("cast", cast),
         ]);
         assert_eq!(measure(&rewound).counted_loops, 0);
-        assert_eq!(check(&rewound).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&rewound, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
     }
 
     /// A delve whose tick runs `n` lines, each a separate source of `setblock`,
@@ -1293,7 +1806,10 @@ mod tests {
         let over = (MAX_COMMAND_SEQUENCE_LENGTH as usize) + 1979;
         let mut out = delve(over, "function dw:setup");
         let bare = out.clone();
-        assert_eq!(check(&bare).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&bare, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
 
         let need = declare(&mut out).expect("a declaration");
         assert_eq!(need, over as u64 + 1, "the call and every line");
@@ -1303,7 +1819,7 @@ mod tests {
             load.lines().next(),
             Some(format!("gamerule max_command_sequence_length {need}").as_str())
         );
-        let l = check(&out).expect("every source within its context's limit");
+        let l = check(&out, &Authored::default()).expect("every source within its context's limit");
         assert_eq!(l.declared, Some(need));
         assert_eq!(l.longest(), Some(("dw:tick", need)));
         assert!(l.load_rooted.contains("dw:load") && l.load_rooted.contains("dw:setup"));
@@ -1315,7 +1831,10 @@ mod tests {
         let mut body = grown[&tick].clone();
         body.extend_from_slice(b"say one more\n");
         grown.insert(tick, body);
-        assert_eq!(check(&grown).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&grown, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
     }
 
     /// The default holds: nothing is declared and the tree is untouched.
@@ -1325,7 +1844,7 @@ mod tests {
         let before = out.clone();
         assert_eq!(declare(&mut out), None);
         assert_eq!(out, before);
-        assert_eq!(check(&out).unwrap().declared, None);
+        assert_eq!(check(&out, &Authored::default()).unwrap().declared, None);
     }
 
     /// The declaration does not reach the context that runs it: a `load` past
@@ -1340,7 +1859,7 @@ mod tests {
             setup,
             "setblock 0 0 0 minecraft:stone\n".repeat(over).into_bytes(),
         );
-        let err = check(&out).unwrap_err();
+        let err = check(&out, &Authored::default()).unwrap_err();
         assert!(err.message.contains("`load` context"), "{}", err.message);
         // Nor does a declaration outside a `load` entry count.
         let mut moved = delve(over, "function dw:setup");
@@ -1349,7 +1868,10 @@ mod tests {
         body.extend_from_slice(&moved[&tick]);
         moved.insert(tick, body);
         assert_eq!(measure(&moved).declared, None);
-        assert_eq!(check(&moved).unwrap_err().code.id(), "DW0984");
+        assert_eq!(
+            check(&moved, &Authored::default()).unwrap_err().code.id(),
+            "DW0984"
+        );
     }
 
     /// A tick that also calls `load` settles on the measure with the
@@ -1363,7 +1885,7 @@ mod tests {
         body.extend_from_slice(&out[&tick]);
         out.insert(tick, body);
         let need = declare(&mut out).unwrap();
-        assert!(check(&out).is_ok());
+        assert!(check(&out, &Authored::default()).is_ok());
         assert_eq!(measure(&out).longest().unwrap().1, need);
     }
 
@@ -1374,5 +1896,41 @@ mod tests {
         assert_eq!(s.iter().map(Vec::len).collect::<Vec<_>>(), vec![4, 4, 2]);
         assert_eq!(s.concat(), lines);
         assert!(steps(&[], 4).is_empty());
+    }
+
+    /// **A refused function a campaign shipped is the author's** (spec-0144
+    /// §2): a self-call with no count is refused in the author's words at the
+    /// line that recurses, and the same function in an emitted file is still
+    /// the engine's defect.
+    #[test]
+    fn an_authored_cycle_is_the_authors_and_an_emitted_one_the_engines() {
+        let at = "datapack/data/dw/function/again.mcfunction";
+        let mut out = tree(&[("again", "say once\nfunction dw:again\n".to_string())]);
+        let engine = check(&out, &Authored::default()).unwrap_err();
+        assert!(
+            engine.message.starts_with("ENGINE SELF-CHECK FAILED"),
+            "{}",
+            engine.message
+        );
+        out.insert(
+            crate::compiler::authored::content::LEDGER.to_string(),
+            serde_json::to_vec(&serde_json::json!({
+                "rows": [{ "file": "content/function/again.mcfunction", "ships_at": at }]
+            }))
+            .unwrap(),
+        );
+        let mine = check(&out, &Authored::of(&out)).unwrap_err();
+        assert_eq!(mine.code, DW_CHAIN_OVER_LIMIT);
+        assert!(
+            mine.message
+                .starts_with("`content/function/again.mcfunction` line 2:")
+                && mine.message.contains("call cycle")
+                && mine
+                    .message
+                    .contains("(at content/function/again.mcfunction:2)")
+                && !mine.message.contains("ENGINE"),
+            "{}",
+            mine.message
+        );
     }
 }
