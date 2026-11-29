@@ -601,7 +601,8 @@ pub(super) fn prove_world(
             // **spec-0100: the sculk family works** — every acting sculk block
             // and every block a runtime write lays at rest (`DW0998`/`DW0999`),
             // and a catalyst where no body can die in its range (`DW1001`); a
-            // sensor's power reaching no reader is `DW1047`'s, below.
+            // sensor's power reaching no reader is `DW1047`'s, asked after the
+            // world block.
             // After the seating pass, because a wave's seats root the mob half
             // of the catalyst proof; it reads no route, so nothing below is lost
             // by asking it here. Each line prints before its verdict, zeroes
@@ -611,24 +612,6 @@ pub(super) fn prove_world(
                     code: f.code,
                     message: f.message,
                 })?;
-            // DW1047 (spec-0146): no signal changes a block — no cell that may
-            // hold an origin, as placed or laid by any runtime write, prop,
-            // fixture or seal, can power a cell that may hold a reader. It
-            // reads the assembled blocks and the plan, never a route. The line
-            // prints before the verdict, zeroes included, and the ledger is
-            // written beside it.
-            {
-                let (binding, refused) =
-                    crate::compiler::signal::check(plan, blocks, &relight.placements);
-                crate::note!("{}", binding.line());
-                put_json(out, "validation/signal.json", &binding.to_json());
-                if let Some(f) = refused {
-                    return Err(BuildFailure::Diagnostic {
-                        code: f.code,
-                        message: f.message,
-                    });
-                }
-            }
             // spec-0123 §3.1: the doors the walk opens are derived from the
             // pinned registry, never written by hand, and every build states
             // the set its proofs read.

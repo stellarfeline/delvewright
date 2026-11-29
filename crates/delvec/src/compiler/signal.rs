@@ -29,9 +29,10 @@
 //!
 //! **What a cell may hold** is `sculk::possible` over the writes the build
 //! gathers ([`model_writes`]): the block as placed, and every block a runtime
-//! write, a prop, a relight fixture or a shut gate's seal may lay there, all
-//! at once — every state the story can put the world in, so one pass judges
-//! every world the build writes.
+//! write, a prop, a relight fixture, a shut gate's seal, a collapse or an edit
+//! batch the world is built through may lay there, all at once — every state
+//! the story can put the world in, so one pass judges every world the build
+//! writes.
 //!
 //! **Where it is asked**: [`prove`] is the one implementation. The build asks
 //! it over the assembled world ([`check`]); every door a piece enters by
@@ -580,10 +581,17 @@ fn refusal(p: &Pair, count: usize) -> Failure {
 /// **Every write the build's world may receive**, as the rule reads it: every
 /// runtime write and prop the region model carries (`sculk::runtime_writes`),
 /// every block a pressable lays at setup (`pressable::props`), the relight
-/// fixtures, and every shut gate's block over its cells ([`shut_gates`]).
-/// Sorted and deduplicated (ADR-0006).
-pub fn model_writes(plan: &Plan, fixtures: &[crate::compiler::light::Placement]) -> Vec<Write> {
+/// fixtures, every shut gate's block over its cells ([`shut_gates`]), and the
+/// writes only the build knows (`extra`: a collapse's debris and floor, an edit
+/// batch's block in a cell a later batch overwrites). Sorted and deduplicated
+/// (ADR-0006).
+pub fn model_writes(
+    plan: &Plan,
+    fixtures: &[crate::compiler::light::Placement],
+    extra: &[Write],
+) -> Vec<Write> {
     let mut writes = runtime_writes(plan);
+    writes.extend(extra.iter().cloned());
     writes.extend(fixtures.iter().map(|f| Write {
         region: (f.pos, f.pos),
         block: f.block.clone(),
@@ -618,8 +626,9 @@ pub fn check(
     plan: &Plan,
     blocks: &BlockMap,
     fixtures: &[crate::compiler::light::Placement],
+    extra: &[Write],
 ) -> (SignalBinding, Option<Failure>) {
-    let writes = model_writes(plan, fixtures);
+    let writes = model_writes(plan, fixtures, extra);
     let (mut b, refused) = prove(blocks, &writes);
     let gate_cells: BTreeSet<[i32; 3]> =
         shut_gates(plan).into_iter().flat_map(|g| g.cells).collect();
@@ -766,7 +775,7 @@ fn same_to_the_rule(a: &str, b: &str) -> bool {
 
 /// Whether a block can matter to the rule: it originates, reads or conducts
 /// a signal, or is an id the table does not hold.
-fn matters(name: &str) -> bool {
+pub(crate) fn matters(name: &str) -> bool {
     redstone_row(name).is_none()
         || redstone_source(name)
         || redstone_reader(name)

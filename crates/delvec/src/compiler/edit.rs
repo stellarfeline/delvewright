@@ -276,6 +276,11 @@ pub struct EditReplay {
     /// writes the region model dates at its `apply-edits`
     /// ([`crate::compiler::plan::Plan::with_edit_writes`]).
     pub by_effect_writes: BTreeMap<String, BTreeMap<[i32; 3], String>>,
+    /// Each batch applied at load's resolved cells, cell → block, in script
+    /// order: what the world holds while it is built, before a later batch
+    /// overwrites a cell (spec-0146 §4 reads them as writes the world may
+    /// receive).
+    pub load_writes: Vec<(String, BTreeMap<[i32; 3], String>)>,
     /// Per-batch outcomes, in script order.
     pub batches: Vec<BatchOutcome>,
     /// Advisory findings (`DW0353`/`DW0354`) raised during the replay, in batch
@@ -422,6 +427,7 @@ fn replay_with(
     let mut commands: Vec<String> = Vec::new();
     let mut by_effect: Vec<(String, Vec<String>)> = Vec::new();
     let mut by_effect_writes: BTreeMap<String, BTreeMap<[i32; 3], String>> = BTreeMap::new();
+    let mut load_writes: Vec<(String, BTreeMap<[i32; 3], String>)> = Vec::new();
     let mut batches: Vec<BatchOutcome> = Vec::new();
     let mut warnings: Vec<Diagnostic> = Vec::new();
     let mut placements: Vec<Placement> = Vec::new();
@@ -677,6 +683,7 @@ fn replay_with(
             bounds: bounds_of(batch_writes.keys())
                 .or_else(|| plan.massing_bounds.get(bid).copied()),
         });
+        load_writes.push((bid.to_string(), batch_writes));
     }
 
     Ok(Some(EditReplay {
@@ -684,6 +691,7 @@ fn replay_with(
         commands,
         by_effect,
         by_effect_writes,
+        load_writes,
         batches,
         warnings,
         placements,
