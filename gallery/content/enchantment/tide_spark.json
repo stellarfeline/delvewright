@@ -16,7 +16,7 @@
               "volume": 1.0
             },
             {
-              "function": "{{own:strike}}",
+              "function": "{{own:spark_strike}}",
               "type": "minecraft:run_function"
             }
           ],

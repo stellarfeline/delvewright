@@ -5,6 +5,6 @@
     }
   },
   "rewards": {
-    "function": "{{own:setup}}"
+    "function": "{{own:spark_ready}}"
   }
 }

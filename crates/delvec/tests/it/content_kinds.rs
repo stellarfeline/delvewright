@@ -22,7 +22,7 @@ const SPARK: &str = r##"{
         "effect": {
           "effects": [
             {"pitch": 1.2, "sound": "minecraft:block.amethyst_block.chime", "type": "minecraft:play_sound", "volume": 1.0},
-            {"function": "{{own:strike}}", "type": "minecraft:run_function"}
+            {"function": "{{own:spark_strike}}", "type": "minecraft:run_function"}
           ],
           "type": "minecraft:all_of"
         },
@@ -42,16 +42,16 @@ const SPARK: &str = r##"{
 const STRIKE: &[u8] = b"scoreboard players add #strikes own.strikes 1\n";
 const SETUP: &[u8] = b"scoreboard objectives add own.strikes dummy\n";
 const SETUP_ADV: &[u8] =
-    br##"{"criteria": {"joined": {"trigger": "minecraft:tick"}}, "rewards": {"function": "{{own:setup}}"}}"##;
+    br##"{"criteria": {"joined": {"trigger": "minecraft:tick"}}, "rewards": {"function": "{{own:spark_ready}}"}}"##;
 const BLADES: &[u8] = br##"{"values": ["minecraft:iron_sword"]}"##;
 
 /// One file of every JSON kind, each valid.
 fn every_kind() -> Vec<(&'static str, &'static [u8])> {
     vec![
         ("content/enchantment/spark.json", SPARK.as_bytes()),
-        ("content/function/strike.mcfunction", STRIKE),
-        ("content/function/setup.mcfunction", SETUP),
-        ("content/advancement/setup.json", SETUP_ADV),
+        ("content/function/spark_strike.mcfunction", STRIKE),
+        ("content/function/spark_ready.mcfunction", SETUP),
+        ("content/advancement/spark_ready.json", SETUP_ADV),
         (
             "content/predicate/raining.json",
             br##"{"condition": "minecraft:weather_check", "raining": true}"##,
@@ -115,7 +115,7 @@ fn every_json_kind_ships_and_the_sword_builds() {
     let spark =
         String::from_utf8(t["datapack/data/hello-world/enchantment/spark.json"].clone()).unwrap();
     assert!(spark.contains("\"#hello-world:blades\""), "{spark}");
-    assert!(spark.contains("\"hello-world:strike\""), "{spark}");
+    assert!(spark.contains("\"hello-world:spark_strike\""), "{spark}");
     let kit_line = t
         .iter()
         .filter(|(k, _)| k.starts_with("datapack/") && k.ends_with(".mcfunction"))
@@ -160,7 +160,7 @@ fn a_stack_names_an_enchantment_the_campaign_ships() {
     let bare = campaign(
         "ench-none",
         &[
-            ("content/function/strike.mcfunction", STRIKE),
+            ("content/function/spark_strike.mcfunction", STRIKE),
             ("content/tags/item/blades.json", BLADES),
         ],
     );
@@ -177,7 +177,7 @@ fn a_stack_names_an_enchantment_the_campaign_ships() {
         "ench-shipped",
         &[
             ("content/enchantment/spark.json", SPARK.as_bytes()),
-            ("content/function/strike.mcfunction", STRIKE),
+            ("content/function/spark_strike.mcfunction", STRIKE),
             ("content/tags/item/blades.json", BLADES),
         ],
     );
@@ -215,7 +215,7 @@ fn each_kind_is_refused_where_it_is_wrong() {
             "advancement-reward",
             "content/advancement/a.json",
             "{\"criteria\": {\"t\": {\"trigger\": \"minecraft:tick\"}}, \"rewards\": {\"function\": \"hello-world:nowhere\"}}",
-            "{\"criteria\": {\"t\": {\"trigger\": \"minecraft:tick\"}}, \"rewards\": {\"function\": \"hello-world:strike\"}}",
+            "{\"criteria\": {\"t\": {\"trigger\": \"minecraft:tick\"}}, \"rewards\": {\"function\": \"hello-world:spark_strike\"}}",
             "DW1148",
             "content/advancement/a.json#/rewards/function",
         ),
@@ -329,7 +329,7 @@ fn each_kind_is_refused_where_it_is_wrong() {
             &format!("kind-{name}"),
             &[
                 (rel, bad.as_bytes()),
-                ("content/function/strike.mcfunction", STRIKE),
+                ("content/function/spark_strike.mcfunction", STRIKE),
             ],
         );
         let got = content_codes(&dir);
@@ -340,7 +340,7 @@ fn each_kind_is_refused_where_it_is_wrong() {
             &format!("kind-{name}-repaired"),
             &[
                 (rel, good.as_bytes()),
-                ("content/function/strike.mcfunction", STRIKE),
+                ("content/function/spark_strike.mcfunction", STRIKE),
             ],
         );
         let got = content_codes(&dir);

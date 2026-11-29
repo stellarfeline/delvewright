@@ -22,7 +22,7 @@ What the engine checks is the key and its class. Whether the game accepts the va
 
 A campaign directory may hold `content/` beside its stage documents. A file at `content/<kind>/<path>.<ext>` ships in the delve's datapack at `data/<campaign id>/<kind>/<path>.<ext>`; it cannot reach another namespace.
 
-**The kinds.** `function` (`content/function/<path>.mcfunction`) and `tags/function` (`content/tags/function/<path>.json`, `{"values": [...]}`). Every other directory is refused.
+**The kinds.** `function` (`content/function/<path>.mcfunction`), and as `.json`: `advancement`, `predicate`, `enchantment`, and the tags `tags/function`, `tags/item`, `tags/block`, `tags/entity_type`, `tags/enchantment` (`{"values": [...]}`). Every other directory is refused.
 
 **A file.** Each path segment takes only `a-z`, `0-9`, `_`, `-` and `.`. A file is UTF-8 with no byte-order mark and lines ended by `\n` alone. Every file ships or is refused; there is no ignore list, and a symbolic link is refused.
 
@@ -48,6 +48,21 @@ A name is read everywhere in a file, quoted strings included, so `{{` cannot sta
 | writes blocks, moves or makes a body, changes what a player holds, or harms (`setblock`, `fill`, `tp`, `summon`, `give`, `kill`, `effect`, …) | `DW1149` | remove the line; the story's documents say it |
 | sets a rule of the world (`gamerule … <value>`, `difficulty <level>`, `time set`, `weather`, `team` writes, …), or writes a store that is the engine's | `DW1150` | remove it, or name the store as the content's own: a literal name, outside `dw.` (objectives) and `dw_` (tags), in the campaign's namespace (storages, bossbars, advancements, stopwatches) |
 | acts on the server (`reload`, `datapack enable`, …) | `DW1151` | remove the line |
+
+**What a JSON resource may hold.** The engine reads its discriminators and its references; the pinned game judges the rest when it loads the pack.
+
+| A resource that | Code | Repair |
+|---|---|---|
+| does not parse as JSON, or is a tag with no `values` array | `DW1145` | write it as the game's JSON |
+| names a trigger, a loot condition, an effect component, an effect `type` or an attribute the pinned game does not register | `DW1148` | name one the game registers; the message says which registry |
+| names a tag value, an item, an enchantment or a tag of them that neither the game nor the campaign has | `DW1148` | name a registered id, or ship the file (`{{own:<path>}}`) |
+| has a `parent`, a `rewards.function`, a `run_function` or a `reference` naming nothing the campaign ships | `DW1148` | point it at the campaign's own advancement, function or predicate |
+| rewards `loot`, `recipes` or `experience` | `DW1149` | remove it; reward with a function of the campaign's own |
+| carries an enchantment effect that writes blocks, makes, moves, harms or changes a body, or that no row of the table reads (`replace_block`, `summon_entity`, `damage_entity`, `apply_mob_effect`, `damage_protection`, …) | `DW1149` | remove it; what sounds, draws, tunes a blow or calls the campaign's own function is admitted |
+
+Admitted enchantment effects: the components `ammo_use`, `armor_effectiveness`, `block_experience`, `crossbow_charge_time`, `crossbow_charging_sounds`, `damage`, `item_damage`, `knockback`, `mob_experience`, `projectile_count`, `projectile_piercing`, `projectile_spread`, `repair_with_xp`, `smash_damage_per_fallen_block`, `trident_return_acceleration`, `trident_sound`; the components that hold effects, `post_attack`, `post_piercing_attack`, `hit_block`, `tick`, `projectile_spawned`, `location_changed`, judged by the effects they hold; the effects `play_sound`, `spawn_particles`, `change_item_damage`, `all_of` (judged by its members) and `run_function` of a function the campaign ships; `attributes` changing `attack_damage`, `attack_knockback`, `attack_speed`, `sweeping_damage_ratio` or `luck`.
+
+**An enchantment on a stack.** A stack's `enchantments` names a pinned enchantment or `<campaign id>:<path>` of a file under `content/enchantment/`; any other id is `DW0433`.
 
 At the build, a file whose shipped path the engine also writes, and a store a line of the engine's own names, are `DW1150`: rename the file or the store. A function nothing calls is counted and shipped.
 
