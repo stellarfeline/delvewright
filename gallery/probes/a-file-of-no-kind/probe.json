@@ -1,0 +1,11 @@
+{
+  "code": "DW1145",
+  "patch": [
+    {
+      "doc": "content/loot_table/count/prize.json",
+      "op": "add",
+      "value": "{\n  \"pools\": []\n}\n"
+    }
+  ],
+  "why": "The count's prize is written as a loot table, `content/loot_table/count/prize.json`. A loot table is not a kind `content/` admits in this step (its invoker is a write of Holdings), and every file under `content/` ships or is refused: no ignore list skips it. Refused at the file, naming the kind."
+}

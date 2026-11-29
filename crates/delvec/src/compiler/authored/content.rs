@@ -825,6 +825,68 @@ pub fn ship(
     Ok(b)
 }
 
+/// The key under which the `content` schema export names the document its
+/// units are bound from: `{"file": <a build's ledger>, "pointer": <the binding
+/// document in it>}`.
+pub const SCHEMA_LEDGER_KEY: &str = "x-delvewright-ledger";
+
+/// Where in [`LEDGER`] the binding document of the `content` stage sits.
+pub const BINDS_POINTER: &str = "/binds";
+
+/// **The `content` stage of `delvec schema --stage all`** (spec-0144 §11): the
+/// two enumerations a campaign's `content/` writes, the admitted kinds
+/// ([`KINDS`]) and the name kinds ([`NameKind::ALL`]), so the gallery's
+/// coverage gate enumerates them as units from the compiler's own export. The
+/// document they are bound from is not a stage document: it is the `binds`
+/// object of the build's ledger ([`LEDGER`] at [`BINDS_POINTER`], named under
+/// [`SCHEMA_LEDGER_KEY`]): the kinds that shipped a file and the name kinds
+/// resolved at least once.
+pub fn schema() -> Value {
+    let kinds: Vec<Value> = KINDS
+        .iter()
+        .map(|k| {
+            json!({
+                "type": "string",
+                "const": k.dir,
+                "description": format!(
+                    "`content/{}/<path>.{}`, shipped at `data/<ns>/{}/<path>.{}`.",
+                    k.dir, k.ext, k.dir, k.ext
+                ),
+            })
+        })
+        .collect();
+    let name_kinds: Vec<Value> = NameKind::ALL
+        .iter()
+        .map(|k| {
+            json!({
+                "type": "string",
+                "const": k.word(),
+                "description": format!("`{}`: {}.", names::written(*k, "<id>"), k.shape()),
+            })
+        })
+        .collect();
+    json!({
+        "title": "Content",
+        "description": "A campaign's `content/` directory (spec-0144): the kinds of resource it \
+                        ships and the kinds of name its files write. Bound from a build's \
+                        `validation/content.json`, not from a stage document.",
+        SCHEMA_LEDGER_KEY: { "file": LEDGER, "pointer": BINDS_POINTER },
+        "type": "object",
+        "properties": {
+            "kinds": {
+                "description": "The kinds of resource `content/` holds a file of.",
+                "type": "array",
+                "items": { "oneOf": kinds },
+            },
+            "names": {
+                "description": "The kinds of name a file under `content/` writes.",
+                "type": "array",
+                "items": { "oneOf": name_kinds },
+            },
+        },
+    })
+}
+
 /// The counts of the three tables this step reads: the command table's clause
 /// ends classed by a row over those the tree holds, the component table's
 /// classed components over the registry, and the enchantment-effect table's
@@ -892,7 +954,18 @@ fn ledger(
             )
         })
         .collect();
+    // The document the `content` stage's units are bound from ([`schema`]):
+    // each kind that shipped a file and each name kind resolved at least once.
+    let binds = json!({
+        "kinds": b.kinds.iter().filter(|(_, n)| **n > 0).map(|(k, _)| k.clone()).collect::<Vec<_>>(),
+        "names": NameKind::ALL
+            .iter()
+            .filter(|k| b.names.get(k).copied().unwrap_or(0) > 0)
+            .map(|k| k.word())
+            .collect::<Vec<_>>(),
+    });
     json!({
+        "binds": binds,
         "files": b.files,
         "kinds": b.kinds,
         "functions": b.functions,

@@ -95,10 +95,11 @@ impl Judge<'_> {
                 out.insert(Finding {
                     code: DW_AUTHORED_LINE_INVALID,
                     message: format!(
-                        "the pinned 1.21.11 command tree does not parse `{}` at the level a \
-                         delve's functions run at: it {}. A delve's server drops the whole \
-                         function that holds such a line, so nothing in it runs. Write a command \
-                         the game parses at `function-permission-level=2`",
+                        "the pinned 1.21.11 command tree, read at the level a delve's \
+                         functions run at, refuses `{}`: {}. A line the tree does not parse makes \
+                         a delve's server drop the whole function that holds it, so nothing in it \
+                         runs. Write the line as the reason says, a command the game parses at \
+                         `function-permission-level=2`",
                         line.trim(),
                         e.reason
                     ),

@@ -8,7 +8,12 @@
 //!   (`authored::function::Judge::line`, whose `DW1147` is its validity); a line
 //!   any two answer differently is red. The corpus is the gallery's whole
 //!   emitted tree and the gallery's authored functions (`gallery/content/
-//!   function/`) together. The counts are printed.
+//!   function/`, as shipped, each name expanded) together. The counts are
+//!   printed, and the authored side binds to more than zero functions.
+//! * **The two kinds of finished-tree check.** On the gallery's build every
+//!   authored file the content ledger names is withheld from each emission
+//!   check and read by each game check, and a self-call planted in an
+//!   authored function is refused by the command chain's check (`DW0984`).
 //! * **The prefixes.** Every objective, tag and team an emitted line of the
 //!   gallery names carries the prefix the emitter writes it under
 //!   (`compiler::reserved`), so the prefix half of the engine's names and the
@@ -21,8 +26,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use delvec::compiler::authored::function::{Judge, OwnResources};
+use delvec::compiler::chain;
 use delvec::compiler::commands::CommandTree;
 use delvec::compiler::emit::{BuildOutput, validate_emitted};
+use delvec::compiler::finished::{self, Authored, Kind};
 use delvec::compiler::reserved::{Reserved, reserved};
 
 /// Holds nothing: validity reads no resource.
@@ -48,9 +55,9 @@ fn authored_valid(tree: &CommandTree, line: &str) -> bool {
         .any(|f| f.code.id() == "DW1147")
 }
 
-/// The gallery's authored functions, by path under `gallery/content/function/`.
-fn authored_functions() -> BTreeMap<String, String> {
-    fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<String, String>) {
+/// The functions under `gallery/content/function/`, by campaign-relative path.
+fn content_functions() -> Vec<String> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) {
         let Ok(rd) = std::fs::read_dir(dir) else {
             return;
         };
@@ -59,17 +66,41 @@ fn authored_functions() -> BTreeMap<String, String> {
             if p.is_dir() {
                 walk(base, &p, out);
             } else if p.extension().is_some_and(|x| x == "mcfunction") {
-                out.insert(
-                    p.strip_prefix(base).unwrap().to_string_lossy().into_owned(),
-                    std::fs::read_to_string(&p).unwrap(),
+                out.push(
+                    p.strip_prefix(base)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/"),
                 );
             }
         }
     }
-    let base = common::repo_root().join("gallery/content/function");
-    let mut out = BTreeMap::new();
-    walk(&base, &base, &mut out);
+    let gallery = common::repo_root().join("gallery");
+    let mut out = Vec::new();
+    walk(&gallery, &gallery.join("content/function"), &mut out);
+    out.sort();
     out
+}
+
+/// The gallery's authored functions as the build shipped them (each name
+/// replaced by its expansion), by their authored file, read off the content
+/// ledger; every file under `gallery/content/function/` is one of them.
+fn authored_functions(out: &BuildOutput) -> BTreeMap<String, String> {
+    let authored = Authored::of(out);
+    let shipped: BTreeMap<String, String> = out
+        .iter()
+        .filter(|(p, _)| p.ends_with(".mcfunction"))
+        .filter_map(|(p, b)| {
+            let file = authored.file(p)?;
+            Some((file.to_string(), String::from_utf8(b.clone()).unwrap()))
+        })
+        .collect();
+    assert_eq!(
+        shipped.keys().cloned().collect::<Vec<_>>(),
+        content_functions(),
+        "the ledger names every function the gallery's content holds as shipped"
+    );
+    shipped
 }
 
 /// The gallery's primary, built once per run.
@@ -131,7 +162,7 @@ fn the_emitters_check_and_the_walk_agree_on_every_gallery_line() {
     // the emitter's check (`validate_line`, what `validate_emitted` runs) and
     // of the authored check.
     let (mut authored_lines, mut authored_fns) = (0usize, 0usize);
-    for (path, body) in authored_functions() {
+    for (path, body) in authored_functions(&out) {
         authored_fns += 1;
         for line in body.lines() {
             authored_lines += 1;
@@ -139,7 +170,7 @@ fn the_emitters_check_and_the_walk_agree_on_every_gallery_line() {
             if authored_valid(tree, line) != emitter_ok
                 || tree.parse_line(line).is_ok() != emitter_ok
             {
-                disagree.push(format!("gallery/content/function/{path}: {line}"));
+                disagree.push(format!("gallery/{path}: {line}"));
             }
         }
     }
@@ -155,8 +186,85 @@ fn the_emitters_check_and_the_walk_agree_on_every_gallery_line() {
         functions > 0 && lines > 0,
         "the corpus binds to the gallery"
     );
+    assert!(
+        authored_fns > 0 && authored_lines > 0,
+        "the authored side binds to the gallery's own functions"
+    );
     assert!(disagree.is_empty(), "{disagree:#?}");
     assert!(refused_by_emitter.is_empty(), "{refused_by_emitter:#?}");
+}
+
+/// spec-0144 §2: on the gallery's build, each authored file the content ledger
+/// names is withheld from every emission check and read by every game check;
+/// an answered check reads it to resolve against and judges it not. A self-call
+/// planted in a shipped authored function is refused by the command chain's
+/// check (`DW0984`), a game check.
+#[test]
+fn an_authored_gallery_function_is_withheld_from_emission_checks_and_judged_by_game_checks() {
+    let mut out = tree_of(gallery());
+    let authored = Authored::of(&out);
+    let functions = authored_functions(&out).len();
+    let paths: Vec<String> = out
+        .keys()
+        .filter(|p| authored.file(p).is_some())
+        .cloned()
+        .collect();
+    assert_eq!(paths.len(), authored.len(), "every ledger row ships");
+    assert!(functions > 0, "the gallery ships an authored function");
+    let (mut withheld, mut read) = (0usize, 0usize);
+    for check in finished::CHECKS {
+        let seen: Vec<bool> = finished::over(check, &mut out, &authored, |t| {
+            paths.iter().map(|p| t.contains_key(p)).collect()
+        });
+        for (p, present) in paths.iter().zip(&seen) {
+            assert_eq!(
+                *present,
+                check.kind != Kind::Emission,
+                "`{}` ({}) sees `{p}`",
+                check.name,
+                check.kind.word()
+            );
+            assert_eq!(
+                check.judges(&authored, p),
+                check.kind == Kind::Game,
+                "`{}` ({}) judges `{p}`",
+                check.name,
+                check.kind.word()
+            );
+        }
+        if check.kind == Kind::Emission {
+            withheld += 1;
+        } else if check.kind == Kind::Game {
+            read += 1;
+        }
+    }
+    assert!(withheld > 0 && read > 0, "both kinds of check run");
+    // The command tree's check is answered by `DW1147` and does not judge an
+    // authored line; the command chain (`DW0984`) is a game check and does.
+    assert!(
+        !finished::COMMAND_TREE.judges(&authored, &paths[0])
+            && finished::CHAIN.judges(&authored, &paths[0]),
+        "the command tree is answered, the chain is a game check"
+    );
+    assert!(
+        chain::check(&out, &authored).is_ok(),
+        "the gallery's build is under the chain limit"
+    );
+    let planted = "datapack/data/gallery/function/count/bow.mcfunction".to_string();
+    assert!(authored.file(&planted).is_some(), "`count/bow` is authored");
+    out.get_mut(&planted)
+        .unwrap()
+        .extend_from_slice(b"function gallery:count/bow\n");
+    let err = chain::check(&out, &authored)
+        .expect_err("a self-call planted in an authored function is a chain past the limit");
+    assert_eq!(err.code, "DW0984", "{}", err.message);
+    println!(
+        "finished-tree kinds on the gallery: {} authored file(s), {functions} function(s); \
+         withheld from {withheld} emission check(s), read by {read} game check(s), of {} \
+         check(s); a self-call planted in `{planted}` refused by the command chain's check",
+        paths.len(),
+        finished::CHECKS.len()
+    );
 }
 
 #[test]

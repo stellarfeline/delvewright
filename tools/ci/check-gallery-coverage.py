@@ -110,7 +110,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import gallery_domain  # noqa: E402
 import parallel  # noqa: E402
 from delvec_bin import resolve as resolve_delvec  # noqa: E402
-from gallery_units import FILE_KEY, Binder, Enumerator, stage_files  # noqa: E402
+from gallery_units import FILE_KEY, Binder, Enumerator, ledger_stages, stage_files  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 GALLERY = REPO / "gallery"
@@ -241,6 +241,22 @@ def materialise_point(kind: str, point: Path, dest: Path) -> None:
         materialise(GALLERY, point, dest)
     except gallery_domain.PatchError as e:
         die(f"{kind} `{point.name}` {e}")
+
+
+def ledger_document(out: Path, file: str, pointer: str):
+    """The binding document a build's ledger holds at `pointer` (RFC 6901)."""
+    path = out / file
+    if not path.is_file():
+        die(
+            f"`{path}` is absent: `--build-out` is not a build of the gallery whose "
+            "ledger states the stage it is asked for"
+        )
+    doc = json.loads(path.read_text())
+    for tok in [t.replace("~1", "/").replace("~0", "~") for t in pointer.split("/")[1:]]:
+        if not isinstance(doc, dict) or tok not in doc:
+            die(f"`{path}` holds nothing at `{pointer}`")
+        doc = doc[tok]
+    return doc
 
 
 def bind(enumerator: Enumerator, export: dict, docs: dict[str, list[dict]], label: str):
@@ -435,6 +451,14 @@ def probe_patch(name: str, manifest: dict) -> list[dict]:
                 f"probe `{name}` patch[{i}] names no `doc`. An edit belongs to one "
                 "document of the primary, and which one is not inferable from a pointer"
             )
+        if gallery_domain.is_content_file(doc):
+            # A file under `content/` is edited whole (spec-0144 §11): its text
+            # is the value, and no pointer reaches into a function.
+            if path is not None:
+                die(f"probe `{name}` patch[{i}] edits the file `{doc}` and carries a `path`")
+            if verb in ("add", "replace") and not isinstance(op.get("value"), str):
+                die(f"probe `{name}` patch[{i}] is an `{verb}` of `{doc}` with no text `value`")
+            continue
         if not isinstance(path, str) or not path.startswith("/"):
             die(
                 f"probe `{name}` patch[{i}] has `path` {path!r}, which is not a JSON "
@@ -720,6 +744,26 @@ def main() -> int:
 
     primary = bind(enumerator, export, primary_docs, "primary")
     bound: dict[str, list[str]] = {k: list(v) for k, v in primary.bound.items()}
+
+    # A stage the compiler states in a build's ledger rather than in a stage
+    # document (`content`, spec-0144 §11): bound from the primary's build. A
+    # shard states no verdict and binds nothing, so it needs no build.
+    ledgered = ledger_stages(export)
+    if ledgered and not shard:
+        if not args.build_out:
+            die(
+                f"the export's stage(s) {', '.join(f'`{s}`' for s in sorted(ledgered))} are "
+                "bound from a build of the gallery, which the compiler states in its ledger: "
+                "pass `--build-out` with a `delvec build` of the gallery's primary"
+            )
+        ledger_docs = {
+            stage: [ledger_document(Path(args.build_out), file, pointer)]
+            for stage, (file, pointer) in ledgered.items()
+        }
+        from_build = bind(enumerator, export, ledger_docs, "build")
+        for k, v in from_build.bound.items():
+            bound.setdefault(k, []).extend(v)
+        docs_walked += len(ledger_docs)
 
     # ---------------------------------------------------------------- overlays
     overlay_rows = []

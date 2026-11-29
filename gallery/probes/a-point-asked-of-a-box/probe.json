@@ -1,0 +1,11 @@
+{
+  "code": "DW1146",
+  "patch": [
+    {
+      "doc": "content/function/count/stray.mcfunction",
+      "op": "add",
+      "value": "# A spark at the hall, asked as a point.\nparticle minecraft:end_rod {{pos:area/hall}} 0 0 0 0 1\n"
+    }
+  ],
+  "why": "A function asks `{{pos:area/hall}}`: the hall is an area, a box, and `pos` takes a point. The kind states the shape and the object must have it, so the name is refused rather than guessed at (a corner? the middle?). Refused at the file, line and column."
+}

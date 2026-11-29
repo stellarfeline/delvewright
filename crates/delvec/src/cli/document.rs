@@ -250,8 +250,9 @@ pub(crate) fn schema_stage_help() -> String {
          `prefab-metadata` for a prefab library asset's sibling `<prefab-id>.json` (a \
          library asset, not a stage document); `cameras` for the showcase camera record \
          `design/cameras.json` (a campaign artifact, not a stage document); `sculpt-form` for \
-         a `delvec sculpt` form (a library asset, not a stage document); or `all` for every \
-         stage document at once.",
+         a `delvec sculpt` form (a library asset, not a stage document); `content` for the \
+         kinds and names a campaign's `content/` directory writes (not a stage document); or \
+         `all` for every stage document and `content` at once.",
         names.join(", ")
     )
 }
@@ -324,6 +325,18 @@ pub(crate) fn run_schema(stage: &str) -> ExitCode {
             );
             return ExitCode::SUCCESS;
         }
+        // A campaign's `content/` (spec-0144 §11) is not a stage document: it
+        // is a directory of the game's own resources. Its export holds the two
+        // enumerations the coverage gate binds from the build's ledger, and it
+        // is in `all`, since both are surface a campaign writes.
+        "content" => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&delvec::compiler::authored::content::schema())
+                    .unwrap()
+            );
+            return ExitCode::SUCCESS;
+        }
         "all" => Stage::ALL.to_vec(),
         other => {
             let names: Vec<String> = Stage::ALL
@@ -334,8 +347,8 @@ pub(crate) fn run_schema(stage: &str) -> ExitCode {
                 "unknown document `{other}`. Want `1`..`7` (the campaign DSL's numbered \
                  stages), any stage by name — {names} — `prefab-metadata` for a prefab \
                  library asset's sibling `<prefab-id>.json`, `cameras` for the showcase camera record \
-                 `design/cameras.json`, `sculpt-form` for a `delvec sculpt` form, or `all` for \
-                 every stage document at once.",
+                 `design/cameras.json`, `sculpt-form` for a `delvec sculpt` form, `content` for a campaign's `content/` \
+                 directory, or `all` for every stage document and `content` at once.",
                 names = names.join(", "),
             );
             return ExitCode::from(EXIT_INTERNAL);
@@ -349,6 +362,10 @@ pub(crate) fn run_schema(stage: &str) -> ExitCode {
         for s in stages {
             map.insert(s.name().to_string(), stage_schema(s));
         }
+        map.insert(
+            delvec::compiler::authored::content::STAGE.to_string(),
+            delvec::compiler::authored::content::schema(),
+        );
         println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::Value::Object(map)).unwrap()

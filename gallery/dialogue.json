@@ -50,6 +50,15 @@
                             }
                           ]
                         }
+                      },
+                      {
+                        "function": "count/mark",
+                        "type": "run"
+                      },
+                      {
+                        "audience": "party",
+                        "function": "count/cheer",
+                        "type": "run"
                       }
                     ],
                     "type": "set-checkpoint"

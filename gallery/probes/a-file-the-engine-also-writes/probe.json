@@ -1,0 +1,11 @@
+{
+  "code": "DW1150",
+  "patch": [
+    {
+      "doc": "content/function/tick.mcfunction",
+      "op": "add",
+      "value": "# The count, every tick.\nscoreboard players add #ticks gallery.count 1\n"
+    }
+  ],
+  "why": "The count writes `content/function/tick.mcfunction`, which ships at `datapack/data/gallery/function/tick.mcfunction`: the engine's own tick function writes that path. The engine's resource names are not a surface, so the collision is learned where it happens. Refused at the build, naming both."
+}

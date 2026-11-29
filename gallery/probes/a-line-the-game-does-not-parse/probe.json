@@ -1,0 +1,11 @@
+{
+  "code": "DW1147",
+  "patch": [
+    {
+      "doc": "content/function/count/stray.mcfunction",
+      "op": "add",
+      "value": "# A command the game does not have.\nfrobnicate the hall\n"
+    }
+  ],
+  "why": "A function holds `frobnicate the hall`, which the pinned command tree does not parse. A delve's server drops the whole function that holds such a line, so the count would never run; the one walk the emitter's own lines pass refuses it first. Refused at the line."
+}
