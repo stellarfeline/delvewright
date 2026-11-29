@@ -112,9 +112,32 @@ pub fn gate_terms_of(campaign: &Campaign, gate: delvewright_dsl::gate::Gate<'_>)
     }
     out.extend(state_terms_of(campaign, written.requires_state));
     for id in written.requires_conditions {
-        out.push(condition_term(campaign, id.as_str()));
+        out.extend(condition_gate_terms(campaign, id.as_str()));
     }
     out
+}
+
+/// **A condition term of a gate, as the guard writes it** (spec-0145 §5.1): a
+/// condition the gate leans on (story-only) is its lowered terms, the very
+/// flags and comparisons the proofs read, so the guard and the proof read one
+/// state in the same tick; any other is its score read as holding
+/// ([`condition_term`]), the value the condition tick keeps.
+pub fn condition_gate_terms(campaign: &Campaign, condition_id: &str) -> Vec<GateTerm> {
+    let id = delvewright_dsl::ConditionId(condition_id.to_string());
+    match delvewright_dsl::Conditions::of(campaign).leaned_at_gate(&id) {
+        Some(t) => {
+            let mut out: Vec<GateTerm> = Vec::new();
+            out.extend(
+                t.requires_flags
+                    .iter()
+                    .map(|f| flag_term(f.as_str(), false)),
+            );
+            out.extend(t.forbids_flags.iter().map(|f| flag_term(f.as_str(), true)));
+            out.extend(state_terms_of(campaign, &t.requires_state));
+            out
+        }
+        None => vec![condition_term(campaign, condition_id)],
+    }
 }
 
 /// Whether the condition `condition_id` is the party's: its declared subject,

@@ -253,11 +253,21 @@ pub(super) fn trigger_poll_guards(
     // positive and negative alike. `unless … matches 1` is unset-safe (an
     // uninitialized flag score counts as "not set").
     let required = format!(
-        "{}{}",
+        "{}{}{}",
         party_flag_gate(t.gate().written().requires_flags),
         // DSL v0.10 (spec-0031). A trigger's arming gate is a party predicate
         // (`DW0503` keeps `player`-scoped data out of it).
-        state_cond(plan, t.gate().written().requires_state, false)
+        state_cond(plan, t.gate().written().requires_state, false),
+        // spec-0145 §5.1: each condition the trigger requires.
+        condition_cond(
+            plan,
+            &t.gate()
+                .written()
+                .requires_conditions
+                .iter()
+                .map(|c| c.as_str().to_string())
+                .collect::<Vec<_>>()
+        )
     );
     let flag_guard = if required.is_empty() {
         required

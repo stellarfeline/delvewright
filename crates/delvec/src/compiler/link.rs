@@ -97,6 +97,9 @@ pub struct LinkPlan {
     /// Every numeric term that must hold — the trigger's and every `when` on
     /// the way down to the teleport.
     pub requires_state: Vec<StateCompare>,
+    /// Conditions that must hold (spec-0145 §5.1), by id: each one more
+    /// `if score … matches 1` on the condition's holder.
+    pub requires_conditions: Vec<String>,
     /// The `when` flag terms on the way down to the teleport (the enclosing
     /// `sequence`'s and the teleport's own).
     pub when_requires: Vec<String>,
@@ -539,6 +542,13 @@ pub fn collect(campaign: &Campaign, anchors: &AnchorTable) -> (Vec<LinkPlan>, Ve
                     None => Vec::new(),
                 };
                 let mut requires_state = trig.gate().written().requires_state.to_vec();
+                let mut requires_conditions: Vec<String> = trig
+                    .gate()
+                    .written()
+                    .requires_conditions
+                    .iter()
+                    .map(|c| c.as_str().to_string())
+                    .collect();
                 let mut when_requires = Vec::new();
                 let mut when_forbids = Vec::new();
                 for g in &t.guards {
@@ -557,6 +567,13 @@ pub fn collect(campaign: &Campaign, anchors: &AnchorTable) -> (Vec<LinkPlan>, Ve
                             .map(|f| f.as_str().to_string()),
                     );
                     requires_state.extend(g.gate().written().requires_state.iter().cloned());
+                    requires_conditions.extend(
+                        g.gate()
+                            .written()
+                            .requires_conditions
+                            .iter()
+                            .map(|c| c.as_str().to_string()),
+                    );
                 }
                 links.push(LinkPlan {
                     trigger_id: trig.id.as_str().to_string(),
@@ -592,6 +609,7 @@ pub fn collect(campaign: &Campaign, anchors: &AnchorTable) -> (Vec<LinkPlan>, Ve
                         .map(|f| f.as_str().to_string())
                         .collect(),
                     requires_state,
+                    requires_conditions,
                     when_requires,
                     when_forbids,
                     writes: writes.clone(),

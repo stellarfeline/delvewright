@@ -40,6 +40,9 @@ pub struct TrapPlan {
     /// Numeric gate terms (DSL v0.10, spec-0031): the trap is armed only while
     /// every comparison holds.
     pub requires_state: Vec<delvewright_dsl::StateCompare>,
+    /// Conditions that must hold (spec-0145 §5.1), by id: each one more
+    /// `if score … matches 1` on the condition's holder.
+    pub requires_conditions: Vec<String>,
 }
 
 /// A resolved trap disarm affordance (DSL v0.6, spec-0011).
@@ -96,6 +99,13 @@ pub(super) fn collect_traps(
                 .map(|f| f.as_str().to_string())
                 .collect(),
             requires_state: t.gate().written().requires_state.to_vec(),
+            requires_conditions: t
+                .gate()
+                .written()
+                .requires_conditions
+                .iter()
+                .map(|c| c.as_str().to_string())
+                .collect(),
             forbids_flags: t
                 .gate()
                 .written()

@@ -41,6 +41,9 @@ pub struct StagedGate {
     pub forbids_flags: Vec<String>,
     /// Numeric comparisons (every one on a `party` datum: `DW0953`).
     pub requires_state: Vec<delvewright_dsl::StateCompare>,
+    /// Conditions that must hold (spec-0145 §5.1), by id: each one more
+    /// `if score … matches 1` on the condition's holder.
+    pub requires_conditions: Vec<String>,
     /// [`Plan::gate_terms`] over the three, in its order.
     pub terms: Vec<GateTerm>,
 }
@@ -63,6 +66,11 @@ impl StagedGate {
                 .map(|f| f.as_str().to_string())
                 .collect(),
             requires_state: g.requires_state.to_vec(),
+            requires_conditions: g
+                .requires_conditions
+                .iter()
+                .map(|c| c.as_str().to_string())
+                .collect(),
             terms: gate_terms_of(campaign, gate),
         }
     }

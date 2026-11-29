@@ -119,6 +119,8 @@ pub(super) fn cast_selector_fn(
         // is per-player (`dw.cast` on `@s`), so a `player`-scoped datum is legal
         // here too.
         gate.push_str(&state_cond(plan, &cl.requires_state, false));
+        // spec-0145 §5.1: each condition the placement requires.
+        gate.push_str(&condition_cond(plan, &cl.requires_conditions));
         let act = match cl.scene {
             Some(scene) => format!("scoreboard players set @s {CAST_SCORE} {scene}"),
             None => format!("scoreboard players operation @s {CAST_SCORE} = {CAST_CARRY} dw.sys"),

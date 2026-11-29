@@ -81,6 +81,8 @@ pub(super) fn option_display_gated(opt: &plan::OptionPlan) -> bool {
         // v0.10 (spec-0031): a numeric gate hides the option exactly as a flag
         // gate does — an option the player cannot pick must not be drawn.
         || !opt.requires_state.is_empty()
+        // spec-0145 §5.1: so does a condition term.
+        || !opt.requires_conditions.is_empty()
         || !opt.completes.is_empty()
 }
 
@@ -125,6 +127,9 @@ pub(super) fn option_display_conditions(
     // PLAYER (`dw.dmask`, run `as @s`), so this is the one gate site a
     // `player`-scoped datum reads from `@s` rather than from the party holder.
     cond.push_str(&state_cond(plan, &opt.requires_state, false));
+    // spec-0145 §5.1: each condition the option requires, on `@s` for a
+    // `player` condition — the option is computed as the player.
+    cond.push_str(&condition_cond(plan, &opt.requires_conditions));
     // The objective-state axis is the objective's WHOLE pending guard
     // (spec-0093 §6.3): quest active ∧ every `after` complete ∧ its gate ∧ not
     // yet complete — the same guard every other objective driver goes through.
@@ -236,6 +241,7 @@ pub(super) fn has_gated_dialogue(c: &delvewright_dsl::Campaign) -> bool {
         .any(|o| {
             !o.gate().written().requires_flags.is_empty()
                 || !o.gate().written().forbids_flags.is_empty()
+                || !o.gate().written().requires_conditions.is_empty()
                 || o.effects
                     .iter()
                     .any(|e| matches!(e, DialogueEffect::CompleteObjective { .. }))
@@ -592,6 +598,9 @@ pub(super) fn dialog_handler_fns(
             // way. One `return fail` per term — any single comparison failing
             // shuts the option — which is what `negate` spells.
             for clause in state_clauses(plan, &opt.requires_state, true) {
+                body.push(format!("execute {clause} run return fail"));
+            }
+            for clause in condition_clauses(plan, &opt.requires_conditions, true) {
                 body.push(format!("execute {clause} run return fail"));
             }
             // v0.4: set any flags this option declares (dialogue `set-flag`).

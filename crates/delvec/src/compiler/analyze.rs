@@ -152,11 +152,26 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                           producer)"
                         .to_string(),
                 };
+                // spec-0145 §7: each consumer that would have set a flag this
+                // objective needs, and is shut by a condition.
+                let needs: std::collections::BTreeSet<String> = obj
+                    .gate()
+                    .to_act(delvewright_dsl::Conditions::of(c))
+                    .requires_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string())
+                    .collect();
+                let shut = crate::compiler::condition::shut_sentence(
+                    &crate::compiler::condition::shut_producers(c, &needs),
+                );
                 diags.push(Diagnostic::error(
                     codes::OBJECTIVE_DEADLOCK,
                     "quests",
                     format!("/content/quests/{qi}/objectives/{oi}"),
-                    format!("objective `{}` can never be completed: {why}", obj.id()),
+                    format!(
+                        "objective `{}` can never be completed: {why}{shut}",
+                        obj.id()
+                    ),
                 ));
             }
         }

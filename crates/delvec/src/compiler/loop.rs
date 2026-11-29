@@ -233,6 +233,9 @@ pub struct LoopPlan {
     pub forbids_flags: Vec<String>,
     /// Numeric gate terms.
     pub requires_state: Vec<StateCompare>,
+    /// Conditions that must hold (spec-0145 §5.1), by id: each one more
+    /// `if score … matches 1` on the condition's holder.
+    pub requires_conditions: Vec<String>,
     /// The `party` datum each move raises, if declared.
     pub counts: Option<String>,
     /// The dungeon's answer to a move.
@@ -257,6 +260,7 @@ impl LoopPlan {
             requires_flags: self.requires_flags.clone(),
             forbids_flags: self.forbids_flags.clone(),
             requires_state: self.requires_state.clone(),
+            requires_conditions: self.requires_conditions.clone(),
             terms,
         }
     }
@@ -465,6 +469,13 @@ fn resolve_one(l: &Loop, anchors: &BTreeMap<(String, String), ResolvedAnchor>) -
             .map(|f| f.as_str().to_string())
             .collect(),
         requires_state: l.gate().written().requires_state.to_vec(),
+        requires_conditions: l
+            .gate()
+            .written()
+            .requires_conditions
+            .iter()
+            .map(|c| c.as_str().to_string())
+            .collect(),
         counts: l.counts.as_ref().map(|c| c.as_str().to_string()),
         on_cross: l.on_cross.clone(),
     })
@@ -2633,6 +2644,7 @@ mod tests {
             requires_flags: Vec::new(),
             forbids_flags: vec!["flag/f".into()],
             requires_state: Vec::new(),
+            requires_conditions: Vec::new(),
             counts: None,
             on_cross: Vec::new(),
         }

@@ -199,6 +199,14 @@ pub(super) fn emit_shop_functions(plan: &Plan) -> Vec<(String, String)> {
             for clause in state_clauses(plan, gate.requires_state, true) {
                 body.push(format!("execute {clause} run return fail"));
             }
+            let conditions: Vec<String> = gate
+                .requires_conditions
+                .iter()
+                .map(|c| c.as_str().to_string())
+                .collect();
+            for clause in condition_clauses(plan, &conditions, true) {
+                body.push(format!("execute {clause} run return fail"));
+            }
             body.extend(emit_effect_bundle(
                 plan,
                 &off.effects,
