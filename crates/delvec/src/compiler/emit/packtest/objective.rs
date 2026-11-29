@@ -1575,8 +1575,9 @@ fn when_template(
 /// items its `holding` atoms read given, the main-hand one put in the hand —
 /// or taken; the dummy put on `stand` — or held east of `place`. The world
 /// and the story are driven, never the condition's score: the condition tick
-/// judges it. Shared by the `when` objective's template and the `when`
-/// trigger's.
+/// judges it, with no member held in a cutscene (which holds every value
+/// still). Shared by the `when` objective's template, the `when` trigger's and
+/// the condition's.
 pub(super) fn condition_drive(
     plan: &Plan,
     sel: &str,
@@ -1587,7 +1588,10 @@ pub(super) fn condition_drive(
     satisfy: bool,
 ) -> Vec<String> {
     let party = plan::PARTY;
-    let mut p = Vec::new();
+    // The condition tick holds every value still while a member is held in a
+    // cutscene (spec-0145 §3), and a sibling template's dummy can be left so
+    // held: no member is, while the tick is asked to judge.
+    let mut p = vec![format!("tag @a remove {}", super::super::condition::HELD)];
     for f in &terms.requires_flags {
         p.push(format!(
             "scoreboard players set {party} {} {}",
