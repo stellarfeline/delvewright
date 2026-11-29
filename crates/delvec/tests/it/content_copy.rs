@@ -575,6 +575,129 @@ fn names_expand_and_none_is_left() {
     println!("delvec names: {} name(s) offered", rows.len());
 }
 
+/// The hello-world campaign with one flag a quest sets, a party datum and a
+/// player datum declared, and `files` written under it.
+fn story_campaign(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
+    let dir = campaign(name, files);
+    let path = dir.join("quests.json");
+    let mut q: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    q["content"]["quests"][0]["on_complete"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "type": "set-flag",
+            "flag": "flag/gate-open",
+            "happening": {"text": "the gate is open", "verb": "opens"},
+        }));
+    q["content"]["state"] = serde_json::json!([
+        {"id": "state/laps", "scope": "party", "initial": 0, "note": "laps run"},
+        {"id": "state/tokens", "scope": "player", "initial": 0, "note": "tokens held"},
+    ]);
+    std::fs::write(&path, serde_json::to_vec_pretty(&q).unwrap()).unwrap();
+    dir
+}
+
+/// **The `score` name** (spec-0145 §6, acceptance 11): a function reads a flag, a
+/// party datum and a player datum by name and ships with no `{{`; each expands
+/// to the holder and objective the gate reduction reads it by; `delvec names`
+/// prints one `score` row per flag and datum with no holder or objective; a
+/// write through the name is `DW1150` at `delvec validate`, and a name of
+/// neither a flag nor a datum is `DW1146`.
+#[test]
+fn a_score_name_reads_a_flag_and_a_datum_and_a_write_through_it_is_refused() {
+    let f = "execute if score {{score:flag/gate-open}} matches 1 run say open\n\
+             execute if score {{score:state/laps}} matches 3.. run say laps\n\
+             execute store result score #n own.n run scoreboard players get {{score:state/tokens}}\n";
+    let dir = story_campaign(
+        "score-names",
+        &[("content/function/f.mcfunction", f.as_bytes())],
+    );
+    let out = dir.join("out");
+    let r = build(&dir, &out);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stdout));
+    let t = tree(&out);
+    let shipped =
+        String::from_utf8(t["datapack/data/hello-world/function/f.mcfunction"].clone()).unwrap();
+    assert_eq!(
+        shipped,
+        "execute if score #party dw.f_gate_open matches 1 run say open\n\
+         execute if score #party dw.s_laps matches 3.. run say laps\n\
+         execute store result score #n own.n run scoreboard players get @s dw.s_tokens\n"
+    );
+    assert!(
+        t.iter()
+            .filter(|(k, _)| k.starts_with("datapack/"))
+            .all(|(_, v)| !std::str::from_utf8(v).is_ok_and(|x| x.contains("{{"))),
+        "a `{{{{` in the player tree"
+    );
+    let ledger: serde_json::Value = serde_json::from_slice(&t["validation/content.json"]).unwrap();
+    assert_eq!(ledger["names"]["score"], 3);
+
+    let o = run("names", &dir, &[]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&o.stdout).unwrap();
+    let score: Vec<&str> = rows
+        .iter()
+        .filter(|r| r["kind"] == "score")
+        .map(|r| r["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        score,
+        [
+            "{{score:flag/gate-open}}",
+            "{{score:state/laps}}",
+            "{{score:state/tokens}}"
+        ]
+    );
+    for r in rows.iter().filter(|r| r["kind"] == "score") {
+        let all = r.to_string();
+        assert!(
+            !all.contains("#party") && !all.contains("dw."),
+            "a score row prints no holder or objective: {all}"
+        );
+    }
+
+    for (name, line, code) in [
+        (
+            "write-a-flag",
+            "scoreboard players set {{score:flag/gate-open}} 0\n",
+            "DW1150",
+        ),
+        (
+            "write-a-datum",
+            "scoreboard players add {{score:state/laps}} 1\n",
+            "DW1150",
+        ),
+        (
+            "write-a-player-datum",
+            "scoreboard players set {{score:state/tokens}} 9\n",
+            "DW1150",
+        ),
+        (
+            "no-such-flag",
+            "execute if score {{score:flag/nowhere}} matches 1 run say x\n",
+            "DW1146",
+        ),
+    ] {
+        let dir = story_campaign(
+            &format!("score-{name}"),
+            &[("content/function/f.mcfunction", line.as_bytes())],
+        );
+        let got = content_codes(&dir);
+        assert_eq!(got.len(), 1, "{name}: {got:#?}");
+        assert_eq!(got[0].0, code, "{name}: {}", got[0].2);
+        assert_eq!(got[0].1, "content/function/f.mcfunction:1", "{name}");
+    }
+    let dir = story_campaign(
+        "score-read-only",
+        &[(
+            "content/function/f.mcfunction",
+            b"execute if score {{score:flag/gate-open}} matches 1 run say open\n",
+        )],
+    );
+    assert!(content_codes(&dir).is_empty(), "the read is free");
+}
+
 /// **A `custom_data` key under the engine's prefix on an authored stack is
 /// `DW1150`, at its pointer** (spec-0144 §5.3, §7); a key outside it is
 /// admitted.
