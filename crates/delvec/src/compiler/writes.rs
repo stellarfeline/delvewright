@@ -490,7 +490,8 @@ mod tests {
             "gamerule keep_inventory $\tnone",
             "gamerule keep_inventory $\tserver",
         );
-        let (_, bad) = WriteTable::parse(&text).unwrap().adverse_prefixes();
+        let planted = WriteTable::parse(&text).unwrap();
+        let (_, bad) = planted.adverse_prefixes();
         assert_eq!(bad.len(), 1, "{bad:?}");
         assert_eq!(bad[0].0.spelling(), "gamerule keep_inventory $");
         assert_eq!(bad[0].1.spelling(), "gamerule");
