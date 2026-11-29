@@ -592,16 +592,44 @@ trigger; the refusal side is `probes/a-threshold-the-party-walks-round`.
 
 **No signal changes a block.** Every cell of the built world that may hold a
 block reading a redstone signal is judged against every cell that may hold one
-originating it (`DW1047`): the build prints `DW1047 binding: 16 cell(s) that may
-hold a reader judged of 16 …; 20 cell(s) that may hold a source examined — 16 a
-player's input sets, …, 4 other origin(s) …; 0 pair(s) in reach, the nearest
-origin 3 block(s) from a reader`, counting the quests' props and effects beside
-the world as placed, and writes the counts, every pair and every source cell to
-`validation/signal.json`. The five divider gates are iron bars, which read no
-signal; their 30 cells are the shut-gate cells the ledger counts. The judged
-gate side is the site-plan point: the shaft's hatch and the crawl's cover are
-closed iron trapdoors, readers in a shut gate, and no origin stands where its
-power reaches them. The refusal side is `probes/a-strongbox-beside-the-hatch`.
+originating it (`DW1047`): the build prints `DW1047 binding: 21 cell(s) that
+may hold a reader judged of 21 (1 reading above, 0 in a shut gate, 3 laid by a
+write); 24 cell(s) that may hold a source examined — 16 a player's input sets,
+3 relay(s) at rest and not origins, 5 other origin(s) (15 laid by a write); 0
+pair(s) in reach, the nearest origin 3 block(s) from a reader`, counting the
+quests' props and effects beside the world as placed and every block the world
+holds while it is built, and writes the counts, every pair and every source
+cell to `validation/signal.json`. Each arm of the rule stands in the primary.
+The levers, buttons and target the triggers read and the plate the trap reads
+are entries, each with no reader in its reach. The march's dispenser is the reader that reads the cell
+above it. Three cells of dust at rest cross the near hall's floor against the
+east wall, south of the counter: a relay at rest emits nothing, so the line is
+a marking on a floor and its cells are the relays at rest. A redstone torch
+stands in the corner between the barrier line and the counter with no reader in
+its reach, a light. The five divider gates are iron bars, which read no signal;
+their 30 cells are the shut-gate cells the ledger counts. The judged gate side
+is the site-plan point: the shaft's hatch and the crawl's cover are closed iron
+trapdoors, readers in a shut gate, and no origin stands where its power reaches
+them. The refusal side is the probes: `a-lever-beside-a-door`,
+`a-lever-over-a-dispenser` (reached only through the cell above),
+`a-dust-line-laid-lit`, `an-iron-door-beside-a-sensor` and
+`a-strongbox-beside-the-hatch`.
+
+**A plate fires a dispenser with nothing between them.** `trap/plate` declares
+`effect: {dispense: {item: minecraft:arrow, count: 1}}` on `anchor/march`, whose
+`dispenser` socket is the dispenser set in the far hall's south wall, facing
+north up the lane. Nothing joins it to the plate: the build loads it at setup
+(`item replace block … container.0 with minecraft:arrow 1`), and the plate's
+detector calls `trap_fire_plate`, which spends the round and summons the arrow
+0.7 north of the dispenser's centre and 0.1 up, moving north at 1.1
+(`trap_dispense_plate`), or clicks when the dispenser is empty. Three
+perturbations hold it to what it declares
+(`crates/delvec/tests/it/gallery_dispense.rs`): a count of 2 moves the line that
+loads the dispenser; the dispenser turned to face up moves the shot's `Motion`
+and position; the effect taken away takes `trap_dispense_plate` with it. The
+refusals are `a-trap-that-dispenses-lava` (`DW1165`),
+`a-dispenser-facing-a-wall` (`DW1166`) and `a-dispense-with-no-dispenser`
+(`DW1167`).
 
 ## The barrier pocket
 
