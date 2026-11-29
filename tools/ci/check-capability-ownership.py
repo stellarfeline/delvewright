@@ -263,6 +263,33 @@ MODIFIER_HOLES = {
         "ACCEPTED — operand. `of` is the sub-shape a COMPOSITE shape wraps; a "
         "primitive shape (`box`, `surface-band`) has nothing to wrap."
     ),
+    # spec-0145 §5.2: a `when` objective completes when its condition holds and
+    # has no place of its own, so it carries none of the fields that belong to
+    # an objective with one; a task whose point is to arrive is a reach-anchor.
+    ("Objective", "anchor"): (
+        "ACCEPTED — operand. The place a `reach-anchor`, a `collect` or an "
+        "`interact` happens at; a `kill` names its wave, a `talk-to` its NPC, a "
+        "`when` its condition (spec-0145 §5.2), each of which is its own place."
+    ),
+    ("Objective", "compass"): (
+        "ACCEPTED — spec-0145 §5.2: a `when` has no anchor for a compass to "
+        "point at."
+    ),
+    ("Objective", "highlight"): (
+        "ACCEPTED — a highlight lights the body a task is done on; a "
+        "`reach-anchor` is done at a place, not on a body, and a `when` has "
+        "neither (spec-0145 §5.2)."
+    ),
+    ("Objective", "stealth"): (
+        "ACCEPTED — spec-0145 §5.2: a `when` has no leg of its own to walk "
+        "crouched; its places' leg is walked as the path's."
+    ),
+    ("Objective", "ride"): (
+        "ACCEPTED — spec-0145 §5.2: a `when` has no place to ride to."
+    ),
+    ("Objective", "course"): (
+        "ACCEPTED — spec-0145 §5.2: a `when` has no place to run a course to."
+    ),
 }
 
 
