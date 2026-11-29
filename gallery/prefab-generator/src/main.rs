@@ -1539,11 +1539,12 @@ const MARCH_DISPENSER: [i32; 3] = [15, 1, SIZE[2] - 1];
 const MARCH_DISPENSER_STATE: &[(&str, &str)] = &[("facing", "north"), ("triggered", "false")];
 
 /// **A line of dust at rest** (spec-0146 §10): three cells of redstone dust
-/// across the near hall's floor against the east wall, each at `power=0`. A
-/// relay at rest emits nothing, and no origin stands where its power reaches
-/// a cell of the line, so nothing ever lights it: it is a marking on a floor,
-/// and `DW1047` counts its cells as relays at rest.
-const DUST_LINE: [[i32; 3]; 3] = [[27, 1, 10], [28, 1, 10], [29, 1, 10]];
+/// across the near hall's floor against the east wall, each at `power=0`,
+/// three cells south of the counter's button and its blackstone. A relay at
+/// rest emits nothing, and no origin stands where its power reaches a cell of
+/// the line, so nothing ever lights it: it is a marking on a floor, and
+/// `DW1047` counts its cells as relays at rest.
+const DUST_LINE: [[i32; 3]; 3] = [[27, 1, 12], [28, 1, 12], [29, 1, 12]];
 
 /// The dust's state: a straight run east to west, unlit.
 const DUST_STATE: &[(&str, &str)] = &[
@@ -1555,10 +1556,11 @@ const DUST_STATE: &[(&str, &str)] = &[
 ];
 
 /// **A redstone torch that is a light** (spec-0146 §10): standing on the near
-/// hall's floor three cells south of the dust, with no block that reads a
-/// signal in its reach — its six neighbours and the neighbours of the floor
-/// block under it — so it lights the corner and changes nothing.
-const LIGHT_TORCH: [i32; 3] = [28, 1, 13];
+/// hall's floor against the east wall, between the barrier line and the
+/// counter, four cells north of the dust, with no block that reads a signal in
+/// its reach — its six neighbours and the neighbours of the floor block under
+/// it and of the wall beside it — so it lights the corner and changes nothing.
+const LIGHT_TORCH: [i32; 3] = [29, 1, 8];
 
 /// The torch's state: lit, as the block stands with nothing under it powered.
 const LIGHT_TORCH_STATE: &[(&str, &str)] = &[("lit", "true")];
