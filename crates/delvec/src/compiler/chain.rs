@@ -991,7 +991,7 @@ pub fn check(
     let what = |f: &str, c: &Chain| {
         let limit = ledger.limit_of(f);
         match c {
-            Chain::Bounded(n) if ledger.load_rooted.contains(*f) => format!(
+            Chain::Bounded(n) if ledger.load_rooted.contains(f) => format!(
                 "costs {n} units of command quota inside a `load` context, which runs before \
                  any declared limit and holds {limit}"
             ),
