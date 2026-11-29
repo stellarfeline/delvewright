@@ -628,3 +628,96 @@ fn a_story_only_condition_answers_as_its_terms_in_the_gate() {
         assert_eq!(a, b, "{name}");
     }
 }
+
+/// **A way only a consumer read as open lays is `DW0546`** (acceptance 8,
+/// spec-0145 §7): the keeper's forced beat clears the doorway's floor and lays
+/// one plank back under a condition the proof cannot lean on — to the proof
+/// that needs the plank, a beat the party can skip. The same plank under a
+/// story-only condition on a flag the same beat sets first carries the path.
+#[test]
+fn a_way_only_a_consumer_read_as_open_lays_is_dw0546() {
+    use crate::optional_footing::{
+        FORCED_CLEAR, PLANK_FILL, parse_hw, prefabs_with_doorway_anchors, quests_doc, try_build,
+    };
+    let plank: Value = serde_json::from_str(PLANK_FILL).unwrap();
+    let doc = |clause: &str| -> String {
+        let mut q: Value = serde_json::from_str(&quests_doc(FORCED_CLEAR, "")).unwrap();
+        let talk = q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap();
+        talk.push(json!({"type": "set-flag", "flag": "flag/talked"}));
+        let mut p = plank.clone();
+        p["when"] = json!({"requires_conditions": ["condition/plank"]});
+        talk.push(p);
+        q["content"]["conditions"] =
+            json!([{"id": "condition/plank", "subject": "party", "test": [clause]}]);
+        serde_json::to_string(&q).unwrap()
+    };
+    let dir = prefabs_with_doorway_anchors("dw-condition-footing");
+    let mut opaque = parse_hw(&doc("if score #planks own.laid matches 1.."));
+    delvec::compiler::condition::install(&mut opaque);
+    match try_build(&opaque, &dir) {
+        Err(delvec::compiler::emit::BuildFailure::Diagnostic { code, message }) => {
+            println!("{code}: {message}");
+            assert_eq!(code, "DW0546", "{message}");
+        }
+        other => panic!("footing laid under an opaque condition carries no forced leg: {other:?}"),
+    }
+    let mut leaned = parse_hw(&doc("if score {{score:flag/talked}} matches 1"));
+    delvec::compiler::condition::install(&mut leaned);
+    try_build(&leaned, &dir)
+        .expect("footing under a story-only condition that holds carries the path");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **A condition on a score of the content's own builds** (spec-0145 §3): the
+/// campaign's function keeps the score, a `run` effect calls it, and the tick
+/// reads it; a score nothing has written is false to `if`, which is what the
+/// author means, so the build refuses nothing. With no line of the build
+/// creating the objective at all, the read is `DW0495`.
+#[test]
+fn a_condition_on_a_score_of_the_contents_builds() {
+    let keep =
+        b"scoreboard objectives add own.race dummy\nscoreboard players add #laps own.race 1\n";
+    let make = |name: &str, with_function: bool| {
+        let dir = cond_campaign(
+            name,
+            json!([{"id": "condition/raced", "subject": "party",
+                    "test": ["if score #laps own.race matches 3.."]}]),
+            |q| {
+                gate_beat_on(q, "condition/raced");
+                if with_function {
+                    q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(json!({"type": "run", "function": "keep"}));
+                }
+            },
+        );
+        if with_function {
+            let p = dir.join("content/function/keep.mcfunction");
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, keep).unwrap();
+        }
+        dir
+    };
+    let dir = make("content-score", true);
+    let t = built(&dir);
+    let tick = text(
+        &t,
+        "datapack/data/hello-world/function/condition_tick.mcfunction",
+    );
+    assert!(
+        tick.contains("if score #laps own.race matches 3.."),
+        "{tick}"
+    );
+    let dir = make("content-score-uncreated", false);
+    let out = dir.join("out");
+    let r = build(&dir, &out);
+    let d = diags(&r);
+    println!("{d:#?}");
+    assert!(
+        !r.status.success(),
+        "a read of an objective no line creates is refused"
+    );
+}
