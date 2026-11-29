@@ -1036,6 +1036,30 @@ fn conjunction_contradictions(gates: &[Axes<'_>]) -> Vec<GateContradiction> {
 mod tests {
     use super::*;
 
+    /// With no condition term the three views read the same terms: the
+    /// written fields, term for term, in their order (spec-0145 §7).
+    #[test]
+    fn with_no_condition_the_three_views_agree() {
+        use crate::StateCompare;
+        use crate::ids::{FlagId, StateId};
+        let r = vec![FlagId("flag/a".to_string()), FlagId("flag/b".to_string())];
+        let f = vec![FlagId("flag/c".to_string())];
+        let s = vec![StateCompare {
+            state: StateId("state/n".to_string()),
+            op: AtLeast,
+            value: 2,
+        }];
+        for g in [Gate::of(&r, &f, &s), Gate::OPEN] {
+            let w = g.written();
+            for l in [g.to_act(&Conditions::NONE), g.to_abstain(&Conditions::NONE)] {
+                assert_eq!(l.requires_flags(), w.requires_flags);
+                assert_eq!(l.forbids_flags(), w.forbids_flags);
+                assert_eq!(l.requires_state(), w.requires_state);
+                assert_eq!(l.is_empty(), w.is_empty());
+            }
+        }
+    }
+
     #[test]
     fn open_gate_is_empty() {
         assert!(Gate::OPEN.written().is_empty());
