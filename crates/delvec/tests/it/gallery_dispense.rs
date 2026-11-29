@@ -95,11 +95,17 @@ fn perturbed(name: &str, edit: impl FnOnce(&Path), bytes: impl FnOnce(&Path)) ->
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&r.stderr);
-    let refused: Vec<&str> = stderr.lines().filter(|l| l.contains("[error]")).collect();
+    let lines: Vec<&str> = stderr.lines().collect();
+    let refused: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| l.contains("[error]") || l.starts_with("error"))
+        .collect();
     assert!(
         r.status.success(),
-        "`{name}` exited {:?}, refused: {refused:#?}",
-        r.status
+        "`{name}` exited {:?}, refused: {refused:#?}; its last lines: {:#?}",
+        r.status,
+        &lines[lines.len().saturating_sub(8)..]
     );
     out
 }
