@@ -62,6 +62,12 @@ _spec = importlib.util.spec_from_file_location(
 tops = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tops)
 light = tops.light
+_rspec = importlib.util.spec_from_file_location(
+    "dump_redstone", ROOT / "tools" / "maintenance" / "dump-redstone.py"
+)
+redstone = importlib.util.module_from_spec(_rspec)
+_rspec.loader.exec_module(redstone)
+fail = redstone.fail
 
 C_REGISTRIES = "net.minecraft.core.registries.BuiltInRegistries"
 C_REGISTRY = "net.minecraft.core.Registry"
@@ -128,7 +134,7 @@ def read_client_pin() -> tuple[str, str]:
     for key in ("client_jar_url", "client_jar_sha256"):
         m = re.search(rf'^{key}\s*=\s*"([^"]+)"', body, re.M)
         if not m:
-            tops.fail(f"versions.toml [minecraft] has no {key}")
+            fail(f"versions.toml [minecraft] has no {key}")
         out.append(m.group(1))
     return out[0], out[1]
 
@@ -146,7 +152,7 @@ def signatures(mappings: pathlib.Path, cls: str, classes: dict[str, str]) -> lis
             continue
         if not inside:
             continue
-        m = re.match(r"^(?:\d+:\d+:)?(\S+) ([\w$<>]+)\(([^)]*)\) -> (\S+)$", raw.strip())
+        m = redstone.MAPPED_METHOD_RE.match(raw.strip())
         if not m:
             continue
         ret, name, params, obf = m.groups()
@@ -168,7 +174,7 @@ def body(text: str, header: str) -> list[str]:
     lines = text.splitlines()
     hits = [i for i, ln in enumerate(lines) if ln.rstrip().endswith(header + ";") and ln.startswith("  ") and not ln.startswith("   ")]
     if len(hits) != 1:
-        tops.fail(f"javap: {len(hits)} method(s) with header {header!r}")
+        fail(f"javap: {len(hits)} method(s) with header {header!r}")
     out = []
     for ln in lines[hits[0] + 1 :]:
         if not ln.strip():
@@ -180,7 +186,7 @@ def body(text: str, header: str) -> list[str]:
 def method(sigs, mapped: str, cls: str) -> tuple[str, str]:
     got = [(o, h) for n, o, h in sigs if n == mapped]
     if len(got) != 1:
-        tops.fail(f"mappings: {len(got)} method(s) {cls}.{mapped}")
+        fail(f"mappings: {len(got)} method(s) {cls}.{mapped}")
     return got[0]
 
 
@@ -212,7 +218,7 @@ def read_shot(inner_jar: str, mappings: pathlib.Path, maps, work: pathlib.Path) 
             pending = None
     for key in ("power", "uncertainty"):
         if key not in stored:
-            tops.fail(f"{C_BUILDER}.<init> stores no float constant into `{key}`: {stored}")
+            fail(f"{C_BUILDER}.<init> stores no float constant into `{key}`: {stored}")
         out[key] = stored[key]
 
     # The builder's default position function.
@@ -230,10 +236,10 @@ def read_shot(inner_jar: str, mappings: pathlib.Path, maps, work: pathlib.Path) 
     disp_sigs = signatures(mappings, C_DISPENSER, classes)
     pos_obf = [o for n, o, h in disp_sigs if n == "getDispensePosition" and "double" in h]
     if len(pos_obf) != 1:
-        tops.fail(f"{C_DISPENSER}.getDispensePosition(BlockSource,double,Vec3): {len(pos_obf)} found")
+        fail(f"{C_DISPENSER}.getDispensePosition(BlockSource,double,Vec3): {len(pos_obf)} found")
     calls = any(f"Method {classes[C_DISPENSER]}.{pos_obf[0]}:" in ln for ln in lam)
     if len(nums) != 4 or not calls or nums[1] != "0.0" or nums[3] != "0.0":
-        tops.fail(
+        fail(
             f"{C_BUILDER}.lambda$new$0 is not getDispensePosition(source, d, new Vec3(0, y, 0)): {nums}, calls={calls}"
         )
     out["offset"], out["lift"] = nums[0], nums[2]
@@ -245,18 +251,18 @@ def read_shot(inner_jar: str, mappings: pathlib.Path, maps, work: pathlib.Path) 
     ev = [re.search(r"sipush\s+(\d+)", ln) for ln in body(javap(inner_jar, pb, work), head)]
     ev = [m.group(1) for m in ev if m]
     if len(ev) != 1:
-        tops.fail(f"{C_PROJ_BEHAVIOUR}.playSound posts {ev}, not one event")
+        fail(f"{C_PROJ_BEHAVIOUR}.playSound posts {ev}, not one event")
     out["launch_event"] = ev[0]
     # The builder starts with no override (`OptionalInt.empty()`).
     if not any("java/util/OptionalInt.empty" in ln for ln in ctor):
-        tops.fail(f"{C_BUILDER}.<init> does not start overrideDispenseEvent empty")
+        fail(f"{C_BUILDER}.<init> does not start overrideDispenseEvent empty")
 
     # The empty fire: DispenserBlock.dispenseFrom posts N when no slot is found.
     _, head = method(disp_sigs, "dispenseFrom", C_DISPENSER)
     ev = [re.search(r"sipush\s+(\d+)", ln) for ln in body(javap(inner_jar, classes[C_DISPENSER], work), head)]
     ev = [m.group(1) for m in ev if m]
     if len(ev) != 1:
-        tops.fail(f"{C_DISPENSER}.dispenseFrom posts {ev}, not one event")
+        fail(f"{C_DISPENSER}.dispenseFrom posts {ev}, not one event")
     out["fail_event"] = ev[0]
     return out
 
@@ -306,16 +312,16 @@ def read_client_sounds(work: pathlib.Path, events: list[str]) -> dict[str, tuple
         p = re.search(rf"putstatic\s+#\d+\s+//\s+Field (\w+):L{re.escape(sound_src)};", ln)
         if p:
             if len(strings) != 2:
-                tops.fail(f"SoundSource constant {p.group(1)} built from {strings}")
+                fail(f"SoundSource constant {p.group(1)} built from {strings}")
             src_names[src_fields[p.group(1)]] = strings[1]
             strings = []
     out = {}
     for e in events:
         if e not in targets:
-            tops.fail(f"LevelEventHandler.levelEvent has no case {e}")
+            fail(f"LevelEventHandler.levelEvent has no case {e}")
         at = [i for i, ln in enumerate(insns) if (m := INSN_RE.match(ln)) and int(m.group(1)) == targets[e]]
         if len(at) != 1:
-            tops.fail(f"LevelEventHandler.levelEvent: case {e} jumps to no instruction")
+            fail(f"LevelEventHandler.levelEvent: case {e} jumps to no instruction")
         sound = source = None
         floats: list[str] = []
         for ln in insns[at[0] :]:
@@ -334,7 +340,7 @@ def read_client_sounds(work: pathlib.Path, events: list[str]) -> dict[str, tuple
             if re.search(r"\bgoto\b", ln):
                 break
         if sound is None or source is None or len(floats) != 2:
-            tops.fail(f"LevelEventHandler.levelEvent case {e}: sound={sound} source={source} floats={floats}")
+            fail(f"LevelEventHandler.levelEvent case {e}: sound={sound} source={source} floats={floats}")
         out[e] = (f"minecraft:{ev_ids[sound]}", src_names[source], floats[0], floats[1])
         sys.stderr.write(f"  level event {e}: SoundEvents.{sound} SoundSource.{source} {floats}\n")
     return out
@@ -342,37 +348,36 @@ def read_client_sounds(work: pathlib.Path, events: list[str]) -> dict[str, tuple
 
 def check_forms(rows, inner_jar: str, mappings: pathlib.Path, maps, work: pathlib.Path) -> None:
     classes = {k: v[0] for k, v in maps.items()}
-    back = {v: k for k, v in classes.items()}
+    back, _ = redstone.mapped_names(mappings, maps)
     for f in FORMS:
         if f["item"] not in rows:
-            tops.fail(f"form for {f['item']}: no such item")
+            fail(f"form for {f['item']}: no such item")
         chain, behaviour, _ = rows[f["item"]]
         if chain[0] != f["item_class"]:
-            tops.fail(f"{f['item']}: is a {chain[0]}, the reading says {f['item_class']}")
+            fail(f"{f['item']}: is a {chain[0]}, the reading says {f['item_class']}")
         if behaviour != C_PROJ_BEHAVIOUR:
-            tops.fail(f"{f['item']}: the dispenser acts with {behaviour}, not {C_PROJ_BEHAVIOUR}")
+            fail(f"{f['item']}: the dispenser acts with {behaviour}, not {C_PROJ_BEHAVIOUR}")
         declares = [c for c in chain if "asProjectile" in maps.get(c, ("", {}, {}))[2]]
         if not declares or declares[0] != f["builds_in"]:
-            tops.fail(f"{f['item']}: asProjectile is declared in {declares}, the reading says {f['builds_in']}")
+            fail(f"{f['item']}: asProjectile is declared in {declares}, the reading says {f['builds_in']}")
         if any("createDispenseConfig" in maps.get(c, ("", {}, {}))[2] for c in chain):
-            tops.fail(f"{f['item']}: its chain overrides createDispenseConfig; the default shot is not its shot")
+            fail(f"{f['item']}: its chain overrides createDispenseConfig; the default shot is not its shot")
         _, head = method(signatures(mappings, f["builds_in"], classes), "asProjectile", f["builds_in"])
         insns = body(javap(inner_jar, classes[f["builds_in"]], work), head)
         made = [back.get(m.group(1), m.group(1)) for ln in insns if (m := re.search(r"\bnew\s+#\d+\s+//\s+class (\S+)$", ln))]
         if made != [f["entity_class"]]:
-            tops.fail(f"{f['item']}: asProjectile constructs {made}, the reading says {f['entity_class']}")
+            fail(f"{f['item']}: asProjectile constructs {made}, the reading says {f['entity_class']}")
         pick = field_names(maps, C_ARROW_PICKUP)
         got = [pick.get(m.group(2)) for ln in insns if (m := re.search(r"getstatic\s+#\d+\s+//\s+Field (\S+)\.(\w+):", ln)) and m.group(1) == classes[C_ARROW_PICKUP]]
         if got != [f["pickup"]]:
-            tops.fail(f"{f['item']}: asProjectile stores pickup {got}, the reading says {f['pickup']}")
+            fail(f"{f['item']}: asProjectile stores pickup {got}, the reading says {f['pickup']}")
         sys.stderr.write(f"  form {f['item']}: {f['item_class']} -> {f['entity_class']} (pickup {f['pickup']})\n")
 
 
 def generate(work: pathlib.Path) -> tuple[str, str]:
     version, jar, mappings, classpath, maps = tops.prepare(work)
     inner_jar = classpath.split(":")[0]
-    classes = {k: v[0] for k, v in maps.items()}
-    back = {v: k for k, v in classes.items()}
+    back, _ = redstone.mapped_names(mappings, maps)
     args = []
     args += light.resolve(maps, tops.CLASS_SHARED, methods=["tryDetectVersion"])
     args += light.resolve(maps, tops.CLASS_BOOTSTRAP, methods=["bootStrap"])
@@ -397,7 +402,7 @@ def generate(work: pathlib.Path) -> tuple[str, str]:
     )
     counted = re.search(r"DUMPED items=(\d+) registry=(\d+) default=(\d+) map-size=(\d+)", proc.stdout)
     if not counted or any(int(counted.group(i)) == 0 for i in range(1, 5)):
-        tops.fail(f"the dumper reported nothing to count: {proc.stdout.strip()!r}")
+        fail(f"the dumper reported nothing to count: {proc.stdout.strip()!r}")
     sys.stderr.write(f"  dumper: {counted.group(0)}\n")
 
     def mapped(name: str) -> str:
@@ -405,7 +410,7 @@ def generate(work: pathlib.Path) -> tuple[str, str]:
             host = name[: -len("$$Lambda")]
             return back.get(host, host) + "$$Lambda"
         if name not in back:
-            tops.fail(f"class {name} is in no mapping")
+            fail(f"class {name} is in no mapping")
         return back[name]
 
     rows: dict[str, tuple[list[str], str, str]] = {}
@@ -413,7 +418,7 @@ def generate(work: pathlib.Path) -> tuple[str, str]:
         item, chain, behaviour, source = ln.split("\t")
         rows[item] = ([mapped(c) for c in chain.split(",")], mapped(behaviour), source)
     if len(rows) != int(counted.group(1)):
-        tops.fail(f"read {len(rows)} rows, the dumper wrote {counted.group(1)}")
+        fail(f"read {len(rows)} rows, the dumper wrote {counted.group(1)}")
 
     check_forms(rows, inner_jar, mappings, maps, work)
     shot = read_shot(inner_jar, mappings, maps, work)
@@ -490,7 +495,7 @@ def main() -> None:
     target = DATA_DIR / f"dispenser-acts-{version}.tsv"
     if args.check:
         if not target.exists():
-            tops.fail(f"{target} does not exist")
+            fail(f"{target} does not exist")
         if target.read_text(encoding="utf8") == text:
             print(f"dump-dispenser-acts: {target.relative_to(ROOT)} matches the pinned jars")
             return
