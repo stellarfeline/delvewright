@@ -19,7 +19,11 @@
 //!
 //! * [`Gate`] is the gate as one value — the three fields together, borrowed.
 //!   Every consumer answers `gate()`, and every proof that reasons about gating
-//!   is written against it rather than against two of three fields.
+//!   is written against it rather than against two of three fields. Its terms
+//!   are private and read through one of three views ([`Gate::written`],
+//!   [`Gate::to_act`], [`Gate::to_abstain`]), and the gate fields of every
+//!   consumer are private to this crate, so no reader outside it takes a term
+//!   without stating what its proof needs of the gated thing (spec-0145 §7).
 //! * [`GateConsumer`] is the **closed set** of object classes that carry a gate.
 //!   `ALL` is the enumeration; adding a variant is a rustc error at every match.
 //! * [`for_each_gate`] visits every gate in a campaign, in one fixed order, and
