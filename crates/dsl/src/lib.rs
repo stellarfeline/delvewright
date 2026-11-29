@@ -41,6 +41,7 @@ pub mod detailplan;
 pub mod diagnostic;
 pub mod dialogue;
 pub mod difficulty;
+pub mod dispense;
 pub mod economy;
 pub mod effects;
 pub mod entrance;
