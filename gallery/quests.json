@@ -500,6 +500,22 @@
         "title": "The Long Hall Race"
       }
     ],
+    "conditions": [
+      {
+        "id": "condition/muster-mustered",
+        "subject": "party",
+        "test": [
+          "if score {{score:state/muster-mustered}} matches 1.."
+        ]
+      },
+      {
+        "id": "condition/aboard-the-gull",
+        "subject": "party",
+        "test": [
+          "if score {{score:state/aboard-the-gull}} matches 1.."
+        ]
+      }
+    ],
     "containers": {
       "decoration_notice": {
         "sound": "minecraft:block.chest.close",
@@ -6349,8 +6365,8 @@
         ],
         "id": "trigger/the-muster-forms",
         "on": {
-          "on": "body-enters",
-          "state": "state/muster-mustered"
+          "condition": "condition/muster-mustered",
+          "on": "when"
         }
       },
       {
@@ -6496,8 +6512,8 @@
         ],
         "id": "trigger/the-gull-casts-off",
         "on": {
-          "on": "body-enters",
-          "state": "state/aboard-the-gull"
+          "condition": "condition/aboard-the-gull",
+          "on": "when"
         }
       },
       {

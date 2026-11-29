@@ -1856,6 +1856,28 @@ pub fn parse_raw(
     delvec::compiler::load::parse_raw(raw)
 }
 
+/// **A trigger that fires when a body enters a counted box** (spec-0145
+/// §5.3): the `on` of a `when` over the census `state`, its condition — one
+/// `party` clause, `if score {{score:<state>}} matches 1..` — declared in the
+/// stage-5 `content` where it is not yet. The condition's id is
+/// `condition/<the datum's local id>`.
+pub fn census_when(content: &mut serde_json::Value, state: &str) -> serde_json::Value {
+    let local = state.strip_prefix("state/").unwrap_or(state);
+    let id = format!("condition/{local}");
+    if !content["conditions"].is_array() {
+        content["conditions"] = serde_json::json!([]);
+    }
+    let list = content["conditions"].as_array_mut().unwrap();
+    if !list.iter().any(|c| c["id"] == id.as_str()) {
+        list.push(serde_json::json!({
+            "id": id,
+            "subject": "party",
+            "test": [format!("if score {{{{score:{state}}}}} matches 1..")],
+        }));
+    }
+    serde_json::json!({ "on": "when", "condition": id })
+}
+
 /// [`redeclare_plan`] for a campaign held in memory: the plan of `raw`
 /// re-declared from the expansion it carries. A campaign that does not parse
 /// is returned unchanged.

@@ -20,7 +20,6 @@ use delvec::compiler::load::load_campaign_dir;
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::PrefabRegistry;
 use delvewright_dsl::DSL_VERSION;
-use delvewright_dsl::parse_campaign;
 use serde_json::{Value, json};
 
 fn scratch(kind: &str) -> PathBuf {
@@ -45,7 +44,7 @@ fn copy_fixture(src: &Path, kind: &str) -> PathBuf {
 
 fn build(dir: &Path) -> Result<BuildOutput, BuildFailure> {
     let loaded = load_campaign_dir(dir).unwrap();
-    let campaign = parse_campaign(&loaded.raw).expect("valid campaign parses");
+    let campaign = crate::common::parse_raw(&loaded.raw).expect("valid campaign parses");
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
     let mut structures: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -159,9 +158,10 @@ fn and_join_with_a_raid_on_the_clock() -> PathBuf {
                 "counts": { "of": { "kind": "minecraft:pillager" }, "region": { "anchor": "anchor/objective", "extent": [3, 2, 3] } }
             }
         ]);
+        let on = common::census_when(&mut d["content"], "state/raiders-in");
         d["content"]["triggers"] = json!([{
             "id": "trigger/raid",
-            "on": { "on": "body-enters", "state": "state/raiders-in" },
+            "on": on,
             "requires_state": [{ "op": "at-least", "state": "state/raiders-in", "value": 1 }],
             "forbids_flags": ["flag/raided"],
             "effects": [
