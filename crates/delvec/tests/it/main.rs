@@ -245,6 +245,7 @@ mod review_frame_eyes;
 mod review_frame_shows;
 mod review_frame_sky;
 mod review_frame_worlds;
+mod run_effect;
 mod scheduled_executor;
 mod schem_cli;
 mod schem_roundtrip;
