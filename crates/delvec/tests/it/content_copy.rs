@@ -589,6 +589,26 @@ fn story_campaign(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
             "flag": "flag/gate-open",
             "happening": {"text": "the gate is open", "verb": "opens"},
         }));
+    for (datum, flag) in [
+        ("state/laps", "flag/lapped"),
+        ("state/tokens", "flag/staked"),
+    ] {
+        let list = q["content"]["quests"][0]["on_complete"]
+            .as_array_mut()
+            .unwrap();
+        list.push(serde_json::json!({
+            "type": "set-state",
+            "state": datum,
+            "value": 3,
+            "happening": {"text": "the count moves", "verb": "learns"},
+        }));
+        list.push(serde_json::json!({
+            "type": "set-flag",
+            "flag": flag,
+            "when": {"requires_state": [{"state": datum, "op": "at-least", "value": 1}]},
+            "happening": {"text": "the count is read", "verb": "learns"},
+        }));
+    }
     q["content"]["state"] = serde_json::json!([
         {"id": "state/laps", "scope": "party", "initial": 0, "note": "laps run"},
         {"id": "state/tokens", "scope": "player", "initial": 0, "note": "tokens held"},
@@ -645,6 +665,8 @@ fn a_score_name_reads_a_flag_and_a_datum_and_a_write_through_it_is_refused() {
         score,
         [
             "{{score:flag/gate-open}}",
+            "{{score:flag/lapped}}",
+            "{{score:flag/staked}}",
             "{{score:state/laps}}",
             "{{score:state/tokens}}"
         ]
