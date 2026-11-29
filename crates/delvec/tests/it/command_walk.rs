@@ -12,8 +12,8 @@
 //!   printed, and the authored side binds to more than zero functions.
 //! * **The two kinds of finished-tree check.** On the gallery's build every
 //!   authored file the content ledger names is withheld from each emission
-//!   check and read by each game check, and a broken authored line is refused
-//!   by the command tree's check over the finished tree.
+//!   check and read by each game check, and a self-call planted in an
+//!   authored function is refused by the command chain's check (`DW0984`).
 //! * **The prefixes.** Every objective, tag and team an emitted line of the
 //!   gallery names carries the prefix the emitter writes it under
 //!   (`compiler::reserved`), so the prefix half of the engine's names and the
@@ -26,6 +26,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use delvec::compiler::authored::function::{Judge, OwnResources};
+use delvec::compiler::chain;
 use delvec::compiler::commands::CommandTree;
 use delvec::compiler::emit::{BuildOutput, validate_emitted};
 use delvec::compiler::finished::{self, Authored, Kind};
@@ -195,9 +196,9 @@ fn the_emitters_check_and_the_walk_agree_on_every_gallery_line() {
 
 /// spec-0144 §2: on the gallery's build, each authored file the content ledger
 /// names is withheld from every emission check and read by every game check;
-/// an answered check reads it to resolve against and judges it not. A broken
-/// line planted in a shipped authored function is refused by the command tree's
-/// check, which is a game check, at that line.
+/// an answered check reads it to resolve against and judges it not. A self-call
+/// planted in a shipped authored function is refused by the command chain's
+/// check (`DW0984`), a game check.
 #[test]
 fn an_authored_gallery_function_is_withheld_from_emission_checks_and_judged_by_game_checks() {
     let mut out = tree_of(gallery());
@@ -238,33 +239,29 @@ fn an_authored_gallery_function_is_withheld_from_emission_checks_and_judged_by_g
         }
     }
     assert!(withheld > 0 && read > 0, "both kinds of check run");
-    let tree = CommandTree::pinned();
-    let judged = |out: &BuildOutput| -> Vec<String> {
-        out.iter()
-            .filter(|(p, _)| p.ends_with(".mcfunction") && !p.starts_with("packtest-datapack/"))
-            .filter(|(p, _)| finished::COMMAND_TREE.judges(&authored, p))
-            .flat_map(|(_, b)| tree.validate_function(std::str::from_utf8(b).unwrap()))
-            .map(|e| e.line)
-            .collect()
-    };
-    assert!(judged(&out).is_empty(), "the gallery's build parses");
-    let planted = paths
-        .iter()
-        .find(|p| p.ends_with(".mcfunction"))
-        .expect("an authored function ships")
-        .clone();
+    // The command tree's check is answered by `DW1147` and does not judge an
+    // authored line; the command chain (`DW0984`) is a game check and does.
+    assert!(
+        !finished::COMMAND_TREE.judges(&authored, &paths[0])
+            && finished::CHAIN.judges(&authored, &paths[0]),
+        "the command tree is answered, the chain is a game check"
+    );
+    assert!(
+        chain::check(&out, &authored).is_ok(),
+        "the gallery's build is under the chain limit"
+    );
+    let planted = "datapack/data/gallery/function/count/bow.mcfunction".to_string();
+    assert!(authored.file(&planted).is_some(), "`count/bow` is authored");
     out.get_mut(&planted)
         .unwrap()
-        .extend_from_slice(b"frobnicate the hall\n");
-    assert_eq!(
-        judged(&out),
-        vec!["frobnicate the hall".to_string()],
-        "the command tree's check refuses the line planted in `{planted}`"
-    );
+        .extend_from_slice(b"function gallery:count/bow\n");
+    let err = chain::check(&out, &authored)
+        .expect_err("a self-call planted in an authored function is a chain past the limit");
+    assert_eq!(err.code, "DW0984", "{}", err.message);
     println!(
         "finished-tree kinds on the gallery: {} authored file(s), {functions} function(s); \
          withheld from {withheld} emission check(s), read by {read} game check(s), of {} \
-         check(s); a line planted in `{planted}` refused by the command tree's check",
+         check(s); a self-call planted in `{planted}` refused by the command chain's check",
         paths.len(),
         finished::CHECKS.len()
     );
