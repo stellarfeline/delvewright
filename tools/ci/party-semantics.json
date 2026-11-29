@@ -1166,6 +1166,11 @@
       "evidence": "Guarded on the body's own tag; no player selector.",
       "semantics": "Acts on a body the engine placed: one body, once."
     },
+    "QuestEffect::run": {
+      "class": "declared",
+      "evidence": "`emit::effect`: `function <ns>:<path>`, or `execute as <selector> at @s run function <ns>:<path>` for an `audience` or an `in`.",
+      "semantics": "With no `audience` and no `in` the function is called once, in the bundle's own context. With either, it runs once as each player or body addressed, at its place; what it does is the campaign's own."
+    },
     "QuestEffect::seat-vehicle": {
       "class": "party",
       "evidence": "Guarded on the body's own tag; no player selector.",
