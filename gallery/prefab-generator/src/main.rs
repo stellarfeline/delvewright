@@ -1538,6 +1538,31 @@ const MARCH_DISPENSER: [i32; 3] = [15, 1, SIZE[2] - 1];
 /// The dispenser's state: facing the lane.
 const MARCH_DISPENSER_STATE: &[(&str, &str)] = &[("facing", "north"), ("triggered", "false")];
 
+/// **A line of dust at rest** (spec-0146 §10): three cells of redstone dust
+/// across the near hall's floor against the east wall, each at `power=0`. A
+/// relay at rest emits nothing, and no origin stands where its power reaches
+/// a cell of the line, so nothing ever lights it: it is a marking on a floor,
+/// and `DW1047` counts its cells as relays at rest.
+const DUST_LINE: [[i32; 3]; 3] = [[27, 1, 10], [28, 1, 10], [29, 1, 10]];
+
+/// The dust's state: a straight run east to west, unlit.
+const DUST_STATE: &[(&str, &str)] = &[
+    ("east", "side"),
+    ("north", "none"),
+    ("power", "0"),
+    ("south", "none"),
+    ("west", "side"),
+];
+
+/// **A redstone torch that is a light** (spec-0146 §10): standing on the near
+/// hall's floor three cells south of the dust, with no block that reads a
+/// signal in its reach — its six neighbours and the neighbours of the floor
+/// block under it — so it lights the corner and changes nothing.
+const LIGHT_TORCH: [i32; 3] = [28, 1, 13];
+
+/// The torch's state: lit, as the block stands with nothing under it powered.
+const LIGHT_TORCH_STATE: &[(&str, &str)] = &[("lit", "true")];
+
 fn block_at(
     x: i32,
     y: i32,
@@ -1549,6 +1574,12 @@ fn block_at(
 ) {
     if [x, y, z] == MARCH_DISPENSER {
         return ("minecraft:dispenser", Some(MARCH_DISPENSER_STATE));
+    }
+    if DUST_LINE.contains(&[x, y, z]) {
+        return ("minecraft:redstone_wire", Some(DUST_STATE));
+    }
+    if [x, y, z] == LIGHT_TORCH {
+        return ("minecraft:redstone_torch", Some(LIGHT_TORCH_STATE));
     }
     if [x, y, z] == LISTENING_SENSOR {
         return ("minecraft:sculk_sensor", Some(LISTENING_SENSOR_STATE));
@@ -1779,7 +1810,7 @@ fn build() -> Structure {
             }
         }
     }
-    // **A trap's trigger is HARDWARE the piece wires**, not a sentence the
+    // **A trap's trigger is HARDWARE the piece holds**, not a sentence the
     // document tells the compiler. A flag gate physically removes that block
     // while it is shut and puts it back verbatim when it opens, so a
     // `trigger_block` over an air cell makes opening the gate create a block the

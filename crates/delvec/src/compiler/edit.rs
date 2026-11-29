@@ -2886,6 +2886,43 @@ mod tests {
         }
     }
 
+    /// **The block an edit replaces is a block the world held while it was
+    /// built** (spec-0146 §4): writing a lever over the strip's stone keeps the
+    /// stone, a conductor, in `overwritten`; the batch's own earlier write in
+    /// a cell it writes again is not kept, since the batch ships only each
+    /// cell's last block; and a replaced block no signal reads is not kept.
+    #[test]
+    fn an_edit_keeps_the_block_it_replaces_and_never_its_own_earlier_write() {
+        let mut a = strip();
+        let mut batch = BTreeMap::new();
+        write_cell(&mut a, &mut batch, [3, 64, 0], "minecraft:glass");
+        write_cell(
+            &mut a,
+            &mut batch,
+            [3, 64, 0],
+            "minecraft:lever[face=floor,facing=north,powered=false]",
+        );
+        write_cell(&mut a, &mut batch, [4, 65, 0], "minecraft:oak_planks");
+        let kept: Vec<(String, [i32; 3])> = a
+            .overwritten
+            .iter()
+            .map(|o| (o.block.as_str().to_string(), o.cell))
+            .collect();
+        assert_eq!(kept, vec![("minecraft:stone".to_string(), [3, 64, 0])]);
+        // A second batch over the lever keeps the lever: it stood there.
+        write_cell(&mut a, &mut BTreeMap::new(), [3, 64, 0], "minecraft:air");
+        assert_eq!(a.overwritten.len(), 2);
+        assert_eq!(
+            a.overwritten[1].block.as_str(),
+            "minecraft:lever[face=floor,facing=north,powered=false]"
+        );
+        // A replaced block no signal reads: glass over glass, then air.
+        let mut b = strip();
+        write_cell(&mut b, &mut BTreeMap::new(), [0, 70, 0], "minecraft:glass");
+        write_cell(&mut b, &mut BTreeMap::new(), [0, 70, 0], "minecraft:air");
+        assert!(b.overwritten.is_empty(), "{:?}", b.overwritten);
+    }
+
     /// A partial floor is modelled at its measured height: a five-layer snow
     /// drift written over the floor is a floor at 8/16, so the body stands one
     /// cell up with its feet half a block above the stone; a `dirt_path` written

@@ -110,6 +110,7 @@ mod framing_drawn;
 mod framing_ledger;
 mod framing_presence;
 mod furniture;
+mod gallery_dispense;
 mod gate_anchor_scope;
 mod gate_answers;
 mod gate_door_bar;
