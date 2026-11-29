@@ -173,7 +173,7 @@ pub(super) fn emit_one_dialogue_mask_packtest(
                 o.completes
                     .iter()
                     .filter_map(|obj| objective_quest(c, obj))
-                    .flat_map(|(_, objective)| objective.requires_state().iter()),
+                    .flat_map(|(_, objective)| objective.gate().written().requires_state.iter()),
             )
             .collect();
         let joint = JointStateDrive::of(&all_cmps);
@@ -216,7 +216,7 @@ pub(super) fn emit_one_dialogue_mask_packtest(
                 satisfied.push(open.clone());
                 terms.push((vec![shut], vec![open]));
             }
-            for f in objective.requires_flags() {
+            for f in objective.gate().written().requires_flags {
                 let sc = plan::flag_score(f.as_str());
                 satisfied.push(format!("scoreboard players set {p} {sc} 1"));
                 terms.push((
@@ -224,7 +224,7 @@ pub(super) fn emit_one_dialogue_mask_packtest(
                     vec![format!("scoreboard players set {p} {sc} 1")],
                 ));
             }
-            for f in objective.forbids_flags() {
+            for f in objective.gate().written().forbids_flags {
                 let sc = plan::flag_score(f.as_str());
                 satisfied.push(format!("scoreboard players set {p} {sc} 0"));
                 terms.push((
@@ -232,7 +232,12 @@ pub(super) fn emit_one_dialogue_mask_packtest(
                     vec![format!("scoreboard players set {p} {sc} 0")],
                 ));
             }
-            joint.drive(plan, objective.requires_state(), &mut satisfied, &mut terms);
+            joint.drive(
+                plan,
+                objective.gate().written().requires_state,
+                &mut satisfied,
+                &mut terms,
+            );
             // spec-0139 §4: an objective that declares a course completes only
             // once its race is over, and that term hides the option too.
             if let Some(r) = objective.course() {

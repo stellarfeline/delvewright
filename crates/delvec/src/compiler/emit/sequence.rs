@@ -129,7 +129,11 @@ pub(super) fn timeline_needs_actor(
         let is_player =
             |id: &StateId| state_decl(plan, id).is_some_and(|d| d.scope == StateScope::Player);
         e.writes_state().is_some_and(|(id, _)| is_player(id))
-            || e.requires_state().iter().any(|c| is_player(&c.state))
+            || e.gate()
+                .written()
+                .requires_state
+                .iter()
+                .any(|c| is_player(&c.state))
     };
     steps.iter().any(|st| {
         emit_effect_bundle(plan, &st.effects, aud)

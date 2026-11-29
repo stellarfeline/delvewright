@@ -451,16 +451,20 @@ fn resolve_one(l: &Loop, anchors: &BTreeMap<(String, String), ResolvedAnchor>) -
             to_cell[2] - anchor_cell[2],
         ],
         requires_flags: l
+            .gate()
+            .written()
             .requires_flags
             .iter()
             .map(|f| f.as_str().to_string())
             .collect(),
         forbids_flags: l
+            .gate()
+            .written()
             .forbids_flags
             .iter()
             .map(|f| f.as_str().to_string())
             .collect(),
-        requires_state: l.requires_state.clone(),
+        requires_state: l.gate().written().requires_state.to_vec(),
         counts: l.counts.as_ref().map(|c| c.as_str().to_string()),
         on_cross: l.on_cross.clone(),
     })
@@ -671,16 +675,24 @@ impl LoopReplay {
         for (i, e) in effs.iter().enumerate() {
             let gate = e.gate();
             let requires: Vec<String> = gate
-                .requires_flags
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .requires_flags()
                 .iter()
                 .map(|f| f.as_str().to_string())
                 .collect();
             let forbids: Vec<String> = gate
-                .forbids_flags
+                .to_act(&delvewright_dsl::Conditions::NONE)
+                .forbids_flags()
                 .iter()
                 .map(|f| f.as_str().to_string())
                 .collect();
-            if st.open(&requires, &forbids, gate.requires_state) != Some(true) {
+            if st.open(
+                &requires,
+                &forbids,
+                gate.to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_state(),
+            ) != Some(true)
+            {
                 continue;
             }
             fired.push(i);

@@ -46,10 +46,11 @@ pub struct StagedGate {
 }
 
 impl StagedGate {
-    /// A declared [`delvewright_dsl::Guard`], resolved: its three axes and
+    /// A declared gate, resolved as written: its three axes and
     /// [`gate_terms_of`]'s reduction of them. The one constructor every staged
     /// object takes — a lethal volume (spec-0088) and a pulse (spec-0102).
-    pub fn of(campaign: &Campaign, g: &delvewright_dsl::Guard) -> Self {
+    pub fn of(campaign: &Campaign, gate: delvewright_dsl::gate::Gate<'_>) -> Self {
+        let g = gate.written();
         StagedGate {
             requires_flags: g
                 .requires_flags
@@ -61,15 +62,8 @@ impl StagedGate {
                 .iter()
                 .map(|f| f.as_str().to_string())
                 .collect(),
-            requires_state: g.requires_state.clone(),
-            terms: gate_terms_of(
-                campaign,
-                delvewright_dsl::gate::Gate::of(
-                    &g.requires_flags,
-                    &g.forbids_flags,
-                    &g.requires_state,
-                ),
-            ),
+            requires_state: g.requires_state.to_vec(),
+            terms: gate_terms_of(campaign, gate),
         }
     }
 
@@ -138,7 +132,7 @@ pub(super) fn collect_lethal_volumes(
                     .damage_type
                     .unwrap_or(delvewright_dsl::DamageKind::Generic),
                 shown_by: v.shown_by.clone(),
-                staged: v.when.as_ref().map(|g| StagedGate::of(campaign, g)),
+                staged: v.when.as_ref().map(|_| StagedGate::of(campaign, v.gate())),
             })
         })
         .collect()

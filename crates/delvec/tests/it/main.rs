@@ -116,6 +116,7 @@ mod gate_door_bar;
 mod gate_model_roots;
 mod gate_separates;
 mod gate_timeline;
+mod gate_views;
 mod gate_world_load_seal;
 mod gated_connection;
 mod gathered_collect;

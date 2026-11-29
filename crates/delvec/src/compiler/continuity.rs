@@ -456,7 +456,9 @@ fn excluded_npcs(c: &Campaign) -> BTreeMap<String, &'static str> {
                          (`on_respawn`/`on_rest`/`on_caught`), which fires at no fixed point on \
                          the quest DAG",
                     );
-                } else if !e.requires_flags().is_empty() || !e.forbids_flags().is_empty() {
+                } else if !e.gate().written().requires_flags.is_empty()
+                    || !e.gate().written().forbids_flags.is_empty()
+                {
                     note(
                         out,
                         npc,

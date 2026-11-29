@@ -507,7 +507,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     // --- the reads: every gate's `requires_state`, from the closed set --------
     let mut read: BTreeSet<String> = BTreeSet::new();
     crate::gate::for_each_gate(c, &mut |site, gate| {
-        for (k, cmp) in gate.requires_state.iter().enumerate() {
+        for (k, cmp) in gate.written().requires_state.iter().enumerate() {
             let path = format!("{}/requires_state/{k}", site.path);
             let stage = site.consumer.stage();
             match declared.get(cmp.state.as_str()) {
@@ -955,13 +955,13 @@ fn read_after_write_walk(c: &Campaign, d: &mut Vec<Diagnostic>) -> ReadAfterWrit
 /// consumer set, because satisfiability is a property of the **gate** and a
 /// check written beside the first verb that needed it would leave the other
 /// six classes with no surface (CLAUDE.md: a capability belongs to the object
-/// class it acts on). The arithmetic is [`crate::gate::Gate::contradiction`],
+/// class it acts on). The arithmetic is [`crate::gate::Written::contradiction`],
 /// the same [`crate::gate::DatumSet`] the compiler's cast-ladder solver picks
 /// drive values from — one authority, so "can this open" and "at what value"
 /// can never disagree.
 pub(crate) fn gate_contradiction_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     crate::gate::for_each_gate(c, &mut |site, gate| {
-        let Some(contra) = gate.contradiction() else {
+        let Some(contra) = gate.written().contradiction() else {
             return;
         };
         let what = match contra {

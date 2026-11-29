@@ -497,14 +497,18 @@ fn site_effects(plan: &Plan) -> Vec<Sited> {
                         _ => None,
                     },
                 },
-                t.requires_flags
+                t.gate()
+                    .to_abstain(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags()
                     .iter()
                     .map(|f| f.as_str().to_string())
                     .collect(),
             ),
             EffectRoot::TrapPayload(t) => (
                 Root::Ambient,
-                t.requires_flags
+                t.gate()
+                    .to_abstain(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags()
                     .iter()
                     .map(|f| f.as_str().to_string())
                     .collect(),
@@ -580,8 +584,19 @@ fn deep(
     for (i, eff) in list.iter().enumerate() {
         let pointer = format!("{base}/{i}");
         let mut requires: Vec<String> = inherited.to_vec();
-        requires.extend(eff.requires_flags().iter().map(|f| f.as_str().to_string()));
-        let negated = negated || !eff.forbids_flags().is_empty();
+        requires.extend(
+            eff.gate()
+                .to_abstain(&delvewright_dsl::Conditions::NONE)
+                .requires_flags()
+                .iter()
+                .map(|f| f.as_str().to_string()),
+        );
+        let negated = negated
+            || !eff
+                .gate()
+                .to_abstain(&delvewright_dsl::Conditions::NONE)
+                .forbids_flags()
+                .is_empty();
         push(eff, &pointer, requires.clone(), negated, optional);
         for (pseg, _, inner) in eff.nested_effect_lists_labeled() {
             // `on_respawn` / `on_rest` / `on_caught` are reached by dying or by
@@ -607,8 +622,17 @@ fn deep(
 fn walk_bundle(list: &[QuestEffect], f: &mut dyn FnMut(&QuestEffect, bool)) {
     fn go(list: &[QuestEffect], gated: bool, f: &mut dyn FnMut(&QuestEffect, bool)) {
         for eff in list {
-            let gated =
-                gated || !eff.requires_flags().is_empty() || !eff.forbids_flags().is_empty();
+            let gated = gated
+                || !eff
+                    .gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags()
+                    .is_empty()
+                || !eff
+                    .gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .forbids_flags()
+                    .is_empty();
             f(eff, gated);
             for (_, _, inner) in eff.nested_effect_lists_labeled() {
                 go(inner, gated, f);
@@ -857,7 +881,7 @@ fn locate_checkpoints(plan: &Plan, sited: &[Sited]) -> BTreeMap<usize, BundleId>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use delvewright_dsl::{ActorId, AnchorId, DespawnStyle, FlagId, NpcId};
+    use delvewright_dsl::{ActorId, AnchorId, DespawnStyle, NpcId};
 
     fn actor(id: &str) -> ActorId {
         ActorId(id.to_string())
@@ -881,10 +905,10 @@ mod tests {
     /// gate of its own.
     fn gated(flag: &str, inner: Vec<QuestEffect>) -> QuestEffect {
         QuestEffect {
-            when: Some(delvewright_dsl::Guard {
-                requires_flags: vec![FlagId(flag.into())],
-                ..Default::default()
-            }),
+            when: Some(
+                serde_json::from_value(serde_json::json!({ "requires_flags": [flag] }))
+                    .expect("a guard requiring one flag parses"),
+            ),
             happening: None,
             audience: None,
             within: None,

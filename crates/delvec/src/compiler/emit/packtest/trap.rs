@@ -285,21 +285,21 @@ pub(super) fn emit_trap_gate_packtest(plan: &Plan, out: &mut BuildOutput) {
         }
         b.extend(packtest_gate_drive(plan, gate, true));
         run_and_assert(&mut b, function, false);
-        for f in gate.requires_flags {
+        for f in gate.written().requires_flags {
             let s = plan::flag_score(f.as_str());
             b.push(format!("scoreboard players set {party} {s} 0"));
             run_and_assert(&mut b, function, true);
             b.push(format!("scoreboard players set {party} {s} 1"));
             run_and_assert(&mut b, function, false);
         }
-        for f in gate.forbids_flags {
+        for f in gate.written().forbids_flags {
             let s = plan::flag_score(f.as_str());
             b.push(format!("scoreboard players set {party} {s} 1"));
             run_and_assert(&mut b, function, true);
             b.push(format!("scoreboard players set {party} {s} 0"));
             run_and_assert(&mut b, function, false);
         }
-        for cmp in gate.requires_state {
+        for cmp in gate.written().requires_state {
             let one = std::slice::from_ref(cmp);
             b.extend(state_drive_lines(plan, one, false));
             run_and_assert(&mut b, function, true);

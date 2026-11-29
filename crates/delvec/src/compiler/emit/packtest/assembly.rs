@@ -116,14 +116,14 @@ pub(super) fn emit_assembly_packtests(
                 .unwrap_or(0);
             // The trigger's own gate, owned by the template (`DW0807`).
             let mut own: Vec<String> = Vec::new();
-            for f in &t.requires_flags {
+            for f in t.gate().written().requires_flags {
                 own.push(format!(
                     "scoreboard players set {} {} 1",
                     plan::PARTY,
                     plan::flag_score(f.as_str())
                 ));
             }
-            for f in &t.forbids_flags {
+            for f in t.gate().written().forbids_flags {
                 own.push(format!(
                     "scoreboard players set {} {} 0",
                     plan::PARTY,
@@ -166,7 +166,9 @@ pub(super) fn emit_assembly_packtests(
             // The clip the count plays, where the bundle waits on the datum.
             let counted = t.effects.iter().find_map(|e| match &e.verb {
                 Verb::PlayClip { assembly, clip } if assembly.as_str() == id => e
-                    .requires_state()
+                    .gate()
+                    .written()
+                    .requires_state
                     .iter()
                     .find(|c| c.state == *datum && c.op == delvewright_dsl::CompareOp::AtLeast)
                     .and_then(|c| p.rig.clip_index(clip).map(|k| (c.value, k))),

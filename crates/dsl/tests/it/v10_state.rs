@@ -341,10 +341,13 @@ fn a_guard_on_one_verb_round_trips_through_the_one_guard() {
     use delvewright_dsl::{CompareOp, QuestEffect};
     let json = r#"{"when":{"requires_flags":["flag/lit"],"forbids_flags":["flag/dark"],"requires_state":[{"state":"state/toll","op":"at-least","value":1}]},"type":"set-flag","flag":"flag/rung"}"#;
     let eff: QuestEffect = serde_json::from_str(json).expect("the guard parses on `set-flag`");
-    assert_eq!(eff.requires_flags().len(), 1);
-    assert_eq!(eff.forbids_flags().len(), 1);
-    assert_eq!(eff.requires_state().len(), 1);
-    assert_eq!(eff.requires_state()[0].op, CompareOp::AtLeast);
+    assert_eq!(eff.gate().written().requires_flags.len(), 1);
+    assert_eq!(eff.gate().written().forbids_flags.len(), 1);
+    assert_eq!(eff.gate().written().requires_state.len(), 1);
+    assert_eq!(
+        eff.gate().written().requires_state[0].op,
+        CompareOp::AtLeast
+    );
     assert_eq!(
         serde_json::to_string(&eff).expect("an effect serializes"),
         json,
@@ -357,7 +360,7 @@ fn a_guard_on_one_verb_round_trips_through_the_one_guard() {
         r#"{"when":{"requires_flags":["flag/lit"]},"type":"unleash-actor","actor":"actor/hound"}"#,
     )
     .expect("a staging verb takes the same guard");
-    assert_eq!(staged.requires_flags().len(), 1);
+    assert_eq!(staged.gate().written().requires_flags.len(), 1);
 
     // `deny_unknown_fields` survives the flatten: a typo in a verb's own field is
     // still refused where it is written.

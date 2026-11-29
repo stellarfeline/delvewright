@@ -78,6 +78,8 @@ pub(super) fn emit_loop_packtests(plan: &Plan, out: &mut BuildOutput) {
             }
         };
         let open: Vec<String> = decl
+            .gate()
+            .written()
             .requires_flags
             .iter()
             .map(|f| {
@@ -87,14 +89,18 @@ pub(super) fn emit_loop_packtests(plan: &Plan, out: &mut BuildOutput) {
                     plan::flag_score(f.as_str())
                 )
             })
-            .chain(decl.forbids_flags.iter().map(|f| {
+            .chain(decl.gate().written().forbids_flags.iter().map(|f| {
                 format!(
                     "scoreboard players reset {} {}",
                     plan::PARTY,
                     plan::flag_score(f.as_str())
                 )
             }))
-            .chain(state_drive_lines(plan, &decl.requires_state, true))
+            .chain(state_drive_lines(
+                plan,
+                decl.gate().written().requires_state,
+                true,
+            ))
             .collect();
 
         // --- the loop holds and moves the body by exactly its offset ---
@@ -139,20 +145,24 @@ pub(super) fn emit_loop_packtests(plan: &Plan, out: &mut BuildOutput) {
         t.push(format!("kill @e[tag={tag}]"));
 
         // --- the loop stood down moves nothing ---
-        let shut: Vec<String> = if let Some(f) = decl.forbids_flags.first() {
+        let shut: Vec<String> = if let Some(f) = decl.gate().written().forbids_flags.first() {
             vec![format!(
                 "scoreboard players set {} {} 1",
                 plan::PARTY,
                 plan::flag_score(f.as_str())
             )]
-        } else if let Some(f) = decl.requires_flags.first() {
+        } else if let Some(f) = decl.gate().written().requires_flags.first() {
             vec![format!(
                 "scoreboard players reset {} {}",
                 plan::PARTY,
                 plan::flag_score(f.as_str())
             )]
         } else {
-            state_drive_lines(plan, decl.requires_state.get(..1).unwrap_or(&[]), false)
+            state_drive_lines(
+                plan,
+                decl.gate().written().requires_state.get(..1).unwrap_or(&[]),
+                false,
+            )
         };
         let mut r = packtest_header(&format!(
             "{title}: loop `{}` stood down moves nothing (spec-0086)",

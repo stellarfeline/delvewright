@@ -85,7 +85,7 @@ pub struct EnvTrigger {
     pub on: TriggerOn,
     /// Flags that must be set before the trigger can fire (DSL v0.4).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_flags: Vec<FlagId>,
+    pub(crate) requires_flags: Vec<FlagId>,
     /// Negative flag gate (DSL v0.6): the trigger is
     /// **suppressed** while ANY listed flag is set (by any player — flags are
     /// campaign state). The dual of `requires_flags`, so an "armed between two
@@ -94,13 +94,13 @@ pub struct EnvTrigger {
     /// `forbids_flags: [flag/asleep]` arms when the cave seals and stands down
     /// the moment the wake beat takes over.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forbids_flags: Vec<FlagId>,
+    pub(crate) forbids_flags: Vec<FlagId>,
     /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison must
     /// hold for this gate to be open. The third field of the one gate, carried by
     /// every gate consumer — never by the verb that first wanted it. Default
     /// empty: no numeric term.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_state: Vec<StateCompare>,
+    pub(crate) requires_state: Vec<StateCompare>,
     /// Fire at most once (default `true`, mirroring objective completion). Set
     /// `false` to allow re-firing every time the condition is met.
     #[serde(default = "default_true")]
@@ -127,6 +127,30 @@ pub struct EnvTrigger {
 }
 
 impl EnvTrigger {
+    /// A trigger with an **open gate**, `id`, `on` and `effects`, and every
+    /// other field at its document default — for a trigger the compiler lowers
+    /// a declaration to, whose gate the lowering states elsewhere. The fields
+    /// that are not the gate are set on the value it returns.
+    pub fn ungated(id: crate::TriggerId, on: TriggerOn, effects: Vec<QuestEffect>) -> Self {
+        EnvTrigger {
+            id,
+            at: None,
+            prop: None,
+            answers: None,
+            release: false,
+            serves: None,
+            highlight: None,
+            clues: Vec::new(),
+            on,
+            requires_flags: Vec::new(),
+            forbids_flags: Vec::new(),
+            requires_state: Vec::new(),
+            once: true,
+            audience: TriggerAudience::Party,
+            effects,
+        }
+    }
+
     /// The anchor this trigger watches, if it watches a place at all. `None`
     /// for `strike-npc`, whose target is a character.
     pub fn at_anchor(&self) -> Option<&str> {

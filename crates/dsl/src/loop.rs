@@ -50,16 +50,16 @@ pub struct Loop {
     pub to: Mark,
     /// Flags that must all be set for the loop to hold.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_flags: Vec<FlagId>,
+    pub(crate) requires_flags: Vec<FlagId>,
     /// Flags any one of which stands the loop down — `forbids_flags:
     /// [flag/the-bell-found]` is a loop that ends the moment the bell is found.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forbids_flags: Vec<FlagId>,
+    pub(crate) forbids_flags: Vec<FlagId>,
     /// Numeric gate terms: every comparison must hold for the loop to hold. Each
     /// names a `party`-scoped datum (`DW0949`). The third field of the one gate,
     /// carried by every gate consumer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_state: Vec<StateCompare>,
+    pub(crate) requires_state: Vec<StateCompare>,
     /// A `party`-scoped datum the loop raises by one on every move, before
     /// `on_cross` runs — the counter a crossing-counted release reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,7 +176,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             }
         }
         // `DW0949`: the gate is the release, and a loop with none holds forever.
-        if l.gate().is_empty() {
+        if l.gate().written().is_empty() {
             d.push(Diagnostic::error(
                 LOOP_GATE,
                 "quests",

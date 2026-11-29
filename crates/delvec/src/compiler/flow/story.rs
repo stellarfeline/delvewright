@@ -1345,13 +1345,15 @@ impl<'a> Flow<'a> {
         let mut data: BTreeSet<String> = BTreeSet::new();
         let mut read = |g: delvewright_dsl::Gate<'_>| {
             flags.extend(
-                g.requires_flags
+                g.to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_flags()
                     .iter()
-                    .chain(g.forbids_flags)
+                    .chain(g.to_act(&delvewright_dsl::Conditions::NONE).forbids_flags())
                     .map(|f| f.as_str().to_string()),
             );
             data.extend(
-                g.requires_state
+                g.to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_state()
                     .iter()
                     .map(|t| t.state.as_str().to_string()),
             );
@@ -1465,7 +1467,11 @@ impl<'a> Flow<'a> {
                 continue;
             }
             for o in &q.objectives {
-                for t in o.requires_state() {
+                for t in o
+                    .gate()
+                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .requires_state()
+                {
                     gated_data.insert(t.state.as_str());
                 }
                 if let Objective::Kill { wave, .. } = o {
@@ -1504,17 +1510,36 @@ impl<'a> Flow<'a> {
                         (
                             "trigger",
                             None,
-                            names(&t.requires_flags),
-                            names(&t.forbids_flags),
-                            t.requires_state.clone(),
+                            names(
+                                t.gate()
+                                    .to_act(&delvewright_dsl::Conditions::NONE)
+                                    .requires_flags(),
+                            ),
+                            names(
+                                t.gate()
+                                    .to_act(&delvewright_dsl::Conditions::NONE)
+                                    .forbids_flags(),
+                            ),
+                            t.gate()
+                                .to_act(&delvewright_dsl::Conditions::NONE)
+                                .requires_state()
+                                .to_vec(),
                             debts.contains(t.id.as_str()) || opens || presses || link,
                         )
                     }
                     delvewright_dsl::EffectRootOwner::TrapPayload(t) => (
                         "trap",
                         Some("springing a trap has no harness step kind"),
-                        names(&t.requires_flags),
-                        names(&t.forbids_flags),
+                        names(
+                            t.gate()
+                                .to_act(&delvewright_dsl::Conditions::NONE)
+                                .requires_flags(),
+                        ),
+                        names(
+                            t.gate()
+                                .to_act(&delvewright_dsl::Conditions::NONE)
+                                .forbids_flags(),
+                        ),
                         Vec::new(),
                         false,
                     ),
@@ -1536,9 +1561,32 @@ impl<'a> Flow<'a> {
                         (
                             "shop-offer",
                             Some("a shop purchase has no harness step kind"),
-                            offer.map(|o| names(&o.requires_flags)).unwrap_or_default(),
-                            offer.map(|o| names(&o.forbids_flags)).unwrap_or_default(),
-                            offer.map(|o| o.requires_state.clone()).unwrap_or_default(),
+                            offer
+                                .map(|o| {
+                                    names(
+                                        o.gate()
+                                            .to_act(&delvewright_dsl::Conditions::NONE)
+                                            .requires_flags(),
+                                    )
+                                })
+                                .unwrap_or_default(),
+                            offer
+                                .map(|o| {
+                                    names(
+                                        o.gate()
+                                            .to_act(&delvewright_dsl::Conditions::NONE)
+                                            .forbids_flags(),
+                                    )
+                                })
+                                .unwrap_or_default(),
+                            offer
+                                .map(|o| {
+                                    o.gate()
+                                        .to_act(&delvewright_dsl::Conditions::NONE)
+                                        .requires_state()
+                                        .to_vec()
+                                })
+                                .unwrap_or_default(),
                             false,
                         )
                     }
@@ -1578,7 +1626,11 @@ impl<'a> Flow<'a> {
                 bundles.insert(
                     id.clone(),
                     ActBundle {
-                        requires: names(&t.requires_flags),
+                        requires: names(
+                            t.gate()
+                                .to_act(&delvewright_dsl::Conditions::NONE)
+                                .requires_flags(),
+                        ),
                         forbids: Vec::new(),
                         state: Vec::new(),
                         effects: None,

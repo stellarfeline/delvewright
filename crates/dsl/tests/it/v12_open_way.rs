@@ -103,9 +103,9 @@ fn open_way_carries_the_whole_gate() {
         .1;
     let open = &effects[1];
     assert_eq!(open.verb.tag(), "open-way");
-    assert_eq!(open.requires_flags().len(), 1);
-    assert_eq!(open.forbids_flags().len(), 1);
-    assert!(open.requires_state().is_empty());
+    assert_eq!(open.gate().written().requires_flags.len(), 1);
+    assert_eq!(open.gate().written().forbids_flags.len(), 1);
+    assert!(open.gate().written().requires_state.is_empty());
     // The reference, and nothing else, is what the effect carries.
     let (piece, way) = open.way_write().expect("it answers the way accessor");
     assert_eq!(piece.as_str(), "prefab/hello-room");
