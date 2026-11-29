@@ -623,7 +623,7 @@ fn an_emission_check_never_reads_an_authored_function() {
             "execute if entity @e[{{within:area/keep}}] run say something keeps\n",
         ),
         ("DW1126", "tag @a add own.seen\n"),
-        ("DW1127", "execute as @p run tag @s add own.picked\n"),
+        ("DW1127", "execute as @r run tag @s add own.picked\n"),
         ("DW0185", "say \u{E000}own.key\u{E000}\n"),
     ];
     for (code, line) in cases {
