@@ -287,6 +287,22 @@ pub(crate) fn neighbours(c: [i32; 3]) -> [[i32; 3]; 6] {
     ]
 }
 
+/// Every cell an acting sculk block of `kind` stands in, as placed or laid by
+/// a write, with its state.
+fn cells_of(blocks: &BlockMap, writes: &[Write], kind: Sculk) -> BTreeMap<[i32; 3], String> {
+    let mut out: BTreeMap<[i32; 3], String> = blocks
+        .iter()
+        .filter(|(_, s)| sculk_kind(s.as_str()) == Some(kind))
+        .map(|(c, s)| (c, s.as_str().to_string()))
+        .collect();
+    for w in writes.iter().filter(|w| sculk_kind(&w.block) == Some(kind)) {
+        for c in w.cells() {
+            out.entry(c).or_insert_with(|| w.block.clone());
+        }
+    }
+    out
+}
+
 /// Integer-cell squared distance (`BlockPos.distSqr`).
 pub fn dist_sq(a: [i32; 3], b: [i32; 3]) -> i64 {
     (0..3)
