@@ -35,6 +35,7 @@ A campaign directory may hold `content/` beside its stage documents. A file at `
 | `{{within:<id>}}` | the ids `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…`, for inside a selector's brackets |
 | `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies |
 | `{{own:<path>}}` | a path `content/` holds | `<campaign id>:<path>` |
+| `{{score:flag/<id>}}`, `{{score:state/<id>}}` | a flag a campaign sets, a declared datum | a score holder and an objective, two tokens: `if score {{score:flag/gate-open}} matches 1`. Read only: a write through it is `DW1150`. A flag reads 1 once set; test it with `matches 1`, never `matches 0` |
 
 A name is read everywhere in a file, quoted strings included, so `{{` cannot stand for itself: write the two characters apart. A JSON resource takes only `own`.
 
