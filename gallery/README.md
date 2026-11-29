@@ -584,16 +584,18 @@ refused: a walk exists that never stands where the selector is sure to catch a
 body, and the message names range 2 as the least range every walk enters. The coverage gate reds if that ledger ever judges no
 trigger; the refusal side is `probes/a-threshold-the-party-walks-round`.
 
-**No signal opens a shut gate.** Every gate the hall resolves is examined for a
-redstone signal that could open it (`DW1047`): the five divider gates are iron
-bars, which read no signal, so the build prints `5 shut gate(s) examined; 0 …
-judged …, 5 whose block reads none not judged` beside the signal sources it
-examined, as placed and as the quests' props and effects lay them, and writes
-the counts to `validation/gate-signal.json`. The judged side is
-the site-plan point: the shaft's hatch and the crawl's cover are closed iron
-trapdoors, which do read one, and no source stands where its power reaches
-them. The coverage gate reds if the ledger ever examines no gate; the refusal
-side is `probes/a-strongbox-beside-the-hatch`.
+**No signal changes a block.** Every cell of the built world that may hold a
+block reading a redstone signal is judged against every cell that may hold one
+originating it (`DW1047`): the build prints `DW1047 binding: 16 cell(s) that may
+hold a reader judged of 16 …; 20 cell(s) that may hold a source examined — 16 a
+player's input sets, …, 4 other origin(s) …; 0 pair(s) in reach, the nearest
+origin 3 block(s) from a reader`, counting the quests' props and effects beside
+the world as placed, and writes the counts, every pair and every source cell to
+`validation/signal.json`. The five divider gates are iron bars, which read no
+signal; their 30 cells are the shut-gate cells the ledger counts. The judged
+gate side is the site-plan point: the shaft's hatch and the crawl's cover are
+closed iron trapdoors, readers in a shut gate, and no origin stands where its
+power reaches them. The refusal side is `probes/a-strongbox-beside-the-hatch`.
 
 ## The barrier pocket
 
