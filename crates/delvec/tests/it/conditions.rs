@@ -469,7 +469,11 @@ fn the_tick_holds_two_lines_per_condition_and_the_guard_reads_them() {
         Some("function hello-world:condition_tick"),
         "the condition tick is called first"
     );
-    let setup = text(&t, &format!("{ns}/setup_finish.mcfunction"));
+    let setup: String = t
+        .iter()
+        .filter(|(k, _)| k.starts_with(&format!("{ns}/setup")))
+        .map(|(_, v)| String::from_utf8_lossy(v).to_string())
+        .collect();
     for l in [
         "scoreboard objectives add dw.c_laps_run dummy",
         "scoreboard objectives add dw.c_near_pig dummy",
