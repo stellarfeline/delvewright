@@ -167,6 +167,9 @@ pub(super) fn emit_functions(
             plan::state_score(st.id.as_str())
         ));
     }
+    // spec-0145 §3: each condition's objective, each `party` one seeded to 0.
+    // Empty for a campaign that declares none.
+    setup.extend(condition::condition_setup(plan));
     for st in declared_states(c) {
         if st.scope == StateScope::Party {
             setup.push(format!(
@@ -873,7 +876,9 @@ pub(super) fn emit_functions(
     fns.push(("setup_finish".to_string(), lines(&setup)));
 
     // --- tick ---
-    let mut tick: Vec<String> = Vec::new();
+    // spec-0145 §3: the condition tick first, before every other reader of
+    // the tick. Empty for a campaign that declares no condition.
+    let mut tick: Vec<String> = condition::condition_tick_call(plan);
     // The ground's chunk gate first, while `#placed` is 3 (only a campaign with
     // mass sets it). Then the placement retry loop: until every sentinel
     // verifies, re-place and re-check each tick (idempotent). Gated on
@@ -1565,6 +1570,9 @@ pub(super) fn emit_functions(
     // spec-0134 §1: the census tick and each `body-enters` dispatch. Empty
     // for a campaign that counts nothing -> byte-identical.
     fns.extend(census::census_fns(plan, chrome));
+    // spec-0145 §3: the condition tick. Empty for a campaign that declares
+    // no condition -> byte-identical.
+    fns.extend(condition::condition_fns(plan));
     fns.extend(trap_fns(plan, trap_gates));
     // spec-0022: the proven per-cell volley geometry and the settled collapse
     // debris. Empty for a campaign using neither verb (byte-identical).

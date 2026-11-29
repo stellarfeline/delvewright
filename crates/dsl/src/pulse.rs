@@ -176,6 +176,7 @@ pub(crate) fn pulse_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
             && g.requires_flags.is_empty()
             && g.forbids_flags.is_empty()
             && g.requires_state.is_empty()
+            && g.requires_conditions.is_empty()
         {
             d.push(Diagnostic::error(
                 PULSE_DECL,

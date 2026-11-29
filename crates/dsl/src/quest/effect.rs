@@ -79,6 +79,11 @@ pub struct Guard {
     /// `execute if score <holder> dw.s_<state> matches <range>`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
 }
 
 /// An effect fired by quest progress: **one guard, one story note, one verb.**
@@ -1456,6 +1461,14 @@ impl QuestEffect {
     /// "which verbs are gatable" has exactly one answer.
     pub(crate) fn requires_state(&self) -> &[StateCompare] {
         self.when.as_ref().map_or(&[][..], |g| &g.requires_state)
+    }
+
+    /// The condition terms (spec-0145 §5.1) — the fourth axis of the same
+    /// guard.
+    pub(crate) fn requires_conditions(&self) -> &[crate::ConditionId] {
+        self.when
+            .as_ref()
+            .map_or(&[][..], |g| &g.requires_conditions)
     }
 
     /// The datum this effect writes and how, if it is one of the DSL v0.10 state

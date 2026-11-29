@@ -601,6 +601,48 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
     });
 
+    // A `story` atom of a condition is a read of its datum (spec-0145 §4.2), and
+    // a `player` datum read by a `party` condition has no member to read it of.
+    for (i, cd) in c.quests.content.conditions.iter().enumerate() {
+        let Some(r) = crate::Conditions::of(c).get(&cd.id) else {
+            continue;
+        };
+        for (j, (_, a)) in r.clauses.iter().enumerate() {
+            let crate::ClauseAtom::Story { var, .. } = a else {
+                continue;
+            };
+            let Some(decl) = declared.get(var.as_str()) else {
+                if var.starts_with("state/") {
+                    d.push(Diagnostic::error(
+                        codes::STATE_UNDECLARED,
+                        "quests",
+                        format!("/content/conditions/{i}/test/{j}"),
+                        format!(
+                            "condition `{}` reads `{var}`, which the campaign never declares. Add \
+                             it to the stage-5 `state` list, or fix the id",
+                            cd.id
+                        ),
+                    ));
+                }
+                continue;
+            };
+            read.insert(var.clone());
+            if decl.scope == crate::StateScope::Player && cd.subject == crate::StateScope::Party {
+                d.push(Diagnostic::error(
+                    STATE_SCOPE_UNREACHABLE,
+                    "quests",
+                    format!("/content/conditions/{i}/test/{j}"),
+                    format!(
+                        "`party` condition `{}` reads `{var}`, which is `player`-scoped: its score \
+                         is the executing member's, and a `party` condition is tested with no \
+                         member. Declare the condition `player`, or the datum `party`",
+                        cd.id
+                    ),
+                ));
+            }
+        }
+    }
+
     // --- the writes: every state verb, at every effect root, nesting included -
     let mut written: BTreeSet<String> = BTreeSet::new();
     crate::for_each_campaign_effect(c, &mut |path, _site, eff| {
@@ -666,7 +708,15 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         // none. Asking the kind would refuse a `player`-scoped read that the
         // emitter can serve — the mirror of the bug this seed was added to fix.
         let scheduled = !site.runs_with_acting_player();
-        check_player_state_not_scheduled(effs, &declared, site.stage, &site.path, scheduled, d);
+        check_player_state_not_scheduled(
+            effs,
+            &declared,
+            &c.quests.content.conditions,
+            site.stage,
+            &site.path,
+            scheduled,
+            d,
+        );
     });
 
     // --- the two halves of the vacuity ledger ---------------------------------
@@ -730,6 +780,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
 fn check_player_state_not_scheduled(
     effs: &[QuestEffect],
     declared: &BTreeMap<&str, &crate::StateDecl>,
+    conditions: &[crate::ConditionDecl],
     stage: &str,
     path: &str,
     scheduled: bool,
@@ -758,6 +809,29 @@ fn check_player_state_not_scheduled(
                              move the comparison onto a beat a player completes",
                             e.verb.tag(),
                             cmp.state.as_str()
+                        ),
+                    ));
+                }
+            }
+        }
+        if scheduled {
+            for id in e.requires_conditions() {
+                if conditions
+                    .iter()
+                    .any(|cd| cd.id == *id && cd.subject == crate::StateScope::Player)
+                {
+                    d.push(Diagnostic::error(
+                        STATE_SCOPE_UNREACHABLE,
+                        stage,
+                        path.to_string(),
+                        format!(
+                            "a `{}` effect's `requires_conditions` names `{id}`, a `player` \
+                             condition, in a bundle that runs with no acting player (a trigger's \
+                             effects, a trap's payload and a shortcut's `on_unlock` are polled on \
+                             the tick; so are a `sequence` step, an `on_arrive` and a cutscene's \
+                             `then`). There is no member to read it of. Declare the condition \
+                             `party`, or move the term onto a beat a player completes",
+                            e.verb.tag()
                         ),
                     ));
                 }
@@ -832,6 +906,7 @@ fn check_player_state_not_scheduled(
             check_player_state_not_scheduled(
                 list,
                 declared,
+                conditions,
                 stage,
                 path,
                 !how.has_actor(!scheduled),
@@ -960,19 +1035,14 @@ fn read_after_write_walk(c: &Campaign, d: &mut Vec<Diagnostic>) -> ReadAfterWrit
 /// drive values from — one authority, so "can this open" and "at what value"
 /// can never disagree.
 pub(crate) fn gate_contradiction_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
+    let conditions = crate::Conditions::of(c);
     crate::gate::for_each_gate(c, &mut |site, gate| {
-        let Some(contra) = gate.written().contradiction() else {
+        // The gate's own terms with the terms of every condition it leans on
+        // (spec-0145 §4.2): a condition it cannot lean on adds none.
+        let Some(contra) = gate.to_abstain(conditions).contradiction() else {
             return;
         };
-        let what = match contra {
-            crate::gate::GateContradiction::Flag(f) => {
-                format!("flag `{f}` is both required and forbidden, so the gate is never satisfied")
-            }
-            crate::gate::GateContradiction::Datum(s) => format!(
-                "no value of `{s}` satisfies every `requires_state` term that reads it, so the \
-                 gate is never satisfied"
-            ),
-        };
+        let what = contradiction_words(&contra);
         d.push(Diagnostic::error(
             GATE_NEVER_OPENS,
             site.consumer.stage(),
@@ -984,6 +1054,19 @@ pub(crate) fn gate_contradiction_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ),
         ));
     });
+}
+
+/// Why a gate can never open, in words.
+pub(crate) fn contradiction_words(contra: &crate::gate::GateContradiction) -> String {
+    match contra {
+        crate::gate::GateContradiction::Flag(f) => {
+            format!("flag `{f}` is both required and forbidden, so the gate is never satisfied")
+        }
+        crate::gate::GateContradiction::Datum(s) => format!(
+            "no value of `{s}` satisfies every `requires_state` term that reads it, so the \
+             gate is never satisfied"
+        ),
+    }
 }
 
 /// The id of the pulse a `/content/pulses/<i>/…` pointer names, for a

@@ -24,6 +24,8 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use delvewright_dsl::{DwCode, ExitTier};
+
 use crate::compiler::commands::{Clause, ClauseEnd, CommandError, CommandTree, Parse, Selector};
 
 /// The path every clause end of the table is under, and the two roots a
@@ -791,6 +793,736 @@ pub fn party_reads(clauses: &[Clause]) -> Vec<PartyRead> {
     out
 }
 
+// ---------------------------------------------------------------------------
+// A campaign's conditions, read
+// ---------------------------------------------------------------------------
+
+/// The names one clause holds, by what they stand as on its line: what
+/// [`Names`] answers for that clause and nothing else, so a `score` or a
+/// `within` resolves to the name its author wrote there.
+struct ClauseNames {
+    /// Each `{{score:…}}` name's id, with its expansion.
+    scores: Vec<(String, String)>,
+    /// Each `{{within:…}}` name's id, with its stand-in.
+    withins: Vec<(String, String)>,
+}
+
+impl Names for ClauseNames {
+    fn story(&self, holder: &str, objective: &str) -> Option<String> {
+        let want = format!("{holder} {objective}");
+        let hits: Vec<&String> = self
+            .scores
+            .iter()
+            .filter(|(id, e)| *e == want && !id.starts_with("condition/"))
+            .map(|(id, _)| id)
+            .collect();
+        match hits.as_slice() {
+            [one] => Some((*one).clone()),
+            _ => None,
+        }
+    }
+    fn place(&self, selector_args: &str) -> Option<String> {
+        match self.withins.as_slice() {
+            [(id, stand)] if stand == selector_args => Some(id.clone()),
+            _ => None,
+        }
+    }
+}
+
+/// One clause of a condition, its names replaced by what they stand as when
+/// the clause is read for the proofs (`delvec validate`'s stand-ins), with the
+/// names that answer [`Names`] for it — or `None` when a name cannot stand
+/// (malformed, a kind or id with no stand-in, a `condition/` under `score`):
+/// the validity check refuses that clause by name.
+fn clause_line(c: &delvewright_dsl::Campaign, clause: &str) -> Option<(String, ClauseNames)> {
+    use crate::compiler::authored::names::{self, NameKind};
+    if names::scan(clause).iter().any(Result::is_err) {
+        return None;
+    }
+    let mut ok = true;
+    let mut cn = ClauseNames {
+        scores: Vec::new(),
+        withins: Vec::new(),
+    };
+    let (text, _) = names::replace(clause, |n| {
+        if n.kind == NameKind::Score && n.id.starts_with("condition/") {
+            ok = false;
+            return n.text();
+        }
+        match names::stand_in_of(c, n.kind, &n.id) {
+            Some(s) => {
+                match n.kind {
+                    NameKind::Score => cn.scores.push((n.id.clone(), s.clone())),
+                    NameKind::Within => cn.withins.push((n.id.clone(), s.clone())),
+                    _ => {}
+                }
+                s
+            }
+            None => {
+                ok = false;
+                n.text()
+            }
+        }
+    });
+    ok.then_some((text, cn))
+}
+
+/// **The atom one clause of a condition is to the proofs** (spec-0145 §4.1),
+/// read by [`read_clause`] off the parse of its line. A clause that is not one
+/// test, that a `party` condition may not hold, that the tree does not parse,
+/// or whose names cannot stand, is [`ClauseAtom::Refused`]: its refusal is a
+/// validity code, and nothing leans on it.
+pub fn clause_atom(
+    c: &delvewright_dsl::Campaign,
+    subject: delvewright_dsl::StateScope,
+    clause: &str,
+) -> delvewright_dsl::ClauseAtom {
+    use delvewright_dsl::ClauseAtom;
+    if clause.contains("$(") {
+        return ClauseAtom::Refused;
+    }
+    let Some((line, names)) = clause_line(c, clause) else {
+        return ClauseAtom::Refused;
+    };
+    let subject = subject_of(subject);
+    let Ok(r) = read_clause(
+        CommandTree::pinned(),
+        AtomTable::pinned(),
+        &line,
+        subject,
+        &names,
+    ) else {
+        return ClauseAtom::Refused;
+    };
+    if subject == Subject::Party && !r.party_reads.is_empty() && !reads_members_datum(c, &r) {
+        return ClauseAtom::Refused;
+    }
+    match r.atom {
+        Err(_) => ClauseAtom::Refused,
+        Ok(a) => match a.form {
+            Form::Story { var, range } => ClauseAtom::Story {
+                var,
+                unless: a.polarity == Polarity::Unless,
+                min: range.min,
+                max: range.max,
+            },
+            Form::Place { place, .. } => ClauseAtom::Place { place },
+            Form::Holding { item, .. } => ClauseAtom::Holding { item },
+            Form::Opaque(o) => ClauseAtom::Opaque {
+                why: opacity_words(&o),
+            },
+        },
+    }
+}
+
+/// Whether a clause is a `story` atom on a `player` datum: its holder is the
+/// executing member's `@s`, which a `party` condition has no member for —
+/// the datum's scope is the fault, and `DW0503` names it (spec-0145 §4.2),
+/// not `DW1155`.
+fn reads_members_datum(c: &delvewright_dsl::Campaign, r: &ClauseReading) -> bool {
+    matches!(&r.atom, Ok(Atom { form: Form::Story { var, .. }, .. })
+        if var.starts_with("state/") && !crate::compiler::plan::state_is_party(c, var))
+}
+
+/// Why an atom is opaque, in words.
+pub fn opacity_words(o: &Opacity) -> String {
+    match o {
+        Opacity::NoRow => "no row of the atom table reads its clause end".to_string(),
+        Opacity::Polarity => "its reading takes `if` only".to_string(),
+        Opacity::Form(w) => (*w).to_string(),
+        Opacity::Parses => "its parses read differently".to_string(),
+    }
+}
+
+/// The reading's subject for a declared one.
+pub fn subject_of(s: delvewright_dsl::StateScope) -> Subject {
+    match s {
+        delvewright_dsl::StateScope::Party => Subject::Party,
+        delvewright_dsl::StateScope::Player => Subject::Player,
+    }
+}
+
+/// **A campaign's conditions, read** ([`clause_atom`] for every clause): the
+/// table the proof views of a gate take.
+pub fn table_of(c: &delvewright_dsl::Campaign) -> delvewright_dsl::Conditions {
+    delvewright_dsl::Conditions::read(&c.quests.content.conditions, |d, _, text| {
+        clause_atom(c, d.subject, text)
+    })
+}
+
+/// **Install the reading on the campaign** ([`table_of`]), which
+/// [`delvewright_dsl::Conditions::of`] reads back. The loader calls it; a
+/// caller that changes `conditions` calls it again.
+pub fn install(c: &mut delvewright_dsl::Campaign) {
+    let t = table_of(c);
+    c.condition_reading = Some(t);
+}
+
+// ---------------------------------------------------------------------------
+// The codes, the validity of a condition, and its ledger
+// ---------------------------------------------------------------------------
+
+delvewright_dsl::dw_code! {
+    /// `DW1154` (spec-0145 §9): a clause that is not one test — two clauses, a
+    /// modifier, a `run`, `if function` or `unless function`.
+    pub const DW_CLAUSE_NOT_ONE_TEST: DwCode = DwCode::new("DW1154", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1155` (spec-0145 §9): a `party` condition that reads an executor or a
+    /// position (§2).
+    pub const DW_PARTY_CONDITION_READS_PLACE: DwCode = DwCode::new("DW1155", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1156` (spec-0145 §9): a declared condition nothing reads — no gate
+    /// requires it, no `when` names it, no function reads it by name.
+    pub const DW_CONDITION_INERT: DwCode = DwCode::new("DW1156", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1157` (spec-0145 §9): an objective that rests on a condition the
+    /// engine cannot lean on — the gate arm: an objective whose gate requires a
+    /// condition that is not story-only.
+    pub const DW_OBJECTIVE_ON_UNLEANED_CONDITION: DwCode = DwCode::new("DW1157", ExitTier::Build);
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1158` (spec-0145 §9): a flag read by a range other than `matches 1`,
+    /// in a condition's `story` atom.
+    pub const DW_FLAG_READ_AS_NUMBER: DwCode = DwCode::new("DW1158", ExitTier::Build);
+}
+
+/// The stage a condition lives in.
+const STAGE: &str = "quests";
+
+/// The number of gate sites the schema declares (`gate_consumers.rs`): the
+/// five objective kinds, the `when` of an effect, a lethal volume and a pulse,
+/// and the trigger, the trap, the dialogue option, the cast placement, the
+/// shop offer and the loop.
+pub const GATE_SITES: usize = 12;
+
+/// The gate site a gate's pointer and consumer name, as the schema declares
+/// it (one of [`GATE_SITES`]).
+fn site_of(c: &delvewright_dsl::Campaign, site: &delvewright_dsl::GateSite) -> String {
+    use delvewright_dsl::GateConsumer as G;
+    match site.consumer {
+        G::Objective => {
+            let kind = site
+                .path
+                .strip_prefix("/content/quests/")
+                .and_then(|r| {
+                    let mut it = r.split('/');
+                    let qi: usize = it.next()?.parse().ok()?;
+                    it.next()?;
+                    let oi: usize = it.next()?.parse().ok()?;
+                    c.quests.content.quests.get(qi)?.objectives.get(oi)
+                })
+                .map_or("objective", |o| o.kind());
+            format!("objective {kind}")
+        }
+        G::Effect | G::LethalVolume | G::Pulse => "when".to_string(),
+        k => k.label().to_string(),
+    }
+}
+
+/// What the conditions of a campaign bound, zeroes included (spec-0145 §10).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Binding {
+    /// Conditions declared.
+    pub conditions: usize,
+    /// Of them, `party`.
+    pub party: usize,
+    /// Of them, `player`.
+    pub player: usize,
+    /// Atoms, by reading word (`story`, `place`, `holding`, `opaque`).
+    pub atoms: BTreeMap<&'static str, usize>,
+    /// Conditions, by standing word.
+    pub standing: BTreeMap<&'static str, usize>,
+    /// Gate terms naming a condition.
+    pub gate_terms: usize,
+    /// The schema's gate sites at which a term stands.
+    pub sites: std::collections::BTreeSet<String>,
+    /// Reads by name from the campaign's own functions.
+    pub reads_by_name: usize,
+    /// Gate terms a proof leans on.
+    pub leaned: usize,
+    /// Gate terms read at their worst.
+    pub at_worst: usize,
+    /// Lines the condition tick writes.
+    pub tick_lines: usize,
+    /// Clause ends a row of the atom table reads, and every clause end.
+    pub table: (usize, usize),
+}
+
+impl Binding {
+    /// **The binding line** (spec-0145 §10), zeroes included.
+    pub fn line(&self) -> String {
+        let n = |m: &BTreeMap<&'static str, usize>, k: &str| m.get(k).copied().unwrap_or(0);
+        format!(
+            "condition binding: {} condition(s) — {} party, {} player; {} atom(s): {} story, {} \
+             place, {} holding, {} opaque; standing: {} story-only, {} derived, {} opaque; {} gate \
+             term(s) at {} of {GATE_SITES} gate sites, 0 when objective(s), 0 when trigger(s) (0 \
+             consequence, 0 act, 0 free), {} read(s) by name from content; leaned on at {} \
+             site(s), read at worst at {}; tick: {} line(s); atom table: {}/{} clause ends read",
+            self.conditions,
+            self.party,
+            self.player,
+            self.atoms.values().sum::<usize>(),
+            n(&self.atoms, "story"),
+            n(&self.atoms, "place"),
+            n(&self.atoms, "holding"),
+            n(&self.atoms, "opaque"),
+            n(&self.standing, "story-only"),
+            n(&self.standing, "derived"),
+            n(&self.standing, "opaque"),
+            self.gate_terms,
+            self.sites.len(),
+            self.reads_by_name,
+            self.leaned,
+            self.at_worst,
+            self.tick_lines,
+            self.table.0,
+            self.table.1,
+        )
+    }
+}
+
+/// **What a campaign's conditions bind** ([`Binding`]), with `reads_by_name`
+/// the ids the campaign's own functions read by a `score` name.
+pub fn binding(
+    c: &delvewright_dsl::Campaign,
+    reads_by_name: &std::collections::BTreeSet<String>,
+) -> Binding {
+    let t = delvewright_dsl::Conditions::of(c);
+    let census = AtomTable::pinned().census(CommandTree::pinned());
+    let mut b = Binding {
+        conditions: c.quests.content.conditions.len(),
+        tick_lines: 2 * c.quests.content.conditions.len(),
+        table: (census.read_count(), census.clause_ends.len()),
+        ..Binding::default()
+    };
+    for d in &c.quests.content.conditions {
+        match d.subject {
+            delvewright_dsl::StateScope::Party => b.party += 1,
+            delvewright_dsl::StateScope::Player => b.player += 1,
+        }
+        if reads_by_name.contains(d.id.as_str()) {
+            b.reads_by_name += 1;
+        }
+    }
+    for r in t.iter() {
+        for (_, a) in &r.clauses {
+            *b.atoms.entry(a.word()).or_default() += 1;
+        }
+        *b.standing.entry(r.standing().word()).or_default() += 1;
+    }
+    delvewright_dsl::for_each_gate(c, &mut |site, gate| {
+        let w = gate.written();
+        if w.requires_conditions.is_empty() {
+            return;
+        }
+        b.sites.insert(site_of(c, site));
+        for id in w.requires_conditions {
+            b.gate_terms += 1;
+            if t.leaned_at_gate(id).is_some() {
+                b.leaned += 1;
+            } else {
+                b.at_worst += 1;
+            }
+        }
+    });
+    b
+}
+
+/// **Judge a campaign's conditions at validate** (spec-0145 §2, §8): every
+/// clause's names resolve (`DW1146`, a `condition/` under `score` among them),
+/// its line parses at the pinned level (`DW1147`), its ids are the game's or
+/// the campaign's (`DW1148`), it is one test (`DW1154`), a `party` condition
+/// reads no executor and no position (`DW1155`), a flag is read only by
+/// `matches 1` (`DW1158`); a declared condition is read (`DW1156`); an
+/// objective's gate requires only conditions the engine leans on (`DW1157`).
+pub fn check(
+    c: &delvewright_dsl::Campaign,
+    offers: &crate::compiler::authored::names::Offers,
+    content: &crate::compiler::authored::content::Content,
+) -> (Vec<delvewright_dsl::Diagnostic>, Binding) {
+    use crate::compiler::authored::names::{self, NameKind};
+    use crate::compiler::authored::{DW_AUTHORED_LINE_INVALID, DW_NAME_UNRESOLVED};
+    use delvewright_dsl::Diagnostic;
+    let mut d = Vec::new();
+    let reads = crate::compiler::authored::content::score_reads(content);
+    let table = delvewright_dsl::Conditions::of(c);
+    for (i, cd) in c.quests.content.conditions.iter().enumerate() {
+        let subject = subject_of(cd.subject);
+        for (j, clause) in cd.test.iter().enumerate() {
+            let at = format!("/content/conditions/{i}/test/{j}");
+            let mut named = true;
+            for n in names::scan(clause) {
+                let why = match n {
+                    Err(m) => Some(m.why),
+                    Ok(n) if n.kind == NameKind::Score && n.id.starts_with("condition/") => {
+                        Some(format!(
+                            "`{}` reads a condition inside a condition's clause, and a condition \
+                             over a condition would make the order of the engine's tick part of \
+                             what the campaign means. Read the flags and data the other \
+                             condition reads, in this condition's own clauses",
+                            n.text()
+                        ))
+                    }
+                    Ok(n) => offers
+                        .resolves(n.kind, &n.id)
+                        .err()
+                        .map(|why| format!("`{}` does not resolve: {why}", n.text())),
+                };
+                if let Some(why) = why {
+                    named = false;
+                    d.push(Diagnostic::error(
+                        DW_NAME_UNRESOLVED,
+                        STAGE,
+                        at.clone(),
+                        format!("condition `{}`, clause `{clause}`: {why}", cd.id),
+                    ));
+                }
+            }
+            if !named {
+                continue;
+            }
+            if clause.contains("$(") {
+                d.push(Diagnostic::error(
+                    DW_AUTHORED_LINE_INVALID,
+                    STAGE,
+                    at,
+                    format!(
+                        "condition `{}`, clause `{clause}`: `$(` is a macro argument, which has \
+                         no meaning in a clause — a condition is tested by the engine's tick, \
+                         which passes no arguments. Write the value itself",
+                        cd.id
+                    ),
+                ));
+                continue;
+            }
+            let Some((line, cn)) = clause_line(c, clause) else {
+                continue;
+            };
+            let r = match read_clause(
+                CommandTree::pinned(),
+                AtomTable::pinned(),
+                &line,
+                subject,
+                &cn,
+            ) {
+                Ok(r) => r,
+                Err(e) => {
+                    d.push(Diagnostic::error(
+                        DW_AUTHORED_LINE_INVALID,
+                        STAGE,
+                        at,
+                        format!(
+                            "condition `{}`: the pinned 1.21.11 command tree, read at the level \
+                             a delve's functions run at, refuses `{}`: {}. A clause is one \
+                             conditional clause of `execute`, beginning `if` or `unless`, as the \
+                             game writes it",
+                            cd.id, line, e.reason
+                        ),
+                    ));
+                    continue;
+                }
+            };
+            if let Err(e) = &r.atom {
+                let what = match e {
+                    NotOne::Function => "is a function conditional, which runs a function: a \
+                                         condition reads and does nothing else. Let the script \
+                                         keep a score of its own and test that score here"
+                        .to_string(),
+                    NotOne::Modifier(m) => format!(
+                        "holds the modifier `{m}`, which changes where or as whom the test runs; \
+                         a clause is the test alone"
+                    ),
+                    NotOne::Run => "holds a `run`, which runs a command; a clause is the test \
+                                    alone"
+                        .to_string(),
+                    NotOne::Several(n) => format!(
+                        "holds {n} clauses; a clause is one test. Write each as its own entry \
+                         of `test`, which is their conjunction"
+                    ),
+                };
+                d.push(Diagnostic::error(
+                    DW_CLAUSE_NOT_ONE_TEST,
+                    STAGE,
+                    at,
+                    format!("condition `{}`, clause `{clause}` {what}", cd.id),
+                ));
+                continue;
+            }
+            if subject == Subject::Party && !reads_members_datum(c, &r) {
+                for p in &r.party_reads {
+                    d.push(Diagnostic::error(
+                        DW_PARTY_CONDITION_READS_PLACE,
+                        STAGE,
+                        at.clone(),
+                        format!(
+                            "`party` condition `{}`, clause `{clause}`: `{}` reads {}, and a \
+                             `party` condition is tested with no executor and at no position \
+                             the engine promises. Name the place (`@a[{{{{within:<place>}}}}]`) \
+                             or anchor the selector with `x=`, `y=` and `z=`, or declare the \
+                             condition `player`, tested as each member where they stand",
+                            cd.id,
+                            p.token(),
+                            p.what()
+                        ),
+                    ));
+                }
+            }
+            for fd in crate::compiler::authored::content::judge_line(c, content, &line_of(&line)) {
+                if fd.code.id() == crate::compiler::authored::DW_AUTHORED_ID_UNKNOWN.id() {
+                    d.push(Diagnostic::error(
+                        fd.code,
+                        STAGE,
+                        at.clone(),
+                        format!("condition `{}`: {}", cd.id, fd.message),
+                    ));
+                }
+            }
+            if let Ok(Atom {
+                form: Form::Story { var, range },
+                ..
+            }) = &r.atom
+                && var.starts_with("flag/")
+                && (range.min, range.max) != (Some(1), Some(1))
+            {
+                d.push(Diagnostic::error(
+                    DW_FLAG_READ_AS_NUMBER,
+                    STAGE,
+                    at,
+                    format!(
+                        "condition `{}`, clause `{clause}`: `{var}` is a flag, which has two \
+                         values, and the clause reads it by a range other than `matches 1`. A \
+                         flag nothing has set has no score at all, so a test of the other value \
+                         by number is false to it. Write `if score {{{{score:{var}}}}} matches 1` \
+                         for set, and `unless … matches 1` for not set",
+                        cd.id
+                    ),
+                ));
+            }
+        }
+    }
+    // Who reads each condition.
+    let mut required: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    delvewright_dsl::for_each_gate(c, &mut |site, gate| {
+        let w = gate.written();
+        for (k, id) in w.requires_conditions.iter().enumerate() {
+            required.insert(id.as_str().to_string());
+            if site.consumer != delvewright_dsl::GateConsumer::Objective {
+                continue;
+            }
+            let Some(r) = table.get(id) else {
+                continue;
+            };
+            if r.lowered().is_some() {
+                continue;
+            }
+            d.push(Diagnostic::error(
+                DW_OBJECTIVE_ON_UNLEANED_CONDITION,
+                STAGE,
+                format!("{}/requires_conditions/{k}", site.path),
+                format!(
+                    "this objective's gate requires {}, which the engine cannot lean on at a \
+                     gate: only a condition whose every clause reads a flag or a datum \
+                     (`if score {{{{score:flag/…}}}} matches 1`, `{{{{score:state/…}}}}`) has \
+                     terms the completability proof can derive, and a task the story must be \
+                     able to finish rests only on what the proof derives. Gate the objective on \
+                     the flags and data themselves, or let a beat before it set a flag when the \
+                     condition comes true and gate on that flag",
+                    r.cause()
+                ),
+            ));
+        }
+    });
+    for (i, cd) in c.quests.content.conditions.iter().enumerate() {
+        if required.contains(cd.id.as_str()) || reads.contains(cd.id.as_str()) {
+            continue;
+        }
+        d.push(Diagnostic::error(
+            DW_CONDITION_INERT,
+            STAGE,
+            format!("/content/conditions/{i}"),
+            format!(
+                "condition `{}` is declared and nothing reads it: no gate's \
+                 `requires_conditions` names it and no function reads `{{{{score:{}}}}}`. A \
+                 declared thing that does nothing has not worked. Gate something on it, or take \
+                 it out",
+                cd.id, cd.id
+            ),
+        ));
+    }
+    (d, binding(c, &reads))
+}
+
+/// **`validation/conditions.json`** (spec-0145 §10): the binding's counts and
+/// a row per condition — its id, its subject, each clause with its atom's
+/// reading and the table row that gave it, its standing, every gate site that
+/// reads it with whether that site leans on it, and the SHA-256 of the
+/// canonical form of the row.
+pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
+    use serde_json::json;
+    let t = delvewright_dsl::Conditions::of(c);
+    let mut readers: BTreeMap<String, Vec<serde_json::Value>> = BTreeMap::new();
+    delvewright_dsl::for_each_gate(c, &mut |site, gate| {
+        for (k, id) in gate.written().requires_conditions.iter().enumerate() {
+            readers
+                .entry(id.as_str().to_string())
+                .or_default()
+                .push(json!({
+                    "site": format!("{}/requires_conditions/{k}", site.path),
+                    "consumer": site.consumer.label(),
+                    "leans": t.leaned_at_gate(id).is_some(),
+                }));
+        }
+    });
+    let rows: Vec<serde_json::Value> = c
+        .quests
+        .content
+        .conditions
+        .iter()
+        .map(|d| {
+            let r = t.get(&d.id);
+            let clauses: Vec<serde_json::Value> = d
+                .test
+                .iter()
+                .map(|clause| {
+                    let row = clause_line(c, clause).and_then(|(line, cn)| {
+                        let r = read_clause(
+                            CommandTree::pinned(),
+                            AtomTable::pinned(),
+                            &line,
+                            subject_of(d.subject),
+                            &cn,
+                        )
+                        .ok()?;
+                        let a = r.atom.ok()?;
+                        a.row?;
+                        Some(a.end.join(" "))
+                    });
+                    let atom = clause_atom(c, d.subject, clause);
+                    json!({ "clause": clause, "reading": atom.word(), "row": row })
+                })
+                .collect();
+            let mut row = json!({
+                "id": d.id.as_str(),
+                "subject": d.subject.token(),
+                "clauses": clauses,
+                "standing": r.map_or("opaque", |r| r.standing().word()),
+                "read_by": readers.get(d.id.as_str()).cloned().unwrap_or_default(),
+            });
+            let canonical = serde_json::to_vec(&row).expect("a row serializes");
+            let sha: String = <sha2::Sha256 as sha2::Digest>::digest(&canonical)
+                .iter()
+                .map(|x| format!("{x:02x}"))
+                .collect();
+            row["sha256"] = json!(sha);
+            row
+        })
+        .collect();
+    let n = |m: &BTreeMap<&'static str, usize>, k: &str| m.get(k).copied().unwrap_or(0);
+    json!({
+        "conditions": b.conditions,
+        "party": b.party,
+        "player": b.player,
+        "atoms": {
+            "story": n(&b.atoms, "story"),
+            "place": n(&b.atoms, "place"),
+            "holding": n(&b.atoms, "holding"),
+            "opaque": n(&b.atoms, "opaque"),
+        },
+        "standing": {
+            "story-only": n(&b.standing, "story-only"),
+            "derived": n(&b.standing, "derived"),
+            "opaque": n(&b.standing, "opaque"),
+        },
+        "gate_terms": b.gate_terms,
+        "gate_sites": { "with_a_term": b.sites.iter().collect::<Vec<_>>(), "of": GATE_SITES },
+        "when_objectives": 0,
+        "when_triggers": { "consequence": 0, "act": 0, "free": 0 },
+        "reads_by_name": b.reads_by_name,
+        "leaned": b.leaned,
+        "at_worst": b.at_worst,
+        "tick_lines": b.tick_lines,
+        "atom_table": { "read": b.table.0, "clause_ends": b.table.1 },
+        "rows": rows,
+    })
+}
+
+/// **Every consumer that would set one of `flags` and is shut by a condition**
+/// (spec-0145 §7), in words: what it is, where, the flag and the cause — what a
+/// completability message lists when a claim on those flags fails. An effect is
+/// read under its own gate, a dialogue option under its option's.
+pub fn shut_producers(
+    c: &delvewright_dsl::Campaign,
+    flags: &std::collections::BTreeSet<String>,
+) -> Vec<String> {
+    let t = delvewright_dsl::Conditions::of(c);
+    let mut out = Vec::new();
+    let cause = |g: &delvewright_dsl::Lowered<'_>| -> Option<String> {
+        let words: Vec<String> = g
+            .shut_by()
+            .iter()
+            .filter_map(|id| t.get(id).map(delvewright_dsl::ConditionRead::cause))
+            .collect();
+        (!words.is_empty()).then(|| words.join(", "))
+    };
+    delvewright_dsl::for_each_campaign_effect(c, &mut |path, _, e| {
+        let delvewright_dsl::Verb::SetFlag { flag, .. } = &e.verb else {
+            return;
+        };
+        if !flags.contains(flag.as_str()) {
+            return;
+        }
+        if let Some(why) = cause(&e.gate().to_act(t)) {
+            out.push(format!(
+                "the effect at {path} sets `{flag}` and is shut by {why}"
+            ));
+        }
+    });
+    for (di, tree) in c.dialogue.content.dialogues.iter().enumerate() {
+        for (ni, node) in tree.nodes.iter().enumerate() {
+            for (oi, opt) in node.options.iter().enumerate() {
+                let sets = opt.effects.iter().any(|e| {
+                    matches!(e, delvewright_dsl::DialogueEffect::SetFlag { flag } if flags.contains(flag.as_str()))
+                });
+                if !sets {
+                    continue;
+                }
+                if let Some(why) = cause(&opt.gate().to_act(t)) {
+                    out.push(format!(
+                        "the dialogue option at dialogue /content/dialogues/{di}/nodes/{ni}/options/{oi} \
+                         sets a flag it needs and is shut by {why}"
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The sentence a completability message ends with when consumers that would
+/// produce what it misses are shut by a condition (spec-0145 §7), or nothing.
+pub fn shut_sentence(producers: &[String]) -> String {
+    if producers.is_empty() {
+        return String::new();
+    }
+    format!(
+        ". Shut by a condition the proof cannot lean on, so it credits nothing: {}. A \
+         condition with a clause that is not a flag or a datum read by its score is read at \
+         its worst — nothing under it is proven to happen — so what the story must be able \
+         to finish rests on flags and data",
+        producers.join("; ")
+    )
+}
+
+/// Where the build writes [`ledger`].
+pub const LEDGER: &str = "validation/conditions.json";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -828,6 +1560,156 @@ mod tests {
         read(clause, subject)
             .atom
             .unwrap_or_else(|e| panic!("`{clause}` is not one test: {e:?}"))
+    }
+
+    /// **The story atom is the gate's term** (acceptance 7, spec-0145 §4.2): a
+    /// generated set of clauses, each form over one flag and one datum, is
+    /// read off its parse and lowered, and compared with the gate terms
+    /// written by hand for the same meaning; `unless` of a two-sided range and
+    /// a flag read by another range do not lower.
+    #[test]
+    fn every_story_form_lowers_to_the_gate_terms_written_by_hand() {
+        use delvewright_dsl::{CompareOp::*, FlagId, StateCompare, StateId, Terms, lower_story};
+        let cmp = |op, value| StateCompare {
+            state: StateId("state/laps".into()),
+            op,
+            value,
+        };
+        let flag = |f: &str| vec![FlagId(f.into())];
+        let mut cases: Vec<(String, Option<Terms>)> = vec![
+            (
+                "if score #dw_party dw.f_gate matches 1".into(),
+                Some(Terms {
+                    requires_flags: flag("flag/gate"),
+                    ..Terms::default()
+                }),
+            ),
+            (
+                "unless score #dw_party dw.f_gate matches 1".into(),
+                Some(Terms {
+                    forbids_flags: flag("flag/gate"),
+                    ..Terms::default()
+                }),
+            ),
+            ("if score #dw_party dw.f_gate matches 0".into(), None),
+            ("if score #dw_party dw.f_gate matches 1..".into(), None),
+        ];
+        for n in [-3, 0, 1, 5] {
+            let one = |t: Vec<StateCompare>| {
+                Some(Terms {
+                    requires_state: t,
+                    ..Terms::default()
+                })
+            };
+            let s = "#dw_party dw.s_laps";
+            cases.push((
+                format!("if score {s} matches {n}"),
+                one(vec![cmp(Equals, n)]),
+            ));
+            cases.push((
+                format!("if score {s} matches {n}.."),
+                one(vec![cmp(AtLeast, n)]),
+            ));
+            cases.push((
+                format!("if score {s} matches ..{n}"),
+                one(vec![cmp(AtMost, n)]),
+            ));
+            cases.push((
+                format!("if score {s} matches {n}..{}", n + 2),
+                one(vec![cmp(AtLeast, n), cmp(AtMost, n + 2)]),
+            ));
+            cases.push((
+                format!("unless score {s} matches {n}"),
+                one(vec![cmp(NotEquals, n)]),
+            ));
+            cases.push((
+                format!("unless score {s} matches {n}.."),
+                one(vec![cmp(AtMost, n - 1)]),
+            ));
+            cases.push((
+                format!("unless score {s} matches ..{n}"),
+                one(vec![cmp(AtLeast, n + 1)]),
+            ));
+            cases.push((format!("unless score {s} matches {n}..{}", n + 2), None));
+        }
+        let mut agreed = 0;
+        for (clause, want) in &cases {
+            let a = atom(clause, Subject::Party);
+            let got = match &a.form {
+                Form::Story { var, range } => {
+                    lower_story(var, a.polarity == Polarity::Unless, range.min, range.max).ok()
+                }
+                Form::Opaque(_) => None,
+                f => panic!("`{clause}` read as {f:?}"),
+            };
+            assert_eq!(&got, want, "`{clause}`");
+            // The lowered terms hold exactly where the hand-written gate does.
+            if let Some(t) = &got {
+                for v in -6..10 {
+                    let holds = |terms: &[StateCompare]| terms.iter().all(|c| c.holds(v));
+                    assert_eq!(
+                        holds(&t.requires_state),
+                        holds(&want.as_ref().unwrap().requires_state)
+                    );
+                }
+            }
+            agreed += 1;
+        }
+        println!(
+            "story atoms lowered: {agreed} of {} generated clause(s) agree with the gate terms \
+             written by hand",
+            cases.len()
+        );
+    }
+
+    /// A condition requiring `at-least 5` under a gate requiring `at-most 3` of
+    /// the same datum can never open (acceptance 7): the lowered gate is the
+    /// arithmetic `DW0847` reads.
+    #[test]
+    fn a_lowered_gate_that_contradicts_its_own_terms_never_opens() {
+        use delvewright_dsl::{
+            ClauseAtom, CompareOp, ConditionDecl, ConditionId, Conditions, Gate, StateCompare,
+            StateId, StateScope,
+        };
+        let decl = ConditionDecl {
+            id: ConditionId("condition/five".into()),
+            subject: StateScope::Party,
+            test: vec!["if score {{score:state/n}} matches 5..".into()],
+            note: None,
+        };
+        let t = Conditions::read(std::slice::from_ref(&decl), |_, _, _| ClauseAtom::Story {
+            var: "state/n".into(),
+            unless: false,
+            min: Some(5),
+            max: None,
+        });
+        let at_most = [StateCompare {
+            state: StateId("state/n".into()),
+            op: CompareOp::AtMost,
+            value: 3,
+        }];
+        let ids = [decl.id.clone()];
+        let g = Gate::of(&[], &[], &at_most, &ids);
+        assert!(
+            g.written().contradiction().is_none(),
+            "the written gate alone opens"
+        );
+        assert!(
+            g.to_abstain(&t).contradiction().is_some(),
+            "the lowered gate never does"
+        );
+        assert!(g.to_act(&t).contradiction().is_some());
+        // An opaque condition is shut to act and absent to abstain.
+        let o = Conditions::read(std::slice::from_ref(&decl), |_, _, _| ClauseAtom::Opaque {
+            why: "test".into(),
+        });
+        assert_eq!(g.to_act(&o).shut_by(), &ids[..]);
+        assert!(g.to_abstain(&o).shut_by().is_empty());
+        assert_eq!(g.to_abstain(&o).requires_state(), &at_most[..]);
+        assert!(
+            !g.to_act(&o).requires_flags().is_empty(),
+            "shut reads as a flag nothing sets"
+        );
     }
 
     /// **The table is held to the tree** (acceptance criterion 3): every clause

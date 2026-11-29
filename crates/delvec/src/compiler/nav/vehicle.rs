@@ -326,7 +326,7 @@ pub fn riders_gates<'c>(
         return Vec::new();
     };
     o.gate()
-        .to_act(&delvewright_dsl::Conditions::NONE)
+        .to_act(delvewright_dsl::Conditions::of(campaign))
         .requires_state()
         .iter()
         .filter_map(|cmp| {

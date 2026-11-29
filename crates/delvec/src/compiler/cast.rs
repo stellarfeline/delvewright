@@ -142,6 +142,9 @@ pub struct CastClause {
     /// Numeric gate terms (DSL v0.10, spec-0031): the clause selects its scene
     /// only while every comparison holds.
     pub requires_state: Vec<delvewright_dsl::StateCompare>,
+    /// Conditions that must hold (spec-0145 §5.1), by id: each one more
+    /// `if score … matches 1` on the condition's holder.
+    pub requires_conditions: Vec<String>,
     /// Index of the declaring placement within its quest's entry for this NPC
     /// (`entry.placements()` order) — what a diagnostic's JSON path needs.
     pub placement: usize,
@@ -231,6 +234,13 @@ pub fn npc_casts(c: &Campaign) -> BTreeMap<String, NpcCast> {
                         .map(|f| f.as_str().to_string())
                         .collect(),
                     requires_state: p.gate().written().requires_state.to_vec(),
+                    requires_conditions: p
+                        .gate()
+                        .written()
+                        .requires_conditions
+                        .iter()
+                        .map(|c| c.as_str().to_string())
+                        .collect(),
                     placement: pi,
                 });
             }
@@ -245,15 +255,19 @@ pub fn npc_casts(c: &Campaign) -> BTreeMap<String, NpcCast> {
 /// clause it writes is `if <quest active> [if/unless each flag] run set <scene>`.
 /// [`crate::compiler::branch`]'s `DW0483` and [`station`] both read it, so "which
 /// placement governs this branch" has exactly one answer in the compiler.
-pub fn selects(p: &CastPlacement, flags: &BTreeSet<String>) -> bool {
+pub fn selects(
+    p: &CastPlacement,
+    flags: &BTreeSet<String>,
+    conditions: &delvewright_dsl::Conditions,
+) -> bool {
     p.gate()
-        .to_act(&delvewright_dsl::Conditions::NONE)
+        .to_act(conditions)
         .requires_flags()
         .iter()
         .all(|f| flags.contains(f.as_str()))
         && !p
             .gate()
-            .to_act(&delvewright_dsl::Conditions::NONE)
+            .to_act(conditions)
             .forbids_flags()
             .iter()
             .any(|f| flags.contains(f.as_str()))
@@ -301,7 +315,11 @@ pub fn station<'a>(
         {
             if let Some(absence) = entry.absence() {
                 out = Some(Station::Absent(absence));
-            } else if let Some(p) = entry.placements().into_iter().rfind(|p| selects(p, flags)) {
+            } else if let Some(p) = entry
+                .placements()
+                .into_iter()
+                .rfind(|p| selects(p, flags, delvewright_dsl::Conditions::of(c)))
+            {
                 out = Some(match (p.at.anchor(), p.at.absence()) {
                     (Some(a), _) => Station::At(
                         a.as_str(),

@@ -772,6 +772,7 @@ mod staged_liveness_tests {
 
     fn gate(req: &[&str], forb: &[&str], state: &[(&str, i32)]) -> StagedGate {
         StagedGate {
+            requires_conditions: Vec::new(),
             requires_flags: req.iter().map(|s| s.to_string()).collect(),
             forbids_flags: forb.iter().map(|s| s.to_string()).collect(),
             requires_state: state

@@ -246,16 +246,13 @@ fn apply(
     state: &mut GateState,
     anchors: &BTreeMap<(String, String), ResolvedAnchor>,
 ) {
-    let conditional = !e
-        .gate()
-        .to_act(&delvewright_dsl::Conditions::NONE)
-        .requires_flags()
-        .is_empty()
-        || !e
-            .gate()
-            .to_act(&delvewright_dsl::Conditions::NONE)
-            .forbids_flags()
-            .is_empty();
+    // Whether the verb stands behind a flag or a condition at all is a fact of
+    // the line as written: a condition term of any standing is a term
+    // (spec-0145 §7).
+    let w = e.gate().written();
+    let conditional = !w.requires_flags.is_empty()
+        || !w.forbids_flags.is_empty()
+        || !w.requires_conditions.is_empty();
     if let Some(a) = e.close_gate_anchor() {
         if let Some(region) = gate_region(anchors, a.as_str()) {
             if conditional {

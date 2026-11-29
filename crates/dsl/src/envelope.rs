@@ -166,6 +166,12 @@ pub struct Campaign {
     /// terrain IS a heightmap and whose image was never read is refused at
     /// validation (`DW0826`) rather than built over a guessed ground.
     pub heightmap: Option<crate::siteplan::HeightmapRead>,
+    /// The campaign's conditions as the compiler's command walk read them
+    /// (spec-0145 §4), or `None` when nothing has read them — a campaign parsed
+    /// from documents alone. [`crate::Conditions::of`] refuses a campaign that
+    /// declares a condition and holds no reading of exactly those
+    /// declarations.
+    pub condition_reading: Option<crate::Conditions>,
 }
 
 /// The stage documents as raw JSON strings (compiler input): six required, the
@@ -337,6 +343,7 @@ pub fn parse_campaign(raw: &RawCampaign) -> Result<Campaign, Vec<Diagnostic>> {
                 detail_plan,
                 design,
                 heightmap: None,
+                condition_reading: None,
             };
             // spec-0016 §3: expand the `ambush` sugar into real environment
             // triggers, ONCE, at the DSL boundary. Every downstream consumer —

@@ -45,6 +45,9 @@ pub struct OptionPlan {
     /// Numeric gate terms (DSL v0.10, spec-0031): the option is shown only while
     /// every comparison holds.
     pub requires_state: Vec<delvewright_dsl::StateCompare>,
+    /// Conditions that must hold (spec-0145 §5.1), by id: each one more
+    /// `if score … matches 1` on the condition's holder.
+    pub requires_conditions: Vec<String>,
     /// World-time cuts this option fires (DSL v0.5 dialogue `set-time`), in order.
     pub sets_time: Vec<delvewright_dsl::WorldTime>,
     /// Weather cuts this option fires (DSL v0.5 dialogue `set-weather`), in order.
@@ -129,6 +132,13 @@ pub(super) fn plan_npc(npc: &Npc, tree: &NpcDialogue) -> NpcPlan {
                     .map(|f| f.as_str().to_string())
                     .collect(),
                 requires_state: opt.gate().written().requires_state.to_vec(),
+                requires_conditions: opt
+                    .gate()
+                    .written()
+                    .requires_conditions
+                    .iter()
+                    .map(|c| c.as_str().to_string())
+                    .collect(),
                 sets_time,
                 sets_weather,
                 sets_checkpoints,

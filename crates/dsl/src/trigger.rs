@@ -101,6 +101,11 @@ pub struct EnvTrigger {
     /// empty: no numeric term.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
     /// Fire at most once (default `true`, mirroring objective completion). Set
     /// `false` to allow re-firing every time the condition is met.
     #[serde(default = "default_true")]
@@ -145,6 +150,7 @@ impl EnvTrigger {
             requires_flags: Vec::new(),
             forbids_flags: Vec::new(),
             requires_state: Vec::new(),
+            requires_conditions: Vec::new(),
             once: true,
             audience: TriggerAudience::Party,
             effects,
@@ -1340,9 +1346,9 @@ impl PressSite<'_> {
     }
 }
 
-/// Whether a trigger's own gate can be shut: any of its three gate terms.
+/// Whether a trigger's own gate can be shut: any of its gate terms.
 fn trigger_gated(t: &EnvTrigger) -> bool {
-    !t.requires_flags.is_empty() || !t.forbids_flags.is_empty() || !t.requires_state.is_empty()
+    !t.gate().written().is_empty()
 }
 
 /// The gate anchors a `shortcut` seals from load.

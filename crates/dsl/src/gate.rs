@@ -46,9 +46,11 @@
 //! fixed order that is part of this module's contract.
 
 use crate::StateCompare;
+pub use crate::condition::Conditions;
 use crate::envelope::Campaign;
-use crate::ids::FlagId;
+use crate::ids::{ConditionId, FlagId};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 /// A gate, as one value: everything that decides whether the thing carrying it
 /// may happen.
@@ -78,29 +80,34 @@ pub struct Gate<'a> {
     forbids_flags: &'a [FlagId],
     /// Numeric comparisons that must all hold (DSL v0.10, spec-0031).
     requires_state: &'a [StateCompare],
+    /// Conditions that must all hold (spec-0145 §5.1).
+    requires_conditions: &'a [ConditionId],
 }
 
 impl<'a> Gate<'a> {
-    /// Build a gate from its three fields. The one constructor, so a consumer
+    /// Build a gate from its four fields. The one constructor, so a consumer
     /// that forgets a field is a rustc error rather than a silently narrower
     /// gate.
     pub fn of(
         requires_flags: &'a [FlagId],
         forbids_flags: &'a [FlagId],
         requires_state: &'a [StateCompare],
+        requires_conditions: &'a [ConditionId],
     ) -> Self {
         Gate {
             requires_flags,
             forbids_flags,
             requires_state,
+            requires_conditions,
         }
     }
 
-    /// The always-open gate: no flags, no comparison.
+    /// The always-open gate: no flags, no comparison, no condition.
     pub const OPEN: Gate<'static> = Gate {
         requires_flags: &[],
         forbids_flags: &[],
         requires_state: &[],
+        requires_conditions: &[],
     };
 
     /// **The gate as the document has it** (spec-0145 §7): for emission, for
@@ -110,32 +117,63 @@ impl<'a> Gate<'a> {
             requires_flags: self.requires_flags,
             forbids_flags: self.forbids_flags,
             requires_state: self.requires_state,
+            requires_conditions: self.requires_conditions,
         }
     }
 
     /// **The gate as a proof that needs the gated thing to act reads it**
     /// (spec-0145 §7): the lowered flags and comparisons, shut on any term the
     /// proof cannot lean on.
-    pub fn to_act(&self, conditions: &Conditions<'_>) -> Lowered<'a> {
-        self.lowered(conditions)
+    ///
+    /// A shut term is read as a required flag nothing can set — the
+    /// condition's own id, which no `flag/…` id equals — so every rule that
+    /// already reads an unset flag as a closed gate reads the term as shut,
+    /// and [`Lowered::shut_by`] names the conditions that shut it.
+    pub fn to_act(&self, conditions: &Conditions) -> Lowered<'a> {
+        self.lowered(conditions, true)
     }
 
     /// **The gate as a proof that needs the gated thing not to act reads it**
     /// (spec-0145 §7): the lowered flags and comparisons, with every term the
     /// proof cannot lean on absent.
-    pub fn to_abstain(&self, conditions: &Conditions<'_>) -> Lowered<'a> {
-        self.lowered(conditions)
+    pub fn to_abstain(&self, conditions: &Conditions) -> Lowered<'a> {
+        self.lowered(conditions, false)
     }
 
-    /// The lowering both proof views share. With no condition term the lowered
-    /// gate is the written one, term for term.
-    fn lowered(&self, conditions: &Conditions<'_>) -> Lowered<'a> {
-        let _ = conditions;
-        Lowered {
-            requires_flags: self.requires_flags,
-            forbids_flags: self.forbids_flags,
-            requires_state: self.requires_state,
+    /// The lowering both proof views share: each condition a gate may lean on
+    /// (story-only, spec-0145 §5.1) adds its own terms; any other is shut
+    /// (`shut`) or absent. With no condition term the lowered gate is the
+    /// written one, term for term.
+    fn lowered(&self, conditions: &Conditions, shut: bool) -> Lowered<'a> {
+        let mut l = Lowered {
+            requires_flags: Cow::Borrowed(self.requires_flags),
+            forbids_flags: Cow::Borrowed(self.forbids_flags),
+            requires_state: Cow::Borrowed(self.requires_state),
+            shut_by: Vec::new(),
+        };
+        for id in self.requires_conditions {
+            match conditions.leaned_at_gate(id) {
+                Some(t) => {
+                    l.requires_flags
+                        .to_mut()
+                        .extend(t.requires_flags.iter().cloned());
+                    l.forbids_flags
+                        .to_mut()
+                        .extend(t.forbids_flags.iter().cloned());
+                    l.requires_state
+                        .to_mut()
+                        .extend(t.requires_state.iter().cloned());
+                }
+                None if shut => {
+                    l.requires_flags
+                        .to_mut()
+                        .push(FlagId(id.as_str().to_string()));
+                    l.shut_by.push(id.clone());
+                }
+                None => {}
+            }
         }
+        l
     }
 }
 
@@ -163,21 +201,6 @@ impl<T> GateList<T> {
     }
 }
 
-/// The conditions a campaign declares, as the two proof views of a [`Gate`]
-/// read them (spec-0145 §4, §7). A campaign declares none yet, so this is the
-/// empty table everywhere: [`Conditions::NONE`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Conditions<'c> {
-    _of: std::marker::PhantomData<&'c Campaign>,
-}
-
-impl<'c> Conditions<'c> {
-    /// The empty table: no condition is declared.
-    pub const NONE: Conditions<'static> = Conditions {
-        _of: std::marker::PhantomData,
-    };
-}
-
 /// A gate **as written** ([`Gate::written`]): the document's own terms, for
 /// emission, validity and ledgers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,6 +211,8 @@ pub struct Written<'a> {
     pub forbids_flags: &'a [FlagId],
     /// Numeric comparisons that must all hold.
     pub requires_state: &'a [StateCompare],
+    /// Conditions that must all hold.
+    pub requires_conditions: &'a [ConditionId],
 }
 
 impl Written<'_> {
@@ -197,12 +222,16 @@ impl Written<'_> {
         self.requires_flags.is_empty()
             && self.forbids_flags.is_empty()
             && self.requires_state.is_empty()
+            && self.requires_conditions.is_empty()
     }
 
-    /// How many terms this gate has, across all three axes. The number a binding
+    /// How many terms this gate has, across all four axes. The number a binding
     /// ledger reports.
     pub fn terms(&self) -> usize {
-        self.requires_flags.len() + self.forbids_flags.len() + self.requires_state.len()
+        self.requires_flags.len()
+            + self.forbids_flags.len()
+            + self.requires_state.len()
+            + self.requires_conditions.len()
     }
 }
 
@@ -211,27 +240,35 @@ impl Written<'_> {
 /// term the gate carries.
 ///
 /// Read through its accessors, so its representation is the lowering's own.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lowered<'a> {
-    requires_flags: &'a [FlagId],
-    forbids_flags: &'a [FlagId],
-    requires_state: &'a [StateCompare],
+    requires_flags: Cow<'a, [FlagId]>,
+    forbids_flags: Cow<'a, [FlagId]>,
+    requires_state: Cow<'a, [StateCompare]>,
+    shut_by: Vec<ConditionId>,
 }
 
-impl<'a> Lowered<'a> {
-    /// Flags that must all be set.
-    pub fn requires_flags(&self) -> &'a [FlagId] {
-        self.requires_flags
+impl Lowered<'_> {
+    /// Flags that must all be set — a shut condition's id among them
+    /// ([`Gate::to_act`]).
+    pub fn requires_flags(&self) -> &[FlagId] {
+        &self.requires_flags
     }
 
     /// Flags whose being set suppresses the gated thing.
-    pub fn forbids_flags(&self) -> &'a [FlagId] {
-        self.forbids_flags
+    pub fn forbids_flags(&self) -> &[FlagId] {
+        &self.forbids_flags
     }
 
     /// Numeric comparisons that must all hold.
-    pub fn requires_state(&self) -> &'a [StateCompare] {
-        self.requires_state
+    pub fn requires_state(&self) -> &[StateCompare] {
+        &self.requires_state
+    }
+
+    /// The conditions this view reads shut: every term the proof cannot lean
+    /// on, in the gate's order. Empty in [`Gate::to_abstain`].
+    pub fn shut_by(&self) -> &[ConditionId] {
+        &self.shut_by
     }
 
     /// True if the lowered gate constrains nothing.
@@ -246,13 +283,29 @@ impl<'a> Lowered<'a> {
     /// [`Written::exclusions`], asked of the lowered terms.
     pub fn exclusions(&self, other: &Lowered<'_>) -> Vec<GateContradiction> {
         conjunction_contradictions(&[
-            (self.requires_flags, self.forbids_flags, self.requires_state),
             (
-                other.requires_flags,
-                other.forbids_flags,
-                other.requires_state,
+                &*self.requires_flags,
+                &*self.forbids_flags,
+                &*self.requires_state,
+            ),
+            (
+                &*other.requires_flags,
+                &*other.forbids_flags,
+                &*other.requires_state,
             ),
         ])
+    }
+
+    /// The first reason the lowered gate can never open (`DW0847` over a
+    /// gate's own terms and the terms of every condition it leans on).
+    pub fn contradiction(&self) -> Option<GateContradiction> {
+        conjunction_contradictions(&[(
+            &*self.requires_flags,
+            &*self.forbids_flags,
+            &*self.requires_state,
+        )])
+        .into_iter()
+        .next()
     }
 }
 
@@ -274,6 +327,7 @@ impl crate::Objective {
             self.requires_flags(),
             self.forbids_flags(),
             self.requires_state(),
+            self.requires_conditions(),
         )
     }
 }
@@ -287,6 +341,7 @@ impl crate::Guard {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -298,6 +353,7 @@ impl crate::QuestEffect {
             self.requires_flags(),
             self.forbids_flags(),
             self.requires_state(),
+            self.requires_conditions(),
         )
     }
 }
@@ -309,6 +365,7 @@ impl crate::EnvTrigger {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -320,6 +377,7 @@ impl crate::Trap {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -331,6 +389,7 @@ impl crate::DialogueOption {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -342,6 +401,7 @@ impl crate::CastPlacement {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -354,6 +414,7 @@ impl crate::ShopOffer {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -366,6 +427,7 @@ impl crate::Loop {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -1053,7 +1115,7 @@ mod tests {
             op: AtLeast,
             value: 2,
         }];
-        for g in [Gate::of(&r, &f, &s), Gate::OPEN] {
+        for g in [Gate::of(&r, &f, &s, &[]), Gate::OPEN] {
             let w = g.written();
             for l in [g.to_act(&Conditions::NONE), g.to_abstain(&Conditions::NONE)] {
                 assert_eq!(l.requires_flags(), w.requires_flags);
@@ -1171,7 +1233,7 @@ mod tests {
         use crate::StateCompare;
         use crate::ids::FlagId;
         let f: Vec<FlagId> = vec![FlagId("flag/paid".to_string())];
-        let g = Gate::of(&f, &f, &[]).written();
+        let g = Gate::of(&f, &f, &[], &[]).written();
         assert_eq!(
             g.contradiction(),
             Some(GateContradiction::Flag("flag/paid".to_string()))
@@ -1188,7 +1250,7 @@ mod tests {
                 value: 3,
             },
         ];
-        let g = Gate::of(&[], &[], &terms).written();
+        let g = Gate::of(&[], &[], &terms, &[]).written();
         assert_eq!(
             g.contradiction(),
             Some(GateContradiction::Datum("state/toll".to_string()))
@@ -1206,9 +1268,9 @@ mod tests {
         use crate::ids::{FlagId, StateId};
         let x = vec![FlagId("flag/x".to_string())];
         let y = vec![FlagId("flag/y".to_string())];
-        let requires_x = Gate::of(&x, &[], &[]).written();
-        let forbids_x = Gate::of(&[], &x, &[]).written();
-        let forbids_y = Gate::of(&[], &y, &[]).written();
+        let requires_x = Gate::of(&x, &[], &[], &[]).written();
+        let forbids_x = Gate::of(&[], &x, &[], &[]).written();
+        let forbids_y = Gate::of(&[], &y, &[], &[]).written();
         assert_eq!(
             forbids_x.exclusions(&requires_x),
             vec![GateContradiction::Flag("flag/x".to_string())]
@@ -1233,22 +1295,22 @@ mod tests {
         let low = [cmp(AtMost, 4)];
         let mid = [cmp(AtMost, 5)];
         assert_eq!(
-            Gate::of(&[], &[], &high)
+            Gate::of(&[], &[], &high, &[])
                 .written()
-                .exclusions(&Gate::of(&[], &[], &low).written()),
+                .exclusions(&Gate::of(&[], &[], &low, &[]).written()),
             vec![GateContradiction::Datum("state/tide".to_string())]
         );
         assert!(
-            Gate::of(&[], &[], &high)
+            Gate::of(&[], &[], &high, &[])
                 .written()
-                .exclusions(&Gate::of(&[], &[], &mid).written())
+                .exclusions(&Gate::of(&[], &[], &mid, &[]).written())
                 .is_empty(),
             "ranges meeting at 5 both hold at 5"
         );
         // Every reason is named, so a caller can pick one nothing writes.
-        let both = Gate::of(&x, &[], &high).written();
+        let both = Gate::of(&x, &[], &high, &[]).written();
         assert_eq!(
-            both.exclusions(&Gate::of(&[], &x, &low).written()),
+            both.exclusions(&Gate::of(&[], &x, &low, &[]).written()),
             vec![
                 GateContradiction::Flag("flag/x".to_string()),
                 GateContradiction::Datum("state/tide".to_string()),

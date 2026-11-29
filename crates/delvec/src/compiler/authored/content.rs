@@ -701,6 +701,41 @@ pub fn check(
     (diags, b)
 }
 
+/// **One line judged as a function line of `c`'s content** (spec-0144 §5),
+/// the engine's prefixes as its reserved names: what a condition's clause is
+/// judged by (spec-0145 §2), so one rule keeps one code whichever door raised
+/// it.
+pub fn judge_line(c: &Campaign, content: &Content, line: &str) -> Vec<super::function::Finding> {
+    let (files, _) = readable(content);
+    let own = own_of(&files);
+    let ns = crate::compiler::plan::namespace_of(c);
+    let reserved = Reserved::default();
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+    };
+    judge
+        .line(CommandTree::pinned(), line)
+        .0
+        .into_iter()
+        .collect()
+}
+
+/// **Every id a `{{score:…}}` name in a shipped function reads** (spec-0145
+/// §6): a read by name, which a condition counts as being read (`DW1156`).
+pub fn score_reads(content: &Content) -> BTreeSet<String> {
+    let (files, _) = readable(content);
+    files
+        .iter()
+        .filter(|f| f.kind.dir == "function")
+        .flat_map(|f| names::scan(&f.text))
+        .filter_map(Result::ok)
+        .filter(|n| n.kind == NameKind::Score)
+        .map(|n| n.id)
+        .collect()
+}
+
 /// The SHA-256 of `bytes`, as hex.
 fn sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes)

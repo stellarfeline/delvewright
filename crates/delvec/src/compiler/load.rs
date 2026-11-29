@@ -137,6 +137,7 @@ pub fn parse_loaded(
 ) -> Result<delvewright_dsl::Campaign, Vec<delvewright_dsl::Diagnostic>> {
     let mut c = delvewright_dsl::parse_campaign(&loaded.raw)?;
     c.heightmap = loaded.heightmap.clone();
+    crate::compiler::condition::install(&mut c);
     Ok(c)
 }
 

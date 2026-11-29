@@ -121,6 +121,13 @@ pub const SERVED: &[Site] = &[
         matches: |name, _| name.starts_with("cs_") || name.starts_with("rw_"),
     },
     Site {
+        site: "condition tick",
+        rule: "a `player` condition's value is written as every member present on every tick \
+               (`condition_tick`, called first by the tick, spec-0145 §3): a member who arrives \
+               has it from their first tick",
+        matches: |name, _| name == crate::compiler::emit::CONDITION_TICK_FN,
+    },
+    Site {
         site: "health bar",
         rule: "a fight's bar is drawn for the players within its range on every refresh \
                (`hb_<key>`, from the tick): a member who arrives is reached on the next one",

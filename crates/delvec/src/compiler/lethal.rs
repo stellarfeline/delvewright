@@ -1140,6 +1140,7 @@ pub(crate) fn never_held_term(
             requires_flags: vec![f.clone()],
             forbids_flags: Vec::new(),
             requires_state: Vec::new(),
+            requires_conditions: Vec::new(),
             terms: Vec::new(),
         };
         if !crate::compiler::nav::liveness_of(&one, events, at, ancestor).is {
@@ -1151,6 +1152,7 @@ pub(crate) fn never_held_term(
             requires_flags: Vec::new(),
             forbids_flags: vec![f.clone()],
             requires_state: Vec::new(),
+            requires_conditions: Vec::new(),
             terms: Vec::new(),
         };
         if !crate::compiler::nav::liveness_of(&one, events, at, ancestor).is {
@@ -1162,6 +1164,7 @@ pub(crate) fn never_held_term(
             requires_flags: Vec::new(),
             forbids_flags: Vec::new(),
             requires_state: vec![c.clone()],
+            requires_conditions: Vec::new(),
             terms: Vec::new(),
         };
         if !crate::compiler::nav::liveness_of(&one, events, at, ancestor).is {

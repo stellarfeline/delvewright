@@ -97,6 +97,9 @@ pub struct LinkPlan {
     /// Every numeric term that must hold — the trigger's and every `when` on
     /// the way down to the teleport.
     pub requires_state: Vec<StateCompare>,
+    /// Conditions that must hold (spec-0145 §5.1), by id: each one more
+    /// `if score … matches 1` on the condition's holder.
+    pub requires_conditions: Vec<String>,
     /// The `when` flag terms on the way down to the teleport (the enclosing
     /// `sequence`'s and the teleport's own).
     pub when_requires: Vec<String>,
@@ -539,6 +542,13 @@ pub fn collect(campaign: &Campaign, anchors: &AnchorTable) -> (Vec<LinkPlan>, Ve
                     None => Vec::new(),
                 };
                 let mut requires_state = trig.gate().written().requires_state.to_vec();
+                let mut requires_conditions: Vec<String> = trig
+                    .gate()
+                    .written()
+                    .requires_conditions
+                    .iter()
+                    .map(|c| c.as_str().to_string())
+                    .collect();
                 let mut when_requires = Vec::new();
                 let mut when_forbids = Vec::new();
                 for g in &t.guards {
@@ -557,6 +567,13 @@ pub fn collect(campaign: &Campaign, anchors: &AnchorTable) -> (Vec<LinkPlan>, Ve
                             .map(|f| f.as_str().to_string()),
                     );
                     requires_state.extend(g.gate().written().requires_state.iter().cloned());
+                    requires_conditions.extend(
+                        g.gate()
+                            .written()
+                            .requires_conditions
+                            .iter()
+                            .map(|c| c.as_str().to_string()),
+                    );
                 }
                 links.push(LinkPlan {
                     trigger_id: trig.id.as_str().to_string(),
@@ -592,6 +609,7 @@ pub fn collect(campaign: &Campaign, anchors: &AnchorTable) -> (Vec<LinkPlan>, Ve
                         .map(|f| f.as_str().to_string())
                         .collect(),
                     requires_state,
+                    requires_conditions,
                     when_requires,
                     when_forbids,
                     writes: writes.clone(),
@@ -708,13 +726,18 @@ fn pass_writes(list: &[QuestEffect]) -> Vec<GateContradiction> {
 /// runs, so with that key unwritten they read one state, and a contradiction
 /// between them is a proof. Gates tested anywhere else — a `sequence` step's
 /// own `when`, run when the step runs — are never read as exclusive here.
-fn exclusive(line: &Line<'_>, writes: &[GateContradiction], a: &Timed<'_>, b: &Timed<'_>) -> bool {
+fn exclusive(
+    line: &Line<'_>,
+    writes: &[GateContradiction],
+    a: &Timed<'_>,
+    b: &Timed<'_>,
+    conditions: &delvewright_dsl::Conditions,
+) -> bool {
     // An exclusion withholds a refusal, so it rests only on what the two
     // gates provably refuse together: each read as it reads to abstain.
-    let none = delvewright_dsl::Conditions::NONE;
     let (ga, gb) = (
-        line.list[a.top].gate().to_abstain(&none),
-        line.list[b.top].gate().to_abstain(&none),
+        line.list[a.top].gate().to_abstain(conditions),
+        line.list[b.top].gate().to_abstain(conditions),
     );
     ga.exclusions(&gb).iter().any(|k| !writes.contains(k))
 }
@@ -743,7 +766,15 @@ pub fn check_teleport_under_cutscene(campaign: &Campaign) -> Vec<Diagnostic> {
                     continue;
                 }
                 let Some((scene, end)) = scenes.iter().find(|(s, end)| {
-                    s.tick <= t.tick && t.tick <= *end && !exclusive(&line, &writes, s, t)
+                    s.tick <= t.tick
+                        && t.tick <= *end
+                        && !exclusive(
+                            &line,
+                            &writes,
+                            s,
+                            t,
+                            delvewright_dsl::Conditions::of(campaign),
+                        )
                 }) else {
                     continue;
                 };

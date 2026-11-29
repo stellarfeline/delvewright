@@ -212,6 +212,7 @@ impl Scenes {
                     &mut inputs,
                     &mut aftermath,
                     &mut terms,
+                    delvewright_dsl::Conditions::of(c),
                 );
             }
             out.scenes.push(Scene {
@@ -469,25 +470,18 @@ fn read_deep(
     inputs: &mut BTreeSet<InputKey>,
     aftermath: &mut Vec<Aftermath>,
     terms: &mut Vec<StateCompare>,
+    conditions: &delvewright_dsl::Conditions,
 ) {
     for f in e
         .gate()
-        .to_act(&delvewright_dsl::Conditions::NONE)
+        .to_act(conditions)
         .requires_flags()
         .iter()
-        .chain(
-            e.gate()
-                .to_act(&delvewright_dsl::Conditions::NONE)
-                .forbids_flags(),
-        )
+        .chain(e.gate().to_act(conditions).forbids_flags())
     {
         inputs.insert(InputKey::Flag(f.as_str().to_string()));
     }
-    for t in e
-        .gate()
-        .to_act(&delvewright_dsl::Conditions::NONE)
-        .requires_state()
-    {
+    for t in e.gate().to_act(conditions).requires_state() {
         inputs.insert(InputKey::Datum(t.state.as_str().to_string()));
         terms.push(t.clone());
     }
@@ -499,7 +493,14 @@ fn read_deep(
     }
     for (pseg, _, inner) in e.nested_effect_lists_labeled() {
         for (j, x) in inner.iter().enumerate() {
-            read_deep(x, &format!("{path}/{pseg}/{j}"), inputs, aftermath, terms);
+            read_deep(
+                x,
+                &format!("{path}/{pseg}/{j}"),
+                inputs,
+                aftermath,
+                terms,
+                conditions,
+            );
         }
     }
 }

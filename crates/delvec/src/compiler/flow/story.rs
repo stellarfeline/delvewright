@@ -1345,14 +1345,17 @@ impl<'a> Flow<'a> {
         let mut data: BTreeSet<String> = BTreeSet::new();
         let mut read = |g: delvewright_dsl::Gate<'_>| {
             flags.extend(
-                g.to_act(&delvewright_dsl::Conditions::NONE)
+                g.to_act(delvewright_dsl::Conditions::of(self.c))
                     .requires_flags()
                     .iter()
-                    .chain(g.to_act(&delvewright_dsl::Conditions::NONE).forbids_flags())
+                    .chain(
+                        g.to_act(delvewright_dsl::Conditions::of(self.c))
+                            .forbids_flags(),
+                    )
                     .map(|f| f.as_str().to_string()),
             );
             data.extend(
-                g.to_act(&delvewright_dsl::Conditions::NONE)
+                g.to_act(delvewright_dsl::Conditions::of(self.c))
                     .requires_state()
                     .iter()
                     .map(|t| t.state.as_str().to_string()),
@@ -1460,7 +1463,7 @@ impl<'a> Flow<'a> {
             .filter(|q| q.mandatory)
             .map(|q| q.id.as_str())
             .collect();
-        let mut gated_data: BTreeSet<&str> = BTreeSet::new();
+        let mut gated_data: BTreeSet<String> = BTreeSet::new();
         let mut slain: BTreeSet<&str> = BTreeSet::new();
         for q in &content.quests {
             if !mandatory.contains(q.id.as_str()) {
@@ -1469,10 +1472,10 @@ impl<'a> Flow<'a> {
             for o in &q.objectives {
                 for t in o
                     .gate()
-                    .to_act(&delvewright_dsl::Conditions::NONE)
+                    .to_act(delvewright_dsl::Conditions::of(self.c))
                     .requires_state()
                 {
-                    gated_data.insert(t.state.as_str());
+                    gated_data.insert(t.state.as_str().to_string());
                 }
                 if let Objective::Kill { wave, .. } = o {
                     slain.insert(wave.as_str());
@@ -1512,16 +1515,16 @@ impl<'a> Flow<'a> {
                             None,
                             names(
                                 t.gate()
-                                    .to_act(&delvewright_dsl::Conditions::NONE)
+                                    .to_act(delvewright_dsl::Conditions::of(self.c))
                                     .requires_flags(),
                             ),
                             names(
                                 t.gate()
-                                    .to_act(&delvewright_dsl::Conditions::NONE)
+                                    .to_act(delvewright_dsl::Conditions::of(self.c))
                                     .forbids_flags(),
                             ),
                             t.gate()
-                                .to_act(&delvewright_dsl::Conditions::NONE)
+                                .to_act(delvewright_dsl::Conditions::of(self.c))
                                 .requires_state()
                                 .to_vec(),
                             debts.contains(t.id.as_str()) || opens || presses || link,
@@ -1532,12 +1535,12 @@ impl<'a> Flow<'a> {
                         Some("springing a trap has no harness step kind"),
                         names(
                             t.gate()
-                                .to_act(&delvewright_dsl::Conditions::NONE)
+                                .to_act(delvewright_dsl::Conditions::of(self.c))
                                 .requires_flags(),
                         ),
                         names(
                             t.gate()
-                                .to_act(&delvewright_dsl::Conditions::NONE)
+                                .to_act(delvewright_dsl::Conditions::of(self.c))
                                 .forbids_flags(),
                         ),
                         Vec::new(),
@@ -1565,7 +1568,7 @@ impl<'a> Flow<'a> {
                                 .map(|o| {
                                     names(
                                         o.gate()
-                                            .to_act(&delvewright_dsl::Conditions::NONE)
+                                            .to_act(delvewright_dsl::Conditions::of(self.c))
                                             .requires_flags(),
                                     )
                                 })
@@ -1574,7 +1577,7 @@ impl<'a> Flow<'a> {
                                 .map(|o| {
                                     names(
                                         o.gate()
-                                            .to_act(&delvewright_dsl::Conditions::NONE)
+                                            .to_act(delvewright_dsl::Conditions::of(self.c))
                                             .forbids_flags(),
                                     )
                                 })
@@ -1582,7 +1585,7 @@ impl<'a> Flow<'a> {
                             offer
                                 .map(|o| {
                                     o.gate()
-                                        .to_act(&delvewright_dsl::Conditions::NONE)
+                                        .to_act(delvewright_dsl::Conditions::of(self.c))
                                         .requires_state()
                                         .to_vec()
                                 })
@@ -1628,7 +1631,7 @@ impl<'a> Flow<'a> {
                     ActBundle {
                         requires: names(
                             t.gate()
-                                .to_act(&delvewright_dsl::Conditions::NONE)
+                                .to_act(delvewright_dsl::Conditions::of(self.c))
                                 .requires_flags(),
                         ),
                         forbids: Vec::new(),
@@ -1735,7 +1738,7 @@ impl<'a> Flow<'a> {
                 other => crate::compiler::ending::act_of_owner(other, &site.path)
                     .is_some_and(|a| electives.contains(&a)),
             };
-            collect_undated_writes(list, !dated, &mut still);
+            collect_undated_writes(list, !dated, &mut still, delvewright_dsl::Conditions::of(c));
         });
         for s in &c.quests.content.stakes {
             still.insert(s.state.as_str().to_string());

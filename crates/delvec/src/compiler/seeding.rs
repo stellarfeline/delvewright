@@ -811,6 +811,17 @@ fn apply_line(l: &Line, summary: &BTreeMap<String, BTreeSet<Key>>, est: &mut BTr
     }
 }
 
+/// Whether some function line of `out` creates the objective `obj`.
+fn objective_created(out: &BTreeMap<String, Vec<u8>>, obj: &str) -> bool {
+    let add = format!("scoreboard objectives add {obj} ");
+    out.iter()
+        .filter(|(p, _)| p.starts_with("datapack/") && p.ends_with(".mcfunction"))
+        .any(|(_, b)| {
+            std::str::from_utf8(b)
+                .is_ok_and(|t| t.lines().any(|l| l.trim_start().starts_with(&add)))
+        })
+}
+
 /// Prove the finished tree never compares against an entry it does not create
 /// (`DW0495`). Every file is read ([`crate::compiler::finished::SEEDING`]): a
 /// read in an authored function is the author's to repair, and is refused in
@@ -820,7 +831,48 @@ pub fn check_tree(
     out: &BTreeMap<String, Vec<u8>>,
     authored: &crate::compiler::finished::Authored,
 ) -> Result<(), Failure> {
-    let c = census(ns, out);
+    let mut c = census(ns, out);
+    // spec-0145 §3: the condition tick reads what a clause names, and a score
+    // nothing has written is false to every `if` and true to every `unless` —
+    // a condition that does not hold yet, which is what its author means. So a
+    // read there is owed only an objective some line of the build creates; an
+    // entry nothing has written is its honest answer.
+    let tick = format!(
+        "datapack/data/{ns}/function/{}.mcfunction",
+        crate::compiler::emit::CONDITION_TICK_FN
+    );
+    c.findings
+        .retain(|u| u.path != tick || !objective_created(out, &u.objective));
+    // Every objective a clause reads is created by some line of the build.
+    if let Some(body) = out.get(&tick).and_then(|b| std::str::from_utf8(b).ok()) {
+        let tree = crate::compiler::commands::CommandTree::pinned();
+        for (i, line) in body.lines().enumerate() {
+            let Ok(parses) = tree.parse_line(line) else {
+                continue;
+            };
+            for p in &parses {
+                for cl in &p.clauses {
+                    if !(cl.starts_with(&["execute", "if", "score"])
+                        || cl.starts_with(&["execute", "unless", "score"]))
+                    {
+                        continue;
+                    }
+                    let (Some(h), Some(o)) = (cl.arg("target"), cl.arg("targetObjective")) else {
+                        continue;
+                    };
+                    if !objective_created(out, o) {
+                        c.findings.push(Unseeded {
+                            path: tick.clone(),
+                            line: i + 1,
+                            command: line.trim().to_string(),
+                            holder: h.to_string(),
+                            objective: o.to_string(),
+                        });
+                    }
+                }
+            }
+        }
+    }
     if c.findings.is_empty() {
         return Ok(());
     }
@@ -848,6 +900,28 @@ pub fn check_tree(
                 u.objective,
                 mine.len(),
                 u.line
+            ),
+        });
+    }
+    // A read left in the condition tick is a clause the author wrote, two
+    // lines per condition in declaration order, so it is the author's at the
+    // clause's condition.
+    if let Some(u) = c.findings.iter().find(|u| u.path == tick) {
+        return Err(Failure {
+            code: DW_UNSEEDED_SCORE_READ,
+            message: format!(
+                "quests.json /content/conditions/{}/test: a clause reads `{} {}`, and no line \
+                 of the build creates the objective `{}`. A clause over a score of the \
+                 content's own reads an objective a function of the campaign adds \
+                 (`scoreboard objectives add {} dummy`); a score nothing has written is then \
+                 false to every `if` and true to every `unless`, which is a condition that \
+                 does not hold yet. Add the objective in a function the campaign runs, or \
+                 read one that exists",
+                (u.line - 1) / 2,
+                u.holder,
+                u.objective,
+                u.objective,
+                u.objective
             ),
         });
     }

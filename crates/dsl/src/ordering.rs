@@ -123,6 +123,7 @@ fn gated(e: &QuestEffect) -> bool {
     !e.requires_flags().is_empty()
         || !e.forbids_flags().is_empty()
         || !e.requires_state().is_empty()
+        || !e.requires_conditions().is_empty()
 }
 
 impl<'a> Order<'a> {
