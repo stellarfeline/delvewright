@@ -191,7 +191,9 @@ fn a_campaign_with_no_content_states_zero() {
 /// file; the repaired file is silent.
 #[test]
 fn every_file_that_cannot_ship_is_dw1145() {
-    let cases: &[(&str, &str, &[u8], &[u8], &str)] = &[
+    // (case, file, bytes, repaired bytes or none, what the refusal says)
+    type Case<'a> = (&'a str, &'a str, &'a [u8], &'a [u8], &'a str);
+    let cases: &[Case<'_>] = &[
         (
             "cr",
             "content/function/x.mcfunction",

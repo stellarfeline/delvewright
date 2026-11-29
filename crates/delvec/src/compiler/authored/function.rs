@@ -106,10 +106,13 @@ impl Judge<'_> {
             }
         };
         let table = WriteTable::pinned();
+        // One refusal per class a line reaches: `tp` and the `teleport` it
+        // redirects to are one write.
+        let mut classes: BTreeSet<WriteClass> = BTreeSet::new();
         for (i, parse) in parses.iter().enumerate() {
             let mut c = Counts::default();
             for clause in &parse.clauses {
-                self.clause(table, clause, line, &mut out, &mut c);
+                self.clause(table, clause, line, &mut out, &mut c, &mut classes);
             }
             self.ids(parse, line, &mut out);
             if i == 0 {
@@ -126,8 +129,16 @@ impl Judge<'_> {
         line: &str,
         out: &mut BTreeSet<Finding>,
         counts: &mut Counts,
+        classes: &mut BTreeSet<WriteClass>,
     ) {
         let classed = table.class_of(clause);
+        let refused_class = !matches!(
+            classed.class,
+            WriteClass::None | WriteClass::Store | WriteClass::Call
+        );
+        if refused_class && !classes.insert(classed.class) {
+            return;
+        }
         let path = clause.path().join(" ");
         let row = row_words(&classed);
         let line = line.trim();
