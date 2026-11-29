@@ -15,7 +15,10 @@
 //!   `0-9`, `_`, `-`, `.` ([`path_char`]); a file is UTF-8 with no byte-order
 //!   mark and no carriage return; nothing is normalised. Files are processed in
 //!   ascending order of their path bytes.
-//! - The kinds this step admits are [`KINDS`]: `function` and `tags/function`.
+//! - The kinds this step admits are [`KINDS`]: `function`, `advancement`,
+//!   `predicate`, `enchantment`, and the tags of functions, items, blocks,
+//!   entity types and enchantments; a JSON kind is judged by
+//!   [`super::resources`].
 //! - A function ships as its bytes with each name replaced by its expansion
 //!   ([`super::names`]); a JSON resource ships as its bytes with each `own`
 //!   name replaced, never re-serialised.
@@ -64,16 +67,51 @@ pub struct Kind {
     pub json: bool,
 }
 
-/// **The kinds this step admits** (spec-0144 §3): a function and a function
-/// tag. Every other directory is `DW1145`.
+/// **The kinds this step admits** (spec-0144 §3): the kinds something
+/// admitted can invoke. Every other directory is `DW1145`.
 pub const KINDS: &[Kind] = &[
+    Kind {
+        dir: "advancement",
+        ext: "json",
+        json: true,
+    },
+    Kind {
+        dir: "enchantment",
+        ext: "json",
+        json: true,
+    },
     Kind {
         dir: "function",
         ext: "mcfunction",
         json: false,
     },
     Kind {
+        dir: "predicate",
+        ext: "json",
+        json: true,
+    },
+    Kind {
+        dir: "tags/block",
+        ext: "json",
+        json: true,
+    },
+    Kind {
+        dir: "tags/enchantment",
+        ext: "json",
+        json: true,
+    },
+    Kind {
+        dir: "tags/entity_type",
+        ext: "json",
+        json: true,
+    },
+    Kind {
         dir: "tags/function",
+        ext: "json",
+        json: true,
+    },
+    Kind {
+        dir: "tags/item",
         ext: "json",
         json: true,
     },
@@ -283,7 +321,7 @@ fn kinds_words() -> String {
         .iter()
         .map(|k| format!("`{}` (`.{}`)", k.dir, k.ext))
         .collect::<Vec<_>>()
-        .join(" and ")
+        .join(", ")
 }
 
 /// The files that ship, by kind directory to their `<path>`s.
@@ -363,6 +401,35 @@ pub fn offers(c: &Campaign, prefabs: &PrefabRegistry, content: &Content) -> Offe
     )
 }
 
+/// **The enchantments a stack's `enchantments` may name** (spec-0144 §6,
+/// `DW0433`): the pinned registry's, and `<ns>:<path>` of every file under the
+/// campaign's `content/enchantment/` that can ship.
+pub struct Enchantments {
+    own: BTreeSet<String>,
+}
+
+impl Enchantments {
+    /// The enchantments of `c` with its content.
+    pub fn of(c: &Campaign, content: &Content) -> Self {
+        let ns = crate::compiler::plan::namespace_of(c);
+        let (files, _) = readable(content);
+        Enchantments {
+            own: files
+                .iter()
+                .filter(|f| f.kind.dir == "enchantment")
+                .map(|f| format!("{ns}:{}", f.path))
+                .collect(),
+        }
+    }
+}
+
+impl delvewright_dsl::EnchantmentRegistry for Enchantments {
+    fn contains(&self, id: &str) -> bool {
+        delvewright_dsl::VendoredEnchantmentRegistry::v1_21_11().contains(id)
+            || self.own.contains(&super::function::location(id))
+    }
+}
+
 /// What the judgement of `content/` counted, zeroes included.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Binding {
@@ -380,6 +447,9 @@ pub struct Binding {
     pub stores: usize,
     /// Calls of the campaign's own functions.
     pub calls: usize,
+    /// Effect entries of the campaign's enchantments judged against the
+    /// enchantment-effect table.
+    pub effects: usize,
     /// Authored functions nothing in the finished tree calls (build only).
     pub uncalled: Vec<String>,
 }
@@ -389,7 +459,8 @@ impl Binding {
     pub fn line(&self) -> String {
         format!(
             "content: {} file(s) of {} kind(s); {} line(s) in {} function(s) judged, {} name(s) \
-             resolved ({}), {} store write(s) to the content's own, {} call(s)",
+             resolved ({}), {} store write(s) to the content's own, {} call(s), {} enchantment \
+             effect(s) judged",
             self.files,
             self.kinds.len(),
             self.lines,
@@ -397,7 +468,8 @@ impl Binding {
             self.names.values().sum::<usize>(),
             self.names_words(),
             self.stores,
-            self.calls
+            self.calls,
+            self.effects
         )
     }
 
@@ -505,71 +577,25 @@ fn judge_file(
                 ));
             }
         }
-    } else if f.kind.dir == "tags/function" && refused.is_empty() {
-        tag_values(f, text, judge, b, diags);
-    }
-}
-
-/// A function tag's values: each an authored function or function tag.
-fn tag_values(
-    f: &Shipped,
-    text: &str,
-    judge: &Judge<'_>,
-    b: &mut Binding,
-    diags: &mut Vec<Diagnostic>,
-) {
-    let Ok(v) = serde_json::from_str::<Value>(text) else {
-        return;
-    };
-    let Some(values) = v.get("values").and_then(Value::as_array) else {
-        diags.push(Diagnostic::error(
-            DW_CONTENT_FILE_UNSHIPPABLE,
-            STAGE,
-            &f.rel,
-            format!(
-                "`{}` holds no `values` array: a function tag is `{{\"values\": [<function>, …]}}`",
-                f.rel
-            ),
-        ));
-        return;
-    };
-    for (i, value) in values.iter().enumerate() {
-        let id = value
-            .as_str()
-            .or_else(|| value.get("id").and_then(Value::as_str));
-        let Some(id) = id else {
-            diags.push(Diagnostic::error(
-                DW_CONTENT_FILE_UNSHIPPABLE,
-                STAGE,
-                format!("{}#/values/{i}", f.rel),
-                format!(
-                    "`{}` /values/{i} is neither an id nor `{{\"id\": …}}`",
-                    f.rel
-                ),
-            ));
-            continue;
+    } else if f.kind.json && refused.is_empty() {
+        let Ok(v) = serde_json::from_str::<Value>(text) else {
+            return;
         };
-        let (kind, bare) = match id.strip_prefix('#') {
-            Some(t) => ("tags/function", t),
-            None => ("function", id),
-        };
-        let held = bare
-            .split_once(':')
-            .is_some_and(|(ns, p)| ns == judge.ns && judge.own.holds(kind, p));
-        if held {
-            b.calls += 1;
-        } else {
-            diags.push(Diagnostic::error(
-                DW_AUTHORED_ID_UNKNOWN,
-                STAGE,
-                format!("{}#/values/{i}", f.rel),
-                format!(
-                    "`{}` /values/{i} names `{id}`, and a function tag holds only the campaign's \
-                     own functions and tags: a file under `content/function/` or \
-                     `content/tags/function/`, named `{{{{own:<path>}}}}` or `{}:<path>`",
-                    f.rel, judge.ns
-                ),
-            ));
+        let (found, counts) = super::resources::judge(f.kind.dir, &v, judge);
+        b.calls += counts.calls;
+        b.effects += counts.effects;
+        for r in found {
+            let at = if r.pointer.is_empty() {
+                f.rel.clone()
+            } else {
+                format!("{}#{}", f.rel, r.pointer)
+            };
+            let message = if r.pointer.is_empty() {
+                format!("`{}` {}", f.rel, r.message)
+            } else {
+                format!("`{}` {} {}", f.rel, r.pointer, r.message)
+            };
+            diags.push(Diagnostic::error(r.code, STAGE, at, message));
         }
     }
 }
@@ -710,22 +736,10 @@ pub fn ship(
                     }
                 }
             }
-        } else if path.contains("/tags/function/")
+        } else if let Some(kind) = super::resources::kind_of_shipped(path)
             && let Ok(v) = serde_json::from_str::<Value>(body)
         {
-            for value in v
-                .get("values")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                if let Some(id) = value
-                    .as_str()
-                    .or_else(|| value.get("id").and_then(Value::as_str))
-                {
-                    called.insert(id.to_string());
-                }
-            }
+            called.extend(super::resources::calls(kind, &v));
         }
     }
     b.uncalled = files
@@ -742,10 +756,13 @@ pub fn ship(
     Ok(b)
 }
 
-/// The counts of the two tables this step reads: the command table's clause
-/// ends classed by a row over those the tree holds, and the component table's
-/// classed components over the registry.
-fn tables() -> ((usize, usize), (usize, usize)) {
+/// The counts of the three tables this step reads: the command table's clause
+/// ends classed by a row over those the tree holds, the component table's
+/// classed components over the registry, and the enchantment-effect table's
+/// classed entries over its four registries.
+type Tables = ((usize, usize), (usize, usize), (usize, usize));
+
+fn tables() -> Tables {
     let cov = crate::compiler::writes::WriteTable::pinned().coverage(CommandTree::pinned());
     let reg = crate::compiler::registry::pinned(super::components::REGISTRY)
         .expect("the component registry is vendored");
@@ -753,18 +770,23 @@ fn tables() -> ((usize, usize), (usize, usize)) {
         .iter()
         .filter(|id| super::components::table().contains_key(*id))
         .count();
-    ((cov.classed, cov.clause_ends), (classed, reg.len()))
+    (
+        (cov.classed, cov.clause_ends),
+        (classed, reg.len()),
+        super::enchantment::coverage(),
+    )
 }
 
 /// **The binding line** `delvec build` prints (spec-0144 §11), zeroes included.
 pub fn binding_line(plan: &Plan, b: &Binding) -> String {
     let (_, comps) = super::components::check(plan.campaign);
-    let ((a, cb), (cc, cd)) = tables();
+    let ((a, cb), (cc, cd), (e, ef)) = tables();
     format!(
         "content binding: {} file(s) of {} kind(s) — {} line(s) in {} function(s), {} name(s) \
-         resolved ({}), {} store write(s) to the content's own, {} call(s); {} function(s) \
-         nothing calls; {} stack(s) carrying {} component(s); tables: commands {a}/{cb} clause \
-         ends classed, components {cc}/{cd}",
+         resolved ({}), {} store write(s) to the content's own, {} call(s), {} enchantment \
+         effect(s); {} function(s) nothing calls; {} stack(s) carrying {} component(s); tables: \
+         commands {a}/{cb} clause ends classed, components {cc}/{cd}, enchantment effects \
+         {e}/{ef}",
         b.files,
         b.kinds.len(),
         b.lines,
@@ -773,6 +795,7 @@ pub fn binding_line(plan: &Plan, b: &Binding) -> String {
         b.names_words(),
         b.stores,
         b.calls,
+        b.effects,
         b.uncalled.len(),
         comps.carrying,
         comps.components,
@@ -788,7 +811,7 @@ fn ledger(
     content: &Content,
 ) -> Value {
     let (_, comps) = super::components::check(plan.campaign);
-    let ((a, cb), (cc, cd)) = tables();
+    let ((a, cb), (cc, cd), (e, ef)) = tables();
     let names: serde_json::Map<String, Value> = NameKind::ALL
         .iter()
         .map(|k| {
@@ -806,12 +829,14 @@ fn ledger(
         "names": names,
         "stores": b.stores,
         "calls": b.calls,
+        "enchantment_effects": b.effects,
         "uncalled": b.uncalled,
         "stacks_carrying_components": comps.carrying,
         "components": comps.components,
         "tables": {
             "commands": { "classed": a, "clause_ends": cb },
             "components": { "classed": cc, "registry": cd },
+            "enchantment_effects": { "classed": e, "registries": ef },
         },
         "rows": shipped.iter().map(|(at, f, bytes)| json!({
             "file": f.rel,

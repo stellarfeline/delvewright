@@ -15,7 +15,7 @@ use delvec::compiler::load::{
 };
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::{FullEntityRegistry, FullItemRegistry, PrefabRegistry};
-use delvewright_dsl::{Diagnostic, DwCode, validate_campaign_with};
+use delvewright_dsl::{Diagnostic, DwCode, validate_campaign_with_enchantments};
 
 use crate::EXIT_INTERNAL;
 use crate::cli::report::{binding_notes, print_build_error, print_diags, report_binding_notes};
@@ -289,7 +289,17 @@ fn validate_loaded_with(
 
     match delvec::compiler::load::parse_loaded(&loaded) {
         Ok(campaign) => {
-            let mut diags = validate_campaign_with(&campaign, &items, &prefabs, &entities);
+            // spec-0144 §6: a stack's `enchantments` names a pinned
+            // enchantment or one of the campaign's own (`DW0433`).
+            let enchantments =
+                delvec::compiler::authored::content::Enchantments::of(&campaign, &loaded.content);
+            let mut diags = validate_campaign_with_enchantments(
+                &campaign,
+                &items,
+                &prefabs,
+                &entities,
+                &enchantments,
+            );
             // **What this run examined, held back until the author's lines are
             // out.** These counts are not optional — a check that reports no
             // binding is one nobody can tell apart from a check that never ran,
@@ -300,7 +310,7 @@ fn validate_loaded_with(
             // `print_diags`, under a heading, unchanged.
             let mut examined: Vec<String> = vec![
                 // spec-0067: what the equipment fit rule (`DW0898`, raised inside
-                // `validate_campaign_with` above) examined, zeroes included.
+                // `validate_campaign_with_enchantments` above) examined, zeroes included.
                 delvewright_dsl::EquipmentBinding::of(&campaign, &items).line(),
                 // spec-0071 §2: what the purchase rule (`DW0901`) examines — the
                 // charges it counts, the `(list, datum)` pairs they bind, and the
@@ -309,7 +319,7 @@ fn validate_loaded_with(
                 // `DW0527`: bundles and effects the read-after-write rule walked.
                 delvewright_dsl::ReadAfterWriteBinding::of(&campaign).line(),
                 // spec-0073: what the health-bar rules (`DW0909`/`DW0910`/`DW0912`,
-                // raised inside `validate_campaign_with` above) examined — fights
+                // raised inside `validate_campaign_with_enchantments` above) examined — fights
                 // carrying a bar over fights declared, zeroes included.
                 delvewright_dsl::HealthBarBinding::of(&campaign).line(),
                 // spec-0074: what the `on_kill` rules examine — fights carrying a
@@ -496,7 +506,7 @@ fn validate_loaded_with(
             // spec-0131: what the player does on every line of the plan — the
             // activity census, stated with its denominator whatever it counts —
             // and what the activity check (`DW1079`, raised inside
-            // `validate_campaign_with` above) examined.
+            // `validate_campaign_with_enchantments` above) examined.
             {
                 let table = delvewright_dsl::metrics::Metrics::table();
                 let mut reads = delvewright_dsl::metrics::Reads::new();
@@ -766,7 +776,7 @@ fn validate_loaded_with(
             // it resolves to — printed on every run, zeroes included.
             examined.extend(delvec::compiler::clock::binding_lines(&campaign));
             // spec-0091: the served view distance and the site-plan lines judged
-            // against it (the diagnostics were raised in `validate_campaign_with`).
+            // against it (the diagnostics were raised in `validate_campaign_with_enchantments`).
             examined.push(delvewright_dsl::viewdistance::checks(&campaign, &mut Vec::new()).line());
             // spec-0138 §8: what the grade did, on every campaign with a site
             // plan, zeroes included.

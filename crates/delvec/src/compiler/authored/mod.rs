@@ -11,8 +11,10 @@ use delvewright_dsl::{DwCode, ExitTier};
 
 pub mod components;
 pub mod content;
+pub mod enchantment;
 pub mod function;
 pub mod names;
+pub mod resources;
 
 delvewright_dsl::dw_code! {
     /// `DW1145` (spec-0144 §10): a file under `content/` that cannot ship — not

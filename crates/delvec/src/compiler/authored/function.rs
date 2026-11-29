@@ -59,8 +59,9 @@ pub struct Counts {
     pub calls: usize,
 }
 
-/// A resource location as the game reads it.
-fn location(name: &str) -> String {
+/// A resource location as the game reads it: `minecraft:` taken when no
+/// namespace is written.
+pub fn location(name: &str) -> String {
     if name.contains(':') {
         name.to_string()
     } else {
@@ -319,22 +320,36 @@ impl Judge<'_> {
         }
     }
 
-    /// Hold one id (`#` for a tag) to `registry` or to the campaign's own.
+    /// Hold one id of a line (`#` for a tag) to `registry` or to the
+    /// campaign's own ([`Judge::held`]).
     fn id(&self, raw: &str, registry: &str, tag_ok: bool, line: &str, out: &mut BTreeSet<Finding>) {
-        if raw.is_empty() || raw.contains("$(") {
+        if raw.contains("$(") {
             return;
+        }
+        if let Err(why) = self.held(raw, registry, tag_ok) {
+            out.insert(Finding {
+                code: DW_AUTHORED_ID_UNKNOWN,
+                message: format!("`{}` {why}", line.trim()),
+            });
+        }
+    }
+
+    /// **Whether one id is held** (`#` for a tag): by the pinned `registry`
+    /// (`minecraft:` dropped; a tag by `tag/<registry>`), or, in the
+    /// campaign's namespace, by a file of the content kind of that registry.
+    /// `Err` says why not, as the rest of a sentence that begins with what
+    /// held the id. The one answer the function lines and the JSON resources
+    /// share. An empty id is held: there is nothing to judge.
+    pub fn held(&self, raw: &str, registry: &str, tag_ok: bool) -> Result<(), String> {
+        if raw.is_empty() {
+            return Ok(());
         }
         let (registry, bare) = match raw.strip_prefix('#') {
             Some(t) if tag_ok => (format!("tag/{registry}"), t),
             Some(_) => {
-                out.insert(Finding {
-                    code: DW_AUTHORED_ID_UNKNOWN,
-                    message: format!(
-                        "`{}`: `{raw}` is a tag, and this argument takes a single `{registry}`",
-                        line.trim()
-                    ),
-                });
-                return;
+                return Err(format!(
+                    "names `{raw}`, a tag, where a single `{registry}` is taken"
+                ));
             }
             None => (registry.to_string(), raw),
         };
@@ -343,41 +358,29 @@ impl Judge<'_> {
         if ns == self.ns {
             let kind = kind_of_registry(&registry);
             if !self.own.holds(&kind, path) {
-                out.insert(Finding {
-                    code: DW_AUTHORED_ID_UNKNOWN,
-                    message: format!(
-                        "`{}` names `{raw}`, and the campaign ships no `content/{kind}/{path}`: an \
-                         id in the campaign's namespace is a file it holds",
-                        line.trim()
-                    ),
-                });
+                return Err(format!(
+                    "names `{raw}`, and the campaign ships no `content/{kind}/{path}`: an id in \
+                     the campaign's namespace is a file it holds"
+                ));
             }
-            return;
+            return Ok(());
         }
         let Some(pinned) = crate::compiler::registry::pinned(&registry) else {
             // A registry the game ships nothing in (`predicate`): only the
             // campaign's own can be named.
-            out.insert(Finding {
-                code: DW_AUTHORED_ID_UNKNOWN,
-                message: format!(
-                    "`{}` names `{raw}`, and the pinned game ships no `{registry}`: only one the \
-                     campaign holds under `content/{}/` can be named",
-                    line.trim(),
-                    kind_of_registry(&registry)
-                ),
-            });
-            return;
+            return Err(format!(
+                "names `{raw}`, and the pinned game ships no `{registry}`: only one the campaign \
+                 holds under `content/{}/` can be named",
+                kind_of_registry(&registry)
+            ));
         };
         if !pinned.contains(&id) {
-            out.insert(Finding {
-                code: DW_AUTHORED_ID_UNKNOWN,
-                message: format!(
-                    "`{}` names `{raw}`, and the pinned 1.21.11 `{registry}` registry holds no \
-                     `{id}`. Name one the game registers, or one the campaign ships",
-                    line.trim()
-                ),
-            });
+            return Err(format!(
+                "names `{raw}`, and the pinned 1.21.11 `{registry}` registry holds no `{id}`. \
+                 Name one the game registers, or one the campaign ships"
+            ));
         }
+        Ok(())
     }
 }
 

@@ -33,6 +33,26 @@ pub fn validate_campaign_with(
     anchors: &dyn AnchorRegistry,
     entities: &dyn EntityRegistry,
 ) -> Vec<Diagnostic> {
+    validate_campaign_with_enchantments(
+        c,
+        items,
+        anchors,
+        entities,
+        &crate::registry::VendoredEnchantmentRegistry::v1_21_11(),
+    )
+}
+
+/// [`validate_campaign_with`], with the enchantments a stack's `enchantments`
+/// may name supplied by the caller (spec-0144 §6): the compiler hands the
+/// pinned registry together with the campaign's own enchantments, the files
+/// under its `content/enchantment/`.
+pub fn validate_campaign_with_enchantments(
+    c: &Campaign,
+    items: &dyn ItemRegistry,
+    anchors: &dyn AnchorRegistry,
+    entities: &dyn EntityRegistry,
+    enchantments: &dyn crate::registry::EnchantmentRegistry,
+) -> Vec<Diagnostic> {
     let mut d: Vec<Diagnostic> = Vec::new();
 
     crate::envelope::envelope_checks(c, &mut d);
@@ -240,7 +260,7 @@ pub fn validate_campaign_with(
     let effects_reg = VendoredEffectRegistry::v1_21_11();
     // spec-0134 §5: every item stack, at every site, asked one set of
     // questions — the item, its enchantments, its potion, its stars.
-    crate::stack::stack_checks(c, items, &effects_reg, &mut d);
+    crate::stack::stack_checks(c, items, &effects_reg, enchantments, &mut d);
     crate::stack::give_from_checks(c, &mut d);
     // spec-0031: the stage-5 lethal volumes. Structural only — the
     // completability half (`DW0510` the forced route, `DW0511` the respawn seat)
