@@ -648,7 +648,21 @@ fn the_fire_packtest_counts_one_round_per_call() {
             format!("assert score #tfire_n{k} dw.sys matches {left}"),
         ]);
     }
-    assert_eq!(body, want.iter().map(String::as_str).collect::<Vec<_>>());
+    // The suite's own prelude lines (a dummy reset, the placements a test
+    // world lays) stand between `setup` and the template's; the template's own
+    // lines are its tail, in order.
+    assert!(body.contains(&want[0].as_str()), "{t}");
+    assert!(body.contains(&want[1].as_str()), "{t}");
+    let tail = &body[body.len() - (want.len() - 2)..];
+    assert_eq!(
+        tail,
+        want[2..]
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .as_slice(),
+        "{t}"
+    );
 }
 
 // ---------------------------------------------------------------------------
