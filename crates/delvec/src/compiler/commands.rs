@@ -464,6 +464,16 @@ impl CommandTree {
         true
     }
 
+    /// The parser of the argument node a path of node names reaches: `None`
+    /// for a literal, or when the path leaves the tree.
+    pub fn parser_at(&self, path: &[&str]) -> Option<&str> {
+        let mut node = &self.root;
+        for seg in path {
+            node = node.children.get(*seg)?;
+        }
+        node.parser.as_deref()
+    }
+
     /// Every clause end the tree holds — each node that is executable,
     /// redirects, or is a `run` leaf — as its path of node names from the
     /// root, in the tree's own order.
