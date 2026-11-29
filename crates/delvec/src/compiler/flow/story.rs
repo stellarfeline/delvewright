@@ -1738,7 +1738,7 @@ impl<'a> Flow<'a> {
                 other => crate::compiler::ending::act_of_owner(other, &site.path)
                     .is_some_and(|a| electives.contains(&a)),
             };
-            collect_undated_writes(list, !dated, &mut still);
+            collect_undated_writes(list, !dated, &mut still, delvewright_dsl::Conditions::of(c));
         });
         for s in &c.quests.content.stakes {
             still.insert(s.state.as_str().to_string());
