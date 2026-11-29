@@ -200,17 +200,17 @@ Refusal probes, each the primary plus one declared edit: `a-file-of-no-kind` (`D
 
 ## 12. What is read, what is unsupported, and who owes it
 
-Read, with the site: the datapack's directories, the registries and their sizes, the tree's permission levels and parsers (§3, §5.1, §6, §7); the pinned function level; that a parse failure drops a whole function (`compiler::commands`, module record); that a bare-item predicate matches a stack carrying more (`stack-identity.md`); and three readings this spec first carried as unsupported, each recorded with its read site in `docs/reference/authored-content.md`:
+Read, with the site: the datapack's directories, the registries and their sizes, the tree's permission levels and parsers (§3, §5.1, §6, §7); the pinned function level; that a parse failure drops a whole function (`compiler::commands`, module record); that a bare-item predicate matches a stack carrying more (`stack-identity.md`); and four readings this spec first carried as unsupported, each recorded with its read site in `docs/reference/authored-content.md`:
 
 - **U1** the resource-location grammar: a path takes `a-z`, `0-9`, `_`, `-`, `.` and `/`, a namespace the same without `/`.
 - **U3** what the game does with a command above the function level. At parse the node is absent to a source below its level. At load a dedicated server at level 2 drops the whole function; the game's test server, which the PackTest ladder boots, compiles at `owners` and loads it. At run nothing is asked again for a plain line; a macro line is parsed at each call, at the same level, and a refused one stops its function from running.
 - **U4** the log lines a refused resource produces: established by plant, one broken resource of each admitted kind and one broken component, the plants kept as the load check's own perturbation test (`validation/load-check-plants/`).
+- **U6** that the game's codecs read a component's numbers from SNBT whatever numeric tag carries them, which is what one conversion from JSON rests on: established on the gallery's PackTest ladder, whose class-apply test asserts the kit's stack, ints and doubles where the codecs read floats among its components, by an exact item predicate.
 
 Unsupported, each owed by a named round before the row or rule it carries is entered as measured:
 
 - **U2** that `{{` occurs in no grammar of the pinned game outside a quoted string. Owed by round 4, by a search of the gallery's whole emitted tree for the two characters and a statement of the SNBT and JSON grammars' first tokens.
 - **U5** every class in §5.2, §6 and §7 entered as anything but `any`. The assignment here is made from what each command, effect and component is documented to do; a row is entered as measured only with its read site in the pinned jar or a run on the pinned server, in `docs/reference/authored-content.md`, and a row whose reading disagrees with this spec is entered as read and reported. Owed by rounds 1, 2 and 5.
-- **U6** that the game's codecs read a component's numbers from SNBT whatever numeric tag carries them, which is what one conversion from JSON rests on. Owed by round 2, by the gallery's asserted stack.
 - **U7** that tags of one id merge across packs. Nothing here rests on it: an authored tag is in the campaign's namespace, and a path the emitter also writes is refused.
 
 ## 13. What it changes in ADR-0041, and what it does not prove
