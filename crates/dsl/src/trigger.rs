@@ -619,7 +619,9 @@ crate::dw_code! {
 
 crate::dw_code! {
     /// (v0.11; spec-0119) **A press answer addressed to an event nobody is named
-    /// for.** A trigger declares `audience: presser` on an `on: approach`.
+    /// for.** A trigger declares `audience: presser` or `answers` on an `on:
+    /// approach`, or on an `on: when` over a `party` condition (spec-0145
+    /// §5.3), which is one value for the party with no member as its executor.
     ///
     /// A presser is named by the event's own carrier: a right-click on an
     /// interaction entity by `minecraft:player_interacted_with_entity`, a
@@ -1161,8 +1163,10 @@ crate::dw_code! {
     /// `requires_item`; `not_yet` on a press with no shut state; `done` on one
     /// with no settled state, on a released one, or on a gate's own answer;
     /// `release` on a block pressed on its own or on a pressable with no settled
-    /// state; `serves: {gate}` naming an anchor nothing seals; `prop` on a
-    /// gate's own answer. An inert declaration is refused, never ignored.
+    /// state, or on a trigger no hand presses (an approach, a `when`, a shot, an
+    /// item raised); `answers` on a `when` that names its member, whose turn to
+    /// true is no press; `serves: {gate}` naming an anchor nothing seals; `prop`
+    /// on a gate's own answer. An inert declaration is refused, never ignored.
     pub const PRESS_ANSWER_INERT: DwCode = DwCode::new("DW1052", ExitTier::Build);
 }
 

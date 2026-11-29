@@ -134,10 +134,12 @@ fn and_join_held_by_a_mode() -> PathBuf {
 }
 
 /// The trigger case: the clock's gate reads a census, so its expiry template
-/// stops the census tick while the clock runs and starts it again after; that
-/// tick reaches a trigger on a second census that fails the shrine, which
-/// completes the wards, leaves the mode and expires the clock: the template
-/// reaches the trigger's gate and the wards' completion guard.
+/// stops the census tick while the clock runs and starts it again after; a
+/// `when` trigger over a second census fails the shrine, which completes the
+/// wards, leaves the mode and expires the clock. The census tick only counts
+/// (spec-0145 §5.3): the trigger is polled on the main tick, so the template's
+/// restart of the census tick reaches no trigger gate, and the trigger's own
+/// template drives its gate.
 fn and_join_with_a_raid_on_the_clock() -> PathBuf {
     let dir = copy_fixture(&common::compiler_fixtures_dir().join("and-join"), "raid");
     common::patch_file(&dir.join("quests.json"), |d| {
@@ -222,18 +224,38 @@ fn a_join_template_under_a_mode_owns_the_mode_and_the_held_quest() {
 }
 
 #[test]
-fn an_expiry_template_owns_the_gate_of_a_trigger_its_tick_reaches() {
+fn an_expiry_template_that_restarts_the_census_reaches_no_trigger_gate() {
     let out = built(&and_join_with_a_raid_on_the_clock());
     let record = own_gates(&out);
     let terms = written(&record, "limit_o_talk_expires");
     for t in ["dw.f_raided", "dw.s_raiders_in"] {
         assert!(
-            terms.iter().any(|x| x == t),
-            "the expiry template was not given `{t}`: {record}"
+            !terms.iter().any(|x| x == t),
+            "the census tick reaches the trigger's gate again: {record}"
         );
     }
     assert!(
         record["unvalued"].as_array().unwrap().is_empty(),
         "{record}"
     );
+    let census =
+        String::from_utf8(out["datapack/data/and-join/function/census_tick.mcfunction"].clone())
+            .unwrap();
+    assert!(
+        !census
+            .lines()
+            .any(|l| l.starts_with("function ") || l.contains(" run function ")),
+        "the census tick dispatches nothing: {census}"
+    );
+    let own = String::from_utf8(
+        out["packtest-datapack/data/and-join/test/when_trigger_raid.mcfunction"].clone(),
+    )
+    .unwrap();
+    for l in [
+        "scoreboard players set #party dw.f_raided 0",
+        "scoreboard players set #party dw.s_raiders_in 0",
+        "scoreboard players set #party dw.s_raiders_in 1",
+    ] {
+        assert!(own.lines().any(|x| x == l), "no `{l}`: {own}");
+    }
 }

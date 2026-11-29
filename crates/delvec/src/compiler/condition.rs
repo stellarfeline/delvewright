@@ -1566,16 +1566,35 @@ pub fn shut_producers(
             .collect();
         (!words.is_empty()).then(|| words.join(", "))
     };
-    delvewright_dsl::for_each_campaign_effect(c, &mut |path, _, e| {
+    // A trigger's own gate shuts every effect of its bundle: its
+    // `requires_conditions`, and a `when` trigger's condition (spec-0145
+    // §5.3), which a free trigger's is.
+    let trigger_cause = |id: &str| -> Option<String> {
+        c.quests
+            .content
+            .triggers
+            .iter()
+            .find(|tr| tr.id.as_str() == id)
+            .and_then(|tr| cause(&tr.gate().to_act(t)))
+    };
+    delvewright_dsl::for_each_campaign_effect(c, &mut |path, site, e| {
         let delvewright_dsl::Verb::SetFlag { flag, .. } = &e.verb else {
             return;
         };
         if !flags.contains(flag.as_str()) {
             return;
         }
+        let root = match site {
+            delvewright_dsl::EffectSite::Trigger { trigger } => trigger_cause(trigger),
+            _ => None,
+        };
         if let Some(why) = cause(&e.gate().to_act(t)) {
             out.push(format!(
                 "the effect at {path} sets `{flag}` and is shut by {why}"
+            ));
+        } else if let Some(why) = root {
+            out.push(format!(
+                "the effect at {path} sets `{flag}` and its trigger is shut by {why}"
             ));
         }
     });

@@ -449,10 +449,15 @@ impl Step {
                 _ => within(*pos, INTERACTION_REACH),
             },
             // A `when` completes from a cell inside the box its places share;
-            // one with no place, from wherever the party stands.
-            Step::When { place, .. } => {
-                place.is_none_or(|(lo, hi)| (0..3).all(|i| lo[i] <= cell[i] && cell[i] <= hi[i]))
-            }
+            // an objective with no place, from wherever the party stands. A
+            // trigger with no place is performed by its census, put in by
+            // command: no cell is known to complete it, as for an act the
+            // party ends wherever.
+            Step::When {
+                place: Some((lo, hi)),
+                ..
+            } => (0..3).all(|i| lo[i] <= cell[i] && cell[i] <= hi[i]),
+            Step::When { of, .. } => matches!(of, WhenOf::Objective(_)),
             Step::Collect {
                 dropped: Some(_), ..
             }
@@ -2498,7 +2503,7 @@ pub(super) fn build_critical_path(
     // so a taken link's press is one of them).
     let mut walked_as = false;
     for k in (0..steps.len()).rev() {
-        if matches!(steps[k], Step::Trigger { .. }) {
+        if steps[k].trigger().is_some() {
             sneak_by_step[k] = walked_as;
         } else {
             walked_as = sneak_by_step[k];

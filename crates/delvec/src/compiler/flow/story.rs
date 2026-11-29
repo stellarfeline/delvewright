@@ -561,14 +561,27 @@ impl<'a> Flow<'a> {
         owed || self.act_enabled(act, st)
     }
 
-    /// Whether ambient act `id`'s own gate holds at `st`.
+    /// Whether ambient act `id`'s own gate holds at `st`. A term on a counted
+    /// datum is answered by the census the act's own step performs
+    /// (`StateCompare::census_bodies`, spec-0134 §1) — the state-gate walk's
+    /// reading — since the step puts the bodies in the box before it acts.
     fn act_enabled(&self, id: &str, st: &ReplayState) -> bool {
         let Some(b) = self.acts().bundles.get(id) else {
             return false;
         };
+        let counted = |t: &StateCompare| {
+            self.c
+                .quests
+                .content
+                .state_decl(t.state.as_str())
+                .is_some_and(|d| d.counts.is_some())
+        };
         b.requires.iter().all(|f| st.flags.contains(f))
             && !b.forbids.iter().any(|f| st.flags.contains(f))
             && b.state.iter().all(|t| {
+                if counted(t) {
+                    return t.holds(t.census_bodies());
+                }
                 match st
                     .state
                     .get(t.state.as_str())

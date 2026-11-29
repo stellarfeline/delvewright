@@ -1522,32 +1522,6 @@ fn when_template(plan: &Plan) -> Option<Vec<String>> {
     }
     let (pin, sel) = pin_dummy("dw_t_vwhen");
     let party = plan::PARTY;
-    let drive = |satisfy: bool| -> Vec<String> {
-        let mut p = Vec::new();
-        for f in &terms.requires_flags {
-            p.push(format!(
-                "scoreboard players set {party} {} {}",
-                plan::flag_score(f.as_str()),
-                u8::from(satisfy)
-            ));
-        }
-        for f in &terms.forbids_flags {
-            p.push(format!(
-                "scoreboard players set {party} {} {}",
-                plan::flag_score(f.as_str()),
-                u8::from(!satisfy)
-            ));
-        }
-        for cmp in &terms.requires_state {
-            p.push(format!(
-                "scoreboard players set {} {} {}",
-                dummy_state_holder(plan, &sel, &cmp.state),
-                plan::state_score(cmp.state.as_str()),
-                super::super::state::state_drive_value(cmp, satisfy)
-            ));
-        }
-        p
-    };
     let mut b = packtest_header(&format!(
         "{}: `when` objective `{id}` completes when `{}` holds, and not before",
         artifact_title(c),
@@ -1557,38 +1531,86 @@ fn when_template(plan: &Plan) -> Option<Vec<String>> {
     b.push(pin);
     b.extend(objective_state_clear(plan, o));
     b.extend(packtest_guards(plan, qid, o, true));
-    // Broken: the story terms broken where there are some, else the dummy
-    // out of every place and without its items.
-    b.extend(drive(false));
-    for item in cond.items() {
-        b.push(format!("clear {sel} {item}"));
-    }
-    if let (Some(at), Some((_, hi))) = (stand, place) {
-        b.push(format!(
-            "tp {sel} {} {} {}",
-            hi[0] + WHEN_AWAY,
-            at[1],
-            at[2]
-        ));
-    }
+    b.extend(condition_drive(
+        plan, &sel, cond, &terms, stand, place, false,
+    ));
     b.push(format!("function {ns}:tick"));
     b.push(format!("assert score {party} {} matches 0", obj_score(id)));
-    // Brought about.
-    b.extend(drive(true));
-    for item in cond.items() {
-        b.push(format!("give {sel} {item}"));
-    }
-    if let Some(hand) = cond.hand_items().first() {
-        b.push(format!(
-            "item replace entity {sel} weapon.mainhand with {hand}"
-        ));
-    }
-    if let Some(at) = stand {
-        b.push(format!("tp {sel} {}.5 {} {}.5", at[0], at[1], at[2]));
-    }
+    b.extend(condition_drive(
+        plan, &sel, cond, &terms, stand, place, true,
+    ));
     b.push(format!("function {ns}:tick"));
     b.push(format!("assert score {party} {} matches 1", obj_score(id)));
     Some(b)
+}
+
+/// **The one way a generated PackTest brings a derived condition about, or
+/// breaks it** (spec-0145 §5.2, §5.3), for the dummy `sel`: every `story`
+/// term of `terms` driven to a value that holds (`satisfy`) or breaks it; the
+/// items its `holding` atoms read given, the main-hand one put in the hand —
+/// or taken; the dummy put on `stand` — or held east of `place`. The world
+/// and the story are driven, never the condition's score: the condition tick
+/// judges it. Shared by the `when` objective's template and the `when`
+/// trigger's.
+pub(super) fn condition_drive(
+    plan: &Plan,
+    sel: &str,
+    cond: &delvewright_dsl::ConditionRead,
+    terms: &delvewright_dsl::Terms,
+    stand: Option<[i32; 3]>,
+    place: Option<([i32; 3], [i32; 3])>,
+    satisfy: bool,
+) -> Vec<String> {
+    let party = plan::PARTY;
+    let mut p = Vec::new();
+    for f in &terms.requires_flags {
+        p.push(format!(
+            "scoreboard players set {party} {} {}",
+            plan::flag_score(f.as_str()),
+            u8::from(satisfy)
+        ));
+    }
+    for f in &terms.forbids_flags {
+        p.push(format!(
+            "scoreboard players set {party} {} {}",
+            plan::flag_score(f.as_str()),
+            u8::from(!satisfy)
+        ));
+    }
+    for cmp in &terms.requires_state {
+        p.push(format!(
+            "scoreboard players set {} {} {}",
+            dummy_state_holder(plan, sel, &cmp.state),
+            plan::state_score(cmp.state.as_str()),
+            super::super::state::state_drive_value(cmp, satisfy)
+        ));
+    }
+    if satisfy {
+        for item in cond.items() {
+            p.push(format!("give {sel} {item}"));
+        }
+        if let Some(hand) = cond.hand_items().first() {
+            p.push(format!(
+                "item replace entity {sel} weapon.mainhand with {hand}"
+            ));
+        }
+        if let Some(at) = stand {
+            p.push(format!("tp {sel} {}.5 {} {}.5", at[0], at[1], at[2]));
+        }
+    } else {
+        for item in cond.items() {
+            p.push(format!("clear {sel} {item}"));
+        }
+        if let (Some(at), Some((_, hi))) = (stand, place) {
+            p.push(format!(
+                "tp {sel} {} {} {}",
+                hi[0] + WHEN_AWAY,
+                at[1],
+                at[2]
+            ));
+        }
+    }
+    p
 }
 
 /// How far past the east face of the box a `when` waits in its template's

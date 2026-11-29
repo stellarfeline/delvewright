@@ -432,7 +432,9 @@ async function main(): Promise<number> {
   // can reach at all. Taken from the path being WALKED, so a branch run
   // (spec-0025) measures the actors its own storyline unleashes.
   const pathObjectives = new Set(
-    criticalPath.steps.flatMap((s) => ("objective" in s ? [s.objective] : [])),
+    criticalPath.steps.flatMap((s) =>
+      "objective" in s && s.objective !== undefined ? [s.objective] : [],
+    ),
   );
   executor.usePathObjectives(pathObjectives);
   // Who the bot may never swing at, from the path itself. Handed over before

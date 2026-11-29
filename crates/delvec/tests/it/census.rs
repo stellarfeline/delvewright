@@ -323,10 +323,13 @@ fn a_census_gate_on_the_path_is_answered_by_its_census() {
 #[test]
 fn a_when_on_a_counted_datum_carries_its_census_row() {
     let q = quests(|q| {
-        q["content"]["conditions"] = json!([{
-            "id": "condition/flock-home", "subject": "party",
-            "test": ["if score {{score:state/sheep-home}} matches 2.."]
-        }]);
+        q["content"]["conditions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "id": "condition/flock-home", "subject": "party",
+                "test": ["if score {{score:state/sheep-home}} matches 2.."]
+            }));
         let trial = q["content"]["quests"]
             .as_array_mut()
             .unwrap()
