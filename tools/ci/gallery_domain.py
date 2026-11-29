@@ -225,6 +225,49 @@ def apply_patch(doc, ops: list[dict]):
     return doc
 
 
+# A campaign's `content/` (spec-0144) holds files in the game's own formats, a
+# function among them, which no JSON pointer reaches. An edit to one names the
+# file as its `doc`, carries no `path`, and its `value` is the file's whole text.
+CONTENT_DIR = "content/"
+
+
+def is_content_file(doc) -> bool:
+    """Whether an edit's `doc` names a file under the campaign's `content/`."""
+    return isinstance(doc, str) and doc.startswith(CONTENT_DIR)
+
+
+def _apply_file_op(dest: Path, op: dict) -> None:
+    """Add, replace or remove one file under `content/`, refusing what misses.
+
+    `add` onto a file the primary holds and `replace` or `remove` of one it does
+    not are refusals, as for a JSON edit, so a primary that gains or loses the
+    file turns the probe red instead of silently changing what it perturbs.
+    """
+    verb, rel = op.get("op"), op["doc"]
+    if "path" in op:
+        raise PatchError(
+            f"`{rel}` is a file under `content/`, which an edit replaces whole: it carries "
+            "no `path`"
+        )
+    if ".." in Path(rel).parts:
+        raise PatchError(f"`{rel}` leaves the campaign directory")
+    target = dest / rel
+    present = target.is_file()
+    if verb == "add" and present:
+        raise PatchError(f"`add` of `{rel}` does not apply: the primary already holds it")
+    if verb in ("remove", "replace") and not present:
+        raise PatchError(f"`{verb}` of `{rel}` does not apply: the primary holds no such file")
+    if verb == "remove":
+        if "value" in op:
+            raise PatchError(f"`remove` of `{rel}` carries a `value`, which it cannot use")
+        target.unlink()
+        return
+    if not isinstance(op.get("value"), str):
+        raise PatchError(f"`{verb}` of `{rel}` carries no `value` that is the file's text")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(op["value"].encode("utf-8"))
+
+
 def patch_ops(point: Path | None) -> list[dict]:
     """The edits a point declares, as an ordered list — empty for anything else.
 
@@ -565,6 +608,9 @@ def materialise(dest: Path, point: Path | None = None) -> int:
         _lay(Path(point), dest)
         by_doc: dict[str, list[dict]] = {}
         for op in patch_ops(point):
+            if is_content_file(op.get("doc")):
+                _apply_file_op(dest, op)
+                continue
             by_doc.setdefault(op.get("doc") or "", []).append(op)
         for rel, ops in by_doc.items():
             # An edit may target an OVERLAY's document, named by its path under

@@ -214,6 +214,11 @@
       "evidence": "Lowered inside its holder's emission; it selects no player on its own.",
       "semantics": "An operator, a kind, a slot or a rule the holding surface is configured with."
     },
+    "Content": {
+      "class": "declared",
+      "evidence": "`compiler::authored::content`: each file ships as written, with each name replaced by its expansion; the engine adds no selector.",
+      "semantics": "What a file under `content/` addresses is what its own lines say: a selector in a function names the players or bodies it reaches, and a function called by `run` runs as the audience the effect states."
+    },
     "CutsceneParty": {
       "class": "declared",
       "evidence": "`compiler::standin`; one stand-in per player in play.",
