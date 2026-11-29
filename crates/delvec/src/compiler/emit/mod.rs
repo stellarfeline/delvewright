@@ -1682,6 +1682,9 @@ fn emit_all(
     // line names, are refused here (`DW1150`). Writes `validation/content.json`
     // whether or not the campaign holds a `content/`.
     crate::compiler::authored::content::ship(plan, input_bytes, &mut out)?;
+    // Which files are authored, read once off the ledger `ship` wrote; every
+    // check below reads the tree its kind decides (`crate::compiler::finished`).
+    let authored = crate::compiler::finished::Authored::of(&out);
     // ---- the quota the delve's own sources need ----
     // Last of the writers, over the finished tree: every tick repeats work
     // that grows with the campaign and cannot move to a later tick, so when a
@@ -1698,6 +1701,7 @@ fn emit_all(
         &mut out,
         &mut warnings,
         &owned_holders,
+        &authored,
     )?;
 
     // ---- NPC-skin resource pack (spec-0009) ----
@@ -1836,7 +1840,9 @@ fn emit_all(
             let file = f
                 .split_once(':')
                 .map(|(ns, name)| format!("datapack/data/{ns}/function/{name}.mcfunction"));
-            if !file.is_some_and(|k| out.contains_key(&k)) {
+            if !file.is_some_and(|k| {
+                out.contains_key(&k) && crate::compiler::finished::MOCK_TARGET.judges(&authored, &k)
+            }) {
                 return Err(BuildFailure::Diagnostic {
                     code: plan::DW_BUILD,
                     message: format!(
@@ -2139,7 +2145,12 @@ fn emit_all(
     // (`plain`). A tag still present in the finished tree is a site that did
     // neither — a string that would ship as an untranslatable literal. This is the
     // whole reason spec-0029's risk is an invariant rather than an audit.
-    check_untranslated_literals(&out, &extra_assets)?;
+    crate::compiler::finished::over(
+        &crate::compiler::finished::UNTRANSLATED,
+        &mut out,
+        &authored,
+        |t| check_untranslated_literals(t, &extra_assets),
+    )?;
 
     crate::compiler::notes::mark("emit: done");
     warnings.extend(pacing);

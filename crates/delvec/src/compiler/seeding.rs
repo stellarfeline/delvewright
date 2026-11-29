@@ -476,8 +476,34 @@ pub struct SeedingCensus {
     /// Reads admitted because a tick/load driver seeds the objective for every
     /// entity before play.
     pub admitted_by_driver: usize,
-    /// One line per read admitted by nothing, `path:line` first.
-    pub findings: Vec<String>,
+    /// Every read admitted by nothing.
+    pub findings: Vec<Unseeded>,
+}
+
+/// A read admitted by nothing: where it stands and what it reads.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Unseeded {
+    /// The artifact path of the function that reads.
+    pub path: String,
+    /// The line, 1-based.
+    pub line: usize,
+    /// The line as it ships, trimmed.
+    pub command: String,
+    /// The holder read.
+    pub holder: String,
+    /// The objective read.
+    pub objective: String,
+}
+
+impl std::fmt::Display for Unseeded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "`{}` line {}: `{}` reads `{} {}`, and nothing in the emitted pack creates that \
+             entry before it",
+            self.path, self.line, self.command, self.holder, self.objective
+        )
+    }
 }
 
 /// Every emitted `.mcfunction` body, keyed by artifact path.
@@ -729,14 +755,13 @@ pub fn census(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> SeedingCensus {
                     // A `#` singleton the pack writes somewhere.
                     census.admitted_by_write += 1;
                 } else {
-                    census.findings.push(format!(
-                        "`{path}` line {}: `{}` reads `{} {}`, and nothing in the emitted \
-                         pack creates that entry before it",
-                        n + 1,
-                        lines_of(&fns[path], n),
-                        key.0,
-                        key.1
-                    ));
+                    census.findings.push(Unseeded {
+                        path: path.clone(),
+                        line: n + 1,
+                        command: lines_of(&fns[path], n).to_string(),
+                        holder: key.0.clone(),
+                        objective: key.1.clone(),
+                    });
                 }
 
                 // An `if … matches <R>` with `0 ∉ R` that has been crossed proves
@@ -786,13 +811,52 @@ fn apply_line(l: &Line, summary: &BTreeMap<String, BTreeSet<Key>>, est: &mut BTr
     }
 }
 
-/// Prove the emitted tree never compares against an entry it does not create
-/// (`DW0495`).
-pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<(), Failure> {
+/// Prove the finished tree never compares against an entry it does not create
+/// (`DW0495`). Every file is read ([`crate::compiler::finished::SEEDING`]): a
+/// read in an authored function is the author's to repair, and is refused in
+/// the author's words at its file and line, before any of the engine's.
+pub fn check_tree(
+    ns: &str,
+    out: &BTreeMap<String, Vec<u8>>,
+    authored: &crate::compiler::finished::Authored,
+) -> Result<(), Failure> {
     let c = census(ns, out);
     if c.findings.is_empty() {
         return Ok(());
     }
+    let mine: Vec<(&str, &Unseeded)> = c
+        .findings
+        .iter()
+        .filter_map(|u| Some((authored.file(&u.path)?, u)))
+        .collect();
+    if let Some((file, u)) = mine.first() {
+        return Err(Failure {
+            code: DW_UNSEEDED_SCORE_READ,
+            message: format!(
+                "`{file}` line {}: `{}` reads `{} {}`, and nothing in the pack creates that \
+                 entry before it. On the pinned 1.21.11 server an entry that does not exist is \
+                 not zero: every comparison against it is false, so an `if` never fires and an \
+                 `unless` always does. Write the entry first on a path that reaches the read \
+                 (`scoreboard players add {} {} 0` creates it and changes no value), or write \
+                 the read so a missing entry cannot change its answer (a `matches` range that \
+                 excludes 0). {} authored read(s) of this kind in all (at {file}:{})",
+                u.line,
+                u.command,
+                u.holder,
+                u.objective,
+                u.holder,
+                u.objective,
+                mine.len(),
+                u.line
+            ),
+        });
+    }
+    let list = c
+        .findings
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
     Err(Failure {
         code: DW_UNSEEDED_SCORE_READ,
         message: format!(
@@ -809,7 +873,6 @@ pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<(), Failu
              answer (a `matches` range that excludes 0). Never silence this by deleting \
              the comparison.\n{list}",
             n = c.findings.len(),
-            list = c.findings.join("\n"),
         ),
     })
 }
@@ -817,6 +880,7 @@ pub fn check_tree(ns: &str, out: &BTreeMap<String, Vec<u8>>) -> Result<(), Failu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::finished::Authored;
 
     fn tree(entries: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
         entries
@@ -834,7 +898,8 @@ mod tests {
             "execute unless data entity @s {Health:0.0f} if score @s dw.deaths > @s dw.death_ack \
              run function isle:cp_respawn_fire\n",
         )]);
-        let e = check_tree("isle", &m).expect_err("an unseeded acknowledgement must be refused");
+        let e = check_tree("isle", &m, &Authored::default())
+            .expect_err("an unseeded acknowledgement must be refused");
         assert_eq!(e.code, "DW0495");
         assert!(e.message.contains("dw.death_ack"), "{}", e.message);
     }
@@ -849,7 +914,7 @@ mod tests {
              execute unless data entity @s {Health:0.0f} if score @s dw.deaths > @s dw.death_ack \
              run function isle:cp_respawn_fire\n",
         )]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// A write that only happens when the comparison already passed is no
@@ -863,7 +928,7 @@ mod tests {
              dw.death_ack = @s dw.deaths\n",
         )]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("written only behind a condition")
                 .code,
             "DW0495"
@@ -881,7 +946,7 @@ mod tests {
              execute if score @s dw.i_grind matches 1.. run say c\n\
              execute as @a[scores={dw.dlg_x=9}] run say d\n",
         )]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// …and a range that includes zero is not.
@@ -892,7 +957,7 @@ mod tests {
             "execute if score @s dw.dmask matches 0 run say a\n",
         )]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("`matches 0` is not unset-safe")
                 .code,
             DW_UNSEEDED_SCORE_READ
@@ -908,7 +973,7 @@ mod tests {
             "execute store success score #cls dw.sys if score @s dw.class matches \
              -2147483648..2147483647\n",
         )]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// The dialogue-mask shape: a callee seeds the score unconditionally, and the
@@ -926,7 +991,7 @@ mod tests {
                 "scoreboard players set @s dw.dmask 0\n",
             ),
         ]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// …but only when the call itself is unconditional.
@@ -944,7 +1009,7 @@ mod tests {
             ),
         ]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("the callee may not have run")
                 .code,
             "DW0495",
@@ -971,7 +1036,7 @@ mod tests {
                  execute if score @s dw.kl0 matches 1 if score @s dw.kx0 = #stk_x dw.sys run say a\n",
             ),
         ]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// …and the guard proves nothing about an objective the pack writes on its own.
@@ -989,7 +1054,7 @@ mod tests {
             ),
         ]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("kx0 is never written")
                 .code,
             "DW0495",
@@ -1016,7 +1081,7 @@ mod tests {
                 "say a\n",
             ),
         ]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// A once-per-player seeding hook the tick driver reaches with no condition on
@@ -1041,7 +1106,7 @@ mod tests {
                 "execute if score @s dw.s_embers matches ..0 run say broke\n",
             ),
         ]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// …and a hook the driver only reaches THROUGH a score condition does not: that
@@ -1067,7 +1132,7 @@ mod tests {
             ),
         ]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("the seed may never have run")
                 .code,
             "DW0495",
@@ -1085,7 +1150,7 @@ mod tests {
              execute if score @s dw.x matches 0 run say a\n",
         )]);
         assert_eq!(
-            check_tree("isle", &m)
+            check_tree("isle", &m, &Authored::default())
                 .expect_err("the entry was destroyed")
                 .code,
             "DW0495",
@@ -1106,13 +1171,13 @@ mod tests {
                 "execute if score #t_scene dw.sys matches 0 run say a\n",
             ),
         ]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
         let bad = tree(&[(
             "datapack/data/isle/function/cs_tick.mcfunction",
             "execute if score #t_never dw.sys matches 0 run say a\n",
         )]);
         assert_eq!(
-            check_tree("isle", &bad)
+            check_tree("isle", &bad, &Authored::default())
                 .expect_err("nothing writes it at all")
                 .code,
             "DW0495",
@@ -1127,7 +1192,7 @@ mod tests {
             "scoreboard players operation #dst dw.sys = @s dw.src\n\
              execute if score @s dw.src matches 0 run say a\n",
         )]);
-        assert!(check_tree("isle", &m).is_ok());
+        assert!(check_tree("isle", &m, &Authored::default()).is_ok());
     }
 
     /// The census is the binding count: a check that examined nothing is not a
@@ -1155,5 +1220,40 @@ mod tests {
             "say if score @s dw.nothing matches 0\n",
         )]);
         assert_eq!(census("isle", &m).comparisons, 0);
+    }
+
+    /// **A read in an authored function is the author's** (spec-0144 §2): the
+    /// same unseeded read is refused in the author's words at the authored
+    /// file and line, and in an emitted file it is still the engine's defect.
+    #[test]
+    fn an_authored_read_is_the_authors_and_an_emitted_one_the_engines() {
+        let at = "datapack/data/isle/function/mine.mcfunction";
+        let body = "say first\nexecute if score #k own.n matches 0 run say zero\n";
+        let mut m = tree(&[(at, body)]);
+        let engine = check_tree("isle", &m, &Authored::default()).expect_err("unseeded");
+        assert!(
+            engine.message.contains("Fix the EMITTER"),
+            "{}",
+            engine.message
+        );
+        m.insert(
+            crate::compiler::authored::content::LEDGER.to_string(),
+            serde_json::to_vec(&serde_json::json!({
+                "rows": [{ "file": "content/function/mine.mcfunction", "ships_at": at }]
+            }))
+            .unwrap(),
+        );
+        let mine = check_tree("isle", &m, &Authored::of(&m)).expect_err("unseeded");
+        assert_eq!(mine.code, DW_UNSEEDED_SCORE_READ);
+        assert!(
+            mine.message
+                .starts_with("`content/function/mine.mcfunction` line 2:")
+                && mine
+                    .message
+                    .contains("(at content/function/mine.mcfunction:2)")
+                && !mine.message.contains("EMITTER"),
+            "{}",
+            mine.message
+        );
     }
 }

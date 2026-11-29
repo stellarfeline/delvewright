@@ -120,7 +120,12 @@ fn shipped_fixtures_emit_only_backed_score_reads() {
             census.findings.is_empty(),
             "fixture `{}` reads an entry nothing creates:\n{}",
             dir.display(),
-            census.findings.join("\n")
+            census
+                .findings
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("\n")
         );
         assert!(
             census.comparisons >= min_reads && census.entity_reads >= min_entity_reads,
@@ -196,7 +201,8 @@ fn an_unseeded_comparison_is_refused_with_dw0495() {
     )]
     .into_iter()
     .collect();
-    let e = seeding::check_tree("isle", &out).expect_err("an unseeded comparison must be refused");
+    let e = seeding::check_tree("isle", &out, &Default::default())
+        .expect_err("an unseeded comparison must be refused");
     assert_eq!(e.code, "DW0495");
     assert_eq!(seeding::census("isle", &out).findings.len(), 2);
 }

@@ -484,7 +484,7 @@ fn the_build_refuses_what_the_engine_wrote() {
 fn names_expand_and_none_is_left() {
     let f = "particle minecraft:flame {{pos:anchor/exit}}\n\
              execute if blocks {{box:anchor/door}} {{pos:anchor/exit}} all run say same\n\
-             say {{within:area/keep}}\n\
+             execute if entity @a[{{within:area/keep}}] run say someone keeps\n\
              execute if entity {{body:npc/keeper}} run say keeper\n\
              function {{own:helper}}\n";
     let dir = campaign(
@@ -515,7 +515,9 @@ fn names_expand_and_none_is_left() {
         .join(" ");
     assert!(ints(&bx), "{bx}");
     assert!(
-        lines[2].starts_with("say x=") && lines[2].contains(",dz="),
+        lines[2].starts_with("execute if entity @a[x=")
+            && lines[2].ends_with("] run say someone keeps")
+            && lines[2].contains(",dz="),
         "{}",
         lines[2]
     );
@@ -599,4 +601,97 @@ fn a_custom_data_key_under_the_engines_prefix_is_refused_at_its_pointer() {
     );
     let o = run("validate", &with("page"), &[]);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stdout));
+}
+
+/// **An emission check never reads an authored function** (spec-0144 §2,
+/// `compiler::finished`): each line here would trip a check that proves an
+/// invariant of the engine's own emission if the engine had written it — an
+/// unguarded positional player selector (`DW0926`), a box selector without the
+/// fixture exclusion (`DW0545`), a lasting write onto the players present
+/// (`DW1126`), a pick of one player (`DW1127`), a translation tag outside a
+/// component (`DW0185`) — and in authored content each builds, its binding
+/// stating the authored file withheld.
+#[test]
+fn an_emission_check_never_reads_an_authored_function() {
+    let cases: &[(&str, &str)] = &[
+        (
+            "DW0926",
+            "execute if entity @a[{{within:area/keep}}] run say someone keeps\n",
+        ),
+        (
+            "DW0545",
+            "execute if entity @e[{{within:area/keep}}] run say something keeps\n",
+        ),
+        ("DW1126", "tag @a add own.seen\n"),
+        ("DW1127", "execute as @r run tag @s add own.picked\n"),
+        ("DW0185", "say \u{E000}own.key\u{E000}\n"),
+    ];
+    for (code, line) in cases {
+        let dir = campaign(
+            &format!("emission-{code}"),
+            &[("content/function/free.mcfunction", line.as_bytes())],
+        );
+        let r = build(&dir, &dir.join("out"));
+        assert!(
+            r.status.success(),
+            "{code}: an authored `{}` is refused: {:?}",
+            line.trim(),
+            diags(&r)
+        );
+        let stderr = String::from_utf8_lossy(&r.stderr);
+        let binding = stderr
+            .lines()
+            .find(|l| l.contains("finished-tree binding:"))
+            .expect("the build prints the finished-tree binding");
+        assert!(binding.contains("1 authored file(s)"), "{binding}");
+    }
+    println!(
+        "emission checks: {} authored line(s) that would trip one build",
+        cases.len()
+    );
+}
+
+/// **A game check's refusal of an authored function is the author's**
+/// (spec-0144 §2, `compiler::finished`): a call cycle (`DW0984`) and a read of
+/// a score entry nothing creates (`DW0495`) are refused at the authored file
+/// and line, in words that never say the engine is defective, and the repaired
+/// file builds.
+#[test]
+fn a_game_checks_refusal_of_an_authored_function_is_the_authors() {
+    // (code, file, bad, repaired, the line it is at)
+    let cases: &[(&str, &str, &str, &str, usize)] = &[
+        (
+            "DW0984",
+            "content/function/again.mcfunction",
+            "say once\nfunction {{own:again}}\n",
+            "say once\n",
+            2,
+        ),
+        (
+            "DW0495",
+            "content/function/read.mcfunction",
+            "scoreboard objectives add own.n dummy\nexecute if score #k own.n matches 0 run say zero\n",
+            "scoreboard objectives add own.n dummy\nscoreboard players add #k own.n 0\nexecute if score #k own.n matches 0 run say zero\n",
+            2,
+        ),
+    ];
+    for (code, rel, bad, good, line) in cases {
+        let dir = campaign(&format!("game-{code}"), &[(rel, bad.as_bytes())]);
+        let r = build(&dir, &dir.join("out"));
+        let d = diags(&r);
+        assert_eq!(r.status.code(), Some(3), "{code}: {d:?}");
+        assert_eq!(d[0].0, *code, "{d:?}");
+        let at = format!("`{rel}` line {line}:");
+        assert!(
+            d[0].2.starts_with(&at)
+                && d[0].2.contains(&format!("(at {rel}:{line})"))
+                && !d[0].2.contains("ENGINE SELF-CHECK")
+                && !d[0].2.contains("defect in delvec"),
+            "{code}: {}",
+            d[0].2
+        );
+        let dir = campaign(&format!("game-{code}-repaired"), &[(rel, good.as_bytes())]);
+        let r = build(&dir, &dir.join("out"));
+        assert!(r.status.success(), "{code} repaired: {:?}", diags(&r));
+    }
 }
