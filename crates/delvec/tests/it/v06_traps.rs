@@ -424,10 +424,9 @@ fn lethal_forced_once_trap_builds() {
         "lethality": "lethal",
         "reset": "once"
     });
-    assert!(
-        build_with_trap("trap-once", trap).is_ok(),
-        "a once-shot lethal trap is survivable and must build"
-    );
+    if let Err(e) = build_with_trap("trap-once", trap) {
+        panic!("a once-shot lethal trap is survivable and must build: {e:?}");
+    }
 }
 
 // --- flag gating: the trap is physically off while the gate is shut -----------
