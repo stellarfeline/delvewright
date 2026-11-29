@@ -19,7 +19,7 @@ use super::*;
 pub(crate) const CONDITION_TICK_FN: &str = "condition_tick";
 
 /// The tag a member the engine holds in a cutscene carries.
-const HELD: &str = "dw_cutscene";
+pub(crate) const HELD: &str = "dw_cutscene";
 
 /// **Each condition's clauses, every name expanded in the built world**, in
 /// declaration order — or the first name the built world cannot expand, as

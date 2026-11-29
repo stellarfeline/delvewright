@@ -1,0 +1,13 @@
+{
+  "code": "DW1154",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/conditions/8/test/0",
+      "value": "if function {{own:count/tally}}"
+    }
+  ],
+  "units": [],
+  "why": "The Count's clause made a function conditional over the Count's own tally. `if function` runs the function to learn its answer, and a condition is a read; a script that computes keeps a score of its own, which a condition then tests. Refused at the clause, naming the function conditional. It declares no unit."
+}

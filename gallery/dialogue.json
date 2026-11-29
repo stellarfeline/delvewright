@@ -96,6 +96,9 @@
                   "verb": "opens"
                 },
                 "label": "Read the label.",
+                "requires_conditions": [
+                  "condition/labels-unread"
+                ],
                 "requires_state": [
                   {
                     "op": "at-most",

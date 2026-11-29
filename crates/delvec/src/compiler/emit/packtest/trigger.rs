@@ -188,8 +188,7 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
 pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
-    let c = plan.campaign;
-    let table = delvewright_dsl::Conditions::of(c);
+    let table = delvewright_dsl::Conditions::of(plan.campaign);
     for t in plan.emitted_triggers_unlocalized() {
         let Some(cond_id) = t.on.when_condition() else {
             continue;
@@ -201,39 +200,15 @@ pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
             continue;
         };
         let id = plan::safe_local(t.id.as_str());
-        let mut place: Option<([i32; 3], [i32; 3])> = None;
-        let mut resolved = true;
-        for p in cond.places() {
-            match crate::compiler::authored::names::place_box(c, &plan.areas, &plan.anchors, p) {
-                Ok((lo, hi)) => {
-                    place = Some(match place {
-                        None => (lo, hi),
-                        Some((a, b)) => (
-                            std::array::from_fn(|i| a[i].max(lo[i])),
-                            std::array::from_fn(|i| b[i].min(hi[i])),
-                        ),
-                    });
-                }
-                Err(_) => resolved = false,
-            }
-        }
-        if !resolved || place.is_some_and(|(lo, hi)| (0..3).any(|i| lo[i] > hi[i])) {
+        let Some(place) = super::objective::condition_place(plan, cond) else {
             continue;
-        }
+        };
         let stand = plan
             .act_stances
             .get()
             .and_then(|m| m.get(t.id.as_str()))
             .copied()
-            .or_else(|| {
-                place.map(|(lo, hi)| {
-                    [
-                        (lo[0] + hi[0]).div_euclid(2),
-                        lo[1],
-                        (lo[2] + hi[2]).div_euclid(2),
-                    ]
-                })
-            });
+            .or_else(|| place.map(super::objective::place_stand));
         let (pin, sel) = pin_dummy(&format!("dw_t_wh_{id}"));
         let mut b = packtest_header(&format!(
             "{title}: `when` trigger `{}` fires when `{}` turns true, and not before",
@@ -245,7 +220,13 @@ pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
         b.extend(packtest_gate_drive(plan, t.gate(), true));
         b.extend(serves_drive(plan, &t, &sel));
         b.extend(super::objective::condition_drive(
-            plan, &sel, cond, &terms, stand, place, false,
+            plan,
+            super::objective::EVERY_MEMBER,
+            cond,
+            &terms,
+            stand,
+            place,
+            false,
         ));
         b.push(format!("function {ns}:tick"));
         b.push(format!("assert score #trig_{id} dw.sys matches 0"));

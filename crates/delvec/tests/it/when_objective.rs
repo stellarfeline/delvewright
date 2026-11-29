@@ -322,9 +322,9 @@ fn the_generated_packtest_completes_the_when_and_not_before() {
     let t = built(&dir);
     let body = text(
         &t,
-        "packtest-datapack/data/hello-world/test/verb_when.mcfunction",
+        "packtest-datapack/data/hello-world/test/verb_when_exit.mcfunction",
     );
-    println!("verb_when:\n{body}");
+    println!("verb_when_exit:\n{body}");
     let lines: Vec<&str> = body.lines().collect();
     let at = |needle: &str| {
         lines
@@ -338,6 +338,13 @@ fn the_generated_packtest_completes_the_when_and_not_before() {
     let broken = &lines[..pending];
     let brought = &lines[pending..done];
     assert!(broken.iter().any(|l| l.ends_with("dw.s_laps 2")), "{body}");
+    // Broken for every member, not the dummy alone: a sibling's dummy left
+    // in the keep with a stick in hand would complete the objective.
+    assert!(
+        broken.contains(&"clear @a minecraft:stick")
+            && broken.iter().any(|l| l.starts_with("tp @a ")),
+        "{body}"
+    );
     assert!(
         broken
             .iter()

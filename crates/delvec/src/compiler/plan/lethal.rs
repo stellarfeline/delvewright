@@ -75,6 +75,27 @@ impl StagedGate {
         }
     }
 
+    /// **The gate a PackTest template drives** (spec-0145 §5.1): this one with
+    /// the lowered terms of every condition it leans on (story-only) folded
+    /// into its flags and comparisons — the terms the guard writes for them
+    /// ([`gate_terms_of`]). A condition it does not lean on is read by its
+    /// score, which only the condition tick writes, and stays a condition.
+    pub fn driven(&self, campaign: &Campaign) -> Self {
+        let table = delvewright_dsl::Conditions::of(campaign);
+        let mut out = self.clone();
+        for id in &self.requires_conditions {
+            let Some(t) = table.leaned_at_gate(&delvewright_dsl::ConditionId(id.clone())) else {
+                continue;
+            };
+            out.requires_flags
+                .extend(t.requires_flags.iter().map(|f| f.as_str().to_string()));
+            out.forbids_flags
+                .extend(t.forbids_flags.iter().map(|f| f.as_str().to_string()));
+            out.requires_state.extend(t.requires_state.iter().cloned());
+        }
+        out
+    }
+
     /// The gate's terms in words, for a diagnostic: `requires flag/x`,
     /// `forbids flag/y`, `state/z at-least 3`.
     pub fn words(&self) -> String {

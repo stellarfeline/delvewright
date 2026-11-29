@@ -61,7 +61,7 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
             "{title}: pulse `{}` begins beating on the tick its gate opens (spec-0102)",
             p.id
         ));
-        t.extend(lethal_gate_lines(gate, true));
+        t.extend(lethal_gate_lines(&gate.driven(plan.campaign), true));
         t.push(format!("scoreboard players set {holder} 0"));
         t.push(own_queue.clone());
         t.push(format!("scoreboard players set {cleared} 0"));
@@ -71,7 +71,7 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
         t.push(format!("assert score {cleared} matches 1"));
         t.push(format!("scoreboard players set {holder} 0"));
         t.push(format!("scoreboard players reset {cleared}"));
-        t.extend(lethal_gate_reset(gate));
+        t.extend(lethal_gate_reset(&gate.driven(plan.campaign)));
         out.insert(
             format!("packtest-datapack/data/{ns}/test/pulse_{s}.mcfunction"),
             lines(&t).into_bytes(),
@@ -81,7 +81,7 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
             "{title}: pulse `{}` stops within one interval of its gate shutting (spec-0102)",
             p.id
         ));
-        sh.extend(lethal_gate_lines(gate, false));
+        sh.extend(lethal_gate_lines(&gate.driven(plan.campaign), false));
         sh.push(format!("scoreboard players set {holder} 1"));
         sh.push(own_queue);
         sh.push(format!("scoreboard players set {cleared} 0"));
@@ -91,7 +91,7 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
         sh.push(format!("assert score {cleared} matches 0"));
         sh.push(format!("scoreboard players set {holder} 0"));
         sh.push(format!("scoreboard players reset {cleared}"));
-        sh.extend(lethal_gate_reset(gate));
+        sh.extend(lethal_gate_reset(&gate.driven(plan.campaign)));
         out.insert(
             format!("packtest-datapack/data/{ns}/test/pulse_{s}_shut.mcfunction"),
             lines(&sh).into_bytes(),

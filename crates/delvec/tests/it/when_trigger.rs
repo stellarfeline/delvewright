@@ -163,6 +163,59 @@ fn the_fields_a_when_trigger_does_not_take_are_refused_by_their_rules() {
     assert!(got.is_empty(), "a member's presser: {got:#?}");
 }
 
+/// **`answers` on an event no hand presses that names its actor**
+/// (spec-0145 §5.3, `DW1052` by its own quantifier): a shot and an item
+/// raised each name their shooter or holder, so `DW0427` has nobody to ask
+/// for, and neither is a press, so no line could follow one. Each is refused
+/// at `/answers`; the same trigger with no `answers` raises no `DW1052`.
+#[test]
+fn answers_on_a_shot_or_an_item_raised_is_dw1052() {
+    let kinds: [(&str, Value); 2] = [
+        (
+            "shot",
+            json!({"on": {"on": "shot"}, "at": "anchor/exit",
+                   "prop": {"block": "minecraft:target"}}),
+        ),
+        (
+            "use-item",
+            json!({"on": {"on": "use-item", "item": "minecraft:spyglass", "range": 3},
+                   "at": "anchor/exit"}),
+        ),
+    ];
+    for (name, fields) in kinds {
+        for with_answers in [true, false] {
+            let dir = when_trigger(
+                &format!("answers-{name}-{with_answers}"),
+                cond("party", &[TALKED]),
+                |t| {
+                    for (k, v) in fields.as_object().unwrap() {
+                        t[k] = v.clone();
+                    }
+                    if with_answers {
+                        t["answers"] = json!({"not_yet": "Not yet."});
+                    }
+                },
+                |_| {},
+            );
+            let got = raised("validate", &dir, &["DW1052", "DW0427"]);
+            if with_answers {
+                assert!(
+                    got.iter()
+                        .any(|(c, p, _)| c == "DW1052" && p == "/content/triggers/0/answers"),
+                    "{name}: no DW1052 at /answers: {got:#?}"
+                );
+                assert!(
+                    !got.iter().any(|(c, _, _)| c == "DW0427"),
+                    "{name}: names its actor: {got:#?}"
+                );
+                println!("{name}: DW1052 at /content/triggers/0/answers");
+            } else {
+                assert!(got.is_empty(), "{name} with no answers: {got:#?}");
+            }
+        }
+    }
+}
+
 /// The binding line `verb` prints over `dir`.
 fn binding(verb: &str, dir: &Path) -> String {
     let o = run(verb, dir, &[]);
@@ -258,6 +311,50 @@ fn worlds_holding(dir: &Path, flag: &str) -> (usize, usize) {
         .filter(|&i| flow.world_flags(i).contains(flag))
         .count();
     (held, n)
+}
+
+/// **The guaranteed stance credits a consequence** (spec-0145 §5.3): the
+/// walk a path's readers take (`Flow::walk_for_performing`, an ambient
+/// producer credited only once the path performs its trigger) credits a
+/// consequence's flag with no step performing it, as soon as its terms hold —
+/// after the keeper's beat sets `flag/talked`, never before it. The arm of
+/// `Walk::credits` that reads `Flow::is_consequence` is the only line that
+/// credits it there: a free trigger over the same campaign is credited by no
+/// walk of either stance.
+#[test]
+fn the_guaranteed_stance_credits_a_consequence_once_its_terms_hold() {
+    let held_by_stance = |dir: &Path| -> Vec<(String, bool, bool)> {
+        let loaded = delvec::compiler::load::load_campaign_dir(dir).expect("loads");
+        let c = delvec::compiler::load::parse_loaded(&loaded).expect("parses");
+        let flow = delvec::compiler::flow::Flow::new(&c);
+        let p = flow.playthrough();
+        let mut g = flow.walk_for_performing(&p);
+        let mut out = Vec::new();
+        for step in &p.steps {
+            let before = g.flags().contains("flag/w");
+            g.take(step);
+            out.push((step.objective.clone(), before, g.flags().contains("flag/w")));
+        }
+        out
+    };
+    let consequence = when_trigger(
+        "guaranteed-consequence",
+        cond("party", &[TALKED]),
+        |_| {},
+        exit_waits_on_w,
+    );
+    let steps = held_by_stance(&consequence);
+    println!("consequence, guaranteed stance: {steps:?}");
+    let talk = steps
+        .iter()
+        .find(|(o, _, _)| o == "obj/talk")
+        .expect("the keeper's step");
+    assert!(!talk.1, "credited before its terms hold: {steps:?}");
+    assert!(talk.2, "not credited once its terms hold: {steps:?}");
+    let free = when_trigger("guaranteed-free", cond("party", &[OPAQUE]), |_| {}, |_| {});
+    let steps = held_by_stance(&free);
+    println!("free, guaranteed stance: {steps:?}");
+    assert!(steps.iter().all(|(_, b, a)| !b && !a), "{steps:?}");
 }
 
 /// **A path that needs an act performs it with a `when` step** (acceptance

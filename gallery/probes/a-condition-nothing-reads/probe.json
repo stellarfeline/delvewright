@@ -1,0 +1,19 @@
+{
+  "code": "DW1156",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/conditions/-",
+      "value": {
+        "id": "condition/nobody-reads",
+        "subject": "party",
+        "test": [
+          "if score {{score:flag/lid-fell}} matches 1"
+        ]
+      }
+    }
+  ],
+  "units": [],
+  "why": "A tenth condition declared over the lid's flag, and nothing gates on it, waits on it, watches it or reads it by name. A declared thing that does nothing has not worked; refused at the condition, naming it. It declares no unit."
+}

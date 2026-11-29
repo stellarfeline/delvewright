@@ -750,3 +750,46 @@ fn a_condition_on_a_score_of_the_contents_builds() {
         .unwrap_or_else(|| panic!("no DW0495: {d:#?}"));
     assert!(hit.2.contains("/content/conditions/0/test"), "{}", hit.2);
 }
+
+/// **A datum a condition not leaned on writes is undatable** (acceptance 8,
+/// spec-0145 §7, the `to_abstain` side for a datum): the keeper's beat adds a
+/// second `set-state` of `state/laps`, which a forced gate reads, gated on a
+/// condition. Over a score of the content's own — a condition no proof leans
+/// on — the write may or may not run, so no ordered walk can date the datum,
+/// and the `DW0879` binding counts it undatable; over the keeper's own flag,
+/// a story-only condition the proofs lean on, the write is dated and the
+/// count is the campaign's without it.
+#[test]
+fn a_set_state_under_a_condition_not_leaned_on_is_undatable_in_the_dw0879_binding() {
+    let undatable = |name: &str, clause: &str| -> (usize, String) {
+        let dir = cond_campaign(
+            name,
+            json!([{"id": "condition/c", "subject": "party", "test": [clause]}]),
+            |q| {
+                q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({
+                        "type": "set-state", "state": "state/laps", "value": 5,
+                        "when": {"requires_conditions": ["condition/c"]},
+                        "happening": {"text": "the laps are counted again", "verb": "learns"},
+                    }));
+            },
+        );
+        let loaded = delvec::compiler::load::load_campaign_dir(&dir).expect("loads");
+        let c = delvec::compiler::load::parse_loaded(&loaded).expect("parses");
+        let (_, b) = delvec::compiler::statepath::check(&c);
+        (b.walk.undatable, b.line())
+    };
+    let (opaque, line) = undatable("undatable-opaque", "if score #laps own.race matches 1..");
+    println!("opaque: {line}");
+    let (leaned, line) = undatable(
+        "undatable-leaned",
+        "if score {{score:flag/talked}} matches 1",
+    );
+    println!("leaned: {line}");
+    assert!(
+        opaque > leaned,
+        "a write under a condition no proof leans on is undatable: {opaque} vs {leaned}"
+    );
+}

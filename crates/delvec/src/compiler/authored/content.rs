@@ -900,6 +900,16 @@ pub fn schema() -> Value {
             })
         })
         .collect();
+    let readings: Vec<Value> = READINGS
+        .iter()
+        .map(|(w, what)| {
+            json!({
+                "type": "string",
+                "const": w,
+                "description": format!("`{w}`: {what}."),
+            })
+        })
+        .collect();
     json!({
         "title": "Content",
         "description": "A campaign's `content/` directory (spec-0144): the kinds of resource it \
@@ -918,9 +928,30 @@ pub fn schema() -> Value {
                 "type": "array",
                 "items": { "oneOf": name_kinds },
             },
+            "readings": {
+                "description": "The readings the engine takes of a condition's clause \
+                                (spec-0145 §4.1): one per row kind of the atom table, and \
+                                `opaque` for a clause no row reads.",
+                "type": "array",
+                "items": { "oneOf": readings },
+            },
         },
     })
 }
+
+/// **The readings a condition's clause takes** (spec-0145 §4.1), as the
+/// ledger and the `content` export spell them: each reading a row of the atom
+/// table names ([`crate::compiler::condition::Reading::ALL`]), then `opaque`.
+/// A test holds the first three to the table's own words.
+pub const READINGS: [(&str, &str); 4] = [
+    ("story", "a flag or a datum of the story, read by its score"),
+    ("place", "a member standing in a named box"),
+    ("holding", "an item a member holds"),
+    (
+        "opaque",
+        "a clause no row of the atom table reads, which no proof leans on",
+    ),
+];
 
 /// The counts of the three tables this step reads: the command table's clause
 /// ends classed by a row over those the tree holds, the component table's
@@ -970,6 +1001,20 @@ pub fn binding_line(plan: &Plan, b: &Binding) -> String {
     )
 }
 
+/// Every reading ([`READINGS`]) at least one clause of the campaign's
+/// conditions takes, in [`READINGS`]'s order.
+fn readings_bound(c: &delvewright_dsl::Campaign) -> Vec<&'static str> {
+    let taken: std::collections::BTreeSet<&str> = delvewright_dsl::Conditions::of(c)
+        .iter()
+        .flat_map(|r| r.clauses.iter().map(|(_, a)| a.word()))
+        .collect();
+    READINGS
+        .iter()
+        .map(|(w, _)| *w)
+        .filter(|w| taken.contains(w))
+        .collect()
+}
+
 /// `validation/content.json`: the binding's counts, the SHA-256 of each input
 /// and a row per file.
 fn ledger(
@@ -998,6 +1043,7 @@ fn ledger(
             .filter(|k| b.names.get(k).copied().unwrap_or(0) > 0)
             .map(|k| k.word())
             .collect::<Vec<_>>(),
+        "readings": readings_bound(plan.campaign),
     });
     json!({
         "binds": binds,
@@ -1032,6 +1078,28 @@ fn ledger(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `content` export's readings are the atom table's reading words,
+    /// in its order, then the word an unread clause takes — so a reading the
+    /// table gains is a unit the gallery owes.
+    #[test]
+    fn the_readings_are_the_tables_and_opaque() {
+        let words: Vec<&str> = READINGS.iter().map(|(w, _)| *w).collect();
+        let mut want: Vec<&str> = crate::compiler::condition::Reading::ALL
+            .iter()
+            .map(|r| r.word())
+            .collect();
+        want.push(delvewright_dsl::ClauseAtom::Opaque { why: String::new() }.word());
+        assert_eq!(words, want);
+        let export = schema();
+        let consts: Vec<&str> = export["properties"]["readings"]["items"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["const"].as_str().unwrap())
+            .collect();
+        assert_eq!(consts, want);
+    }
 
     #[test]
     fn a_path_is_the_games_and_a_kind_is_admitted() {

@@ -651,10 +651,10 @@ pub(super) fn emit_verb_packtests(
     }
     let first_kill = first_armed_kill.or(first_kill);
 
-    // spec-0145 §5.2: the first `when` whose condition the engine derives,
+    // spec-0145 §5.2: every `when` whose condition the engine derives,
     // completed by bringing its condition about and by nothing else.
-    if let Some(b) = when_template(plan) {
-        write("verb_when", b);
+    for (id, b) in when_templates(plan) {
+        write(&format!("verb_when_{}", plan::safe_local(id)), b);
     }
 
     // kill: spawn the wave, drain the countdown via the kill reward, tick,
@@ -1484,18 +1484,37 @@ fn first_marked_pair<'a>(plan: &Plan<'a>) -> Option<(Declared<'a>, Declared<'a>)
 /// on the cell the build waits on it from, its items given, the hand one in
 /// the hand — a tick completes it. The condition tick the tick opens with is
 /// what judges it: the template drives the world and the story, never the
-/// condition's score. `None` for a campaign with no such objective.
-fn when_template(plan: &Plan) -> Option<Vec<String>> {
-    let ns = &plan.namespace;
+/// condition's score. One per such objective, by id, in declaration order.
+fn when_templates<'c>(plan: &Plan<'c>) -> Vec<(&'c str, Vec<String>)> {
     let c = plan.campaign;
     let table = delvewright_dsl::Conditions::of(c);
-    let (qid, o, cond) = c.quests.content.quests.iter().find_map(|q| {
-        q.objectives.iter().find_map(|o| {
-            let id = o.when_condition()?;
-            let r = table.get(id)?;
-            (r.standing() != delvewright_dsl::Standing::Opaque).then_some((q.id.as_str(), o, r))
-        })
-    })?;
+    let mut out = Vec::new();
+    for q in &c.quests.content.quests {
+        for o in &q.objectives {
+            let Some(r) = o.when_condition().and_then(|id| table.get(id)) else {
+                continue;
+            };
+            if r.standing() == delvewright_dsl::Standing::Opaque {
+                continue;
+            }
+            if let Some(b) = when_template(plan, q.id.as_str(), o, r) {
+                out.push((o.id().as_str(), b));
+            }
+        }
+    }
+    out
+}
+
+/// [`when_templates`]' template for objective `o` of quest `qid`, waiting on
+/// `cond`; `None` where its places share no stand the build resolves.
+fn when_template(
+    plan: &Plan,
+    qid: &str,
+    o: &Objective,
+    cond: &delvewright_dsl::ConditionRead,
+) -> Option<Vec<String>> {
+    let ns = &plan.namespace;
+    let c = plan.campaign;
     let id = o.id().as_str();
     let terms = cond.story_terms()?;
     let (place, pos) = plan
@@ -1520,7 +1539,7 @@ fn when_template(plan: &Plan) -> Option<Vec<String>> {
     if !cond.places().is_empty() && (stand.is_none() || place.is_none()) {
         return None;
     }
-    let (pin, sel) = pin_dummy("dw_t_vwhen");
+    let (pin, sel) = pin_dummy(&format!("dw_t_vwh_{}", plan::safe_local(id)));
     let party = plan::PARTY;
     let mut b = packtest_header(&format!(
         "{}: `when` objective `{id}` completes when `{}` holds, and not before",
@@ -1532,7 +1551,13 @@ fn when_template(plan: &Plan) -> Option<Vec<String>> {
     b.extend(objective_state_clear(plan, o));
     b.extend(packtest_guards(plan, qid, o, true));
     b.extend(condition_drive(
-        plan, &sel, cond, &terms, stand, place, false,
+        plan,
+        EVERY_MEMBER,
+        cond,
+        &terms,
+        stand,
+        place,
+        false,
     ));
     b.push(format!("function {ns}:tick"));
     b.push(format!("assert score {party} {} matches 0", obj_score(id)));
@@ -1550,8 +1575,9 @@ fn when_template(plan: &Plan) -> Option<Vec<String>> {
 /// items its `holding` atoms read given, the main-hand one put in the hand —
 /// or taken; the dummy put on `stand` — or held east of `place`. The world
 /// and the story are driven, never the condition's score: the condition tick
-/// judges it. Shared by the `when` objective's template and the `when`
-/// trigger's.
+/// judges it, with no member held in a cutscene (which holds every value
+/// still). Shared by the `when` objective's template, the `when` trigger's and
+/// the condition's.
 pub(super) fn condition_drive(
     plan: &Plan,
     sel: &str,
@@ -1562,7 +1588,10 @@ pub(super) fn condition_drive(
     satisfy: bool,
 ) -> Vec<String> {
     let party = plan::PARTY;
-    let mut p = Vec::new();
+    // The condition tick holds every value still while a member is held in a
+    // cutscene (spec-0145 §3), and a sibling template's dummy can be left so
+    // held: no member is, while the tick is asked to judge.
+    let mut p = vec![format!("tag @a remove {}", super::super::condition::HELD)];
     for f in &terms.requires_flags {
         p.push(format!(
             "scoreboard players set {party} {} {}",
@@ -1612,6 +1641,139 @@ pub(super) fn condition_drive(
     }
     p
 }
+
+/// **The box a condition's places share** (spec-0145 §5.2), as a template
+/// drives it: `Some(None)` for a condition with no `place` atom,
+/// `Some(Some(box))` for the intersection of every place it names, `None`
+/// where a place does not resolve or the places share no cell.
+pub(super) fn condition_place(
+    plan: &Plan,
+    cond: &delvewright_dsl::ConditionRead,
+) -> Option<Option<([i32; 3], [i32; 3])>> {
+    let mut place: Option<([i32; 3], [i32; 3])> = None;
+    for p in cond.places() {
+        let (lo, hi) = crate::compiler::authored::names::place_box(
+            plan.campaign,
+            &plan.areas,
+            &plan.anchors,
+            p,
+        )
+        .ok()?;
+        place = Some(match place {
+            None => (lo, hi),
+            Some((a, b)) => (
+                std::array::from_fn(|i| a[i].max(lo[i])),
+                std::array::from_fn(|i| b[i].min(hi[i])),
+            ),
+        });
+    }
+    if place.is_some_and(|(lo, hi)| (0..3).any(|i| lo[i] > hi[i])) {
+        return None;
+    }
+    Some(place)
+}
+
+/// Where a template stands its dummy in `place` when no step of the path
+/// names a cell: the middle of its floor course.
+pub(super) fn place_stand((lo, hi): ([i32; 3], [i32; 3])) -> [i32; 3] {
+    [
+        (lo[0] + hi[0]).div_euclid(2),
+        lo[1],
+        (lo[2] + hi[2]).div_euclid(2),
+    ]
+}
+
+/// **The value a condition keeps** (spec-0145 §3, acceptance 6): one
+/// template per condition the engine derives — story-only or derived — that
+/// breaks the condition through [`condition_drive`], runs the tick and asserts
+/// the condition's score 0, then brings it about the same way, runs the tick
+/// and asserts it 1. The tick opens with the condition tick, so what the
+/// template proves is the shipped test and its two lines, driven through the
+/// world and the story and never through the score itself. The stand is the
+/// one a `when` step that waits on the condition names, else the middle of
+/// its places' floor; a condition whose places share no box the build
+/// resolves is not templated. An opaque condition has nothing the engine
+/// derives to drive, and is not templated either.
+pub(super) fn emit_condition_packtests(plan: &Plan, out: &mut BuildOutput) {
+    let ns = &plan.namespace;
+    let c = plan.campaign;
+    let title = artifact_title(c);
+    let table = delvewright_dsl::Conditions::of(c);
+    for cond in table.iter() {
+        if cond.standing() == delvewright_dsl::Standing::Opaque {
+            continue;
+        }
+        let Some(terms) = cond.story_terms() else {
+            continue;
+        };
+        let Some(place) = condition_place(plan, cond) else {
+            continue;
+        };
+        // A stand a `when` step waiting on this condition names, where one does.
+        let waits_here = |id: &str| -> bool {
+            c.quests
+                .content
+                .quests
+                .iter()
+                .flat_map(|q| &q.objectives)
+                .any(|o| o.id().as_str() == id && o.when_condition() == Some(&cond.id))
+                || c.quests
+                    .content
+                    .triggers
+                    .iter()
+                    .any(|t| t.id.as_str() == id && t.on.when_condition() == Some(&cond.id))
+        };
+        let stand = plan
+            .act_stances
+            .get()
+            .and_then(|m| {
+                m.iter()
+                    .find(|(id, _)| waits_here(id.as_str()))
+                    .map(|(_, at)| *at)
+            })
+            .or_else(|| place.map(place_stand));
+        let local = plan::safe_local(cond.id.as_str());
+        let (pin, sel) = pin_dummy(&format!("dw_t_cnd_{local}"));
+        let holder = if cond.subject == delvewright_dsl::StateScope::Player {
+            sel.clone()
+        } else {
+            plan::PARTY.to_string()
+        };
+        let score = plan::condition_score(cond.id.as_str());
+        let mut b = packtest_header(&format!(
+            "{title}: condition `{}` reads 0 while it does not hold, and 1 a tick after it does",
+            cond.id
+        ));
+        b.push(format!("function {ns}:setup"));
+        b.push(pin);
+        b.extend(condition_drive(
+            plan, &sel, cond, &terms, stand, place, false,
+        ));
+        b.push(format!("function {ns}:tick"));
+        b.push(format!("assert score {holder} {score} matches 0"));
+        b.extend(condition_drive(
+            plan, &sel, cond, &terms, stand, place, true,
+        ));
+        b.push(format!("function {ns}:tick"));
+        b.push(format!("assert score {holder} {score} matches 1"));
+        out.insert(
+            format!("packtest-datapack/data/{ns}/test/condition_{local}.mcfunction"),
+            lines(&b).into_bytes(),
+        );
+    }
+}
+
+/// **Who a template breaks a condition for before it asserts that what waits
+/// on it has not happened**: every member. A `when` objective completes, and
+/// a `when` trigger fires, on the first member whose condition holds, and the
+/// suite's other templates leave their own dummies where they stood — in a
+/// place, with an item in hand — so a break that moved and emptied only this
+/// template's dummy left the outcome to a sibling's leftovers (the gallery's
+/// `verb_when_raise_the_seal` passed on one run and failed on the next, the
+/// objective completed by another dummy holding paper in the hall). Each
+/// template is one function, so every sibling re-pins its own dummy before it
+/// reads it again; this is the one place a template writes every player.
+pub(super) const EVERY_MEMBER: &str = "@a";
 
 /// How far past the east face of the box a `when` waits in its template's
 /// dummy is held while the condition is broken: outside the box the

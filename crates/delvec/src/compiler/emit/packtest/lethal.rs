@@ -62,7 +62,7 @@ pub(super) fn emit_lethal_packtests(plan: &Plan, out: &mut BuildOutput) {
         // below reds a stripped guard.
         match &v.staged {
             Some(gate) => {
-                t.extend(lethal_gate_lines(gate, true));
+                t.extend(lethal_gate_lines(&gate.driven(plan.campaign), true));
                 t.push(format!("function {ns}:lethal_{}_tick", v.safe));
             }
             None => t.push(format!("function {ns}:lethal_{}", v.safe)),
@@ -73,7 +73,7 @@ pub(super) fn emit_lethal_packtests(plan: &Plan, out: &mut BuildOutput) {
         t.push("assert score #hp_leth dw.sys matches ..0".to_string());
         t.push(format!("kill @e[tag={tag}]"));
         if let Some(gate) = &v.staged {
-            t.extend(lethal_gate_reset(gate));
+            t.extend(lethal_gate_reset(&gate.driven(plan.campaign)));
             // --- the shut half: the guard withholds the volume completely ---
             let stag = format!("dw_lethshut_{}", v.safe);
             let ssel = format!("@e[tag={stag},limit=1]");
@@ -96,14 +96,14 @@ pub(super) fn emit_lethal_packtests(plan: &Plan, out: &mut BuildOutput) {
                 lethal_box(v)
             ));
             sh.push("assert score #in_lshut dw.sys matches 1".to_string());
-            sh.extend(lethal_gate_lines(gate, false));
+            sh.extend(lethal_gate_lines(&gate.driven(plan.campaign), false));
             sh.push(format!("function {ns}:lethal_{}_tick", v.safe));
             sh.push(format!(
                 "execute store result score #hp_lshut dw.sys run data get entity {ssel} Health"
             ));
             sh.push("assert score #hp_lshut dw.sys matches 20".to_string());
             sh.push(format!("kill @e[tag={stag}]"));
-            sh.extend(lethal_gate_reset(gate));
+            sh.extend(lethal_gate_reset(&gate.driven(plan.campaign)));
             out.insert(template_path(ns, &v.safe, SHUT), lines(&sh).into_bytes());
         }
         out.insert(template_path(ns, &v.safe, KILL), lines(&t).into_bytes());

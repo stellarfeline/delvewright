@@ -1,0 +1,13 @@
+{
+  "code": "DW0850",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/conditions/7/test/-",
+      "value": "if entity @s[{{within:area/long-hall}}]"
+    }
+  ],
+  "units": [],
+  "why": "The seal's condition made to need the member in the hall and in the long hall at once. Its places share no cell a body occupies, so the `when` objective that waits on it can never complete; refused naming the objective. It declares no unit."
+}

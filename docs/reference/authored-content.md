@@ -35,7 +35,7 @@ A campaign directory may hold `content/` beside its stage documents. A file at `
 | `{{within:<id>}}` | the ids `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…`, for inside a selector's brackets |
 | `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies |
 | `{{own:<path>}}` | a path `content/` holds | `<campaign id>:<path>` |
-| `{{score:flag/<id>}}`, `{{score:state/<id>}}` | a flag a campaign sets, a declared datum | a score holder and an objective, two tokens: `if score {{score:flag/gate-open}} matches 1`. Read only: a write through it is `DW1150`. A flag reads 1 once set; test it with `matches 1`, never `matches 0` |
+| `{{score:flag/<id>}}`, `{{score:state/<id>}}`, `{{score:condition/<id>}}` | a flag a campaign sets, a declared datum, a declared condition | a score holder and an objective, two tokens: `if score {{score:flag/gate-open}} matches 1`. Read only: a write through it is `DW1150`. A flag reads 1 once set, and a condition 1 while it holds; test either with `matches 1`, never `matches 0` |
 
 A name is read everywhere in a file, quoted strings included, so `{{` cannot stand for itself: write the two characters apart. A JSON resource takes only `own`.
 
@@ -68,6 +68,48 @@ Admitted enchantment effects: the components `ammo_use`, `armor_effectiveness`, 
 **Calling a function from the story.** `{"type": "run", "function": "<path>"}` in any effect bundle calls the file `content/function/<path>.mcfunction` (the path, with no extension and no namespace) where it stands in the bundle, in the same tick. With no `audience` and no `in` it is one call and the function is promised no executor and no position; with an `audience` (`party`, `actor`, a wave's or an actor's bodies) or an `in` it runs once as each one addressed, at its place. A path the campaign ships nothing at is `DW1148`; `repeat` on it is `DW1102` (a function that wants a cadence schedules itself); a function that calls itself with no count that bounds it is `DW0984`. Take the path from the `{{own:<path>}}` rows of `delvec names`.
 
 At the build, a file whose shipped path the engine also writes, and a store a line of the engine's own names, are `DW1150`: rename the file or the store. A function nothing calls is counted and shipped.
+
+## Conditions: how content reaches the story
+
+A **condition** is a declared test the story reads: one entry of the stage-5 document's `conditions[]`, `{id: "condition/<kebab>", subject: "party" | "player", test: ["<clause>", …], note?}`. Each clause is one conditional clause of the game's own `execute`, beginning `if` or `unless`, written as the game writes it, with names where a place, a body or a story variable stands; the condition holds while every clause holds. A `party` condition is one value for the whole party; a `player` condition is one value per member, tested as that member where they stand. The engine keeps each condition as a score, rewritten at the start of every tick, and three things read it by id:
+
+- **a gate**: `requires_conditions: ["condition/<id>"]` beside `requires_flags`, `forbids_flags` and `requires_state`, wherever those stand;
+- **an objective**: `{"type": "when", "condition": "condition/<id>", …}` completes while its condition holds;
+- **a trigger**: `{"on": {"on": "when", "condition": "condition/<id>"}}` fires when its condition turns true.
+
+A function reads one with `{{score:condition/<id>}}`. Take every name in a clause from `delvec names`.
+
+**What the engine reads in a clause.** Three forms are read; every other clause is **opaque**, shipped and tested by the game, and read by no proof.
+
+| Reading | The form | What the engine proves of it |
+|---|---|---|
+| `story` | `if score {{score:flag/<id>}} matches 1` (`unless` for a flag not set); `if score {{score:state/<id>}} matches <range>` (`N`, `N..`, `..N`, `N..M`, and `unless` of `N`, `N..` or `..N`; `unless` of `N..M` is opaque) | that it holds where the story needs it, exactly as the same flags and comparisons written in a gate |
+| `place` | `if entity @a[{{within:<place>}}]`, or `@s[…]` in a `player` condition, with no other argument | that a member's body can stand in the box and the party gets there |
+| `holding` | `if items entity @a container.* <item>` or `… weapon.mainhand <item>`, `@s` in a `player` condition, one bare item id | that something on the path hands the party the item |
+
+A condition whose every clause is a `story` clause is **story-only**; one with no opaque clause is **derived**; any other is **opaque**.
+
+**Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume or a pulse may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on.
+
+**A script's own score.** A score nothing has written is false to every `if` and true to every `unless`. So a condition over a score a campaign's function keeps is false until the function first writes it, and the function should create its objective (`scoreboard objectives add`) before anything reads it.
+
+**What is refused, and the repair.**
+
+| A condition that | Code | Repair |
+|---|---|---|
+| has an id that is not `condition/<kebab>`, repeats one, or has no clause | `DW1153` | name it once, and give it a clause |
+| holds a clause that does not parse at a function's level, or holds `$(` | `DW1147` | write a clause the game parses, with the value itself |
+| names an id the game and the campaign lack | `DW1148` | name a registered id, or ship the file |
+| holds a name that does not resolve, or reads `{{score:condition/…}}` | `DW1146` | take the name from `delvec names`; read the other condition's flags and data instead |
+| holds two clauses in one string, a modifier (`as`, `at`, `positioned`, `store`, …), a `run`, or `if function` | `DW1154` | one test per entry of `test`; let a script keep a score and test the score |
+| is `party` and reads `@s`, `~`/`^`, `@p`, `@n`, a sorted limit, `distance=` or `dx=` with no `x=` | `DW1155` | name the place, anchor the selector with `x=`, `y=`, `z=`, or declare it `player` |
+| reads a flag by a range other than `matches 1` | `DW1158` | `if … matches 1` for set, `unless … matches 1` for not set |
+| is read by nothing — no gate, no `when`, no function | `DW1156` | gate something on it, or remove it |
+| is what a `when` objective waits on and is opaque, or is required by an objective's gate and is not story-only | `DW1157` | rewrite the clause in a read form; or let a trigger set a flag when it comes true and gate on that flag |
+| reads a `player` datum while it is `party`, or is a `player` condition required where no member acts | `DW0503` | declare the subject that has the value |
+| cannot hold together with itself or with the gate that requires it | `DW0847` | make the terms agree |
+
+What the story must be able to finish rests on flags, data, places and held things; a script's own score drives only what the story can do without.
 
 ## Record: what each row of the component table rests on
 
