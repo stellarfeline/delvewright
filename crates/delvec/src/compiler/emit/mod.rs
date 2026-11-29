@@ -1444,7 +1444,7 @@ fn emit_all(
     }
 
     // ---- packtest datapack ----
-    packtest::emit_packtest(
+    let skipped = packtest::emit_packtest(
         plan,
         &mut out,
         &moves,
@@ -1694,7 +1694,13 @@ fn emit_all(
         let reads = crate::compiler::authored::content::score_reads(
             &crate::compiler::authored::content::from_inputs(input_bytes),
         );
-        let b = crate::compiler::condition::binding(plan.campaign, &reads);
+        let mut b = crate::compiler::condition::binding(plan.campaign, &reads);
+        b.skipped = Some(
+            skipped
+                .into_iter()
+                .map(|s| (s.template, s.unleaned))
+                .collect(),
+        );
         crate::note!("{}", b.line());
         put_json(
             &mut out,

@@ -82,7 +82,7 @@ pub(super) fn option_display_gated(opt: &plan::OptionPlan) -> bool {
         // gate does — an option the player cannot pick must not be drawn.
         || !opt.requires_state.is_empty()
         // spec-0145 §5.1: so does a condition term.
-        || !opt.requires_conditions.is_empty()
+        || !opt.unleaned.is_empty()
         || !opt.completes.is_empty()
 }
 
@@ -129,7 +129,7 @@ pub(super) fn option_display_conditions(
     cond.push_str(&state_cond(plan, &opt.requires_state, false));
     // spec-0145 §5.1: each condition the option requires, on `@s` for a
     // `player` condition — the option is computed as the player.
-    cond.push_str(&condition_cond(plan, &opt.requires_conditions));
+    cond.push_str(&condition_cond(plan, &opt.unleaned));
     // The objective-state axis is the objective's WHOLE pending guard
     // (spec-0093 §6.3): quest active ∧ every `after` complete ∧ its gate ∧ not
     // yet complete — the same guard every other objective driver goes through.
@@ -600,7 +600,7 @@ pub(super) fn dialog_handler_fns(
             for clause in state_clauses(plan, &opt.requires_state, true) {
                 body.push(format!("execute {clause} run return fail"));
             }
-            for clause in condition_clauses(plan, &opt.requires_conditions, true) {
+            for clause in condition_clauses(plan, &opt.unleaned, true) {
                 body.push(format!("execute {clause} run return fail"));
             }
             // v0.4: set any flags this option declares (dialogue `set-flag`).

@@ -49,7 +49,12 @@ use super::*;
 /// reading is concerned, and its two bodies were invisible to it. The claim tier
 /// keys off the emitter's own authority instead, which is exactly the case the
 /// two tiers are split for.
-pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
+///
+/// A trigger whose gate requires a condition it does not lean on keeps its
+/// bundle half, whose assertion reads the bundle's own ungated marker, and
+/// is written without its dispatch half, which no template can open: that
+/// half is skipped by name ([`Skip`]).
+pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
     // The unlocalized list is the right authority here and its doc says so: this
@@ -85,7 +90,10 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
         }
         // The gate is the trigger's own, driven through the one gate helper
         // rather than a partial copy of it beside this caller.
-        b.extend(packtest_gate_drive(plan, t.gate(), true));
+        let drive = packtest_gate_drive(plan, t.gate(), true);
+        if let Ok(d) = &drive {
+            b.extend(d.iter().cloned());
+        }
         // spec-0117: a trigger that `serves` a thing is open while that thing
         // is (its objective pending, its gate sealed), and a shortcut door's own
         // answer hears a presser on the sealed side only.
@@ -98,7 +106,26 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
             format!("function {ns}:trig_{id}")
         });
         b.push(format!("assert score #trig_{id} dw.sys matches 1"));
-        if step {
+        // A gate no template can open leaves the dispatch half unwritten: the
+        // step's, or the press's.
+        let drive = match drive {
+            Ok(d) => Some(d),
+            Err(unleaned) if step || presser => {
+                b.push(skip(
+                    skips,
+                    format!(
+                        "env_trigger_{id}: the {} dispatch",
+                        if step { "step" } else { "press" }
+                    ),
+                    unleaned,
+                ));
+                None
+            }
+            // No dispatch half is written for this trigger: the bundle half
+            // reads the bundle's own ungated marker and needs no gate.
+            Err(_) => None,
+        };
+        if step && drive.is_some() {
             // 2. The step's DISPATCH reaches the bundle and latches the step, so
             //    standing on does not dispatch again: a party step on
             //    `#stp_<id>`, a presser step on the player in the cell, whom it
@@ -120,13 +147,13 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
                 b.push(format!("assert score #stp_{id} dw.sys matches 1"));
             }
         }
-        if !presser || step {
+        let Some(drive) = drive.filter(|_| presser && !step) else {
             out.insert(
                 format!("packtest-datapack/data/{ns}/test/env_trigger_{id}.mcfunction"),
                 lines(&b).into_bytes(),
             );
             continue;
-        }
+        };
         // Cleared again before the dispatch half, or that half's identical
         // assert would read the value THIS half just wrote and prove nothing.
         b.push(format!("scoreboard players set #trig_{id} dw.sys 0"));
@@ -135,7 +162,7 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
         // shuts its own call): the dispatch half re-drives the open window
         // the press is made in, through the same helpers, rather than inherit
         // whatever the first half left.
-        b.extend(packtest_gate_drive(plan, t.gate(), true));
+        b.extend(drive);
         b.extend(serves_drive(plan, &t, &sel));
         b.push("# Grant the interaction advancement, exactly as a right-click".to_string());
         b.push("# on the trigger's hitbox does: the record is written.".to_string());
@@ -144,7 +171,23 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
         // function reads written here.
         let answer = crate::compiler::pressable::answer_of(plan, t.id.as_str()).cloned();
         if let Some(a) = &answer {
-            b.extend(answer_drive(plan, a, &sel));
+            match answer_drive(plan, a, &sel) {
+                Ok(d) => b.extend(d),
+                // An owner no template can put in its state: the dispatch is
+                // not written.
+                Err(unleaned) => {
+                    b.push(skip(
+                        skips,
+                        format!("env_trigger_{id}: the press dispatch"),
+                        unleaned,
+                    ));
+                    out.insert(
+                        format!("packtest-datapack/data/{ns}/test/env_trigger_{id}.mcfunction"),
+                        lines(&b).into_bytes(),
+                    );
+                    continue;
+                }
+            }
         }
         b.push(format!(
             "execute as {sel} run advancement grant @s only {ns}:press_{id}"
@@ -185,7 +228,10 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
 /// ([`super::objective::condition_drive`], the `when` objective's template's
 /// own drive). A free trigger's condition is opaque and nothing drives it; a
 /// trigger whose places share no box the build resolves is not templated.
-pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
+///
+/// A free trigger's template, and that of a trigger whose own gate requires a
+/// condition it does not lean on, is skipped by name ([`Skip`]).
+pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
     let table = delvewright_dsl::Conditions::of(plan.campaign);
@@ -196,10 +242,22 @@ pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
         let Some(cond) = table.get(cond_id) else {
             continue;
         };
+        let id = plan::safe_local(t.id.as_str());
         let Some(terms) = cond.story_terms() else {
+            skip(
+                skips,
+                format!("when_trigger_{id}"),
+                vec![cond_id.as_str().to_string()],
+            );
             continue;
         };
-        let id = plan::safe_local(t.id.as_str());
+        let gate_drive = match packtest_gate_drive(plan, t.gate(), true) {
+            Ok(d) => d,
+            Err(unleaned) => {
+                skip(skips, format!("when_trigger_{id}"), unleaned);
+                continue;
+            }
+        };
         let Some(place) = super::objective::condition_place(plan, cond) else {
             continue;
         };
@@ -217,7 +275,7 @@ pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
         b.push(format!("function {ns}:setup"));
         b.push(pin);
         b.push(format!("scoreboard players set #trig_{id} dw.sys 0"));
-        b.extend(packtest_gate_drive(plan, t.gate(), true));
+        b.extend(gate_drive);
         b.extend(serves_drive(plan, &t, &sel));
         b.extend(super::objective::condition_drive(
             plan,
@@ -328,7 +386,7 @@ fn first_shared_hitbox_pair<'a>(
             .collect();
         for (i, a) in riders.iter().enumerate() {
             for b in &riders[i + 1..] {
-                if trigger_shut_under_open(a, b) {
+                if trigger_shut_under_open(c, a, b) {
                     return Some((n.npc_id.clone(), n.tag.clone(), a, b));
                 }
             }
@@ -339,29 +397,23 @@ fn first_shared_hitbox_pair<'a>(
 
 /// Whether `a`'s gate is shut under the flag assignment that opens `b` — every flag
 /// `b` requires set, every other flag (including everything `b` forbids) unset.
+/// Both gates are read to act ([`plan::ActTerms`]): a leaned condition's terms
+/// are the gate's terms.
 fn trigger_shut_under_open(
+    c: &delvewright_dsl::Campaign,
     a: &delvewright_dsl::EnvTrigger,
     b: &delvewright_dsl::EnvTrigger,
 ) -> bool {
-    let set: Vec<&str> = b
-        .gate()
-        .written()
-        .requires_flags
-        .iter()
-        .map(|f| f.as_str())
-        .collect();
+    let (a, b) = (
+        plan::ActTerms::of(c, a.gate()),
+        plan::ActTerms::of(c, b.gate()),
+    );
     // Shut if a required flag is not among the flags this assignment sets, or a
     // forbidden flag is.
-    a.gate()
-        .written()
-        .requires_flags
+    a.requires_flags
         .iter()
-        .any(|f| !set.contains(&f.as_str()))
-        || a.gate()
-            .written()
-            .forbids_flags
-            .iter()
-            .any(|f| set.contains(&f.as_str()))
+        .any(|f| !b.requires_flags.contains(f))
+        || a.forbids_flags.iter().any(|f| b.requires_flags.contains(f))
 }
 
 /// Generated PackTest for the round-8 island defect: **two flag-gated click triggers
@@ -384,12 +436,22 @@ fn trigger_shut_under_open(
 ///
 /// Emitted only for a campaign that has such a pair, so every other campaign is
 /// byte-identical.
-pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput) {
+pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let ns = &plan.namespace;
     let c = plan.campaign;
     let Some((npc_id, npc_tag, early, late)) = first_shared_hitbox_pair(plan) else {
         return;
     };
+    let (early_terms, late_terms) = (
+        plan::ActTerms::of(c, early.gate()),
+        plan::ActTerms::of(c, late.gate()),
+    );
+    if !early_terms.drivable() || !late_terms.drivable() {
+        let mut unleaned = early_terms.unleaned.clone();
+        unleaned.extend(late_terms.unleaned.iter().cloned());
+        skip(skips, "v06_shared_hitbox", unleaned);
+        return;
+    }
     let a = plan::safe_local(early.id.as_str());
     let b = plan::safe_local(late.id.as_str());
     let hitbox = format!("@e[type=minecraft:interaction,tag={npc_tag},limit=1]");
@@ -400,14 +462,8 @@ pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput) {
     // the template writes and must hand back untouched (flags are party state, and
     // the batch server is shared).
     let mut flags: Vec<&str> = Vec::new();
-    for t in [early, late] {
-        for f in t
-            .gate()
-            .written()
-            .requires_flags
-            .iter()
-            .chain(t.gate().written().forbids_flags.iter())
-        {
+    for t in [&early_terms, &late_terms] {
+        for f in t.requires_flags.iter().chain(t.forbids_flags.iter()) {
             if !flags.contains(&f.as_str()) {
                 flags.push(f.as_str());
             }
@@ -419,17 +475,11 @@ pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput) {
     // explicit (the point of this template is that the other trigger is shut), so
     // it stays; `packtest_gate_drive` then owns `t`'s own terms, including the
     // v0.10 numeric axis this site used to drop on the floor.
-    let open = |t: &delvewright_dsl::EnvTrigger| -> Vec<String> {
+    let open = |t: &plan::ActTerms| -> Vec<String> {
         let mut v: Vec<String> = flags
             .iter()
             .map(|f| {
-                let want = usize::from(
-                    t.gate()
-                        .written()
-                        .requires_flags
-                        .iter()
-                        .any(|r| r.as_str() == *f),
-                );
+                let want = usize::from(t.requires_flags.iter().any(|r| r == f));
                 format!(
                     "scoreboard players set {} {} {want}",
                     plan::PARTY,
@@ -437,11 +487,7 @@ pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput) {
                 )
             })
             .collect();
-        v.extend(state_drive_lines(
-            plan,
-            t.gate().written().requires_state,
-            true,
-        ));
+        v.extend(state_drive_lines(plan, &t.requires_state, true));
         v
     };
 
@@ -468,7 +514,7 @@ pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput) {
     t.push("assert score #shr_one dw.sys matches 1".to_string());
 
     // --- The regression. Later trigger open, earlier trigger gated shut. ---
-    t.extend(open(late));
+    t.extend(open(&late_terms));
     t.push(format!("scoreboard players set #trig_{a} dw.sys 0"));
     t.push(format!("scoreboard players set #trig_{b} dw.sys 0"));
     t.push(format!(
@@ -495,7 +541,7 @@ pub(super) fn emit_shared_hitbox_packtest(plan: &Plan, out: &mut BuildOutput) {
     if npc_is_deferred(c, &npc_id) {
         t.push(format!("function {ns}:{}", spawn_npc_fn(&npc_id)));
     }
-    t.extend(open(early));
+    t.extend(open(&early_terms));
     t.push(format!("scoreboard players set #trig_{a} dw.sys 0"));
     t.push(format!("scoreboard players set #trig_{b} dw.sys 0"));
     t.push(format!(
@@ -621,7 +667,14 @@ fn gate_drive(plan: &Plan, gate: &str, sealed: bool) -> Vec<String> {
 /// §5.2): every term the owner's state function reads written to the value
 /// that puts it there, the dummy's hand emptied for a `missing_item`, its acted
 /// tag cleared, and a shortcut's far-side line heard from the unlock's side.
-fn answer_drive(plan: &Plan, a: &crate::compiler::pressable::AnswerPlan, sel: &str) -> Vec<String> {
+///
+/// `Err` names the conditions an owning trigger's gate requires and does not
+/// lean on ([`packtest_gate_drive`]): no template puts that owner in a state.
+fn answer_drive(
+    plan: &Plan,
+    a: &crate::compiler::pressable::AnswerPlan,
+    sel: &str,
+) -> Result<Vec<String>, Vec<String>> {
     use crate::compiler::pressable::Owner;
     use delvewright_dsl::AnswerState;
     let party = plan::PARTY;
@@ -640,7 +693,7 @@ fn answer_drive(plan: &Plan, a: &crate::compiler::pressable::AnswerPlan, sel: &s
             state,
         ) => {
             let o = &c.quests.content.quests[*quest].objectives[*objective];
-            v.extend(packtest_gate_drive(plan, o.gate(), true));
+            v.extend(objective_gate_drive(plan, o, true));
             v.extend(objective_drive(
                 plan,
                 id,
@@ -664,34 +717,38 @@ fn answer_drive(plan: &Plan, a: &crate::compiler::pressable::AnswerPlan, sel: &s
                 .iter()
                 .find(|t| t.id.as_str() == id)
             else {
-                return v;
+                return Ok(v);
             };
             let safe = plan::safe_local(id);
             let shut = state == AnswerState::NotYet;
-            // The trigger's own gate: open for `done`, shut on its first term
-            // for `not_yet` where it has one; its serves referent likewise.
-            v.extend(packtest_gate_drive(plan, t.gate(), true));
+            // The trigger's own gate, read to act: open for `done`, shut on its
+            // first term for `not_yet` where it has one; its serves referent
+            // likewise.
+            let terms = plan::ActTerms::of(c, t.gate());
+            if !terms.drivable() {
+                return Err(terms.unleaned);
+            }
+            v.extend(act_terms_drive(plan, &terms, true));
             v.push(format!(
                 "scoreboard players set #trig_{safe} dw.sys {}",
                 if !shut && t.once { 1 } else { 0 }
             ));
+            let ungated = terms.requires_flags.is_empty()
+                && terms.forbids_flags.is_empty()
+                && terms.requires_state.is_empty();
             if shut {
-                if let Some(f) = t.gate().written().requires_flags.first() {
+                if let Some(f) = terms.requires_flags.first() {
                     v.push(format!(
                         "scoreboard players set {party} {} 0",
-                        plan::flag_score(f.as_str())
+                        plan::flag_score(f)
                     ));
-                } else if let Some(f) = t.gate().written().forbids_flags.first() {
+                } else if let Some(f) = terms.forbids_flags.first() {
                     v.push(format!(
                         "scoreboard players set {party} {} 1",
-                        plan::flag_score(f.as_str())
+                        plan::flag_score(f)
                     ));
-                } else if !t.gate().written().requires_state.is_empty() {
-                    v.extend(state_drive_lines(
-                        plan,
-                        t.gate().written().requires_state,
-                        false,
-                    ));
+                } else if !terms.requires_state.is_empty() {
+                    v.extend(state_drive_lines(plan, &terms.requires_state, false));
                 }
             }
             match &t.serves {
@@ -699,14 +756,7 @@ fn answer_drive(plan: &Plan, a: &crate::compiler::pressable::AnswerPlan, sel: &s
                     plan,
                     o.as_str(),
                     if shut {
-                        if t.gate().written().requires_flags.is_empty()
-                            && t.gate().written().forbids_flags.is_empty()
-                            && t.gate().written().requires_state.is_empty()
-                        {
-                            None
-                        } else {
-                            Some(false)
-                        }
+                        if ungated { None } else { Some(false) }
                     } else {
                         Some(true)
                     },
@@ -714,11 +764,7 @@ fn answer_drive(plan: &Plan, a: &crate::compiler::pressable::AnswerPlan, sel: &s
                 Some(delvewright_dsl::Serves::Gate(g)) => {
                     if shut {
                         let gs = plan::safe_local(g.as_str());
-                        if !plan.shortcuts.iter().any(|s| s.gate_anchor == g.as_str())
-                            && t.gate().written().requires_flags.is_empty()
-                            && t.gate().written().forbids_flags.is_empty()
-                            && t.gate().written().requires_state.is_empty()
-                        {
+                        if !plan.shortcuts.iter().any(|s| s.gate_anchor == g.as_str()) && ungated {
                             v.push(format!("scoreboard players set #gseal_{gs} dw.sys 0"));
                             v.push(format!("scoreboard players set #gsealed_{gs} dw.sys 0"));
                         } else {
@@ -764,7 +810,7 @@ fn answer_drive(plan: &Plan, a: &crate::compiler::pressable::AnswerPlan, sel: &s
             ));
         }
     }
-    v
+    Ok(v)
 }
 
 /// **A refusal is heard by everyone near the thing pressed** (spec-0117 §5.2, as
@@ -775,6 +821,8 @@ fn answer_drive(plan: &Plan, a: &crate::compiler::pressable::AnswerPlan, sel: &s
 /// own count (`#heard_<answer>`, what `playsound` reports it reached) must be at
 /// least two. A cue addressed to the presser alone reaches one.
 pub(super) fn emit_answer_heard_packtests(plan: &Plan, out: &mut BuildOutput) {
+    // The answer's bundle runs whatever its owner's state is: no gate is
+    // driven, so no condition stops one.
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
     for (k, a) in plan.answers().iter().enumerate() {
@@ -828,7 +876,7 @@ pub(super) fn emit_answer_heard_packtests(plan: &Plan, out: &mut BuildOutput) {
 /// by its `env_trigger_` template.
 ///
 /// Emits nothing for a campaign with no shared box.
-pub(super) fn emit_shared_box_packtests(plan: &Plan, out: &mut BuildOutput) {
+pub(super) fn emit_shared_box_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     use crate::compiler::pressable::{Owner, box_tags, shared_boxes};
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
@@ -853,6 +901,24 @@ pub(super) fn emit_shared_box_packtests(plan: &Plan, out: &mut BuildOutput) {
                 )
             })
             .collect();
+        // Every polled rider's gate, driven open; a rider whose gate requires
+        // a condition it does not lean on skips the box's template by name.
+        let mut drives: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        let mut unleaned: Vec<String> = Vec::new();
+        for (r, polled) in &riders {
+            if *polled {
+                match packtest_gate_drive(plan, r.gate(), true) {
+                    Ok(d) => {
+                        drives.insert(r.id.as_str(), d);
+                    }
+                    Err(u) => unleaned.extend(u),
+                }
+            }
+        }
+        if !unleaned.is_empty() {
+            skip(skips, format!("shared_box_{key}"), unleaned);
+            continue;
+        }
         let mut b = packtest_header(&format!(
             "{title}: one click box at {:?} carries {} press(es), and each click reaches its own",
             holder.cell,
@@ -898,7 +964,7 @@ pub(super) fn emit_shared_box_packtests(plan: &Plan, out: &mut BuildOutput) {
             }
             for (r, polled) in &riders {
                 if *polled && trigger_record(r) == rec {
-                    b.extend(packtest_gate_drive(plan, r.gate(), true));
+                    b.extend(drives[r.id.as_str()].iter().cloned());
                 }
             }
             b.push(format!(

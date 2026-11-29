@@ -243,14 +243,30 @@ pub(super) fn emit_payload_packtests(plan: &Plan, out: &mut BuildOutput, payload
 ///
 /// Every term is shown able to shut the gate on its own: open it, break exactly
 /// that term, tick, assert air; repair it, tick, assert the trigger is back. The
-/// first gated trap is the subject, whichever axes it uses.
-pub(super) fn emit_trap_gate_packtest(plan: &Plan, out: &mut BuildOutput) {
+/// terms are the gate read to act ([`plan::ActTerms`]): its own and the lowered
+/// terms of every condition it leans on, each broken on its own. The first
+/// gated trap whose gate a template can open is the subject, whichever axes it
+/// uses; a gated trap before it whose gate requires a condition it does not
+/// lean on is skipped by name ([`Skip`]).
+pub(super) fn emit_trap_gate_packtest(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
-    let Some(t) = plan.traps.iter().find(|t| trap_is_gated(t)) else {
+    let mut subject = None;
+    for t in plan.traps.iter().filter(|t| trap_is_gated(t)) {
+        let terms = plan::ActTerms::of(plan.campaign, trap_gate_of(plan, t));
+        if terms.drivable() {
+            subject = Some((t, terms));
+            break;
+        }
+        skip(
+            skips,
+            format!("v06_trap_gate: trap `{}`", t.id),
+            terms.unleaned,
+        );
+    }
+    let Some((t, terms)) = subject else {
         return;
     };
-    let gate = trap_gate_of(plan, t);
     let c = t.trigger_cell;
     let party = plan::PARTY;
     let mut b = packtest_header(&format!(
@@ -283,23 +299,23 @@ pub(super) fn emit_trap_gate_packtest(plan: &Plan, out: &mut BuildOutput) {
             // Start shut, so the first open is a transition the tick has to make.
             b.push(format!("function {ns}:trap_gate_off_{}", t.safe));
         }
-        b.extend(packtest_gate_drive(plan, gate, true));
+        b.extend(act_terms_drive(plan, &terms, true));
         run_and_assert(&mut b, function, false);
-        for f in gate.written().requires_flags {
-            let s = plan::flag_score(f.as_str());
+        for f in &terms.requires_flags {
+            let s = plan::flag_score(f);
             b.push(format!("scoreboard players set {party} {s} 0"));
             run_and_assert(&mut b, function, true);
             b.push(format!("scoreboard players set {party} {s} 1"));
             run_and_assert(&mut b, function, false);
         }
-        for f in gate.written().forbids_flags {
-            let s = plan::flag_score(f.as_str());
+        for f in &terms.forbids_flags {
+            let s = plan::flag_score(f);
             b.push(format!("scoreboard players set {party} {s} 1"));
             run_and_assert(&mut b, function, true);
             b.push(format!("scoreboard players set {party} {s} 0"));
             run_and_assert(&mut b, function, false);
         }
-        for cmp in gate.written().requires_state {
+        for cmp in &terms.requires_state {
             let one = std::slice::from_ref(cmp);
             b.extend(state_drive_lines(plan, one, false));
             run_and_assert(&mut b, function, true);

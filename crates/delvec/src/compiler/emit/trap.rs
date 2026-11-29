@@ -93,7 +93,7 @@ pub(super) fn trap_is_gated(t: &plan::TrapPlan) -> bool {
     !t.requires_flags.is_empty()
         || !t.forbids_flags.is_empty()
         || !t.requires_state.is_empty()
-        || !t.requires_conditions.is_empty()
+        || !t.unleaned.is_empty()
 }
 
 /// The authored gate of a planned trap, read off its DSL declaration so every

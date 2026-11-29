@@ -1060,6 +1060,11 @@ pub struct Binding {
     pub tick_lines: usize,
     /// Clause ends a row of the atom table reads, and every clause end.
     pub table: (usize, usize),
+    /// **The PackTest templates the build did not write** (spec-0145 §5.1),
+    /// each by name with the conditions that stopped it: a gate that requires a
+    /// condition it does not lean on, which no template brings about, and a
+    /// free `when` trigger. `None` at `delvec validate`, which writes no suite.
+    pub skipped: Option<Vec<(String, Vec<String>)>>,
 }
 
 impl Binding {
@@ -1071,7 +1076,7 @@ impl Binding {
              place, {} holding, {} opaque; standing: {} story-only, {} derived, {} opaque; {} gate \
              term(s) at {} of {GATE_SITES} gate sites, {} when objective(s), {} when trigger(s) \
              ({} consequence, {} act, {} free), {} read(s) by name from content; leaned on at {} \
-             site(s), read at worst at {}; tick: {} line(s); atom table: {}/{} clause ends read",
+             site(s), read at worst at {}; tick: {} line(s); atom table: {}/{} clause ends read{}",
             self.conditions,
             self.party,
             self.player,
@@ -1096,6 +1101,14 @@ impl Binding {
             self.tick_lines,
             self.table.0,
             self.table.1,
+            match &self.skipped {
+                Some(s) => format!(
+                    "; PackTest: {} template(s) skipped by name for a condition no template \
+                     brings about",
+                    s.len()
+                ),
+                None => String::new(),
+            },
         )
     }
 }
@@ -1544,6 +1557,11 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
         "at_worst": b.at_worst,
         "tick_lines": b.tick_lines,
         "atom_table": { "read": b.table.0, "clause_ends": b.table.1 },
+        "templates_skipped": b.skipped.as_ref().map(|s| {
+            s.iter()
+                .map(|(template, unleaned)| json!({ "template": template, "conditions": unleaned }))
+                .collect::<Vec<_>>()
+        }),
         "rows": rows,
     })
 }

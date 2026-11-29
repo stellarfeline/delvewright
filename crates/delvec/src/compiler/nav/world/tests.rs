@@ -772,7 +772,7 @@ mod staged_liveness_tests {
 
     fn gate(req: &[&str], forb: &[&str], state: &[(&str, i32)]) -> StagedGate {
         StagedGate {
-            requires_conditions: Vec::new(),
+            unleaned: Vec::new(),
             requires_flags: req.iter().map(|s| s.to_string()).collect(),
             forbids_flags: forb.iter().map(|s| s.to_string()).collect(),
             requires_state: state
@@ -807,6 +807,26 @@ mod staged_liveness_tests {
                 (l.may, l.is)
             })
             .collect()
+    }
+
+    /// spec-0145 §7: a condition the gate does not lean on is absent to `may`
+    /// and shut to `is` — the same flag set by a forced beat at step 2 makes
+    /// the gate may-live from step 3 and live nowhere.
+    #[test]
+    fn a_condition_not_leaned_on_is_absent_to_may_and_shut_to_is() {
+        let mut g = gate(&["flag/lid"], &[], &[]);
+        g.unleaned = vec!["condition/pigs-about".to_string()];
+        let ev = events(&[("flag/lid", 2, true)]);
+        assert_eq!(
+            at(&g, &ev, 5),
+            vec![
+                (false, false),
+                (false, false),
+                (false, false),
+                (true, false),
+                (true, false)
+            ]
+        );
     }
 
     /// A required flag only a trap payload sets: may be live from step 0, live

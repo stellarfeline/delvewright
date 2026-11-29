@@ -17,7 +17,11 @@ use super::*;
 /// What a PackTest cannot observe is the `playsound` itself: it is a
 /// client-bound packet. The command-tree walk proves the line well-formed, and
 /// the bot hears it (`harness/src/pulse.ts`).
-pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
+///
+/// A gated pulse whose gate requires a condition it does not lean on
+/// (spec-0145 §5.1) has neither template — no template opens or shuts that
+/// gate — and both are skipped by name ([`Skip`]).
+pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
     for p in crate::compiler::pulse::resolve(plan) {
@@ -48,6 +52,14 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
             );
             continue;
         };
+        if !gate.unleaned.is_empty() {
+            skip(
+                skips,
+                format!("pulse_{s}, pulse_{s}_shut"),
+                gate.unleaned.clone(),
+            );
+            continue;
+        }
         // --- the open half ---
         let edge = format!(
             "execute {} unless score {holder} matches 1 run function {ns}:pulse_{s}",
@@ -61,7 +73,7 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
             "{title}: pulse `{}` begins beating on the tick its gate opens (spec-0102)",
             p.id
         ));
-        t.extend(lethal_gate_lines(&gate.driven(plan.campaign), true));
+        t.extend(lethal_gate_lines(gate, true));
         t.push(format!("scoreboard players set {holder} 0"));
         t.push(own_queue.clone());
         t.push(format!("scoreboard players set {cleared} 0"));
@@ -71,7 +83,7 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
         t.push(format!("assert score {cleared} matches 1"));
         t.push(format!("scoreboard players set {holder} 0"));
         t.push(format!("scoreboard players reset {cleared}"));
-        t.extend(lethal_gate_reset(&gate.driven(plan.campaign)));
+        t.extend(lethal_gate_reset(gate));
         out.insert(
             format!("packtest-datapack/data/{ns}/test/pulse_{s}.mcfunction"),
             lines(&t).into_bytes(),
@@ -81,7 +93,7 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
             "{title}: pulse `{}` stops within one interval of its gate shutting (spec-0102)",
             p.id
         ));
-        sh.extend(lethal_gate_lines(&gate.driven(plan.campaign), false));
+        sh.extend(lethal_gate_lines(gate, false));
         sh.push(format!("scoreboard players set {holder} 1"));
         sh.push(own_queue);
         sh.push(format!("scoreboard players set {cleared} 0"));
@@ -91,7 +103,7 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
         sh.push(format!("assert score {cleared} matches 0"));
         sh.push(format!("scoreboard players set {holder} 0"));
         sh.push(format!("scoreboard players reset {cleared}"));
-        sh.extend(lethal_gate_reset(&gate.driven(plan.campaign)));
+        sh.extend(lethal_gate_reset(gate));
         out.insert(
             format!("packtest-datapack/data/{ns}/test/pulse_{s}_shut.mcfunction"),
             lines(&sh).into_bytes(),

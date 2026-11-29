@@ -1110,7 +1110,7 @@ impl<'a> Plan<'a> {
                     .dialogue
                     .content
                     .tree_for(npc.id.as_str())
-                    .map(|tree| plan_npc(npc, tree))
+                    .map(|tree| plan_npc(campaign, npc, tree))
             })
             .collect::<Vec<_>>();
 

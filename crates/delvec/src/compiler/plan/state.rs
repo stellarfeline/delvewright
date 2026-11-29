@@ -117,6 +117,101 @@ pub fn gate_terms_of(campaign: &Campaign, gate: delvewright_dsl::gate::Gate<'_>)
     out
 }
 
+/// **A gate's terms as the proofs and the PackTest templates read them**
+/// (spec-0145 §5.1, §7), for a copy of a gate a plan object keeps as strings:
+/// the gate's own flags and comparisons with the lowered terms of every
+/// condition it leans on (story-only) folded in, in [`Gate::to_act`]'s order,
+/// and apart from them every condition it requires and does not lean on.
+///
+/// The one lowering is [`Gate::to_act`]; this is that view held by value. A
+/// proof that needs the gated thing to act reads an `unleaned` condition shut,
+/// one that needs it not to act reads it absent, and a template cannot bring
+/// one about — only the condition tick writes its score from the world — so a
+/// template over such a gate is skipped by name.
+///
+/// [`Gate::to_act`]: delvewright_dsl::gate::Gate::to_act
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ActTerms {
+    /// Flags that must all be set: the gate's own, then each leaned
+    /// condition's.
+    pub requires_flags: Vec<String>,
+    /// Flags whose being set suppresses the gated thing.
+    pub forbids_flags: Vec<String>,
+    /// Numeric comparisons that must all hold.
+    pub requires_state: Vec<delvewright_dsl::StateCompare>,
+    /// Conditions the gate requires and does not lean on, in the gate's order.
+    pub unleaned: Vec<String>,
+}
+
+impl ActTerms {
+    /// `gate`'s own terms read to act ([`Gate::to_act`]), each shut term
+    /// apart. The condition a `when` objective waits on is not a term of its
+    /// gate ([`Gate::awaits`]) and is not read here: a template that opens the
+    /// gate leaves the objective pending.
+    ///
+    /// [`Gate::to_act`]: delvewright_dsl::gate::Gate::to_act
+    /// [`Gate::awaits`]: delvewright_dsl::gate::Gate::awaits
+    pub fn of(campaign: &Campaign, gate: delvewright_dsl::gate::Gate<'_>) -> Self {
+        let w = gate.written();
+        let own = delvewright_dsl::gate::Gate::of(
+            w.requires_flags,
+            w.forbids_flags,
+            w.requires_state,
+            w.requires_conditions,
+        );
+        let l = own.to_act(delvewright_dsl::Conditions::of(campaign));
+        let shut: BTreeSet<&str> = l.shut_by().iter().map(|c| c.as_str()).collect();
+        ActTerms {
+            requires_flags: l
+                .requires_flags()
+                .iter()
+                .map(|f| f.as_str())
+                .filter(|f| !shut.contains(f))
+                .map(str::to_string)
+                .collect(),
+            forbids_flags: l
+                .forbids_flags()
+                .iter()
+                .map(|f| f.as_str().to_string())
+                .collect(),
+            requires_state: l.requires_state().to_vec(),
+            unleaned: l.shut_by().iter().map(|c| c.as_str().to_string()).collect(),
+        }
+    }
+
+    /// The terms of the gate these copies are (`requires_conditions` by id),
+    /// read to act.
+    pub fn of_copy(
+        campaign: &Campaign,
+        requires_flags: &[String],
+        forbids_flags: &[String],
+        requires_state: &[delvewright_dsl::StateCompare],
+        requires_conditions: &[String],
+    ) -> Self {
+        let rf: Vec<delvewright_dsl::FlagId> = requires_flags
+            .iter()
+            .map(|f| delvewright_dsl::FlagId(f.clone()))
+            .collect();
+        let ff: Vec<delvewright_dsl::FlagId> = forbids_flags
+            .iter()
+            .map(|f| delvewright_dsl::FlagId(f.clone()))
+            .collect();
+        let rc: Vec<delvewright_dsl::ConditionId> = requires_conditions
+            .iter()
+            .map(|c| delvewright_dsl::ConditionId(c.clone()))
+            .collect();
+        Self::of(
+            campaign,
+            delvewright_dsl::gate::Gate::of(&rf, &ff, requires_state, &rc),
+        )
+    }
+
+    /// Whether a template can drive every term: no condition is unleaned.
+    pub fn drivable(&self) -> bool {
+        self.unleaned.is_empty()
+    }
+}
+
 /// **A condition term of a gate, as the guard writes it** (spec-0145 §5.1): a
 /// condition the gate leans on (story-only) is its lowered terms, the very
 /// flags and comparisons the proofs read, so the guard and the proof read one

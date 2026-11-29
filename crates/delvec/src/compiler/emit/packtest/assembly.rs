@@ -24,6 +24,7 @@ pub(super) fn emit_assembly_packtests(
     plan: &Plan,
     locks: &crate::compiler::assembly::Locks,
     out: &mut BuildOutput,
+    skips: &mut Skips,
 ) {
     use crate::compiler::assembly as asm;
     let ns = &plan.namespace;
@@ -114,20 +115,27 @@ pub(super) fn emit_assembly_packtests(
                 .state_decl(datum.as_str())
                 .map(|d| d.initial)
                 .unwrap_or(0);
-            // The trigger's own gate, owned by the template (`DW0807`).
+            // The trigger's own gate, owned by the template (`DW0807`), read
+            // to act ([`plan::ActTerms`]); one that requires a condition it
+            // does not lean on skips the template by name ([`Skip`]).
+            let act = plan::ActTerms::of(plan.campaign, t.gate());
+            if !act.drivable() {
+                skip(skips, format!("asm_hits_{s}_{tsafe}"), act.unleaned);
+                continue;
+            }
             let mut own: Vec<String> = Vec::new();
-            for f in t.gate().written().requires_flags {
+            for f in &act.requires_flags {
                 own.push(format!(
                     "scoreboard players set {} {} 1",
                     plan::PARTY,
-                    plan::flag_score(f.as_str())
+                    plan::flag_score(f)
                 ));
             }
-            for f in t.gate().written().forbids_flags {
+            for f in &act.forbids_flags {
                 own.push(format!(
                     "scoreboard players set {} {} 0",
                     plan::PARTY,
-                    plan::flag_score(f.as_str())
+                    plan::flag_score(f)
                 ));
             }
             own.push(format!("scoreboard players set #trig_{tsafe} dw.sys 0"));

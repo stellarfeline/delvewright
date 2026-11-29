@@ -38,16 +38,19 @@ pub struct OptionPlan {
     pub completes: Vec<String>,
     /// Flags this option sets when chosen (DSL v0.4 dialogue `set-flag`).
     pub sets_flags: Vec<String>,
-    /// Flags that must be set for this option to be shown (DSL v0.4).
+    /// Flags that must be set for this option to be shown (DSL v0.4). The
+    /// option's gate read to act ([`ActTerms`]), so the flags of every
+    /// condition it leans on are here with its own.
     pub requires_flags: Vec<String>,
     /// Flags whose being set HIDES this option (DSL v0.6 negative gate).
     pub forbids_flags: Vec<String>,
     /// Numeric gate terms (DSL v0.10, spec-0031): the option is shown only while
     /// every comparison holds.
     pub requires_state: Vec<delvewright_dsl::StateCompare>,
-    /// Conditions that must hold (spec-0145 §5.1), by id: each one more
-    /// `if score … matches 1` on the condition's holder.
-    pub requires_conditions: Vec<String>,
+    /// Conditions the option requires and does not lean on (spec-0145 §5.1),
+    /// by id: each one more `if score … matches 1` on the condition's holder
+    /// in the mask, and a term no template drives.
+    pub unleaned: Vec<String>,
     /// World-time cuts this option fires (DSL v0.5 dialogue `set-time`), in order.
     pub sets_time: Vec<delvewright_dsl::WorldTime>,
     /// Weather cuts this option fires (DSL v0.5 dialogue `set-weather`), in order.
@@ -72,7 +75,7 @@ impl<'a> Plan<'a> {
     }
 }
 
-pub(super) fn plan_npc(npc: &Npc, tree: &NpcDialogue) -> NpcPlan {
+pub(super) fn plan_npc(campaign: &Campaign, npc: &Npc, tree: &NpcDialogue) -> NpcPlan {
     let safe = safe_local(npc.id.as_str());
     let mut options = Vec::new();
     let mut n = 0;
@@ -106,6 +109,7 @@ pub(super) fn plan_npc(npc: &Npc, tree: &NpcDialogue) -> NpcPlan {
                     DialogueEffect::RecordOutcome { .. } => {}
                 }
             }
+            let act = ActTerms::of(campaign, opt.gate());
             options.push(OptionPlan {
                 n,
                 node_id: node.id.as_str().to_string(),
@@ -117,28 +121,10 @@ pub(super) fn plan_npc(npc: &Npc, tree: &NpcDialogue) -> NpcPlan {
                     .map(|d: &DialogueId| d.as_str().to_string()),
                 completes,
                 sets_flags,
-                requires_flags: opt
-                    .gate()
-                    .written()
-                    .requires_flags
-                    .iter()
-                    .map(|f| f.as_str().to_string())
-                    .collect(),
-                forbids_flags: opt
-                    .gate()
-                    .written()
-                    .forbids_flags
-                    .iter()
-                    .map(|f| f.as_str().to_string())
-                    .collect(),
-                requires_state: opt.gate().written().requires_state.to_vec(),
-                requires_conditions: opt
-                    .gate()
-                    .written()
-                    .requires_conditions
-                    .iter()
-                    .map(|c| c.as_str().to_string())
-                    .collect(),
+                requires_flags: act.requires_flags,
+                forbids_flags: act.forbids_flags,
+                requires_state: act.requires_state,
+                unleaned: act.unleaned,
                 sets_time,
                 sets_weather,
                 sets_checkpoints,

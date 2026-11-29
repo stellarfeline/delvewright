@@ -511,7 +511,7 @@ mod tests {
     /// A minimal lethal trap for the proof tests.
     fn lethal_trap(cell: [i32; 3], reset: TrapReset, disarm: Option<TrapDisarmPlan>) -> TrapPlan {
         TrapPlan {
-            requires_conditions: Vec::new(),
+            unleaned: Vec::new(),
             id: "trap/darts".to_string(),
             safe: "darts".to_string(),
             trigger: TrapTrigger::PressurePlate,
