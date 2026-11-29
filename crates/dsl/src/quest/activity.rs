@@ -190,7 +190,7 @@ impl ActivityCensus {
                 minutes: 0,
             };
             for o in &q.objectives {
-                let acts = q.objective_acts(o);
+                let acts = q.objective_acts(c, o);
                 for a in &acts {
                     *line.acts.entry(*a).or_default() += 1;
                     *census.acts.entry(*a).or_default() += 1;

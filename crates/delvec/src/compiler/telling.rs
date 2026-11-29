@@ -2102,30 +2102,6 @@ pub fn check_acts(c: &Campaign) -> (Vec<Diagnostic>, ActBinding) {
 }
 
 /// [`check_acts`] against a given lexicon.
-/// **The acts `o`'s completion performs** ([`delvewright_dsl::Quest::objective_acts`]),
-/// with, for a `when` objective (spec-0145 §5.2), the acts its condition's
-/// atoms are: a member in a named place is [`Act::Reach`], an item a member
-/// holds is [`Act::Take`]; a `story` atom is no act of the party's.
-fn acts_of(
-    c: &Campaign,
-    q: &delvewright_dsl::Quest,
-    o: &delvewright_dsl::Objective,
-) -> std::collections::BTreeSet<Act> {
-    let mut done = q.objective_acts(o);
-    if let Some(r) = o
-        .when_condition()
-        .and_then(|id| delvewright_dsl::Conditions::of(c).get(id))
-    {
-        if !r.places().is_empty() {
-            done.insert(Act::Reach);
-        }
-        if !r.items().is_empty() {
-            done.insert(Act::Take);
-        }
-    }
-    done
-}
-
 pub fn check_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, ActBinding) {
     let mut bind = ActBinding::default();
     let mut d = Vec::new();
@@ -2146,7 +2122,7 @@ pub fn check_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, ActBind
                 bind.unknown.push((path, title));
                 continue;
             };
-            let done = acts_of(c, q, o);
+            let done = q.objective_acts(c, o);
             if o.when_condition().is_some() && done.is_empty() {
                 bind.actless += 1;
                 continue;
@@ -2255,7 +2231,7 @@ pub fn check_hint_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, Hi
             if found.is_empty() {
                 continue;
             }
-            let done = acts_of(c, q, o);
+            let done = q.objective_acts(c, o);
             if o.when_condition().is_some() && done.is_empty() {
                 continue;
             }

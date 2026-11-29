@@ -319,7 +319,7 @@ pub(crate) fn mode_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         for (qi, oi) in open_under(c, m, es) {
             let quest = &q.quests[qi];
             let o = &quest.objectives[oi];
-            for (fi, f) in o.requires_flags().iter().enumerate() {
+            for (fi, f) in o.gate().required_flags_at(crate::Conditions::of(c)) {
                 let flag = f.as_str();
                 if free.contains(flag) {
                     continue;
@@ -337,7 +337,7 @@ pub(crate) fn mode_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 d.push(Diagnostic::error(
                     MODE_HOLDS_ITS_KEY,
                     "quests",
-                    format!("/content/quests/{qi}/objectives/{oi}/requires_flags/{fi}"),
+                    format!("/content/quests/{qi}/objectives/{oi}/{fi}"),
                     format!(
                         "mode `{}` keeps quest `{}`, whose objective `{}` requires flag \
                          `{flag}`, and the only effects that set `{flag}` are in bundles of \

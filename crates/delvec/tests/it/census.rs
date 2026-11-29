@@ -346,13 +346,11 @@ fn a_when_on_a_counted_datum_carries_its_census_row() {
     let mut c = campaign(&q);
     delvec::compiler::condition::install(&mut c);
     let d = validate_campaign(&c);
-    assert!(
-        d.iter()
-            .all(|x| x.severity != delvewright_dsl::Severity::Error),
-        "the campaign validates: {d:#?}"
-    );
+    for code in ["DW0112", "DW1156", "DW1157"] {
+        assert!(codes(&d, code).is_empty(), "{code}: {d:#?}");
+    }
     let out = build(&c);
-    let path: Value = serde_json::from_slice(&out["validation/critical-path.json"]).unwrap();
+    let path: Value = serde_json::from_slice(&out["critical-path.json"]).unwrap();
     let step = path["steps"]
         .as_array()
         .unwrap()

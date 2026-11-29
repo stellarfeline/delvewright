@@ -1838,7 +1838,7 @@ pub fn redeclare_plan(dir: &Path) {
         let acts: std::collections::BTreeSet<delvewright_dsl::Act> = q
             .objectives
             .iter()
-            .flat_map(|o| q.objective_acts(o))
+            .flat_map(|o| q.objective_acts(&c, o))
             .collect();
         v["content"]["quests"][i]["activity"] =
             serde_json::json!(acts.iter().map(|a| a.as_str()).collect::<Vec<_>>());
@@ -1869,7 +1869,7 @@ pub fn declared(mut raw: delvewright_dsl::RawCampaign) -> delvewright_dsl::RawCa
             let acts: std::collections::BTreeSet<delvewright_dsl::Act> = q
                 .objectives
                 .iter()
-                .flat_map(|o| q.objective_acts(o))
+                .flat_map(|o| q.objective_acts(&c, o))
                 .collect();
             v["content"]["quests"][i]["activity"] =
                 serde_json::json!(acts.iter().map(|a| a.as_str()).collect::<Vec<_>>());

@@ -199,7 +199,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             ));
         }
         // …and the release is a fact about the party.
-        for (k, cmp) in l.requires_state.iter().enumerate() {
+        for (k, cmp) in l.gate().written().requires_state.iter().enumerate() {
             if scope_of.get(cmp.state.as_str()) == Some(&crate::StateScope::Player) {
                 d.push(Diagnostic::error(
                     LOOP_GATE,

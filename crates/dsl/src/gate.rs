@@ -164,6 +164,40 @@ impl<'a> Gate<'a> {
         self.lowered(conditions, false)
     }
 
+    /// **Every flag the gate requires to act, with the term that requires
+    /// it** (spec-0145 §5.1, §5.2): each of its own `requires_flags` at
+    /// `requires_flags/<m>`, each flag a condition it leans on lowers to at
+    /// `requires_conditions/<k>`, and each its awaited condition's `story`
+    /// atoms lower to at `condition` — the pointer suffix a rule that names a
+    /// required flag where it is written reports at. A term the proof cannot
+    /// lean on requires no flag here: it is read shut, which [`Gate::to_act`]
+    /// states.
+    pub fn required_flags_at(&self, conditions: &Conditions) -> Vec<(String, FlagId)> {
+        let mut out: Vec<(String, FlagId)> = self
+            .requires_flags
+            .iter()
+            .enumerate()
+            .map(|(m, f)| (format!("requires_flags/{m}"), f.clone()))
+            .collect();
+        for (k, id) in self.requires_conditions.iter().enumerate() {
+            if let Some(t) = conditions.leaned_at_gate(id) {
+                out.extend(
+                    t.requires_flags
+                        .iter()
+                        .map(|f| (format!("requires_conditions/{k}"), f.clone())),
+                );
+            }
+        }
+        if let Some(t) = self.awaits.and_then(|id| conditions.awaited_terms(id)) {
+            out.extend(
+                t.requires_flags
+                    .into_iter()
+                    .map(|f| ("condition".to_string(), f)),
+            );
+        }
+        out
+    }
+
     /// The lowering both proof views share: each condition a gate may lean on
     /// (story-only, spec-0145 §5.1) adds its own terms; any other is shut
     /// (`shut`) or absent. With no condition term the lowered gate is the

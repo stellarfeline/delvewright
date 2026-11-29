@@ -716,7 +716,7 @@ fn nested_lists<'a>(
         out.push(EffectList {
             path: lpath.clone(),
             stage,
-            context: eff.requires_state().to_vec(),
+            context: eff.gate().written().requires_state.to_vec(),
             context_path: Some(format!("{path}/when")),
             effects: list,
         });
@@ -778,7 +778,7 @@ fn ceiling_of(terms: &[&StateCompare], state: &str) -> Option<i32> {
 fn in_scope<'a>(list: &'a EffectList<'_>, eff: &'a QuestEffect) -> Vec<&'a StateCompare> {
     list.context
         .iter()
-        .chain(eff.requires_state().iter())
+        .chain(eff.gate().written().requires_state.iter())
         .collect()
 }
 
@@ -913,11 +913,14 @@ fn judge(list: &EffectList<'_>, state: &str, d: &mut Vec<Diagnostic>) {
 /// purchase" rather than a place a datum happens to move.
 fn priced_elsewhere(list: &EffectList<'_>, state: &str, skip: usize) -> bool {
     list.context.iter().any(|t| t.state.as_str() == state)
-        || list
-            .effects
-            .iter()
-            .enumerate()
-            .any(|(j, e)| j != skip && e.requires_state().iter().any(|t| t.state.as_str() == state))
+        || list.effects.iter().enumerate().any(|(j, e)| {
+            j != skip
+                && e.gate()
+                    .written()
+                    .requires_state
+                    .iter()
+                    .any(|t| t.state.as_str() == state)
+        })
 }
 
 /// The clause naming the enclosing gate, when the list has one — a creator whose

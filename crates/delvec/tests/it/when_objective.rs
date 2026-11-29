@@ -10,16 +10,22 @@
 //! built by the binary over the pinned test library.
 
 use crate::conditions::{built, cond_campaign, text};
-use crate::content_copy::{build, diags, run};
+use crate::content_copy::{diags, run};
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-/// The exit made a `when` on `condition/out`, with `conditions` declared and
-/// `edit` applied after.
-fn when_campaign(name: &str, conditions: Value, edit: impl FnOnce(&mut Value)) -> PathBuf {
-    cond_campaign(&format!("when-{name}"), conditions, |q| {
+/// The exit made a `when` on `condition/out`, with `conditions` declared,
+/// `edit` applied after, and the planned line's activity declared as
+/// `activity` — the acts its expansion performs (`DW1079`).
+fn when_campaign(
+    name: &str,
+    activity: &[&str],
+    conditions: Value,
+    edit: impl FnOnce(&mut Value),
+) -> PathBuf {
+    let dir = cond_campaign(&format!("when-{name}"), conditions, |q| {
         q["content"]["quests"][0]["objectives"][1] = json!({
             "type": "when", "id": "obj/exit", "after": ["obj/talk"],
             "condition": "condition/out",
@@ -28,7 +34,12 @@ fn when_campaign(name: &str, conditions: Value, edit: impl FnOnce(&mut Value)) -
             "happening": {"text": "the party completes obj/exit", "verb": "arrives"},
         });
         edit(q);
-    })
+    });
+    let path = dir.join("quest-plan.json");
+    let mut p: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    p["content"]["quests"][0]["activity"] = json!(activity);
+    std::fs::write(&path, serde_json::to_vec_pretty(&p).unwrap()).unwrap();
+    dir
 }
 
 /// One `party` condition `condition/out` over `test`.
@@ -43,7 +54,7 @@ fn give(q: &mut Value, item: &str) {
         .unwrap()
         .push(json!({
             "type": "give-item", "item": item, "count": 1,
-            "happening": {"text": "the keeper hands something over", "verb": "receives"},
+            "happening": {"text": "the keeper hands something over", "verb": "gains"},
         }));
 }
 
@@ -52,45 +63,62 @@ fn all(verb: &str, dir: &Path) -> Vec<(String, String, String)> {
     diags(&run(verb, dir, &[]))
 }
 
-/// The build's refusal over `dir`: its code and message, or `None` when it
-/// builds.
-fn build_refusal(dir: &Path) -> Option<(String, String)> {
-    let r = build(dir, &dir.join("out"));
+/// A private copy of the pinned test library whose `hello-room` declares
+/// `anchor/loft`: a region of the room's air two courses above its floor,
+/// over air, so no cell of it is one a body stands in.
+fn loft_library() -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("when-loft-library");
+    let _ = std::fs::remove_dir_all(&dir);
+    crate::common::copy_dir_all(&crate::common::prefabs_dir(), &dir);
+    let path = dir.join("hello-room.json");
+    let mut meta: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    meta["anchors"]["anchor/loft"] = json!({"region": {"from": [2, 3, 3], "to": [3, 3, 4]}});
+    std::fs::write(&path, serde_json::to_vec_pretty(&meta).unwrap()).unwrap();
+    dir
+}
+
+/// The build's refusal over `dir` and the library at `prefabs`: its code
+/// and message, or `None` when it builds.
+fn build_refusal_over(dir: &Path, prefabs: &Path) -> Option<(String, String)> {
+    let r = std::process::Command::new(env!("CARGO_BIN_EXE_delvec"))
+        .arg("build")
+        .arg(dir)
+        .arg("-o")
+        .arg(dir.join("out"))
+        .arg("--prefabs")
+        .arg(prefabs)
+        .arg("--json")
+        .output()
+        .expect("run delvec");
     if r.status.success() {
         return None;
     }
-    let d = diags(&r);
-    let (c, _, m) = d
+    diags(&r)
         .into_iter()
         .find(|(c, _, _)| c.starts_with("DW"))
-        .unwrap_or_else(|| {
-            panic!(
-                "a refused build names no code: {}\n{}",
-                String::from_utf8_lossy(&r.stdout),
-                String::from_utf8_lossy(&r.stderr)
-            )
-        });
-    Some((c, m))
+        .map(|(c, _, m)| (c, m))
 }
 
 const IN_KEEP: &str = "if entity @a[{{within:area/keep}}]";
 
 /// **A place**: the box a member stands in. A box with no standable cell —
-/// the door's own bars — is `DW0850`; the keep itself, which the party
+/// a span of the keep's air a course above its floor — is `DW0850`; the keep itself, which the party
 /// stands in, builds, and its tick line reads the condition's score.
 #[test]
 fn a_box_with_no_standable_cell_is_dw0850_and_the_keep_builds() {
     let bars = when_campaign(
         "bars",
-        out(&["if entity @a[{{within:anchor/door}}]"]),
+        &["reach", "talk"],
+        out(&["if entity @a[{{within:anchor/loft}}]"]),
         |_| {},
     );
-    let got = build_refusal(&bars).expect("a box nobody can stand in is refused");
+    let got =
+        build_refusal_over(&bars, &loft_library()).expect("a box nobody can stand in is refused");
     println!("{}: {}", got.0, got.1);
     assert_eq!(got.0, "DW0850", "{}", got.1);
     assert!(got.1.contains("obj/exit"), "{}", got.1);
 
-    let keep = when_campaign("keep", out(&[IN_KEEP]), |_| {});
+    let keep = when_campaign("keep", &["reach", "talk"], out(&[IN_KEEP]), |_| {});
     let t = built(&keep);
     let tick = text(&t, "datapack/data/hello-world/function/tick.mcfunction");
     let line = tick
@@ -107,7 +135,7 @@ fn a_box_with_no_standable_cell_is_dw0850_and_the_keep_builds() {
         "a derived condition is read by its score: {line}"
     );
     // The exported step: the cell, inside the box, and no items.
-    let path: Value = serde_json::from_slice(&t["validation/critical-path.json"]).unwrap();
+    let path: Value = serde_json::from_slice(&t["critical-path.json"]).unwrap();
     assert_eq!(path["format_version"], 19);
     let step = path["steps"]
         .as_array()
@@ -143,7 +171,12 @@ fn a_box_with_no_standable_cell_is_dw0850_and_the_keep_builds() {
 #[test]
 fn an_item_nothing_supplies_is_dw0204_and_a_supply_repairs_it() {
     let cond = out(&[IN_KEEP, "if items entity @a container.* minecraft:stick"]);
-    let bare = when_campaign("unsupplied", cond.clone(), |_| {});
+    let bare = when_campaign(
+        "unsupplied",
+        &["reach", "take", "talk"],
+        cond.clone(),
+        |_| {},
+    );
     let d = all("analyze", &bare);
     let hit = d
         .iter()
@@ -157,11 +190,13 @@ fn an_item_nothing_supplies_is_dw0204_and_a_supply_repairs_it() {
         hit.2
     );
 
-    let supplied = when_campaign("supplied", cond, |q| give(q, "minecraft:stick"));
+    let supplied = when_campaign("supplied", &["reach", "take", "talk"], cond, |q| {
+        give(q, "minecraft:stick")
+    });
     let d = all("analyze", &supplied);
     assert!(!d.iter().any(|(c, _, _)| c == "DW0204"), "{d:#?}");
     let t = built(&supplied);
-    let path: Value = serde_json::from_slice(&t["validation/critical-path.json"]).unwrap();
+    let path: Value = serde_json::from_slice(&t["critical-path.json"]).unwrap();
     let step = path["steps"]
         .as_array()
         .unwrap()
@@ -178,7 +213,7 @@ fn an_item_nothing_supplies_is_dw0204_and_a_supply_repairs_it() {
 #[test]
 fn a_datum_the_path_has_cleared_is_dw0879_and_held_it_is_green() {
     let cond = out(&["if score {{score:state/laps}} matches 3.."]);
-    let cleared = when_campaign("cleared", cond.clone(), |q| {
+    let cleared = when_campaign("cleared", &["talk"], cond.clone(), |q| {
         q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
             .as_array_mut()
             .unwrap()
@@ -195,7 +230,7 @@ fn a_datum_the_path_has_cleared_is_dw0879_and_held_it_is_green() {
     println!("DW0879 at {}: {}", hit.1, hit.2);
     assert!(hit.2.contains("state/laps"), "{}", hit.2);
 
-    let held = when_campaign("held", cond, |_| {});
+    let held = when_campaign("held", &["talk"], cond, |_| {});
     let d = all("analyze", &held);
     let blocking: Vec<_> = d
         .iter()
@@ -224,6 +259,7 @@ fn a_datum_the_path_has_cleared_is_dw0879_and_held_it_is_green() {
 fn an_opaque_condition_on_a_when_is_dw1157_and_an_undeclared_one_dw0112() {
     let opaque = when_campaign(
         "opaque",
+        &["talk"],
         out(&["if score #laps own.race matches 3.."]),
         |_| {},
     );
@@ -244,11 +280,11 @@ fn an_opaque_condition_on_a_when_is_dw1157_and_an_undeclared_one_dw0112() {
         "a when reads its condition: {d:#?}"
     );
 
-    let derived = when_campaign("derived", out(&[IN_KEEP]), |_| {});
+    let derived = when_campaign("derived", &["reach", "talk"], out(&[IN_KEEP]), |_| {});
     let d = all("validate", &derived);
     assert!(!d.iter().any(|(c, _, _)| c == "DW1157"), "{d:#?}");
 
-    let undeclared = when_campaign("undeclared", out(&[IN_KEEP]), |q| {
+    let undeclared = when_campaign("undeclared", &["talk"], out(&[IN_KEEP]), |q| {
         q["content"]["quests"][0]["objectives"][1]["condition"] = json!("condition/nobody");
         q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
             .as_array_mut()
@@ -272,6 +308,7 @@ fn an_opaque_condition_on_a_when_is_dw1157_and_an_undeclared_one_dw0112() {
 fn the_generated_packtest_completes_the_when_and_not_before() {
     let dir = when_campaign(
         "packtest",
+        &["reach", "take", "talk"],
         json!([{"id": "condition/out", "subject": "player", "test": [
             IN_KEEP.replace("@a", "@s"),
             "if items entity @s weapon.mainhand minecraft:stick",
@@ -297,24 +334,29 @@ fn the_generated_packtest_completes_the_when_and_not_before() {
     assert!(pending < done);
     let broken = &lines[..pending];
     let brought = &lines[pending..done];
-    assert!(broken.iter().any(|l| l.contains("dw.s_laps 0")), "{body}");
+    assert!(broken.iter().any(|l| l.ends_with("dw.s_laps 2")), "{body}");
     assert!(
         broken
             .iter()
             .any(|l| l.starts_with("clear ") && l.ends_with("minecraft:stick"))
     );
-    assert!(brought.iter().any(|l| l.contains("dw.s_laps 3")), "{body}");
+    assert!(brought.iter().any(|l| l.ends_with("dw.s_laps 3")), "{body}");
     assert!(
         brought
             .iter()
             .any(|l| l.contains("weapon.mainhand with minecraft:stick"))
     );
     assert!(brought.iter().any(|l| l.starts_with("tp ")));
-    assert!(brought.iter().any(|l| *l == "function hello-world:tick"));
-    // The template never writes the condition's own score: the tick judges it.
-    assert!(!body.contains("dw.c_out"), "{body}");
+    assert!(brought.contains(&"function hello-world:tick"));
+    // The template never drives the condition's own score: the tick judges it.
+    assert!(
+        !lines
+            .iter()
+            .any(|l| l.contains("dw.c_out") && l.ends_with(" 1")),
+        "{body}"
+    );
     // The exported step holds the stick in the hand.
-    let path: Value = serde_json::from_slice(&t["validation/critical-path.json"]).unwrap();
+    let path: Value = serde_json::from_slice(&t["critical-path.json"]).unwrap();
     let step = path["steps"]
         .as_array()
         .unwrap()

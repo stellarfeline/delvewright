@@ -1370,7 +1370,7 @@ pub(crate) fn quest_reference_checks(
                 }
             }
 
-            for (m, f) in obj.requires_flags().iter().enumerate() {
+            for (m, f) in obj.gate().written().requires_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
                     d.push(Diagnostic::error(
                         codes::FLAG_UNKNOWN,
@@ -1387,7 +1387,7 @@ pub(crate) fn quest_reference_checks(
             // v0.6: `forbids_flags` gets the same unknown-flag treatment as
             // `requires_flags` — a never-produced flag can never suppress anything,
             // so the reference is dead (a typo until proven otherwise).
-            for (m, f) in obj.forbids_flags().iter().enumerate() {
+            for (m, f) in obj.gate().written().forbids_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
                     d.push(Diagnostic::error(
                         codes::FLAG_UNKNOWN,
@@ -1420,7 +1420,7 @@ pub(crate) fn quest_reference_checks(
             }
             // v0.6: per-effect `requires_flags` must resolve to a produced flag,
             // mirroring the objective/trigger `requires_flags` check (DW0172).
-            for (n, f) in eff.requires_flags().iter().enumerate() {
+            for (n, f) in eff.gate().written().requires_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
                     d.push(Diagnostic::error(
                         codes::FLAG_UNKNOWN,
@@ -1435,7 +1435,7 @@ pub(crate) fn quest_reference_checks(
                 }
             }
             // v0.6: per-effect `forbids_flags` — same unknown-flag treatment.
-            for (n, f) in eff.forbids_flags().iter().enumerate() {
+            for (n, f) in eff.gate().written().forbids_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
                     d.push(Diagnostic::error(
                         codes::FLAG_UNKNOWN,
@@ -1744,7 +1744,7 @@ pub fn check_activity(c: &Campaign) -> (Vec<Diagnostic>, ActivityBinding) {
         let performed: BTreeSet<crate::Act> = q
             .objectives
             .iter()
-            .flat_map(|o| q.objective_acts(o))
+            .flat_map(|o| q.objective_acts(c, o))
             .collect();
         let beyond: BTreeSet<crate::Act> = performed.difference(&declared).copied().collect();
         if !beyond.is_empty() {
@@ -1755,7 +1755,13 @@ pub fn check_activity(c: &Campaign) -> (Vec<Diagnostic>, ActivityBinding) {
         let census: Vec<String> = q
             .objectives
             .iter()
-            .map(|o| format!("`{}` → {}", o.id(), crate::acts_line(&q.objective_acts(o))))
+            .map(|o| {
+                format!(
+                    "`{}` → {}",
+                    o.id(),
+                    crate::acts_line(&q.objective_acts(c, o))
+                )
+            })
             .collect();
         let census = if census.is_empty() {
             "no objective".to_string()

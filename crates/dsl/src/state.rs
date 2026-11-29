@@ -793,7 +793,7 @@ fn check_player_state_not_scheduled(
     };
     for e in effs {
         if scheduled {
-            for cmp in e.requires_state() {
+            for cmp in e.gate().written().requires_state {
                 if is_player(cmp.state.as_str()) {
                     d.push(Diagnostic::error(
                         STATE_SCOPE_UNREACHABLE,
@@ -815,7 +815,7 @@ fn check_player_state_not_scheduled(
             }
         }
         if scheduled {
-            for id in e.requires_conditions() {
+            for id in e.gate().written().requires_conditions {
                 if conditions
                     .iter()
                     .any(|cd| cd.id == *id && cd.subject == crate::StateScope::Player)
@@ -979,7 +979,7 @@ fn read_after_write_walk(c: &Campaign, d: &mut Vec<Diagnostic>) -> ReadAfterWrit
         // shape that pays for something and apologises for it in the same breath.
         let mut written: BTreeMap<&str, usize> = BTreeMap::new();
         for (i, eff) in list.iter().enumerate() {
-            for cmp in eff.requires_state() {
+            for cmp in eff.gate().written().requires_state {
                 let Some(at) = written.get(cmp.state.as_str()) else {
                     continue;
                 };
@@ -1008,7 +1008,9 @@ fn read_after_write_walk(c: &Campaign, d: &mut Vec<Diagnostic>) -> ReadAfterWrit
             }
             if let Some((id, _)) = eff.writes_state()
                 && eff
-                    .requires_state()
+                    .gate()
+                    .written()
+                    .requires_state
                     .iter()
                     .any(|c| c.state.as_str() == id.as_str())
             {
