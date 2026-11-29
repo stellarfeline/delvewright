@@ -888,7 +888,7 @@ fn routed() -> Vec<(&'static str, BTreeSet<String>)> {
             "block",
             delvewright_dsl::blocks::BlockRegistry::v1_21_11()
                 .ids()
-                .map(|id| delvewright_dsl::perception::namespaced(id))
+                .map(delvewright_dsl::perception::namespaced)
                 .collect(),
         ),
         (
