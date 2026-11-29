@@ -103,26 +103,65 @@ impl<'a> Plan<'a> {
 /// site.
 pub fn gate_terms_of(campaign: &Campaign, gate: delvewright_dsl::gate::Gate<'_>) -> Vec<GateTerm> {
     let mut out: Vec<GateTerm> = Vec::new();
-    for f in gate.written().requires_flags {
-        out.push(GateTerm {
-            objective: flag_score(f.as_str()),
-            party: true,
-            min: Some(1),
-            max: Some(1),
-            negate: false,
-        });
+    let written = gate.written();
+    for f in written.requires_flags {
+        out.push(flag_term(f.as_str(), false));
     }
-    for f in gate.written().forbids_flags {
-        out.push(GateTerm {
-            objective: flag_score(f.as_str()),
-            party: true,
-            min: Some(1),
-            max: Some(1),
-            negate: true,
-        });
+    for f in written.forbids_flags {
+        out.push(flag_term(f.as_str(), true));
     }
-    out.extend(state_terms_of(campaign, gate.written().requires_state));
+    out.extend(state_terms_of(campaign, written.requires_state));
     out
+}
+
+/// **A flag's term**: the party's score in the flag's objective, read as set
+/// (`negate` false) or as unset. The one place a flag's holder and objective are
+/// chosen: a gate's term and the `score` name of authored content
+/// ([`score_read`]) both take it from here.
+pub fn flag_term(flag_id: &str, negate: bool) -> GateTerm {
+    GateTerm {
+        objective: flag_score(flag_id),
+        party: true,
+        min: Some(1),
+        max: Some(1),
+        negate,
+    }
+}
+
+/// Whether the datum `state_id` is held by the party: the declared scope, and
+/// the party for an undeclared datum. The one place a datum's holder is chosen
+/// for a plan-free reader.
+pub fn state_is_party(campaign: &Campaign, state_id: &str) -> bool {
+    !matches!(
+        campaign
+            .quests
+            .content
+            .state_decl(state_id)
+            .map(|s| s.scope),
+        Some(delvewright_dsl::StateScope::Player)
+    )
+}
+
+/// **The holder and objective the emitter reads a flag or a datum by**, written
+/// as the two tokens `if score`, `scoreboard players get` take (spec-0145 §6);
+/// `None` for an id that is neither `flag/…` nor `state/…`. A flag's term is
+/// [`flag_term`] and a datum's is [`state_terms_of`]'s: this is the same answer,
+/// never a second one.
+pub fn score_read(campaign: &Campaign, id: &str) -> Option<String> {
+    let term = if id.starts_with("flag/") {
+        flag_term(id, false)
+    } else if id.starts_with("state/") {
+        GateTerm {
+            objective: state_score(id),
+            party: state_is_party(campaign, id),
+            min: None,
+            max: None,
+            negate: false,
+        }
+    } else {
+        return None;
+    };
+    Some(format!("{} {}", term.holder(), term.objective))
 }
 
 /// The numeric half of a gate, as [`GateTerm`]s.
@@ -138,17 +177,10 @@ pub fn state_terms_of(
     campaign: &Campaign,
     cmps: &[delvewright_dsl::StateCompare],
 ) -> Vec<GateTerm> {
-    use delvewright_dsl::{CompareOp, StateScope};
+    use delvewright_dsl::CompareOp;
     cmps.iter()
         .map(|c| {
-            let party = !matches!(
-                campaign
-                    .quests
-                    .content
-                    .state_decl(c.state.as_str())
-                    .map(|s| s.scope),
-                Some(StateScope::Player)
-            );
+            let party = state_is_party(campaign, c.state.as_str());
             let (min, max, negate) = match c.op {
                 CompareOp::Equals => (Some(c.value), Some(c.value), false),
                 CompareOp::NotEquals => (Some(c.value), Some(c.value), true),

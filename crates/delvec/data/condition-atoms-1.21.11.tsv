@@ -1,0 +1,15 @@
+# The reading of the clause ends under `execute if` in the pinned 1.21.11 command tree (spec-0145 §4.1).
+#
+# One row per line: the path of node names under `execute if` to one clause end, exactly, and the
+# reading a clause ending there may take (`story`, `place` or `holding`). A row serves `execute
+# unless` too: the polarity is the clause's root literal, and the reading says which polarities
+# it reads. A clause end no row names is opaque, so the table is total by construction and an
+# unmeasured form is never leaned on. A clause takes a row's reading only in the form the reading
+# states (`compiler::condition`), and is opaque in any other. Columns are separated by one tab;
+# `#` opens a comment line. Every row is read against the pinned game in
+# `docs/reference/authored-content.md`, which states its read site.
+#
+# path	reading
+score target targetObjective matches range	story
+entity entities	place
+items entity entities slots item_predicate	holding
