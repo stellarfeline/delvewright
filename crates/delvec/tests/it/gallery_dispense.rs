@@ -140,10 +140,40 @@ fn the_plates_act_moves_with_its_count_its_facing_and_its_effect() {
     assert!(loaded[0].ends_with(" minecraft:arrow 1"), "{loaded:?}");
     let aimed = shot(base);
     let fired = function(base, "trap_fire_plate").expect("the plate's fire function");
+    // `trap_fire_plate` holds the two guarded lines: a click when the slot
+    // is empty, the act when it holds a round.
+    let guarded: Vec<&str> = fired
+        .lines()
+        .filter(|l| l.contains(" items block 15 67 30 container.0 minecraft:arrow "))
+        .collect();
+    assert_eq!(guarded.len(), 2, "{fired}");
     assert!(
-        fired.contains("function gallery:trap_dispense_plate"),
+        guarded[0].starts_with("execute unless items block ")
+            && guarded[0].contains("run playsound minecraft:block.dispenser.fail block @a "),
         "{fired}"
     );
+    assert!(
+        guarded[1].starts_with("execute if items block ")
+            && guarded[1].ends_with("run function gallery:trap_dispense_plate"),
+        "{fired}"
+    );
+    // The act's three lines, and the modifier that spends the round.
+    let act = function(base, "trap_dispense_plate").unwrap();
+    let act: Vec<&str> = act.lines().collect();
+    assert_eq!(act.len(), 3, "{act:#?}");
+    assert_eq!(
+        act[0],
+        "item modify block 15 67 30 container.0 gallery:trap_spend"
+    );
+    assert_eq!(act[1], aimed);
+    assert!(
+        act[2].starts_with("playsound minecraft:block.dispenser.launch block @a "),
+        "{act:#?}"
+    );
+    let spend =
+        std::fs::read_to_string(base.join("datapack/data/gallery/item_modifier/trap_spend.json"))
+            .expect("the spend modifier ships");
+    assert!(spend.contains("minecraft:set_count"), "{spend}");
     eprintln!("primary: `{}`; `{aimed}`", loaded[0]);
 
     let (counted, turned, removed) = std::thread::scope(|s| {
