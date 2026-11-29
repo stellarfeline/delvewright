@@ -430,6 +430,12 @@ not third-party reconstructions.
   holds, every clause end reached by a row); every row is read against the pinned
   server jar by `tools/maintenance/read-command-writes.py`, whose record of each
   reading is in `docs/reference/authored-content.md`.
+- **`condition-atoms-1.21.11.tsv`** — authored, not extracted (spec-0145 §4.1): the
+  reading (`story`, `place`, `holding`) of clause ends under `execute if` of
+  `commands-1.21.11.json`, read by `compiler::condition`; a clause end no row names is
+  opaque. Its unit tests hold it to that tree (every row a clause end the tree holds,
+  the clause ends counted as read plus opaque); every row is read against the pinned
+  server jar, recorded with its read site in `docs/reference/authored-content.md`.
 - **`entities-1.21.11.json`** — the `entity_type` registry array from
   `registries/data.min.json`, each id namespaced (`minecraft:<id>`), de-duplicated
   and sorted (same transform as the item registry). 157 entity types. Validates

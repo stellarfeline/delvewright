@@ -548,3 +548,64 @@ Read by `tools/maintenance/read-command-writes.py` against the pinned server jar
 | `xp` | `none` | `ExperienceCommand.register` | `ExperienceCommand.register` | `LiteralArgumentBuilder.redirect` |
 
 <!-- read-command-writes: end -->
+
+## Record: what each row of the condition atom table rests on (spec-0145 U1, U2, U4)
+
+`crates/delvec/data/condition-atoms-1.21.11.tsv` (spec-0145 §4.1) gives a reading to clause ends under `execute if` of the pinned tree, and `compiler::condition` reads the form a clause is written in. `execute unless` holds the clause ends `execute if` holds; each row reads one of them, and every other is opaque. `compiler::condition`'s test `the_atom_table_is_held_to_the_pinned_tree` prints them, and `the_clause_ends_under_execute_if_are_the_trees` counts them a second way, off the raw vendored JSON.
+
+**Read site** (spec-0145 U1, U2, U4): the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c`.
+
+**Polarity, for every row** (spec-0145 U1). `unless` is the exact negation of `if` at each clause end a row reads.
+
+| What the game does | Read site |
+|---|---|
+| `if` and `unless` are one tree each, built by one method whose boolean is the polarity | `ExecuteCommand.register` calls `ExecuteCommand.addConditionals` under the literal `if` with `true` and under `unless` with `false` |
+| a clause that ends the line passes when its test equals the polarity, and otherwise fails the command | `ExecuteCommand.lambda$addConditional$67`: `CommandPredicate.test` compared with the boolean, else `SimpleCommandExceptionType.create` thrown |
+| a clause the chain goes on from passes the source on exactly when its test equals the polarity | `ExecuteCommand.lambda$addConditional$65` → `ExecuteCommand.expect`: `Collections.singleton(source)` when the two are equal, `Collections.emptyList()` otherwise |
+| `entity` and `items` count: `if` passes on a count above 0, `unless` on 0 | `ExecuteCommand.createNumericConditionalHandler`: `lambda$createNumericConditionalHandler$62` (above 0) for `if`, `$64` (0) for `unless`; the forks `lambda$addConditionals$50` (`Collection.isEmpty`) and `$53` (count above 0) through `ExecuteCommand.expect` |
+
+**`story`** — `score target targetObjective matches range`, the holder and objective a `{{score:flag/…}}` or `{{score:state/…}}` name, either polarity; an `unless` of a two-sided range is opaque.
+
+| What the game does | Read site |
+|---|---|
+| the holder's score on the objective is looked up by name; a holder with none is false to `if`, so true to `unless` | `ExecuteCommand.lambda$addConditionals$49` → `ExecuteCommand.checkScore(CommandContext, MinMaxBounds$Ints)`: `ScoreHolderArgument.getName`, `ObjectiveArgument.getObjective`, `Scoreboard.getPlayerScoreInfo`, `false` on `null` |
+| otherwise the range is matched, both bounds inclusive, either absent | `MinMaxBounds$Ints.matches(int)`: false when the low bound is present and above the value; true when the high bound is absent or not below it |
+
+That a score nothing has written reads false to `if` is also measured on the pinned server (`docs/reference/delvec/compiler/seeding.md`).
+
+**`place`** — `if entity @a[{{within:<place>}}]`, or `@s[…]` in a `player` condition, with no other argument; `unless` is opaque.
+
+| What the game does | Read site |
+|---|---|
+| `if entity` passes when the selector finds at least one entity; finding none is no error | `ExecuteCommand.lambda$addConditionals$50` and `$51` read `EntityArgument.getOptionalEntities` |
+| `@a` is every player, alive or not, in any game mode | `EntitySelectorParser.parseSelector`: `@a` takes no result limit, `ORDER_ARBITRARY`, players only, and no `isAlive` predicate (`@e` and `@n` add one) |
+| the six arguments make a box at their own corner, and a body is in it when its bounding box meets the box | `EntitySelectorParser.getSelector`: `createAabb` over `dx`, `dy`, `dz`, from `min(0, d)` to `max(0, d) + 1` on each axis; `EntitySelectorParser.lambda$getSelector$9` takes each of `x`, `y`, `z` given in place of the source position's; `EntitySelector.getAbsoluteAabb` (`AABB.move`); `EntitySelector.lambda$getPredicate$2`: `Entity.getBoundingBox`, `AABB.intersects` |
+| a selector with any of the six, or `distance`, reads only the dimension the clause runs in | `EntitySelectorOptions` handlers of `x`, `y`, `z`, `dx`, `dy`, `dz` and `distance` call `EntitySelectorParser.setWorldLimited`; `EntitySelector.findPlayers` reads `ServerLevel.getPlayers` of `CommandSourceStack.getLevel` when the selector is world-limited, `PlayerList.getPlayers` otherwise |
+| `@s[…]` is the executor, when the box admits it | `EntitySelector.findPlayers`: the current entity, `CommandSourceStack.getEntity`, tested by the same predicate |
+
+That the box admits a body whose hitbox meets it is also what the census of riders rests on (the `state[].counts` record of `docs/reference/compiler.md`, `emit::coords::box_selector_args`).
+
+**`holding`** — `if items entity @a <slots> <item>`, or `@s` in a `player` condition, with no argument; the slots `weapon.mainhand` or `container.*`; the item predicate one bare item id; `unless` is opaque.
+
+| What the game does | Read site |
+|---|---|
+| the count is summed over every entity the selector finds, every slot of the range and every stack the predicate accepts, and `if` passes on a sum above 0 | `ExecuteCommand.lambda$addConditionals$53` and `$54` → `ExecuteCommand.countItems(Iterable, SlotRange, Predicate)`: per `SlotProvider`, per slot of `SlotRange.slots`, `SlotProvider.getSlot`, `SlotAccess.get`, `Predicate.test`, `ItemStack.getCount` added |
+| a selector that finds nothing fails the clause under either polarity, and is no count of 0 | `EntityArgument.getEntities`: an empty `Collection` throws `EntityArgument.NO_ENTITIES_FOUND` |
+
+**spec-0145 U4, what `if items entity` answers over several entities**: true when any one of them holds, in one of the named slots, a stack the predicate accepts. So `if items entity @a …` is "a member holds it", what the `holding` row lowers to, and the row reads `@a` beside `@s`. With no player online the clause fails; the condition tick's line then sets nothing, and the score stays 0. That `weapon.mainhand` is the held stack is the `interact` objective's `requires_item` test; that `container.*` reaches every inventory slot is the class-apply test of spec-0144's U6 above.
+
+**spec-0145 U2, the forms whose answer depends on the executor or the position.** A selector's origin is the source's position with each of `x=`, `y=`, `z=` given put in place of its component, so a selector that states all three has an origin of its own.
+
+| Form | What it reads | Read site |
+|---|---|---|
+| `@s` | the executor | `EntitySelector.findEntities` and `findPlayers`: the current entity is `CommandSourceStack.getEntity` |
+| a selector's origin | the position, where any of `x=`, `y=`, `z=` is absent | both call the selector's position function on `CommandSourceStack.getPosition`; `EntitySelectorParser.lambda$getSelector$9` replaces each component given, `$8` is the identity when none is |
+| `distance=` | a distance from the origin | `EntitySelector.lambda$getPredicate$3`: `Entity.distanceToSqr` of the origin, `MinMaxBounds$Doubles.matchesSqr` |
+| `dx=`, `dy=`, `dz=` | a box at the origin | `EntitySelector.getAbsoluteAabb`: `AABB.move` to the origin |
+| `@p`, `@n`, `sort=nearest`, `sort=furthest` with `limit=` | the bodies nearest or furthest from the origin, cut to the limit | `EntitySelectorParser.parseSelector`: `@p` and `@n` take `ORDER_NEAREST` and a limit of 1; `EntitySelector.sortAndLimit`: the order over `Entity.distanceToSqr` of the origin (`EntitySelectorParser.lambda$static$3`, `$5`), then `List.subList` to the limit; with no limit the order changes no set |
+| a coordinate with `~` | the position | `WorldCoordinates.getPosition`: `CommandSourceStack.getPosition`, added by `WorldCoordinate.get` to a relative coordinate |
+| a coordinate with `^` | the position, rotation and anchor | `LocalCoordinates.getPosition`: `CommandSourceStack.getAnchor`, `getRotation`, `Vec3.applyLocalCoordinatesToRotation` |
+
+So `compiler::condition::party_reads` names `@s` always, and `@p`, `@n`, a sorted limit, `distance=` and any of `dx=`, `dy=`, `dz=` in a selector that does not carry all of `x=`, `y=` and `z=`, and a `~` or `^` coordinate. A `{{within:…}}` name expands to all six arguments and reads neither. `@r` and `sort=random` read neither (`EntitySelectorParser.lambda$static$6`, `Collections.shuffle`).
+
+Two more things the source carries are read by a clause and are not among those forms. **The dimension**: a block position is read in `CommandSourceStack.getLevel` (`if block`, `if biome` and `if loaded` in `ExecuteCommand.lambda$addConditionals$35` to `$37`, `if items block` in `$56`), `if dimension` compares it (`$38`), and a world-limited selector reads its players; a delve plays in one dimension, and `if dimension` is opaque. **A predicate's context**: `if predicate` tests the file with the loot origin at the position and `this` the executor (`ExecuteCommand.checkCustomPredicate`: `LootParams$Builder.withParameter` of `LootContextParams.ORIGIN`, `withOptionalParameter` of `LootContextParams.THIS_ENTITY`), so a predicate whose conditions read `this` or the origin reads where and as whom the clause runs. The clause end is opaque whole and the file is not opened, so `party_reads` does not refuse it.
