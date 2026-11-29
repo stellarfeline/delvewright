@@ -3,8 +3,12 @@
 # One row per line: a path of node names from the root, a class, and for a
 # `store` the argument (or arguments, comma-separated) that names the store and
 # the kind of store it names. A clause takes the class of the longest row that is
-# a prefix of its path; a clause no row reaches is `any`. Columns are separated by
-# one tab; `#` opens a comment line. Every row is read against the pinned game in
+# a prefix of its path; a clause no row reaches is `any`. A path that ends in `$`
+# is an end row: it matches only a clause that ends at the node before the `$`,
+# and is longer than that node's row. No row is more adverse than a shorter row
+# that is a prefix of it, so a root holds the most adverse class beneath it and a
+# longer row or an end row states the exception that is less. Columns are
+# separated by one tab; `#` opens a comment line. Every row is read against the pinned game in
 # `docs/reference/authored-content.md`, which states its read site.
 #
 # path	class	store-argument	store-kind
@@ -49,11 +53,8 @@ debug	server
 defaultgamemode	engine
 deop	server
 dialog	engine
-difficulty	none
-difficulty easy	engine
-difficulty hard	engine
-difficulty normal	engine
-difficulty peaceful	engine
+difficulty	engine
+difficulty $	none
 effect	bodies
 enchant	holdings
 execute align	none
@@ -110,125 +111,125 @@ forceload	engine
 forceload query	none
 function	call
 gamemode	engine
-gamerule	none
-gamerule advance_time value	engine
-gamerule advance_weather value	engine
-gamerule allow_entering_nether_using_portals value	engine
-gamerule block_drops value	engine
-gamerule block_explosion_drop_decay value	engine
-gamerule command_block_output value	engine
-gamerule command_blocks_work value	engine
-gamerule drowning_damage value	engine
-gamerule elytra_movement_check value	engine
-gamerule ender_pearls_vanish_on_death value	engine
-gamerule entity_drops value	engine
-gamerule fall_damage value	engine
-gamerule fire_damage value	engine
-gamerule fire_spread_radius_around_player value	engine
-gamerule forgive_dead_players value	engine
-gamerule freeze_damage value	engine
-gamerule global_sound_events value	engine
-gamerule immediate_respawn value	engine
-gamerule keep_inventory value	engine
-gamerule lava_source_conversion value	engine
-gamerule limited_crafting value	engine
-gamerule locator_bar value	engine
-gamerule log_admin_commands value	engine
-gamerule max_block_modifications value	engine
-gamerule max_command_forks value	engine
-gamerule max_command_sequence_length value	engine
-gamerule max_entity_cramming value	engine
-gamerule max_minecart_speed value	engine
-gamerule max_snow_accumulation_height value	engine
-gamerule minecraft:advance_time value	engine
-gamerule minecraft:advance_weather value	engine
-gamerule minecraft:allow_entering_nether_using_portals value	engine
-gamerule minecraft:block_drops value	engine
-gamerule minecraft:block_explosion_drop_decay value	engine
-gamerule minecraft:command_block_output value	engine
-gamerule minecraft:command_blocks_work value	engine
-gamerule minecraft:drowning_damage value	engine
-gamerule minecraft:elytra_movement_check value	engine
-gamerule minecraft:ender_pearls_vanish_on_death value	engine
-gamerule minecraft:entity_drops value	engine
-gamerule minecraft:fall_damage value	engine
-gamerule minecraft:fire_damage value	engine
-gamerule minecraft:fire_spread_radius_around_player value	engine
-gamerule minecraft:forgive_dead_players value	engine
-gamerule minecraft:freeze_damage value	engine
-gamerule minecraft:global_sound_events value	engine
-gamerule minecraft:immediate_respawn value	engine
-gamerule minecraft:keep_inventory value	engine
-gamerule minecraft:lava_source_conversion value	engine
-gamerule minecraft:limited_crafting value	engine
-gamerule minecraft:locator_bar value	engine
-gamerule minecraft:log_admin_commands value	engine
-gamerule minecraft:max_block_modifications value	engine
-gamerule minecraft:max_command_forks value	engine
-gamerule minecraft:max_command_sequence_length value	engine
-gamerule minecraft:max_entity_cramming value	engine
-gamerule minecraft:max_minecart_speed value	engine
-gamerule minecraft:max_snow_accumulation_height value	engine
-gamerule minecraft:mob_drops value	engine
-gamerule minecraft:mob_explosion_drop_decay value	engine
-gamerule minecraft:mob_griefing value	engine
-gamerule minecraft:natural_health_regeneration value	engine
-gamerule minecraft:player_movement_check value	engine
-gamerule minecraft:players_nether_portal_creative_delay value	engine
-gamerule minecraft:players_nether_portal_default_delay value	engine
-gamerule minecraft:players_sleeping_percentage value	engine
-gamerule minecraft:projectiles_can_break_blocks value	engine
-gamerule minecraft:pvp value	engine
-gamerule minecraft:raids value	engine
-gamerule minecraft:random_tick_speed value	engine
-gamerule minecraft:reduced_debug_info value	engine
-gamerule minecraft:respawn_radius value	engine
-gamerule minecraft:send_command_feedback value	engine
-gamerule minecraft:show_advancement_messages value	engine
-gamerule minecraft:show_death_messages value	engine
-gamerule minecraft:spawn_mobs value	engine
-gamerule minecraft:spawn_monsters value	engine
-gamerule minecraft:spawn_patrols value	engine
-gamerule minecraft:spawn_phantoms value	engine
-gamerule minecraft:spawn_wandering_traders value	engine
-gamerule minecraft:spawn_wardens value	engine
-gamerule minecraft:spawner_blocks_work value	engine
-gamerule minecraft:spectators_generate_chunks value	engine
-gamerule minecraft:spread_vines value	engine
-gamerule minecraft:tnt_explodes value	engine
-gamerule minecraft:tnt_explosion_drop_decay value	engine
-gamerule minecraft:universal_anger value	engine
-gamerule minecraft:water_source_conversion value	engine
-gamerule mob_drops value	engine
-gamerule mob_explosion_drop_decay value	engine
-gamerule mob_griefing value	engine
-gamerule natural_health_regeneration value	engine
-gamerule player_movement_check value	engine
-gamerule players_nether_portal_creative_delay value	engine
-gamerule players_nether_portal_default_delay value	engine
-gamerule players_sleeping_percentage value	engine
-gamerule projectiles_can_break_blocks value	engine
-gamerule pvp value	engine
-gamerule raids value	engine
-gamerule random_tick_speed value	engine
-gamerule reduced_debug_info value	engine
-gamerule respawn_radius value	engine
-gamerule send_command_feedback value	engine
-gamerule show_advancement_messages value	engine
-gamerule show_death_messages value	engine
-gamerule spawn_mobs value	engine
-gamerule spawn_monsters value	engine
-gamerule spawn_patrols value	engine
-gamerule spawn_phantoms value	engine
-gamerule spawn_wandering_traders value	engine
-gamerule spawn_wardens value	engine
-gamerule spawner_blocks_work value	engine
-gamerule spectators_generate_chunks value	engine
-gamerule spread_vines value	engine
-gamerule tnt_explodes value	engine
-gamerule tnt_explosion_drop_decay value	engine
-gamerule universal_anger value	engine
-gamerule water_source_conversion value	engine
+gamerule	engine
+gamerule advance_time $	none
+gamerule advance_weather $	none
+gamerule allow_entering_nether_using_portals $	none
+gamerule block_drops $	none
+gamerule block_explosion_drop_decay $	none
+gamerule command_block_output $	none
+gamerule command_blocks_work $	none
+gamerule drowning_damage $	none
+gamerule elytra_movement_check $	none
+gamerule ender_pearls_vanish_on_death $	none
+gamerule entity_drops $	none
+gamerule fall_damage $	none
+gamerule fire_damage $	none
+gamerule fire_spread_radius_around_player $	none
+gamerule forgive_dead_players $	none
+gamerule freeze_damage $	none
+gamerule global_sound_events $	none
+gamerule immediate_respawn $	none
+gamerule keep_inventory $	none
+gamerule lava_source_conversion $	none
+gamerule limited_crafting $	none
+gamerule locator_bar $	none
+gamerule log_admin_commands $	none
+gamerule max_block_modifications $	none
+gamerule max_command_forks $	none
+gamerule max_command_sequence_length $	none
+gamerule max_entity_cramming $	none
+gamerule max_minecart_speed $	none
+gamerule max_snow_accumulation_height $	none
+gamerule minecraft:advance_time $	none
+gamerule minecraft:advance_weather $	none
+gamerule minecraft:allow_entering_nether_using_portals $	none
+gamerule minecraft:block_drops $	none
+gamerule minecraft:block_explosion_drop_decay $	none
+gamerule minecraft:command_block_output $	none
+gamerule minecraft:command_blocks_work $	none
+gamerule minecraft:drowning_damage $	none
+gamerule minecraft:elytra_movement_check $	none
+gamerule minecraft:ender_pearls_vanish_on_death $	none
+gamerule minecraft:entity_drops $	none
+gamerule minecraft:fall_damage $	none
+gamerule minecraft:fire_damage $	none
+gamerule minecraft:fire_spread_radius_around_player $	none
+gamerule minecraft:forgive_dead_players $	none
+gamerule minecraft:freeze_damage $	none
+gamerule minecraft:global_sound_events $	none
+gamerule minecraft:immediate_respawn $	none
+gamerule minecraft:keep_inventory $	none
+gamerule minecraft:lava_source_conversion $	none
+gamerule minecraft:limited_crafting $	none
+gamerule minecraft:locator_bar $	none
+gamerule minecraft:log_admin_commands $	none
+gamerule minecraft:max_block_modifications $	none
+gamerule minecraft:max_command_forks $	none
+gamerule minecraft:max_command_sequence_length $	none
+gamerule minecraft:max_entity_cramming $	none
+gamerule minecraft:max_minecart_speed $	none
+gamerule minecraft:max_snow_accumulation_height $	none
+gamerule minecraft:mob_drops $	none
+gamerule minecraft:mob_explosion_drop_decay $	none
+gamerule minecraft:mob_griefing $	none
+gamerule minecraft:natural_health_regeneration $	none
+gamerule minecraft:player_movement_check $	none
+gamerule minecraft:players_nether_portal_creative_delay $	none
+gamerule minecraft:players_nether_portal_default_delay $	none
+gamerule minecraft:players_sleeping_percentage $	none
+gamerule minecraft:projectiles_can_break_blocks $	none
+gamerule minecraft:pvp $	none
+gamerule minecraft:raids $	none
+gamerule minecraft:random_tick_speed $	none
+gamerule minecraft:reduced_debug_info $	none
+gamerule minecraft:respawn_radius $	none
+gamerule minecraft:send_command_feedback $	none
+gamerule minecraft:show_advancement_messages $	none
+gamerule minecraft:show_death_messages $	none
+gamerule minecraft:spawn_mobs $	none
+gamerule minecraft:spawn_monsters $	none
+gamerule minecraft:spawn_patrols $	none
+gamerule minecraft:spawn_phantoms $	none
+gamerule minecraft:spawn_wandering_traders $	none
+gamerule minecraft:spawn_wardens $	none
+gamerule minecraft:spawner_blocks_work $	none
+gamerule minecraft:spectators_generate_chunks $	none
+gamerule minecraft:spread_vines $	none
+gamerule minecraft:tnt_explodes $	none
+gamerule minecraft:tnt_explosion_drop_decay $	none
+gamerule minecraft:universal_anger $	none
+gamerule minecraft:water_source_conversion $	none
+gamerule mob_drops $	none
+gamerule mob_explosion_drop_decay $	none
+gamerule mob_griefing $	none
+gamerule natural_health_regeneration $	none
+gamerule player_movement_check $	none
+gamerule players_nether_portal_creative_delay $	none
+gamerule players_nether_portal_default_delay $	none
+gamerule players_sleeping_percentage $	none
+gamerule projectiles_can_break_blocks $	none
+gamerule pvp $	none
+gamerule raids $	none
+gamerule random_tick_speed $	none
+gamerule reduced_debug_info $	none
+gamerule respawn_radius $	none
+gamerule send_command_feedback $	none
+gamerule show_advancement_messages $	none
+gamerule show_death_messages $	none
+gamerule spawn_mobs $	none
+gamerule spawn_monsters $	none
+gamerule spawn_patrols $	none
+gamerule spawn_phantoms $	none
+gamerule spawn_wandering_traders $	none
+gamerule spawn_wardens $	none
+gamerule spawner_blocks_work $	none
+gamerule spectators_generate_chunks $	none
+gamerule spread_vines $	none
+gamerule tnt_explodes $	none
+gamerule tnt_explosion_drop_decay $	none
+gamerule universal_anger $	none
+gamerule water_source_conversion $	none
 give	holdings
 help	none
 item	holdings
@@ -249,14 +250,15 @@ place	space
 playsound	none
 publish	server
 random reset	engine
-random roll	none
-random roll range sequence	engine
-random value	none
-random value range sequence	engine
+random roll	engine
+random roll range $	none
+random value	engine
+random value range $	none
 recipe	holdings
 reload	server
-return	none
-return run	call
+return	call
+return fail	none
+return value	none
 ride	bodies
 rotate	bodies
 save-all	server
