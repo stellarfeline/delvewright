@@ -62,6 +62,7 @@ mod codes;
 mod cohabit;
 mod combat;
 mod command_walk;
+mod content_copy;
 mod continuity;
 mod crosshair;
 mod cutscene_rejoin;

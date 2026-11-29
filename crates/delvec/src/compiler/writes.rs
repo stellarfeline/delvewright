@@ -7,9 +7,16 @@
 //! clause takes the class of the longest row that is a prefix of its path
 //! ([`Clause::path`]); a clause no row reaches is [`WriteClass::Any`], so the
 //! table is total by construction and an unmeasured path is never read as
-//! harmless. [`WriteTable::coverage`] holds the table to the tree: every row
-//! names a path the tree holds, and every clause end the tree holds
-//! ([`CommandTree::clause_ends`]) is reached by a row.
+//! harmless. A path ending in [`END`] is an **end row**: it matches only a
+//! clause that ends at the node before it, and is longer than that node's row.
+//!
+//! **A longer row only loosens.** No row is more adverse than a shorter row
+//! that is a prefix of it ([`WriteTable::adverse_prefixes`]): a root holds the
+//! most adverse class of everything beneath it, and a longer row or an end row
+//! states the exception that is less, so a write nobody entered takes the
+//! adverse class and never the harmless one. [`WriteTable::coverage`] holds the
+//! table to the tree: every row names a path the tree holds, and every clause
+//! end the tree holds ([`CommandTree::clause_ends`]) is reached by a row.
 //!
 //! The table is read off the clauses of a parse ([`CommandTree::parse_line`]),
 //! never off a line's text. Each row is read against the pinned game in
@@ -17,6 +24,10 @@
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
+
+/// The last segment of an end row's path: the row matches only a clause that
+/// ends at the node before it.
+pub const END: &str = "$";
 
 pub use crate::compiler::authored::WriteClass;
 use crate::compiler::commands::{Clause, CommandTree};
@@ -160,6 +171,13 @@ impl WriteTable {
             if path.iter().any(String::is_empty) {
                 return Err(format!("line {line}: an empty node name in `{}`", cols[0]));
             }
+            if path[..path.len() - 1].iter().any(|s| s == END) || path == [END] {
+                return Err(format!(
+                    "line {line}: `{END}` ends an end row and follows a node; `{}` is not that \
+                     shape",
+                    cols[0]
+                ));
+            }
             let class = WriteClass::parse(cols[1])
                 .ok_or_else(|| format!("line {line}: no class `{}`", cols[1]))?;
             if class == WriteClass::Any {
@@ -204,12 +222,19 @@ impl WriteTable {
         self.rows.values()
     }
 
-    /// The class of a path of node names: the longest row that is a prefix.
+    /// The class of the path of node names a clause ends at: the end row of
+    /// that node, else the longest row that is a prefix.
     pub fn class_of_path<S: AsRef<str>>(&self, path: &[S]) -> Classed<'_> {
-        let path: Vec<String> = path.iter().map(|s| s.as_ref().to_string()).collect();
-        (1..=path.len())
-            .rev()
-            .find_map(|n| self.rows.get(&path[..n]))
+        let mut path: Vec<String> = path.iter().map(|s| s.as_ref().to_string()).collect();
+        path.push(END.to_string());
+        let ended = self.rows.get(&path);
+        path.pop();
+        ended
+            .or_else(|| {
+                (1..=path.len())
+                    .rev()
+                    .find_map(|n| self.rows.get(&path[..n]))
+            })
             .map_or(
                 Classed {
                     class: WriteClass::Any,
@@ -264,8 +289,12 @@ impl WriteTable {
             }
         }
         for row in self.rows.values() {
-            let path: Vec<&str> = row.path.iter().map(String::as_str).collect();
-            if !tree.holds_path(&path) {
+            let path: Vec<&str> = row.node().iter().map(String::as_str).collect();
+            // An end row names the node before its `$`, which must be one a
+            // clause can end at.
+            let names = tree.holds_path(&path)
+                && (!row.is_end() || ends.iter().any(|e| e.as_slice() == row.node()));
+            if !names {
                 c.rows_naming_nothing
                     .push(format!("line {}: {}", row.line, row.spelling()));
                 continue;
@@ -273,7 +302,7 @@ impl WriteTable {
             for arg in &row.store_args {
                 let named = ends.iter().any(|end| {
                     end.len() >= path.len()
-                        && end[..path.len()] == row.path[..]
+                        && end[..path.len()] == row.node()[..]
                         && end.contains(arg)
                 });
                 if !named {
@@ -286,6 +315,49 @@ impl WriteTable {
             }
         }
         c
+    }
+
+    /// **Every row more adverse than a shorter row that is a prefix of it**, as
+    /// `(longer, shorter)` pairs, with the number of pairs compared: what the
+    /// shape rule refuses. An end row's prefixes are the row of the node it
+    /// ends at and every row above it.
+    pub fn adverse_prefixes(&self) -> (usize, Vec<(&Row, &Row)>) {
+        let mut compared = 0;
+        let mut bad = Vec::new();
+        for row in self.rows.values() {
+            let node = row.node();
+            let top = if row.is_end() {
+                node.len()
+            } else {
+                node.len() - 1
+            };
+            for n in 1..=top {
+                if let Some(shorter) = self.rows.get(&node[..n]) {
+                    compared += 1;
+                    if row.class > shorter.class {
+                        bad.push((row, shorter));
+                    }
+                }
+            }
+        }
+        (compared, bad)
+    }
+}
+
+impl Row {
+    /// Whether the row is an end row.
+    pub fn is_end(&self) -> bool {
+        self.path.last().map(String::as_str) == Some(END)
+    }
+
+    /// The path of the node the row classes at: its path, less an end row's
+    /// [`END`].
+    pub fn node(&self) -> &[String] {
+        if self.is_end() {
+            &self.path[..self.path.len() - 1]
+        } else {
+            &self.path
+        }
     }
 }
 
@@ -389,14 +461,78 @@ mod tests {
         assert_eq!(c.stores_naming_nothing.len(), 1, "{c:?}");
     }
 
-    /// Deleting a row with no row above it leaves the clause ends under it to
-    /// `any`; each row's deletion is measured, and the rows whose deletion
-    /// falls back to a shorter row instead are counted and printed.
+    /// **No row is more adverse than a shorter row that is its prefix**
+    /// (spec-0144 §5.2): the pairs compared are printed, and none is red.
     #[test]
-    fn deleting_a_row_leaves_its_clause_ends_to_a_shorter_row_or_to_any() {
+    fn no_row_is_more_adverse_than_its_prefix() {
+        let (compared, bad) = WriteTable::pinned().adverse_prefixes();
+        println!(
+            "command write table: {compared} (row, shorter prefix row) pair(s) compared, {} more \
+             adverse than its prefix",
+            bad.len()
+        );
+        assert!(compared > 0, "the table holds rows beneath rows");
+        let named: Vec<String> = bad
+            .iter()
+            .map(|(r, s)| {
+                format!(
+                    "`{}` {} under `{}` {}",
+                    r.spelling(),
+                    r.class.word(),
+                    s.spelling(),
+                    s.class.word()
+                )
+            })
+            .collect();
+        assert!(named.is_empty(), "{named:#?}");
+    }
+
+    /// A planted row more adverse than its prefix is red, naming the pair.
+    #[test]
+    fn a_row_more_adverse_than_its_prefix_is_red() {
+        let text = include_str!("../../data/command-writes-1.21.11.tsv").replace(
+            "gamerule keep_inventory $\tnone",
+            "gamerule keep_inventory $\tserver",
+        );
+        let planted = WriteTable::parse(&text).unwrap();
+        let (_, bad) = planted.adverse_prefixes();
+        assert_eq!(bad.len(), 1, "{bad:?}");
+        assert_eq!(bad[0].0.spelling(), "gamerule keep_inventory $");
+        assert_eq!(bad[0].1.spelling(), "gamerule");
+    }
+
+    /// An end row matches only a clause that ends at its node: `gamerule
+    /// <rule>` is the query, and `gamerule <rule> value` is the engine's
+    /// root class.
+    #[test]
+    fn an_end_row_matches_only_the_clause_that_ends_at_its_node() {
+        let t = WriteTable::pinned();
+        let ended = t.class_of_path(&["gamerule", "keep_inventory"]);
+        assert_eq!(ended.class, WriteClass::None);
+        assert!(ended.row.is_some_and(Row::is_end));
+        let valued = t.class_of_path(&["gamerule", "keep_inventory", "value"]);
+        assert_eq!(valued.class, WriteClass::Engine);
+        assert_eq!(valued.row.map(Row::spelling).as_deref(), Some("gamerule"));
+        // An end row whose node is no clause end names nothing.
+        let c = WriteTable::parse("random roll $\tnone\n")
+            .unwrap()
+            .coverage(tree());
+        assert_eq!(
+            c.rows_naming_nothing,
+            vec!["line 1: random roll $".to_string()]
+        );
+        assert!(WriteTable::parse("gamerule $ x\tnone\n").is_err());
+    }
+
+    /// **No deletion admits more** (spec-0144 acceptance 5): deleting any one
+    /// row moves every clause end it classed to `any` or to a shorter row of a
+    /// class no less adverse. Asserted for every row; the deletions that go to
+    /// `any` and to a shorter row are counted and printed.
+    #[test]
+    fn deleting_a_row_admits_nothing_the_whole_table_refuses() {
         let full = WriteTable::pinned();
         let ends = tree().clause_ends();
-        let (mut to_any, mut to_shorter, mut to_less_adverse) = (0usize, 0usize, Vec::new());
+        let (mut to_any, mut to_shorter, mut looser) = (0usize, 0usize, Vec::new());
         for row in full.rows() {
             let mut cut = full.clone();
             cut.rows.remove(&row.path);
@@ -409,26 +545,32 @@ mod tests {
                 "row `{}` classes no clause end",
                 row.spelling()
             );
-            if under
-                .iter()
-                .all(|e| cut.class_of_path(e).class == WriteClass::Any)
-            {
+            let after: Vec<Classed<'_>> = under.iter().map(|e| cut.class_of_path(e)).collect();
+            if after.iter().all(|c| c.row.is_none()) {
                 to_any += 1;
             } else {
                 to_shorter += 1;
-                if under.iter().any(|e| cut.class_of_path(e).class < row.class) {
-                    to_less_adverse.push(row.spelling());
+            }
+            for (e, c) in under.iter().zip(&after) {
+                if c.class < row.class {
+                    looser.push(format!(
+                        "deleting `{}` ({}) leaves `{}` {}",
+                        row.spelling(),
+                        row.class.word(),
+                        e.join(" "),
+                        c.class.word()
+                    ));
                 }
             }
         }
         println!(
             "deleting one row of {}: {to_any} leave their clause ends to `any`, {to_shorter} \
-             fall back to a shorter row, {} of them to a class before their own ({})",
+             to a shorter row; {} clause end(s) loosened",
             full.rows().count(),
-            to_less_adverse.len(),
-            to_less_adverse.join("; ")
+            looser.len()
         );
         assert_eq!(to_any + to_shorter, full.rows().count());
+        assert!(looser.is_empty(), "{looser:#?}");
         // A planted perturbation: deleting the one `fill` row leaves `fill`
         // to `any`.
         let mut cut = full.clone();
@@ -495,6 +637,13 @@ mod tests {
         );
         assert_eq!(classes("gamerule keep_inventory")[0].0, W::None);
         assert_eq!(classes("gamerule keep_inventory true")[0].0, W::Engine);
+        assert_eq!(classes("difficulty")[0].0, W::None);
+        assert_eq!(classes("difficulty hard")[0].0, W::Engine);
+        assert_eq!(classes("random value 1..6")[0].0, W::None);
+        assert_eq!(classes("random value 1..6 own:dice")[0].0, W::Engine);
+        assert_eq!(classes("return 1")[0].0, W::None);
+        assert_eq!(classes("return fail")[0].0, W::None);
+        assert_eq!(classes("return run say hi")[0].0, W::Call);
         assert_eq!(classes("reload")[0].0, W::Server);
         assert_eq!(classes("kill @e[type=minecraft:zombie]")[0].0, W::Harm);
         assert_eq!(classes("give @s minecraft:stick 1")[0].0, W::Holdings);

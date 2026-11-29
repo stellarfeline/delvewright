@@ -5,7 +5,8 @@
 //! things, and no list of the engine's internals is kept by hand:
 //!
 //! - **the prefixes the emitter writes under**: [`OBJECTIVE_PREFIX`] for an
-//!   objective, [`TAG_PREFIX`] for a tag and a team, the namespace
+//!   objective, [`TAG_PREFIX`] for a tag, a team and a top-level key of a
+//!   stack's `custom_data` ([`CUSTOM_DATA_PREFIX`]), the namespace
 //!   [`ENGINE_NAMESPACE`] for a storage or a bossbar [read: the constants and
 //!   literals a search of `compiler::emit` finds; the test that every
 //!   objective, tag and team an emitted line of the gallery names carries its
@@ -34,6 +35,15 @@ pub const TAG_PREFIX: &str = "dw_";
 
 /// The namespace the engine's own storages and bossbars are in.
 pub const ENGINE_NAMESPACE: &str = "dw";
+
+/// The prefix every top-level key the engine writes into a stack's
+/// `minecraft:custom_data` carries (its mark, `dw_collect` and the like).
+pub const CUSTOM_DATA_PREFIX: &str = TAG_PREFIX;
+
+/// Whether a top-level key of a stack's `custom_data` is the engine's.
+pub fn custom_data_key_is_engines(key: &str) -> bool {
+    key.starts_with(CUSTOM_DATA_PREFIX)
+}
 
 /// A kind of name the engine holds: a store, or a team (which content never
 /// writes, and the engine keeps one of).

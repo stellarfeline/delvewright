@@ -151,6 +151,9 @@ pub enum StepKind {
     Argument {
         /// The parser (`minecraft:entity`, `brigadier:string`, …).
         parser: String,
+        /// The registry the parser's `registry` property names
+        /// (`minecraft:resource` of `minecraft:mob_effect`), when it has one.
+        registry: Option<String>,
     },
 }
 
@@ -172,7 +175,16 @@ impl Step {
     pub fn parser(&self) -> Option<&str> {
         match &self.kind {
             StepKind::Literal => None,
-            StepKind::Argument { parser } => Some(parser),
+            StepKind::Argument { parser, .. } => Some(parser),
+        }
+    }
+
+    /// The registry the argument's parser names in its `registry` property,
+    /// `None` for a literal or a parser with none.
+    pub fn registry(&self) -> Option<&str> {
+        match &self.kind {
+            StepKind::Literal => None,
+            StepKind::Argument { registry, .. } => registry.as_deref(),
         }
     }
 
@@ -472,10 +484,12 @@ impl CommandTree {
     /// reading of a line — its calls, its score reads, its forks, its writes —
     /// is taken from what it returns.
     ///
-    /// Where a line has more than one parse (`teleport @s 5 65 2` is both
-    /// `<targets> <location>` and two destinations of no arity), each is
-    /// returned, in the order the walk finds them: a literal before an
-    /// argument, arguments in the tree's order.
+    /// Where a line has more than one parse (`test runfailed 1` is both
+    /// `<numberOfTimes>` and `<onlyRequiredTests>`, since the walk reads
+    /// structure and not values), each is returned, in the order the walk
+    /// finds them: a literal before an argument, arguments in the tree's
+    /// order. `teleport @s 5 65 2` has one: the reading that takes `@s 5 65`
+    /// as a place leaves a token nothing takes.
     pub fn parse_line(&self, line: &str) -> Result<Vec<Parse>, CommandError> {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -615,7 +629,7 @@ impl CommandTree {
     ///
     /// Brigadier tries the literal first, then each argument branch
     /// (order-independent), and the walk keeps every branch that completes —
-    /// so an ambiguous line like `teleport @s 5 65 2` yields both parses.
+    /// so an ambiguous line like `test runfailed 1` yields both parses.
     ///
     /// `loose[k]` says the separator before `tokens[k]` was not exactly one
     /// space (see [`tokenize`]). Brigadier skips one `' '` between nodes and
@@ -664,6 +678,12 @@ impl CommandTree {
                 continue;
             }
             let parser = child.parser.clone().unwrap_or_default();
+            let registry = child
+                .properties
+                .as_ref()
+                .and_then(|p| p.get("registry"))
+                .and_then(|r| r.as_str())
+                .map(str::to_string);
             match arity(child) {
                 Arity::Greedy => {
                     // A chat message longer than the parser takes is a parse
@@ -679,7 +699,10 @@ impl CommandTree {
                     if child.executable {
                         steps.push(Step {
                             name: name.clone(),
-                            kind: StepKind::Argument { parser },
+                            kind: StepKind::Argument {
+                                parser: parser.clone(),
+                                registry: registry.clone(),
+                            },
                             tokens: w.tokens[i..].to_vec(),
                         });
                         let mut clauses = done.clone();
@@ -696,7 +719,10 @@ impl CommandTree {
                     if i + n <= w.tokens.len() && (i..i + n).all(|k| loose_ok(w, k)) {
                         steps.push(Step {
                             name: name.clone(),
-                            kind: StepKind::Argument { parser },
+                            kind: StepKind::Argument {
+                                parser: parser.clone(),
+                                registry: registry.clone(),
+                            },
                             tokens: w.tokens[i..i + n].to_vec(),
                         });
                         self.after(child, start, done, steps, i + n, w);

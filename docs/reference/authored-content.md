@@ -11,11 +11,45 @@ Every item stack — a class kit entry, a `loot` fill, a `give-item`, a worn pie
 | a key the pinned `data_component_type` registry does not hold | `DW1148` | write a component the game registers; the message names the nearest |
 | `custom_name`, `enchantments`, `stored_enchantments`, `potion_contents`, `fireworks` | `DW1152` | write the stack's own field (`name`, `enchantments`, `contents`, `fireworks`) |
 | a component of any class but `none` | `DW1149` | remove it; only what changes how a stack looks, sounds, reads or strikes is admitted |
+| a top-level `custom_data` key that begins `dw_` | `DW1150` | name the key outside the prefix; the engine's mark and the author's data are one compound on the stack |
 | a removal whose value is not `{}`, a `null`, one component under two keys | `DW0100` | as the message says |
 
 Admitted (class `none`): `banner_patterns`, `base_color`, `break_sound`, `custom_data`, `custom_model_data`, `damage_resistant`, `dyed_color`, `enchantable`, `enchantment_glint_override`, `item_model`, `item_name`, `lore`, `minimum_attack_charge`, `profile`, `rarity`, `repair_cost`, `swing_animation`, `tooltip_display`, `tooltip_style`, `trim`, `unbreakable`, `use_cooldown`, `weapon`.
 
 What the engine checks is the key and its class. Whether the game accepts the value is judged by the pinned server: the generated class-apply PackTest asserts each authored component of a kit stack, as an exact item-predicate test, on the player handed it.
+
+## A campaign's `content/`
+
+A campaign directory may hold `content/` beside its stage documents. A file at `content/<kind>/<path>.<ext>` ships in the delve's datapack at `data/<campaign id>/<kind>/<path>.<ext>`; it cannot reach another namespace.
+
+**The kinds.** `function` (`content/function/<path>.mcfunction`) and `tags/function` (`content/tags/function/<path>.json`, `{"values": [...]}`). Every other directory is refused.
+
+**A file.** Each path segment takes only `a-z`, `0-9`, `_`, `-` and `.`. A file is UTF-8 with no byte-order mark and lines ended by `\n` alone. Every file ships or is refused; there is no ignore list, and a symbolic link is refused.
+
+**Names.** A position is the compiler's, so content names things and never holds a coordinate. Run `delvec names <campaign>` before writing a file under `content/`, and take every name from its output.
+
+| Name | Takes | Expands to |
+|---|---|---|
+| `{{pos:<anchor>}}` | a point anchor | `x y z` |
+| `{{box:<id>}}` | a region anchor, an `area/…`, a `node/…` | `x1 y1 z1 x2 y2 z2`, the low corner then the high (what `fill`, `clone` and `if blocks` take) |
+| `{{within:<id>}}` | the ids `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…`, for inside a selector's brackets |
+| `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies |
+| `{{own:<path>}}` | a path `content/` holds | `<campaign id>:<path>` |
+
+A name is read everywhere in a file, quoted strings included, so `{{` cannot stand for itself: write the two characters apart. A JSON resource takes only `own`.
+
+**What a function line may do.** Every line is read by the command tree the pinned game parses, at the level a delve's functions run at. Reading anything is admitted: a score, a tag, a block, a body. Writing is judged by what the clause writes:
+
+| A line that | Code | Repair |
+|---|---|---|
+| does not parse, or needs a level above a function's (`op`, `stop`, `ban`, …), a macro line included | `DW1147` | write a command the game parses at `function-permission-level=2` |
+| names an id no pinned registry holds, or one in the campaign's namespace it does not ship | `DW1148` | name a registered id, or ship the file |
+| calls a function that is not the campaign's own | `DW1148` | call `{{own:<path>}}` of a file under `content/function/` (`#` before a tag) |
+| writes blocks, moves or makes a body, changes what a player holds, or harms (`setblock`, `fill`, `tp`, `summon`, `give`, `kill`, `effect`, …) | `DW1149` | remove the line; the story's documents say it |
+| sets a rule of the world (`gamerule … <value>`, `difficulty <level>`, `time set`, `weather`, `team` writes, …), or writes a store that is the engine's | `DW1150` | remove it, or name the store as the content's own: a literal name, outside `dw.` (objectives) and `dw_` (tags), in the campaign's namespace (storages, bossbars, advancements, stopwatches) |
+| acts on the server (`reload`, `datapack enable`, …) | `DW1151` | remove the line |
+
+At the build, a file whose shipped path the engine also writes, and a store a line of the engine's own names, are `DW1150`: rename the file or the store. A function nothing calls is counted and shipped.
 
 ## Record: what each row of the component table rests on
 
@@ -97,13 +131,21 @@ So spec-0144's statement holds on the server a delve ships, and does not hold on
 
 **U1 — the resource-location grammar.** Established from the same jar: `Identifier.validPathChar` admits `_`, `-`, `a` to `z`, `0` to `9`, `/` and `.`, and `Identifier.validNamespaceChar` the same without `/`. The path rule spec-0144 §2 states is that grammar.
 
+## Record: `{{` and the game's grammars (U2)
+
+A name opens at `{{` everywhere in an authored file, quoted strings included, which rests on no grammar the pinned game parses needing the two characters outside a quoted string.
+
+**Measured**: `tests/it/command_walk.rs` (`the_gallerys_emitted_tree_holds_no_double_brace`) searches every text file of the gallery's build for `{{`: 2,091 text files at the revision that adds this record, none holding it, so no line, JSON resource or SNBT value the engine writes for the pinned game needs the two characters. The search is the gallery's whole build, the player datapack, the PackTest and creator overlays and the validation ledgers included.
+
+**Stated, not read from the jar**: in JSON (RFC 8259 §4) `{` opens an object whose next token is a string or `}`, so `{{` stands only inside a string; SNBT writes a compound the same way, `{` followed by a key or `}`, and a list of compounds as `[{…},{…}]`. The SNBT half is the format as the game's own output writes it (every compound in the gallery's build) and was not read from the pinned jar's parser: a compound whose first key is itself a compound is not a form the engine writes, and whether the pinned parser would accept one is unread.
+
 ## Record: what each row of the command write table rests on
 
-`crates/delvec/data/command-writes-1.21.11.tsv` (spec-0144 §5.2) classes every clause of the pinned command tree; a clause no row reaches is `any`. Each row below states its class, the class that registers its root, the handler method(s) the row reaches, and the call(s) in their bytecode that make the class what it is (U5, for these rows).
+`crates/delvec/data/command-writes-1.21.11.tsv` (spec-0144 §5.2) classes every clause of the pinned command tree; a clause no row reaches is `any`. A clause takes the longest row that is a prefix of its path; a row ending in `$` matches only a clause that ends at the node before it. No row is more adverse than a shorter row that is its prefix: `gamerule`, `difficulty`, `random roll` and `random value` are `engine` with their queries as `$` rows of class `none`, and `return` is `call` with `return fail` and `return value` as `none`. Each row below states its class, the class that registers its root, the handler method(s) the row reaches, and the call(s) in their bytecode that make the class what it is (U5, for these rows).
 
 <!-- read-command-writes: begin -->
 
-Read by `tools/maintenance/read-command-writes.py` against the pinned server jar (`versions.toml [minecraft]`, sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the server mappings piston-meta publishes for the version (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), with `javap -p -c`. 314 of 314 row(s) read; for a `none` row, no handler named calls any of the 75 write calls the other rows cite.
+Read by `tools/maintenance/read-command-writes.py` against the pinned server jar (`versions.toml [minecraft]`, sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the server mappings piston-meta publishes for the version (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), with `javap -p -c`. 312 of 312 row(s) read; for a `none` row, no handler named calls any of the 75 write calls the other rows cite.
 
 | Row | Class | Registered by | Read site | Calls that make it so |
 |-----|-------|---------------|-----------|-----------------------|
@@ -148,11 +190,8 @@ Read by `tools/maintenance/read-command-writes.py` against the pinned server jar
 | `defaultgamemode` | `engine` | `DefaultGameModeCommands.register` | `DefaultGameModeCommands.setMode` | `MinecraftServer.setDefaultGameType` |
 | `deop` | `server` | `DeOpCommands.register` | `DeOpCommands.deopPlayers` | `MinecraftServer.kickUnlistedPlayers` |
 | `dialog` | `engine` | `DialogCommand.register` | `DialogCommand.showDialog` | `ServerPlayer.openDialog` |
-| `difficulty` | `none` | `DifficultyCommand.register` | `DifficultyCommand.lambda$register$3` | `LevelAccessor.getDifficulty` |
-| `difficulty easy` | `engine` | `DifficultyCommand.register` | `DifficultyCommand.setDifficulty` | `MinecraftServer.setDifficulty` |
-| `difficulty hard` | `engine` | `DifficultyCommand.register` | `DifficultyCommand.setDifficulty` | `MinecraftServer.setDifficulty` |
-| `difficulty normal` | `engine` | `DifficultyCommand.register` | `DifficultyCommand.setDifficulty` | `MinecraftServer.setDifficulty` |
-| `difficulty peaceful` | `engine` | `DifficultyCommand.register` | `DifficultyCommand.setDifficulty` | `MinecraftServer.setDifficulty` |
+| `difficulty` | `engine` | `DifficultyCommand.register` | `DifficultyCommand.setDifficulty` | `MinecraftServer.setDifficulty` |
+| `difficulty $` | `none` | `DifficultyCommand.register` | `DifficultyCommand.lambda$register$3` | `LevelAccessor.getDifficulty` |
 | `effect` | `bodies` | `EffectCommands.register` | `EffectCommands.giveEffect,clearEffect,clearEffects` | `LivingEntity.addEffect`, `LivingEntity.removeEffect` |
 | `enchant` | `holdings` | `EnchantCommand.register` | `EnchantCommand.enchant` | `ItemStack.enchant` |
 | `execute align` | `none` | `ExecuteCommand.register` | `ExecuteCommand.lambda$register$12` | `CommandSourceStack.withPosition` |
@@ -209,125 +248,125 @@ Read by `tools/maintenance/read-command-writes.py` against the pinned server jar
 | `forceload query` | `none` | `ForceLoadCommand.register` | `ForceLoadCommand.queryForceLoad,listForceLoad` | `ServerLevel.getForceLoadedChunks` |
 | `function` | `call` | `FunctionCommand.register` | `FunctionCommand` (every method) | `CallFunction."<init>"` |
 | `gamemode` | `engine` | `GameModeCommand.register` | `GameModeCommand.setGameMode` | `ServerPlayer.setGameMode` |
-| `gamerule` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
-| `gamerule advance_time value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule advance_weather value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule allow_entering_nether_using_portals value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule block_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule block_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule command_block_output value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule command_blocks_work value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule drowning_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule elytra_movement_check value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule ender_pearls_vanish_on_death value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule entity_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule fall_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule fire_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule fire_spread_radius_around_player value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule forgive_dead_players value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule freeze_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule global_sound_events value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule immediate_respawn value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule keep_inventory value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule lava_source_conversion value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule limited_crafting value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule locator_bar value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule log_admin_commands value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule max_block_modifications value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule max_command_forks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule max_command_sequence_length value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule max_entity_cramming value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule max_minecart_speed value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule max_snow_accumulation_height value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:advance_time value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:advance_weather value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:allow_entering_nether_using_portals value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:block_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:block_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:command_block_output value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:command_blocks_work value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:drowning_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:elytra_movement_check value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:ender_pearls_vanish_on_death value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:entity_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:fall_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:fire_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:fire_spread_radius_around_player value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:forgive_dead_players value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:freeze_damage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:global_sound_events value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:immediate_respawn value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:keep_inventory value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:lava_source_conversion value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:limited_crafting value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:locator_bar value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:log_admin_commands value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:max_block_modifications value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:max_command_forks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:max_command_sequence_length value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:max_entity_cramming value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:max_minecart_speed value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:max_snow_accumulation_height value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:mob_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:mob_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:mob_griefing value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:natural_health_regeneration value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:player_movement_check value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:players_nether_portal_creative_delay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:players_nether_portal_default_delay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:players_sleeping_percentage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:projectiles_can_break_blocks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:pvp value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:raids value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:random_tick_speed value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:reduced_debug_info value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:respawn_radius value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:send_command_feedback value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:show_advancement_messages value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:show_death_messages value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:spawn_mobs value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:spawn_monsters value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:spawn_patrols value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:spawn_phantoms value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:spawn_wandering_traders value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:spawn_wardens value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:spawner_blocks_work value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:spectators_generate_chunks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:spread_vines value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:tnt_explodes value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:tnt_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:universal_anger value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule minecraft:water_source_conversion value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule mob_drops value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule mob_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule mob_griefing value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule natural_health_regeneration value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule player_movement_check value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule players_nether_portal_creative_delay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule players_nether_portal_default_delay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule players_sleeping_percentage value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule projectiles_can_break_blocks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule pvp value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule raids value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule random_tick_speed value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule reduced_debug_info value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule respawn_radius value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule send_command_feedback value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule show_advancement_messages value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule show_death_messages value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule spawn_mobs value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule spawn_monsters value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule spawn_patrols value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule spawn_phantoms value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule spawn_wandering_traders value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule spawn_wardens value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule spawner_blocks_work value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule spectators_generate_chunks value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule spread_vines value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule tnt_explodes value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule tnt_explosion_drop_decay value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule universal_anger value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
-| `gamerule water_source_conversion value` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule` | `engine` | `GameRuleCommand.register` | `GameRuleCommand.setRule` | `GameRules.set` |
+| `gamerule advance_time $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule advance_weather $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule allow_entering_nether_using_portals $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule block_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule block_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule command_block_output $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule command_blocks_work $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule drowning_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule elytra_movement_check $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule ender_pearls_vanish_on_death $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule entity_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule fall_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule fire_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule fire_spread_radius_around_player $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule forgive_dead_players $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule freeze_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule global_sound_events $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule immediate_respawn $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule keep_inventory $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule lava_source_conversion $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule limited_crafting $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule locator_bar $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule log_admin_commands $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_block_modifications $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_command_forks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_command_sequence_length $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_entity_cramming $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_minecart_speed $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule max_snow_accumulation_height $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:advance_time $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:advance_weather $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:allow_entering_nether_using_portals $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:block_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:block_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:command_block_output $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:command_blocks_work $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:drowning_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:elytra_movement_check $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:ender_pearls_vanish_on_death $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:entity_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:fall_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:fire_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:fire_spread_radius_around_player $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:forgive_dead_players $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:freeze_damage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:global_sound_events $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:immediate_respawn $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:keep_inventory $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:lava_source_conversion $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:limited_crafting $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:locator_bar $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:log_admin_commands $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_block_modifications $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_command_forks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_command_sequence_length $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_entity_cramming $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_minecart_speed $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:max_snow_accumulation_height $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:mob_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:mob_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:mob_griefing $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:natural_health_regeneration $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:player_movement_check $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:players_nether_portal_creative_delay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:players_nether_portal_default_delay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:players_sleeping_percentage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:projectiles_can_break_blocks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:pvp $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:raids $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:random_tick_speed $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:reduced_debug_info $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:respawn_radius $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:send_command_feedback $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:show_advancement_messages $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:show_death_messages $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_mobs $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_monsters $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_patrols $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_phantoms $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_wandering_traders $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawn_wardens $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spawner_blocks_work $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spectators_generate_chunks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:spread_vines $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:tnt_explodes $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:tnt_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:universal_anger $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule minecraft:water_source_conversion $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule mob_drops $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule mob_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule mob_griefing $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule natural_health_regeneration $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule player_movement_check $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule players_nether_portal_creative_delay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule players_nether_portal_default_delay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule players_sleeping_percentage $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule projectiles_can_break_blocks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule pvp $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule raids $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule random_tick_speed $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule reduced_debug_info $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule respawn_radius $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule send_command_feedback $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule show_advancement_messages $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule show_death_messages $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_mobs $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_monsters $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_patrols $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_phantoms $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_wandering_traders $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawn_wardens $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spawner_blocks_work $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spectators_generate_chunks $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule spread_vines $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule tnt_explodes $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule tnt_explosion_drop_decay $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule universal_anger $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
+| `gamerule water_source_conversion $` | `none` | `GameRuleCommand.register` | `GameRuleCommand.queryRule` | `GameRules.get` |
 | `give` | `holdings` | `GiveCommand.register` | `GiveCommand.giveItem` | `Inventory.add` |
 | `help` | `none` | `HelpCommand.register` | `HelpCommand` (every method) | `CommandSourceStack.sendSuccess` |
 | `item` | `holdings` | `ItemCommands.register` | `ItemCommands.setEntityItem,setBlockItem` | `SlotAccess.set`, `Container.setItem` |
@@ -348,14 +387,15 @@ Read by `tools/maintenance/read-command-writes.py` against the pinned server jar
 | `playsound` | `none` | `PlaySoundCommand.register` | `PlaySoundCommand.playSound` | `ClientboundSoundPacket."<init>"` |
 | `publish` | `server` | `PublishCommand.register` | `PublishCommand.publish` | `MinecraftServer.publishServer` |
 | `random reset` | `engine` | `RandomCommand.register` | `RandomCommand.resetSequence,resetAllSequences` | `RandomSequences.reset`, `RandomSequences.clear` |
-| `random roll` | `none` | `RandomCommand.register` | `RandomCommand.randomSample` | `Level.getRandom`; `ServerLevel.getRandomSequence` only on the branch another row classes (read by hand) |
-| `random roll range sequence` | `engine` | `RandomCommand.register` | `RandomCommand.randomSample` | `ServerLevel.getRandomSequence` |
-| `random value` | `none` | `RandomCommand.register` | `RandomCommand.randomSample` | `Level.getRandom`; `ServerLevel.getRandomSequence` only on the branch another row classes (read by hand) |
-| `random value range sequence` | `engine` | `RandomCommand.register` | `RandomCommand.randomSample` | `ServerLevel.getRandomSequence` |
+| `random roll` | `engine` | `RandomCommand.register` | `RandomCommand.randomSample` | `ServerLevel.getRandomSequence` |
+| `random roll range $` | `none` | `RandomCommand.register` | `RandomCommand.randomSample` | `Level.getRandom`; `ServerLevel.getRandomSequence` only on the branch another row classes (read by hand) |
+| `random value` | `engine` | `RandomCommand.register` | `RandomCommand.randomSample` | `ServerLevel.getRandomSequence` |
+| `random value range $` | `none` | `RandomCommand.register` | `RandomCommand.randomSample` | `Level.getRandom`; `ServerLevel.getRandomSequence` only on the branch another row classes (read by hand) |
 | `recipe` | `holdings` | `RecipeCommand.register` | `RecipeCommand.giveRecipes,takeRecipes` | `ServerPlayer.awardRecipes`, `ServerPlayer.resetRecipes` |
 | `reload` | `server` | `ReloadCommand.register` | `ReloadCommand.reloadPacks` | `MinecraftServer.reloadResources` |
-| `return` | `none` | `ReturnCommand.register` | `ReturnCommand` (every method) | `ReturnCommand$ReturnValueCustomExecutor."<init>"` |
-| `return run` | `call` | `ReturnCommand.register` | `ReturnCommand` (every method) | `ReturnCommand$ReturnFromCommandCustomModifier."<init>"` |
+| `return` | `call` | `ReturnCommand.register` | `ReturnCommand` (every method) | `ReturnCommand$ReturnFromCommandCustomModifier."<init>"` |
+| `return fail` | `none` | `ReturnCommand.register` | `ReturnCommand` (every method) | `ReturnCommand$ReturnValueCustomExecutor."<init>"` |
+| `return value` | `none` | `ReturnCommand.register` | `ReturnCommand` (every method) | `ReturnCommand$ReturnValueCustomExecutor."<init>"` |
 | `ride` | `bodies` | `RideCommand.register` | `RideCommand.mount,dismount` | `Entity.startRiding`, `Entity.stopRiding` |
 | `rotate` | `bodies` | `RotateCommand.register` | `RotateCommand.rotate` | `Entity.forceSetRotation` |
 | `save-all` | `server` | `SaveAllCommand.register` | `SaveAllCommand.saveAll` | `MinecraftServer.saveEverything` |
