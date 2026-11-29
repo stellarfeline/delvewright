@@ -3603,7 +3603,7 @@ fn undatable_state(c: &Campaign) -> BTreeSet<String> {
             crate::compiler::plan::EffectRoot::ObjectiveComplete { .. }
                 | crate::compiler::plan::EffectRoot::QuestComplete(_)
         );
-        collect_undated_writes(effs, !dated, &mut out);
+        collect_undated_writes(effs, !dated, &mut out, delvewright_dsl::Conditions::of(c));
     });
     for s in &c.quests.content.stakes {
         out.insert(s.state.as_str().to_string());
@@ -3643,17 +3643,30 @@ fn undatable_state(c: &Campaign) -> BTreeSet<String> {
 /// The descent mirrors [`Flow::fire`] exactly — `sequence` steps and `on_arrive`
 /// bundles are replayed, `on_respawn` / `on_rest` / `on_caught` are not — so the
 /// two cannot disagree about which writes an ordered walk performs.
-fn collect_undated_writes(effs: &[QuestEffect], all: bool, out: &mut BTreeSet<String>) {
+///
+/// A write under a condition the replay cannot lean on (spec-0145 §7) is
+/// undated too, with everything nested under it: the replay reads that
+/// gate shut, and a proof that needs the write not to happen reads it open,
+/// so no ordered walk dates it.
+fn collect_undated_writes(
+    effs: &[QuestEffect],
+    all: bool,
+    out: &mut BTreeSet<String>,
+    conditions: &delvewright_dsl::Conditions,
+) {
     for e in effs {
         let reaction = matches!(
             &e.verb,
             Verb::SetCheckpoint { .. } | Verb::Bonfire { .. } | Verb::BeginStealth { .. }
         );
-        if all && let Some((id, _)) = e.writes_state() {
+        let unleaned = !e.gate().to_act(conditions).shut_by().is_empty();
+        if (all || unleaned)
+            && let Some((id, _)) = e.writes_state()
+        {
             out.insert(id.as_str().to_string());
         }
         for list in e.nested_effect_lists() {
-            collect_undated_writes(list, all || reaction, out);
+            collect_undated_writes(list, all || reaction || unleaned, out, conditions);
         }
     }
 }

@@ -1553,6 +1553,156 @@ mod tests {
             .unwrap_or_else(|e| panic!("`{clause}` is not one test: {e:?}"))
     }
 
+    /// **The story atom is the gate's term** (acceptance 7, spec-0145 §4.2): a
+    /// generated set of clauses, each form over one flag and one datum, is
+    /// read off its parse and lowered, and compared with the gate terms
+    /// written by hand for the same meaning; `unless` of a two-sided range and
+    /// a flag read by another range do not lower.
+    #[test]
+    fn every_story_form_lowers_to_the_gate_terms_written_by_hand() {
+        use delvewright_dsl::{CompareOp::*, FlagId, StateCompare, StateId, Terms, lower_story};
+        let cmp = |op, value| StateCompare {
+            state: StateId("state/laps".into()),
+            op,
+            value,
+        };
+        let flag = |f: &str| vec![FlagId(f.into())];
+        let mut cases: Vec<(String, Option<Terms>)> = vec![
+            (
+                "if score #dw_party dw.f_gate matches 1".into(),
+                Some(Terms {
+                    requires_flags: flag("flag/gate"),
+                    ..Terms::default()
+                }),
+            ),
+            (
+                "unless score #dw_party dw.f_gate matches 1".into(),
+                Some(Terms {
+                    forbids_flags: flag("flag/gate"),
+                    ..Terms::default()
+                }),
+            ),
+            ("if score #dw_party dw.f_gate matches 0".into(), None),
+            ("if score #dw_party dw.f_gate matches 1..".into(), None),
+        ];
+        for n in [-3, 0, 1, 5] {
+            let one = |t: Vec<StateCompare>| {
+                Some(Terms {
+                    requires_state: t,
+                    ..Terms::default()
+                })
+            };
+            let s = "#dw_party dw.s_laps";
+            cases.push((
+                format!("if score {s} matches {n}"),
+                one(vec![cmp(Equals, n)]),
+            ));
+            cases.push((
+                format!("if score {s} matches {n}.."),
+                one(vec![cmp(AtLeast, n)]),
+            ));
+            cases.push((
+                format!("if score {s} matches ..{n}"),
+                one(vec![cmp(AtMost, n)]),
+            ));
+            cases.push((
+                format!("if score {s} matches {n}..{}", n + 2),
+                one(vec![cmp(AtLeast, n), cmp(AtMost, n + 2)]),
+            ));
+            cases.push((
+                format!("unless score {s} matches {n}"),
+                one(vec![cmp(NotEquals, n)]),
+            ));
+            cases.push((
+                format!("unless score {s} matches {n}.."),
+                one(vec![cmp(AtMost, n - 1)]),
+            ));
+            cases.push((
+                format!("unless score {s} matches ..{n}"),
+                one(vec![cmp(AtLeast, n + 1)]),
+            ));
+            cases.push((format!("unless score {s} matches {n}..{}", n + 2), None));
+        }
+        let mut agreed = 0;
+        for (clause, want) in &cases {
+            let a = atom(clause, Subject::Party);
+            let got = match &a.form {
+                Form::Story { var, range } => {
+                    lower_story(var, a.polarity == Polarity::Unless, range.min, range.max).ok()
+                }
+                Form::Opaque(_) => None,
+                f => panic!("`{clause}` read as {f:?}"),
+            };
+            assert_eq!(&got, want, "`{clause}`");
+            // The lowered terms hold exactly where the hand-written gate does.
+            if let Some(t) = &got {
+                for v in -6..10 {
+                    let holds = |terms: &[StateCompare]| terms.iter().all(|c| c.holds(v));
+                    assert_eq!(
+                        holds(&t.requires_state),
+                        holds(&want.as_ref().unwrap().requires_state)
+                    );
+                }
+            }
+            agreed += 1;
+        }
+        println!(
+            "story atoms lowered: {agreed} of {} generated clause(s) agree with the gate terms \
+             written by hand",
+            cases.len()
+        );
+    }
+
+    /// A condition requiring `at-least 5` under a gate requiring `at-most 3` of
+    /// the same datum can never open (acceptance 7): the lowered gate is the
+    /// arithmetic `DW0847` reads.
+    #[test]
+    fn a_lowered_gate_that_contradicts_its_own_terms_never_opens() {
+        use delvewright_dsl::{
+            ClauseAtom, CompareOp, ConditionDecl, ConditionId, Conditions, Gate, StateCompare,
+            StateId, StateScope,
+        };
+        let decl = ConditionDecl {
+            id: ConditionId("condition/five".into()),
+            subject: StateScope::Party,
+            test: vec!["if score {{score:state/n}} matches 5..".into()],
+            note: None,
+        };
+        let t = Conditions::read(std::slice::from_ref(&decl), |_, _, _| ClauseAtom::Story {
+            var: "state/n".into(),
+            unless: false,
+            min: Some(5),
+            max: None,
+        });
+        let at_most = [StateCompare {
+            state: StateId("state/n".into()),
+            op: CompareOp::AtMost,
+            value: 3,
+        }];
+        let ids = [decl.id.clone()];
+        let g = Gate::of(&[], &[], &at_most, &ids);
+        assert!(
+            g.written().contradiction().is_none(),
+            "the written gate alone opens"
+        );
+        assert!(
+            g.to_abstain(&t).contradiction().is_some(),
+            "the lowered gate never does"
+        );
+        assert!(g.to_act(&t).contradiction().is_some());
+        // An opaque condition is shut to act and absent to abstain.
+        let o = Conditions::read(std::slice::from_ref(&decl), |_, _, _| ClauseAtom::Opaque {
+            why: "test".into(),
+        });
+        assert_eq!(g.to_act(&o).shut_by(), &ids[..]);
+        assert!(g.to_abstain(&o).shut_by().is_empty());
+        assert_eq!(g.to_abstain(&o).requires_state(), &at_most[..]);
+        assert!(
+            !g.to_act(&o).requires_flags().is_empty(),
+            "shut reads as a flag nothing sets"
+        );
+    }
+
     /// **The table is held to the tree** (acceptance criterion 3): every clause
     /// end under `execute if` is read by a row or opaque, the first count the
     /// sum of the other two; every row names a clause end. The same clause
