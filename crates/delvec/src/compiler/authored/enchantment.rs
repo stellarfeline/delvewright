@@ -424,7 +424,7 @@ mod tests {
                 .collect();
             let t = parse_table(&rest).unwrap();
             let cols: Vec<&str> = gone.split('\t').collect();
-            assert!(t.get(&(cols[0].to_string(), cols[1].to_string())).is_none());
+            assert!(!t.contains_key(&(cols[0].to_string(), cols[1].to_string())));
             to_any += 1;
         }
         println!(
