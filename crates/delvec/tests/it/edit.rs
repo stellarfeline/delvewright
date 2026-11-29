@@ -1061,9 +1061,12 @@ fn quests_with(extra: serde_json::Value) -> serde_json::Value {
 }
 
 /// A private prefab copy whose `hello-room.json` exposes an `anchor/trap` whose
-/// trigger cell is `[7, 1, 6]` and dispenser socket `[8, 1, 6]` — exactly the
-/// two cells the fixture's own `batch/hearth-nook` carves — with a pressure
-/// plate and a dispenser wired into them.
+/// trigger cell is `[7, 1, 6]` and dispenser socket `[9, 2, 6]` — both inside
+/// the box the fixture's own `batch/hearth-nook` carves — with a pressure plate
+/// and a dispenser standing in them. The dispenser stands one cell along and
+/// one up from the plate, with the dividing wall's stone between: out of the
+/// plate's reach and the reach of the cell above it (`DW1047`), since the
+/// engine fires it by command and nothing joins the two.
 fn prefabs_with_trap(name: &str) -> PathBuf {
     use delvec::admit::structure::{PaletteEntry, Structure};
 
@@ -1073,7 +1076,7 @@ fn prefabs_with_trap(name: &str) -> PathBuf {
     let mut meta: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     meta["anchors"]["anchor/trap"] =
-        serde_json::json!({ "pos": [7, 1, 6], "dispenser": [8, 1, 6] });
+        serde_json::json!({ "pos": [7, 1, 6], "dispenser": [9, 2, 6] });
     std::fs::write(&path, serde_json::to_string_pretty(&meta).unwrap()).unwrap();
     // **The dispenser socket is hardware, so the fixture wires one.** A trap's
     // `dispenser` is a claim about the piece's own bytes and `DW0888` holds it
@@ -1082,7 +1085,7 @@ fn prefabs_with_trap(name: &str) -> PathBuf {
     let nbt = dir.join("hello-room.nbt");
     let mut s = Structure::read(&std::fs::read(&nbt).unwrap()).unwrap();
     s.set_cell(
-        [8, 1, 6],
+        [9, 2, 6],
         PaletteEntry::simple("minecraft:dispenser"),
         Some(delvec::schem::nbt::Nbt::Compound(
             [(
@@ -1139,7 +1142,7 @@ fn edit_over_trap_hardware_is_dw0352() {
             "id": "batch/hearth-nook",
             "area": "area/keep",
             "edits": [
-                piece_box("region/nook", [7, 1, 6], [8, 2, 6]),
+                piece_box("region/nook", [7, 1, 6], [9, 2, 6]),
                 { "verb": "carve", "region": "region/nook" }
             ]
         }]),

@@ -50,6 +50,7 @@
 //! - [`deathplan`]: `validation/death-plan.json` — the bot tier's contract for dying.
 //! - [`design`]: the approved hour is the built hour — the design record against the world's reachable skies (`DW0890`).
 //! - [`detail`]: a place is detailed inside the box the whole gave it.
+//! - [`dispense`]: a trap's dispenser is fired by a command — its socket, facing and mouth resolved for the emitter, and the refusals of a dispense act that does nothing (`DW1167`) or cannot happen (`DW1166`), spec-0146.
 //! - [`eclipse`]: no body stands in front of an affordance the party clicks (`DW0359`), no affordance shares a cell with a sealed gate's hitboxes (`DW0422`), and no two affordances share a cell with each other (`DW0878`).
 //! - [`edit`]: the map editor's stage-7 edit-script replay.
 //! - [`emit`]: build the `<out>/` output tree (bytes), deterministically.

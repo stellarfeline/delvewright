@@ -401,6 +401,23 @@ fn no_source_file_outside_the_resolver_matches_an_entry_anchor_name() {
             "the LAYOUT GRAPH's `entry` field — which node the map is entered \
              at — which is a different vocabulary from an anchor's name",
         ),
+        // Arrived with the signal rule (spec-0146 §6), which this sweep
+        // predates: `entry` is a BLOCK's behaviour class — a block whose own
+        // state a player's input sets — and the signal ledger names each
+        // source cell's class by it. It is asked of a block id, never of an
+        // anchor.
+        (
+            "signal.rs",
+            "SourceClass::Entry => \"entry\",",
+            "the signal ledger's name for a source cell's behaviour CLASS (a \
+             block a player's input sets), a different vocabulary from an \
+             anchor's name",
+        ),
+        (
+            "tests.rs",
+            "j[\"source_cells\"][0][\"class\"], \"entry\"",
+            "the signal ledger's test reading that behaviour class back",
+        ),
     ];
 
     // The package's sources: the compiler and the binary that mounts it.

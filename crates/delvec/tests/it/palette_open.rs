@@ -40,12 +40,37 @@ fn entry(id: &str) -> PaletteEntry {
     PaletteEntry::with_props(id, &props)
 }
 
-/// The clean room with every block of `ids` standing on its floor.
+/// Where each block stands on the clean room's floor. The two that originate
+/// a signal (the lever and the jukebox) stand along the north wall, the inert
+/// three in the row in front of them, and the five that read one (the note
+/// block, the piston, the dispenser and the two heads) two rows further on,
+/// so no origin reaches a reader through a face or through a conductor beside
+/// it (`DW1047`): a piece that wires a source to a reader is refused whatever
+/// blocks it is built from, and this one wires nothing.
+const CELLS: &[(&str, [i32; 3])] = &[
+    ("minecraft:lever", [1, 1, 1]),
+    ("minecraft:jukebox", [3, 1, 1]),
+    ("minecraft:dragon_egg", [1, 1, 2]),
+    ("minecraft:conduit", [3, 1, 2]),
+    ("minecraft:spawner", [5, 1, 2]),
+    ("minecraft:note_block", [1, 1, 4]),
+    ("minecraft:piston", [2, 1, 4]),
+    ("minecraft:dispenser", [3, 1, 4]),
+    ("minecraft:dragon_head", [4, 1, 4]),
+    ("minecraft:dragon_wall_head", [5, 1, 4]),
+    ("minecraft:command_block", [5, 1, 5]),
+];
+
+/// The clean room with every block of `ids` standing on its floor, each in
+/// its cell of [`CELLS`].
 fn piece(ids: &[&str]) -> Structure {
     let mut s = fixtures::clean_room();
-    for (i, id) in ids.iter().enumerate() {
-        let i = i as i32;
-        s.set_cell([1 + i % 5, 1, 1 + i / 5], entry(id), None);
+    for id in ids {
+        let (_, cell) = CELLS
+            .iter()
+            .find(|(b, _)| b == id)
+            .unwrap_or_else(|| panic!("{id} has no cell in the fixture"));
+        s.set_cell(*cell, entry(id), None);
     }
     s
 }
