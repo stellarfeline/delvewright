@@ -49,6 +49,8 @@ A name is read everywhere in a file, quoted strings included, so `{{` cannot sta
 | sets a rule of the world (`gamerule … <value>`, `difficulty <level>`, `time set`, `weather`, `team` writes, …), or writes a store that is the engine's | `DW1150` | remove it, or name the store as the content's own: a literal name, outside `dw.` (objectives) and `dw_` (tags), in the campaign's namespace (storages, bossbars, advancements, stopwatches) |
 | acts on the server (`reload`, `datapack enable`, …) | `DW1151` | remove the line |
 
+**Calling a function from the story.** `{"type": "run", "function": "<path>"}` in any effect bundle calls the file `content/function/<path>.mcfunction` (the path, with no extension and no namespace) where it stands in the bundle, in the same tick. With no `audience` and no `in` it is one call and the function is promised no executor and no position; with an `audience` (`party`, `actor`, a wave's or an actor's bodies) or an `in` it runs once as each one addressed, at its place. A path the campaign ships nothing at is `DW1148`; `repeat` on it is `DW1102` (a function that wants a cadence schedules itself); a function that calls itself with no count that bounds it is `DW0984`. Take the path from the `{{own:<path>}}` rows of `delvec names`.
+
 At the build, a file whose shipped path the engine also writes, and a store a line of the engine's own names, are `DW1150`: rename the file or the store. A function nothing calls is counted and shipped.
 
 ## Record: what each row of the component table rests on

@@ -127,15 +127,19 @@ fn content_diags(c: &Campaign, inputs: &BTreeMap<String, Vec<u8>>) -> Vec<Diagno
 /// the engine's own effect on that body names.
 fn engine_selector(audience: &Value) -> String {
     let (c, inputs) = campaign(
-        vec![json!({"type": "clear-effect", "audience": audience})],
+        vec![json!({"type": "clear-effect", "effect": "minecraft:glowing", "audience": audience})],
         &[],
     );
     let out = try_build(&c, &inputs).expect("the reference builds");
     let sel = functions(&out)
         .into_values()
         .flatten()
-        .find_map(|l| l.strip_prefix("effect clear ").map(str::to_string))
-        .expect("the reference emits `effect clear <selector>`");
+        .find_map(|l| {
+            l.strip_prefix("effect clear ")
+                .and_then(|r| r.strip_suffix(" minecraft:glowing"))
+                .map(str::to_string)
+        })
+        .expect("the reference emits `effect clear <selector> minecraft:glowing`");
     sel
 }
 
