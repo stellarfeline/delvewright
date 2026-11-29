@@ -1427,11 +1427,14 @@ pub fn trap_trigger_block(trigger: delvewright_dsl::TrapTrigger) -> &'static str
 }
 
 /// Every structure `plan` places, read from `dir`, with each trap's trigger
-/// block written into its trigger cell.
+/// block written into its trigger cell, and a dispenser facing west into each
+/// trap's `dispenser` socket.
 ///
-/// A trap's trigger is hardware the piece places (`DW0917`), and the shared
-/// test library's pieces carry none: a fixture that hangs a trap on an existing
-/// anchor is a piece that places the trigger there, and this is that piece.
+/// A trap's trigger and its dispenser are hardware the piece places (`DW0917`,
+/// `DW1167`), and the shared test library's pieces carry none: a fixture that
+/// hangs a trap on an existing anchor is a piece that places them there, and
+/// this is that piece. Every socket the fixtures name has open air to its
+/// west, the mouth the engine shoots into (`DW1166`).
 /// Only identity-rotated templates are written; a trap cell no such template
 /// covers is left alone, so the build says `DW0917` rather than this helper
 /// guessing.
@@ -1458,6 +1461,29 @@ pub fn plan_structures_with_trap_triggers(
                                 None,
                             );
                             placed = true;
+                        }
+                        if let Some(c) = trap.dispenser {
+                            let local = [c[0] - t.pos[0], c[1] - t.pos[1], c[2] - t.pos[2]];
+                            if s.in_bounds(local) {
+                                s.set_cell(
+                                    local,
+                                    PaletteEntry::with_props(
+                                        "minecraft:dispenser",
+                                        &[("facing", "west"), ("triggered", "false")],
+                                    ),
+                                    Some(delvec::schem::nbt::Nbt::Compound(
+                                        [(
+                                            "id".to_string(),
+                                            delvec::schem::nbt::Nbt::String(
+                                                "minecraft:dispenser".to_string(),
+                                            ),
+                                        )]
+                                        .into_iter()
+                                        .collect(),
+                                    )),
+                                );
+                                placed = true;
+                            }
                         }
                     }
                     if placed {

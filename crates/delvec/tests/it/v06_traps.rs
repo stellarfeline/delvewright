@@ -236,6 +236,77 @@ fn a_dispense_count_above_the_stack_size_is_dw0436() {
     assert!(!clean.iter().any(|d| d.code == "DW0436"), "{clean:#?}");
 }
 
+/// `DW1165` against the full pinned registry (spec-0146 §7): a lava bucket and
+/// a snowball have no command form, each refused at the item's pointer naming
+/// the behaviour class the game's dispenser acts with; an arrow is silent.
+#[test]
+fn a_trap_that_dispenses_lava_or_snow_is_dw1165() {
+    for (item, class) in [
+        ("minecraft:lava_bucket", "DispenseItemBehavior$"),
+        ("minecraft:snowball", "ProjectileDispenseBehavior"),
+    ] {
+        let diags = validate_trap(
+            &format!("trap-noform-{}", item.trim_start_matches("minecraft:")),
+            serde_json::json!({
+                "id": "trap/dart-hall",
+                "at": "anchor/trap",
+                "trigger": "pressure-plate",
+                "effect": { "dispense": { "item": item, "count": 1 } },
+                "lethality": "harmful"
+            }),
+        );
+        let d = diags
+            .iter()
+            .find(|d| d.code == "DW1165")
+            .unwrap_or_else(|| panic!("`{item}` has no command form: {diags:#?}"));
+        assert_eq!(d.path, "/content/traps/0/effect/dispense/item");
+        assert!(d.message.contains(class), "{}", d.message);
+        println!("{item}: {}", d.message);
+    }
+    let clean = validate_trap(
+        "trap-form-arrow",
+        serde_json::json!({
+            "id": "trap/dart-hall",
+            "at": "anchor/trap",
+            "trigger": "pressure-plate",
+            "effect": { "dispense": { "item": "minecraft:arrow", "count": 1 } },
+            "lethality": "harmful"
+        }),
+    );
+    assert!(!clean.iter().any(|d| d.code == "DW1165"), "{clean:#?}");
+}
+
+/// The dispenser-acts table holds one row per item of the pinned item registry
+/// (spec-0146 §7, criterion 13), and exactly the three arrows carry a form.
+#[test]
+fn the_acts_table_holds_every_item_of_the_registry() {
+    let registry: Vec<String> =
+        serde_json::from_str(include_str!("../../data/items-1.21.11.json")).unwrap();
+    let rows: Vec<&str> = delvewright_dsl::dispense::acts()
+        .map(|a| a.item.as_str())
+        .collect();
+    let mut want: Vec<&str> = registry.iter().map(String::as_str).collect();
+    want.sort();
+    println!(
+        "dispenser acts: {} row(s); pinned item registry: {} item(s)",
+        rows.len(),
+        want.len()
+    );
+    assert_eq!(rows, want);
+    let forms: Vec<&str> = delvewright_dsl::dispense::acts()
+        .filter(|a| a.form.is_some())
+        .map(|a| a.item.as_str())
+        .collect();
+    assert_eq!(
+        forms,
+        [
+            "minecraft:arrow",
+            "minecraft:spectral_arrow",
+            "minecraft:tipped_arrow"
+        ]
+    );
+}
+
 fn text(out: &BuildOutput, key: &str) -> String {
     String::from_utf8(
         out.get(key)

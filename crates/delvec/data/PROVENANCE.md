@@ -297,6 +297,40 @@ not third-party reconstructions.
   names no obfuscated member; the collapse is `dump-collision-tops.py`'s own,
   imported; the dumper's state and stopping counts must equal the rows' coverage.
 
+- **`dispenser-acts-1.21.11.tsv`** (in `crates/dsl/data/`) — what the game's
+  dispenser does with every 1.21.11 item, one row per item of the pinned item
+  registry (1,505 rows; the server jar sha256 and mappings sha1 of the collision
+  table, and the pinned client jar's sha256 and its mappings' sha1, recorded in
+  the file's header): `behaviour`, the class of
+  `DispenserBlock.DISPENSER_REGISTRY.get(item)` when the map holds the item (166
+  do) and of `DispenserBlock.getDefaultDispenseMethod(new ItemStack(item))`
+  otherwise, reflected after `Bootstrap.bootStrap()`; and `form`, the entity a
+  `summon` lays for the act, where one is read (3 of the 13 projectile items:
+  `arrow` and `tipped_arrow` summon `minecraft:arrow`, `spectral_arrow`
+  `minecraft:spectral_arrow`). The `#@` lines are the shot's numbers, each read
+  from the jars: the default dispense position (`DispenserBlock.getDispensePosition(source,
+  0.7, new Vec3(0, 0.1, 0))`, `ProjectileItem$DispenseConfig$Builder`), power 1.1
+  and uncertainty 6.0 (its constructor), the launch and empty-fire level events
+  1002 and 1001 (`ProjectileDispenseBehavior.playSound`,
+  `DispenserBlock.dispenseFrom`), and what the client's
+  `LevelEventHandler.levelEvent` plays for each: `block.dispenser.launch` /
+  `block.dispenser.fail` on `SoundSource.BLOCKS` (`block`), volume 1.0, pitch 1.2.
+  **Why it exists**: a trap's dispenser is fired by a command (spec-0146 §7), and
+  the command must be the act the game's dispenser performs. Consumed by
+  `delvewright_dsl::dispense` (`DW1165`) and `compiler::dispense`, which the trap
+  emitter reads. Each form is a reading in the dumper's `FORMS` list, asserted
+  against the jar (the item's class, the behaviour, the class declaring
+  `asProjectile` and the entity class it constructs, the pickup it stores, no
+  `createDispenseConfig` override in the item's chain); the entity id a form
+  names is asserted on the pinned server by the PackTest `v06_trap_fire`.
+  **Reproduce it**: `python3 tools/maintenance/dump-dispenser-acts.py [--check]
+  [--work DIR]` (JDK ≥ 21 with `javap` on `PATH`, network for the jars and the
+  mappings). Its pin, fetch and mapping steps are `dump-collision-tops.py`'s own,
+  imported; the client jar is checked against `versions.toml`'s
+  `client_jar_sha256`; `tools/maintenance/dispenser/DispenserActDump.java` names
+  no obfuscated member; the dumper's item count must equal the rows; two runs give
+  the same bytes.
+
 - **`redstone-1.21.11.tsv`** (in `crates/dsl/data/`) — three redstone facts of
   every 1.21.11 block, one row per block id (1,166 rows over 29,671 states; same
   jar sha256 and mappings sha1 as the collision table, both recorded in the
@@ -874,6 +908,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `occlusion-1.21.11.tsv` | `a867d92c5144be884c17c4627735e691fb395b6ab5f0c302cd99e188447c3cc7` |
 | `light-block-1.21.11.tsv` | `78125571c524732059d502b5144307d34dcb62a15c897f3e943f2793a19f4de9` |
 | `redstone-1.21.11.tsv` | `8a2ca8673d01d420125e1bb0b288533d72d5847d0f69a7f51286593f6bc6d496` |
+| `dispenser-acts-1.21.11.tsv` | `b07dde05f2682edbba2c8b650d7033df6b753c91ef786a87673a635fe7f73d77` |
 | `block-entities-1.21.11.tsv` | `0c302bdc0e3830886accc0c7f1305e65cceae0faf7b936050e1db635ddab2ca0` |
 | `support-1.21.11.tsv` | `c70c0fab67a9c236b7df85f7107a667f4c56f9142f3c1300f7ead807ca45cd4b` |
 | `support-bases-1.21.11.tsv` | `c6769b88424488fe1b82888989f4d291890efe786381571eec406afc576a53d4` |

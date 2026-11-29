@@ -531,37 +531,124 @@ fn unknown_payload_verb_ids_are_dw0441() {
 // Byte-identity
 // ---------------------------------------------------------------------------
 
-/// A spec-0011 redstone trap — no `payload` — emits exactly what it emitted
-/// before: no detection tick, no fire function, no payload machinery.
+/// **An effect-only trap fires by command** (spec-0146 §7): with no `payload`
+/// it gains the detector a payload trap has — two tick lines when `rearm`, one
+/// when `once` — and `trap_fire_<id>` holds the two guarded lines of the act;
+/// `trap_dispense_<id>` spends a round, summons the shot and sounds it, and
+/// the spend modifier ships. No payload machinery is emitted.
 #[test]
-fn a_payload_free_trap_emits_no_new_machinery() {
+fn an_effect_only_trap_fires_by_command() {
+    for (reset, want) in [("rearm", 2), ("once", 1)] {
+        let out = build_payload(
+            &format!("p-effect-{reset}"),
+            serde_json::json!({
+                "id": "trap/dart-hall",
+                "at": "anchor/trap",
+                "trigger": "pressure-plate",
+                "effect": { "dispense": { "item": "minecraft:arrow", "count": 8 } },
+                "lethality": "harmful",
+                "reset": reset
+            }),
+            &[],
+        )
+        .expect("builds");
+        let tick = fn_body(&out, "tick");
+        let lines: Vec<&str> = tick.lines().filter(|l| l.contains("trapfire_")).collect();
+        println!("{reset}: {} trap tick line(s): {lines:#?}", lines.len());
+        assert_eq!(lines.len(), want, "{tick}");
+        assert!(!tick.contains("volley_"), "{tick}");
+        for n in fn_names(&out) {
+            assert!(!n.starts_with("volley_"), "{n}");
+            assert!(!n.starts_with("collapse_"), "{n}");
+        }
+        let fire = fn_body(&out, "trap_fire_dart_hall");
+        assert_eq!(
+            fire.lines().collect::<Vec<_>>(),
+            vec![
+                "scoreboard players set #trapfire_dart_hall dw.sys 1",
+                "execute unless items block 4 65 7 container.0 minecraft:arrow run playsound \
+                 minecraft:block.dispenser.fail block @a 4.500000 65.500000 7.500000 1.0 1.2",
+                "execute if items block 4 65 7 container.0 minecraft:arrow run function \
+                 hello-world:trap_dispense_dart_hall",
+            ],
+            "{fire}"
+        );
+        let act = fn_body(&out, "trap_dispense_dart_hall");
+        assert_eq!(
+            act.lines().collect::<Vec<_>>(),
+            vec![
+                "item modify block 4 65 7 container.0 hello-world:trap_spend",
+                "summon minecraft:arrow 3.800000 65.600000 7.500000 \
+                 {Motion:[-1.100000d,0.000000d,0.000000d],pickup:0b,crit:0b,\
+                 item:{id:\"minecraft:arrow\",count:1}}",
+                "playsound minecraft:block.dispenser.launch block @a 4.500000 65.500000 \
+                 7.500000 1.0 1.2",
+            ],
+            "{act}"
+        );
+        let spend = text(
+            &out,
+            &format!("datapack/data/{NS}/item_modifier/trap_spend.json"),
+        );
+        assert!(spend.contains("minecraft:set_count"), "{spend}");
+        let setup = fn_body(&out, "setup_finish");
+        assert!(
+            setup.contains("item replace block 4 65 7 container.0 with minecraft:arrow 8"),
+            "{setup}"
+        );
+        let errors = emit::validate_emitted(&out, &CommandTree::v1_21_11());
+        assert!(errors.is_empty(), "{errors:#?}");
+    }
+}
+
+/// The second trap PackTest's text for a loaded trap (spec-0146 §7): the
+/// dispenser placed with its facing and loaded with its rounds, one call of
+/// the real `trap_fire_<id>` per round asserting one shot more at the mouth
+/// and one round less, and one call more asserting neither moved.
+#[test]
+fn the_fire_packtest_counts_one_round_per_call() {
     let out = build_payload(
-        "p-legacy",
+        "p-fire-packtest",
         serde_json::json!({
             "id": "trap/dart-hall",
             "at": "anchor/trap",
             "trigger": "pressure-plate",
-            "effect": { "dispense": { "item": "minecraft:arrow", "count": 8 } },
-            "lethality": "harmful",
-            "reset": "rearm"
+            "effect": { "dispense": { "item": "minecraft:arrow", "count": 2 } },
+            "lethality": "harmful"
         }),
         &[],
     )
     .expect("builds");
-    let tick = fn_body(&out, "tick");
-    assert!(!tick.contains("trapfire"), "{tick}");
-    assert!(!tick.contains("volley_"), "{tick}");
-    for n in fn_names(&out) {
-        assert!(!n.starts_with("volley_"), "{n}");
-        assert!(!n.starts_with("collapse_"), "{n}");
-        assert!(!n.starts_with("trap_fire_"), "{n}");
-    }
-    // The legacy dispenser fill is untouched.
-    let setup = fn_body(&out, "setup_finish");
-    assert!(
-        setup.contains("item replace block 4 65 7 container.0 with minecraft:arrow 8"),
-        "{setup}"
+    let t = text(
+        &out,
+        &format!("packtest-datapack/data/{NS}/test/v06_trap_fire.mcfunction"),
     );
+    println!("{t}");
+    let near = "@e[type=minecraft:arrow,x=3.800000,y=65.600000,z=7.500000,distance=..1]";
+    let body: Vec<&str> = t
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .collect();
+    let mut want = vec![
+        "function hello-world:setup".to_string(),
+        "setblock 4 65 7 minecraft:dispenser[facing=west]".to_string(),
+        "item replace block 4 65 7 container.0 with minecraft:arrow 2".to_string(),
+    ];
+    for (k, shot, left) in [(1, 1, 1), (2, 1, 0), (3, 0, 0)] {
+        want.extend([
+            format!("execute store result score #tfire_b{k} dw.sys if entity {near}"),
+            "function hello-world:trap_fire_dart_hall".to_string(),
+            format!("execute store result score #tfire_a{k} dw.sys if entity {near}"),
+            format!("scoreboard players operation #tfire_a{k} dw.sys -= #tfire_b{k} dw.sys"),
+            format!("assert score #tfire_a{k} dw.sys matches {shot}"),
+            format!(
+                "execute store result score #tfire_n{k} dw.sys run data get block 4 65 7 \
+                 Items[0].count"
+            ),
+            format!("assert score #tfire_n{k} dw.sys matches {left}"),
+        ]);
+    }
+    assert_eq!(body, want.iter().map(String::as_str).collect::<Vec<_>>());
 }
 
 // ---------------------------------------------------------------------------
