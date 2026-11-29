@@ -184,6 +184,7 @@ pub mod daylight;
 pub mod deathplan;
 pub mod design;
 pub mod detail;
+pub mod dispense;
 pub mod eclipse;
 pub mod edit;
 pub mod emit;

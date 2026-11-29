@@ -703,6 +703,35 @@ fn emit_all(
         });
     }
 
+    // spec-0146 §7 (DW1167, DW1166): every trap's dispenser, its facing and its
+    // mouth, resolved over the assembled world, every runtime write and the
+    // relight fixtures — what the emitter fires by command. The binding line
+    // prints before the verdict, zeroes included.
+    let dispense_acts = {
+        let mut writes = crate::compiler::sculk::runtime_writes(plan);
+        writes.extend(
+            relight
+                .placements
+                .iter()
+                .map(|f| crate::compiler::sculk::Write {
+                    region: (f.pos, f.pos),
+                    block: f.block.clone(),
+                    label: "a relight fixture set at setup".to_string(),
+                }),
+        );
+        let (binding, acts) = crate::compiler::dispense::resolve(
+            &assembled.blocks,
+            &writes,
+            &plan.traps,
+            &plan.anchors,
+        );
+        crate::note!("{}", binding.line());
+        acts.map_err(|e| BuildFailure::Diagnostic {
+            code: e.code,
+            message: e.message,
+        })?
+    };
+
     // The voxel occupancy model backs both nav verification (move-npc / cutscene /
     // critical path) and spawn-wave mob placement, so build it once when
     // either needs it. The relight fixtures stand in it, each classified by the
@@ -1279,6 +1308,7 @@ fn emit_all(
             er.batches.iter().filter_map(|b| b.bounds).collect()
         }),
         &trap_gates,
+        &dispense_acts,
         &payload_plans,
         &branch_transport,
         stake_table.as_ref(),
@@ -1413,6 +1443,18 @@ fn emit_all(
         )?;
     }
 
+    // spec-0146 §7: the round a trap's dispenser spends each time it fires; a
+    // campaign whose traps dispense nothing emits none.
+    if !dispense_acts.is_empty() {
+        insert_unique(
+            &mut out,
+            format!("datapack/data/{ns}/item_modifier/{TRAP_SPEND}.json"),
+            json_bytes(&trap_spend_modifier()),
+            "item modifier",
+            TRAP_SPEND,
+        )?;
+    }
+
     // spec-0095: the stand-in's profile, filled from the player it stands for.
     if cutscene_parties(plan)
         .iter()
@@ -1486,6 +1528,7 @@ fn emit_all(
             holders: &owned_holders,
             guide: &guide,
             chrome: &chrome,
+            dispense: &dispense_acts,
         },
     );
     // spec-0018 criterion 1: the party-division checks state what they bound,
