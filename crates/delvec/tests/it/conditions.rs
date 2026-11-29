@@ -740,4 +740,9 @@ fn a_condition_on_a_score_of_the_contents_builds() {
         !r.status.success(),
         "a read of an objective no line creates is refused"
     );
+    let hit = d
+        .iter()
+        .find(|(c, _, _)| c == "DW0495")
+        .unwrap_or_else(|| panic!("no DW0495: {d:#?}"));
+    assert!(hit.2.contains("/content/conditions/0/test"), "{}", hit.2);
 }
