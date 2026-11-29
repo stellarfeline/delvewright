@@ -94,8 +94,12 @@ fn perturbed(name: &str, edit: impl FnOnce(&Path), bytes: impl FnOnce(&Path)) ->
         .arg(&prefabs)
         .output()
         .unwrap();
-    let stderr = String::from_utf8_lossy(&r.stderr);
-    let lines: Vec<&str> = stderr.lines().collect();
+    let said = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&r.stdout),
+        String::from_utf8_lossy(&r.stderr)
+    );
+    let lines: Vec<&str> = said.lines().collect();
     let refused: Vec<&str> = lines
         .iter()
         .copied()
