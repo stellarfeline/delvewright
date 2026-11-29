@@ -151,6 +151,9 @@ pub(super) fn emit_one_dialogue_mask_packtest(
                 format!("dlg_mask_{key}: option {}", o.n),
                 o.unleaned.clone(),
             ));
+            // The mask's body is still run, so the suite reaches every body it
+            // writes (`DW0811`); nothing is asserted of the skipped bit.
+            bt.push(format!("execute as {sel} run function {dmask}"));
             continue;
         }
         // Satisfy this option's WHOLE display condition, term by term, from the

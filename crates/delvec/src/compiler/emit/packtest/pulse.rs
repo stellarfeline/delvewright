@@ -53,10 +53,24 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput, skips: &m
             continue;
         };
         if !gate.unleaned.is_empty() {
-            skip(
+            // The beat's body is still run, so the suite reaches every body it
+            // writes (`DW0811`); nothing is asserted of it.
+            let mut t = packtest_header(&format!(
+                "{title}: pulse `{}` — its gate requires a condition no template brings about",
+                p.id
+            ));
+            t.push(skip(
                 skips,
                 format!("pulse_{s}, pulse_{s}_shut"),
                 gate.unleaned.clone(),
+            ));
+            t.push(own_queue.clone());
+            t.push(format!("function {ns}:pulse_{s}"));
+            t.push(clear.clone());
+            t.push(format!("scoreboard players reset {cleared}"));
+            out.insert(
+                format!("packtest-datapack/data/{ns}/test/pulse_{s}.mcfunction"),
+                lines(&t).into_bytes(),
             );
             continue;
         }

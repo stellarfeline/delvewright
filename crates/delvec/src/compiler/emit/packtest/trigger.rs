@@ -119,6 +119,12 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput, ski
                     ),
                     unleaned,
                 ));
+                // The dispatch's body is still run, so the suite reaches every
+                // body it writes (`DW0811`); nothing is asserted of it.
+                b.push(format!(
+                    "execute as {sel} run function {ns}:{}_{id}",
+                    if step { "step" } else { "press" }
+                ));
                 None
             }
             // No dispatch half is written for this trigger: the bundle half
@@ -181,6 +187,8 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput, ski
                         format!("env_trigger_{id}: the press dispatch"),
                         unleaned,
                     ));
+                    // Reached, as above, and asserted of nothing.
+                    b.push(format!("execute as {sel} run function {ns}:press_{id}"));
                     out.insert(
                         format!("packtest-datapack/data/{ns}/test/env_trigger_{id}.mcfunction"),
                         lines(&b).into_bytes(),
