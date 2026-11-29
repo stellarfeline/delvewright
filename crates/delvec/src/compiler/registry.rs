@@ -846,20 +846,35 @@ pub fn pinned(name: &str) -> Option<&'static BTreeSet<String>> {
 /// vendors, with that file.
 pub const ROUTED: &[(&str, &str)] = &[
     ("block", "crates/dsl/data/blocks-1.21.11.json"),
-    ("damage_type", "crates/delvec/data/damage-types-1.21.11.json"),
-    ("enchantment", "crates/dsl/src/registry.rs (ENCHANTMENT_IDS_1_21_11)"),
+    (
+        "damage_type",
+        "crates/delvec/data/damage-types-1.21.11.json",
+    ),
+    (
+        "enchantment",
+        "crates/dsl/src/registry.rs (ENCHANTMENT_IDS_1_21_11)",
+    ),
     ("entity_type", "crates/delvec/data/entities-1.21.11.json"),
     ("item", "crates/delvec/data/items-1.21.11.json"),
-    ("mob_effect", "crates/dsl/src/registry.rs (EFFECT_IDS_1_21_11)"),
+    (
+        "mob_effect",
+        "crates/dsl/src/registry.rs (EFFECT_IDS_1_21_11)",
+    ),
     ("particle_type", "crates/dsl/data/particles-1.21.11.json"),
     ("sound_event", "crates/delvec/data/sounds-1.21.11.json"),
-    ("tag/entity_type", "crates/dsl/data/entity-tags-1.21.11.json"),
+    (
+        "tag/entity_type",
+        "crates/dsl/data/entity-tags-1.21.11.json",
+    ),
 ];
 
 /// The routed registries' ids, read from the files [`ROUTED`] names.
 fn routed() -> Vec<(&'static str, BTreeSet<String>)> {
     let list = |raw: &str| -> BTreeSet<String> {
-        serde_json::from_str::<Vec<String>>(raw).expect("a vendored id list")
+        serde_json::from_str::<Vec<String>>(raw)
+            .expect("a vendored id list")
+            .into_iter()
+            .collect()
     };
     let keys = |raw: &str| -> BTreeSet<String> {
         serde_json::from_str::<BTreeMap<String, serde_json::Value>>(raw)
@@ -897,7 +912,10 @@ fn routed() -> Vec<(&'static str, BTreeSet<String>)> {
                 .cloned()
                 .collect(),
         ),
-        ("sound_event", list(include_str!("../../data/sounds-1.21.11.json"))),
+        (
+            "sound_event",
+            list(include_str!("../../data/sounds-1.21.11.json")),
+        ),
         (
             "tag/entity_type",
             delvewright_dsl::entity_tags().keys().cloned().collect(),
@@ -955,7 +973,10 @@ mod tests {
         for (name, n) in expected {
             let got = pinned(name).unwrap_or_else(|| panic!("`{name}` is not vendored"));
             assert_eq!(got.len(), *n, "`{name}`");
-            assert!(got.iter().all(|id| id.starts_with("minecraft:")), "`{name}`");
+            assert!(
+                got.iter().all(|id| id.starts_with("minecraft:")),
+                "`{name}`"
+            );
         }
         println!("pinned registries: {} answered by `pinned`", expected.len());
         assert!(pinned("no_such_registry").is_none());

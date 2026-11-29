@@ -120,11 +120,7 @@ pub struct Malformed {
 pub fn line_col(text: &str, at: usize) -> (usize, usize) {
     let before = &text[..at];
     let line = before.matches('\n').count() + 1;
-    let col = before
-        .rsplit('\n')
-        .next()
-        .map_or(0, |l| l.chars().count())
-        + 1;
+    let col = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
     (line, col)
 }
 
@@ -166,7 +162,10 @@ pub fn scan(text: &str) -> Vec<Result<Name, Malformed>> {
             out.push(Err(Malformed {
                 line,
                 col,
-                why: format!("`{word}` is no kind of name; the kinds are {}", kinds_list()),
+                why: format!(
+                    "`{word}` is no kind of name; the kinds are {}",
+                    kinds_list()
+                ),
             }));
             continue;
         };
@@ -396,7 +395,11 @@ impl Offers {
         }
         of_kind.sort_by_key(|o| {
             let ob = o.id.rsplit('/').next().unwrap_or(&o.id);
-            let shared = ob.chars().zip(bare.chars()).take_while(|(a, b)| a == b).count();
+            let shared = ob
+                .chars()
+                .zip(bare.chars())
+                .take_while(|(a, b)| a == b)
+                .count();
             (std::cmp::Reverse(shared), o.id.clone())
         });
         format!(

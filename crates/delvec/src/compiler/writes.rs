@@ -326,7 +326,11 @@ impl WriteTable {
         let mut bad = Vec::new();
         for row in self.rows.values() {
             let node = row.node();
-            let top = if row.is_end() { node.len() } else { node.len() - 1 };
+            let top = if row.is_end() {
+                node.len()
+            } else {
+                node.len() - 1
+            };
             for n in 1..=top {
                 if let Some(shorter) = self.rows.get(&node[..n]) {
                     compared += 1;
@@ -513,7 +517,10 @@ mod tests {
         let c = WriteTable::parse("random roll $\tnone\n")
             .unwrap()
             .coverage(tree());
-        assert_eq!(c.rows_naming_nothing, vec!["line 1: random roll $".to_string()]);
+        assert_eq!(
+            c.rows_naming_nothing,
+            vec!["line 1: random roll $".to_string()]
+        );
         assert!(WriteTable::parse("gamerule $ x\tnone\n").is_err());
     }
 

@@ -418,7 +418,8 @@ pub fn load_campaign_dir(dir: &Path) -> std::io::Result<LoadedCampaign> {
     }
     // spec-0144 §2: every file under `content/` is a build input under its
     // campaign-relative path, hashed as the stage documents are.
-    let content = crate::compiler::authored::content::read_dir(dir).map_err(|e| named("content", e))?;
+    let content =
+        crate::compiler::authored::content::read_dir(dir).map_err(|e| named("content", e))?;
     for (path, bytes) in &content.files {
         inputs.insert(path.clone(), bytes.clone());
     }

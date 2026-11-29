@@ -13,8 +13,8 @@ use std::collections::BTreeSet;
 use delvewright_dsl::DwCode;
 
 use super::{
-    DW_AUTHORED_ENGINE_STATE, DW_AUTHORED_ID_UNKNOWN, DW_AUTHORED_LINE_INVALID,
-    DW_AUTHORED_SERVER, DW_AUTHORED_WRITE_REACHES_PROOFS, WriteClass,
+    DW_AUTHORED_ENGINE_STATE, DW_AUTHORED_ID_UNKNOWN, DW_AUTHORED_LINE_INVALID, DW_AUTHORED_SERVER,
+    DW_AUTHORED_WRITE_REACHES_PROOFS, WriteClass,
 };
 use crate::compiler::commands::{Clause, CommandTree, Parse};
 use crate::compiler::reserved::{EngineName, Held, Reserved};
@@ -215,9 +215,11 @@ impl Judge<'_> {
     /// Whether a store write's name is the content's own, and why not.
     fn store(&self, kind: StoreKind, name: &str) -> Result<(), String> {
         if name.contains("$(") {
-            return Err("is a macro argument, not a literal: the store a line writes is \
+            return Err(
+                "is a macro argument, not a literal: the store a line writes is \
                         known before it runs"
-                .to_string());
+                    .to_string(),
+            );
         }
         match self.reserved.engines(Held::Store(kind), name) {
             Some(EngineName::Prefix(p)) => {
@@ -279,9 +281,7 @@ impl Judge<'_> {
                     }
                 }
                 Some("minecraft:block_state") => self.id(head(token), "block", false, line, out),
-                Some("minecraft:block_predicate") => {
-                    self.id(head(token), "block", true, line, out)
-                }
+                Some("minecraft:block_predicate") => self.id(head(token), "block", true, line, out),
                 Some("minecraft:item_stack") => self.id(head(token), "item", false, line, out),
                 Some("minecraft:item_predicate") if head(token) != "*" => {
                     self.id(head(token), "item", true, line, out)
@@ -428,16 +428,27 @@ mod tests {
     #[test]
     fn each_class_takes_its_code() {
         assert!(codes("say hello").is_empty(), "none");
-        assert!(codes("scoreboard players set #x own.score 1").is_empty(), "store");
+        assert!(
+            codes("scoreboard players set #x own.score 1").is_empty(),
+            "store"
+        );
         assert!(codes("function isle:tick").is_empty(), "call");
-        assert_eq!(codes("fill 0 0 0 1 1 1 minecraft:stone"), ["DW1149"], "space");
+        assert_eq!(
+            codes("fill 0 0 0 1 1 1 minecraft:stone"),
+            ["DW1149"],
+            "space"
+        );
         assert_eq!(codes("tp @s 0 64 0"), ["DW1149"], "bodies");
         assert_eq!(codes("give @s minecraft:stick"), ["DW1149"], "holdings");
         assert_eq!(codes("kill @e[type=minecraft:zombie]"), ["DW1149"], "harm");
         assert_eq!(codes("weather rain"), ["DW1150"], "engine");
         assert_eq!(codes("reload"), ["DW1151"], "server");
         assert_eq!(codes("stop"), ["DW1147"], "above the level");
-        assert_eq!(codes("$op $(name)"), ["DW1147"], "a macro line above the level");
+        assert_eq!(
+            codes("$op $(name)"),
+            ["DW1147"],
+            "a macro line above the level"
+        );
         assert_eq!(codes("not_a_command"), ["DW1147"]);
     }
 
@@ -452,7 +463,11 @@ mod tests {
             ["DW1150"]
         );
         let m = judge("scoreboard players set #x dw.score 1");
-        assert!(m[0].1.contains("scoreboard players set"), "names the row: {}", m[0].1);
+        assert!(
+            m[0].1.contains("scoreboard players set"),
+            "names the row: {}",
+            m[0].1
+        );
     }
 
     #[test]
@@ -468,8 +483,14 @@ mod tests {
     fn an_id_is_the_registrys_or_the_campaigns() {
         assert!(codes("execute if block ~ ~ ~ minecraft:stone run say s").is_empty());
         assert!(codes("execute if block ~ ~ ~ #minecraft:logs run say s").is_empty());
-        assert_eq!(codes("execute if block ~ ~ ~ minecraft:nope run say s"), ["DW1148"]);
-        assert_eq!(codes("execute if block ~ ~ ~ #minecraft:nope run say s"), ["DW1148"]);
+        assert_eq!(
+            codes("execute if block ~ ~ ~ minecraft:nope run say s"),
+            ["DW1148"]
+        );
+        assert_eq!(
+            codes("execute if block ~ ~ ~ #minecraft:nope run say s"),
+            ["DW1148"]
+        );
         assert!(codes("particle minecraft:flame ~ ~ ~").is_empty());
         assert_eq!(codes("particle minecraft:no_spark ~ ~ ~"), ["DW1148"]);
         assert!(codes("execute if entity @e[type=minecraft:zombie] run say z").is_empty());
@@ -483,6 +504,9 @@ mod tests {
             "a predicate the campaign does not ship"
         );
         assert!(codes("execute if biome ~ ~ ~ #minecraft:is_ocean run say o").is_empty());
-        assert!(codes("execute if items entity @s weapon.mainhand minecraft:stick run say s").is_empty());
+        assert!(
+            codes("execute if items entity @s weapon.mainhand minecraft:stick run say s")
+                .is_empty()
+        );
     }
 }

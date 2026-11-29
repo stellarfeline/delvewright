@@ -428,8 +428,11 @@ fn validate_loaded_with(
             // line is judged by the one walk (DW1147–DW1151) — with what it
             // examined, zeroes included.
             {
-                let (cd, cbind) =
-                    delvec::compiler::authored::content::check(&campaign, &prefabs, &loaded.content);
+                let (cd, cbind) = delvec::compiler::authored::content::check(
+                    &campaign,
+                    &prefabs,
+                    &loaded.content,
+                );
                 examined.push(cbind.line());
                 diags.extend(cd);
             }
@@ -827,8 +830,7 @@ pub(crate) fn run_names(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> 
         Ok(p) => p,
         Err(code) => return ExitCode::from(code),
     };
-    let offers =
-        delvec::compiler::authored::content::offers(&campaign, &prefabs, &loaded.content);
+    let offers = delvec::compiler::authored::content::offers(&campaign, &prefabs, &loaded.content);
     let rows: Vec<&delvec::compiler::authored::names::Offer> = offers.rows().collect();
     if json {
         let arr: Vec<serde_json::Value> = rows

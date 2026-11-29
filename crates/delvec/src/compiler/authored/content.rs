@@ -163,7 +163,10 @@ pub fn read_dir(campaign: &Path) -> std::io::Result<Content> {
             return Ok(collect([(DIR.to_string(), Entry::Unheld(Unheld::Link))]));
         }
         Ok(m) if !m.is_dir() => {
-            return Ok(collect([(DIR.to_string(), Entry::Unheld(Unheld::NotAFile))]));
+            return Ok(collect([(
+                DIR.to_string(),
+                Entry::Unheld(Unheld::NotAFile),
+            )]));
         }
         Ok(_) => {}
     }
@@ -298,8 +301,10 @@ fn readable(content: &Content) -> (Vec<Shipped>, Vec<Diagnostic>) {
     let mut diags = Vec::new();
     for (rel, u) in &content.unheld {
         let why = match u {
-            Unheld::Link => "is a symbolic link, and the copy follows none: put the file itself \
-                             there",
+            Unheld::Link => {
+                "is a symbolic link, and the copy follows none: put the file itself \
+                             there"
+            }
             Unheld::NotAFile => "is neither a file nor a directory",
             Unheld::NotUtf8Name => "has a name that is not UTF-8",
         };
@@ -567,7 +572,11 @@ fn tag_values(
 /// their shapes, is judged by the walk with the engine's prefixes as its
 /// reserved names (`DW1147`–`DW1151`); every function tag names the
 /// campaign's own (`DW1148`).
-pub fn check(c: &Campaign, prefabs: &PrefabRegistry, content: &Content) -> (Vec<Diagnostic>, Binding) {
+pub fn check(
+    c: &Campaign,
+    prefabs: &PrefabRegistry,
+    content: &Content,
+) -> (Vec<Diagnostic>, Binding) {
     let (files, mut diags) = readable(content);
     let offers = offers(c, prefabs, content);
     let own = own_of(&files);
@@ -696,7 +705,12 @@ pub fn ship(
         } else if path.contains("/tags/function/")
             && let Ok(v) = serde_json::from_str::<Value>(body)
         {
-            for value in v.get("values").and_then(Value::as_array).into_iter().flatten() {
+            for value in v
+                .get("values")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 if let Some(id) = value
                     .as_str()
                     .or_else(|| value.get("id").and_then(Value::as_str))
@@ -759,12 +773,22 @@ pub fn binding_line(plan: &Plan, b: &Binding) -> String {
 
 /// `validation/content.json`: the binding's counts, the SHA-256 of each input
 /// and a row per file.
-fn ledger(plan: &Plan, b: &Binding, shipped: &[(String, &Shipped, Vec<u8>)], content: &Content) -> Value {
+fn ledger(
+    plan: &Plan,
+    b: &Binding,
+    shipped: &[(String, &Shipped, Vec<u8>)],
+    content: &Content,
+) -> Value {
     let (_, comps) = super::components::check(plan.campaign);
     let ((a, cb), (cc, cd)) = tables();
     let names: serde_json::Map<String, Value> = NameKind::ALL
         .iter()
-        .map(|k| (k.word().to_string(), json!(b.names.get(k).copied().unwrap_or(0))))
+        .map(|k| {
+            (
+                k.word().to_string(),
+                json!(b.names.get(k).copied().unwrap_or(0)),
+            )
+        })
         .collect();
     json!({
         "files": b.files,
@@ -800,12 +824,28 @@ mod tests {
         assert!(read_file("content/function/a/b_c-1.d.mcfunction", b"say hi\n").is_ok());
         assert!(read_file("content/tags/function/all.json", b"{\"values\":[]}").is_ok());
         for (rel, bytes, says) in [
-            ("content/function/Tick.mcfunction", &b"say\n"[..], "path segment `Tick.mcfunction`"),
+            (
+                "content/function/Tick.mcfunction",
+                &b"say\n"[..],
+                "path segment `Tick.mcfunction`",
+            ),
             ("content/loot_table/x.json", b"{}", "does not admit yet"),
-            ("content/function/x.txt", b"say", "does not end in `.mcfunction`"),
+            (
+                "content/function/x.txt",
+                b"say",
+                "does not end in `.mcfunction`",
+            ),
             ("content/x.mcfunction", b"say", "is not at"),
-            ("content/function/x.mcfunction", b"\xEF\xBB\xBFsay", "byte-order mark"),
-            ("content/function/x.mcfunction", b"say\r\n", "carriage return"),
+            (
+                "content/function/x.mcfunction",
+                b"\xEF\xBB\xBFsay",
+                "byte-order mark",
+            ),
+            (
+                "content/function/x.mcfunction",
+                b"say\r\n",
+                "carriage return",
+            ),
             ("content/function/x.mcfunction", b"\xff", "not UTF-8"),
             ("content/tags/function/x.json", b"{", "is not JSON"),
         ] {
@@ -817,8 +857,14 @@ mod tests {
     #[test]
     fn a_listing_in_any_order_is_the_same_content() {
         let a = vec![
-            ("content/function/b.mcfunction".to_string(), Entry::File(b"say b".to_vec())),
-            ("content/function/a.mcfunction".to_string(), Entry::File(b"say a".to_vec())),
+            (
+                "content/function/b.mcfunction".to_string(),
+                Entry::File(b"say b".to_vec()),
+            ),
+            (
+                "content/function/a.mcfunction".to_string(),
+                Entry::File(b"say a".to_vec()),
+            ),
             ("content/link".to_string(), Entry::Unheld(Unheld::Link)),
         ];
         let mut b = a.clone();
