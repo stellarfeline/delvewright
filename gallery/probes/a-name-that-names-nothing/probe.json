@@ -1,0 +1,11 @@
+{
+  "code": "DW1146",
+  "patch": [
+    {
+      "doc": "content/function/count/stray.mcfunction",
+      "op": "add",
+      "value": "# A spark at a place the campaign never declares.\nparticle minecraft:end_rod {{pos:anchor/nowhere}} 0 0 0 0 1\n"
+    }
+  ],
+  "why": "A function names `{{pos:anchor/nowhere}}`, a point no prefab and no document declares. A position is the compiler's, so a name must name something the campaign offers; the message lists the nearest names `delvec names` prints. Refused at the file, line and column."
+}

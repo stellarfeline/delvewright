@@ -1,0 +1,12 @@
+{
+  "code": "DW1149",
+  "patch": [
+    {
+      "doc": "classes.json",
+      "op": "add",
+      "path": "/content/classes/0/kit/0/components/glider",
+      "value": {}
+    }
+  ],
+  "why": "The Gallery Blade carries the `glider` component, which lets the player who holds it glide: it changes where a body gets to, which the reach graph reads. A component of any class but `none` is refused in this step. Refused at the component's key."
+}

@@ -1,0 +1,11 @@
+{
+  "code": "DW1150",
+  "patch": [
+    {
+      "doc": "content/function/count/stray.mcfunction",
+      "op": "add",
+      "value": "# A write to a score the engine keeps.\nscoreboard players set #x dw.sys 1\n"
+    }
+  ],
+  "why": "A function sets a holder on `dw.sys`, an objective under the engine's prefix: the engine's own state, which its proofs read. A store a function writes is the content's own, a literal name outside `dw.`. Refused at the line."
+}

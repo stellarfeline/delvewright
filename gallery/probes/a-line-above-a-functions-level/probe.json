@@ -1,0 +1,11 @@
+{
+  "code": "DW1147",
+  "patch": [
+    {
+      "doc": "content/function/count/stray.mcfunction",
+      "op": "add",
+      "value": "# A command a function may not run.\nstop\n"
+    }
+  ],
+  "why": "A function holds `stop`, which the pinned tree gives only to a source above the level a delve's functions run at (`function-permission-level=2`). The game's test server loads it and a delve's server drops the whole function, so only the walk's permission read sees it. Refused at the line."
+}

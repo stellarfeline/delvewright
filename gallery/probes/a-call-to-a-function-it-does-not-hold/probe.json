@@ -1,0 +1,11 @@
+{
+  "code": "DW1148",
+  "patch": [
+    {
+      "doc": "content/function/count/stray.mcfunction",
+      "op": "add",
+      "value": "# A call to a function the campaign never wrote.\nfunction gallery:count/encore\n"
+    }
+  ],
+  "why": "A function calls `gallery:count/encore`, a function the campaign does not ship. A call names the campaign's own functions only; a call to nothing never happens, so the line is refused rather than shipped silent. Refused at the line."
+}

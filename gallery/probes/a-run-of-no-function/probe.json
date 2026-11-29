@@ -1,0 +1,12 @@
+{
+  "code": "DW1148",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/quests/0/on_objective_complete/obj~1hear-the-curator/12/function",
+      "value": "count/begin"
+    }
+  ],
+  "why": "The curator's objective runs `count/begin`, and `content/function/` holds no such file: the count opens with `count/open`. A `run` names a function the campaign ships. Refused at the effect's pointer, at `delvec validate`."
+}

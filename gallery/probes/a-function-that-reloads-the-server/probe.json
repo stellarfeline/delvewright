@@ -1,0 +1,11 @@
+{
+  "code": "DW1151",
+  "patch": [
+    {
+      "doc": "content/function/count/stray.mcfunction",
+      "op": "add",
+      "value": "# A function that reloads every datapack.\nreload\n"
+    }
+  ],
+  "why": "A function runs `reload`, which acts on the server and not the world: it reloads every datapack for every player. The level a host sets does not change that, so the row refuses it whatever level the server runs at. Refused at the line."
+}
