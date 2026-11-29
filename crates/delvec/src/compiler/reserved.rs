@@ -234,13 +234,20 @@ impl Reserved {
 /// The engine's names for the build `out`: the prefixes, and every name an
 /// emitted function of any datapack the build writes names. A line the
 /// pinned tree does not parse (a PackTest-only command) names nothing; a
-/// line with several parses names what each names.
+/// line with several parses names what each names. A function a campaign's
+/// `content/` shipped is not emitted and names nothing here
+/// ([`crate::compiler::finished::Authored`]), so a finished tree answers as the
+/// tree [`crate::compiler::authored::content::ship`] judged against.
 pub fn reserved(out: &BuildOutput) -> Reserved {
     let tree = CommandTree::pinned();
     let table = WriteTable::pinned();
+    let authored = crate::compiler::finished::Authored::of(out);
     let mut r = Reserved::default();
     for (path, bytes) in out {
-        if !path.ends_with(".mcfunction") || Tier::of(path).is_none() {
+        if !path.ends_with(".mcfunction")
+            || Tier::of(path).is_none()
+            || authored.file(path).is_some()
+        {
             continue;
         }
         let Ok(body) = std::str::from_utf8(bytes) else {

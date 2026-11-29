@@ -8,7 +8,12 @@
 //!   (`authored::function::Judge::line`, whose `DW1147` is its validity); a line
 //!   any two answer differently is red. The corpus is the gallery's whole
 //!   emitted tree and the gallery's authored functions (`gallery/content/
-//!   function/`) together. The counts are printed.
+//!   function/`, as shipped, each name expanded) together. The counts are
+//!   printed, and the authored side binds to more than zero functions.
+//! * **The two kinds of finished-tree check.** On the gallery's build every
+//!   authored file the content ledger names is withheld from each emission
+//!   check and read by each game check, and a broken authored line is refused
+//!   by the command tree's check over the finished tree.
 //! * **The prefixes.** Every objective, tag and team an emitted line of the
 //!   gallery names carries the prefix the emitter writes it under
 //!   (`compiler::reserved`), so the prefix half of the engine's names and the
@@ -23,6 +28,7 @@ use std::path::Path;
 use delvec::compiler::authored::function::{Judge, OwnResources};
 use delvec::compiler::commands::CommandTree;
 use delvec::compiler::emit::{BuildOutput, validate_emitted};
+use delvec::compiler::finished::{self, Authored, Kind};
 use delvec::compiler::reserved::{Reserved, reserved};
 
 /// Holds nothing: validity reads no resource.
@@ -48,9 +54,9 @@ fn authored_valid(tree: &CommandTree, line: &str) -> bool {
         .any(|f| f.code.id() == "DW1147")
 }
 
-/// The gallery's authored functions, by path under `gallery/content/function/`.
-fn authored_functions() -> BTreeMap<String, String> {
-    fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<String, String>) {
+/// The functions under `gallery/content/function/`, by campaign-relative path.
+fn content_functions() -> Vec<String> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) {
         let Ok(rd) = std::fs::read_dir(dir) else {
             return;
         };
@@ -59,17 +65,41 @@ fn authored_functions() -> BTreeMap<String, String> {
             if p.is_dir() {
                 walk(base, &p, out);
             } else if p.extension().is_some_and(|x| x == "mcfunction") {
-                out.insert(
-                    p.strip_prefix(base).unwrap().to_string_lossy().into_owned(),
-                    std::fs::read_to_string(&p).unwrap(),
+                out.push(
+                    p.strip_prefix(base)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/"),
                 );
             }
         }
     }
-    let base = common::repo_root().join("gallery/content/function");
-    let mut out = BTreeMap::new();
-    walk(&base, &base, &mut out);
+    let gallery = common::repo_root().join("gallery");
+    let mut out = Vec::new();
+    walk(&gallery, &gallery.join("content/function"), &mut out);
+    out.sort();
     out
+}
+
+/// The gallery's authored functions as the build shipped them (each name
+/// replaced by its expansion), by their authored file, read off the content
+/// ledger; every file under `gallery/content/function/` is one of them.
+fn authored_functions(out: &BuildOutput) -> BTreeMap<String, String> {
+    let authored = Authored::of(out);
+    let shipped: BTreeMap<String, String> = out
+        .iter()
+        .filter(|(p, _)| p.ends_with(".mcfunction"))
+        .filter_map(|(p, b)| {
+            let file = authored.file(p)?;
+            Some((file.to_string(), String::from_utf8(b.clone()).unwrap()))
+        })
+        .collect();
+    assert_eq!(
+        shipped.keys().cloned().collect::<Vec<_>>(),
+        content_functions(),
+        "the ledger names every function the gallery's content holds as shipped"
+    );
+    shipped
 }
 
 /// The gallery's primary, built once per run.
@@ -131,7 +161,7 @@ fn the_emitters_check_and_the_walk_agree_on_every_gallery_line() {
     // the emitter's check (`validate_line`, what `validate_emitted` runs) and
     // of the authored check.
     let (mut authored_lines, mut authored_fns) = (0usize, 0usize);
-    for (path, body) in authored_functions() {
+    for (path, body) in authored_functions(&out) {
         authored_fns += 1;
         for line in body.lines() {
             authored_lines += 1;
@@ -139,7 +169,7 @@ fn the_emitters_check_and_the_walk_agree_on_every_gallery_line() {
             if authored_valid(tree, line) != emitter_ok
                 || tree.parse_line(line).is_ok() != emitter_ok
             {
-                disagree.push(format!("gallery/content/function/{path}: {line}"));
+                disagree.push(format!("gallery/{path}: {line}"));
             }
         }
     }
@@ -155,8 +185,89 @@ fn the_emitters_check_and_the_walk_agree_on_every_gallery_line() {
         functions > 0 && lines > 0,
         "the corpus binds to the gallery"
     );
+    assert!(
+        authored_fns > 0 && authored_lines > 0,
+        "the authored side binds to the gallery's own functions"
+    );
     assert!(disagree.is_empty(), "{disagree:#?}");
     assert!(refused_by_emitter.is_empty(), "{refused_by_emitter:#?}");
+}
+
+/// spec-0144 §2: on the gallery's build, each authored file the content ledger
+/// names is withheld from every emission check and read by every game check;
+/// an answered check reads it to resolve against and judges it not. A broken
+/// line planted in a shipped authored function is refused by the command tree's
+/// check, which is a game check, at that line.
+#[test]
+fn an_authored_gallery_function_is_withheld_from_emission_checks_and_judged_by_game_checks() {
+    let mut out = tree_of(gallery());
+    let authored = Authored::of(&out);
+    let functions = authored_functions(&out).len();
+    let paths: Vec<String> = out
+        .keys()
+        .filter(|p| authored.file(p).is_some())
+        .cloned()
+        .collect();
+    assert_eq!(paths.len(), authored.len(), "every ledger row ships");
+    assert!(functions > 0, "the gallery ships an authored function");
+    let (mut withheld, mut read) = (0usize, 0usize);
+    for check in finished::CHECKS {
+        let seen: Vec<bool> = finished::over(check, &mut out, &authored, |t| {
+            paths.iter().map(|p| t.contains_key(p)).collect()
+        });
+        for (p, present) in paths.iter().zip(&seen) {
+            assert_eq!(
+                *present,
+                check.kind != Kind::Emission,
+                "`{}` ({}) sees `{p}`",
+                check.name,
+                check.kind.word()
+            );
+            assert_eq!(
+                check.judges(&authored, p),
+                check.kind == Kind::Game,
+                "`{}` ({}) judges `{p}`",
+                check.name,
+                check.kind.word()
+            );
+        }
+        if check.kind == Kind::Emission {
+            withheld += 1;
+        } else if check.kind == Kind::Game {
+            read += 1;
+        }
+    }
+    assert!(withheld > 0 && read > 0, "both kinds of check run");
+    let tree = CommandTree::pinned();
+    let judged = |out: &BuildOutput| -> Vec<String> {
+        out.iter()
+            .filter(|(p, _)| p.ends_with(".mcfunction") && !p.starts_with("packtest-datapack/"))
+            .filter(|(p, _)| finished::COMMAND_TREE.judges(&authored, p))
+            .flat_map(|(_, b)| tree.validate_function(std::str::from_utf8(b).unwrap()))
+            .map(|e| e.line)
+            .collect()
+    };
+    assert!(judged(&out).is_empty(), "the gallery's build parses");
+    let planted = paths
+        .iter()
+        .find(|p| p.ends_with(".mcfunction"))
+        .expect("an authored function ships")
+        .clone();
+    out.get_mut(&planted)
+        .unwrap()
+        .extend_from_slice(b"frobnicate the hall\n");
+    assert_eq!(
+        judged(&out),
+        vec!["frobnicate the hall".to_string()],
+        "the command tree's check refuses the line planted in `{planted}`"
+    );
+    println!(
+        "finished-tree kinds on the gallery: {} authored file(s), {functions} function(s); \
+         withheld from {withheld} emission check(s), read by {read} game check(s), of {} \
+         check(s); a line planted in `{planted}` refused by the command tree's check",
+        paths.len(),
+        finished::CHECKS.len()
+    );
 }
 
 #[test]
