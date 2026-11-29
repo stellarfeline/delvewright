@@ -94,10 +94,12 @@ fn perturbed(name: &str, edit: impl FnOnce(&Path), bytes: impl FnOnce(&Path)) ->
         .arg(&prefabs)
         .output()
         .unwrap();
+    let stderr = String::from_utf8_lossy(&r.stderr);
+    let refused: Vec<&str> = stderr.lines().filter(|l| l.contains("[error]")).collect();
     assert!(
         r.status.success(),
-        "`{name}`: {}",
-        String::from_utf8_lossy(&r.stderr)
+        "`{name}` exited {:?}, refused: {refused:#?}",
+        r.status
     );
     out
 }
