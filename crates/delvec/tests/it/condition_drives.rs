@@ -85,15 +85,37 @@ fn every_gallery_drive_reads_the_terms_a_condition_alone_states() {
         String::from_utf8_lossy(&r.stderr)
     );
     let t = tree(&out);
+    // The struck placement's own phase of the ladder: its header to the next.
+    let q: Value =
+        serde_json::from_str(&std::fs::read_to_string(campaign.join("quests.json")).unwrap())
+            .unwrap();
+    let quest = q["content"]["quests"][1]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let ladder = template(&t, "cast_ladder_marshal");
+    let head = format!("quest `{quest}` placement 0 ->");
+    let phase: Vec<&str> = ladder
+        .lines()
+        .skip_while(|l| !(l.starts_with("# -- clause") && l.contains(&head)))
+        .enumerate()
+        .take_while(|(i, l)| *i == 0 || !l.starts_with("# -- clause"))
+        .map(|(_, l)| l)
+        .collect();
+    assert!(!phase.is_empty(), "the struck placement's phase: {ladder}");
+    assert!(
+        phase
+            .iter()
+            .any(|l| l.starts_with("# forbidden `flag/hall-sealed` raised")),
+        "the struck placement's phase breaks the condition's term:\n{}",
+        phase.join("\n")
+    );
+    println!("cast_ladder_marshal: `{quest}` placement 0 breaks `flag/hall-sealed`");
     let sealed = flag_score("flag/hall-sealed");
     let lid = flag_score("flag/lid-fell");
     // Each site: the template, and the line a drive of the condition's
     // lowered term writes there.
-    let cases: [(&str, String); 6] = [
-        (
-            "cast_ladder_marshal",
-            "# forbidden `flag/hall-sealed` raised".to_string(),
-        ),
+    let cases: [(&str, String); 5] = [
         (
             "v06_trap_gate",
             format!("scoreboard players set #party {sealed} 1"),
@@ -123,7 +145,10 @@ fn every_gallery_drive_reads_the_terms_a_condition_alone_states() {
         );
         println!("{name}: `{line}`");
     }
-    println!("{} drive(s) read the condition's lowered term", cases.len());
+    println!(
+        "{} drive(s) read the condition's lowered term",
+        cases.len() + 1
+    );
 }
 
 /// A `party` condition the engine leans on (the laps datum at least 3) gating
@@ -199,7 +224,11 @@ fn a_template_over_a_condition_not_leaned_on_is_skipped_by_name_and_counted() {
         let out = dir.with_extension("out");
         let _ = std::fs::remove_dir_all(&out);
         let o = build(&dir, &out);
-        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        assert!(
+            o.status.success(),
+            "{name}: {:#?}",
+            crate::content_copy::diags(&o)
+        );
         let all =
             String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
         let line = all
