@@ -49,6 +49,7 @@ pub(crate) mod census;
 mod checkpoint;
 mod class;
 mod condition;
+pub(crate) use condition::CONDITION_TICK_FN;
 mod coords;
 mod cutscene;
 mod dialogue;

@@ -820,7 +820,27 @@ pub fn check_tree(
     out: &BTreeMap<String, Vec<u8>>,
     authored: &crate::compiler::finished::Authored,
 ) -> Result<(), Failure> {
-    let c = census(ns, out);
+    let mut c = census(ns, out);
+    // spec-0145 §3: the condition tick reads what a clause names, and a score
+    // nothing has written is false to every `if` and true to every `unless` —
+    // a condition that does not hold yet, which is what its author means. So a
+    // read there is owed only an objective some line of the build creates; an
+    // entry nothing has written is its honest answer.
+    let tick = format!(
+        "datapack/data/{ns}/function/{}.mcfunction",
+        crate::compiler::emit::CONDITION_TICK_FN
+    );
+    let created = |obj: &str| {
+        let add = format!("scoreboard objectives add {obj} ");
+        out.iter()
+            .filter(|(p, _)| p.starts_with("datapack/") && p.ends_with(".mcfunction"))
+            .any(|(_, b)| {
+                std::str::from_utf8(b)
+                    .is_ok_and(|t| t.lines().any(|l| l.trim_start().starts_with(&add)))
+            })
+    };
+    c.findings
+        .retain(|u| u.path != tick || !created(&u.objective));
     if c.findings.is_empty() {
         return Ok(());
     }
@@ -848,6 +868,28 @@ pub fn check_tree(
                 u.objective,
                 mine.len(),
                 u.line
+            ),
+        });
+    }
+    // A read left in the condition tick is a clause the author wrote, two
+    // lines per condition in declaration order, so it is the author's at the
+    // clause's condition.
+    if let Some(u) = c.findings.iter().find(|u| u.path == tick) {
+        return Err(Failure {
+            code: DW_UNSEEDED_SCORE_READ,
+            message: format!(
+                "quests.json /content/conditions/{}/test: a clause reads `{} {}`, and no line \
+                 of the build creates the objective `{}`. A clause over a score of the \
+                 content's own reads an objective a function of the campaign adds \
+                 (`scoreboard objectives add {} dummy`); a score nothing has written is then \
+                 false to every `if` and true to every `unless`, which is a condition that \
+                 does not hold yet. Add the objective in a function the campaign runs, or \
+                 read one that exists",
+                (u.line - 1) / 2,
+                u.holder,
+                u.objective,
+                u.objective,
+                u.objective
             ),
         });
     }
