@@ -233,8 +233,10 @@ fn a_template_over_a_condition_not_leaned_on_is_skipped_by_name_and_counted() {
             String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
         let line = all
             .lines()
-            .find(|l| l.contains("condition binding:"))
-            .unwrap_or_else(|| panic!("no binding line: {all}"))
+            // The build's own line, which counts the suite it wrote; the
+            // validation pass before it prints the line without a suite.
+            .find(|l| l.contains("condition binding:") && l.contains("PackTest:"))
+            .unwrap_or_else(|| panic!("no build binding line: {all}"))
             .to_string();
         (tree(&out), line)
     };
