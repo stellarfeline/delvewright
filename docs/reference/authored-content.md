@@ -11,11 +11,45 @@ Every item stack — a class kit entry, a `loot` fill, a `give-item`, a worn pie
 | a key the pinned `data_component_type` registry does not hold | `DW1148` | write a component the game registers; the message names the nearest |
 | `custom_name`, `enchantments`, `stored_enchantments`, `potion_contents`, `fireworks` | `DW1152` | write the stack's own field (`name`, `enchantments`, `contents`, `fireworks`) |
 | a component of any class but `none` | `DW1149` | remove it; only what changes how a stack looks, sounds, reads or strikes is admitted |
+| a top-level `custom_data` key that begins `dw_` | `DW1150` | name the key outside the prefix; the engine's mark and the author's data are one compound on the stack |
 | a removal whose value is not `{}`, a `null`, one component under two keys | `DW0100` | as the message says |
 
 Admitted (class `none`): `banner_patterns`, `base_color`, `break_sound`, `custom_data`, `custom_model_data`, `damage_resistant`, `dyed_color`, `enchantable`, `enchantment_glint_override`, `item_model`, `item_name`, `lore`, `minimum_attack_charge`, `profile`, `rarity`, `repair_cost`, `swing_animation`, `tooltip_display`, `tooltip_style`, `trim`, `unbreakable`, `use_cooldown`, `weapon`.
 
 What the engine checks is the key and its class. Whether the game accepts the value is judged by the pinned server: the generated class-apply PackTest asserts each authored component of a kit stack, as an exact item-predicate test, on the player handed it.
+
+## A campaign's `content/`
+
+A campaign directory may hold `content/` beside its stage documents. A file at `content/<kind>/<path>.<ext>` ships in the delve's datapack at `data/<campaign id>/<kind>/<path>.<ext>`; it cannot reach another namespace.
+
+**The kinds.** `function` (`content/function/<path>.mcfunction`) and `tags/function` (`content/tags/function/<path>.json`, `{"values": [...]}`). Every other directory is refused.
+
+**A file.** Each path segment takes only `a-z`, `0-9`, `_`, `-` and `.`. A file is UTF-8 with no byte-order mark and lines ended by `\n` alone. Every file ships or is refused; there is no ignore list, and a symbolic link is refused.
+
+**Names.** A position is the compiler's, so content names things and never holds a coordinate. Run `delvec names <campaign>` before writing a file under `content/`, and take every name from its output.
+
+| Name | Takes | Expands to |
+|---|---|---|
+| `{{pos:<anchor>}}` | a point anchor | `x y z` |
+| `{{box:<id>}}` | a region anchor, an `area/…`, a `node/…` | `x1 y1 z1 x2 y2 z2`, the low corner then the high (what `fill`, `clone` and `if blocks` take) |
+| `{{within:<id>}}` | the ids `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…`, for inside a selector's brackets |
+| `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies |
+| `{{own:<path>}}` | a path `content/` holds | `<campaign id>:<path>` |
+
+A name is read everywhere in a file, quoted strings included, so `{{` cannot stand for itself: write the two characters apart. A JSON resource takes only `own`.
+
+**What a function line may do.** Every line is read by the command tree the pinned game parses, at the level a delve's functions run at. Reading anything is admitted: a score, a tag, a block, a body. Writing is judged by what the clause writes:
+
+| A line that | Code | Repair |
+|---|---|---|
+| does not parse, or needs a level above a function's (`op`, `stop`, `ban`, …), a macro line included | `DW1147` | write a command the game parses at `function-permission-level=2` |
+| names an id no pinned registry holds, or one in the campaign's namespace it does not ship | `DW1148` | name a registered id, or ship the file |
+| calls a function that is not the campaign's own | `DW1148` | call `{{own:<path>}}` of a file under `content/function/` (`#` before a tag) |
+| writes blocks, moves or makes a body, changes what a player holds, or harms (`setblock`, `fill`, `tp`, `summon`, `give`, `kill`, `effect`, …) | `DW1149` | remove the line; the story's documents say it |
+| sets a rule of the world (`gamerule … <value>`, `difficulty <level>`, `time set`, `weather`, `team` writes, …), or writes a store that is the engine's | `DW1150` | remove it, or name the store as the content's own: a literal name, outside `dw.` (objectives) and `dw_` (tags), in the campaign's namespace (storages, bossbars, advancements, stopwatches) |
+| acts on the server (`reload`, `datapack enable`, …) | `DW1151` | remove the line |
+
+At the build, a file whose shipped path the engine also writes, and a store a line of the engine's own names, are `DW1150`: rename the file or the store. A function nothing calls is counted and shipped.
 
 ## Record: what each row of the component table rests on
 
@@ -99,7 +133,7 @@ So spec-0144's statement holds on the server a delve ships, and does not hold on
 
 ## Record: what each row of the command write table rests on
 
-`crates/delvec/data/command-writes-1.21.11.tsv` (spec-0144 §5.2) classes every clause of the pinned command tree; a clause no row reaches is `any`. Each row below states its class, the class that registers its root, the handler method(s) the row reaches, and the call(s) in their bytecode that make the class what it is (U5, for these rows).
+`crates/delvec/data/command-writes-1.21.11.tsv` (spec-0144 §5.2) classes every clause of the pinned command tree; a clause no row reaches is `any`. A clause takes the longest row that is a prefix of its path; a row ending in `$` matches only a clause that ends at the node before it. No row is more adverse than a shorter row that is its prefix: `gamerule`, `difficulty`, `random roll` and `random value` are `engine` with their queries as `$` rows of class `none`, and `return` is `call` with `return fail` and `return value` as `none`. Each row below states its class, the class that registers its root, the handler method(s) the row reaches, and the call(s) in their bytecode that make the class what it is (U5, for these rows).
 
 <!-- read-command-writes: begin -->
 

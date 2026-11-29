@@ -484,10 +484,21 @@ not third-party reconstructions.
 
 - **`registries-1.21.11.json`** — the pinned registries no other vendored file
   holds (spec-0144 §3), from `registries/data.min.json` of the same summary
-  (SHA-256 above), each id namespaced and each list sorted:
-  `data_component_type` (104). Read through `compiler::registry::pinned`, the
-  one entry point a check asks a pinned registry through; `DW1148`'s component
-  arm reads it.
+  (SHA-256 above), each id namespaced and each list sorted (a tag registry's
+  ids without the `#`): `advancement` (1584), `attribute` (35),
+  `data_component_type` (104), `enchantment_effect_component_type` (31),
+  `enchantment_entity_effect_type` (15), `enchantment_location_based_effect_type`
+  (16), `loot_condition_type` (19), `point_of_interest_type` (21), `recipe`
+  (1470), `tag/block` (204), `tag/enchantment` (22), `tag/item` (198),
+  `tag/point_of_interest_type` (3), `tag/worldgen/biome` (68),
+  `tag/worldgen/structure` (20), `test_instance` (1), `trigger_type` (58),
+  `worldgen/biome` (65), `worldgen/configured_feature` (224),
+  `worldgen/structure` (34), `worldgen/template_pool` (188). Read through
+  `compiler::registry::pinned`, the one entry point a check asks a pinned
+  registry through, which answers `block`, `damage_type`, `enchantment`,
+  `entity_type`, `item`, `mob_effect`, `particle_type`, `sound_event` and
+  `tag/entity_type` from the files that already vend them, so no registry is
+  vendored twice; `DW1148` reads it.
   **Reproduce it**: `python3 tools/maintenance/extract-pinned-registries.py
   <registries/data.min.json> crates/delvec/data/registries-1.21.11.json`. The
   script pins and checks the source SHA-256 and every count.
@@ -869,7 +880,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `particles-1.21.11.json` | `a64121b11f5fe66ea4a03a16d655cd09dfe590e5434ea142688078b780b027c7` |
 | `entity-bodies-1.21.11.json` | `77fd204e55ec3212359dd2bbca5124c403c76c25953924a38d07dcfdb27b14a9` |
 | `entity-engagement-1.21.11.json` | `a15902706bba27d8a8e09825a489fc8d23e6778521287c3f80d288705dc9670c` |
-| `registries-1.21.11.json` | `7d8da7327252fce9044e4312a563595a756f09c74b5829388b52f3fb1ed14203` |
+| `registries-1.21.11.json` | `736cad122e348b580b734c42c43f3a41bd43406885af42947748aa3aa5b9d150` |
 
 ## Not committed
 

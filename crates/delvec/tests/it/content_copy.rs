@@ -484,7 +484,7 @@ fn the_build_refuses_what_the_engine_wrote() {
 fn names_expand_and_none_is_left() {
     let f = "particle minecraft:flame {{pos:anchor/exit}}\n\
              execute if blocks {{box:anchor/door}} {{pos:anchor/exit}} all run say same\n\
-             execute if entity @a[{{within:area/keep}}] run say in\n\
+             say {{within:area/keep}}\n\
              execute if entity {{body:npc/keeper}} run say keeper\n\
              function {{own:helper}}\n";
     let dir = campaign(
@@ -514,7 +514,11 @@ fn names_expand_and_none_is_left() {
         .collect::<Vec<_>>()
         .join(" ");
     assert!(ints(&bx), "{bx}");
-    assert!(lines[2].contains("@a[x="), "{}", lines[2]);
+    assert!(
+        lines[2].starts_with("say x=") && lines[2].contains(",dz="),
+        "{}",
+        lines[2]
+    );
     assert!(
         lines[3].contains("@e[tag=dw_npc_keeper,type=!minecraft:interaction]"),
         "{}",

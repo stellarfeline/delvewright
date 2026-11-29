@@ -242,21 +242,40 @@ fn every_custom_data_key_the_gallery_emits_carries_the_engines_prefix() {
             *keys.entry(k).or_default() += 1;
         }
     }
+    // The keys the gallery's own documents write in a stack's `components`
+    // are the author's, merged into the same compound; every other key the
+    // player tree carries is the engine's mark.
+    let mut authored: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(common::repo_root().join("gallery")).unwrap() {
+        let p = entry.unwrap().path();
+        if p.extension().is_some_and(|x| x == "json") {
+            authored.extend(custom_data_keys(&std::fs::read_to_string(&p).unwrap()));
+        }
+    }
+    let engines: Vec<&String> = keys.keys().filter(|k| !authored.contains(*k)).collect();
     println!(
-        "custom_data keys the gallery's player tree writes: {} distinct, {} site(s): {:?}",
+        "custom_data keys the gallery's player tree writes: {} distinct, {} site(s); the \
+         engine's: {engines:?}; the author's: {authored:?}",
         keys.len(),
         keys.values().sum::<usize>(),
-        keys.keys().collect::<Vec<_>>()
     );
     assert!(
-        !keys.is_empty(),
+        !engines.is_empty(),
         "the gallery's stacks carry the engine's mark"
     );
-    let stray: Vec<&String> = keys
-        .keys()
+    let stray: Vec<&&String> = engines
+        .iter()
         .filter(|k| !delvec::compiler::reserved::custom_data_key_is_engines(k))
         .collect();
     assert!(stray.is_empty(), "{stray:?}");
+    let shadowing: Vec<&String> = authored
+        .iter()
+        .filter(|k| delvec::compiler::reserved::custom_data_key_is_engines(k))
+        .collect();
+    assert!(
+        shadowing.is_empty(),
+        "an authored key under the prefix: {shadowing:?}"
+    );
 }
 
 #[test]
@@ -269,4 +288,33 @@ fn the_custom_data_reader_reads_each_spelling() {
         custom_data_keys("{\"minecraft:custom_data\": {\"dw_mark\": {\"a\": 1}, \"b\": 2}}"),
         ["dw_mark", "b"]
     );
+}
+
+/// **U2** (spec-0144 §12): the two characters `{{` stand in no file of the
+/// gallery's emitted tree, so no grammar the engine writes for the pinned game
+/// needs them, and a name opening there is never something the game would
+/// have read. Counted over every text file of the build, by datapack.
+#[test]
+fn the_gallerys_emitted_tree_holds_no_double_brace() {
+    let out = tree_of(gallery());
+    let (mut files, mut holding) = (0usize, BTreeMap::<String, usize>::new());
+    for (path, bytes) in &out {
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            continue;
+        };
+        files += 1;
+        let n = text.matches("{{").count();
+        if n > 0 {
+            *holding
+                .entry(path.split('/').next().unwrap_or("").to_string())
+                .or_default() += n;
+            println!("`{{{{` in {path}: {n}");
+        }
+    }
+    println!(
+        "U2: {files} text file(s) of the gallery's build searched for `{{{{`; occurrences by \
+         top-level directory: {holding:?}"
+    );
+    assert!(files > 0, "the search binds to the gallery's build");
+    assert!(holding.is_empty(), "{holding:?}");
 }
