@@ -1,5 +1,5 @@
 {
-  "code": "DW0546",
+  "code": "DW0548",
   "patch": [
     {
       "doc": "quests.json",
@@ -18,5 +18,5 @@
     }
   ],
   "units": [],
-  "why": "The loft stair's missing treads laid by the Count's free trigger instead of by the bone's beat. Nobody has to play a trigger whose condition no proof leans on, so the treads it lays are not floor to the proof, and the forced climb to the mezzanine stands on footing a skippable beat lays; refused naming the fill. It declares no unit."
+  "why": "The loft stair's missing treads opened by the Count's free trigger instead of by the bone's beat. Nobody has to play a trigger whose condition no proof leans on, so to the proof the way is opened only from a root the party can skip, and the mezzanine the climb reaches stands beyond a way no forced opening precedes; refused naming the way, the effect and the objective. It declares no unit."
 }

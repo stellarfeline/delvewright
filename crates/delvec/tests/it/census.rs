@@ -315,6 +315,55 @@ fn a_census_gate_on_the_path_is_answered_by_its_census() {
     );
 }
 
+/// **A census term on a performed press is answered by its step's census**
+/// (spec-0145 §5.3, round 6, declared a loosening of `DW1080`): the shrine's
+/// hum, an approach the path performs to pay the flag the shrine reads, waits
+/// on two sheep home in its own `requires_state`. No press writes the datum —
+/// the engine does, from the bodies in the box, and the step's census row puts
+/// them there — so the press drive leaves the term out and the plan builds.
+/// The same datum without `counts` is one nothing writes, and the drive
+/// refuses the flag behind it: `DW1080`.
+#[test]
+fn a_census_term_on_a_performed_press_builds_and_an_uncounted_one_is_dw1080() {
+    let q = quests(|q| {
+        let c = &mut q["content"];
+        c["triggers"][0]["effects"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type": "set-flag", "flag": "flag/hummed"}));
+        let shrine = c["quests"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .flat_map(|x| x["objectives"].as_array_mut().unwrap().iter_mut())
+            .find(|o| o["id"] == "obj/shrine")
+            .unwrap();
+        shrine["requires_flags"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("flag/hummed"));
+    });
+    let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
+    let counted = campaign(&q);
+    if let Err(e) = Plan::build(&counted, &prefabs) {
+        panic!("a census term on a performed press: {e:?}");
+    }
+    let mut plain = q.clone();
+    plain["content"]["state"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("counts");
+    let plain_c = campaign(&plain);
+    match Plan::build(&plain_c, &prefabs) {
+        Err(e) => {
+            let said = format!("{e:?}");
+            println!("{said}");
+            assert!(said.contains("DW1080"), "{said}");
+        }
+        Ok(_) => panic!("an uncounted datum no press writes is still DW1080"),
+    }
+}
+
 /// **A `when` on a counted datum carries its census** (spec-0145 §5.2,
 /// acceptance 9): the shrine's approach waits on a `when` whose condition is a
 /// `story` atom on the census, so the exported step names the census row its
