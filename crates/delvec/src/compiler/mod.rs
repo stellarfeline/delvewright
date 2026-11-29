@@ -39,6 +39,7 @@
 //! - [`clock`]: the clock binding line — every time value the campaign states, as the clock it resolves to (spec-0081 §5.5).
 //! - [`clue`]: a step's stated clue is presented before the step on the main line (`DW1137`, `DW1136`; spec-0143).
 //! - [`cohabit`]: one mark, one body — two bodies whose lifetimes overlap may not be declared on one cell (`DW0896`).
+//! - [`condition`]: a condition's clauses, read off the one command walk into the atoms the proofs lean on or read at worst, and refused as validity (`DW1154`–`DW1158`); its binding line and `validation/conditions.json` (spec-0145).
 //! - [`combat`]: compile-time combat winnability — the arithmetic half of the combat proofs.
 //! - [`commands`]: the vendored 1.21.11 Brigadier command tree and its one walk — every parse of a line, as clauses of tree nodes.
 //! - [`continuity`]: the NPC location-continuity lint (`DW0351`).
