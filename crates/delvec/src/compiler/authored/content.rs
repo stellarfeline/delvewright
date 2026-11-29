@@ -37,7 +37,10 @@ use sha2::{Digest, Sha256};
 
 use super::function::{Counts, Judge, OwnResources};
 use super::names::{self, NameKind, Offers};
-use super::{DW_AUTHORED_ENGINE_STATE, DW_CONTENT_FILE_UNSHIPPABLE, DW_NAME_UNRESOLVED};
+use super::{
+    DW_AUTHORED_ENGINE_STATE, DW_AUTHORED_ID_UNKNOWN, DW_CONTENT_FILE_UNSHIPPABLE,
+    DW_NAME_UNRESOLVED,
+};
 use crate::compiler::commands::CommandTree;
 use crate::compiler::emit::BuildOutput;
 use crate::compiler::plan::Plan;
