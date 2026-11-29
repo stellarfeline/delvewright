@@ -160,8 +160,11 @@ fn the_plates_act_moves_with_its_count_its_facing_and_its_effect() {
                 |_| {},
                 |prefabs| {
                     // The dispenser in the far hall's south wall turned to face
-                    // up, and the wall course over it opened so the cell it now
-                    // faces is one a body could pass through (`DW1166`).
+                    // up, and the wall course over it replaced by a torch
+                    // standing on the dispenser's top: a cell a body passes
+                    // through (`DW1166`) that still holds a block, so the
+                    // hall's air does not reach its box boundary there
+                    // (`DW0886`).
                     use delvec::admit::structure::{PaletteEntry, Structure};
                     let mut hits = 0;
                     for e in std::fs::read_dir(prefabs).unwrap() {
@@ -189,7 +192,7 @@ fn the_plates_act_moves_with_its_count_its_facing_and_its_effect() {
                         );
                         st.set_cell(
                             [b.pos[0], b.pos[1] + 1, b.pos[2]],
-                            PaletteEntry::simple("minecraft:air"),
+                            PaletteEntry::simple("minecraft:torch"),
                             None,
                         );
                         std::fs::write(&path, st.write()).unwrap();
