@@ -180,6 +180,9 @@ impl Via {
 /// A block a cell may hold: its cell, its block, and how it comes to be there.
 pub type Held = ([i32; 3], String, String);
 
+/// A block a cell may hold, and how it comes to be there.
+type Block = (String, String);
+
 /// One reader in reach of one origin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pair {
@@ -428,10 +431,10 @@ fn prove_with(
         .count();
 
     // Class every source cell, and keep the origins each may hold.
-    let mut origins: Vec<([i32; 3], Vec<(String, String)>)> = Vec::new();
+    let mut origins: Vec<([i32; 3], Vec<Block>)> = Vec::new();
     for s in &source_cells {
         let here = possible(blocks, writes, *s);
-        let found: Vec<(String, String)> = here
+        let found: Vec<Block> = here
             .iter()
             .filter(|(n, _)| redstone_source(n) && (facts.origin)(n))
             .map(|(n, how)| (n.to_string(), how.clone()))
