@@ -296,6 +296,7 @@ pub(super) fn emit_packtest(
     // spec-0145 §5.3: each `when` trigger the engine derives fires on its
     // condition turning true, and not before.
     trigger::emit_when_trigger_packtests(plan, out);
+    objective::emit_condition_packtests(plan, out);
     trigger::emit_answer_heard_packtests(plan, out);
     // A left-click and a right-click on one block, one box: each reaches its
     // own press. Emits nothing for a campaign with no shared box.
@@ -757,6 +758,22 @@ fn packtest_gate_drive(plan: &Plan, gate: Gate<'_>, satisfy: bool) -> Vec<String
         gate.written().requires_state,
         satisfy,
     ));
+    // spec-0145 §5.1: a condition the gate leans on (story-only) is written in
+    // the guard as its lowered terms, so the template drives those terms, by
+    // the one way a template brings a condition about or breaks it
+    // ([`objective::condition_drive`]); its holder is the acting player's
+    // `@s`, as `state_drive_lines`'. A condition the gate does not lean on is
+    // read by its score, which only the condition tick writes from the world:
+    // nothing at a gate names the body that would bring it about, so no line
+    // is driven for it and a template over such a gate proves the gate shut.
+    let table = delvewright_dsl::Conditions::of(plan.campaign);
+    for id in gate.written().requires_conditions {
+        if let (Some(r), Some(terms)) = (table.get(id), table.leaned_at_gate(id)) {
+            p.extend(objective::condition_drive(
+                plan, "@s", r, terms, None, None, satisfy,
+            ));
+        }
+    }
     p
 }
 

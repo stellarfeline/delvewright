@@ -1164,9 +1164,10 @@ crate::dw_code! {
     /// with no settled state, on a released one, or on a gate's own answer;
     /// `release` on a block pressed on its own or on a pressable with no settled
     /// state, or on a trigger no hand presses (an approach, a `when`, a shot, an
-    /// item raised); `answers` on a `when` that names its member, whose turn to
-    /// true is no press; `serves: {gate}` naming an anchor nothing seals; `prop`
-    /// on a gate's own answer. An inert declaration is refused, never ignored.
+    /// item raised); `answers` on a trigger no hand presses that names its
+    /// actor (a shot, an item raised, a `when` that names its member);
+    /// `serves: {gate}` naming an anchor nothing seals; `prop` on a gate's own
+    /// answer. An inert declaration is refused, never ignored.
     pub const PRESS_ANSWER_INERT: DwCode = DwCode::new("DW1052", ExitTier::Build);
 }
 
@@ -1824,8 +1825,8 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
     let sc_gates = shortcut_gates(c);
     // DW1052 over a trigger that is no press at all (spec-0145 §5.3): no hand
     // presses an approach, a `when`, a shot or an item raised, so no block of
-    // its is boxed and released, and a `when` has no press for an answer to
-    // follow. Such a field binds to nothing. (`answers` on a `when` that names
+    // its is boxed and released, and none has a press for an answer to
+    // follow. Such a field binds to nothing. (`answers` on an event that names
     // nobody is `DW0427`'s, which asks who would be told.)
     for (ti, t) in c.quests.content.triggers.iter().enumerate() {
         if press_sites_kind(&t.on).is_some() {
@@ -1850,11 +1851,19 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
                 "no hand presses this event, so no block of it is boxed to be released",
             );
         }
-        if t.answers.is_some() && t.on.when_condition().is_some() && t.attributes_its_actor(c) {
+        // `answers` on an event that names its actor and is no press: a
+        // member's `when`, a shot, an item raised. (One that names nobody — an
+        // approach, a party `when` — is `DW0427`'s.)
+        if t.answers.is_some() && t.attributes_its_actor(c) {
             inert(
                 "answers",
-                "a condition turning true is no press: nothing is pressed before its window or \
-                 after it is done, so no line could ever be said",
+                if t.on.when_condition().is_some() {
+                    "a condition turning true is no press: nothing is pressed before its window \
+                     or after it is done, so no line could ever be said"
+                } else {
+                    "this event is no press: no hand presses a block or a body of it before its \
+                     window or after it is done, so no line could ever be said"
+                },
             );
         }
     }
