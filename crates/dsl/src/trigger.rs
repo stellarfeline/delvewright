@@ -1346,9 +1346,9 @@ impl PressSite<'_> {
     }
 }
 
-/// Whether a trigger's own gate can be shut: any of its three gate terms.
+/// Whether a trigger's own gate can be shut: any of its gate terms.
 fn trigger_gated(t: &EnvTrigger) -> bool {
-    !t.requires_flags.is_empty() || !t.forbids_flags.is_empty() || !t.requires_state.is_empty()
+    !t.gate().written().is_empty()
 }
 
 /// The gate anchors a `shortcut` seals from load.

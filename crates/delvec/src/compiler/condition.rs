@@ -894,7 +894,7 @@ pub fn clause_atom(
     ) else {
         return ClauseAtom::Refused;
     };
-    if subject == Subject::Party && !r.party_reads.is_empty() {
+    if subject == Subject::Party && !r.party_reads.is_empty() && !reads_members_datum(c, &r) {
         return ClauseAtom::Refused;
     }
     match r.atom {
@@ -913,6 +913,15 @@ pub fn clause_atom(
             },
         },
     }
+}
+
+/// Whether a clause is a `story` atom on a `player` datum: its holder is the
+/// executing member's `@s`, which a `party` condition has no member for —
+/// the datum's scope is the fault, and `DW0503` names it (spec-0145 §4.2),
+/// not `DW1155`.
+fn reads_members_datum(c: &delvewright_dsl::Campaign, r: &ClauseReading) -> bool {
+    matches!(&r.atom, Ok(Atom { form: Form::Story { var, .. }, .. })
+        if var.starts_with("state/") && !crate::compiler::plan::state_is_party(c, var))
 }
 
 /// Why an atom is opaque, in words.
@@ -1246,7 +1255,7 @@ pub fn check(
                 ));
                 continue;
             }
-            if subject == Subject::Party {
+            if subject == Subject::Party && !reads_members_datum(c, &r) {
                 for p in &r.party_reads {
                     d.push(Diagnostic::error(
                         DW_PARTY_CONDITION_READS_PLACE,

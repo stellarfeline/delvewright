@@ -48,6 +48,16 @@ fn cond_campaign(name: &str, conditions: Value, edit: impl FnOnce(&mut Value)) -
         {"id": "state/laps", "scope": "party", "initial": 0, "note": "laps run"},
         {"id": "state/tokens", "scope": "player", "initial": 0, "note": "tokens held"},
     ]);
+    q["content"]["quests"][0]["on_complete"]
+        .as_array_mut()
+        .unwrap()
+        .insert(
+            0,
+            json!({
+                "type": "narrate", "text": "The laps are counted.",
+                "when": {"requires_state": [{"state": "state/laps", "op": "at-least", "value": 0}]},
+            }),
+        );
     q["content"]["conditions"] = conditions;
     edit(&mut q);
     std::fs::write(&path, serde_json::to_vec_pretty(&q).unwrap()).unwrap();
