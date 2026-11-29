@@ -6708,6 +6708,16 @@
             "style": "chat",
             "text": "Somewhere past the case a bolt draws back: the hall stands open.",
             "type": "narrate"
+          },
+          {
+            "style": "chat",
+            "text": "The Curator's Count is already three marks deep.",
+            "type": "narrate",
+            "when": {
+              "requires_conditions": [
+                "condition/count-kept"
+              ]
+            }
           }
         ],
         "id": "trigger/the-hall-stands-open",
