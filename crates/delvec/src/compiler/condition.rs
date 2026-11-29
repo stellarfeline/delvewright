@@ -1000,10 +1000,10 @@ delvewright_dsl::dw_code! {
 const STAGE: &str = "quests";
 
 /// The number of gate sites the schema declares (`gate_consumers.rs`): the
-/// five objective kinds, the `when` of an effect, a lethal volume and a pulse,
+/// six objective kinds, the `when` of an effect, a lethal volume and a pulse,
 /// and the trigger, the trap, the dialogue option, the cast placement, the
 /// shop offer and the loop.
-pub const GATE_SITES: usize = 12;
+pub const GATE_SITES: usize = 13;
 
 /// The gate site a gate's pointer and consumer name, as the schema declares
 /// it (one of [`GATE_SITES`]).

@@ -128,7 +128,7 @@ fn the_primary_validates_and_states_its_binding() {
     assert!(line.contains("1 atom(s): 1 story"), "{line}");
     assert!(line.contains("standing: 1 story-only"), "{line}");
     assert!(
-        line.contains("1 gate term(s) at 1 of 12 gate sites"),
+        line.contains("1 gate term(s) at 1 of 13 gate sites"),
         "{line}"
     );
     assert!(
