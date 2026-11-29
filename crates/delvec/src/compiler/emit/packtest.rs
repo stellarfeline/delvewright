@@ -90,6 +90,8 @@ pub(super) struct Proved<'a> {
     pub(super) guide: &'a super::guidance::Guide,
     /// The build's chrome, for the keys the journal's pages carry.
     pub(super) chrome: &'a delvewright_dsl::Chrome,
+    /// Every trap's dispense act, as `dispense::resolve` resolved it.
+    pub(super) dispense: &'a crate::compiler::dispense::Acts,
 }
 
 /// Emit the compiler-generated PackTest suite (spec-0003). PackTest (misode,
@@ -115,6 +117,7 @@ pub(super) fn emit_packtest(
         holders,
         guide,
         chrome,
+        dispense,
     } = *proved;
     let ns = &plan.namespace;
     put_json(
@@ -234,6 +237,9 @@ pub(super) fn emit_packtest(
     // v0.6: trap payload loads into the dispenser; a disarm empties it (spec-0011).
     // Emits nothing when the campaign declares no traps.
     trap::emit_trap_packtests(plan, out);
+    // spec-0146 §7: the dispenser fires by command, one round per call, and
+    // an empty one fires nothing. Emits nothing when no trap dispenses.
+    trap::emit_trap_fire_packtest(plan, out, dispense);
     // The gate's own template, independent of the dispenser one: a campaign
     // whose gated trap carries a command payload and no dispenser still owes it.
     trap::emit_trap_gate_packtest(plan, out);

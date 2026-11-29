@@ -110,7 +110,7 @@ pub(super) fn emit_advancements(
     }
     // spec-0117: a trapped chest the trap names is its own detector.
     for t in &plan.traps {
-        if t.payload_effects.is_empty() || t.trigger != delvewright_dsl::TrapTrigger::TrappedChest {
+        if t.trigger != delvewright_dsl::TrapTrigger::TrappedChest {
             continue;
         }
         advs.push((
