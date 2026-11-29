@@ -6627,9 +6627,6 @@
         "once": true
       },
       {
-        "answers": {
-          "done": "The mark has been struck; the bolt stands in it."
-        },
         "at": "anchor/mark",
         "audience": "presser",
         "effects": [

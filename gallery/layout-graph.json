@@ -171,6 +171,16 @@
         "node": "node/long-hall",
         "objective": "obj/ask-the-groom",
         "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/near-hall",
+        "objective": "obj/raise-the-seal",
+        "quest": "quest/near-hall"
+      },
+      {
+        "node": "node/far-hall",
+        "objective": "obj/hear-the-hall-fall-quiet",
+        "quest": "quest/far-hall"
       }
     ],
     "critical_path": [
