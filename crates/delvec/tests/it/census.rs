@@ -1,11 +1,13 @@
 //! spec-0134 §1 — a datum counts bodies in a box, and a trigger fires when one
 //! enters. Proven on the souls-bonfire fixture: `state/sheep-home` counts the
-//! `wave/ambush` sheep in a box at the wave's own anchor; `trigger/sheep-in`
-//! fires when the first one is counted; the shrine's approach is gated on two.
+//! `wave/ambush` sheep in a box at the wave's own anchor; `trigger/sheep-in`,
+//! a `when` over the datum (spec-0145 §5.3), fires when the first one is
+//! counted; the shrine's approach is gated on two.
 //!
-//! What the document tier refuses is `DW1088` in its three shapes; what the
-//! emitter writes is the `census_tick` store line and the edge; what the nav
-//! proof asks (`DW1089`) is `nav::counted`'s unit tests over a fenced pen.
+//! What the document tier refuses is `DW1088` in its two shapes; what the
+//! emitter writes is the `census_tick` store line and the `when` edge on the
+//! tick; what the nav proof asks (`DW1089`) is `nav::counted`'s unit tests over
+//! a fenced pen.
 
 use crate::common;
 
@@ -16,7 +18,7 @@ use delvec::compiler::emit::{self, BuildOutput};
 use delvec::compiler::load::load_campaign_dir;
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::PrefabRegistry;
-use delvewright_dsl::{Diagnostic, RawCampaign, parse_campaign, validate_campaign};
+use delvewright_dsl::{Diagnostic, RawCampaign, validate_campaign};
 use serde_json::{Value, json};
 
 const NS: &str = "souls-bonfire";
@@ -39,9 +41,11 @@ fn quests(mutate: impl FnOnce(&mut Value)) -> Value {
         "counts": {"region": {"anchor": "anchor/wave", "extent": [2, 1, 2]},
                    "of": {"wave": "wave/ambush"}}
     }]);
+    let on = common::census_when(&mut q["content"], "state/sheep-home");
+    let c = &mut q["content"];
     c["triggers"].as_array_mut().unwrap().push(json!({
         "id": "trigger/sheep-in",
-        "on": {"on": "body-enters", "state": "state/sheep-home"},
+        "on": on,
         "effects": [
             {"type": "narrate", "text": "Something woolly is home.", "style": "chat"}
         ]
@@ -53,7 +57,7 @@ fn quests(mutate: impl FnOnce(&mut Value)) -> Value {
 }
 
 fn campaign(q: &Value) -> delvewright_dsl::Campaign {
-    parse_campaign(&RawCampaign {
+    common::parse_raw(&RawCampaign {
         world: read("world.json"),
         npcs: read("npcs.json"),
         classes: read("classes.json"),
@@ -144,23 +148,6 @@ fn a_player_scoped_census_is_dw1088() {
 }
 
 #[test]
-fn a_body_enters_on_a_datum_that_counts_nothing_is_dw1088() {
-    let q = quests(|q| {
-        q["content"]["state"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id": "state/plain", "scope": "party"}));
-        let t = q["content"]["triggers"].as_array_mut().unwrap();
-        t.last_mut().unwrap()["on"]["state"] = json!("state/plain");
-    });
-    let d = diags(&q);
-    assert!(
-        codes(&d, "DW1088").contains(&"/content/triggers/2/on/state".to_string()),
-        "{d:#?}"
-    );
-}
-
-#[test]
 fn a_census_of_an_undeclared_wave_is_dw0112() {
     let q = quests(|q| {
         q["content"]["state"][0]["counts"]["of"] = json!({"wave": "wave/nobody"});
@@ -185,31 +172,45 @@ fn the_census_tick_writes_the_count_and_offers_the_edge() {
     );
     // The box: the wave anchor ± [2, 1, 2] — dx = dz = 4, dy = 2.
     assert!(store.contains(",dx=4,") && store.contains(",dy=2,") && store.contains(",dz=4,"));
-    // The edge: fires at 1.., latched, re-armed at 0.
-    assert!(
-        lines.iter().any(|l| l.contains("unless score #be_sheep_in dw.sys matches 1 if score #party dw.s_sheep_home matches 1.. run function souls-bonfire:be_sheep_in")),
-        "{tick}"
-    );
-    assert!(
-        lines.contains(&"execute if score #party dw.s_sheep_home matches ..0 run scoreboard players set #be_sheep_in dw.sys 0"),
-        "{tick}"
-    );
+    // The census tick writes the counts and dispatches nothing.
+    assert!(!tick.contains("sheep_in"), "{tick}");
     assert_eq!(
         *lines.last().unwrap(),
         "schedule function souls-bonfire:census_tick 10t replace"
     );
-    let be = function(&out, "be_sheep_in").expect("the dispatch");
+    // The edge (spec-0145 §5.3): on the main tick, after the condition tick —
+    // whether the condition's lowered term holds now, the latch down while it
+    // does not, the fire when it holds and the latch is down.
+    let main = function(&out, "tick").expect("the tick");
+    let at = |needle: &str| {
+        main.lines()
+            .position(|l| l == needle)
+            .unwrap_or_else(|| panic!("no `{needle}` in the tick:\n{main}"))
+    };
+    let now = at("scoreboard players set #whn_sheep_in dw.sys 0");
+    let holds = at(
+        "execute if score #party dw.s_sheep_home matches 1.. run scoreboard players set \
+         #whn_sheep_in dw.sys 1",
+    );
+    let down = at(
+        "execute if score #whn_sheep_in dw.sys matches 0 run scoreboard players set #wh_sheep_in \
+         dw.sys 0",
+    );
+    // `once` (the default) guards the edge with the trigger's own sentinel.
+    let fire = at(
+        "execute unless score #trig_sheep_in dw.sys matches 1 unless score #wh_sheep_in dw.sys \
+         matches 1 if score #whn_sheep_in dw.sys matches 1 run function \
+         souls-bonfire:when_sheep_in",
+    );
+    assert!(now < holds && holds < down && down < fire, "{main}");
+    let dispatch = function(&out, "when_sheep_in").expect("the dispatch");
     assert_eq!(
-        be.lines().collect::<Vec<_>>(),
+        dispatch.lines().collect::<Vec<_>>(),
         vec![
-            "scoreboard players set #be_sheep_in dw.sys 1",
+            "scoreboard players set #wh_sheep_in dw.sys 1",
             "function souls-bonfire:trig_sheep_in"
         ]
     );
-    // `once` (the default) guards the edge with the trigger's own sentinel.
-    assert!(tick.contains(
-        "execute unless score #trig_sheep_in dw.sys matches 1 unless score #be_sheep_in"
-    ));
     // Started once, in setup.
     let all: String = out
         .iter()
@@ -230,20 +231,24 @@ fn the_census_tick_writes_the_count_and_offers_the_edge() {
 }
 
 #[test]
-fn a_repeatable_body_enters_re_arms_at_zero_and_has_no_once_guard() {
+fn a_repeatable_census_trigger_re_arms_at_zero_and_has_no_once_guard() {
     let q = quests(|q| {
         let t = q["content"]["triggers"].as_array_mut().unwrap();
         t.last_mut().unwrap()["once"] = json!(false);
     });
-    let tick = function(&build(&campaign(&q)), "census_tick").unwrap();
+    let tick = function(&build(&campaign(&q)), "tick").unwrap();
     assert!(!tick.contains("#trig_sheep_in"), "{tick}");
-    assert!(tick.contains("matches ..0 run scoreboard players set #be_sheep_in dw.sys 0"));
+    assert!(tick.contains(
+        "execute if score #whn_sheep_in dw.sys matches 0 run scoreboard players set #wh_sheep_in \
+         dw.sys 0"
+    ));
+    assert!(tick.contains("execute unless score #wh_sheep_in dw.sys matches 1 if score"));
 }
 
 #[test]
 fn no_census_emits_no_tick() {
     let loaded = load_campaign_dir(&fixture()).unwrap();
-    let c = parse_campaign(&loaded.raw).unwrap();
+    let c = common::parse_raw(&loaded.raw).unwrap();
     let out = build(&c);
     assert!(function(&out, "census_tick").is_none());
     let all: String = out
@@ -318,10 +323,13 @@ fn a_census_gate_on_the_path_is_answered_by_its_census() {
 #[test]
 fn a_when_on_a_counted_datum_carries_its_census_row() {
     let q = quests(|q| {
-        q["content"]["conditions"] = json!([{
-            "id": "condition/flock-home", "subject": "party",
-            "test": ["if score {{score:state/sheep-home}} matches 2.."]
-        }]);
+        q["content"]["conditions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "id": "condition/flock-home", "subject": "party",
+                "test": ["if score {{score:state/sheep-home}} matches 2.."]
+            }));
         let trial = q["content"]["quests"]
             .as_array_mut()
             .unwrap()

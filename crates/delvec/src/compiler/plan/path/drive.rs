@@ -491,12 +491,24 @@ fn press_cell(anchors: &AnchorTable, t: &EnvTrigger, area: &str) -> Option<[i32;
 /// `flag`: `t`'s own `requires_state`, and every `when` on the chain of
 /// effects down to each line that sets it (a reaction bundle is not
 /// descended, the producer table's rule). Empty when nothing numeric gates
-/// the flag, or `t` does not set it.
+/// the flag, or `t` does not set it. A term on a counted datum is no term the
+/// presses drive: the census the trigger's own step performs answers it
+/// (spec-0134 §1, `StateCompare::census_bodies`), as the state-gate walk
+/// reads it, so it is left out.
 pub(crate) fn flag_state_terms(
+    campaign: &Campaign,
     t: &EnvTrigger,
     flag: &str,
-    conditions: &delvewright_dsl::Conditions,
 ) -> Vec<delvewright_dsl::StateCompare> {
+    let conditions = delvewright_dsl::Conditions::of(campaign);
+    let counted = |c: &delvewright_dsl::StateCompare| {
+        campaign
+            .quests
+            .content
+            .state_decl(c.state.as_str())
+            .is_some_and(|d| d.counts.is_some())
+            && c.holds(c.census_bodies())
+    };
     fn walk(
         list: &[QuestEffect],
         flag: &str,
@@ -537,7 +549,15 @@ pub(crate) fn flag_state_terms(
         &mut found,
         conditions,
     );
-    let own = t.gate().to_act(conditions).requires_state().to_vec();
+    let own: Vec<delvewright_dsl::StateCompare> = t
+        .gate()
+        .to_act(conditions)
+        .requires_state()
+        .iter()
+        .filter(|c| !counted(c))
+        .cloned()
+        .collect();
+    out.retain(|c| !counted(c));
     if !found || (out.is_empty() && own.is_empty()) {
         return Vec::new();
     }
@@ -573,7 +593,7 @@ fn counted_opens(campaign: &Campaign, t: &EnvTrigger, flags: &[&str]) -> bool {
                     x.visit_deep(&mut |y| {
                         nested_gate |= matches!(&y.verb,
                             delvewright_dsl::Verb::SetFlag { flag: f, .. } if f.as_str() == *flag)
-                            && !flag_state_terms(t, flag, delvewright_dsl::Conditions::of(campaign))
+                            && !flag_state_terms(campaign, t, flag)
                                 .is_empty();
                     });
                 }
@@ -755,10 +775,7 @@ pub(super) fn drive_presses(
                 .get(t.id.as_str())
                 .into_iter()
                 .flatten()
-                .filter(|o| {
-                    !flag_state_terms(t, &o.flag, delvewright_dsl::Conditions::of(campaign))
-                        .is_empty()
-                })
+                .filter(|o| !flag_state_terms(campaign, t, &o.flag).is_empty())
                 .collect();
             if gated.is_empty() {
                 for s in run {
@@ -869,7 +886,7 @@ pub(super) fn drive_presses(
             let pool_t: Vec<&EnvTrigger> = pool.iter().map(|(c, _)| *c).collect();
             let terms: Vec<delvewright_dsl::StateCompare> = flags
                 .iter()
-                .flat_map(|f| flag_state_terms(t, f, delvewright_dsl::Conditions::of(campaign)))
+                .flat_map(|f| flag_state_terms(campaign, t, f))
                 .collect();
             let watch: BTreeSet<&str> = terms.iter().map(|c| c.state.as_str()).collect();
             match search(&pay, &pool_t, &held, &paid, &watch) {

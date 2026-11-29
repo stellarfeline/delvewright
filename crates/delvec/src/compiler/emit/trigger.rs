@@ -70,7 +70,7 @@ pub fn press_criterion(on: &delvewright_dsl::TriggerOn) -> Option<&'static str> 
         // criteria (`shot_criterion`, `use_item_criterion`), not an interaction.
         TriggerOn::Shot => Some("minecraft:target_hit"),
         TriggerOn::UseItem { .. } => Some("minecraft:using_item"),
-        TriggerOn::Step | TriggerOn::Approach { .. } | TriggerOn::BodyEnters { .. } => None,
+        TriggerOn::Step | TriggerOn::Approach { .. } | TriggerOn::When { .. } => None,
     }
 }
 
@@ -429,6 +429,13 @@ pub(super) fn env_trigger_tick(plan: &Plan, chrome: &delvewright_dsl::Chrome) ->
             out.extend(step_trigger_poll(plan, t));
             continue;
         }
+        // spec-0145 §5.3: a `when` is polled whoever it addresses — the
+        // condition's turn to true is the event, and a `player` condition's
+        // member is its presser.
+        if matches!(t.on, TriggerOn::When { .. }) {
+            out.extend(when_trigger_poll(plan, t));
+            continue;
+        }
         if t.addresses_presser() {
             continue;
         }
@@ -468,8 +475,8 @@ pub(super) fn env_trigger_tick(plan: &Plan, chrome: &delvewright_dsl::Chrome) ->
             }
             // Polled above.
             TriggerOn::Step => {}
-            // spec-0134 §1: polled by the census tick (`census_tick`).
-            TriggerOn::BodyEnters { .. } => {}
+            // Polled above.
+            TriggerOn::When { .. } => {}
             // spec-0134 §2/§3: dispatched by their own advancements, which
             // name the shooter and the holder; nothing is polled.
             TriggerOn::Shot | TriggerOn::UseItem { .. } => {}
@@ -534,6 +541,92 @@ pub(super) fn step_trigger_poll(plan: &Plan, t: &delvewright_dsl::EnvTrigger) ->
 /// The tag a `presser` `step` trigger puts on a player standing in its cell,
 /// suffixed with the trigger's safe id.
 pub(super) const STEP_TAG: &str = "dw_stp_";
+
+/// The tag a `when` trigger over a `player` condition puts on a member whose
+/// condition holds this tick, suffixed with the trigger's safe id.
+pub(super) const WHEN_NOW_TAG: &str = "dw_whn_";
+
+/// The tag a `when` trigger over a `player` condition puts on a member it has
+/// fired for, held while their condition holds, suffixed with the safe id.
+pub(super) const WHEN_TAG: &str = "dw_wh_";
+
+/// **The tick clauses of a `when` trigger** (spec-0145 §5.3): polled on the
+/// tick, after the condition tick, and edge-latched, as a `step` is.
+///
+/// The condition is read as a gate reads it (`plan::condition_gate_terms`):
+/// a story-only condition as its lowered terms, which read the state the
+/// proofs read; any other as its own score.
+///
+/// **Party.** `#whn_<id>` is set to whether the condition holds now; the
+/// latch `#wh_<id>` comes down whenever it does not; the trigger fires when
+/// it holds, the latch is down and its own gate is open, and `when_<id>`
+/// raises the latch. So it fires on each turn to true, and on arming where
+/// the condition already holds.
+///
+/// **Player.** The same per member, with tags: each member whose condition
+/// holds is marked `dw_whn_<id>`, a member it does not hold for loses the
+/// latch `dw_wh_<id>`, and the trigger fires as each marked, unlatched member
+/// — its presser — whose `when_<id>` latches them.
+pub(super) fn when_trigger_poll(plan: &Plan, t: &delvewright_dsl::EnvTrigger) -> Vec<String> {
+    let ns = &plan.namespace;
+    let id = plan::safe_local(t.id.as_str());
+    let Some(condition) = t.on.when_condition() else {
+        return Vec::new();
+    };
+    let terms: String = plan::condition_gate_terms(plan.campaign, condition.as_str())
+        .iter()
+        .map(|g| format!(" {}", g.clause(false)))
+        .collect();
+    let (once_guard, forbid_guard, flag_guard) = trigger_poll_guards(plan, t);
+    if plan::condition_is_party(plan.campaign, condition.as_str()) {
+        let now = format!("#whn_{id} dw.sys");
+        let latch = format!("#wh_{id} dw.sys");
+        return vec![
+            format!("scoreboard players set {now} 0"),
+            format!("execute{terms} run scoreboard players set {now} 1"),
+            format!("execute if score {now} matches 0 run scoreboard players set {latch} 0"),
+            format!(
+                "execute {once_guard}{forbid_guard}unless score {latch} matches 1 if score {now} \
+                 matches 1 {flag_guard}run function {ns}:when_{id}"
+            ),
+        ];
+    }
+    let now = format!("{WHEN_NOW_TAG}{id}");
+    let latch = format!("{WHEN_TAG}{id}");
+    vec![
+        format!("tag @a remove {now}"),
+        format!("execute as @a{terms} run tag @s add {now}"),
+        format!("tag @a[tag=!{now}] remove {latch}"),
+        format!(
+            "execute as @a[tag={now},tag=!{latch}] {once_guard}{forbid_guard}{flag_guard}run \
+             function {ns}:when_{id}"
+        ),
+    ]
+}
+
+/// The dispatch function of a `when` trigger (spec-0145 §5.3): `when_<id>`,
+/// which raises the latch [`when_trigger_poll`] reads — the party's score, or
+/// the member's tag — and runs `trig_<id>`. Reached from a tick clause that
+/// already carries the trigger's gate.
+pub(super) fn when_dispatch_fn(
+    plan: &Plan,
+    t: &delvewright_dsl::EnvTrigger,
+    id: &str,
+) -> (String, String) {
+    let ns = &plan.namespace;
+    let party =
+        t.on.when_condition()
+            .is_none_or(|k| plan::condition_is_party(plan.campaign, k.as_str()));
+    let latch = if party {
+        format!("scoreboard players set #wh_{id} dw.sys 1")
+    } else {
+        format!("tag @s add {WHEN_TAG}{id}")
+    };
+    (
+        format!("when_{id}"),
+        lines(&[latch, format!("function {ns}:trig_{id}")]),
+    )
+}
 
 /// The dispatch function of a `step` trigger: `step_<id>`, which latches the
 /// step ([`step_trigger_poll`]) and runs `trig_<id>`.
@@ -608,6 +701,8 @@ pub(super) fn env_trigger_fns(
         let id = plan::safe_local(t.id.as_str());
         if matches!(t.on, delvewright_dsl::TriggerOn::Step) {
             out.push(step_dispatch_fn(plan, t, &id));
+        } else if matches!(t.on, delvewright_dsl::TriggerOn::When { .. }) {
+            out.push(when_dispatch_fn(plan, t, &id));
         } else if t.addresses_presser()
             || trigger_is_block_bound(plan, t)
             || act_criterion(plan, t).is_some()
@@ -840,8 +935,8 @@ mod press_criterion_agreement {
             TriggerOn::StrikeAssembly {
                 assembly: delvewright_dsl::AssemblyId("assembly/x".to_string()),
             },
-            TriggerOn::BodyEnters {
-                state: delvewright_dsl::StateId("state/x".to_string()),
+            TriggerOn::When {
+                condition: delvewright_dsl::ConditionId("condition/x".to_string()),
             },
             TriggerOn::Shot,
             TriggerOn::UseItem {
@@ -865,7 +960,7 @@ mod press_criterion_agreement {
                 | TriggerOn::Approach { .. }
                 | TriggerOn::StrikeNpc { .. }
                 | TriggerOn::StrikeAssembly { .. }
-                | TriggerOn::BodyEnters { .. }
+                | TriggerOn::When { .. }
                 | TriggerOn::Shot
                 | TriggerOn::UseItem { .. }
                 | TriggerOn::StrikeActor { .. }

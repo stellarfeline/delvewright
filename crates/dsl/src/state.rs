@@ -367,9 +367,8 @@ crate::dw_code! {
 
 crate::dw_code! {
     /// (spec-0134 §1) A counted datum is derived — the census writes it — so
-    /// an author's `set-state`/`add-state`/`clear-state` naming one, a `player`
-    /// scope on one, or a `body-enters` trigger naming a datum with no
-    /// `counts`, is refused.
+    /// an author's `set-state`/`add-state`/`clear-state` naming one, or a
+    /// `player` scope on one, is refused.
     pub const STATE_CENSUS: DwCode = DwCode::new("DW1088", ExitTier::Build);
 }
 
@@ -1092,8 +1091,7 @@ fn volume_id_at(c: &Campaign, path: &str) -> String {
 }
 
 /// The census declarations (spec-0134 §1): a counted datum is `party`-scoped
-/// (`DW1088`), and the set it counts is declared (`DW0112`); a `body-enters`
-/// trigger names a counted datum (`DW1088`).
+/// (`DW1088`), and the set it counts is declared (`DW0112`).
 fn census_decl_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let q = &c.quests.content;
     for (i, s) in q.state.iter().enumerate() {
@@ -1136,38 +1134,6 @@ fn census_decl_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     s.id.as_str()
                 ),
             ));
-        }
-    }
-    for (i, t) in q.triggers.iter().enumerate() {
-        let crate::TriggerOn::BodyEnters { state } = &t.on else {
-            continue;
-        };
-        match q.state_decl(state.as_str()) {
-            None => d.push(Diagnostic::error(
-                codes::STATE_UNDECLARED,
-                "quests",
-                format!("/content/triggers/{i}/on/state"),
-                format!(
-                    "trigger `{}` fires when a body enters the box `{}` counts, which the \
-                     campaign never declares",
-                    t.id.as_str(),
-                    state.as_str()
-                ),
-            )),
-            Some(decl) if decl.counts.is_none() => d.push(Diagnostic::error(
-                STATE_CENSUS,
-                "quests",
-                format!("/content/triggers/{i}/on/state"),
-                format!(
-                    "trigger `{}` fires when a body enters the box `{}` counts, but `{}` \
-                     counts nothing — give it `counts {{region, of}}`, the one box the \
-                     trigger and the gates read",
-                    t.id.as_str(),
-                    state.as_str(),
-                    state.as_str()
-                ),
-            )),
-            Some(_) => {}
         }
     }
 }

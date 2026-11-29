@@ -59,7 +59,10 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
         // A block-bound trigger (spec-0093 §6.5) is dispatched through its
         // `press_<id>` advancement exactly as a presser is, so its dispatch half
         // is driven the same way; the bundle half keeps its own audience.
-        let presser = t.addresses_presser() || trigger_is_block_bound(plan, &t);
+        // A `when` is dispatched by its tick poll, never by a press: its own
+        // edge is `when_trigger_<id>`'s (spec-0145 §5.3).
+        let presser = !matches!(t.on, delvewright_dsl::TriggerOn::When { .. })
+            && (t.addresses_presser() || trigger_is_block_bound(plan, &t));
         let step = matches!(t.on, delvewright_dsl::TriggerOn::Step);
         let (pin, sel) = pin_dummy(&format!("dw_t_trg_{id}"));
         let mut b = packtest_header(&format!(
@@ -167,6 +170,92 @@ pub(super) fn emit_env_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
         b.push(format!("assert score #prs_{id} dw.sys matches 1"));
         out.insert(
             format!("packtest-datapack/data/{ns}/test/env_trigger_{id}.mcfunction"),
+            lines(&b).into_bytes(),
+        );
+    }
+}
+
+/// **One PackTest per `when` trigger the engine derives** (spec-0145 §5.3):
+/// its own gate held open, its condition broken — every `story` term driven
+/// to break it, the dummy out of every place and without its items — a tick
+/// leaves the trigger unfired; its condition brought about, a tick fires it.
+/// The tick opens with the condition tick and polls the trigger's edge, so
+/// what the template proves is the shipped poll, latch and dispatch, driven
+/// through the world and the story and never through the condition's score
+/// ([`super::objective::condition_drive`], the `when` objective's template's
+/// own drive). A free trigger's condition is opaque and nothing drives it; a
+/// trigger whose places share no box the build resolves is not templated.
+pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput) {
+    let ns = &plan.namespace;
+    let title = artifact_title(plan.campaign);
+    let c = plan.campaign;
+    let table = delvewright_dsl::Conditions::of(c);
+    for t in plan.emitted_triggers_unlocalized() {
+        let Some(cond_id) = t.on.when_condition() else {
+            continue;
+        };
+        let Some(cond) = table.get(cond_id) else {
+            continue;
+        };
+        let Some(terms) = cond.story_terms() else {
+            continue;
+        };
+        let id = plan::safe_local(t.id.as_str());
+        let mut place: Option<([i32; 3], [i32; 3])> = None;
+        let mut resolved = true;
+        for p in cond.places() {
+            match crate::compiler::authored::names::place_box(c, &plan.areas, &plan.anchors, p) {
+                Ok((lo, hi)) => {
+                    place = Some(match place {
+                        None => (lo, hi),
+                        Some((a, b)) => (
+                            std::array::from_fn(|i| a[i].max(lo[i])),
+                            std::array::from_fn(|i| b[i].min(hi[i])),
+                        ),
+                    });
+                }
+                Err(_) => resolved = false,
+            }
+        }
+        if !resolved || place.is_some_and(|(lo, hi)| (0..3).any(|i| lo[i] > hi[i])) {
+            continue;
+        }
+        let stand = plan
+            .act_stances
+            .get()
+            .and_then(|m| m.get(t.id.as_str()))
+            .copied()
+            .or_else(|| {
+                place.map(|(lo, hi)| {
+                    [
+                        (lo[0] + hi[0]).div_euclid(2),
+                        lo[1],
+                        (lo[2] + hi[2]).div_euclid(2),
+                    ]
+                })
+            });
+        let (pin, sel) = pin_dummy(&format!("dw_t_wh_{id}"));
+        let mut b = packtest_header(&format!(
+            "{title}: `when` trigger `{}` fires when `{}` turns true, and not before",
+            t.id, cond.id
+        ));
+        b.push(format!("function {ns}:setup"));
+        b.push(pin);
+        b.push(format!("scoreboard players set #trig_{id} dw.sys 0"));
+        b.extend(packtest_gate_drive(plan, t.gate(), true));
+        b.extend(serves_drive(plan, &t, &sel));
+        b.extend(super::objective::condition_drive(
+            plan, &sel, cond, &terms, stand, place, false,
+        ));
+        b.push(format!("function {ns}:tick"));
+        b.push(format!("assert score #trig_{id} dw.sys matches 0"));
+        b.extend(super::objective::condition_drive(
+            plan, &sel, cond, &terms, stand, place, true,
+        ));
+        b.push(format!("function {ns}:tick"));
+        b.push(format!("assert score #trig_{id} dw.sys matches 1"));
+        out.insert(
+            format!("packtest-datapack/data/{ns}/test/when_trigger_{id}.mcfunction"),
             lines(&b).into_bytes(),
         );
     }

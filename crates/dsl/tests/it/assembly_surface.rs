@@ -168,7 +168,7 @@ fn the_trigger_union_gains_strike_assembly() {
             "step",
             "strike-npc",
             "strike-assembly",
-            "body-enters",
+            "when",
             "shot",
             "use-item",
             "strike-actor",

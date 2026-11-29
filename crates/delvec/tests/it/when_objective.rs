@@ -136,7 +136,10 @@ fn a_box_with_no_standable_cell_is_dw0850_and_the_keep_builds() {
     );
     // The exported step: the cell, inside the box, and no items.
     let path: Value = serde_json::from_slice(&t["critical-path.json"]).unwrap();
-    assert_eq!(path["format_version"], 19);
+    assert_eq!(
+        path["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
+    );
     let step = path["steps"]
         .as_array()
         .unwrap()

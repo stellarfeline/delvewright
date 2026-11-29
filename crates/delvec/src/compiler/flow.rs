@@ -711,7 +711,12 @@ impl Walk<'_, '_> {
     fn credits(&self, g: &GatedFlag) -> bool {
         let stance = match &self.performed {
             None => default_credit(g),
-            Some(done) => g.trigger.as_ref().is_some_and(|t| done.contains(t)),
+            // A consequence (spec-0145 §5.3) is performed by nobody: it fires
+            // by itself wherever its gate holds.
+            Some(done) => g
+                .trigger
+                .as_ref()
+                .is_some_and(|t| done.contains(t) || self.flow.consequences.contains(t)),
         };
         match &self.story {
             None => stance,
@@ -1062,28 +1067,20 @@ impl Walk<'_, '_> {
     }
 
     /// **Every trigger a body other than the party may fire now** — a
-    /// `body-enters` on a census of a set that is not the party's
-    /// ([`delvewright_dsl::CensusOf::counts_the_party`]), whose gate may hold
+    /// `when` whose condition reads a census of a set that is not the
+    /// party's ([`delvewright_dsl::CensusOf::counts_the_party`],
+    /// [`crate::compiler::condition::trigger_censuses`]), whose gate may hold
     /// here: [`Self::gate_open_triggers`]'s gate, with a term on a datum the
     /// walk cannot date read as OPEN, because a census is written by the
     /// bodies in its box and no walk dates it. Whether it has already fired is
     /// not read: the caller asks about the triggers its path never performs.
     /// In declaration order.
     pub fn unattended_triggers(&self) -> Vec<String> {
-        let census_of = |state: &str| {
-            self.flow
-                .c
-                .quests
-                .content
-                .state_decl(state)
-                .and_then(|d| d.counts.as_ref())
-        };
         self.gate_open_where(true)
-            .filter(|t| match &t.on {
-                delvewright_dsl::TriggerOn::BodyEnters { state } => {
-                    census_of(state.as_str()).is_some_and(|k| !k.of.counts_the_party())
-                }
-                _ => false,
+            .filter(|t| {
+                crate::compiler::condition::trigger_censuses(self.flow.c, t)
+                    .iter()
+                    .any(|(_, k)| !k.of.counts_the_party())
             })
             .map(|t| t.id.as_str().to_string())
             .collect()
@@ -1392,6 +1389,10 @@ pub struct Flow<'a> {
     acts: std::sync::OnceLock<story::Acts<'a>>,
     /// The story worlds (spec-0108 §4) — built on first use ([`Self::story`]).
     story: std::sync::OnceLock<story::StoryModel>,
+    /// The `when` triggers that are consequences (spec-0145 §5.3,
+    /// [`crate::compiler::condition::consequences`]): performed by nobody,
+    /// credited by every walk wherever their gate holds.
+    consequences: BTreeSet<String>,
 }
 
 impl<'a> Flow<'a> {
@@ -1469,7 +1470,15 @@ impl<'a> Flow<'a> {
             scene_roots: crate::compiler::ending::Scenes::of(c).scene_paths(),
             acts: std::sync::OnceLock::new(),
             story: std::sync::OnceLock::new(),
+            consequences: crate::compiler::condition::consequences(c),
         }
+    }
+
+    /// Whether trigger `id` is a consequence (spec-0145 §5.3): a `when` over a
+    /// story-only condition, which fires by itself and is performed by no
+    /// step.
+    pub fn is_consequence(&self, id: &str) -> bool {
+        self.consequences.contains(id)
     }
 
     /// Quest ids active in at least one world.
@@ -1639,8 +1648,10 @@ impl<'a> Flow<'a> {
         }
         let mut performed: BTreeSet<String> = BTreeSet::new();
         let mut complete_at: Option<(usize, String)> = None;
-        let mut st =
-            self.initial_state_with(&|g: &GatedFlag| g.trigger.is_none() && default_credit(g));
+        let conseq = &self.consequences;
+        let mut st = self.initial_state_with(&|g: &GatedFlag| {
+            g.trigger.as_ref().is_none_or(|t| conseq.contains(t)) && default_credit(g)
+        });
         let mut out: Vec<TriggerDebt> = Vec::new();
         for (i, step) in p.steps.iter().enumerate() {
             for flag in self.step_reads(step) {
@@ -1651,6 +1662,7 @@ impl<'a> Flow<'a> {
                     let t = g.trigger.as_ref()?;
                     (g.flag == flag
                         && !performed.contains(t)
+                        && !conseq.contains(t)
                         && g.requires.iter().all(|f| st.flags.contains(f)))
                     .then(|| t.clone())
                 });
@@ -1663,12 +1675,18 @@ impl<'a> Flow<'a> {
                 });
                 let paid = &performed;
                 self.saturate_ambient_with(&mut st.flags, &|g: &GatedFlag| {
-                    default_credit(g) && g.trigger.as_ref().is_none_or(|t| paid.contains(t))
+                    default_credit(g)
+                        && g.trigger
+                            .as_ref()
+                            .is_none_or(|t| paid.contains(t) || conseq.contains(t))
                 });
             }
             let paid = &performed;
             self.advance_with(&mut st, step, i + 1, &mut complete_at, &|g: &GatedFlag| {
-                default_credit(g) && g.trigger.as_ref().is_none_or(|t| paid.contains(t))
+                default_credit(g)
+                    && g.trigger
+                        .as_ref()
+                        .is_none_or(|t| paid.contains(t) || conseq.contains(t))
             });
         }
         out

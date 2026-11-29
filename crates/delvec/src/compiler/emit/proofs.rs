@@ -30,7 +30,7 @@ pub(super) fn prove_assemblies(
         let step = plan
             .critical_path
             .iter()
-            .position(|s| matches!(s, Step::Trigger { trigger_id, .. } if trigger_id == trigger))
+            .position(|s| s.trigger() == Some(trigger))
             .map(|t| {
                 (t..plan.critical_path.len())
                     .find(|&i| plan.critical_path[i].objective().is_some())

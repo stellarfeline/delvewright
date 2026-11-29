@@ -631,9 +631,10 @@ pub(in crate::compiler::nav) fn positions_of(
                 trigger_id,
                 ..
             } => shots.and_then(|m| m.get(trigger_id.as_str())).copied(),
-            Step::Interact { objective_id, .. } | Step::When { objective_id, .. } => {
+            Step::Interact { objective_id, .. } => {
                 shots.and_then(|m| m.get(objective_id.as_str())).copied()
             }
+            Step::When { of, .. } => shots.and_then(|m| m.get(of.id())).copied(),
             _ => None,
         };
         if let Some(pos) = loosed.or_else(|| step.pos()) {

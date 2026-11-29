@@ -199,7 +199,7 @@ pub(crate) fn completion_bundles<'a>(
             }
         }
     }
-    if let Step::Trigger { trigger_id, .. } = step {
+    if let Some(trigger_id) = step.trigger() {
         for t in &quests.triggers {
             if t.id.as_str() == trigger_id {
                 out.push(t.effects.as_slice());

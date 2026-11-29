@@ -82,11 +82,12 @@ pub struct Gate<'a> {
     requires_state: &'a [StateCompare],
     /// Conditions that must all hold (spec-0145 §5.1).
     requires_conditions: &'a [ConditionId],
-    /// **The condition a `when` objective waits on** (spec-0145 §5.2): not a
-    /// term of the document's gate, so [`Gate::written`] does not carry it —
-    /// the objective is told, announced and activated whatever it says — but
-    /// a term of the gate the proofs read at the objective's own step, since
-    /// the objective completes only while it holds. To the two proof views it
+    /// **The condition a `when` objective waits on** (spec-0145 §5.2), or a
+    /// `when` trigger watches (§5.3): not a term of the document's gate, so
+    /// [`Gate::written`] does not carry it — the objective is told, announced
+    /// and activated whatever it says, and the trigger is armed — but a term
+    /// of the gate the proofs read where the objective completes or the
+    /// trigger acts, since neither happens until it holds. To the two proof views it
     /// is leaned on where it is derived (its `story` atoms are its terms; its
     /// `place` and `holding` atoms are attained by the leg and the supply the
     /// path proves, never by a term) and read shut or absent where it is
@@ -123,13 +124,15 @@ impl<'a> Gate<'a> {
     };
 
     /// This gate, at the step of a `when` objective that waits on `awaits`
-    /// (spec-0145 §5.2): the two proof views read the condition as one more
-    /// term ([`Gate::awaits`]); the written view does not.
+    /// (spec-0145 §5.2) or of a `when` trigger that watches it (§5.3): the two
+    /// proof views read the condition as one more term ([`Gate::awaits`]); the
+    /// written view does not.
     pub fn awaiting(self, awaits: Option<&'a ConditionId>) -> Self {
         Gate { awaits, ..self }
     }
 
-    /// The condition a `when` objective waits on, when this is its gate.
+    /// The condition a `when` objective waits on or a `when` trigger
+    /// watches, when this is its gate.
     pub fn awaits(&self) -> Option<&'a ConditionId> {
         self.awaits
     }
@@ -442,7 +445,13 @@ impl crate::QuestEffect {
 }
 
 impl crate::EnvTrigger {
-    /// This trigger's whole gate, as one value (DSL v0.10).
+    /// This trigger's whole gate, as one value (DSL v0.10). A `when`
+    /// trigger's gate awaits its condition ([`Gate::awaiting`], spec-0145
+    /// §5.3): the trigger acts only once its condition holds, so the two proof
+    /// views read the condition as one more term — its `story` atoms as their
+    /// terms where it is derived, shut or absent where it is opaque — and the
+    /// written view, which emission reads beside the event's own poll, does
+    /// not.
     pub fn gate(&self) -> Gate<'_> {
         Gate::of(
             &self.requires_flags,
@@ -450,6 +459,7 @@ impl crate::EnvTrigger {
             &self.requires_state,
             &self.requires_conditions,
         )
+        .awaiting(self.on.when_condition())
     }
 }
 

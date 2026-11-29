@@ -293,6 +293,9 @@ pub(super) fn emit_packtest(
     // the gallery the suite never executed at ANY depth — not driven, not even
     // reached transitively. Emits nothing for a campaign with no trigger.
     trigger::emit_env_trigger_packtests(plan, out);
+    // spec-0145 §5.3: each `when` trigger the engine derives fires on its
+    // condition turning true, and not before.
+    trigger::emit_when_trigger_packtests(plan, out);
     trigger::emit_answer_heard_packtests(plan, out);
     // A left-click and a right-click on one block, one box: each reaches its
     // own press. Emits nothing for a campaign with no shared box.

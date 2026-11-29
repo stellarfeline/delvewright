@@ -4,7 +4,8 @@ import type { WhenStep } from "../critical-path.ts";
 import { presentItem } from "../held-item.ts";
 import type { Item } from "prismarine-item";
 import { delay } from "./connection.ts";
-import { EFFECT_SETTLE_MS } from "./objective.ts";
+import { EFFECT_SETTLE_MS, OBJECTIVE_TIMEOUT_MS } from "./objective.ts";
+import { SCORE_POLL_MS } from "./score.ts";
 import type { MineflayerExecutor } from "../executor.ts";
 
 /** The items of `step` the bot does not carry, by their unnamespaced name. Pure, for its unit test. */
@@ -24,12 +25,23 @@ export const methods = {
    */
   async when(this: MineflayerExecutor, step: WhenStep): Promise<void> {
     const bot = this.requireBot();
-    const label = `when ${step.objective}`;
+    const waited = step.objective ?? step.trigger ?? "";
+    const label = `when ${waited}`;
+    // A `when` trigger performed again (`once: false`, a count) owes a fresh
+    // marker: count the arrivals before standing, and wait for one more.
+    const performed =
+      step.trigger !== undefined ? (this.triggerPerformances.get(step.trigger) ?? 0) : 0;
+    const arrivalsBefore =
+      step.trigger !== undefined ? (this.markerArrivals.get(step.trigger) ?? 0) : 0;
+    if (step.trigger !== undefined) this.triggerPerformances.set(step.trigger, performed + 1);
     if (step.stand !== undefined && this.aboard === undefined) {
-      await this.walkTo(step.stand, 0, `${label} — to its stand cell`, step.sneak, {
-        objective: step.objective,
-        transport: step.transport,
-      });
+      await this.walkTo(
+        step.stand,
+        0,
+        `${label} — to its stand cell`,
+        step.sneak,
+        step.objective !== undefined ? { objective: step.objective, transport: step.transport } : undefined,
+      );
       await this.atStance();
     }
     const missing = missingItems(
@@ -42,7 +54,23 @@ export const methods = {
     if (step.hand !== null) {
       await presentItem<Item>(bot, { requiresItem: step.hand }, label);
     }
-    await this.requireObjective(step.objective, label);
+    if (step.objective !== undefined) {
+      await this.requireObjective(step.objective, label);
+    } else if (performed > 0) {
+      const arrived = await this.waitFor(
+        () => (this.markerArrivals.get(waited) ?? 0) > arrivalsBefore,
+        OBJECTIVE_TIMEOUT_MS,
+        SCORE_POLL_MS,
+      );
+      if (!arrived) {
+        throw new Error(
+          `${label}: performance ${performed + 1} broadcast no fresh marker within ` +
+            `${OBJECTIVE_TIMEOUT_MS}ms (${arrivalsBefore} seen before it)`,
+        );
+      }
+    } else {
+      await this.awaitObjectiveMarker(waited, label);
+    }
     await delay(EFFECT_SETTLE_MS);
   },
 };

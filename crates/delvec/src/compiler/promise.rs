@@ -147,9 +147,10 @@ delvewright_dsl::dw_code! {
 delvewright_dsl::dw_code! {
     /// `DW1016`: a `highlight` on an act with **nothing to light** (spec-0104
     /// §7.5) — a `collect` whose items fall from a wave (`dropped_by`, so no
-    /// container stands), or an `approach`, `step` or `strike-assembly`
-    /// trigger (a place, a plate's cell, or an assembly the engine lights as no
-    /// one body). An inert declaration is refused, never ignored.
+    /// container stands), or an `approach`, `step`, `strike-assembly` or
+    /// `when` trigger (a place, a plate's cell, an assembly the engine lights
+    /// as no one body, or a condition). An inert declaration is refused, never
+    /// ignored.
     pub const DW_HIGHLIGHT_INERT: DwCode = DwCode::new("DW1016", ExitTier::Build);
 }
 
@@ -240,9 +241,9 @@ fn check_trigger_props(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 "trigger `{}` is a `{}` and declares `prop` `{}`. A prop is the block an event \
                  at its own cell acts on — the block a `use` or a `strike` sits on, the target a \
                  `shot` lands on — and this event has no cell of its own to place a block in: \
-                 an approach or a step is a body's position, a `strike-npc` is a character and \
-                 a `strike-assembly` is an assembly. The block would be placed and nothing \
-                 would read it. Remove `prop`, or make the trigger a `use`, a `strike` or a \
+                 an approach or a step is a body's position, a `strike-npc` is a character, \
+                 a `strike-assembly` is an assembly and a `when` is a condition turning true. \
+                 The block would be placed and nothing would read it. Remove `prop`, or make the trigger a `use`, a `strike` or a \
                  `shot`.",
                 t.id.as_str(),
                 t.on.kind(),
@@ -1053,12 +1054,31 @@ fn act_places(
                 .find(|a| a.id == *actor)
                 .and_then(|a| plan.body_point(delvewright_dsl::BodyRef::Actor(a)))
                 .map(|p| vec![p]),
-            TriggerOn::BodyEnters { state } => c
-                .quests
-                .content
-                .state_decl(state.as_str())
-                .and_then(|s| s.counts.as_ref())
-                .and_then(|k| plan.point_any(k.region.anchor.as_str()))
+            // spec-0145 §5.3: a `when` happens where its condition puts a
+            // body — the box a census counts, or an anchor's place.
+            TriggerOn::When { condition } => crate::compiler::condition::trigger_censuses(c, t)
+                .first()
+                .and_then(|(_, k)| plan.point_any(k.region.anchor.as_str()))
+                .or_else(|| {
+                    crate::compiler::condition::places_of(c, Some(condition))
+                        .iter()
+                        .find_map(|p| {
+                            crate::compiler::authored::names::place_box(
+                                c,
+                                &plan.areas,
+                                &plan.anchors,
+                                p,
+                            )
+                            .ok()
+                        })
+                        .map(|(lo, hi)| {
+                            [
+                                (lo[0] + hi[0]).div_euclid(2),
+                                lo[1],
+                                (lo[2] + hi[2]).div_euclid(2),
+                            ]
+                        })
+                })
                 .map(|p| vec![p]),
         },
         EffectRootOwner::TrapPayload(t) => plan
@@ -1529,7 +1549,7 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
                 continue;
             }
             TriggerOn::UseItem { .. } => "a `use-item` watches a place a body stands in",
-            TriggerOn::BodyEnters { .. } => "a `body-enters` watches a box bodies walk into",
+            TriggerOn::When { .. } => "a `when` watches a condition turn true",
             TriggerOn::Approach { .. } => "an `approach` watches a place a body stands in",
             TriggerOn::Step => "a `step` watches the cell a body steps into",
             TriggerOn::StrikeAssembly { .. } => {

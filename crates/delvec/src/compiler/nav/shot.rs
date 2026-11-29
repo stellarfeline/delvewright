@@ -282,8 +282,8 @@ pub fn fix_stances<'p>(
     })
 }
 
-/// **Where each `when` objective with a place is waited on** (spec-0145
-/// §5.2): a standable cell of the box its `place` atoms share, one in the
+/// **Where each `when` step with a place is waited on** (spec-0145 §5.2,
+/// §5.3), keyed by the objective or the trigger it waits for: a standable cell of the box its `place` atoms share, one in the
 /// walk region from where the party begins where there is one, the nearest
 /// the box's centre column at its floor, ties by cell (ADR-0006). A box with
 /// no standable cell has no stance: `DW0850` names it
@@ -294,10 +294,10 @@ pub fn when_stances(plan: &Plan, world: &World) -> std::collections::BTreeMap<St
         .iter()
         .filter_map(|s| match s {
             crate::compiler::plan::Step::When {
-                objective_id,
+                of,
                 place: Some((lo, hi)),
                 ..
-            } => Some((objective_id.as_str(), *lo, *hi)),
+            } => Some((of.id(), *lo, *hi)),
             _ => None,
         })
         .collect();

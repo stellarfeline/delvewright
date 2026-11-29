@@ -143,9 +143,15 @@ import type { GateTerm } from "./death-loop.ts";
  *   objective's marker; the condition tick completes it. A format-18 bot would
  *   refuse the kind.
  *
+ * * `20` — a `when` step names exactly one of `objective` and `trigger`
+ *   (spec-0145 §5.3): a `when` trigger the path performs as an act is waited
+ *   on by its own fired marker; a body entering a counted box is such a
+ *   trigger over its datum, and `body-enters` is no trigger kind. A format-19
+ *   bot would refuse the key.
+ *
  * Rebuild the delve with a current `delvec` to produce a supported path.
  */
-export const CRITICAL_PATH_FORMAT_VERSION = 19;
+export const CRITICAL_PATH_FORMAT_VERSION = 20;
 
 /**
  * One census a step is gated on (spec-0134 §1): the datum, its scoreboard
@@ -582,7 +588,6 @@ export const TRIGGER_KINDS = [
   "strike-assembly",
   "shot",
   "use-item",
-  "body-enters",
 ] as const;
 
 export type TriggerKind = (typeof TRIGGER_KINDS)[number];
@@ -767,16 +772,20 @@ export interface ExpireStep extends PresentationMarkers, Pursued {
 }
 
 /**
- * spec-0145 §5.2: wait for a `when` objective's condition. Walk to `stand`, the
- * cell the build proved the party reaches inside `place`, where the step names
- * a place; hold every item of `items`, `hand` in the main hand; and pass on the
- * objective's completion marker, which the condition tick sends. The bot
- * performs no game logic: it walks, holds and waits.
+ * spec-0145 §5.2, §5.3: wait for a condition. Walk to `stand`, the cell the
+ * build proved the party reaches inside `place`, where the step names a place;
+ * hold every item of `items`, `hand` in the main hand; and pass on the marker
+ * of what the condition brings about — a `when` objective's completion, or a
+ * `when` trigger's firing — which the condition tick sends. The bot performs
+ * no game logic: it walks, holds and waits. Exactly one of `objective` and
+ * `trigger` is present.
  */
 export interface WhenStep extends PresentationMarkers, Pursued {
   readonly action: "when";
-  /** The `obj/<id>` this step must prove complete. */
-  readonly objective: string;
+  /** The `obj/<id>` this step must prove complete, when it waits on an objective. */
+  readonly objective?: string;
+  /** The `trigger/<id>` this step performs, when it waits on a trigger. */
+  readonly trigger?: string;
   /** The items the party holds, `minecraft:` ids. */
   readonly items: readonly string[];
   /** The one of them held in the main hand, or `null`. */
@@ -1476,11 +1485,6 @@ function parseStep(value: unknown, pointer: string): Step {
   delete body["pursuers"];
   delete body["census"];
   let step = parseStepBody(body, pointer);
-  // spec-0134 §1: a `body-enters` deed is performed by its census — without
-  // one, nothing would put the body in the box.
-  if (step.action === "trigger" && step.on === "body-enters" && census.length === 0) {
-    fail(`${pointer}/census`, "a body-enters trigger is performed by its census, and this step carries none");
-  }
   if (pursuers.length > 0) step = { ...step, pursuers };
   if (census.length > 0) step = { ...step, census };
   return step;
@@ -1772,9 +1776,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
       // a character and no cell, a strike-assembly an assembly and no cell, an
       // approach has a radius and a click does not.
       const anchor = obj["anchor"];
-      // spec-0134 §1: a `body-enters` deed watches its census's box, which the
-      // step's own `census` row carries; it names no anchor either.
-      const object = kind === "strike-npc" || kind === "strike-assembly" || kind === "body-enters";
+      const object = kind === "strike-npc" || kind === "strike-assembly";
       if (object) {
         if (anchor !== undefined) fail(`${pointer}/anchor`, `a ${kind} trigger watches no anchor`);
       } else if (typeof anchor !== "string" || anchor.length === 0) {
@@ -2028,9 +2030,22 @@ function parseStepBody(value: unknown, pointer: string): Step {
     case "when": {
       rejectUnknownKeys(
         obj,
-        ["action", "objective", "items", "hand", "pos", "stand", "place", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
+        ["action", "objective", "trigger", "items", "hand", "pos", "stand", "place", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
         pointer,
       );
+      if ((obj["objective"] === undefined) === (obj["trigger"] === undefined)) {
+        fail(pointer, "a `when` step names exactly one of `objective` and `trigger`");
+      }
+      let waits: { objective: string } | { trigger: string };
+      if (obj["objective"] !== undefined) {
+        waits = { objective: requireObjectiveId(obj, pointer) };
+      } else {
+        const trigger = requireString(obj, "trigger", pointer);
+        if (!/^trigger\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(trigger)) {
+          fail(`${pointer}/trigger`, `must be a \`trigger/<kebab>\` id, got ${JSON.stringify(trigger)}`);
+        }
+        waits = { trigger };
+      }
       const items = obj["items"];
       if (!Array.isArray(items) || items.some((i) => typeof i !== "string" || i.length === 0)) {
         fail(`${pointer}/items`, `must be an array of item ids, got ${describe(items)}`);
@@ -2061,7 +2076,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
       }
       return {
         action: "when",
-        objective: requireObjectiveId(obj, pointer),
+        ...waits,
         items: items as string[],
         hand: hand as string | null,
         ...(where ?? {}),
