@@ -255,7 +255,7 @@ fn every_verb_is_in_exactly_one_aftermath_class() {
         "enter-mode",
         "leave-mode",
     ];
-    const SAYS: [&str; 13] = [
+    const SAYS: [&str; 14] = [
         // spec-0136: a hop ends where it began.
         "hop",
         // spec-0135 §13: a board is shown to the players.
@@ -272,13 +272,16 @@ fn every_verb_is_in_exactly_one_aftermath_class() {
         "cutscene",
         "campaign-complete",
         "sequence",
+        // spec-0144 §9: a `run` changes nothing a proof reads; what the
+        // function writes is judged line by line in the function.
+        "run",
     ];
     let mut named: Vec<&str> = CHANGES.iter().chain(SAYS.iter()).copied().collect();
     named.sort_unstable();
     let before = named.len();
     named.dedup();
     assert_eq!(named.len(), before, "a verb is named in both classes");
-    assert_eq!(named.len(), 66);
+    assert_eq!(named.len(), 67);
     // Every effect the gallery declares (spec-0039: one instance of every
     // surface, probes included), parsed as the engine parses it. A verb the
     // lists above do not name fails here the day its gallery element lands.

@@ -1690,7 +1690,14 @@ fn emit_all(
     // that grows with the campaign and cannot move to a later tick, so when a
     // source outside `load` measures past the game's default quota, the
     // delve's `load` states the one it needs (`crate::compiler::chain`).
-    // Nothing is written when the default holds.
+    // Nothing is written when the default holds. A fork over an actor's body
+    // tag is measured at the population the build declares for it, once the
+    // tree confirms it (`chain::populations`).
+    put_json(
+        &mut out,
+        crate::compiler::chain::POPULATION_LEDGER,
+        &actor::tag_populations(plan),
+    );
     crate::compiler::chain::declare(&mut out);
 
     // ---- the checks read off the finished tree ----

@@ -279,3 +279,76 @@ fn walk_files(dir: &Path) -> Vec<(String, PathBuf)> {
     walk(dir, dir, &mut out);
     out
 }
+
+/// **`run` at every root kind, for every audience** (spec-0144 acceptance
+/// criterion 9): the gallery's documents hold a `run` with no audience, one
+/// with a player audience and one with a body audience at each of the
+/// twelve effect root kinds, at any nesting depth; and the build ships each
+/// of the three lines §9 states, the body one through the selector the
+/// emitter aims every body effect with.
+#[test]
+fn the_gallery_runs_at_every_root_kind_for_every_audience() {
+    use delvewright_dsl::{EffectAudience, EffectRootKind, Verb};
+    let campaign = common::repo_root().join("gallery");
+    let c = parse_loaded(&load_campaign_dir(&campaign).unwrap()).unwrap();
+    let mut held: BTreeMap<EffectRootKind, BTreeSet<&'static str>> = BTreeMap::new();
+    let mut body_calls: BTreeSet<String> = BTreeSet::new();
+    delvewright_dsl::for_each_effect_root(&c, &mut |site, list| {
+        for e in list {
+            e.visit_deep(&mut |e| {
+                let Verb::Run { function } = &e.verb else {
+                    return;
+                };
+                let class = match &e.audience {
+                    None => "none",
+                    Some(EffectAudience::Party | EffectAudience::Actor) => "players",
+                    Some(_) => "bodies",
+                };
+                if class == "bodies" {
+                    body_calls.insert(function.clone());
+                }
+                held.entry(site.kind()).or_default().insert(class);
+            });
+        }
+    });
+    let want: BTreeSet<&str> = ["bodies", "none", "players"].into();
+    let short: Vec<String> = EffectRootKind::ALL
+        .iter()
+        .filter(|k| held.get(k) != Some(&want))
+        .map(|k| format!("{k:?}: {:?}", held.get(k)))
+        .collect();
+    assert!(
+        short.is_empty(),
+        "root kinds missing an audience: {short:?}"
+    );
+
+    let built = common::gallery_primary_built();
+    let mut lines: Vec<String> = Vec::new();
+    for (rel, path) in walk_files(built) {
+        if rel.starts_with("datapack/") && rel.ends_with(".mcfunction") {
+            lines.extend(
+                std::fs::read_to_string(path)
+                    .unwrap()
+                    .lines()
+                    .map(str::to_string),
+            );
+        }
+    }
+    for f in &body_calls {
+        let tail = format!(":{f}");
+        let n = lines
+            .iter()
+            .filter(|l| {
+                l.starts_with("execute as @e[tag=dw_actor_")
+                    && l.contains("] at @s run function ")
+                    && l.ends_with(&tail)
+            })
+            .count();
+        assert!(n > 0, "no body-audience line runs `{f}`");
+        println!("gallery run: {n} body-audience line(s) run `{f}`");
+    }
+    println!(
+        "gallery run: {} root kind(s), each with a `run` for no audience, players and bodies",
+        held.len()
+    );
+}
