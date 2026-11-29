@@ -2,7 +2,7 @@
 //! enter a map as the vanilla mechanisms they are, pinned at rest, reaching
 //! nothing undeclared, and the walk proves them.
 //!
-//! Four proofs over the assembled block map, and one export:
+//! Two proofs over the assembled block map, and one export:
 //!
 //! * **At rest** ([`check_rest`]): every acting sculk block of the assembled
 //!   world — a generator's piece, `detail`'s, `sculpt`'s, which no admission
@@ -10,11 +10,9 @@
 //!   rest rule, [`delvewright_dsl::blocks::sculk_rest`] (`DW0998`, `DW0999`).
 //!   The entry points refuse where the state is typed; this call cannot be
 //!   bypassed.
-//! * **Containment** ([`prove_reach`], `DW1000`): a sensor's reach is its six
-//!   neighbours and, when the cell above it conducts, that cell's five other
-//!   neighbours; no reach cell may hold a block that reads a signal. A
-//!   calibrated sensor's input cell holds neither a source nor a conductor, so
-//!   its frequency filter is open.
+//! * **Containment** is `DW1047`'s (`compiler::signal`, spec-0146): a sensor
+//!   is an origin, so no block that reads a signal stands in its reach, and a
+//!   calibrated sensor is a reader, so no origin stands in its.
 //! * **The catalyst** ([`prove_catalysts`], `DW1001`): no cell any body
 //!   relation can put a body in lies within integer `distSqr ≤ 64` of a
 //!   catalyst.
@@ -22,42 +20,28 @@
 //!   the proven route sets off and which shriekers answer, exported on each
 //!   leg of `critical-path-waypoints.json` for the bot to assert.
 //!
-//! The redstone facts are the pinned jar's (`blockshape::redstone_*`, read from
-//! `crates/dsl/data/redstone-1.21.11.tsv`), the body relations the nav model's
-//! (`World::body_reach`, `World::mob_moves`); nothing here models either again.
+//! The body relations are the nav model's (`World::body_reach`,
+//! `World::mob_moves`); nothing here models them again.
 //!
 //! # Runtime writes: every possible block, at once
 //!
 //! A cell a runtime write may lay a block in — a `fill-region`, a `set-block`,
 //! a `close-gate`, a timed gate, a laid way, a shortcut seal — can hold its
-//! as-placed block or any block any write lays there. The containment proof
-//! judges every one of them at once: a reach cell refuses if ANY block it may
-//! hold reads a signal, a cell above conducts if ANY block it may hold
-//! conducts, and a sensor exists wherever ANY write may lay one. That is every
-//! configuration the derived-world sequence passes through and every order of
-//! its unforced writes besides, so it can only refuse more.
+//! as-placed block or any block any write lays there ([`possible`]). A proof
+//! that reads it judges every one of them at once: a catalyst exists wherever
+//! ANY write may lay one, and `DW1047` reads a cell as every block it may
+//! hold. That is every configuration the derived-world sequence passes through
+//! and every order of its unforced writes besides, so it can only refuse more.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use delvewright_dsl::blockshape::{
-    bare_id, redstone_conductor, redstone_reader, redstone_source, state_value,
-};
+use delvewright_dsl::blockshape::bare_id;
 use delvewright_dsl::{DwCode, ExitTier};
 
 use crate::compiler::blockstate::BlockMap;
 use crate::compiler::failure::Failure;
 use crate::compiler::nav::{Footprint, World};
 use crate::compiler::plan::Plan;
-
-delvewright_dsl::dw_code! {
-    /// `DW1000`: **a sculk sensor's redstone neighbourhood is not inert**
-    /// (spec-0100 §3.4, §3.5). First arm: a cell of the sensor's reach — its six
-    /// neighbours, and the five other neighbours of the cell above it when that
-    /// cell conducts — holds a block that reads a signal. Second arm: a
-    /// calibrated sensor's input cell holds a signal source or a conductor.
-    /// Build tier.
-    pub const DW_SENSOR_REACH: DwCode = DwCode::new("DW1000", ExitTier::Build);
-}
 
 delvewright_dsl::dw_code! {
     /// `DW1001`: **a sculk catalyst can hear a death** (spec-0100 §3.7): a cell a
@@ -301,179 +285,6 @@ pub(crate) fn neighbours(c: [i32; 3]) -> [[i32; 3]; 6] {
         [c[0] - 1, c[1], c[2]],
         [c[0] + 1, c[1], c[2]],
     ]
-}
-
-/// A calibrated sensor's input cell: `pos.relative(facing.getOpposite())`
-/// (spec-0100 §2.3). `None` for a facing the state does not spell.
-pub fn calibrated_input(c: [i32; 3], state: &str) -> Option<[i32; 3]> {
-    let facing = state_value(state, "facing").or_else(|| {
-        delvewright_dsl::blocks::BlockRegistry::v1_21_11()
-            .default_state("minecraft:calibrated_sculk_sensor")
-            .and_then(|d| d.get("facing"))
-            .map(String::as_str)
-    })?;
-    Some(match facing {
-        "north" => [c[0], c[1], c[2] + 1],
-        "south" => [c[0], c[1], c[2] - 1],
-        "west" => [c[0] + 1, c[1], c[2]],
-        "east" => [c[0] - 1, c[1], c[2]],
-        _ => return None,
-    })
-}
-
-/// What [`prove_reach`] examined.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ReachBinding {
-    /// Sensors judged (plain and calibrated).
-    pub sensors: usize,
-    /// Of which calibrated.
-    pub calibrated: usize,
-    /// Reach cells checked, summed over sensors.
-    pub reach_cells: usize,
-    /// Shriekers in the world as placed or laid by a write.
-    pub shriekers: usize,
-    /// Catalysts in the world as placed or laid by a write.
-    pub catalysts: usize,
-    /// Runtime writes whose blocks were judged beside the world as placed.
-    pub writes: usize,
-}
-
-impl ReachBinding {
-    /// The binding line (spec-0100 §4.3).
-    pub fn line(&self) -> String {
-        format!(
-            "sculk: {} sensor(s) ({} calibrated), {} reach cell(s) checked, {} shrieker(s), {} \
-             catalyst(s); {} runtime write(s) judged beside the world as placed",
-            self.sensors,
-            self.calibrated,
-            self.reach_cells,
-            self.shriekers,
-            self.catalysts,
-            self.writes
-        )
-    }
-}
-
-/// Every cell an acting sculk block of `kind` stands in, as placed or laid by
-/// a write, with its state.
-fn cells_of(blocks: &BlockMap, writes: &[Write], kind: Sculk) -> BTreeMap<[i32; 3], String> {
-    let mut out: BTreeMap<[i32; 3], String> = blocks
-        .iter()
-        .filter(|(_, s)| sculk_kind(s.as_str()) == Some(kind))
-        .map(|(c, s)| (c, s.as_str().to_string()))
-        .collect();
-    for w in writes.iter().filter(|w| sculk_kind(&w.block) == Some(kind)) {
-        for c in w.cells() {
-            out.entry(c).or_insert_with(|| w.block.clone());
-        }
-    }
-    out
-}
-
-/// **`DW1000`: a sensor's power reaches nothing** (spec-0100 §4.3), over the
-/// world as placed and every block a runtime write may lay. The binding is
-/// returned beside the first refusal.
-pub fn prove_reach(blocks: &BlockMap, writes: &[Write]) -> (ReachBinding, Option<Failure>) {
-    let plain = cells_of(blocks, writes, Sculk::Sensor);
-    let calibrated = cells_of(blocks, writes, Sculk::Calibrated);
-    let mut b = ReachBinding {
-        sensors: plain.len() + calibrated.len(),
-        calibrated: calibrated.len(),
-        shriekers: cells_of(blocks, writes, Sculk::Shrieker).len(),
-        catalysts: cells_of(blocks, writes, Sculk::Catalyst).len(),
-        writes: writes.len(),
-        ..ReachBinding::default()
-    };
-    let mut first: Option<Failure> = None;
-    let sensors = plain
-        .iter()
-        .map(|(c, s)| (*c, s, false))
-        .chain(calibrated.iter().map(|(c, s)| (*c, s, true)));
-    let mut all: Vec<([i32; 3], &String, bool)> = sensors.collect();
-    all.sort();
-    for (c, state, is_calibrated) in all {
-        let above = [c[0], c[1] + 1, c[2]];
-        let conducting = possible(blocks, writes, above)
-            .into_iter()
-            .find(|(n, _)| redstone_conductor(n));
-        let mut reach: Vec<([i32; 3], Option<String>)> =
-            neighbours(c).into_iter().map(|n| (n, None)).collect();
-        if let Some((n, how)) = &conducting {
-            for m in neighbours(above) {
-                if m != c {
-                    reach.push((
-                        m,
-                        Some(format!(
-                            "a neighbour of the cell above it, [{}, {}, {}], which holds the \
-                             conductor `{n}` {how} and so hands the sensor's strong upward \
-                             signal on",
-                            above[0], above[1], above[2]
-                        )),
-                    ));
-                }
-            }
-        }
-        b.reach_cells += reach.len();
-        if first.is_none() {
-            for (r, via) in &reach {
-                if let Some((n, how)) = possible(blocks, writes, *r)
-                    .into_iter()
-                    .find(|(n, _)| redstone_reader(n))
-                {
-                    let via = via
-                        .clone()
-                        .unwrap_or_else(|| "a face neighbour".to_string());
-                    first = Some(Failure {
-                        code: DW_SENSOR_REACH,
-                        message: format!(
-                            "the sculk sensor `{state}` at [{}, {}, {}] powers [{}, {}, {}] — {via} \
-                             — which holds `{n}` {how}, a block that reads a redstone signal \
-                             (the pinned jar's redstone table). A sensor fires on every footstep \
-                             within 8 blocks, so that block would change whenever anyone walks \
-                             past: a mechanism nothing declared. Nothing in the DSL consumes \
-                             redstone, so a sensor's power must reach nothing: move the sensor or \
-                             the block, or put a block that reads no signal in the cell — and \
-                             above the sensor, a block that does not conduct (glass, leaves) \
-                             keeps its strong signal from travelling",
-                            c[0], c[1], c[2], r[0], r[1], r[2]
-                        ),
-                    });
-                    break;
-                }
-            }
-        }
-        if first.is_none()
-            && is_calibrated
-            && let Some(input) = calibrated_input(c, state)
-            && let Some((n, how)) = possible(blocks, writes, input)
-                .into_iter()
-                .find(|(n, _)| redstone_source(n) || redstone_conductor(n))
-        {
-            first = Some(Failure {
-                code: DW_SENSOR_REACH,
-                message: format!(
-                    "the calibrated sculk sensor `{state}` at [{}, {}, {}] has `{n}` {how} on \
-                     its input side, [{}, {}, {}], which is a {} — the signal there would set \
-                     the sensor's frequency filter, so it would hear only one frequency instead \
-                     of every vibration. A declared frequency needs a signal of exact strength, \
-                     which this engine does not admit; keep the input cell free of sources and \
-                     conductors (air, glass, a slab) so the filter stays open",
-                    c[0],
-                    c[1],
-                    c[2],
-                    input[0],
-                    input[1],
-                    input[2],
-                    if redstone_source(n) {
-                        "signal source"
-                    } else {
-                        "redstone conductor"
-                    }
-                ),
-            });
-        }
-    }
-    (b, first)
 }
 
 /// Integer-cell squared distance (`BlockPos.distSqr`).
@@ -941,15 +752,13 @@ pub fn must_walk(
 pub struct SculkBinding {
     /// The rest rule's counts.
     pub rest: RestBinding,
-    /// The containment proof's counts.
-    pub reach: ReachBinding,
     /// The catalyst proof's counts.
     pub catalysts: CatalystBinding,
 }
 
-/// **The build's sculk block** (spec-0100 §4.1, §4.3, §4.4): the rest rule
-/// over the assembled world and every runtime write, the containment proof,
-/// and the catalyst proof. Prints each binding line before its verdict is
+/// **The build's sculk block** (spec-0100 §4.1, §4.4): the rest rule over the
+/// assembled world and every runtime write, and the catalyst proof; the
+/// containment proof is `DW1047`'s (`compiler::signal`). Prints each binding line before its verdict is
 /// taken, zeroes included.
 pub fn check(
     plan: &Plan,
@@ -966,11 +775,6 @@ pub fn check(
         rest.cells,
         rest.writes
     );
-    if let Some(f) = refused {
-        return Err(f);
-    }
-    let (reach, refused) = prove_reach(blocks, &writes);
-    crate::note!("{}", reach.line());
     if let Some(f) = refused {
         return Err(f);
     }
@@ -1018,7 +822,6 @@ pub fn check(
     }
     Ok(SculkBinding {
         rest,
-        reach,
         catalysts: cats,
     })
 }
@@ -1042,75 +845,9 @@ mod tests {
         )
     }
 
-    fn reach_code(blocks: &BlockMap) -> Option<&'static str> {
-        prove_reach(blocks, &[]).1.map(|f| f.code.id())
-    }
-
-    /// Acceptance criterion 5: the reach is the six neighbours, extended through
-    /// a conducting cell above; glass above does not conduct; a calibrated
-    /// sensor's input side holds no source.
+    /// A write that lays a summoning shrieker is the rest rule's.
     #[test]
-    fn a_sensor_reaches_its_neighbours_and_the_cell_above_conducts() {
-        let s = [0, 1, 0];
-        let door =
-            "minecraft:iron_door[facing=north,half=lower,hinge=left,open=false,powered=false]";
-        // An iron door beside the sensor.
-        let beside = map(&[(s, "minecraft:sculk_sensor"), ([1, 1, 0], door)]);
-        assert_eq!(reach_code(&beside), Some("DW1000"));
-        // Stone above the sensor and an iron door beside the stone.
-        let through_stone = map(&[
-            (s, "minecraft:sculk_sensor"),
-            ([0, 2, 0], "minecraft:stone"),
-            ([1, 2, 0], door),
-        ]);
-        let (b, f) = prove_reach(&through_stone, &[]);
-        assert_eq!(f.map(|f| f.code.id()), Some("DW1000"));
-        assert_eq!(
-            b.reach_cells, 11,
-            "6 neighbours + 5 of the conducting cell above"
-        );
-        // Glass above does not conduct: the same door is out of reach.
-        let through_glass = map(&[
-            (s, "minecraft:sculk_sensor"),
-            ([0, 2, 0], "minecraft:glass"),
-            ([1, 2, 0], door),
-        ]);
-        let (b, f) = prove_reach(&through_glass, &[]);
-        assert!(f.is_none(), "{f:?}");
-        assert_eq!(b.reach_cells, 6);
-        assert_eq!(b.sensors, 1);
-        // A calibrated sensor facing north with a lever behind it (south, +z).
-        let cal = "minecraft:calibrated_sculk_sensor[facing=north,power=0,sculk_sensor_phase=inactive,waterlogged=false]";
-        let lever = "minecraft:lever[face=floor,facing=north,powered=false]";
-        let behind = map(&[(s, cal), ([0, 1, 1], lever)]);
-        let f = prove_reach(&behind, &[]).1.expect("second arm");
-        assert_eq!(f.code.id(), "DW1000");
-        assert!(f.message.contains("input side"), "{}", f.message);
-        // Air behind it passes.
-        let open = map(&[(s, cal)]);
-        let (b, f) = prove_reach(&open, &[]);
-        assert!(f.is_none(), "{f:?}");
-        assert_eq!((b.sensors, b.calibrated), (1, 1));
-    }
-
-    /// A runtime write that lays a reader beside a sensor is the same defect
-    /// later: the write is named.
-    #[test]
-    fn a_runtime_write_beside_a_sensor_is_judged() {
-        let blocks = map(&[([0, 1, 0], "minecraft:sculk_sensor")]);
-        let w = Write {
-            region: ([1, 1, 0], [1, 1, 0]),
-            block:
-                "minecraft:iron_door[facing=north,half=lower,hinge=left,open=false,powered=false]"
-                    .to_string(),
-            label: "`fill-region` at `/content/quests/0/on_complete/0`".to_string(),
-        };
-        let f = prove_reach(&blocks, std::slice::from_ref(&w))
-            .1
-            .expect("refused");
-        assert_eq!(f.code.id(), "DW1000");
-        assert!(f.message.contains("fill-region"), "{}", f.message);
-        // And a write that lays a summoning shrieker is the rest rule's.
+    fn a_write_laying_a_summoning_shrieker_is_judged_at_rest() {
         let w = Write {
             region: ([5, 1, 5], [5, 1, 5]),
             block: "minecraft:sculk_shrieker[can_summon=true]".to_string(),

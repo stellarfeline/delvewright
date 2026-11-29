@@ -2140,6 +2140,26 @@ fn emit_all(
         );
     }
 
+    // **The signal model covers what the emitter lays** (spec-0146 §4): every
+    // block the finished tree's `space` lines lay that the rule reads is one
+    // `DW1047`'s model holds possible in that cell. Measured here, where the
+    // tree, the world and the writes stand together, and written beside the
+    // rule's ledger, which the gallery's test holds at zero uncovered.
+    if let Some(mut ledger) = out
+        .get("validation/signal.json")
+        .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+    {
+        let cov = crate::compiler::signal::emitted_coverage(
+            &out,
+            tree,
+            &assembled.blocks,
+            &crate::compiler::signal::model_writes(plan, &relight.placements),
+        );
+        crate::note!("{}", cov.line());
+        ledger["emitted"] = cov.to_json();
+        put_json(&mut out, "validation/signal.json", &ledger);
+    }
+
     // ---- manifest (hashes of inputs + all other outputs) ----
     let manifest = emit_manifest(plan, input_bytes, &out, language, resource_pack.as_ref());
     put_json(&mut out, "manifest.json", &manifest);

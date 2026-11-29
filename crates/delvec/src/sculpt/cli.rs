@@ -127,6 +127,15 @@ pub fn run(args: SculptArgs) -> ExitCode {
             return ExitCode::from(EXIT_BODY);
         }
     };
+    // spec-0146 §4: `DW1047` over the sculpture's own blocks, its binding
+    // printed before its verdict; a red writes nothing.
+    let (signal, refused) = crate::compiler::signal::at_door(&sculpture.model);
+    eprintln!("{}", signal.line());
+    if let Some(f) = refused {
+        eprintln!("{} [error] sculpt {where_}: {}", f.code, f.message);
+        eprintln!("no prefab was written.");
+        return ExitCode::from(EXIT_BODY);
+    }
     if let Err(e) = std::fs::create_dir_all(&args.out) {
         eprintln!("error: create {}: {e}", args.out.display());
         return ExitCode::from(EXIT_IO);

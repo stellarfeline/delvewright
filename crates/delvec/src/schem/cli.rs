@@ -89,6 +89,41 @@ fn run_convert(input: &Path, out: &Path, split: i32, palette_report: bool, json:
         print_palette(&result.palette, json);
     }
 
+    // spec-0146 §4: `DW1047` over the converted piece, every part at its
+    // offset, its binding printed before its verdict; a red writes nothing.
+    let parts: Vec<([i32; 3], &[u8])> = match &result.output {
+        ConvertOutput::Single(data) => vec![([0, 0, 0], data.as_slice())],
+        ConvertOutput::Split { parts, .. } => crate::schem::split::plan_split(result.size, split)
+            .parts
+            .iter()
+            .zip(parts)
+            .map(|(p, (_, data))| (p.offset, data.as_slice()))
+            .collect(),
+    };
+    let mut structures = Vec::with_capacity(parts.len());
+    for (offset, data) in parts {
+        match crate::admit::structure::Structure::read(data) {
+            Ok(s) => structures.push((offset, s)),
+            Err(e) => {
+                Diagnostic::error(
+                    DW_INPUT,
+                    format!("cannot read the converted structure: {e}"),
+                )
+                .print(json);
+                return ExitCode::from(EXIT_INPUT);
+            }
+        }
+    }
+    let tiles: Vec<([i32; 3], &crate::admit::structure::Structure)> =
+        structures.iter().map(|(o, s)| (*o, s)).collect();
+    let (signal, refused) = crate::compiler::signal::at_door_pieces(&tiles);
+    eprintln!("{}", signal.line());
+    if let Some(f) = refused {
+        eprintln!("{} [error] {}: {}", f.code, input.display(), f.message);
+        eprintln!("no `.nbt` was written");
+        return ExitCode::from(EXIT_INPUT);
+    }
+
     let parent = out.parent().unwrap_or_else(|| Path::new("."));
     let write_result = match &result.output {
         ConvertOutput::Single(data) => write_file(out, data),
