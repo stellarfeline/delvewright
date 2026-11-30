@@ -469,6 +469,14 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
             }
             continue;
         }
+        // A box several presses share is one entity, summoned by the first of
+        // them and carrying every rider's tag (`pressable::box_tags`).
+        let one_already = out
+            .iter()
+            .any(|t: &Target| matches!(&t.thing, Thing::Box { tag, .. } if *tag == p.tag));
+        if crate::compiler::pressable::box_summoned_by_another(plan, p) || one_already {
+            continue;
+        }
         if let Some(b) = &p.click_box {
             let (lo, hi) = b.aabb();
             out.push(Target {
@@ -557,11 +565,26 @@ pub fn press_target(
     use crate::compiler::pressable::{
         Body, State, press_of_objective, press_of_trigger, trigger_body,
     };
+    // The standing box that carries `tag`: a box of the engine's by its own
+    // tag, or the one press box whose summon carries it among its riders'.
     let boxed = |tag: &str| {
-        standing
-            .iter()
-            .find(|t| matches!(&t.thing, Thing::Box { tag: g, .. } if g == tag))
-            .cloned()
+        let own = |g: &str| {
+            standing
+                .iter()
+                .find(|t| matches!(&t.thing, Thing::Box { tag: h, .. } if h == g))
+                .cloned()
+        };
+        own(tag).or_else(|| {
+            plan.presses()
+                .iter()
+                .find(|q| {
+                    own(&q.tag).is_some()
+                        && crate::compiler::pressable::box_tags(plan, q)
+                            .iter()
+                            .any(|t| t == tag)
+                })
+                .and_then(|q| own(&q.tag))
+        })
     };
     match step {
         Step::Interact {
