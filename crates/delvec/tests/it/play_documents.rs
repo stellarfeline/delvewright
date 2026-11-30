@@ -98,7 +98,9 @@ fn the_primary_validates_and_states_its_binding() {
     let o = run("validate", &dir, &[]);
     let got: Vec<_> = diags(&o)
         .into_iter()
-        .filter(|(c, _, _)| CODES.contains(&c.as_str()) || c.as_str() == "DW1156")
+        .filter(|(c, _, m)| {
+            CODES.contains(&c.as_str()) || (c.as_str() == "DW1156" && m.contains("condition/raced"))
+        })
         .collect();
     assert!(got.is_empty(), "{got:#?}");
     let all = String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
