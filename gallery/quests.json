@@ -1080,13 +1080,8 @@
             }
           },
           {
-            "body": "actor/bay-axolotl",
-            "do": "use-body",
-            "with": "minecraft:water_bucket",
-            "yields": {
-              "count": 1,
-              "item": "minecraft:axolotl_bucket"
-            }
+            "at": "actor/bay-axolotl",
+            "do": "look"
           },
           {
             "at": "anchor/east-vault",
