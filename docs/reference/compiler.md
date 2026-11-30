@@ -6275,6 +6275,17 @@ second box; the opening kills `dw_gate_<gate>`. Each answer's generated
 `env_trigger_dw_answer_<owner>_<state>` template drives it in its state and
 asserts the trace.
 
+### What a click meets first (`compiler::click`, spec-0147 §5.3)
+
+One question, one module: what a use or a blow from a stance meets first, over the world's blocks, the bodies and the engine's own boxes, on foot (`Eye::Foot`, the eye `PLAYER_EYE_HEIGHT` over the feet cell, which never blocks) or from a seat (`Eye::At`, an eye in no cell of its own). The rule is the pinned client's pick (`docs/reference/authored-content.md`, *Record: what a click reaches*): a block is clicked within `crosshair::BLOCK_INTERACTION_REACH` (4.5), an entity — a body, a box, an area's tiles — within `crosshair::INTERACTION_REACH` (3.0), from the eye to the box's nearest point; the line to the target is the sight rule every press proof reads (the target's centre or a corner pulled inward, sampled each tenth of a block, crossing no solid cell but the eye's feet cell and the target's cells); along it, another thing of the `click::Scene` entered first takes the click — an entity strictly before a block target, or at or before an entity target (a tie between two entities is the client's iteration order, which the campaign cannot decide) — and one entered first beyond the entity reach is a miss.
+
+- `click::meets(scene, eye, target, input)` → `Meets`, `Taken` (by a named thing, or a miss), `OutOfReach`, `Unseen`; `click::stance(scene, target, input, walk, near)` → the stance nearest `near` whose click meets the target, or the nearest one tried and what it met; `click::reaches(world, eye, box, reach)` is `meets` over a scene that holds only the world. The ray, the reach and the sampler are private.
+- `nav::stance_cells`, `nav::interaction_stances` (and through it `bodies::reach_cells` and the holder stance pass), `nav::area_click` and a rider's `nav::vehicle::eye_acts_on` ask `click::reaches`; `tests/it/click_agreement.rs` asks each of them and `click::meets` the same generated cases, red on any difference.
+- `click::standing(plan)` stands everything the engine stands at its mark: every press's click box and every area's tiles, every NPC's body and dialogue box (`dw_npc_<id>`), every actor's body and answer box (`dw_abody_<id>`), every assembly's hitbox (`dw_asm_<id>`). `click::press_target` names what a press step of a path is aimed at, by the thing the press table says takes it, and the box that stands aside while it is made.
+- **An answer box's window** (`bodies::windows_for(campaign, actor, tool)`): the gathered collects whose open window takes the actor's box aside for a use with `tool`. The window is keyed to the collect (activated, not complete), not to the caller: a caller that is not the collect shares it while one of those collects is open.
+
+Every build prints `click agreement (spec-0147 §5.3): P press step(s) on N path(s) (by kind); A asked from the stance the route proof's leg ends at, S meeting the target with nothing standing, F meeting it first among the bodies and boxes at their marks; W with no walked leg into it`, then each click not met, by path, step, stance and what it meets. It is a measurement and refuses nothing.
+
 ### Nav (compile-time, over the assembled voxel grid)
 
 **A navigation world is geometry plus premises, and the premises are one value.**
