@@ -3374,7 +3374,7 @@ mod tests {
             if !set_by.is_empty() {
                 found += 1;
                 let per: Vec<InputSets> = set_by.inputs().map(|i| block_sets(id, i)).collect();
-                if per.iter().any(|s| *s == InputSets::Unread) {
+                if per.contains(&InputSets::Unread) {
                     assert!(
                         per.iter().all(|s| *s == InputSets::Unread),
                         "{id}: a class is read whole or not at all"

@@ -1006,7 +1006,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `occlusion-1.21.11.tsv` | `a867d92c5144be884c17c4627735e691fb395b6ab5f0c302cd99e188447c3cc7` |
 | `light-block-1.21.11.tsv` | `78125571c524732059d502b5144307d34dcb62a15c897f3e943f2793a19f4de9` |
 | `redstone-1.21.11.tsv` | `89d9aec6b59532b8bdd52ee80fc701b359aee938e4779422528e16c54427df12` |
-| `block-behaviour-1.21.11.tsv` | `f26bcf564b14a6c6ea29cdb47248c8583270b59917b0f63767105efd6804fb01` |
+| `block-behaviour-1.21.11.tsv` | `3ddd7af008320c8c41217c6e0ec30c82d8f865cf377088ce30800fa4d2c9adeb` |
 | `dispenser-acts-1.21.11.tsv` | `b07dde05f2682edbba2c8b650d7033df6b753c91ef786a87673a635fe7f73d77` |
 | `block-entities-1.21.11.tsv` | `0c302bdc0e3830886accc0c7f1305e65cceae0faf7b936050e1db635ddab2ca0` |
 | `support-1.21.11.tsv` | `c70c0fab67a9c236b7df85f7107a667f4c56f9142f3c1300f7ead807ca45cd4b` |
@@ -1014,6 +1014,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `particles-1.21.11.json` | `a64121b11f5fe66ea4a03a16d655cd09dfe590e5434ea142688078b780b027c7` |
 | `entity-bodies-1.21.11.json` | `77fd204e55ec3212359dd2bbca5124c403c76c25953924a38d07dcfdb27b14a9` |
 | `entity-engagement-1.21.11.json` | `a15902706bba27d8a8e09825a489fc8d23e6778521287c3f80d288705dc9670c` |
+| `body-classes-1.21.11.tsv` | `98edb0f7aa4493a7cd0b51f2944e69d923f38173c845b8baf4e27e48f59159d2` |
 | `registries-1.21.11.json` | `736cad122e348b580b734c42c43f3a41bd43406885af42947748aa3aa5b9d150` |
 
 ## Not committed
