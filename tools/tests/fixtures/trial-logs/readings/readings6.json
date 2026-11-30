@@ -1,0 +1,20 @@
+{
+ "build": "delvec build gallery --prefabs <gallery/prefab-generator output>, at engine_revision",
+ "command": "validation/packtest-run.sh --project dw-ti-readings6 --output ./delve-output-gallery --trial readings6",
+ "engine_revision": "087dc8236e7e4ccb118462db97a4456a6540fd81",
+ "exit": 0,
+ "instrument": {
+  "minecraft": "1.21.11",
+  "packtest": "2.4.0",
+  "packtest_jar_sha1": "7c9f83f1673209abb1d5262dd69583e61c85cbd2",
+  "server_jar_sha256": "f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726",
+  "toolserver_image": "ghcr.io/stellarfeline/delvewright-toolserver@sha256:31ed5d5a5c50158470bfee8c7197a75e6f586a25c950bf25b69b533f88e0ba0b"
+ },
+ "log": "readings6.out",
+ "log_sha256": "c1cedbf0f013ed5cb4f57d93fe7aa200d74e0d271d46037d11d30b568a238f37",
+ "tests": {
+  "u1c_kill": "# @dummy\n# @skyaccess true\n# @timeout 200\n\nawait delay 3t\nfill ~-5 ~-1 ~-5 ~5 ~-1 ~5 minecraft:stone\nfill ~-5 ~ ~-5 ~5 ~4 ~5 minecraft:air\ntp @s ~0.5 ~ ~0.5 0 0\nscoreboard players set @s dwtrial.deaths 0\nexecute store result score #k_h0 dw.trial run data get entity @s Health 100\nexecute store success score #k_kill dw.trial run kill @s\nawait delay 2t\nexecute store result score #k_d dw.trial run scoreboard players get @s dwtrial.deaths\nexecute store result score #k_h1 dw.trial run data get entity @s Health 100\nexecute store success score #k_alive dw.trial if entity @e[type=minecraft:player,distance=0..]\nexecute store success score #k_dmg dw.trial run damage @s 1000 minecraft:out_of_world\nawait delay 2t\nexecute store result score #k_d2 dw.trial run scoreboard players get @s dwtrial.deaths\nexecute store result score #k_h2 dw.trial run data get entity @s Health 100\nexecute store success score #k_res dw.trial if entity @s[nbt={active_effects:[{id:\"minecraft:resistance\"}]}]\nexecute store success score #k_inv dw.trial if entity @s[nbt={abilities:{invulnerable:1b}}]\nfunction dwtrial:p {k:\"k.health_before_x100\",h:\"#k_h0\"}\nfunction dwtrial:p {k:\"k.kill_success\",h:\"#k_kill\"}\nfunction dwtrial:p {k:\"k.deaths_after_kill\",h:\"#k_d\"}\nfunction dwtrial:p {k:\"k.health_after_kill_x100\",h:\"#k_h1\"}\nfunction dwtrial:p {k:\"k.damage_success\",h:\"#k_dmg\"}\nfunction dwtrial:p {k:\"k.deaths_after_damage\",h:\"#k_d2\"}\nfunction dwtrial:p {k:\"k.health_after_damage_x100\",h:\"#k_h2\"}\nfunction dwtrial:p {k:\"k.has_resistance\",h:\"#k_res\"}\nfunction dwtrial:p {k:\"k.ability_invulnerable\",h:\"#k_inv\"}\nsay R k.end\n",
+  "u1d_kill_late": "# @dummy\n# @skyaccess true\n# @timeout 400\n\nawait delay 3t\nfill ~-5 ~-1 ~-5 ~5 ~-1 ~5 minecraft:stone\nfill ~-5 ~ ~-5 ~5 ~4 ~5 minecraft:air\ntp @s ~0.5 ~ ~0.5 0 0\nscoreboard players set @s dwtrial.deaths 0\nawait delay 120t\ntp @s ~0.5 ~ ~0.5\nawait delay 2t\nexecute store success score #l_kill dw.trial run kill @s\nawait delay 2t\nexecute store result score #l_d dw.trial run scoreboard players get @s dwtrial.deaths\nexecute store result score #l_h dw.trial run data get entity @s Health 100\nexecute store result score #l_hurt dw.trial run data get entity @s HurtTime\nexecute store success score #l_dmg dw.trial run damage @s 5 minecraft:generic\nexecute store result score #l_h2 dw.trial run data get entity @s Health 100\nfunction dwtrial:p {k:\"l.kill_success_after_125t\",h:\"#l_kill\"}\nfunction dwtrial:p {k:\"l.deaths_after_kill\",h:\"#l_d\"}\nfunction dwtrial:p {k:\"l.health_after_kill_x100\",h:\"#l_h\"}\nfunction dwtrial:p {k:\"l.damage5_success\",h:\"#l_dmg\"}\nfunction dwtrial:p {k:\"l.health_after_damage5_x100\",h:\"#l_h2\"}\nsay R l.end\n"
+ },
+ "wall_seconds": 28
+}

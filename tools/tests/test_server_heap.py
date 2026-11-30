@@ -252,6 +252,33 @@ def test_every_compose_server_runs_the_delve_entrypoint():
                for v in pt.get("volumes", [])), pt.get("volumes")
 
 
+def test_the_trial_runner_is_the_packtest_runner_but_its_packs():
+    """spec-0149: a trial runs on the instrument the PackTest ladder uses. The
+    `trial` service is written out beside `packtest` (the repository's YAML
+    reader takes no anchors), so the two are held equal here: the same image,
+    entrypoint and environment, but `DATAPACKS`; the same world volume mounts,
+    but the suite's two packs, which the trial replaces by its one."""
+    services = compose_services()
+    pt, tr = services["packtest"], services["trial"]
+    assert tr["image"] == pt["image"]
+    assert tr["entrypoint"] == pt["entrypoint"] == WORLD_ENTRYPOINT
+    pe = {k: v for k, v in pt["environment"].items() if k != "DATAPACKS"}
+    te = {k: v for k, v in tr["environment"].items() if k != "DATAPACKS"}
+    assert pe == te, (pe, te)
+    assert tr["environment"]["DATAPACKS"] == "/packs/datapack,/packs/trial"
+    suite_only = {
+        "${DELVE_OUTPUT:-./delve-output}/packtest-datapack:/packs/packtest-datapack:ro",
+        "${DELVE_OUTPUT:-./delve-output}/creator-datapack:/packs/creator-datapack:ro",
+    }
+    shared = [v for v in pt["volumes"] if v not in suite_only and v != "packtest-data:/data"]
+    want = ["trial-data:/data"] + shared[:1] + [
+        "${DELVE_OUTPUT:-./delve-output}/trials/${DW_TRIAL:-}:/packs/trial:ro"
+    ] + shared[1:]
+    assert tr["volumes"] == want, tr["volumes"]
+    print(f"trial runner: {len(te) + 1} environment key(s), {len(tr['volumes'])} mount(s), "
+          f"held to the packtest runner's")
+
+
 def test_a_toolserver_service_without_the_entrypoint_is_refused():
     svc = {"image": "ghcr.io/stellarfeline/delvewright-toolserver@sha256:x",
            "environment": {"EULA": "TRUE"}}

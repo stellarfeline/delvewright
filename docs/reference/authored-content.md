@@ -652,3 +652,83 @@ That the box admits a body whose hitbox meets it is also what the census of ride
 So `compiler::condition::party_reads` names `@s` always, and `@p`, `@n`, a sorted limit, `distance=` and any of `dx=`, `dy=`, `dz=` in a selector that does not carry all of `x=`, `y=` and `z=`, and a `~` or `^` coordinate. A `{{within:…}}` name expands to all six arguments and reads neither. `@r` and `sort=random` read neither (`EntitySelectorParser.lambda$static$6`, `Collections.shuffle`).
 
 Two more things the source carries are read by a clause and are not among those forms. **The dimension**: a block position is read in `CommandSourceStack.getLevel` (`if block`, `if biome` and `if loaded` in `ExecuteCommand.lambda$addConditionals$35` to `$37`, `if items block` in `$56`), `if dimension` compares it (`$38`), and a world-limited selector reads its players; a delve plays in one dimension, and `if dimension` is opaque. **A predicate's context**: `if predicate` tests the file with the loot origin at the position and `this` the executor (`ExecuteCommand.checkCustomPredicate`: `LootParams$Builder.withParameter` of `LootContextParams.ORIGIN`, `withOptionalParameter` of `LootContextParams.THIS_ENTITY`), so a predicate whose conditions read `this` or the origin reads where and as whom the clause runs. The clause end is opaque whole and the file is not opened, so `party_reads` does not refuse it.
+
+## Record: what a trial's test body can do (spec-0149 §2, U1 to U9)
+
+A play's trial (spec-0149) runs one PackTest test, by one test body, on the instrument the PackTest ladder already uses: the toolserver image `versions.toml` pins (`[images.toolserver]`), which is the pinned 1.21.11 jar under Fabric with PackTest 2.4.0. `validation/packtest-run.sh --trial <name>` runs the trial pack `<tree>/trials/<name>/` alone over the shipped `datapack/`.
+
+**Read site, the source**: PackTest's repository (`misode/packtest`, MIT) at commit `501ed33b326941c2edf62b09a8d154e688448426` (`v2.4.0 for 1.21.11`; `gradle.properties` states `mod_version=2.4.0`, `minecraft_version=1.21.11`): `README.md`, `commands/DummyCommand.java`, `commands/AssertCommand.java`, `dummy/Dummy.java`, `PackTestFunction.java`, `mixin/LogTestReporterMixin.java`, `mixin/GameTestServerMixin.java`, `mixin/PlayerListMixin.java`.
+
+**Read site, the runs**: hand-made trial packs (not kept), each run by `validation/packtest-run.sh --trial` over the gallery build on the pinned image: six runs of readings, whose logs and test texts are kept under `tools/tests/fixtures/trial-logs/readings/`, and one run of each scratch trial below. A reading prints its value with `say`, which the server logs as `[Not Secure] [Dummy<n>] R <key>=<value>`.
+
+**U1 — the pinned jar is the source read.** What ties them, and what does not:
+
+- `versions.toml` `[packtest]` pins the jar by URL and SHA-1 (`7c9f83f1673209abb1d5262dd69583e61c85cbd2`, SHA-256 `1ef60b538052374e2bfbd5232d916c07cf5dd87b778e02e8f817e1d99faa1f0c`); `validation/Dockerfile.toolserver` verifies that SHA-1 when it bakes the image, and the jar inside the pinned image digest reads the same SHA-1 (`docker run --entrypoint sha1sum` of `/opt/delvewright/mods/packtest.jar`).
+- Nothing ties the jar's bytes to the commit: the repository carries no tag for 2.4.0 (its tags pass from `v2.3.0` to `v2.5.0`), and the jar was not rebuilt from the source. Read instead: the jar's 51 top-level classes are exactly the 51 source files at `501ed33` (at `v2.3.0` the source also holds `TestCommandMixin`, which the jar lacks); its `packtest.mixins.json` is byte-identical to the commit's; its `packtest.accesswidener` is the commit's with the names remapped to intermediary; its `fabric.mod.json` is the commit's with `${version}` filled as `2.4.0`; the two commits between `v2.3.0` and `501ed33` that change code are in it (`TagLoaderMixin` carries the shadowed `directory` field, `BlockPredicateArgumentMixin.getCursor` is static and takes a `HolderLookup`); `v2.5.0` is the next commit's port to a 26.1 snapshot. The `DummyCommand` error strings in the jar's constant pool are the source's.
+- Every row below that a trial uses was run once on the pinned image, and each ran as the source reads.
+
+| What | What the source says | Site | Run |
+|---|---|---|---|
+| a test's body | `# @dummy` spawns a fake player and makes it `@s` for every line | `PackTestFunction.run`, `Dummy.tick` | read |
+| its game mode | survival: `Dummy.create` calls `changeGameModeForPlayer(GameType.SURVIVAL)` | `Dummy.create` | read: spawned in survival, not adventure, on a server whose `MODE` is adventure |
+| a line | consecutive lines run in one tick; an `await` is retried every tick until it holds; `await delay <t>` idles | `PackTestFunction.Step.register` | read: two lines in one tick read the same game time; `await delay 5t` moved it by 5; an `await` on a score a function set 7 ticks on passed in the tick it was set |
+| what fails a test | an `assert`, an `await` at its timeout, or `fail`; an ordinary command that errors does not | `PackTestFunction.Step.register` | read (U2) |
+| a failing line does not end the test | — | — | **read, not in the source as read**: the lines after a failing `assert` or `fail` run, in its tick and after an `await delay`; a later failing line replaces the failure that is reported; an `await` that does not hold in the tick after a failure ends the test with the failure already recorded. So a test whose first failure must be the one reported stops itself: every check sets a stop score before it fails, and every later line is skipped while it is set |
+| what a failure prints | `<test id> failed on line <n>! <message> on tick <t>` at `ERROR`; an optional test's as `(optional) … failed on line <n>! …` at `WARN` | `LogTestReporterMixin.onTestFailed` | read: `Expected #u2_never to have a score on dw.trial on tick 0`; an `await` at its timeout: `Expected dwtrial chat probe in chat, but got no messages on tick 902`; `fail`: the message given, then `on tick <t>` |
+| the exit status | failed required tests plus resources that failed to load; 1 when no test loaded | `GameTestServerMixin.onServerExit` | read: one required failure and one optional failure exited 1 |
+| how many tests run | — | — | read: the server runs one test more than the pack ships, with no dummy and no name in the log (`Loaded 3 tests`, then `4 tests are now running`, `All 4 required tests passed`); the summary counts it, the load check's `Loaded N tests` does not |
+| where a test stands | a random column inside the world border | `GameTestServerMixin.startTests` | read (U9) |
+| directives | `@timeout` (default 100), `@skyaccess`, `@environment`, `@optional`, `@template`, `@dummy` | `README.md`, `PackTestFunction.getTestData` | read: `@timeout`, `@skyaccess true`, `@optional`, `@dummy` |
+| `dummy <d> use item` | `useItem` with the main hand's stack, then the off hand's; an error when neither consumes the action | `DummyCommand.useItem` | read: a snowball thrown, one fewer in the hand; an empty hand errors |
+| `dummy <d> use block <pos> [<dir>]` | `useItemOn` at `<pos>` on the face (default `up`), main hand then off hand | `DummyCommand.useBlock` | read: an empty hand pulled a lever |
+| `dummy <d> use entity <e>` | `interactAt` then `interactOn`, main hand then off hand | `DummyCommand.useEntity` | read: a bucket on a cow came back a milk bucket; a boat, a saddled tamed horse and a saddled pig each seated the body |
+| `dummy <d> attack <e>` | `Player.attack`; no reach is asked | `DummyCommand.attackEntity` | read: a fist took 1 of a pig's 10 |
+| `dummy <d> mine <pos>` | `destroyBlock` | `DummyCommand.mineBlock` | read: the block broke |
+| `dummy <d> sneak <bool>` | `setShiftKeyDown`; an error when already so | `DummyCommand.sneak` | read: the `is_sneaking` flag reads true from the next tick, false again after `sneak false` |
+| `dummy <d> jump` | `jumpFromGround`; an error when not on the ground | `DummyCommand.jump` | read: rose a block in 3 ticks |
+| `dummy <d> drop [all]` | drops one, or the stack | `DummyCommand.dropMainhand` | read: 3 sticks left 2, then 0; the item is in the world in the same tick |
+| `dummy <d> selectslot <n>` | an error when already selected | `DummyCommand.selectSlot` | read: `selectslot 3` reads `SelectedItemSlot` 2 |
+| conditions of `assert` and `await` | `block`, `data`, `entity`, `items entity`, `items block`, `predicate`, `score`, `chat` | `AssertCommand.register` | read: each passed once, but `chat`, which no trial uses: an `await chat` for a `say` of the same tick timed out |
+
+**A body cannot be hurt in its first ticks.** `kill @s` and `damage @s 1000 minecraft:out_of_world` five ticks after the body spawned left it at full health with no death counted (`kill` still reads as a success); 125 ticks after, `kill` killed it (`Dummy<n> was killed`, the `deathCount` score 1).
+
+**U2 — an erroring line.** An ordinary command that errors does not fail the test (a `dummy … selectslot 1` on the selected slot, then the next line ran and the test passed). `execute store success` reads 0 for a `dummy` line that errors (preset 7, read 0, for `selectslot` and for `use item` with empty hands), `execute store result` reads 0 for it, and `store success` reads 1 for a `use item` the game took.
+
+**U3 — a teleported body.** A body teleported into a stone pressure plate's cell powers it from the next tick, not the tick of the teleport; into a tripwire's cell, the same; onto redstone ore, lights it the next tick. A teleported body reads `OnGround` and jumps in the tick of the teleport, one and five ticks later — and also when teleported three blocks up into open air: a teleport does not clear the ground flag, so `jump` on foot holds, and a jump straight after a teleport does not prove there is ground under the body.
+
+**U4 — a sneak unseats.** `dummy … sneak true` unseats a rider of a boat, a saddled tamed horse and a saddled pig: still seated in the tick of the sneak, on foot one tick later.
+
+**U5 — a strict copy at rest.** `clone … strict` laid a copy equal to its source in the same tick, and the copy held still for 20 ticks in open air: a floating sand block, a floating water source, a lit lever beside an unlit lamp, a lone door's lower half and a chest stayed as laid, and two strict copies of one source stayed equal to each other. A plain `clone` of the same source did not hold (the sand fell, the water flowed, the lamp lit, the half door broke). The trial's own kind of box — stone, a water pond, air, laid by `fill` — compared equal to its strict copy at 0, 20 and 60 ticks. A source laid by `setblock … strict` did change: its chest, half door and floating water were gone after 20 ticks, which is what the control is for.
+
+**U6 — a blow in the tick after the hand changed.** An iron sword put in the hand after 40 ticks of a stone held, against a husk of 100 health: struck in the same tick, the husk lost 0.95; struck one tick later, 1.15; with the sword held 40 ticks, 5.91. A blow struck right after the hand changes lands at a fifth of its strength.
+
+**U7 — when the first line runs.** Over the gallery: the pack's `load` function ran at game time 0; `#placed dw.sys` read 1 at game time 3; a test's first line ran at game time 6 with `#placed` already 1. The test server runs its ticks unthrottled: twelve tests declaring 9,600 ticks finished in 3 seconds of wall time, so a budget at 20 ticks a second bounds it from above.
+
+**U8 — a wind charge's burst does not set a lever in a delve.** Thrown by the body at a wall lever, at a floor lever, button and trapdoor beside the block it struck, and summoned moving at a block beside a lever (with `mob_griefing` set true for that one): no lever, button or trapdoor changed in 20 ticks. The gallery sets `mob_griefing false`. Read instead: a `dummy … drop` of a stick, the body facing three oak pressure plates in a row, powered the plates two and three cells ahead within 30 ticks, and the plate one cell ahead stayed off. A splash bottle of water thrown at two lit candles put neither out.
+
+**U9 — where a test stands, and what the delve does to its body.** The server logs `<n> tests are now running at position <x>, -59, <z>!`; five runs stood at five random columns millions of blocks from the origin (`7025789, 5512322`; `13316591, -19294748`; `-7118313, -5143616`; `7234843, 1737500` among them), the world border at its default 59,999,968 (no `worldborder` line in the gallery's datapack). A test's origin is air, with a barrier block under it and air under that, at y = -59, so the column is below any layout a delve builds over its void. The delve's own per-player functions act on a test body as on a joining player: the gallery's `tick` runs `join_place` for every player without `dw_joined`, so one tick after it spawned the body stood at the gallery's join point `15 67 2`, tagged; a test that acts at its own column brings the body back in the tick it acts.
+
+**The pour, by a body in survival and in adventure** (spec-0149 §2, criterion 7). One scratch trial, the pond carry's pour in the test's own column: a 3 × 3 pond, the body at its edge facing the pond's floor, an axolotl bucket in the main hand, `dummy @s use item`, and a latch that holds when an axolotl stands in the pond's box within 40 ticks. Left in survival (the pack's `gamemode adventure @s` and its mode assertion absent), the game took the input (`store success` 1) and the creature stood in the pond: the test passed. Put in adventure and asserted there, the game did not take the input (`store success` 0) and the latch lapsed: `failed on line 44! Expected #latch dw.trial to match 1, but got 2 on tick 63`. The bucket reading (`docs/reference/fishing-buckets-and-cat-coats.md` §2) holds for the adventure body and answers the other way for the body PackTest spawns. Logs: `tools/tests/fixtures/trial-logs/carry-survival.out` and `carry-adventure.out`.
+
+**The recorded trial logs.** `tools/tests/fixtures/trial-logs/<name>.out` is the whole output of one `validation/packtest-run.sh --trial` run (the script's own lines and the server's, colour codes kept, the host's engine path written `<engine>`); `<name>.json` beside it holds its provenance: the perturbation, the test's text, its line table (each line that can fail, with its phase, code and arm), the instrument, the engine revision, the command, the exit status, the wall time and the log's SHA-256, and what the log shows. The scratch trial puts §3's phases in the test's own column (the body is not a gallery play's), makes its first failure final by a stop score, and is varied by one named perturbation a log:
+
+| Log | Shows | Exit |
+|---|---|---|
+| `carry-survival` | green | 0 |
+| `carry-adventure` | `DW1168`, `then` did not hold | 1 |
+| `carry-yield` | `DW1168`, a stated yield not held | 1 |
+| `carry-slot` | `DW1168`, a stack in no slot | 1 |
+| `carry-mount` | `DW1168`, a mount did not seat the body | 1 |
+| `carry-dismount` | `DW1168`, a dismount did not unseat it | 1 |
+| `carry-died` | `DW1168`, the body died | 1 |
+| `carry-watch` | `DW1169`, a watched cell changed | 1 |
+| `carry-already` | `DW1170`, `then` held before the first step | 1 |
+| `carry-mode`, `carry-given`, `carry-item`, `carry-stands`, `carry-target`, `carry-control` | `DW1177`, each arm of phases 5, 7 and 8 | 1 |
+| `carry-refused` | `DW1178`, a resource refused at load (`load check: REFUSED function dwtrial:broken`) | 2 |
+| `carry-notest` | `DW1178`, no test of the pack loaded: PackTest's own extra test passed (`All 1 required tests passed`), and only the load check (`0 of the 1 shipped test(s)`) refuses | 1 |
+| `carry-hang` | `DW1178`, a run stopped by the watch (`--timeout 60`) | 124 |
+| `carry-nostart` | `DW1178`, a server that never started (a heap ceiling under the image's initial heap) | 1 |
+
+No log of a server that ran out of heap is recorded: the gallery ran its trial at a 1G ceiling, and a ceiling under 1G stops the JVM before it starts (`carry-nostart`).
+
+A refused trial-pack function named by the pack's `minecraft:tick` tag takes the whole merged tag down (`Failed to load tag minecraft:tick - Missing references`), the delve's own tick with it: `#placed` never reached 1, and every test awaiting it timed out. The load check names both refusals.

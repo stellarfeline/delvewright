@@ -26,7 +26,8 @@ Three checks, the first two driven by a PINNED artifact rather than a list someb
    pin, and it needs no maintained list of "the bad old names".
 
 3. **A server boot over a built datapack reads what the server refused.** Any
-   shell file that boots the `packtest` compose profile sources
+   shell file that boots the tool server (the `packtest` or the `trial`
+   compose profile) sources
    `tools/lib/load-check.sh` and calls `dw_load_check`, the one reading of the
    server's refusals at load (spec-0144 §8); a run nobody reads cannot fail.
 
@@ -296,9 +297,10 @@ def check_readiness(files: list[str]) -> tuple[list[str], int]:
     return findings, bound
 
 
-# A boot of the PackTest runner over a built tree: the profile name on a compose
-# invocation. Only a shell file can boot it.
-PACKTEST_BOOT = re.compile(r"--profile\s+packtest\b|--profile=packtest\b")
+# A boot of the tool server over a built tree: the profile name on a compose
+# invocation, the PackTest suite's (`packtest`) or a play's trial's (`trial`).
+# Only a shell file can boot it.
+PACKTEST_BOOT = re.compile(r"--profile(?:\s+|=)(?:packtest|trial)\b")
 LOAD_RULE = "tools/lib/load-check.sh"
 LOAD_CALL = re.compile(r"\bdw_load_check\b")
 
@@ -322,7 +324,7 @@ def check_load_readers(files: list[str]) -> tuple[list[str], int]:
         if LOAD_RULE in text and LOAD_CALL.search(code):
             continue
         findings.append(
-            f"{path}: boots the `packtest` profile without reading the server's refusals\n"
+            f"{path}: boots the tool server (`packtest` or `trial` profile) without reading the server's refusals\n"
             f"    The pinned server says at load which resource of the datapack it dropped; "
             f"PackTest counts some into its exit code and names none. Source `{LOAD_RULE}` and "
             f"call `dw_load_check <build-dir> <log-file>` over the run's log."
@@ -354,7 +356,7 @@ def main() -> int:
         f"{len(registry)} pinned identifiers; "
         f"{parity_bound} refusal shape(s) compared across the two rule halves; "
         f"{ready_bound} shell/node file(s) read for a poll on the probe's bytes; "
-        f"{load_bound} file(s) booting the packtest profile held to the load rule"
+        f"{load_bound} file(s) booting the tool server (packtest or trial profile) held to the load rule"
     )
     for e in exemptions:
         print(f"check-live-commands: exempt — {e}")

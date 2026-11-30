@@ -3,10 +3,14 @@
 # computed from what the build declares, never from a host's measurement.
 #
 #   . "$REPO_ROOT/tools/lib/packtest-budget.sh"
-#   dw_packtest_budget <build-dir>   # -> "<seconds> <tests> <ticks>"
+#   dw_packtest_budget <build-dir> [<pack>]   # -> "<seconds> <tests> <ticks>"
 #
-# Every test the build's PackTest datapack declares
-# (`<build-dir>/packtest-datapack/data/<ns>/test/**/*.mcfunction`) is ended by
+# `<pack>` is the datapack of the build whose tests the run executes:
+# `packtest-datapack` (the default, the PackTest suite) or `trials/<name>` (one
+# play's trial pack, run alone; `validation/packtest-run.sh --trial`).
+#
+# Every test that datapack declares
+# (`<build-dir>/<pack>/data/<ns>/test/**/*.mcfunction`) is ended by
 # the game at its `@timeout` — the directive PackTest reads from the comment
 # lines that open the file, in game ticks — whether it passes or not; a test
 # that states none takes PackTest's default (`DW_PACKTEST_DEFAULT_TIMEOUT_TICKS`).
@@ -28,13 +32,13 @@ DW_PACKTEST_START_SECONDS=900
 # Game ticks a second.
 DW_GAME_TICKS_PER_SECOND=20
 
-# dw_packtest_budget <build-dir> -> "<seconds> <tests> <ticks>" on stdout:
-# the budget, the tests it counted and the ticks they declare. Fails (exit 1,
-# named) when the build declares no PackTest datapack or no test in it — a
+# dw_packtest_budget <build-dir> [<pack>] -> "<seconds> <tests> <ticks>" on
+# stdout: the budget, the tests it counted and the ticks they declare. Fails
+# (exit 1, named) when the build holds no such datapack or no test in it — a
 # budget over nothing binds nothing.
 dw_packtest_budget() {
-  local build="$1" root
-  root="$build/packtest-datapack/data"
+  local build="$1" pack="${2:-packtest-datapack}" root
+  root="$build/$pack/data"
   if [ ! -d "$root" ]; then
     echo "packtest-budget: no PackTest datapack at $root" >&2
     return 1

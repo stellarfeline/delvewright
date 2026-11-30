@@ -3,6 +3,17 @@
 # project, one exit code = the number of failed tests.
 #
 #   EULA=TRUE validation/packtest-run.sh --project dw-<id> [--output ./delve-output]
+#   EULA=TRUE validation/packtest-run.sh --project dw-<id> --output <tree> --trial <name>
+#
+# ## A play's trial
+#
+# `--trial <name>` runs ONE trial pack of the build (`<tree>/trials/<name>/`,
+# spec-0149) instead of the PackTest suite: the compose `trial` service mounts
+# the shipped `datapack/` and that pack and nothing else, so its test is alone
+# on a fresh server of its own. Everything below applies to it unchanged — the
+# required project, the seeded bootstrap, the heap binding, the watch — with
+# the budget asked of the trial pack's tests and the load check of the two
+# packs mounted.
 #
 # ## Why the project id is REQUIRED
 #
@@ -60,6 +71,7 @@ usage() {
 usage: EULA=TRUE validation/packtest-run.sh --project <compose-project>
                                             [--output <build-tree>]
                                             [--timeout <seconds>]
+                                            [--trial <name>]
 
   --project  REQUIRED. The compose project this ladder owns (e.g. dw-worker-7).
              Distinct per concurrent ladder; there is no default, because a
@@ -69,6 +81,10 @@ usage: EULA=TRUE validation/packtest-run.sh --project <compose-project>
              run may take before it is stopped and reported as a timeout,
              exit 124. Absent, the budget is the build's: the timeouts its
              tests declare plus a start-up allowance (tools/lib/packtest-budget.sh).
+  --trial    Run the trial pack <build-tree>/trials/<name>/ alone over the
+             shipped datapack, in place of the PackTest suite (spec-0149). The
+             name is a directory under trials/: lowercase letters, digits, '_',
+             '-' and '.'; a name the tree does not hold is refused (exit 2).
 
   Exit: the number of failed tests; 125 when the server ran out of heap
   (java.lang.OutOfMemoryError); 124 when the run passed --timeout; 1 when a
@@ -80,11 +96,13 @@ USAGE
 project=""
 output="${DELVE_OUTPUT:-./delve-output}"
 timeout=""
+trial=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --project|-p) [ $# -ge 2 ] || usage; project="$2"; shift 2 ;;
     --output|-o)  [ $# -ge 2 ] || usage; output="$2";  shift 2 ;;
     --timeout)    [ $# -ge 2 ] || usage; timeout="$2"; shift 2 ;;
+    --trial)      [ $# -ge 2 ] || usage; trial="$2";   shift 2 ;;
     -h|--help) usage ;;
     *) echo "packtest-run: unknown argument '$1'" >&2; usage ;;
   esac
@@ -100,6 +118,10 @@ case "$timeout" in
   '') ;;
   *[!0-9]*) echo "packtest-run: --timeout '$timeout' is not a whole number of seconds" >&2; usage ;;
 esac
+case "$trial" in
+  '') ;;
+  .*|*[!a-z0-9_.-]*) echo "packtest-run: --trial '$trial' is not the name of a directory under trials/" >&2; usage ;;
+esac
 
 # The heap default and the OOM rule every server this engine starts shares.
 # shellcheck source=tools/lib/server-heap.sh
@@ -111,10 +133,29 @@ esac
 # compose file's); the heap statement is read from that same tree.
 build_dir="$(dw_compose_build_dir "$here" "$output")" || exit 2
 heap_max="$(dw_server_heap_max "$build_dir")"
+# What the run mounts: the PackTest suite (the `packtest` service), or one
+# trial pack alone over the shipped datapack (the `trial` service). `load_packs`
+# empty is the load check's own default, the three packs the suite mounts.
+if [ -n "$trial" ]; then
+  if [ ! -d "$build_dir/trials/$trial/data" ] || [ ! -f "$build_dir/trials/$trial/pack.mcmeta" ]; then
+    echo "packtest-run: the build tree at $build_dir holds no trial pack trials/$trial (no pack.mcmeta and data/)" >&2
+    exit 2
+  fi
+  service=trial
+  load_packs="datapack trials/$trial"
+  export DW_TRIAL="$trial"
+else
+  service=packtest
+  load_packs=""
+fi
 # The run's budget, from what the build declares (one rule, sourced).
 # shellcheck source=tools/lib/packtest-budget.sh
 . "$here/../tools/lib/packtest-budget.sh"
-budget="$(dw_packtest_budget "$build_dir")" || exit 2
+if [ -n "$trial" ]; then
+  budget="$(dw_packtest_budget "$build_dir" "trials/$trial")" || exit 2
+else
+  budget="$(dw_packtest_budget "$build_dir")" || exit 2
+fi
 read -r budget_s budget_tests budget_ticks <<<"$budget"
 if [ -z "$timeout" ]; then
   timeout="$budget_s"
@@ -126,12 +167,20 @@ fi
 export DELVE_OUTPUT="$output"
 cache="${DW_SERVER_CACHE:-$here/server-cache}"
 export DW_SERVER_CACHE="$cache"
-COMPOSE=(docker compose -p "$project" -f "$here/compose.yaml" --profile packtest)
+if [ -n "$trial" ]; then
+  COMPOSE=(docker compose -p "$project" -f "$here/compose.yaml" --profile trial)
+else
+  COMPOSE=(docker compose -p "$project" -f "$here/compose.yaml" --profile packtest)
+fi
 
 cleanup() { "$here/fresh-volumes.sh" --project "$project" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-echo "==> packtest: project '$project', build tree '$output'"
+if [ -n "$trial" ]; then
+  echo "==> packtest: project '$project', build tree '$output', trial pack 'trials/$trial' alone over 'datapack'"
+else
+  echo "==> packtest: project '$project', build tree '$output'"
+fi
 
 # The one live bootstrap fetch, shared by every ladder in this job. Idempotent: a
 # warm cache performs no fetch at all. If Mojang really is unreachable this exits
@@ -148,7 +197,7 @@ echo "==> packtest: project '$project', build tree '$output'"
 # on top; the copy is writable, so itzg's and Fabric's rename-into-place paths stay
 # available.
 echo "==> packtest: seeding the server bootstrap into '$project' world volume"
-"${COMPOSE[@]}" run --rm --no-deps --entrypoint /bin/bash packtest -c '
+"${COMPOSE[@]}" run --rm --no-deps --entrypoint /bin/bash "$service" -c '
   set -euo pipefail
   n="$(find /seed -type f | wc -l | tr -d " ")"
   if [ "$n" -eq 0 ]; then
@@ -166,7 +215,7 @@ runlog="$(mktemp)"
 trap 'rm -f "$runlog"; cleanup' EXIT
 echo "==> packtest: heap ceiling $heap_max; $bound; an OutOfMemoryError ends the run at once"
 set +e
-"${COMPOSE[@]}" up --abort-on-container-exit --exit-code-from packtest >"$runlog" 2>&1 &
+"${COMPOSE[@]}" up --abort-on-container-exit --exit-code-from "$service" >"$runlog" 2>&1 &
 up_pid=$!
 tail -n +1 -f "$runlog" &
 tail_pid=$!
@@ -249,8 +298,9 @@ fi
 # names every refused resource, and states what it bound to; a run whose log
 # never reached the loading report, or whose tree ships a kind with no resource,
 # is red as well, because a clean list over nothing is not a pass.
+# shellcheck disable=SC2086 # `load_packs` is a list of names without spaces
 if [ "$verdict" -eq 0 ]; then
-  if ! dw_load_check "$build_dir" "$runlog"; then
+  if ! dw_load_check "$build_dir" "$runlog" $load_packs; then
     echo "::error::the pinned server refused resources of the build in '$project' at load (named above), or the load check bound to nothing" >&2
     if [ "$rc" -eq 0 ]; then rc=1; fi
   fi

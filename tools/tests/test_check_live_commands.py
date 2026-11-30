@@ -115,6 +115,20 @@ def test_naming_the_rule_without_calling_it_is_refused(gate, tmp_path):
     assert booted == 1 and len(findings) == 1
 
 
+def test_a_trial_boot_is_a_boot_of_the_tool_server(gate, tmp_path):
+    # `packtest-run.sh --trial` boots the same tool server under the `trial`
+    # profile; its log is read by the same rule, or the run is refused.
+    bare = _put(tmp_path, BOOT_SITE, 'docker compose --profile trial up\n')
+    findings, booted = gate.check_load_readers([bare])
+    assert booted == 1 and len(findings) == 1
+    read = _put(
+        tmp_path,
+        "validation/trial-ladder.sh",
+        '. "$here/../tools/lib/load-check.sh"\ndocker compose --profile=trial up\ndw_load_check "$b" "$log" datapack trials/x\n',
+    )
+    assert gate.check_load_readers([read]) == ([], 1)
+
+
 def test_a_comment_naming_the_profile_is_not_a_boot(gate, tmp_path):
     f = _put(tmp_path, BOOT_SITE, '# docker compose --profile packtest up\necho hi\n')
     assert gate.check_load_readers([f]) == ([], 0)
