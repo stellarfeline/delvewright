@@ -64,7 +64,7 @@
         "function": "hello-world:complete_o_exit"
       },
       "play": "play/run-the-laps",
-      "premise": "08480f49993a22cc6c6e07e1f7c39930a1b3c6444f21f1707ffe33ddb4922ba6",
+      "premise": "dcf0a3d5b974007e106f8411c6c186ebdb27c82cfff63068b769000ad04d3c60",
       "pursuers": [],
       "steps": [
         {
@@ -94,7 +94,7 @@
           "item": "minecraft:iron_sword"
         },
         {
-          "do": "strike-block",
+          "do": "use-block",
           "granted": false,
           "item": "minecraft:iron_sword",
           "stand": [
