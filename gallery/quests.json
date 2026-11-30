@@ -1058,7 +1058,7 @@
       },
       {
         "id": "play/keep-the-count",
-        "note": "In the east bay: look up at the canopy, sight the count through the spyglass, scoop the axolotl, knock on the canopy stone, crouch and hop, and leave the count slip on the floor.",
+        "note": "In the east bay: look up at the canopy, draw the bow and let the count slip be handed over, scoop the axolotl, knock on the canopy stone, crouch and hop, and leave the count slip on the floor.",
         "steps": [
           {
             "do": "go",
@@ -1071,9 +1071,9 @@
           },
           {
             "do": "use-item",
-            "for": 40,
+            "for": 20,
             "granted": true,
-            "item": "minecraft:spyglass",
+            "item": "minecraft:bow",
             "yields": {
               "count": 1,
               "item": "minecraft:paper"
