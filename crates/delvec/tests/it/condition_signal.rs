@@ -51,19 +51,14 @@ fn what_a_when_trigger_writes_is_a_world_the_signal_rule_judges() {
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(&c, &prefabs).expect("plan builds");
     let writes = signal::model_writes(&plan, &[], &[]);
-    let laid: Vec<&delvec::compiler::sculk::Write> =
-        writes.iter().filter(|w| w.block == ORIGIN).collect();
-    assert_eq!(
-        laid.len(),
-        1,
-        "the trigger's write reaches the rule: {writes:#?}"
-    );
-    let w = laid[0];
-    assert!(
-        w.label.contains("fill-region") && w.label.contains("trigger"),
-        "the write is named by the trigger that lays it: {}",
-        w.label
-    );
+    // The trigger's own write, by its pointer; the region model may date the
+    // same block to a step of the path as well, which is a second write of it.
+    let w = writes
+        .iter()
+        .find(|w| {
+            w.block == ORIGIN && w.label == "`fill-region` at `/content/triggers/0/effects/0`"
+        })
+        .unwrap_or_else(|| panic!("the trigger's write reaches the rule: {writes:#?}"));
     let cell = w.region.0;
     let lamp = |at: [i32; 3]| {
         let mut m = BTreeMap::new();
