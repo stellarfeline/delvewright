@@ -1770,7 +1770,7 @@ pub enum Conductor {
     Shape,
 }
 
-/// One block's three measured redstone facts.
+/// One block's five redstone facts: three measured, two read (spec-0146 §2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RedstoneRow {
     /// Whether it conducts a strong signal.
@@ -1780,6 +1780,13 @@ pub struct RedstoneRow {
     /// Whether any of its classes invokes a `SignalGetter` read: a block whose
     /// behaviour power can change.
     pub reads: bool,
+    /// For a relay — a source that emits only what it receives — the property
+    /// and value of the state in which it emits nothing (`power`, `0` for wire;
+    /// `powered`, `false` for a repeater). `None` for every other block.
+    pub relay: Option<(&'static str, &'static str)>,
+    /// Whether one of its reading methods also asks whether the cell above it
+    /// is powered (a dispenser, a dropper, the pistons).
+    pub reads_above: bool,
 }
 
 fn redstone_rows() -> &'static std::collections::BTreeMap<String, RedstoneRow> {
@@ -1796,8 +1803,8 @@ fn redstone_rows() -> &'static std::collections::BTreeMap<String, RedstoneRow> {
             .filter(|l| !l.starts_with('#'))
             .map(|line| {
                 let cols: Vec<&str> = line.split('\t').collect();
-                let [id, conductor, source, reads] = cols[..] else {
-                    panic!("redstone table row is not four columns: {line:?}");
+                let [id, conductor, source, reads, relay, reads_above] = cols[..] else {
+                    panic!("redstone table row is not six columns: {line:?}");
                 };
                 let conductor = match conductor {
                     "always" => Conductor::Always,
@@ -1811,6 +1818,13 @@ fn redstone_rows() -> &'static std::collections::BTreeMap<String, RedstoneRow> {
                         conductor,
                         source: flag(source, line),
                         reads: flag(reads, line),
+                        relay: match relay {
+                            "-" => None,
+                            kv => Some(kv.split_once('=').unwrap_or_else(|| {
+                                panic!("redstone table relay is neither - nor k=v: {line:?}")
+                            })),
+                        },
+                        reads_above: flag(reads_above, line),
                     },
                 )
             })
@@ -1819,7 +1833,9 @@ fn redstone_rows() -> &'static std::collections::BTreeMap<String, RedstoneRow> {
 }
 
 /// **The pinned jar's redstone row for this block**, or `None` when the table
-/// does not hold it (a foreign namespace, an id the pin lacks).
+/// does not hold it (a foreign namespace, an id the pin lacks). Every reader
+/// below answers the most adverse value for such an id (spec-0146 §2): an
+/// origin, a conductor, a reader that reads above.
 pub fn redstone_row(name: &str) -> Option<RedstoneRow> {
     let id = base_id(name);
     let id = if id.contains(':') {
@@ -1838,11 +1854,11 @@ pub fn redstone_row_count() -> usize {
 /// **Does this block state conduct a strong signal to its neighbours?** —
 /// `isRedstoneConductor` as the pinned jar answers it: `always`/`never` per
 /// block, else the state's collision shape being the full block (all six faces
-/// full in the face table). `false` for a block the table does not hold.
+/// full in the face table). `true` for a block the table does not hold.
 pub fn redstone_conductor(name: &str) -> bool {
     match redstone_row(name).map(|r| r.conductor) {
-        Some(Conductor::Always) => true,
-        Some(Conductor::Never) | None => false,
+        Some(Conductor::Always) | None => true,
+        Some(Conductor::Never) => false,
         Some(Conductor::Shape) => [
             Face::Down,
             Face::Up,
@@ -1856,17 +1872,181 @@ pub fn redstone_conductor(name: &str) -> bool {
     }
 }
 
-/// **Is this block a signal source?** (`isSignalSource` on any state). `false`
+/// **Is this block a signal source?** (`isSignalSource` on any state). `true`
 /// for a block the table does not hold.
 pub fn redstone_source(name: &str) -> bool {
-    redstone_row(name).is_some_and(|r| r.source)
+    redstone_row(name).is_none_or(|r| r.source)
 }
 
 /// **Does this block read a redstone signal?** — whether its block, block-entity
 /// or nested classes invoke a `SignalGetter` read, so power reaching it can
-/// change what it does. `false` for a block the table does not hold.
+/// change what it does. `true` for a block the table does not hold.
 pub fn redstone_reader(name: &str) -> bool {
-    redstone_row(name).is_some_and(|r| r.reads)
+    redstone_row(name).is_none_or(|r| r.reads)
+}
+
+/// **Does this block read a signal at the cell above it too?** — a reader one of
+/// whose reading methods asks whether the cell above is powered (spec-0146 §2:
+/// `DispenserBlock.neighborChanged`, `PistonBaseBlock.getNeighborSignal`).
+/// `true` for a block the table does not hold.
+pub fn redstone_reads_above(name: &str) -> bool {
+    redstone_row(name).is_none_or(|r| r.reads && r.reads_above)
+}
+
+/// **Can this block state emit a signal with no signal reaching it?** — an
+/// origin (spec-0146 §2): every source in every state, except a relay at rest.
+/// A relay's resting property is read from the state, or from the block's
+/// default state when the name leaves it out (a bare `minecraft:redstone_wire`
+/// is at rest). Never asks whether a lever is thrown: a source that is not a
+/// relay is an origin in every state, so the answer can only refuse more.
+/// `true` for a block the table does not hold, and for a relay whose resting
+/// property neither the state nor its default names.
+pub fn redstone_origin(name: &str) -> bool {
+    let Some(row) = redstone_row(name) else {
+        return true;
+    };
+    if !row.source {
+        return false;
+    }
+    let Some((key, rest)) = row.relay else {
+        return true;
+    };
+    let value = state_value(name, key).map(str::to_string).or_else(|| {
+        crate::blocks::BlockRegistry::v1_21_11()
+            .default_state(&namespaced_id(name))
+            .and_then(|d| d.get(key))
+            .cloned()
+    });
+    value.as_deref() != Some(rest)
+}
+
+/// **Is this block a relay at rest?** — a source that emits only what it
+/// receives, in the state in which it emits nothing: a signal source that is
+/// not an origin (spec-0146 §2).
+pub fn redstone_relay_at_rest(name: &str) -> bool {
+    redstone_source(name) && !redstone_origin(name)
+}
+
+// ---------------------------------------------------------------------------
+// What a player's input sets (spec-0146 §6)
+// ---------------------------------------------------------------------------
+
+/// The pinned jar's block behaviour table: `crates/dsl/data/block-behaviour-1.21.11.tsv`,
+/// written by `tools/maintenance/dump-block-behaviour.py` (provenance in
+/// `crates/delvec/data/PROVENANCE.md`). One row per block id.
+const BLOCK_BEHAVIOUR_TSV: &str = include_str!("../data/block-behaviour-1.21.11.tsv");
+
+/// One of a player's inputs on a block (ADR-0041 §4.6), each the game's hooks
+/// the behaviour table measures it by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PlayerInput {
+    /// Use a block: `BlockBehaviour.useWithoutItem`, `useItemOn`.
+    Use,
+    /// Go to a place: `BlockBehaviour.entityInside`, `Block.stepOn`, `Block.fallOn`.
+    Touch,
+    /// Strike a block: `BlockBehaviour.attack`.
+    Strike,
+    /// Use the held item, at range: `BlockBehaviour.onProjectileHit`.
+    Shot,
+}
+
+impl PlayerInput {
+    /// The four inputs, in the table's order.
+    pub const ALL: [PlayerInput; 4] = [Self::Use, Self::Touch, Self::Strike, Self::Shot];
+
+    /// The input's name in the table's `set_by` column.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Use => "use",
+            Self::Touch => "touch",
+            Self::Strike => "strike",
+            Self::Shot => "shot",
+        }
+    }
+
+    fn bit(self) -> u8 {
+        1 << (self as u8)
+    }
+}
+
+/// **The set of a player's inputs that may set a block of one id** — the
+/// entry class of ADR-0041 §4.3 (spec-0146 §6). An input is in the set when
+/// one of its hooks reaches a call that sets a block through the block's own
+/// classes. It says that the block may be set, never which property moves, to
+/// what, or whether one block of the class refuses the input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SetBy(u8);
+
+impl SetBy {
+    /// No input of a player sets the block by a path through its own classes.
+    pub const NONE: SetBy = SetBy(0);
+    /// Every input: the most adverse class, for a block no table holds.
+    pub const ALL: SetBy = SetBy(0b1111);
+
+    /// Whether `input` may set the block.
+    #[must_use]
+    pub fn contains(self, input: PlayerInput) -> bool {
+        self.0 & input.bit() != 0
+    }
+
+    /// Whether no input sets the block.
+    #[must_use]
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// The inputs in the set, in the table's order.
+    pub fn inputs(self) -> impl Iterator<Item = PlayerInput> {
+        PlayerInput::ALL
+            .into_iter()
+            .filter(move |i| self.contains(*i))
+    }
+}
+
+fn block_behaviour_rows() -> &'static std::collections::BTreeMap<String, SetBy> {
+    static ROWS: std::sync::OnceLock<std::collections::BTreeMap<String, SetBy>> =
+        std::sync::OnceLock::new();
+    ROWS.get_or_init(|| {
+        BLOCK_BEHAVIOUR_TSV
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .map(|line| {
+                let cols: Vec<&str> = line.split('\t').collect();
+                let [id, set_by] = cols[..] else {
+                    panic!("block behaviour row is not two columns: {line:?}");
+                };
+                let mut set = SetBy::NONE;
+                if set_by != "-" {
+                    for name in set_by.split(',') {
+                        let input = PlayerInput::ALL
+                            .into_iter()
+                            .find(|i| i.name() == name)
+                            .unwrap_or_else(|| {
+                                panic!("block behaviour input is not one of four: {line:?}")
+                            });
+                        set.0 |= input.bit();
+                    }
+                }
+                (id.to_string(), set)
+            })
+            .collect()
+    })
+}
+
+/// **Which of a player's inputs may set this block?** — the measured `set_by`
+/// of the block's id, read by id whatever the state. [`SetBy::ALL`] for a block
+/// the table does not hold: nothing may rest on its state.
+pub fn block_set_by(name: &str) -> SetBy {
+    block_behaviour_rows()
+        .get(namespaced_id(name).as_ref())
+        .copied()
+        .unwrap_or(SetBy::ALL)
+}
+
+/// The number of rows the block behaviour table holds — one per pinned block id.
+pub fn block_behaviour_row_count() -> usize {
+    block_behaviour_rows().len()
 }
 
 /// Whether a block is thin enough to be **walked over rather than onto**
@@ -2661,9 +2841,9 @@ mod tests {
     }
 
     /// **The redstone table reads the jar** (spec-0100 §4.2): every spot check the
-    /// spec names, and one row per pinned block. A missing row answers `false` to
-    /// every question, so `oak_door` reading and `stone` not is what proves the
-    /// table is read at all.
+    /// spec names, and one row per pinned block. A missing row answers `true` to
+    /// every question (spec-0146 §2), so `stone` reading no signal and being no
+    /// source is what proves the table is read at all.
     #[test]
     fn the_redstone_table_reads_the_jar() {
         for id in [
@@ -2709,15 +2889,225 @@ mod tests {
         // `shape` is read per state: a bottom slab does not conduct, a double does.
         assert!(!redstone_conductor("minecraft:stone_slab[type=bottom]"));
         assert!(redstone_conductor("minecraft:stone_slab[type=double]"));
-        // An id the pin does not hold answers false to every question.
+        assert!(!redstone_reader("minecraft:stone"));
         assert!(redstone_row("minecraft:not_a_block").is_none());
-        assert!(!redstone_reader("minecraft:not_a_block"));
-        assert!(!redstone_conductor("minecraft:not_a_block"));
+        let registry = crate::blocks::BlockRegistry::v1_21_11().len();
+        eprintln!(
+            "redstone table: {} row(s) against {registry} pinned block id(s)",
+            redstone_row_count()
+        );
         assert_eq!(
             redstone_row_count(),
-            crate::blocks::BlockRegistry::v1_21_11().len(),
+            registry,
             "one row per pinned block id"
         );
+    }
+
+    /// **An id no table holds is the most adverse block** (spec-0146 §2, §6): an
+    /// origin, a conductor, a reader that reads above, and set by every input of
+    /// a player. The pinned registry admits no such id, so this is the only
+    /// place the answer binds.
+    #[test]
+    fn an_unmeasured_id_is_the_most_adverse_block() {
+        for id in [
+            "minecraft:not_a_block",
+            "other:lever",
+            "not_a_block[power=0]",
+        ] {
+            assert!(redstone_row(id).is_none(), "{id} is in no table");
+            assert!(redstone_source(id), "{id}: a source");
+            assert!(redstone_origin(id), "{id}: an origin");
+            assert!(!redstone_relay_at_rest(id), "{id}: no relay at rest");
+            assert!(redstone_conductor(id), "{id}: a conductor");
+            assert!(redstone_reader(id), "{id}: a reader");
+            assert!(redstone_reads_above(id), "{id}: a reader that reads above");
+            assert_eq!(block_set_by(id), SetBy::ALL, "{id}: every input");
+            for input in PlayerInput::ALL {
+                assert!(block_set_by(id).contains(input), "{id}: {input:?}");
+            }
+        }
+    }
+
+    /// **Origins and relays** (spec-0146 §2, acceptance criterion 2): wire at
+    /// `power=0`, a bare `minecraft:redstone_wire`, and a repeater at
+    /// `powered=false` (and bare) are at rest; wire at any other power and a
+    /// repeater at `powered=true` are origins; a comparator is an origin in both
+    /// states; every other source of the table is an origin in every state.
+    #[test]
+    fn origins_and_relays() {
+        for id in [
+            "minecraft:redstone_wire[power=0]",
+            "minecraft:redstone_wire",
+            "redstone_wire[east=side,power=0,west=side]",
+            "minecraft:repeater[powered=false]",
+            "minecraft:repeater",
+            "minecraft:repeater[delay=4,facing=east,locked=true,powered=false]",
+        ] {
+            assert!(redstone_source(id), "{id} is a source");
+            assert!(!redstone_origin(id), "{id} is at rest");
+            assert!(redstone_relay_at_rest(id), "{id} is a relay at rest");
+        }
+        for p in 1..=15 {
+            let id = format!("minecraft:redstone_wire[power={p}]");
+            assert!(redstone_origin(&id), "{id} is an origin");
+        }
+        assert!(redstone_origin("minecraft:repeater[powered=true]"));
+        for st in ["[powered=false]", "[powered=true]", ""] {
+            let id = format!("minecraft:comparator{st}");
+            assert!(redstone_origin(&id), "{id} is an origin in every state");
+        }
+        let reg = crate::blocks::BlockRegistry::v1_21_11();
+        let mut sources = 0;
+        let mut relays = Vec::new();
+        for id in reg.ids() {
+            let row = redstone_row(id).expect("every pinned id has a row");
+            if !row.source {
+                assert!(!redstone_origin(id), "{id} is no source and no origin");
+                assert!(row.relay.is_none(), "{id}: only a source can be a relay");
+                continue;
+            }
+            sources += 1;
+            match row.relay {
+                Some(_) => relays.push(id),
+                None => {
+                    assert!(redstone_origin(id), "{id} is an origin");
+                    for (k, v) in reg.default_state(id).into_iter().flatten() {
+                        let explicit = format!("{id}[{k}={v}]");
+                        assert!(redstone_origin(&explicit), "{explicit} is an origin");
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "origins and relays: {sources} source row(s), {} relay(s) {relays:?}, {} origin(s) in every state",
+            relays.len(),
+            sources - relays.len()
+        );
+        assert_eq!(relays, ["minecraft:redstone_wire", "minecraft:repeater"]);
+    }
+
+    /// **The readers that read above** (spec-0146 §2, R2): a dispenser and a
+    /// dropper fire on a signal at the cell above them, a piston extends on one
+    /// at a neighbour of the cell above; a door, which asks at its other half, a
+    /// trapdoor and a lamp ask at their own cell.
+    #[test]
+    fn the_readers_that_read_above() {
+        let reg = crate::blocks::BlockRegistry::v1_21_11();
+        let above: Vec<&str> = reg.ids().filter(|id| redstone_reads_above(id)).collect();
+        eprintln!(
+            "reads above: {} of {} pinned block id(s): {above:?}",
+            above.len(),
+            reg.len()
+        );
+        for id in [
+            "minecraft:dispenser",
+            "minecraft:dropper",
+            "minecraft:piston",
+            "minecraft:sticky_piston",
+        ] {
+            assert!(
+                redstone_reader(id) && redstone_reads_above(id),
+                "{id} reads above"
+            );
+        }
+        for id in [
+            "minecraft:oak_door",
+            "minecraft:oak_trapdoor",
+            "minecraft:redstone_lamp",
+            "minecraft:redstone_wire",
+            "minecraft:stone",
+        ] {
+            assert!(!redstone_reads_above(id), "{id} asks at its own cell");
+        }
+        for id in &above {
+            assert!(redstone_reader(id), "{id} reads above and so reads");
+        }
+    }
+
+    /// **The block behaviour table is complete** (spec-0146 §6, acceptance
+    /// criterion 10): one row per pinned block id, every row parsed.
+    #[test]
+    fn the_block_behaviour_table_is_complete() {
+        let reg = crate::blocks::BlockRegistry::v1_21_11();
+        eprintln!(
+            "block behaviour table: {} row(s) against {} pinned block id(s); {} set by an input",
+            block_behaviour_row_count(),
+            reg.len(),
+            reg.ids().filter(|id| !block_set_by(id).is_empty()).count()
+        );
+        assert_eq!(
+            block_behaviour_row_count(),
+            reg.len(),
+            "one row per pinned block id"
+        );
+        for id in reg.ids() {
+            assert!(
+                block_behaviour_rows().contains_key(id),
+                "{id} has a behaviour row"
+            );
+        }
+        assert!(block_set_by("minecraft:stone").is_empty());
+        // Read by id whatever the state, bare or namespaced.
+        assert_eq!(
+            block_set_by("lever[powered=true]"),
+            block_set_by("minecraft:lever")
+        );
+    }
+
+    /// **`set_by` agrees with the blocks a hand presses** (spec-0146 §6), a list
+    /// made by another method (`is_hand_pressed`, by id and suffix): each has
+    /// `use`, except `minecraft:bell`, which rings and sets no state, and whose
+    /// row says so.
+    #[test]
+    fn set_by_agrees_with_the_blocks_a_hand_presses() {
+        let reg = crate::blocks::BlockRegistry::v1_21_11();
+        let pressed: Vec<&str> = reg.ids().filter(|id| is_hand_pressed(id)).collect();
+        eprintln!(
+            "hand-pressed blocks compared: {} {pressed:?}",
+            pressed.len()
+        );
+        assert!(
+            pressed.len() > 2,
+            "the list binds the buttons, the lever and the bell"
+        );
+        for id in pressed {
+            if id == "minecraft:bell" {
+                assert!(block_set_by(id).is_empty(), "{id} rings and sets no state");
+            } else {
+                assert!(
+                    block_set_by(id).contains(PlayerInput::Use),
+                    "{id} is set by a use"
+                );
+            }
+        }
+    }
+
+    /// **`set_by` agrees with the blocks a step fires** (spec-0146 §6):
+    /// every block of [`crate::stepped_blocks`] — held equal to the game's
+    /// `#pressure_plates` tag plus the tripwire string by its own test — has
+    /// `touch`.
+    #[test]
+    fn set_by_agrees_with_the_blocks_a_step_fires() {
+        let stepped = crate::stepped_blocks();
+        eprintln!("stepped blocks compared: {} {stepped:?}", stepped.len());
+        assert!(
+            stepped.contains(&"minecraft:tripwire"),
+            "the string is compared"
+        );
+        for id in stepped {
+            assert!(
+                block_set_by(id).contains(PlayerInput::Touch),
+                "{id} is set by a touch"
+            );
+        }
+    }
+
+    /// **`set_by` agrees with the target** (spec-0146 §6): a projectile sets
+    /// `minecraft:target` (`TargetBlock.onProjectileHit`).
+    #[test]
+    fn set_by_agrees_with_the_target() {
+        eprintln!("target compared: minecraft:target");
+        assert!(block_set_by("minecraft:target").contains(PlayerInput::Shot));
     }
 
     /// **The redstone table agrees with the Minecraft Wiki** — the second method,

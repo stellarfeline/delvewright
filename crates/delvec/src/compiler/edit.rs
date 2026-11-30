@@ -616,6 +616,7 @@ fn replay_with(
         // falls, exactly like placement). A despawn is always a defect (DW0313's
         // rule), attributed to this batch.
         let settled = assembled::resettle(std::sync::Arc::make_mut(&mut assembled.blocks));
+        assembled.settled_away(&settled);
         if enforce && let Some(lost) = settled.iter().find(|s| s.to.is_none()) {
             return Err(Failure {
                 code: assembled::DW_GRAVITY_DESPAWN,
@@ -1225,11 +1226,16 @@ fn write_cell(
     cell: [i32; 3],
     block: &str,
 ) {
-    if assembled::is_air(block) {
-        std::sync::Arc::make_mut(&mut assembled.blocks).remove(&cell);
-    } else {
-        std::sync::Arc::make_mut(&mut assembled.blocks)
-            .insert(cell, crate::compiler::blockstate::BlockState::new(block));
+    let now =
+        (!assembled::is_air(block)).then(|| crate::compiler::blockstate::BlockState::new(block));
+    let prior = match now {
+        None => std::sync::Arc::make_mut(&mut assembled.blocks).remove(&cell),
+        Some(b) => std::sync::Arc::make_mut(&mut assembled.blocks).insert(cell, b),
+    };
+    // A block the batch itself laid earlier is not a world the server holds:
+    // the batch ships the last block of each cell (`coalesce_commands`).
+    if !batch_writes.contains_key(&cell) {
+        assembled.replaced(cell, prior, now, assembled::LAID_BEFORE_AN_EDIT);
     }
     if delvewright_dsl::blockshape::opens_by_hand(block)
         && assembled::state_value(block, "open") == Some("true")
@@ -2461,6 +2467,7 @@ mod tests {
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Default::default(),
+            overwritten: Default::default(),
         }
     }
 
@@ -2830,6 +2837,7 @@ mod tests {
             open_gates: BTreeSet::new(),
             gate_seals: Vec::new(),
             reached: Default::default(),
+            overwritten: Default::default(),
         }
     }
 
@@ -2876,6 +2884,43 @@ mod tests {
                  height as they were"
             );
         }
+    }
+
+    /// **The block an edit replaces is a block the world held while it was
+    /// built** (spec-0146 §4): writing a lever over the strip's stone keeps the
+    /// stone, a conductor, in `overwritten`; the batch's own earlier write in
+    /// a cell it writes again is not kept, since the batch ships only each
+    /// cell's last block; and a replaced block no signal reads is not kept.
+    #[test]
+    fn an_edit_keeps_the_block_it_replaces_and_never_its_own_earlier_write() {
+        let mut a = strip();
+        let mut batch = BTreeMap::new();
+        write_cell(&mut a, &mut batch, [3, 64, 0], "minecraft:glass");
+        write_cell(
+            &mut a,
+            &mut batch,
+            [3, 64, 0],
+            "minecraft:lever[face=floor,facing=north,powered=false]",
+        );
+        write_cell(&mut a, &mut batch, [4, 65, 0], "minecraft:oak_planks");
+        let kept: Vec<(String, [i32; 3])> = a
+            .overwritten
+            .iter()
+            .map(|o| (o.block.as_str().to_string(), o.cell))
+            .collect();
+        assert_eq!(kept, vec![("minecraft:stone".to_string(), [3, 64, 0])]);
+        // A second batch over the lever keeps the lever: it stood there.
+        write_cell(&mut a, &mut BTreeMap::new(), [3, 64, 0], "minecraft:air");
+        assert_eq!(a.overwritten.len(), 2);
+        assert_eq!(
+            a.overwritten[1].block.as_str(),
+            "minecraft:lever[face=floor,facing=north,powered=false]"
+        );
+        // A replaced block no signal reads: glass over glass, then air.
+        let mut b = strip();
+        write_cell(&mut b, &mut BTreeMap::new(), [0, 70, 0], "minecraft:glass");
+        write_cell(&mut b, &mut BTreeMap::new(), [0, 70, 0], "minecraft:air");
+        assert!(b.overwritten.is_empty(), "{:?}", b.overwritten);
     }
 
     /// A partial floor is modelled at its measured height: a five-layer snow

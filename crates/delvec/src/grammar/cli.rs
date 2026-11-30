@@ -660,6 +660,15 @@ fn run_expand(
         );
         return ExitCode::from(EXIT_GATE);
     }
+    // spec-0146 §4: `DW1047` over the expansion's own blocks, its binding
+    // printed before its verdict; a red freezes nothing.
+    let (signal, refused) = crate::compiler::signal::at_door(&expansion.model);
+    eprintln!("{}", signal.line());
+    if let Some(f) = refused {
+        eprintln!("{} [error] {id}: {}", f.code, f.message);
+        eprintln!("error: {id}: no prefab was written.");
+        return ExitCode::from(EXIT_GATE);
+    }
 
     // `export_zone`, never `export_prefab`: how many files the zone lands in is
     // the toolchain's arithmetic, and a region an author chose is never the

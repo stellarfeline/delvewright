@@ -150,7 +150,7 @@ arrival to the curator, and the walk from the arrival to the marshal pass it on
 cells no step completes from, and carry it.
 Four probes each refill one cell: the shrieker with summoning on (`DW0998`), the
 sensor caught mid-click (`DW0999`), an iron door in the floor beside the sensor
-(`DW1000`), and a catalyst set into the near hall's floor (`DW1001`).
+(`DW1047`), and a catalyst set into the near hall's floor (`DW1001`).
 
 Every block the build writes is one the server keeps (`DW1002`): the build judges
 each block whose pinned `canSurvive` rule asks a neighbour for something — the
@@ -315,7 +315,13 @@ holding them at once.
 | `a-ladder-with-nothing-behind-it` | `DW0991` | `build` | turning the cabin ladder's four rungs to face into the cabin's wall, so each hangs on the open hall behind it |
 | `a-shrieker-that-can-summon` | `DW0998` | `validate` | refilling the listening floor's shrieker with `can_summon=true`, a warden no wave declares |
 | `a-sensor-caught-mid-click` | `DW0999` | `validate` | refilling the listening floor's sensor with `sculk_sensor_phase=active`, a click nobody made |
-| `an-iron-door-beside-a-sensor` | `DW1000` | `build` | setting an iron door into the floor beside the listening floor's sensor, a door every footstep would open |
+| `an-iron-door-beside-a-sensor` | `DW1047` | `build` | setting an iron door into the floor beside the listening floor's sensor, a door every footstep would open |
+| `a-lever-beside-a-door` | `DW1047` | `build` | standing an oak door on the near hall's floor with a lever beside it: thrown, the lever opens the door with no trigger declaring it |
+| `a-lever-over-a-dispenser` | `DW1047` | `build` | hanging a lever on the far hall's south wall two courses over the march's dispenser: its power reaches the cell above the dispenser, which the dispenser reads, and not the dispenser itself |
+| `a-dust-line-laid-lit` | `DW1047` | `build` | laying the middle cell of the near hall's dust line at power 15: a relay not at rest is an origin, and the dust beside it reads it |
+| `a-trap-that-dispenses-lava` | `DW1165` | `validate` | loading the plate's dispenser with a lava bucket, an item the dispenser does not shoot and the engine has no command form for |
+| `a-dispenser-facing-a-wall` | `DW1166` | `build` | walling up the cell the march's dispenser faces, so the shot the plate's trap declares cannot happen |
+| `a-dispense-with-no-dispenser` | `DW1167` | `build` | giving the strongbox's trapped chest a dispense effect on an anchor that names no dispenser socket |
 | `a-catalyst-over-the-floor` | `DW1001` | `build` | setting a sculk catalyst into the near hall's floor, under a cell the party walks |
 | `a-watcher-for-a-class-nobody-plays` | `DW0996` | `validate` | setting the Warden to watch the nearest `class/pilgrim`, a class stage 3 does not declare |
 | `a-watcher-nobody-can-reach` | `DW0997` | `build` | setting the destrier at the annex threshold to watch within one block, where no cell the party walks to stands |
@@ -605,16 +611,46 @@ refused: a walk exists that never stands where the selector is sure to catch a
 body, and the message names range 2 as the least range every walk enters. The coverage gate reds if that ledger ever judges no
 trigger; the refusal side is `probes/a-threshold-the-party-walks-round`.
 
-**No signal opens a shut gate.** Every gate the hall resolves is examined for a
-redstone signal that could open it (`DW1047`): the five divider gates are iron
-bars, which read no signal, so the build prints `5 shut gate(s) examined; 0 …
-judged …, 5 whose block reads none not judged` beside the signal sources it
-examined, as placed and as the quests' props and effects lay them, and writes
-the counts to `validation/gate-signal.json`. The judged side is
-the site-plan point: the shaft's hatch and the crawl's cover are closed iron
-trapdoors, which do read one, and no source stands where its power reaches
-them. The coverage gate reds if the ledger ever examines no gate; the refusal
-side is `probes/a-strongbox-beside-the-hatch`.
+**No signal changes a block.** Every cell of the built world that may hold a
+block reading a redstone signal is judged against every cell that may hold one
+originating it (`DW1047`): the build prints `DW1047 binding: 21 cell(s) that
+may hold a reader judged of 21 (1 reading above, 0 in a shut gate, 3 laid by a
+write); 24 cell(s) that may hold a source examined — 16 a player's input sets,
+3 relay(s) at rest and not origins, 5 other origin(s) (15 laid by a write); 0
+pair(s) in reach, the nearest origin 3 block(s) from a reader`, counting the
+quests' props and effects beside the world as placed and every block the world
+holds while it is built, and writes the counts, every pair and every source
+cell to `validation/signal.json`. Each arm of the rule stands in the primary.
+The levers, buttons and target the triggers read and the plate the trap reads
+are entries, each with no reader in its reach. The march's dispenser is the reader that reads the cell
+above it. Three cells of dust at rest cross the near hall's floor against the
+east wall, south of the counter: a relay at rest emits nothing, so the line is
+a marking on a floor and its cells are the relays at rest. A redstone torch
+stands in the corner between the barrier line and the counter with no reader in
+its reach, a light. The five divider gates are iron bars, which read no signal;
+their 30 cells are the shut-gate cells the ledger counts. The judged gate side
+is the site-plan point: the shaft's hatch and the crawl's cover are closed iron
+trapdoors, readers in a shut gate, and no origin stands where its power reaches
+them. The refusal side is the probes: `a-lever-beside-a-door`,
+`a-lever-over-a-dispenser` (reached only through the cell above),
+`a-dust-line-laid-lit`, `an-iron-door-beside-a-sensor` and
+`a-strongbox-beside-the-hatch`.
+
+**A plate fires a dispenser with nothing between them.** `trap/plate` declares
+`effect: {dispense: {item: minecraft:arrow, count: 1}}` on `anchor/march`, whose
+`dispenser` socket is the dispenser set in the far hall's south wall, facing
+north up the lane. Nothing joins it to the plate: the build loads it at setup
+(`item replace block … container.0 with minecraft:arrow 1`), and the plate's
+detector calls `trap_fire_plate`, which spends the round and summons the arrow
+0.7 north of the dispenser's centre and 0.1 up, moving north at 1.1
+(`trap_dispense_plate`), or clicks when the dispenser is empty. Three
+perturbations hold it to what it declares
+(`crates/delvec/tests/it/gallery_dispense.rs`): a count of 2 moves the line that
+loads the dispenser; the dispenser turned to face up moves the shot's `Motion`
+and position; the effect taken away takes `trap_dispense_plate` with it. The
+refusals are `a-trap-that-dispenses-lava` (`DW1165`),
+`a-dispenser-facing-a-wall` (`DW1166`) and `a-dispense-with-no-dispenser`
+(`DW1167`).
 
 ## The barrier pocket
 

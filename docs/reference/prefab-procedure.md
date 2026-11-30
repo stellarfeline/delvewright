@@ -760,6 +760,20 @@ zone-relative, so a composed zone is judged as one building. Handing either one
 tile is `DW0739`, and so is handing it a tile that has been copied away from its
 manifest.
 
+**What a piece may hold of redstone.** Every command that writes or admits a
+piece's `.nbt` — `audit`, `socket`, `resolve-jigsaw`, `grammar expand`,
+`detail`, `sculpt`, `schem convert` — judges the piece's own blocks by the rule
+the build judges a world by (`DW1047`, `compiler.md`, *No signal changes a
+block*): no block that can originate a signal stands where its power reaches a
+block that reads one. A piece may hold a source with no reader in its reach (a
+lever a story trigger reads, a redstone torch that is a light), a
+reader with no source in its reach (a door, a trapdoor, a dispenser, a lamp),
+and a line of dust at rest (`power=0`), which emits nothing and is a marking on
+a floor. A pair in reach is refused at the door, naming both cells and how the
+power travels, and no `.nbt` is written; the repair is to move one of the two,
+or to keep both and give the entry a trigger whose effect writes the exit. The
+command prints its `DW1047 binding:` line before the verdict.
+
 **Where a socket goes.** `--pos` is the **jigsaw cell: the bottom-centre of the
 opening, standing in the wall plane.** The `--opening w,h` is built from it —
 the width is centred on that cell, the height climbs from it — so on a doorway
@@ -891,7 +905,15 @@ use.
 
 An **anchor** is `{pos?, facing?, role?, region?, block?, resolves_to?,
 dispenser?, trigger_block?, note?}` — one object class covering a point, a gate
-region and a trap's pre-wired hardware, each writing only the keys it means.
+region and a trap's hardware, each writing only the keys it means.
+`trigger_block` is the block the party sees spring in the anchor's cell — a
+pressure plate, a tripwire, a trapped chest. `dispenser` is the cell of the
+dispenser a trap's `dispense` effect fires from: a dispenser facing the lane,
+joined to nothing. The engine loads it and fires it by command each time the
+trap's detector fires, so the piece carries no dust, repeater or torch between
+the trigger and the dispenser; the build refuses an effect whose anchor names
+no `dispenser` or whose cell holds none (`DW1167`), and one whose dispenser
+faces a cell a body cannot pass through (`DW1166`).
 `note` is one line of prose about the place, for whoever opens the document; no
 reader acts on it, and a piece that says what each of its anchors is for can be
 reviewed without the campaign that binds them in hand.

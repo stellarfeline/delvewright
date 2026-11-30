@@ -78,6 +78,89 @@ pub(super) fn emit_trap_packtests(plan: &Plan, out: &mut BuildOutput) {
     );
 }
 
+/// spec-0146 §7: **the dispenser fires by command**, asserted on the pinned
+/// server for the first trap whose dispense act resolved. The dispenser is
+/// placed with the facing the assembled world gives it and loaded with the
+/// trap's rounds; then the REAL emitted `trap_fire_<id>` is called once per
+/// round, and each call must leave one round less in the slot and one more
+/// entity of the act's type within a block of the mouth. One call more must
+/// move neither: an empty dispenser fires nothing. The entity's type, the
+/// spend of a slot holding one, and the summon's saved form are what this
+/// reads of the game (spec-0146 U3). A template runs within one tick, so no
+/// shot has moved when it is counted.
+pub(super) fn emit_trap_fire_packtest(
+    plan: &Plan,
+    out: &mut BuildOutput,
+    dispense: &crate::compiler::dispense::Acts,
+) {
+    let ns = &plan.namespace;
+    let title = artifact_title(plan.campaign);
+    let Some((t, a)) = plan
+        .traps
+        .iter()
+        .find_map(|t| Some((t, dispense.get(&t.safe)?)))
+    else {
+        return;
+    };
+    let Some((_, count)) = t.payload.as_ref() else {
+        return;
+    };
+    let d = a.cell;
+    let id = &t.safe;
+    let near = format!(
+        "@e[type={},x={},y={},z={},distance=..1]",
+        a.entity,
+        motion_component(a.position[0]),
+        motion_component(a.position[1]),
+        motion_component(a.position[2])
+    );
+    let mut b = packtest_header(&format!(
+        "{title}: trap `{}` fires its dispenser by command, one round per call, and an empty \
+         dispenser fires nothing (spec-0146)",
+        t.id
+    ));
+    b.push(format!("function {ns}:setup"));
+    b.push(format!(
+        "setblock {} {} {} minecraft:dispenser[facing={}]",
+        d[0], d[1], d[2], a.facing
+    ));
+    b.push(format!(
+        "item replace block {} {} {} container.0 with {} {count}",
+        d[0], d[1], d[2], a.item
+    ));
+    let fire = |b: &mut Vec<String>, k: u32, want_shot: u32, want_left: u32| {
+        b.push(format!(
+            "execute store result score #tfire_b{k} dw.sys if entity {near}"
+        ));
+        b.push(format!("function {ns}:trap_fire_{id}"));
+        b.push(format!(
+            "execute store result score #tfire_a{k} dw.sys if entity {near}"
+        ));
+        b.push(format!(
+            "scoreboard players operation #tfire_a{k} dw.sys -= #tfire_b{k} dw.sys"
+        ));
+        b.push(format!(
+            "assert score #tfire_a{k} dw.sys matches {want_shot}"
+        ));
+        b.push(format!(
+            "execute store result score #tfire_n{k} dw.sys run data get block {} {} {} \
+             Items[0].count",
+            d[0], d[1], d[2]
+        ));
+        b.push(format!(
+            "assert score #tfire_n{k} dw.sys matches {want_left}"
+        ));
+    };
+    for k in 1..=*count {
+        fire(&mut b, k, 1, count - k);
+    }
+    fire(&mut b, count + 1, 0, 0);
+    out.insert(
+        format!("packtest-datapack/data/{ns}/test/v06_trap_fire.mcfunction"),
+        lines(&b).into_bytes(),
+    );
+}
+
 /// spec-0022 PackTests: the **saturation contract** and the collapse, asserted
 /// on a live pinned server.
 ///

@@ -47,7 +47,7 @@
             "effect": {
               "dispense": {
                 "count": 8,
-                "item": "minecraft:torch"
+                "item": "minecraft:tipped_arrow"
               }
             },
             "id": "trap/dart-hall",

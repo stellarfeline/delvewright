@@ -15,6 +15,7 @@ pub(super) fn emit_functions(
     world_edits: &[String],
     edit_bounds: &[([i32; 3], [i32; 3])],
     trap_gates: &BTreeMap<String, String>,
+    dispense: &crate::compiler::dispense::Acts,
     payloads: &PayloadPlans,
     branch_transport: &BranchTransportOverlay,
     stake_table: Option<&crate::compiler::stake::StakeTable>,
@@ -1591,7 +1592,7 @@ pub(super) fn emit_functions(
     // spec-0145 §3: the condition tick. Empty for a campaign that declares
     // no condition -> byte-identical.
     fns.extend(condition::condition_fns(plan));
-    fns.extend(trap_fns(plan, trap_gates));
+    fns.extend(trap_fns(plan, trap_gates, dispense));
     // spec-0022: the proven per-cell volley geometry and the settled collapse
     // debris. Empty for a campaign using neither verb (byte-identical).
     fns.extend(volley_fns(plan, payloads));

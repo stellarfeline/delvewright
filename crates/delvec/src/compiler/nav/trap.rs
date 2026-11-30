@@ -343,6 +343,21 @@ impl CollapseGeometry {
     /// ([`delvewright_dsl::blockshape::passes_body`], the pinned collision
     /// table) walls nothing and floors nothing, so it is not sealed.
     pub fn walls(&self, falling_block: &str, then_floor: Option<&str>) -> BTreeSet<[i32; 3]> {
+        self.laid(falling_block, then_floor)
+            .into_iter()
+            .filter(|(_, block)| !delvewright_dsl::blockshape::passes_body(block))
+            .map(|(d, _)| d)
+            .collect()
+    }
+
+    /// **The block each debris cell holds once the collapse has landed**: the
+    /// falling block, or `then_floor` on the top cell of each debris column,
+    /// which the paving lays over it. In ascending cell order.
+    pub fn laid<'a>(
+        &self,
+        falling_block: &'a str,
+        then_floor: Option<&'a str>,
+    ) -> Vec<([i32; 3], &'a str)> {
         let mut tops: BTreeMap<[i32; 2], i32> = BTreeMap::new();
         for d in &self.debris {
             let e = tops.entry([d[0], d[2]]).or_insert(d[1]);
@@ -350,13 +365,12 @@ impl CollapseGeometry {
         }
         self.debris
             .iter()
-            .copied()
-            .filter(|d| {
+            .map(|d| {
                 let block = match then_floor {
                     Some(f) if tops.get(&[d[0], d[2]]) == Some(&d[1]) => f,
                     _ => falling_block,
                 };
-                !delvewright_dsl::blockshape::passes_body(block)
+                (*d, block)
             })
             .collect()
     }

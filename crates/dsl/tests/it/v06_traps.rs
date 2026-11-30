@@ -62,7 +62,7 @@ const VALID_TRAP: &str = r#"{
   "id": "trap/dart-hall",
   "at": "anchor/exit",
   "trigger": "trapped-chest",
-  "effect": { "dispense": { "item": "minecraft:torch", "count": 8 } },
+  "effect": { "dispense": { "item": "minecraft:tipped_arrow", "count": 8 } },
   "lethality": "harmful"
 }"#;
 
@@ -94,7 +94,7 @@ fn v06_trap_disarm_collides_with_trigger_is_dw0340() {
       "id": "trap/dart-hall",
       "at": "anchor/exit",
       "trigger": "pressure-plate",
-      "effect": { "dispense": { "item": "minecraft:torch", "count": 8 } },
+      "effect": { "dispense": { "item": "minecraft:tipped_arrow", "count": 8 } },
       "lethality": "lethal",
       "disarm": { "via": "anchor/exit", "sets_flag": "flag/darts-off" }
     }"#;
@@ -108,12 +108,44 @@ fn v06_trap_disarm_collides_with_trigger_is_dw0340() {
 /// A dispense payload item outside the pinned 1.21.11 registry is `DW0341`.
 #[test]
 fn v06_trap_unknown_payload_is_dw0341() {
-    let trap = VALID_TRAP.replacen("minecraft:torch", "minecraft:definitely-not-an-item", 1);
+    let trap = VALID_TRAP.replacen(
+        "minecraft:tipped_arrow",
+        "minecraft:definitely-not-an-item",
+        1,
+    );
     let diags = check_campaign(&campaign_with_traps(&trap));
     assert!(
         diags.iter().any(|d| d.code == "DW0341"),
         "an unknown dispense payload item must be DW0341: {diags:#?}"
     );
+}
+
+/// `DW1165` (spec-0146 §7): a dispense item the engine has no command form
+/// for is refused at the item's pointer, naming the behaviour the pinned
+/// game's dispenser acts with; an item with a form is silent. A torch is
+/// dropped as an item, a splash potion is a projectile with no form read.
+#[test]
+fn a_dispense_item_with_no_command_form_is_dw1165() {
+    for (item, class) in [
+        ("minecraft:torch", "DefaultDispenseItemBehavior"),
+        ("minecraft:splash_potion", "ProjectileDispenseBehavior"),
+    ] {
+        let trap = VALID_TRAP.replacen("minecraft:tipped_arrow", item, 1);
+        let diags = check_campaign(&campaign_with_traps(&trap));
+        let d = diags
+            .iter()
+            .find(|d| d.code == "DW1165")
+            .unwrap_or_else(|| panic!("`{item}` has no command form: {diags:#?}"));
+        assert_eq!(d.path, "/content/traps/0/effect/dispense/item");
+        assert!(d.message.contains(class), "{}", d.message);
+        assert!(
+            d.message.contains("minecraft:tipped_arrow"),
+            "{}",
+            d.message
+        );
+    }
+    let clean = check_campaign(&campaign_with_traps(VALID_TRAP));
+    assert!(!clean.iter().any(|d| d.code == "DW1165"), "{clean:#?}");
 }
 
 /// A non-`dispense` effect key (e.g. TNT) is an unknown enum variant -> `DW0100`,
@@ -168,7 +200,7 @@ fn a_disarm_flag_can_gate_the_rest_of_the_campaign() {
       "id": "trap/dart-hall",
       "at": "anchor/door",
       "trigger": "trapped-chest",
-      "effect": { "dispense": { "item": "minecraft:torch", "count": 8 } },
+      "effect": { "dispense": { "item": "minecraft:tipped_arrow", "count": 8 } },
       "lethality": "harmful",
       "disarm": { "via": "anchor/exit", "sets_flag": "flag/darts-off" }
     }"#;

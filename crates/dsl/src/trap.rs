@@ -8,69 +8,57 @@ use crate::{AnchorId, FlagId, QuestEffect, StateCompare, TrapId};
 #[cfg(doc)]
 use crate::EnvTrigger;
 
-/// A stage-5 trap (DSL v0.6, spec-0011; command payloads spec-0022): an
-/// environmental hazard at one cell of a placed piece.
+/// A stage-5 trap: an environmental hazard at one cell of a placed piece.
 ///
-/// **What the prefab has to provide is one point anchor with the trigger block
-/// in its cell, and for most traps that is all.** [`Trap::at`] names the
-/// trigger/hazard cell; the piece places the plate, tripwire or trapped chest
-/// there (`DW0917`); the compiler models it as a hazard for the completability
-/// proofs (`DW0342`) and, for a disarmable trap, emits the disarm affordance. A
-/// [`payload`](Trap::payload) trap needs nothing else: **the compiler owns the
-/// detection**, emitting a per-tick, edge-latched `execute … if entity @a[<cell>]` and running the authored effect
-/// bundle from it.
+/// **A trigger is a block the party sees and the engine detects; every effect
+/// is fired by a command.** [`Trap::at`] names the trigger cell; the piece
+/// places the plate, tripwire or trapped chest there (`DW0917`), and the
+/// compiler emits the detection: a per-tick, edge-latched `execute … if entity
+/// @a[<cell>]` for a plate or a tripwire, the chest's own reported use for a
+/// trapped chest. Nothing joins the trigger to anything else: no dust, no
+/// repeater, no wire. The detector fires for a player and for nothing else.
 ///
-/// Two things a piece must pre-wire, each for one case and neither for the
-/// common one:
+/// What fires is [`effect`](Trap::effect) (a dispenser the piece holds, fired
+/// by the engine) and the [`payload`](Trap::payload) bundle, in that order. The
+/// compiler models the cell as a hazard for the completability proofs
+/// (`DW0342`) and, for a disarmable trap, emits the disarm affordance.
 ///
-/// * the legacy [`effect`](Trap::effect) — a `dispense` payload the prefab's own
-///   redstone fires — needs the anchor's `dispenser` socket cell, which the
-///   compiler fills. That is the case "harm is redstone-native" (spec-0011) was
-///   written about, and the only one in which no detection is emitted.
+/// What the piece provides beyond the trigger block, each for one case:
+///
+/// * an [`effect`](Trap::effect) needs the anchor's `dispenser` socket: a
+///   dispenser facing the lane, joined to nothing (`DW1167`, `DW1166`).
 /// * a **flag-gated** trap ([`requires_flags`](Trap::requires_flags) /
 ///   [`forbids_flags`](Trap::forbids_flags)) needs the anchor's `trigger_block`,
 ///   because gating removes the trigger block from the world while the gate is
 ///   shut and puts it back verbatim (`DW0363`).
-///
-/// Player-vs-mob distinguishing matters in a sealed box-garden with controlled
-/// mobs, so `trapped-chest` (opened by a player) is called out as the only
-/// player-distinct trigger.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Trap {
     /// Unique trap id (`trap/<kebab>`).
     pub id: TrapId,
     /// **The point anchor this trap sits on** — any anchor an area's prefab
-    /// provides, whatever it is called. Its cell is the trigger/hazard cell the
-    /// compiler models, and for a `payload` trap that cell, holding the block
-    /// its [`trigger`](Trap::trigger) names, is the whole of what the piece has
-    /// to provide: detection is the compiler's, the block is the piece's
-    /// (`DW0917`).
+    /// provides, whatever it is called. Its cell is the trigger cell the
+    /// compiler detects and models, and it holds the block the
+    /// [`trigger`](Trap::trigger) names (`DW0917`): the block is the piece's,
+    /// the detection is the compiler's.
     ///
-    /// The anchor additionally needs a `dispenser` socket for a legacy
-    /// [`effect`](Trap::effect) trap, and a `trigger_block` for a flag-gated one
-    /// (`DW0363`). `anchor/trap` is the name the shipped pieces use, and a name
-    /// is all it is.
+    /// The anchor additionally names a `dispenser` socket for an
+    /// [`effect`](Trap::effect) (`DW1167`), and a `trigger_block` for a
+    /// flag-gated trap (`DW0363`). `anchor/trap` is the name the shipped pieces
+    /// use, and a name is all it is.
     pub at: AnchorId,
-    /// What springs the trap (all redstone-native).
+    /// The block the party sees and steps on or opens; the engine detects it.
     pub trigger: TrapTrigger,
-    /// The redstone consequence (spec-0011): a static dispenser payload the
-    /// prefab's own wiring fires. [`Trap::payload`] (spec-0022) is the command
-    /// form, where redstone keeps only the trigger. Optional; a trap declares
-    /// `effect`, `payload`, or both (`DW0440`).
+    /// The dispenser's act: the engine loads the anchor's dispenser and, each
+    /// time the trap fires, shoots one of its rounds by command. Optional; a
+    /// trap declares `effect`, `payload`, or both (`DW0440`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect: Option<TrapEffect>,
-    /// The **command payload** (spec-0022): an ordered effect list in the same
-    /// vocabulary quests use, run when the trigger fires. This is where a trap's
-    /// consequence lives now — the compiler owns the detection tick and the
-    /// effect vocabulary, so a trap's payload is authored like any other effect
-    /// bundle rather than built out of dust and repeaters. Expressiveness moves
-    /// from "what dust can carry" to "what the effect vocabulary can say":
-    /// `volley` and `collapse` (spec-0022's trap verbs) join `damage`,
-    /// `play-sound`, `narrate`, `set-flag` and `spawn-wave`.
-    ///
-    /// Empty = a pure spec-0011 redstone trap, which emits exactly what it
-    /// emitted before (byte-identical).
+    /// The **command payload**: an ordered effect list in the same vocabulary
+    /// quests use, run when the trigger fires, after the
+    /// [`effect`](Trap::effect) when both are declared. `volley` and `collapse`
+    /// (the trap verbs) join `damage`, `play-sound`, `narrate`, `set-flag` and
+    /// `spawn-wave`. Empty for a trap whose only consequence is its `effect`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub payload: Vec<QuestEffect>,
     /// How dangerous the trap is. A `lethal` trap on the forced critical path
@@ -79,8 +67,8 @@ pub struct Trap {
     #[serde(default)]
     pub lethality: Lethality,
     /// Optional disarm affordance (quest-coupling): an anchor the player acts on to
-    /// turn the trap off — setting a flag and emptying the dispenser — before the
-    /// trap cell is forced.
+    /// turn the trap off — setting a flag, emptying the dispenser and latching
+    /// the detector — before the trap cell is forced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disarm: Option<TrapDisarm>,
     /// Whether the trap re-arms after firing. `once` = single-shot (fires, then
@@ -109,7 +97,7 @@ pub struct Trap {
 }
 
 impl Trap {
-    /// `(item, count)` if this trap declares a legacy `dispense` effect.
+    /// `(item, count)` if this trap declares a `dispense` effect.
     pub fn dispense(&self) -> Option<(&str, u32)> {
         match &self.effect {
             Some(TrapEffect::Dispense { item, count }) => Some((item.as_str(), *count)),
@@ -124,21 +112,23 @@ impl Trap {
     }
 }
 
-/// The mechanism that springs a [`Trap`] (DSL v0.6, spec-0011). All three are
-/// redstone-native — the hardware fires without any command — so the compiler
-/// emits no detection for them; it only models the trigger cell as a hazard and
-/// fills the dispenser payload. (`approach`, the compiler-detected v0.4 primitive,
-/// is deliberately *not* a trap trigger: it is already fully expressible as an
-/// [`EnvTrigger`], so admitting it here would only duplicate that surface.)
+/// The block that springs a [`Trap`]: a block the party sees, which the piece
+/// places and the engine detects. A plate or a tripwire is detected by a
+/// player's body meeting its cell, a trapped chest by its own reported use; no
+/// signal is read and nothing is wired to it. (`approach` is deliberately *not*
+/// a trap trigger: it is already fully expressible as an [`EnvTrigger`], so
+/// admitting it here would only duplicate that surface.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum TrapTrigger {
-    /// A pressure plate: any entity stepping on the cell. Auto-rearms on step-off.
+    /// A pressure plate: a player stepping on the cell. A `rearm` trap re-arms
+    /// when the cell is left.
     PressurePlate,
-    /// A tripwire line: any entity crossing it. Auto-rearms.
+    /// A tripwire string: a player crossing its cell. A `rearm` trap re-arms
+    /// when the cell is left.
     Tripwire,
-    /// A trapped chest: a *player opening it* (comparator pulse). The only
-    /// player-distinct trigger — a controlled mob cannot spring it.
+    /// A trapped chest: a player opening it, read off the chest's own reported
+    /// use.
     TrappedChest,
 }
 
@@ -207,22 +197,23 @@ pub fn fires_on_step(block: &str) -> bool {
     stepped_blocks().contains(&id.as_str())
 }
 
-/// What a [`Trap`] does when sprung (DSL v0.6, spec-0011). Externally tagged so a
-/// future effect adds a variant; a non-`dispense` key (e.g. `tnt`,
-/// `release-falling-block`, `crusher`) is an unknown variant → `DW0100`, keeping
-/// block-destroying and unmodeled effects out of the schema by construction
-/// (spec-0011 non-goals — no hardware the compiler cannot model reaches a world).
+/// What a [`Trap`]'s dispenser does when the trap fires, done by a command.
+/// Externally tagged so a future effect adds a variant; a non-`dispense` key
+/// (e.g. `tnt`, `release-falling-block`, `crusher`) is an unknown variant →
+/// `DW0100`, keeping block-destroying and unmodeled effects out of the schema
+/// by construction.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum TrapEffect {
-    /// Load the prefab's pre-wired dispenser with `count` of `item` (arrows, tipped
-    /// arrows, splash potions). The redstone fires it; terrain is untouched
-    /// (spec-0011 "primary lethal"). The item is round-tripped into the dispenser
-    /// `Items` NBT — a deterministic, static payload.
+    /// Load the anchor's dispenser with `count` of `item`; each firing shoots
+    /// one along the dispenser's facing, as the game's dispenser does without
+    /// its scatter, and a dispenser with none left clicks and fires nothing.
+    /// Only an item with a command form may be dispensed (`DW1165`): an arrow,
+    /// a tipped arrow or a spectral arrow.
     Dispense {
         /// Vanilla item id (validated against the pinned 1.21.11 registry, `DW0341`).
         item: String,
-        /// How many to load into the dispenser stack.
+        /// How many rounds to load: one is spent per firing.
         count: u32,
     },
 }
@@ -317,6 +308,16 @@ crate::dw_code! {
     /// (spec-0011; mirrors `DW0143`). Validation-tier (exit 1). Renumbered off the
     /// spec's stale reserved number (0198 — since taken).
     pub const TRAP_PAYLOAD_UNKNOWN: DwCode = DwCode::new("DW0341", ExitTier::Build);
+}
+
+crate::dw_code! {
+    /// (spec-0146 §7) A trap's `dispense` item has **no command form**: the
+    /// engine fires a trap's dispenser by command, and the pinned jar's
+    /// dispenser acts on this item with a behaviour no command form is read
+    /// for (`crates/dsl/data/dispenser-acts-1.21.11.tsv`). Raised for every
+    /// trap that declares an `effect`, naming the behaviour class and the
+    /// payload verbs that do what that dispenser would. Validation-tier (exit 1).
+    pub const TRAP_DISPENSE_NO_FORM: DwCode = DwCode::new("DW1165", ExitTier::Build);
 }
 
 crate::dw_code! {
@@ -421,9 +422,9 @@ pub(crate) fn trap_checks(
                          that anchor is called (names come from prefab metadata; do NOT invent \
                          one). A `payload` trap needs nothing of the piece but that one cell and \
                          the trigger block standing in it (`DW0917`) — the compiler emits the \
-                         detection; only a legacy `dispense` effect \
-                         needs the anchor's `dispenser` socket, and only a flag-gated trap \
-                         needs its `trigger_block`"
+                         detection; only a `dispense` effect needs the anchor's \
+                         `dispenser` socket, and only a flag-gated trap needs its \
+                         `trigger_block`"
                     ),
                 ),
             ));
@@ -626,6 +627,41 @@ pub(crate) fn trap_checks(
                          registry — use a valid namespaced item id (e.g. `minecraft:arrow`)"
                     ),
                 ));
+            }
+            // spec-0146 §7: the engine fires the dispenser by command, so the
+            // item must be one a command form is read for.
+            if items.contains(item) {
+                let act = crate::dispense::act(item);
+                if act.and_then(|a| a.form.as_ref()).is_none() {
+                    let forms: Vec<&str> = crate::dispense::acts()
+                        .filter(|a| a.form.is_some())
+                        .map(|a| a.item.as_str())
+                        .collect();
+                    let (class, verbs) = match act {
+                        Some(a) => (
+                            format!("acts on it with `{}`", a.behaviour_name()),
+                            crate::dispense::remedy_verbs(a),
+                        ),
+                        None => (
+                            "has no row for it".to_string(),
+                            "`volley`, `damage`, `give-item` or `set-block`",
+                        ),
+                    };
+                    d.push(Diagnostic::error(
+                        TRAP_DISPENSE_NO_FORM,
+                        "quests",
+                        format!("/content/traps/{i}/effect/dispense/item"),
+                        format!(
+                            "trap `{}` dispenses `{item}`, and the pinned game's dispenser \
+                             {class}, which the engine has no command form for — a trap's \
+                             dispenser is fired by a command, and only {} have one. Dispense \
+                             one of those, or drop the `effect` and say what the dispenser \
+                             would do in the trap's `payload`: {verbs}",
+                            t.id,
+                            forms.join(", "),
+                        ),
+                    ));
+                }
             }
             // The dispenser payload is the same single-slot `item replace …
             // container.0` fill a `loot` entry is, so it carries the same silent

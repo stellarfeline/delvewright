@@ -357,8 +357,23 @@ fn crush_false_is_inert() {
         "validation/packtest-own-cells.json".to_string(),
         // So does the gate-ownership binding.
         "validation/packtest-own-gates.json".to_string(),
+        // The signal ledger's `emitted` section counts every line of the
+        // shipped functions, the crush's among them; the rest of it — the
+        // world, its readers and origins — is held identical below.
+        "validation/signal.json".to_string(),
         "manifest.json".to_string(),
     ];
+    let without_emitted = |b: &BuildOutput| {
+        let mut j: serde_json::Value =
+            serde_json::from_slice(b.get("validation/signal.json").unwrap()).unwrap();
+        j.as_object_mut().unwrap().remove("emitted");
+        j
+    };
+    assert_eq!(
+        without_emitted(&off),
+        without_emitted(&on),
+        "crush moves only the signal ledger's count of emitted lines"
+    );
     for path in &differing {
         assert!(
             expected.contains(path),
