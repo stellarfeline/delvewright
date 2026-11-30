@@ -103,7 +103,7 @@ fn the_schema_exports_the_limit_and_despawn_wave() {
     let objective = defs["Objective"].to_string();
     assert_eq!(
         objective.matches("\"limit\"").count(),
-        5,
+        6,
         "every objective kind carries `limit`: {objective}"
     );
     assert!(s.contains("\"despawn-wave\""), "the verb is exported");

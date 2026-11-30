@@ -711,7 +711,12 @@ impl Walk<'_, '_> {
     fn credits(&self, g: &GatedFlag) -> bool {
         let stance = match &self.performed {
             None => default_credit(g),
-            Some(done) => g.trigger.as_ref().is_some_and(|t| done.contains(t)),
+            // A consequence (spec-0145 §5.3) is performed by nobody: it fires
+            // by itself wherever its gate holds.
+            Some(done) => g
+                .trigger
+                .as_ref()
+                .is_some_and(|t| done.contains(t) || self.flow.consequences.contains(t)),
         };
         match &self.story {
             None => stance,
@@ -1007,9 +1012,31 @@ impl Walk<'_, '_> {
             .iter()
             .flat_map(|q| q.objectives.iter())
             .filter(|o| self.flow.objective_armed(o.id().as_str(), &self.st))
-            .filter(|o| self.state_terms_hold(o.requires_state(), undated_open))
+            .filter(|o| {
+                self.state_terms_hold(
+                    self.view(o.gate(), undated_open).requires_state(),
+                    undated_open,
+                )
+            })
             .map(|o| o.id().as_str().to_string())
             .collect()
+    }
+
+    /// The view of a gate this walk reads: a term the walk cannot decide reads
+    /// open (`undated_open`) to the proof that needs the gated thing not to act,
+    /// and shut to the one that needs it to act — the same choice
+    /// [`Self::state_terms_hold`] makes of an undatable datum.
+    fn view<'g>(
+        &self,
+        gate: delvewright_dsl::Gate<'g>,
+        undated_open: bool,
+    ) -> delvewright_dsl::Lowered<'g> {
+        let none = delvewright_dsl::Conditions::of(self.flow.c);
+        if undated_open {
+            gate.to_abstain(none)
+        } else {
+            gate.to_act(none)
+        }
     }
 
     /// Whether every numeric term holds against the value this walk knows; a
@@ -1040,28 +1067,20 @@ impl Walk<'_, '_> {
     }
 
     /// **Every trigger a body other than the party may fire now** — a
-    /// `body-enters` on a census of a set that is not the party's
-    /// ([`delvewright_dsl::CensusOf::counts_the_party`]), whose gate may hold
+    /// `when` whose condition reads a census of a set that is not the
+    /// party's ([`delvewright_dsl::CensusOf::counts_the_party`],
+    /// [`crate::compiler::condition::trigger_censuses`]), whose gate may hold
     /// here: [`Self::gate_open_triggers`]'s gate, with a term on a datum the
     /// walk cannot date read as OPEN, because a census is written by the
     /// bodies in its box and no walk dates it. Whether it has already fired is
     /// not read: the caller asks about the triggers its path never performs.
     /// In declaration order.
     pub fn unattended_triggers(&self) -> Vec<String> {
-        let census_of = |state: &str| {
-            self.flow
-                .c
-                .quests
-                .content
-                .state_decl(state)
-                .and_then(|d| d.counts.as_ref())
-        };
         self.gate_open_where(true)
-            .filter(|t| match &t.on {
-                delvewright_dsl::TriggerOn::BodyEnters { state } => {
-                    census_of(state.as_str()).is_some_and(|k| !k.of.counts_the_party())
-                }
-                _ => false,
+            .filter(|t| {
+                crate::compiler::condition::trigger_censuses(self.flow.c, t)
+                    .iter()
+                    .any(|(_, k)| !k.of.counts_the_party())
             })
             .map(|t| t.id.as_str().to_string())
             .collect()
@@ -1074,14 +1093,15 @@ impl Walk<'_, '_> {
         undated_open: bool,
     ) -> impl Iterator<Item = &delvewright_dsl::EnvTrigger> + '_ {
         self.flow.c.quests.content.triggers.iter().filter(move |t| {
-            t.requires_flags
+            let g = self.view(t.gate(), undated_open);
+            g.requires_flags()
                 .iter()
                 .all(|f| self.st.flags.contains(f.as_str()))
-                && !t
-                    .forbids_flags
+                && !g
+                    .forbids_flags()
                     .iter()
                     .any(|f| self.st.flags.contains(f.as_str()))
-                && self.state_terms_hold(&t.requires_state, undated_open)
+                && self.state_terms_hold(g.requires_state(), undated_open)
                 && match &t.serves {
                     Some(delvewright_dsl::Serves::Objective(o)) => {
                         !self.st.done_obj.contains(o.as_str())
@@ -1369,6 +1389,10 @@ pub struct Flow<'a> {
     acts: std::sync::OnceLock<story::Acts<'a>>,
     /// The story worlds (spec-0108 §4) — built on first use ([`Self::story`]).
     story: std::sync::OnceLock<story::StoryModel>,
+    /// The `when` triggers that are consequences (spec-0145 §5.3,
+    /// [`crate::compiler::condition::consequences`]): performed by nobody,
+    /// credited by every walk wherever their gate holds.
+    consequences: BTreeSet<String>,
 }
 
 impl<'a> Flow<'a> {
@@ -1446,7 +1470,15 @@ impl<'a> Flow<'a> {
             scene_roots: crate::compiler::ending::Scenes::of(c).scene_paths(),
             acts: std::sync::OnceLock::new(),
             story: std::sync::OnceLock::new(),
+            consequences: crate::compiler::condition::consequences(c),
         }
+    }
+
+    /// Whether trigger `id` is a consequence (spec-0145 §5.3): a `when` over a
+    /// story-only condition, which fires by itself and is performed by no
+    /// step.
+    pub fn is_consequence(&self, id: &str) -> bool {
+        self.consequences.contains(id)
     }
 
     /// Quest ids active in at least one world.
@@ -1616,8 +1648,10 @@ impl<'a> Flow<'a> {
         }
         let mut performed: BTreeSet<String> = BTreeSet::new();
         let mut complete_at: Option<(usize, String)> = None;
-        let mut st =
-            self.initial_state_with(&|g: &GatedFlag| g.trigger.is_none() && default_credit(g));
+        let conseq = &self.consequences;
+        let mut st = self.initial_state_with(&|g: &GatedFlag| {
+            g.trigger.as_ref().is_none_or(|t| conseq.contains(t)) && default_credit(g)
+        });
         let mut out: Vec<TriggerDebt> = Vec::new();
         for (i, step) in p.steps.iter().enumerate() {
             for flag in self.step_reads(step) {
@@ -1628,6 +1662,7 @@ impl<'a> Flow<'a> {
                     let t = g.trigger.as_ref()?;
                     (g.flag == flag
                         && !performed.contains(t)
+                        && !conseq.contains(t)
                         && g.requires.iter().all(|f| st.flags.contains(f)))
                     .then(|| t.clone())
                 });
@@ -1640,12 +1675,18 @@ impl<'a> Flow<'a> {
                 });
                 let paid = &performed;
                 self.saturate_ambient_with(&mut st.flags, &|g: &GatedFlag| {
-                    default_credit(g) && g.trigger.as_ref().is_none_or(|t| paid.contains(t))
+                    default_credit(g)
+                        && g.trigger
+                            .as_ref()
+                            .is_none_or(|t| paid.contains(t) || conseq.contains(t))
                 });
             }
             let paid = &performed;
             self.advance_with(&mut st, step, i + 1, &mut complete_at, &|g: &GatedFlag| {
-                default_credit(g) && g.trigger.as_ref().is_none_or(|t| paid.contains(t))
+                default_credit(g)
+                    && g.trigger
+                        .as_ref()
+                        .is_none_or(|t| paid.contains(t) || conseq.contains(t))
             });
         }
         out
@@ -1736,6 +1777,32 @@ impl<'a> Flow<'a> {
                     ),
                 ));
             }
+            // spec-0145 §5.2: a `when` whose condition has a member hold an
+            // item completes only for a party holding it, as a presented
+            // item does.
+            if let Some(o) = obj
+                && !settled
+            {
+                let cond = o.when_condition().map(|c| c.as_str()).unwrap_or("");
+                for item in crate::compiler::condition::when_items(c, o) {
+                    if held.contains(&ns_item(&item)) {
+                        continue;
+                    }
+                    out.push((
+                        i,
+                        format!(
+                            "step {} (`{}`) waits on `{cond}`, which holds only while a member \
+                             holds `{item}` (its `holding` clause), and nothing earlier on the \
+                             path puts one in the party's hands — no `collect` of it, no `kill` \
+                             whose wave drops it, no `give-item` the path fires, and not every \
+                             class's kit; a `loot` fill is no supply, since no step of the path \
+                             takes from it",
+                            i + 1,
+                            step.objective
+                        ),
+                    ));
+                }
+            }
             held.extend(j.fired.iter().filter_map(|f| gives.get(f)).cloned());
             match obj {
                 Some(Objective::Collect { item, .. }) => {
@@ -1760,7 +1827,9 @@ impl<'a> Flow<'a> {
         let mut reads: Vec<String> = self
             .objective(&step.objective)
             .map(|o| {
-                o.requires_flags()
+                o.gate()
+                    .to_act(delvewright_dsl::Conditions::of(self.c))
+                    .requires_flags()
                     .iter()
                     .map(|f| f.as_str().to_string())
                     .collect()
@@ -1874,12 +1943,24 @@ impl<'a> Flow<'a> {
         // spec-0133 §3 as amended: a clock settles its objective whatever the
         // objective's gate says, so an expiry is never held by the gate.
         let gated = !st8.expired.contains(&st.objective);
-        for f in obj.requires_flags().iter().filter(|_| gated) {
+        for f in obj
+            .gate()
+            .to_act(delvewright_dsl::Conditions::of(self.c))
+            .requires_flags()
+            .iter()
+            .filter(|_| gated)
+        {
             if !st8.flags.contains(f.as_str()) {
                 return Some(Blocked::Requires(f.as_str().to_string()));
             }
         }
-        for f in obj.forbids_flags().iter().filter(|_| gated) {
+        for f in obj
+            .gate()
+            .to_act(delvewright_dsl::Conditions::of(self.c))
+            .forbids_flags()
+            .iter()
+            .filter(|_| gated)
+        {
             if st8.flags.contains(f.as_str()) {
                 return Some(Blocked::Forbids(f.as_str().to_string()));
             }
@@ -1913,10 +1994,20 @@ impl<'a> Flow<'a> {
         if let Some(o) = self.objective(&step.objective) {
             r.objectives
                 .extend(o.after_edges().into_iter().map(|a| a.as_str().to_string()));
-            r.requires
-                .extend(o.requires_flags().iter().map(|f| f.as_str().to_string()));
-            r.forbids
-                .extend(o.forbids_flags().iter().map(|f| f.as_str().to_string()));
+            r.requires.extend(
+                o.gate()
+                    .to_act(delvewright_dsl::Conditions::of(self.c))
+                    .requires_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string()),
+            );
+            r.forbids.extend(
+                o.gate()
+                    .to_act(delvewright_dsl::Conditions::of(self.c))
+                    .forbids_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string()),
+            );
             if let Objective::TalkTo { npc, .. } = o {
                 if let Some(t) = self.trees.iter().find(|t| t.npc == npc.as_str()) {
                     for opt in &t.options {
@@ -1940,23 +2031,43 @@ impl<'a> Flow<'a> {
             r.data.extend(data);
             // The deed fires before the step is judged, so what its own lines'
             // gates read can move what the step finds.
-            fn gates(effs: &[QuestEffect], r: &mut StepReads) {
+            fn gates(
+                effs: &[QuestEffect],
+                r: &mut StepReads,
+                conditions: &delvewright_dsl::Conditions,
+            ) {
                 for e in effs {
-                    r.requires
-                        .extend(e.requires_flags().iter().map(|f| f.as_str().to_string()));
-                    r.forbids
-                        .extend(e.forbids_flags().iter().map(|f| f.as_str().to_string()));
+                    r.requires.extend(
+                        e.gate()
+                            .to_act(conditions)
+                            .requires_flags()
+                            .iter()
+                            .map(|f| f.as_str().to_string()),
+                    );
+                    r.forbids.extend(
+                        e.gate()
+                            .to_act(conditions)
+                            .forbids_flags()
+                            .iter()
+                            .map(|f| f.as_str().to_string()),
+                    );
                     r.data.extend(
-                        e.requires_state()
+                        e.gate()
+                            .to_act(conditions)
+                            .requires_state()
                             .iter()
                             .map(|c| c.state.as_str().to_string()),
                     );
                     for list in e.nested_effect_lists() {
-                        gates(list, r);
+                        gates(list, r, conditions);
                     }
                 }
             }
-            gates(self.act_effects(act), &mut r);
+            gates(
+                self.act_effects(act),
+                &mut r,
+                delvewright_dsl::Conditions::of(self.c),
+            );
         }
         r
     }
@@ -2060,7 +2171,11 @@ impl<'a> Flow<'a> {
         for (i, step) in p.steps.iter().enumerate() {
             let pos = i + 1;
             if let Some(obj) = self.objective(&step.objective) {
-                for cmp in obj.requires_state() {
+                for cmp in obj
+                    .gate()
+                    .to_act(delvewright_dsl::Conditions::of(self.c))
+                    .requires_state()
+                {
                     walk.gates += 1;
                     let id = cmp.state.as_str();
                     // A census gate is answered by the census its step
@@ -2355,6 +2470,8 @@ impl<'a> Flow<'a> {
             return false;
         }
         if obj
+            .gate()
+            .to_act(delvewright_dsl::Conditions::of(self.c))
             .requires_flags()
             .iter()
             .any(|f| !st.flags.contains(f.as_str()))
@@ -2362,6 +2479,8 @@ impl<'a> Flow<'a> {
             return false;
         }
         if obj
+            .gate()
+            .to_act(delvewright_dsl::Conditions::of(self.c))
             .forbids_flags()
             .iter()
             .any(|f| st.flags.contains(f.as_str()))
@@ -2654,8 +2773,18 @@ impl<'a> Flow<'a> {
             r.iter().any(|x| f.contains(x))
         };
         matches!((self.objective_quest(a), self.objective_quest(b)), (Some(qa), Some(qb)) if qa == qb)
-            && !exclusive(ga.requires_flags, gb.forbids_flags)
-            && !exclusive(gb.requires_flags, ga.forbids_flags)
+            && !exclusive(
+                ga.to_act(delvewright_dsl::Conditions::of(self.c))
+                    .requires_flags(),
+                gb.to_act(delvewright_dsl::Conditions::of(self.c))
+                    .forbids_flags(),
+            )
+            && !exclusive(
+                gb.to_act(delvewright_dsl::Conditions::of(self.c))
+                    .requires_flags(),
+                ga.to_act(delvewright_dsl::Conditions::of(self.c))
+                    .forbids_flags(),
+            )
             && !self.completes_before_armed(a, b)
             && !self.completes_before_armed(b, a)
     }
@@ -2717,10 +2846,14 @@ impl<'a> Flow<'a> {
             && self.objective(obj).is_none_or(|ob| {
                 self.after_open(ob, st)
                     && ob
+                        .gate()
+                        .to_abstain(delvewright_dsl::Conditions::of(self.c))
                         .requires_flags()
                         .iter()
                         .all(|f| st.flags.contains(f.as_str()))
                     && !ob
+                        .gate()
+                        .to_abstain(delvewright_dsl::Conditions::of(self.c))
                         .forbids_flags()
                         .iter()
                         .any(|f| st.flags.contains(f.as_str()))
@@ -2997,10 +3130,14 @@ impl<'a> Flow<'a> {
         };
         for (i, e) in effs.iter().enumerate() {
             let gated = !e
+                .gate()
+                .to_act(delvewright_dsl::Conditions::of(self.c))
                 .requires_flags()
                 .iter()
                 .all(|f| st.flags.contains(f.as_str()))
-                || e.forbids_flags()
+                || e.gate()
+                    .to_act(delvewright_dsl::Conditions::of(self.c))
+                    .forbids_flags()
                     .iter()
                     .any(|f| st.flags.contains(f.as_str()));
             // A numeric term this walk can decide and that does not hold closes
@@ -3008,6 +3145,8 @@ impl<'a> Flow<'a> {
             // closing answer: `None` is undatable, and an undatable gate has not
             // been shown to close.
             let numerically_closed = e
+                .gate()
+                .to_act(delvewright_dsl::Conditions::of(self.c))
                 .requires_state()
                 .iter()
                 .any(|cmp| value(st, &pinned, cmp.state.as_str()).satisfies(cmp) == Some(false));
@@ -3023,11 +3162,16 @@ impl<'a> Flow<'a> {
             let path = format!("{base}/{i}");
             // Open, but only because a term could not be dated: the walk goes
             // on through it, and the line is recorded as not decided.
-            let undatable = e.requires_state().iter().any(|cmp| {
-                value(st, &pinned, cmp.state.as_str())
-                    .satisfies(cmp)
-                    .is_none()
-            });
+            let undatable = e
+                .gate()
+                .to_act(delvewright_dsl::Conditions::of(self.c))
+                .requires_state()
+                .iter()
+                .any(|cmp| {
+                    value(st, &pinned, cmp.state.as_str())
+                        .satisfies(cmp)
+                        .is_none()
+                });
             if undatable {
                 st.undecided.push(path.clone());
             }
@@ -3204,6 +3348,8 @@ impl<'a> Flow<'a> {
                     let expires = expired.contains(oid);
                     if !expires
                         && !obj
+                            .gate()
+                            .to_act(delvewright_dsl::Conditions::of(self.c))
                             .requires_flags()
                             .iter()
                             .all(|f| s.flags.contains(f.as_str()))
@@ -3321,12 +3467,16 @@ fn flatten_trees(c: &Campaign) -> Vec<TreeModel> {
                     node: ni,
                     next: opt.next.as_ref().map(|d| d.as_str().to_string()),
                     requires: opt
-                        .requires_flags
+                        .gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .requires_flags()
                         .iter()
                         .map(|f| f.as_str().into())
                         .collect(),
                     forbids: opt
-                        .forbids_flags
+                        .gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .forbids_flags()
                         .iter()
                         .map(|f| f.as_str().into())
                         .collect(),
@@ -3366,7 +3516,13 @@ fn cast_roots(c: &Campaign) -> BTreeMap<String, Vec<CastRoot>> {
                     .push(CastRoot {
                         quest: q.id.as_str().to_string(),
                         root: r.as_str().to_string(),
-                        requires: p.requires_flags.iter().map(|f| f.as_str().into()).collect(),
+                        requires: p
+                            .gate()
+                            .to_act(delvewright_dsl::Conditions::of(c))
+                            .requires_flags()
+                            .iter()
+                            .map(|f| f.as_str().into())
+                            .collect(),
                     });
             }
         }
@@ -3491,7 +3647,7 @@ fn undatable_state(c: &Campaign) -> BTreeSet<String> {
             crate::compiler::plan::EffectRoot::ObjectiveComplete { .. }
                 | crate::compiler::plan::EffectRoot::QuestComplete(_)
         );
-        collect_undated_writes(effs, !dated, &mut out);
+        collect_undated_writes(effs, !dated, &mut out, delvewright_dsl::Conditions::of(c));
     });
     for s in &c.quests.content.stakes {
         out.insert(s.state.as_str().to_string());
@@ -3531,17 +3687,30 @@ fn undatable_state(c: &Campaign) -> BTreeSet<String> {
 /// The descent mirrors [`Flow::fire`] exactly — `sequence` steps and `on_arrive`
 /// bundles are replayed, `on_respawn` / `on_rest` / `on_caught` are not — so the
 /// two cannot disagree about which writes an ordered walk performs.
-fn collect_undated_writes(effs: &[QuestEffect], all: bool, out: &mut BTreeSet<String>) {
+///
+/// A write under a condition the replay cannot lean on (spec-0145 §7) is
+/// undated too, with everything nested under it: the replay reads that
+/// gate shut, and a proof that needs the write not to happen reads it open,
+/// so no ordered walk dates it.
+fn collect_undated_writes(
+    effs: &[QuestEffect],
+    all: bool,
+    out: &mut BTreeSet<String>,
+    conditions: &delvewright_dsl::Conditions,
+) {
     for e in effs {
         let reaction = matches!(
             &e.verb,
             Verb::SetCheckpoint { .. } | Verb::Bonfire { .. } | Verb::BeginStealth { .. }
         );
-        if all && let Some((id, _)) = e.writes_state() {
+        let unleaned = !e.gate().to_act(conditions).shut_by().is_empty();
+        if (all || unleaned)
+            && let Some((id, _)) = e.writes_state()
+        {
             out.insert(id.as_str().to_string());
         }
         for list in e.nested_effect_lists() {
-            collect_undated_writes(list, all || reaction, out);
+            collect_undated_writes(list, all || reaction || unleaned, out, conditions);
         }
     }
 }
@@ -3656,36 +3825,96 @@ pub fn gate_flags(c: &Campaign) -> BTreeSet<String> {
     };
     for q in &c.quests.content.quests {
         for o in &q.objectives {
-            eat(o.requires_flags(), &mut out);
-            eat(o.forbids_flags(), &mut out);
+            eat(
+                o.gate()
+                    .to_act(delvewright_dsl::Conditions::of(c))
+                    .requires_flags(),
+                &mut out,
+            );
+            eat(
+                o.gate()
+                    .to_act(delvewright_dsl::Conditions::of(c))
+                    .forbids_flags(),
+                &mut out,
+            );
         }
     }
     for t in &c.quests.content.triggers {
-        eat(&t.requires_flags, &mut out);
-        eat(&t.forbids_flags, &mut out);
+        eat(
+            t.gate()
+                .to_act(delvewright_dsl::Conditions::of(c))
+                .requires_flags(),
+            &mut out,
+        );
+        eat(
+            t.gate()
+                .to_act(delvewright_dsl::Conditions::of(c))
+                .forbids_flags(),
+            &mut out,
+        );
     }
     for t in &c.quests.content.traps {
-        eat(&t.requires_flags, &mut out);
-        eat(&t.forbids_flags, &mut out);
+        eat(
+            t.gate()
+                .to_act(delvewright_dsl::Conditions::of(c))
+                .requires_flags(),
+            &mut out,
+        );
+        eat(
+            t.gate()
+                .to_act(delvewright_dsl::Conditions::of(c))
+                .forbids_flags(),
+            &mut out,
+        );
     }
     // A loop's gate is its release (spec-0086): a branch flag only a loop reads
     // still decides which world the party walks.
     for l in &c.quests.content.loops {
-        eat(&l.requires_flags, &mut out);
-        eat(&l.forbids_flags, &mut out);
+        eat(
+            l.gate()
+                .to_act(delvewright_dsl::Conditions::of(c))
+                .requires_flags(),
+            &mut out,
+        );
+        eat(
+            l.gate()
+                .to_act(delvewright_dsl::Conditions::of(c))
+                .forbids_flags(),
+            &mut out,
+        );
     }
     for tree in &c.dialogue.content.dialogues {
         for node in &tree.nodes {
             for o in &node.options {
-                eat(&o.requires_flags, &mut out);
-                eat(&o.forbids_flags, &mut out);
+                eat(
+                    o.gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .requires_flags(),
+                    &mut out,
+                );
+                eat(
+                    o.gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .forbids_flags(),
+                    &mut out,
+                );
             }
         }
     }
     crate::compiler::plan::for_each_effect_root(c, &mut |_site, effs| {
         for e in effs {
             e.visit_deep(&mut |x| {
-                for f in x.requires_flags().iter().chain(x.forbids_flags()) {
+                for f in x
+                    .gate()
+                    .to_act(delvewright_dsl::Conditions::of(c))
+                    .requires_flags()
+                    .iter()
+                    .chain(
+                        x.gate()
+                            .to_act(delvewright_dsl::Conditions::of(c))
+                            .forbids_flags(),
+                    )
+                {
                     out.insert(f.as_str().to_string());
                 }
             });
@@ -3694,8 +3923,15 @@ pub fn gate_flags(c: &Campaign) -> BTreeSet<String> {
     // spec-0088: a lethal volume live from a story stage reads its flags too.
     for v in &c.quests.content.lethal_volumes {
         let g = v.gate();
-        eat(g.requires_flags, &mut out);
-        eat(g.forbids_flags, &mut out);
+        eat(
+            g.to_act(delvewright_dsl::Conditions::of(c))
+                .requires_flags(),
+            &mut out,
+        );
+        eat(
+            g.to_act(delvewright_dsl::Conditions::of(c)).forbids_flags(),
+            &mut out,
+        );
     }
     out
 }

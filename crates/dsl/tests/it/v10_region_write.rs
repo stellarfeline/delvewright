@@ -150,9 +150,9 @@ fn a_region_write_carries_the_whole_gate() {
     let c = parse_campaign(&raw(quests_doc(body))).expect("campaign parses");
     let eff = &talk_effects(&c)[1];
     assert_eq!(eff.verb.tag(), "fill-region");
-    assert_eq!(eff.requires_flags().len(), 1);
-    assert_eq!(eff.forbids_flags().len(), 1);
-    assert_eq!(eff.requires_state().len(), 1);
+    assert_eq!(eff.gate().written().requires_flags.len(), 1);
+    assert_eq!(eff.gate().written().forbids_flags.len(), 1);
+    assert_eq!(eff.gate().written().requires_state.len(), 1);
 }
 
 /// The accessor the capability belongs to answers for both verbs, and answers

@@ -146,6 +146,7 @@ pub fn disarm_act(id: &str) -> String {
 #[must_use]
 pub fn flag_producers(c: &Campaign) -> Vec<FlagProducer<'_>> {
     let mut out = Vec::new();
+    let conds = crate::Conditions::of(c);
     let gate_of = |fs: &[FlagId]| -> Vec<String> { fs.iter().map(|f| f.as_str().into()).collect() };
     for_each_effect_root(c, &mut |site, effs| {
         let act = act_of_owner(&site.owner, &site.path);
@@ -172,14 +173,14 @@ pub fn flag_producers(c: &Campaign) -> Vec<FlagProducer<'_>> {
                 },
             ),
             EffectRootOwner::Trigger(t) => (
-                gate_of(&t.requires_flags),
+                gate_of(t.gate().to_act(conds).requires_flags()),
                 ProducerSite::Ambient {
                     at: t.at.as_ref(),
                     trigger: Some(t.id.as_str()),
                 },
             ),
             EffectRootOwner::TrapPayload(trap) => (
-                gate_of(&trap.requires_flags),
+                gate_of(trap.gate().to_act(conds).requires_flags()),
                 ProducerSite::Ambient {
                     at: Some(&trap.at),
                     trigger: None,
@@ -233,14 +234,14 @@ pub fn flag_producers(c: &Campaign) -> Vec<FlagProducer<'_>> {
             act: act.as_deref(),
             story_only,
         };
-        collect(effs, &gate, row, &mut out);
+        collect(effs, &gate, row, &mut out, conds);
     });
     // `disarm.sets_flag` is a field, not an effect list, so it has no root.
     for trap in &c.quests.content.traps {
         if let Some(d) = &trap.disarm {
             out.push(FlagProducer {
                 flag: d.sets_flag.as_str(),
-                requires: gate_of(&trap.requires_flags),
+                requires: gate_of(trap.gate().to_act(conds).requires_flags()),
                 site: ProducerSite::Ambient {
                     at: Some(&d.via),
                     trigger: None,
@@ -285,10 +286,19 @@ fn collect<'a>(
     gate: &[String],
     row: Row<'a, '_>,
     out: &mut Vec<FlagProducer<'a>>,
+    conds: &crate::Conditions,
 ) {
     for e in effs {
         let mut here: Vec<String> = gate.to_vec();
-        here.extend(e.requires_flags().iter().map(|f| f.as_str().to_string()));
+        // The gate read to act (spec-0145 §7): a condition the proof cannot
+        // lean on is a required flag nothing sets, so the row credits nothing.
+        here.extend(
+            e.gate()
+                .to_act(conds)
+                .requires_flags()
+                .iter()
+                .map(|f| f.as_str().to_string()),
+        );
         here.sort();
         here.dedup();
         if let Verb::SetFlag { flag, .. } = &e.verb {
@@ -304,7 +314,7 @@ fn collect<'a>(
             Verb::SetCheckpoint { .. } | Verb::Bonfire { .. } | Verb::BeginStealth { .. } => {}
             _ => {
                 for list in e.nested_effect_lists() {
-                    collect(list, &here, row, out);
+                    collect(list, &here, row, out, conds);
                 }
             }
         }

@@ -26,7 +26,7 @@ use delvec::compiler::branch::realize;
 use delvec::compiler::flow::{Flow, Playthrough};
 use delvec::compiler::load::load_campaign_dir;
 use delvec::compiler::registry::PrefabRegistry;
-use delvewright_dsl::{Campaign, parse_campaign};
+use delvewright_dsl::Campaign;
 
 /// The gallery's primary point, materialised the way `tools/ci/gallery_domain.py`
 /// materialises it (the top-level documents and `l10n/`), with `quest_plan`
@@ -55,7 +55,8 @@ fn gallery_primary(name: &str, quest_plan: impl FnOnce(&mut serde_json::Value)) 
 
 fn parse(dir: &Path) -> Campaign {
     let loaded = load_campaign_dir(dir).expect("gallery loads");
-    parse_campaign(&loaded.raw).expect("gallery parses")
+    // The compiler's one door, which reads the campaign's conditions.
+    delvec::compiler::load::parse_loaded(&loaded).expect("gallery parses")
 }
 
 fn dw0204(c: &Campaign) -> Vec<String> {

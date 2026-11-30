@@ -9,7 +9,7 @@ use crate::common;
 
 use delvec::compiler::ending;
 use delvec::compiler::flow::Flow;
-use delvewright_dsl::{Campaign, Diagnostic, RawCampaign, parse_campaign};
+use delvewright_dsl::{Campaign, Diagnostic, RawCampaign};
 use serde_json::{Value, json};
 
 fn fixture(name: &str) -> String {
@@ -99,7 +99,7 @@ fn dialogue() -> String {
 }
 
 fn campaign(plan: Value, quests: Value) -> Campaign {
-    parse_campaign(&RawCampaign {
+    crate::common::parse_raw(&RawCampaign {
         world: fixture("world.json"),
         npcs: fixture("npcs.json"),
         classes: fixture("classes.json"),
@@ -634,7 +634,7 @@ fn dw0480_reaches_a_fork_a_deed_makes_until_it_is_declared() {
 fn reachability_codes_on_an_elective_only_quest_match_the_base_tree() {
     let dir = common::compiler_fixtures_dir().join("elective-reach");
     let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();
-    let c = parse_campaign(&RawCampaign {
+    let c = crate::common::parse_raw(&RawCampaign {
         world: read("world.json"),
         npcs: read("npcs.json"),
         classes: read("classes.json"),
@@ -1329,24 +1329,24 @@ fn a_deed_no_stance_outside_an_armed_volume_performs_is_refused() {
     assert!(!out.join("validation/world-path-3.json").exists());
 }
 
-/// **A `body-enters` entry deed is performed by its census** (spec-0134 §1):
-/// the bell made a trigger that fires when a villager enters the box at the
-/// door's knocker, writing the tally the final scene reads. The world that
-/// performs it carries the trigger step — no anchor, no cell the party walks
-/// to, and one body of the set put in the census's box; the world that
+/// **A census entry deed is performed by its census** (spec-0134 §1,
+/// spec-0145 §5.3): the bell made a `when` trigger over the census of the box
+/// at the door's knocker — it fires when a villager enters — writing the
+/// tally the final scene reads. Its condition reads a census, so it is an
+/// act, elective as the trigger it replaces was. The world that performs it
+/// carries a `when` step naming the trigger — no anchor, no cell the party
+/// walks to, and one body of the set put in the census's box; the world that
 /// leaves it alone carries none.
 #[test]
-fn a_body_enters_deed_is_performed_by_putting_one_body_in_the_box() {
-    let dir = reach_copy("body-enters-deed", |q| {
+fn a_census_deed_is_performed_by_putting_one_body_in_the_box() {
+    let dir = reach_copy("census-deed", |q| {
+        let on = common::census_when(&mut q["content"], "state/villager-at-the-door");
         let t = &mut q["content"]["triggers"][0];
         let o = t.as_object_mut().unwrap();
         o.remove("at");
         o.remove("prop");
         o.remove("answers");
-        o.insert(
-            "on".into(),
-            json!({"on": "body-enters", "state": "state/villager-at-the-door"}),
-        );
+        o.insert("on".into(), on);
         t["effects"]
             .as_array_mut()
             .unwrap()
@@ -1392,7 +1392,7 @@ fn a_body_enters_deed_is_performed_by_putting_one_body_in_the_box() {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|s| s["action"] == "trigger" && s["trigger"] == "trigger/bell")
+            .filter(|s| s["trigger"] == "trigger/bell")
             .collect();
         if !performs {
             assert!(deeds.is_empty(), "{}: {deeds:?}", row["id"]);
@@ -1401,8 +1401,9 @@ fn a_body_enters_deed_is_performed_by_putting_one_body_in_the_box() {
         }
         assert_eq!(deeds.len(), 1, "{}: the deed is not performed", row["id"]);
         let d = deeds[0];
-        assert_eq!(d["on"], "body-enters", "{d}");
-        assert!(d.get("anchor").is_none(), "{d}");
+        assert_eq!(d["action"], "when", "{d}");
+        assert!(d.get("objective").is_none(), "{d}");
+        assert!(d.get("anchor").is_none() && d.get("stand").is_none(), "{d}");
         let census = d["census"].as_array().expect("the deed carries its census");
         assert_eq!(census.len(), 1, "{d}");
         assert_eq!(census[0]["state"], "state/villager-at-the-door", "{d}");

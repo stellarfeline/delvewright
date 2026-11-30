@@ -1,0 +1,13 @@
+{
+  "code": "DW0194",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/triggers/26/at",
+      "value": "anchor/pedestal"
+    }
+  ],
+  "units": [],
+  "why": "The Count's `when` trigger given an anchor. A `when` watches its condition and no place, so the anchor binds to nothing; refused by the rule that refuses a placeless trigger's `at`. It declares no unit."
+}

@@ -135,8 +135,27 @@ pub struct LoadedCampaign {
 pub fn parse_loaded(
     loaded: &LoadedCampaign,
 ) -> Result<delvewright_dsl::Campaign, Vec<delvewright_dsl::Diagnostic>> {
-    let mut c = delvewright_dsl::parse_campaign(&loaded.raw)?;
+    let mut c = parse_raw(&loaded.raw)?;
     c.heightmap = loaded.heightmap.clone();
+    Ok(c)
+}
+
+/// **Parse the raw stage documents into a campaign whose conditions are
+/// read** (spec-0145 §4): the document parse, then the reading of every
+/// clause by the one command walk installed on it
+/// ([`crate::compiler::condition::install`]). The one door from documents to
+/// a `Campaign` every proof can read: a campaign that declares a condition
+/// and was parsed past it is refused where its table is first read
+/// ([`delvewright_dsl::Conditions::of`]).
+///
+/// # Errors
+///
+/// The parse's own refusals.
+pub fn parse_raw(
+    raw: &delvewright_dsl::RawCampaign,
+) -> Result<delvewright_dsl::Campaign, Vec<delvewright_dsl::Diagnostic>> {
+    let mut c = delvewright_dsl::parse_campaign(raw)?;
+    crate::compiler::condition::install(&mut c);
     Ok(c)
 }
 

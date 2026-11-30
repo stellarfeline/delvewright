@@ -523,12 +523,26 @@ pub fn judge(plan: &Plan, world: &World, walks: &ActWalks) -> (ClueBinding, Vec<
                 .copied()
                 .filter(|a| wd.at_step.contains_key(a))
                 .collect();
-            let mut frontier: Vec<Vec<&str>> = Vec::new();
+            let mut frontier: Vec<Vec<String>> = Vec::new();
             if let Some(t) = trigger {
-                frontier.push(t.requires_flags.iter().map(|f| f.as_str()).collect());
+                frontier.push(
+                    t.gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .requires_flags()
+                        .iter()
+                        .map(|f| f.as_str().to_string())
+                        .collect(),
+                );
             }
             if let Some((_, o)) = carrier.and_then(|x| objectives.get(x)) {
-                frontier.push(o.requires_flags().iter().map(|f| f.as_str()).collect());
+                frontier.push(
+                    o.gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .requires_flags()
+                        .iter()
+                        .map(|f| f.as_str().to_string())
+                        .collect(),
+                );
             }
             let mut pending: Vec<&str> = forced_steps
                 .iter()
@@ -540,7 +554,14 @@ pub fn judge(plan: &Plan, world: &World, walks: &ActWalks) -> (ClueBinding, Vec<
                         continue;
                     }
                     if let Some((_, o)) = objectives.get(oid) {
-                        frontier.push(o.requires_flags().iter().map(|f| f.as_str()).collect());
+                        frontier.push(
+                            o.gate()
+                                .to_act(delvewright_dsl::Conditions::of(c))
+                                .requires_flags()
+                                .iter()
+                                .map(|f| f.as_str().to_string())
+                                .collect(),
+                        );
                     }
                     if let Some(st) = wd.step_of.get(oid) {
                         forced_steps.insert(*st);
@@ -554,7 +575,7 @@ pub fn judge(plan: &Plan, world: &World, walks: &ActWalks) -> (ClueBinding, Vec<
                 }
                 let Some(flags) = frontier.pop() else { break };
                 for f in flags {
-                    if let Some(Some(x)) = setters.get(f)
+                    if let Some(Some(x)) = setters.get(f.as_str())
                         && x != &s.id
                         && Some(x.as_str()) != carrier
                         && let Some((k, _)) = objectives.get_key_value(x.as_str())

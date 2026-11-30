@@ -226,7 +226,10 @@ fn activation_lines(
             // box, so the press is the block's own.
             cmds.extend(super::press::interact_activation(plan, id.as_str()));
         }
-        Objective::ReachAnchor { .. } | Objective::TalkTo { .. } | Objective::Kill { .. } => {}
+        Objective::ReachAnchor { .. }
+        | Objective::TalkTo { .. }
+        | Objective::Kill { .. }
+        | Objective::When { .. } => {}
     }
     cmds
 }
@@ -267,7 +270,8 @@ fn completion_lines(plan: &Plan, o: &Objective) -> Vec<String> {
         Objective::ReachAnchor { .. }
         | Objective::Collect { .. }
         | Objective::TalkTo { .. }
-        | Objective::Kill { .. } => Vec::new(),
+        | Objective::Kill { .. }
+        | Objective::When { .. } => Vec::new(),
     }
 }
 

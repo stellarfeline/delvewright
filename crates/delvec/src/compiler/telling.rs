@@ -2014,6 +2014,9 @@ pub struct ActBinding {
     pub untitled: usize,
     /// Judged titles refused.
     pub refused: usize,
+    /// Titled `when` objectives whose condition performs no act — every
+    /// clause a flag or a datum — whose title no act can be read against.
+    pub actless: usize,
 }
 
 impl ActBinding {
@@ -2021,13 +2024,15 @@ impl ActBinding {
     pub fn line(&self) -> String {
         let mut s = format!(
             "act binding (DW1045): {} of {} English title(s) read against {} objective(s); \
-             {} head(s) the lexicon does not know; {} untitled; {} refused",
+             {} head(s) the lexicon does not know; {} untitled; {} refused; {} when objective(s) \
+             whose condition performs no act",
             self.judged,
             self.titled,
             self.objectives,
             self.unknown.len(),
             self.untitled,
-            self.refused
+            self.refused,
+            self.actless
         );
         if !self.unknown.is_empty() {
             let listed: Vec<String> = self
@@ -2117,8 +2122,12 @@ pub fn check_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, ActBind
                 bind.unknown.push((path, title));
                 continue;
             };
+            let done = q.objective_acts(c, o);
+            if o.when_condition().is_some() && done.is_empty() {
+                bind.actless += 1;
+                continue;
+            }
             bind.judged += 1;
-            let done = q.objective_acts(o);
             if said.intersection(&done).next().is_some() {
                 continue;
             }
@@ -2222,8 +2231,11 @@ pub fn check_hint_acts_with(c: &Campaign, lex: &Lexicon) -> (Vec<Diagnostic>, Hi
             if found.is_empty() {
                 continue;
             }
+            let done = q.objective_acts(c, o);
+            if o.when_condition().is_some() && done.is_empty() {
+                continue;
+            }
             bind.naming += 1;
-            let done = q.objective_acts(o);
             if found
                 .iter()
                 .any(|(_, said)| said.intersection(&done).next().is_some())

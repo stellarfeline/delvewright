@@ -278,7 +278,7 @@ static DIALOGUE: LazyLock<String> = LazyLock::new(|| {
 fn numeric_classes(campaign: &delvewright_dsl::Campaign) -> BTreeMap<&'static str, usize> {
     let mut per: BTreeMap<&'static str, usize> = BTreeMap::new();
     for_each_gate(campaign, &mut |site, gate| {
-        if !gate.requires_state.is_empty() {
+        if !gate.written().requires_state.is_empty() {
             *per.entry(site.consumer.label()).or_default() += 1;
         }
     });

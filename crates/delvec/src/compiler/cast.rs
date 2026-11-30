@@ -135,13 +135,19 @@ pub struct CastClause {
     /// as if this quest had not declared it at all. A sibling quest that only
     /// carries an NPC forward therefore never overrides the quest that needs it.
     pub scene: Option<u32>,
-    /// Branch gate: every listed flag must be set (per-branch casts).
+    /// Branch gate: every listed flag must be set (per-branch casts). The
+    /// placement's gate read to act ([`crate::compiler::plan::ActTerms`]), so
+    /// the flags of every condition it leans on are here with its own.
     pub requires_flags: Vec<String>,
     /// Branch gate: no listed flag may be set.
     pub forbids_flags: Vec<String>,
     /// Numeric gate terms (DSL v0.10, spec-0031): the clause selects its scene
     /// only while every comparison holds.
     pub requires_state: Vec<delvewright_dsl::StateCompare>,
+    /// Conditions the placement requires and does not lean on (spec-0145
+    /// §5.1), by id: each one more `if score … matches 1` on the condition's
+    /// holder in the selector, and a term no template drives.
+    pub unleaned: Vec<String>,
     /// Index of the declaring placement within its quest's entry for this NPC
     /// (`entry.placements()` order) — what a diagnostic's JSON path needs.
     pub placement: usize,
@@ -213,20 +219,14 @@ pub fn npc_casts(c: &Campaign) -> BTreeMap<String, NpcCast> {
                         }
                     }
                 };
+                let act = crate::compiler::plan::ActTerms::of(c, p.gate());
                 cast.by_quest.push(CastClause {
                     quest: qid.clone(),
                     scene: idx,
-                    requires_flags: p
-                        .requires_flags
-                        .iter()
-                        .map(|f| f.as_str().to_string())
-                        .collect(),
-                    forbids_flags: p
-                        .forbids_flags
-                        .iter()
-                        .map(|f| f.as_str().to_string())
-                        .collect(),
-                    requires_state: p.requires_state.clone(),
+                    requires_flags: act.requires_flags,
+                    forbids_flags: act.forbids_flags,
+                    requires_state: act.requires_state,
+                    unleaned: act.unleaned,
                     placement: pi,
                 });
             }
@@ -241,9 +241,22 @@ pub fn npc_casts(c: &Campaign) -> BTreeMap<String, NpcCast> {
 /// clause it writes is `if <quest active> [if/unless each flag] run set <scene>`.
 /// [`crate::compiler::branch`]'s `DW0483` and [`station`] both read it, so "which
 /// placement governs this branch" has exactly one answer in the compiler.
-pub fn selects(p: &CastPlacement, flags: &BTreeSet<String>) -> bool {
-    p.requires_flags.iter().all(|f| flags.contains(f.as_str()))
-        && !p.forbids_flags.iter().any(|f| flags.contains(f.as_str()))
+pub fn selects(
+    p: &CastPlacement,
+    flags: &BTreeSet<String>,
+    conditions: &delvewright_dsl::Conditions,
+) -> bool {
+    p.gate()
+        .to_act(conditions)
+        .requires_flags()
+        .iter()
+        .all(|f| flags.contains(f.as_str()))
+        && !p
+            .gate()
+            .to_act(conditions)
+            .forbids_flags()
+            .iter()
+            .any(|f| flags.contains(f.as_str()))
 }
 
 /// Where the ledger stations one NPC at one beat, once a branch's flags are
@@ -288,7 +301,11 @@ pub fn station<'a>(
         {
             if let Some(absence) = entry.absence() {
                 out = Some(Station::Absent(absence));
-            } else if let Some(p) = entry.placements().into_iter().rfind(|p| selects(p, flags)) {
+            } else if let Some(p) = entry
+                .placements()
+                .into_iter()
+                .rfind(|p| selects(p, flags, delvewright_dsl::Conditions::of(c)))
+            {
                 out = Some(match (p.at.anchor(), p.at.absence()) {
                     (Some(a), _) => Station::At(
                         a.as_str(),
@@ -532,6 +549,7 @@ fn scenes_that_can_govern(
             cl.requires_flags.is_empty()
                 && cl.forbids_flags.is_empty()
                 && cl.requires_state.is_empty()
+                && cl.unleaned.is_empty()
         };
         let overrides = block
             .iter()
@@ -721,6 +739,22 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
                 )
             };
 
+            // spec-0145 §7: a cast placement of this NPC, or an option of
+            // its tree, a condition the proof cannot lean on shuts.
+            let tree_at = c
+                .dialogue
+                .content
+                .dialogues
+                .iter()
+                .position(|t| t.npc == *npc)
+                .map(|di| format!("/content/dialogues/{di}/"));
+            let cast_at = format!("/content/quests/{qi}/cast/{}/", npc.as_str());
+            let shut = crate::compiler::condition::shut_sentence(
+                &crate::compiler::condition::shut_sites(c, &|site| {
+                    site.path.starts_with(cast_at.as_str())
+                        || tree_at.as_deref().is_some_and(|t| site.path.starts_with(t))
+                }),
+            );
             diags.push(Diagnostic::error(
                 DW_CAST_UNANSWERABLE,
                 "quests",
@@ -733,7 +767,7 @@ fn check_talk_answerable(c: &Campaign, order: &[String]) -> Vec<Diagnostic> {
                      Give `{npc}` a `dialogue` root in quest `{qid}`'s `cast` whose tree reaches \
                      an option with a `complete-objective` effect for `{id}`, or drop the \
                      objective. (`DW0123` is green here on purpose: the completing option exists \
-                     in the tree, it is just not what right-click opens during this beat.)"
+                     in the tree, it is just not what right-click opens during this beat.){shut}"
                 ),
             ));
         }
@@ -820,7 +854,10 @@ pub fn clause_gate_holds(
 }
 
 /// The scene the ladder selects under a concrete assignment — the compiler-side
-/// model of the emitted `cast_<npc>` selector, evaluated at one point.
+/// model of the emitted `cast_<npc>` selector, evaluated at one point. A
+/// condition a clause requires and does not lean on is read as not holding:
+/// its score, which only the condition tick writes, is the seed's 0 in a
+/// template's world.
 ///
 /// Same semantics, separate walk: the emitted body starts at 0 and lets every
 /// clause whose quest has begun and whose gate holds overwrite the selection in
@@ -838,7 +875,7 @@ pub fn eval_ladder(
     governing_scene(
         cast,
         |q| begun.contains(q),
-        |cl| clause_gate_holds(cl, flags, datums),
+        |cl| cl.unleaned.is_empty() && clause_gate_holds(cl, flags, datums),
     )
 }
 
@@ -878,6 +915,9 @@ enum Violation<'a> {
     FlagOn(&'a str),
     /// Violate one numeric term: constrain its datum away from it.
     State(&'a delvewright_dsl::StateCompare),
+    /// Violate a condition the clause requires and does not lean on, and the
+    /// target does not require: the condition is false, which nothing forces.
+    Unleaned,
 }
 
 /// A concrete state under which clause `n` of this ladder governs — its own
@@ -935,6 +975,9 @@ pub fn distinguishing_drive(cast: &NpcCast, n: usize) -> Option<ClauseDrive> {
             v.extend(j.requires_flags.iter().map(|f| Violation::FlagOff(f)));
             v.extend(j.forbids_flags.iter().map(|f| Violation::FlagOn(f)));
             v.extend(j.requires_state.iter().map(Violation::State));
+            if j.unleaned.iter().any(|c| !k.unleaned.contains(c)) {
+                v.push(Violation::Unleaned);
+            }
             v
         })
         .collect();
@@ -953,6 +996,11 @@ pub fn distinguishing_drive(cast: &NpcCast, n: usize) -> Option<ClauseDrive> {
         };
         for choice in first {
             match choice {
+                Violation::Unleaned => {
+                    if solve(rest, flags, datums) {
+                        return true;
+                    }
+                }
                 Violation::FlagOff(f) | Violation::FlagOn(f) => {
                     let want = if matches!(choice, Violation::FlagOn(_)) {
                         1
@@ -1028,13 +1076,22 @@ pub fn distinguishing_drive(cast: &NpcCast, n: usize) -> Option<ClauseDrive> {
     // than assumed from the construction above.
     // An `"unchanged"` clause selects what governed before its quest, so only a
     // clause with a scene of its own has a selection to confirm.
+    // The state is the one in which every condition the target requires and
+    // does not lean on holds, and every other such condition does not.
     if let Some(scene) = k.scene {
+        let selected = governing_scene(
+            cast,
+            |q| begun.contains(q),
+            |cl| {
+                cl.unleaned.iter().all(|c| k.unleaned.contains(c))
+                    && clause_gate_holds(cl, &drive_flags, &drive_datums)
+            },
+        );
         debug_assert_eq!(
-            eval_ladder(cast, &begun, &drive_flags, &drive_datums),
-            scene,
+            selected, scene,
             "a distinguishing drive selects its own clause by construction"
         );
-        if eval_ladder(cast, &begun, &drive_flags, &drive_datums) != scene {
+        if selected != scene {
             return None;
         }
     }

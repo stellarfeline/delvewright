@@ -90,17 +90,22 @@ pub struct Trap {
     /// Flags that must be set before the trap is considered active (mirrors
     /// [`EnvTrigger::requires_flags`]). Default empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_flags: Vec<FlagId>,
+    pub(crate) requires_flags: Vec<FlagId>,
     /// Negative flag gate (DSL v0.6): the trap is considered inactive while ANY
     /// listed flag is set (mirrors [`EnvTrigger::forbids_flags`]). Default empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forbids_flags: Vec<FlagId>,
+    pub(crate) forbids_flags: Vec<FlagId>,
     /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison must
     /// hold for this gate to be open. The third field of the one gate, carried by
     /// every gate consumer — never by the verb that first wanted it. Default
     /// empty: no numeric term.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_state: Vec<StateCompare>,
+    pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
 }
 
 impl Trap {
@@ -568,8 +573,8 @@ pub(crate) fn trap_checks(
                 _ => {}
             }
             for (kind, list) in [
-                ("requires_flags", eff.requires_flags()),
-                ("forbids_flags", eff.forbids_flags()),
+                ("requires_flags", eff.gate().written().requires_flags),
+                ("forbids_flags", eff.gate().written().forbids_flags),
             ] {
                 for (n, f) in list.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
@@ -634,7 +639,7 @@ pub(crate) fn trap_checks(
                 d,
             );
         }
-        for (m, f) in t.requires_flags.iter().enumerate() {
+        for (m, f) in t.gate().written().requires_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
                 d.push(Diagnostic::error(
                     codes::FLAG_UNKNOWN,
@@ -648,7 +653,7 @@ pub(crate) fn trap_checks(
             }
         }
         // Trap `forbids_flags` — same unknown-flag treatment (DW0172).
-        for (m, f) in t.forbids_flags.iter().enumerate() {
+        for (m, f) in t.gate().written().forbids_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
                 d.push(Diagnostic::error(
                     codes::FLAG_UNKNOWN,

@@ -220,6 +220,7 @@ mod tests {
 
     fn trap(trigger: TrapTrigger, cell: [i32; 3]) -> TrapPlan {
         TrapPlan {
+            unleaned: Vec::new(),
             id: "trap/false-chest".to_string(),
             safe: "false_chest".to_string(),
             trigger,

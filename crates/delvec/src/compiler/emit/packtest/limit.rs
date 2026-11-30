@@ -131,14 +131,15 @@ pub(super) fn open_and_close(
             after_score(c, a.id().as_str())
         ));
     }
-    open.extend(packtest_gate_drive(plan, o.gate(), true));
-    for f in o.requires_flags() {
+    open.extend(objective_gate_drive(plan, o, true));
+    let act = plan::ActTerms::of(c, o.gate());
+    for f in &act.requires_flags {
         close.push(format!(
             "scoreboard players set {p} {} 0",
-            plan::flag_score(f.as_str())
+            plan::flag_score(f)
         ));
     }
-    for cmp in o.requires_state() {
+    for cmp in &act.requires_state {
         close.push(format!(
             "scoreboard players set {} {} {}",
             super::super::state::state_holder(plan, &cmp.state),
@@ -201,10 +202,13 @@ pub(super) fn held_still(plan: &Plan, o: &Objective) -> (Vec<String>, Vec<String
     let ns = &plan.namespace;
     let q = &plan.campaign.quests.content;
     let (mut hold, mut give_back) = (Vec::new(), Vec::new());
-    let counted = o.requires_state().iter().any(|cmp| {
-        q.state_decl(cmp.state.as_str())
-            .is_some_and(|d| d.counts.is_some())
-    });
+    let counted = plan::ActTerms::of(plan.campaign, o.gate())
+        .requires_state
+        .iter()
+        .any(|cmp| {
+            q.state_decl(cmp.state.as_str())
+                .is_some_and(|d| d.counts.is_some())
+        });
     if counted {
         let tick = super::super::census::CENSUS_TICK_FN;
         hold.push(format!("schedule clear {ns}:{tick}"));
@@ -285,7 +289,7 @@ pub(super) fn emit_limit_packtests(plan: &Plan, out: &mut BuildOutput) {
                     after_score(c, a.id().as_str())
                 ));
             }
-            b.extend(packtest_gate_drive(plan, o.gate(), true));
+            b.extend(objective_gate_drive(plan, o, true));
             b.push(format!("scoreboard players set #lim_open_{safe} dw.sys 0"));
             b.push(format!(
                 "execute{} run scoreboard players set #lim_open_{safe} dw.sys 1",
@@ -456,21 +460,22 @@ fn shut_term(plan: &Plan, o: &Objective) -> Option<ShutTerm> {
     let p = plan::PARTY;
     let (mut flags, mut data) = (BTreeSet::new(), BTreeSet::new());
     expiry_writes(o.limit()?.on_expire(), &mut flags, &mut data);
-    if let Some(f) = o
-        .requires_flags()
+    let act = plan::ActTerms::of(plan.campaign, o.gate());
+    if let Some(f) = act
+        .requires_flags
         .iter()
         .find(|f| !flags.contains(f.as_str()))
     {
         return Some(ShutTerm {
             shut: vec![format!(
                 "scoreboard players set {p} {} 0",
-                plan::flag_score(f.as_str())
+                plan::flag_score(f)
             )],
             // `close` puts every required flag back already.
             restore: Vec::new(),
         });
     }
-    if let Some(cmp) = o.requires_state().iter().find(|cmp| {
+    if let Some(cmp) = act.requires_state.iter().find(|cmp| {
         !data.contains(cmp.state.as_str())
             && super::super::state::state_holder(plan, &cmp.state) == p
     }) {
@@ -480,11 +485,11 @@ fn shut_term(plan: &Plan, o: &Objective) -> Option<ShutTerm> {
             restore: Vec::new(),
         });
     }
-    let f = o
-        .forbids_flags()
+    let f = act
+        .forbids_flags
         .iter()
         .find(|f| !flags.contains(f.as_str()))?;
-    let score = plan::flag_score(f.as_str());
+    let score = plan::flag_score(f);
     Some(ShutTerm {
         shut: vec![format!("scoreboard players set {p} {score} 1")],
         restore: vec![format!("scoreboard players set {p} {score} 0")],

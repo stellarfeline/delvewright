@@ -72,7 +72,7 @@ The only path from DSL to datapack (ADR-0001). Full behavior:
 | Subcommand | Purpose | Key flags |
 |---|---|---|
 | `validate <dir>` | stage schema + referential validation | — |
-| `names <dir>` | every name a campaign offers its `content/` (spec-0144 §4): one row per name in ascending order, the name as written, the shape it expands to, and where its thing is declared; no coordinate, no placement. **Mandatory before writing a file under `content/`**: every name is taken from its output | `--json` (the rows as an array of `{name, kind, id, shape, declared}`) |
+| `names <dir>` | every name a campaign offers its `content/` (spec-0144 §4): one row per name in ascending order, the name as written, the shape it expands to, and where its thing is declared; no coordinate, no placement. Among them one `score` row per flag the campaign sets, per declared datum and per declared condition (spec-0145 §6): `{{score:flag/<id>}}`, `{{score:state/<id>}}`, `{{score:condition/<id>}}`, the shape a holder and an objective, two tokens, read only — no holder and no objective is printed. **Mandatory before writing a file under `content/` or a condition's clause**: every name is taken from its output | `--json` (the rows as an array of `{name, kind, id, shape, declared}`) |
 | `analyze <dir>` | quest-graph reachability (implies `validate`) | — |
 | `build <dir> -o <out>` | full deterministic build (implies `analyze`) | `-o/--out` (required, except with `--perturb`); `--perturb <knob>` + `--perturb-place <place>` |
 | `fmt <path>…` | canonical form for authored JSON — object keys sorted, **arrays never** | `--check` (report only; exit 1 if anything is off) |

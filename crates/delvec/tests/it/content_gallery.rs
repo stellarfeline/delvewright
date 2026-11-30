@@ -259,6 +259,117 @@ fn delvec_names_lists_every_name_the_gallery_writes_and_body_names_agree_with_th
     );
 }
 
+/// **A `score` name is the emitter's own read of its flag or datum** (spec-0145
+/// §6, acceptance 11): for every flag and datum the gallery declares, the name's
+/// expansion equals the holder and objective of the term the gate reduction
+/// builds for it, and the flags and data the gates read appear in the emitted
+/// tree under that same expansion.
+#[test]
+fn every_gallery_score_name_is_the_emitters_own_read() {
+    use delvewright_dsl::{CompareOp, StateCompare};
+    let built = common::gallery_primary_built();
+    let campaign = built.parent().unwrap().join("gallery");
+    let prefabs = campaign.with_extension("generator-out");
+    let loaded = load_campaign_dir(&campaign).unwrap();
+    let c = parse_loaded(&loaded).unwrap();
+    let registry = PrefabRegistry::load_dir(&prefabs).unwrap();
+    let offers = content::offers(&c, &registry, &loaded.content);
+    let scores: Vec<&names::Offer> = offers
+        .rows()
+        .filter(|r| r.kind == NameKind::Score)
+        .collect();
+    let flags = delvewright_dsl::produced_flags(&c);
+    let data: Vec<&str> = c
+        .quests
+        .content
+        .state
+        .iter()
+        .map(|d| d.id.as_str())
+        .collect();
+    let conditions: Vec<&str> = c
+        .quests
+        .content
+        .conditions
+        .iter()
+        .map(|d| d.id.as_str())
+        .collect();
+    assert!(!conditions.is_empty(), "the gallery declares conditions");
+    assert_eq!(
+        scores.len(),
+        flags.len() + data.len() + conditions.len(),
+        "one `score` row per flag, per datum and per condition (spec-0145 §6)"
+    );
+    for id in &conditions {
+        let t = delvec::compiler::plan::condition_term(&c, id);
+        assert_eq!(
+            offers.stand_in(NameKind::Score, id),
+            format!("{} {}", t.holder(), t.objective),
+            "{id}"
+        );
+    }
+    for f in &flags {
+        let t = delvec::compiler::plan::flag_term(f, false);
+        assert_eq!(
+            offers.stand_in(NameKind::Score, f),
+            format!("{} {}", t.holder(), t.objective),
+            "{f}"
+        );
+    }
+    for d in &data {
+        let cmp = StateCompare {
+            state: serde_json::from_value(json!(d)).unwrap(),
+            op: CompareOp::AtLeast,
+            value: 1,
+        };
+        let t = delvec::compiler::plan::state_terms_of(&c, &[cmp]);
+        assert_eq!(
+            offers.stand_in(NameKind::Score, d),
+            format!("{} {}", t[0].holder(), t[0].objective),
+            "{d}"
+        );
+    }
+    let mut tree: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for (rel, path) in walk_files(built) {
+        tree.insert(rel, std::fs::read(path).unwrap());
+    }
+    let authored = Authored::of(&tree);
+    let emitted: Vec<&str> = tree
+        .iter()
+        .filter(|(p, _)| p.starts_with("datapack/") && p.ends_with(".mcfunction"))
+        .filter(|(p, _)| authored.file(p).is_none())
+        .flat_map(|(_, b)| std::str::from_utf8(b).unwrap().lines())
+        .collect();
+    let read_by_emitter = |id: &str| {
+        let e = offers.stand_in(NameKind::Score, id);
+        emitted
+            .iter()
+            .filter(|l| l.contains(&format!("score {e} ")))
+            .count()
+    };
+    let gated = delvec::compiler::flow::gate_flags(&c);
+    let unread: Vec<&String> = gated.iter().filter(|f| read_by_emitter(f) == 0).collect();
+    assert!(
+        unread.is_empty(),
+        "flags the gates read that no emitted line reads by the name's expansion: {unread:?}"
+    );
+    let flag_hits: usize = flags.iter().map(|f| read_by_emitter(f)).sum();
+    let data_hits: usize = data.iter().map(|d| read_by_emitter(d)).sum();
+    println!(
+        "score names held to the emitter: {} flag(s), {} datum/data, {flag_hits} emitted line(s)          read a flag by its expansion, {data_hits} a datum",
+        flags.len(),
+        data.len()
+    );
+    assert!(flag_hits > 0 && data_hits > 0, "binds to emitted reads");
+    for (rel, bytes) in &tree {
+        if rel.starts_with("datapack/") && rel.ends_with(".mcfunction") {
+            assert!(
+                !std::str::from_utf8(bytes).unwrap().contains("{{"),
+                "{rel} holds a `{{{{`"
+            );
+        }
+    }
+}
+
 fn walk_files(dir: &Path) -> Vec<(String, PathBuf)> {
     fn walk(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
         for e in std::fs::read_dir(dir).unwrap() {

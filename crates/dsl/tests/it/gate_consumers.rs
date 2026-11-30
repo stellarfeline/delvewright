@@ -59,12 +59,18 @@ use serde_json::Value;
 /// `teleport`) -> 35 (spec-0032's `drop-stake`, and the seventh gate consumer,
 /// `ShopOffer`) -> 36 (spec-0042's `open-way`) -> **11** (one `Guard` under an
 /// effect's `when`, in place of twenty-six per-verb declarations) -> 12
-/// (spec-0086's `Loop`, the eighth gate consumer: the gate is the release).
-const GATE_SITES: usize = 12;
+/// (spec-0086's `Loop`, the eighth gate consumer: the gate is the release) ->
+/// 13 (spec-0145's `when` objective, a sixth objective kind).
+const GATE_SITES: usize = 13;
 
 /// The gate's fields, as they are spelled in the schema. Every site must declare
 /// all of them.
-const GATE_FIELDS: [&str; 3] = ["requires_flags", "forbids_flags", "requires_state"];
+const GATE_FIELDS: [&str; 4] = [
+    "requires_flags",
+    "forbids_flags",
+    "requires_state",
+    "requires_conditions",
+];
 
 /// One object schema that declares a gate: `(type, variant)`. `variant` is the
 /// serde tag for an enum variant, or an empty string for a plain struct.
@@ -181,9 +187,14 @@ fn every_gate_consumer_carries_the_numeric_comparison() {
          broken, not the DSL"
     );
     println!(
-        "gate binding: {} gate-declaring object schemas examined ({} expected)",
+        "gate binding: {} gate-declaring object schemas examined ({} expected); {} declare \
+         `requires_conditions` (spec-0145 §5.1)",
         sites.len(),
-        GATE_SITES
+        GATE_SITES,
+        sites
+            .iter()
+            .filter(|(_, d)| d.contains("requires_conditions"))
+            .count()
     );
 
     let incomplete: Vec<String> = sites

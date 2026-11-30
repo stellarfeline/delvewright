@@ -633,7 +633,7 @@ fn mainline_key(c: &Campaign, optional: &BTreeSet<&str>, d: &mut Vec<Diagnostic>
             continue;
         }
         for (j, o) in q.objectives.iter().enumerate() {
-            for (m, f) in o.requires_flags().iter().enumerate() {
+            for (m, f) in o.gate().required_flags_at(crate::Conditions::of(c)) {
                 let flag = f.as_str();
                 if disqualified.contains(flag) {
                     continue;
@@ -645,7 +645,7 @@ fn mainline_key(c: &Campaign, optional: &BTreeSet<&str>, d: &mut Vec<Diagnostic>
                 d.push(Diagnostic::error(
                     MAINLINE_KEY_OPTIONAL,
                     "quests",
-                    format!("/content/quests/{i}/objectives/{j}/requires_flags/{m}"),
+                    format!("/content/quests/{i}/objectives/{j}/{m}"),
                     format!(
                         "objective `{}` of mandatory quest `{}` requires flag `{}`, and the \
                          only effect that ever sets `{}` is rooted in optional quest(s) \

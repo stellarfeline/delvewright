@@ -48,6 +48,8 @@ mod cast;
 pub(crate) mod census;
 mod checkpoint;
 mod class;
+mod condition;
+pub(crate) use condition::CONDITION_TICK_FN;
 mod coords;
 mod cutscene;
 mod dialogue;
@@ -1239,6 +1241,11 @@ fn emit_all(
         })?;
         put_json(&mut out, "validation/music.json", &music.to_json());
     }
+    // ---- the conditions (spec-0145 §3) ----
+    // Each clause's names expanded in the built world, refused here when one
+    // does not expand (`DW1146`); the tick itself is written by
+    // `emit_functions`.
+    condition::expanded(plan)?;
     let mut functions = emit_functions(
         plan,
         &chrome,
@@ -1437,7 +1444,7 @@ fn emit_all(
     }
 
     // ---- packtest datapack ----
-    packtest::emit_packtest(
+    let skipped = packtest::emit_packtest(
         plan,
         &mut out,
         &moves,
@@ -1682,6 +1689,25 @@ fn emit_all(
     // line names, are refused here (`DW1150`). Writes `validation/content.json`
     // whether or not the campaign holds a `content/`.
     crate::compiler::authored::content::ship(plan, input_bytes, &mut out)?;
+    // spec-0145 §10: what the conditions bound, and `validation/conditions.json`.
+    {
+        let reads = crate::compiler::authored::content::score_reads(
+            &crate::compiler::authored::content::from_inputs(input_bytes),
+        );
+        let mut b = crate::compiler::condition::binding(plan.campaign, &reads);
+        b.skipped = Some(
+            skipped
+                .into_iter()
+                .map(|s| (s.template, s.unleaned))
+                .collect(),
+        );
+        crate::note!("{}", b.line());
+        put_json(
+            &mut out,
+            crate::compiler::condition::LEDGER,
+            &crate::compiler::condition::ledger(plan.campaign, &b),
+        );
+    }
     // Which files are authored, read once off the ledger `ship` wrote; every
     // check below reads the tree its kind decides (`crate::compiler::finished`).
     let authored = crate::compiler::finished::Authored::of(&out);

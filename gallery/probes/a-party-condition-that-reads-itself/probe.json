@@ -1,0 +1,13 @@
+{
+  "code": "DW1155",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/conditions/8/test/0",
+      "value": "if score @s gallery.count matches 3.."
+    }
+  ],
+  "units": [],
+  "why": "The Count's `party` condition made to read `@s`. A party condition is tested with no executor, so `@s` is nobody the engine promises; refused at the clause, naming `@s`, with the remedy: a holder of its own, a named place, or a `player` condition. It declares no unit."
+}

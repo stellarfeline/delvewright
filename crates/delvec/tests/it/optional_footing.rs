@@ -38,7 +38,7 @@ fn hw(name: &str) -> String {
 /// `[3,64,6]..[5,64,6]` and a fill over `[5,64,6]` are two independent writes rather
 /// than one overwriting the other — which is what lets the fixture state "the forced
 /// beat takes the floor, the optional beat puts one cell of it back".
-fn prefabs_with_doorway_anchors(name: &str) -> PathBuf {
+pub(crate) fn prefabs_with_doorway_anchors(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     common::copy_dir_all(&common::prefabs_dir(), &dir);
@@ -53,12 +53,12 @@ fn prefabs_with_doorway_anchors(name: &str) -> PathBuf {
 
 /// The forced beat: completing `obj/talk` opens the door **and** clears the whole
 /// doorway floor out from under it.
-const FORCED_CLEAR: &str = r#", { "type": "clear-region",
+pub(crate) const FORCED_CLEAR: &str = r#", { "type": "clear-region",
         "region": { "anchor": "anchor/doorstep", "extent": [1, 0, 0] } }"#;
 
 /// A hello-world `quests` doc with an optional `traps` body and an extra forced
 /// effect bundle spliced in.
-fn quests_doc(forced_extra: &str, traps: &str) -> String {
+pub(crate) fn quests_doc(forced_extra: &str, traps: &str) -> String {
     format!(
         r#"{{
   "dsl_version": "{DSL_VERSION}",
@@ -88,11 +88,11 @@ fn quests_doc(forced_extra: &str, traps: &str) -> String {
 
 /// A `fill-region` of a solid block over `[5,64,6]`, spelled as the body of whichever
 /// root the caller is testing.
-const PLANK_FILL: &str = r#"{ "type": "fill-region",
+pub(crate) const PLANK_FILL: &str = r#"{ "type": "fill-region",
         "region": { "anchor": "anchor/plank", "extent": [0, 0, 0] },
         "block": "minecraft:oak_planks" }"#;
 
-fn parse_hw(quests: &str) -> Campaign {
+pub(crate) fn parse_hw(quests: &str) -> Campaign {
     let raw = RawCampaign {
         world: hw("world.json"),
         npcs: hw("npcs.json"),
@@ -110,7 +110,10 @@ fn parse_hw(quests: &str) -> Campaign {
     parse_campaign(&raw).expect("campaign parses")
 }
 
-fn try_build(c: &Campaign, prefab_dir: &Path) -> Result<BuildOutput, emit::BuildFailure> {
+pub(crate) fn try_build(
+    c: &Campaign,
+    prefab_dir: &Path,
+) -> Result<BuildOutput, emit::BuildFailure> {
     let prefabs = PrefabRegistry::load_dir(prefab_dir).unwrap();
     let plan = Plan::build(c, &prefabs).expect("plan builds");
     let structures = common::plan_structures_with_trap_triggers(&plan, prefab_dir);

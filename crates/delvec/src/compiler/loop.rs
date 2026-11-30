@@ -227,12 +227,17 @@ pub struct LoopPlan {
     pub to_cell: [i32; 3],
     /// `d = cell(to) − cell(region.anchor)`, whole blocks by construction.
     pub offset: [i32; 3],
-    /// The gate, as declared.
+    /// The gate's required flags, read to act ([`crate::compiler::plan::ActTerms`]):
+    /// its own, then the lowered terms of every condition it leans on.
     pub requires_flags: Vec<String>,
     /// Flags any of which stands the loop down.
     pub forbids_flags: Vec<String>,
     /// Numeric gate terms.
     pub requires_state: Vec<StateCompare>,
+    /// Conditions the gate requires and does not lean on (spec-0145 §5.1), by
+    /// id: the gate is undatable wherever its other terms hold
+    /// ([`GateState::holds`]).
+    pub unleaned: Vec<String>,
     /// The `party` datum each move raises, if declared.
     pub counts: Option<String>,
     /// The dungeon's answer to a move.
@@ -241,9 +246,9 @@ pub struct LoopPlan {
 
 impl LoopPlan {
     /// This loop's gate as the region model reads one (spec-0086 §5.1 ×
-    /// spec-0088 §4.1): the three axes as declared, and the gate's term
-    /// reduction ([`crate::compiler::plan::gate_terms_of`]) over the declared
-    /// loop's own gate.
+    /// spec-0088 §4.1): the gate read to act, and the gate's term reduction
+    /// ([`crate::compiler::plan::gate_terms_of`]) over the declared loop's own
+    /// gate.
     pub fn staged_gate(&self, campaign: &Campaign) -> crate::compiler::plan::StagedGate {
         let terms = campaign
             .quests
@@ -257,6 +262,7 @@ impl LoopPlan {
             requires_flags: self.requires_flags.clone(),
             forbids_flags: self.forbids_flags.clone(),
             requires_state: self.requires_state.clone(),
+            unleaned: self.unleaned.clone(),
             terms,
         }
     }
@@ -372,6 +378,9 @@ impl LoopPlan {
                 c.value
             ));
         }
+        for c in &self.unleaned {
+            out.push(format!("`requires_conditions: {c}` (not leaned on)"));
+        }
         out.join(", ")
     }
 }
@@ -403,11 +412,16 @@ pub fn resolve(
         .content
         .loops
         .iter()
-        .filter_map(|l| resolve_one(l, anchors))
+        .filter_map(|l| resolve_one(campaign, l, anchors))
         .collect()
 }
 
-fn resolve_one(l: &Loop, anchors: &BTreeMap<(String, String), ResolvedAnchor>) -> Option<LoopPlan> {
+fn resolve_one(
+    campaign: &Campaign,
+    l: &Loop,
+    anchors: &BTreeMap<(String, String), ResolvedAnchor>,
+) -> Option<LoopPlan> {
+    let act = crate::compiler::plan::ActTerms::of(campaign, l.gate());
     let site = |name: &str| -> Option<(String, [i32; 3])> {
         anchors
             .iter()
@@ -450,17 +464,10 @@ fn resolve_one(l: &Loop, anchors: &BTreeMap<(String, String), ResolvedAnchor>) -
             to_cell[1] - anchor_cell[1],
             to_cell[2] - anchor_cell[2],
         ],
-        requires_flags: l
-            .requires_flags
-            .iter()
-            .map(|f| f.as_str().to_string())
-            .collect(),
-        forbids_flags: l
-            .forbids_flags
-            .iter()
-            .map(|f| f.as_str().to_string())
-            .collect(),
-        requires_state: l.requires_state.clone(),
+        requires_flags: act.requires_flags,
+        forbids_flags: act.forbids_flags,
+        requires_state: act.requires_state,
+        unleaned: act.unleaned,
         counts: l.counts.as_ref().map(|c| c.as_str().to_string()),
         on_cross: l.on_cross.clone(),
     })
@@ -520,9 +527,14 @@ impl GateState {
     }
 
     /// Whether loop `l` holds here. `None` is undatable, which every reader
-    /// treats as holding: a seal the proof cannot show open stays shut.
+    /// treats as holding: a seal the proof cannot show open stays shut. A
+    /// condition the gate does not lean on is undatable (spec-0145 §7): the
+    /// loop holds wherever its other terms allow it to.
     pub fn holds(&self, l: &LoopPlan) -> Option<bool> {
-        self.open(&l.requires_flags, &l.forbids_flags, &l.requires_state)
+        match self.open(&l.requires_flags, &l.forbids_flags, &l.requires_state) {
+            Some(true) if !l.unleaned.is_empty() => None,
+            h => h,
+        }
     }
 
     /// The first gate term that is open here, in words, for a message naming
@@ -580,6 +592,8 @@ pub struct LoopReplay {
     initial: BTreeMap<String, i64>,
     /// Flags an exercise's `on_cross` set.
     flags: BTreeSet<String>,
+    /// The campaign's conditions, as an effect's gate is read through them.
+    conditions: delvewright_dsl::Conditions,
 }
 
 impl LoopReplay {
@@ -637,6 +651,7 @@ impl LoopReplay {
             values,
             initial,
             flags: BTreeSet::new(),
+            conditions: delvewright_dsl::Conditions::of(campaign).clone(),
         }
     }
 
@@ -671,16 +686,23 @@ impl LoopReplay {
         for (i, e) in effs.iter().enumerate() {
             let gate = e.gate();
             let requires: Vec<String> = gate
-                .requires_flags
+                .to_act(&self.conditions)
+                .requires_flags()
                 .iter()
                 .map(|f| f.as_str().to_string())
                 .collect();
             let forbids: Vec<String> = gate
-                .forbids_flags
+                .to_act(&self.conditions)
+                .forbids_flags()
                 .iter()
                 .map(|f| f.as_str().to_string())
                 .collect();
-            if st.open(&requires, &forbids, gate.requires_state) != Some(true) {
+            if st.open(
+                &requires,
+                &forbids,
+                gate.to_act(&self.conditions).requires_state(),
+            ) != Some(true)
+            {
                 continue;
             }
             fired.push(i);
@@ -2619,6 +2641,7 @@ mod tests {
             requires_flags: Vec::new(),
             forbids_flags: vec!["flag/f".into()],
             requires_state: Vec::new(),
+            unleaned: Vec::new(),
             counts: None,
             on_cross: Vec::new(),
         }
@@ -2655,6 +2678,19 @@ mod tests {
         st.data.insert("state/n".into(), None);
         assert_eq!(st.holds(&l), None, "undatable");
         st.data.insert("state/n".into(), Some(2));
+        assert_eq!(st.holds(&l), Some(false));
+    }
+
+    /// spec-0145 §7: a condition the gate does not lean on is undatable — the
+    /// loop holds wherever its other terms let it, and a term that shuts the
+    /// gate still shuts it.
+    #[test]
+    fn a_condition_not_leaned_on_is_undatable_and_a_shut_term_still_shuts() {
+        let mut l = plan_loop([0, 0, -6]);
+        l.unleaned = vec!["condition/pigs-about".to_string()];
+        let mut st = GateState::default();
+        assert_eq!(st.holds(&l), None, "undatable");
+        st.flags.insert("flag/f".into());
         assert_eq!(st.holds(&l), Some(false));
     }
 }

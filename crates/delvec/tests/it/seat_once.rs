@@ -200,10 +200,12 @@ fn a_seat_under_a_when_is_not_driven() {
             .unwrap();
         for e in bundle.iter_mut() {
             if matches!(e.verb, delvewright_dsl::Verb::SpawnWave { .. }) {
-                e.when = Some(delvewright_dsl::Guard {
-                    requires_flags: vec![delvewright_dsl::FlagId("flag/summoned".into())],
-                    ..Default::default()
-                });
+                e.when = Some(
+                    serde_json::from_value(
+                        serde_json::json!({ "requires_flags": ["flag/summoned"] }),
+                    )
+                    .expect("a guard requiring one flag parses"),
+                );
             }
         }
     });

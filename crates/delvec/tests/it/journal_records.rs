@@ -177,7 +177,8 @@ fn ends(keys: &[String], suffix: &str) -> bool {
 fn the_schema_carries_the_record_and_the_outcome() {
     let quests = delvewright_dsl::stage_schema(delvewright_dsl::Stage::Quests);
     let kinds = quests["$defs"]["Objective"]["oneOf"].as_array().unwrap();
-    assert_eq!(kinds.len(), 5, "five objective kinds");
+    // spec-0145 §5.2 adds the sixth, `when`.
+    assert_eq!(kinds.len(), 6, "six objective kinds");
     for k in kinds {
         assert!(
             k["properties"].get("record").is_some(),

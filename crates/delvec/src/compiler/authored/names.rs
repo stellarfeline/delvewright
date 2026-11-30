@@ -9,6 +9,7 @@
 //! | `within` | what `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…` ([`box_selector_args`]) |
 //! | `body` | `npc/…`, `actor/…`, `wave/…` | the selector the emitter aims an effect at that body with ([`body_name_selector`]) |
 //! | `own` | a path `content/` holds | `<ns>:<path>` |
+//! | `score` | `flag/…`, `state/…`, `condition/…` | a holder and an objective ([`score_read`]) |
 //!
 //! Existence is judged at `delvec validate` ([`Offers`]), from the documents and
 //! the prefab library; coordinates are substituted at `delvec build`
@@ -20,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use delvewright_dsl::Campaign;
 
 use crate::compiler::emit::{BodyName, body_name_selector, box_selector_args};
-use crate::compiler::plan::{Plan, ResolvedAnchor};
+use crate::compiler::plan::{Plan, ResolvedAnchor, score_read};
 use crate::compiler::registry::PrefabRegistry;
 
 /// What a name names.
@@ -36,16 +37,20 @@ pub enum NameKind {
     Body,
     /// An id in the campaign's namespace.
     Own,
+    /// The holder and objective the emitter reads a flag, a datum or a
+    /// condition by.
+    Score,
 }
 
 impl NameKind {
     /// Every kind, in the table's order.
-    pub const ALL: [NameKind; 5] = [
+    pub const ALL: [NameKind; 6] = [
         NameKind::Pos,
         NameKind::Box,
         NameKind::Within,
         NameKind::Body,
         NameKind::Own,
+        NameKind::Score,
     ];
 
     /// The kind as a name writes it.
@@ -56,6 +61,7 @@ impl NameKind {
             NameKind::Within => "within",
             NameKind::Body => "body",
             NameKind::Own => "own",
+            NameKind::Score => "score",
         }
     }
 
@@ -74,6 +80,10 @@ impl NameKind {
             NameKind::Within => "selector arguments `x=…,dx=…,y=…,dy=…,z=…,dz=…`: a box",
             NameKind::Body => "an entity selector of a body, through the tag the engine puts on it",
             NameKind::Own => "an id `<ns>:<path>` in the campaign's namespace",
+            NameKind::Score => {
+                "a score holder and an objective, two tokens: what `if score` and `scoreboard \
+                 players get` take; read only, a flag is 1 once set"
+            }
         }
     }
 }
@@ -219,6 +229,8 @@ pub struct Offers {
     /// Every anchor name the campaign provides, of any shape.
     anchors: BTreeSet<String>,
     ns: String,
+    /// Each `score` id's expansion, from the one function the build expands by.
+    scores: BTreeMap<String, String>,
 }
 
 /// The shapes an anchor has, by what declares it.
@@ -332,7 +344,33 @@ impl Offers {
         for (path, file) in own {
             put(NameKind::Own, path, file.to_string());
         }
+        let mut scores = BTreeMap::new();
+        for flag in delvewright_dsl::produced_flags(c) {
+            put(
+                NameKind::Score,
+                &flag,
+                "a flag an effect, a dialogue option, a trap or a timed gate sets".to_string(),
+            );
+            scores.extend(score_read(c, &flag).map(|r| (flag, r)));
+        }
+        for (i, d) in c.quests.content.state.iter().enumerate() {
+            put(
+                NameKind::Score,
+                d.id.as_str(),
+                format!("quests.json /content/state/{i}"),
+            );
+            scores.extend(score_read(c, d.id.as_str()).map(|r| (d.id.as_str().to_string(), r)));
+        }
+        for (i, d) in c.quests.content.conditions.iter().enumerate() {
+            put(
+                NameKind::Score,
+                d.id.as_str(),
+                format!("quests.json /content/conditions/{i}"),
+            );
+            scores.extend(score_read(c, d.id.as_str()).map(|r| (d.id.as_str().to_string(), r)));
+        }
         Offers {
+            scores,
             rows,
             deferred_anchors: vocab.deferred,
             anchors: shapes.into_keys().chain(vocab.names).collect(),
@@ -422,8 +460,27 @@ impl Offers {
             NameKind::Within => box_selector_args([0; 3], [0; 3]),
             NameKind::Body => body_of(id).map_or_else(String::new, body_name_selector),
             NameKind::Own => format!("{}:{id}", self.ns),
+            // The expansion itself: its objective is under the engine's prefix,
+            // so a store through it is `DW1150` to the one rule that exists.
+            NameKind::Score => self.scores.get(id).cloned().unwrap_or_default(),
         }
     }
+}
+
+/// **What a name stands as on a line read before any coordinate exists**,
+/// from the campaign alone: a stand-in of its shape, and for a `score` the
+/// expansion itself ([`score_read`]); `None` for a body id of no body kind or
+/// a `score` id of no score kind. The one stand-in [`Offers::stand_in`] and a
+/// condition's clause ([`crate::compiler::condition`]) both read.
+pub fn stand_in_of(c: &Campaign, kind: NameKind, id: &str) -> Option<String> {
+    Some(match kind {
+        NameKind::Pos => "0 0 0".to_string(),
+        NameKind::Box => "0 0 0 0 0 0".to_string(),
+        NameKind::Within => box_selector_args([0; 3], [0; 3]),
+        NameKind::Body => body_name_selector(body_of(id)?),
+        NameKind::Own => format!("{}:{id}", crate::compiler::plan::namespace_of(c)),
+        NameKind::Score => score_read(c, id)?,
+    })
 }
 
 /// The body a `body` id names, by its prefix.
@@ -439,28 +496,39 @@ fn body_of(id: &str) -> Option<BodyName<'_>> {
     }
 }
 
+/// **The box a place name stands for in the built world** — an anchor's
+/// region, an area, a site-plan box — or why it has none: what a `box` and a
+/// `within` name expand to ([`expand`]), and where a `when` objective's place
+/// atom stands (spec-0145 §5.2). The one resolution, read before the plan
+/// exists as after.
+pub fn place_box(
+    campaign: &Campaign,
+    areas: &[crate::compiler::plan::AreaPlacement],
+    anchors: &crate::compiler::plan::AnchorTable,
+    id: &str,
+) -> Result<([i32; 3], [i32; 3]), String> {
+    if id.starts_with("anchor/") {
+        let hit = anchors.iter().find(|((_, n), _)| n == id);
+        return match hit {
+            Some((_, ResolvedAnchor::Gate { from, to, .. })) => Ok((
+                std::array::from_fn(|i| from[i].min(to[i])),
+                std::array::from_fn(|i| from[i].max(to[i])),
+            )),
+            Some(_) => Err(format!(
+                "`{id}` resolves to a point in the built world, and a box is asked"
+            )),
+            None => Err(format!("no placed piece provides `{id}`")),
+        };
+    }
+    crate::compiler::horizon::place_bounds_in(campaign, areas, id)
+        .ok_or_else(|| format!("the built world places no `{id}`"))
+}
+
 /// **A name's expansion in the built world** (spec-0144 §4), or why it has
 /// none there.
 pub fn expand(plan: &Plan, kind: NameKind, id: &str) -> Result<String, String> {
     let three = |p: [i32; 3]| format!("{} {} {}", p[0], p[1], p[2]);
-    let boxed = || -> Result<([i32; 3], [i32; 3]), String> {
-        if id.starts_with("anchor/") {
-            let hit = plan.anchors.iter().find(|((_, n), _)| n == id);
-            return match hit {
-                Some((_, ResolvedAnchor::Gate { from, to, .. })) => Ok((
-                    std::array::from_fn(|i| from[i].min(to[i])),
-                    std::array::from_fn(|i| from[i].max(to[i])),
-                )),
-                Some(_) => Err(format!(
-                    "`{id}` resolves to a point in the built world, and `{}` asks a box",
-                    kind.word()
-                )),
-                None => Err(format!("no placed piece provides `{id}`")),
-            };
-        }
-        crate::compiler::horizon::place_bounds(plan, id)
-            .ok_or_else(|| format!("the built world places no `{id}`"))
-    };
+    let boxed = || place_box(plan.campaign, &plan.areas, &plan.anchors, id);
     match kind {
         NameKind::Pos => match plan.anchors.iter().find(|((_, n), _)| n == id) {
             Some((_, ResolvedAnchor::Point { pos, .. })) => Ok(three(*pos)),
@@ -475,6 +543,8 @@ pub fn expand(plan: &Plan, kind: NameKind, id: &str) -> Result<String, String> {
             .map(body_name_selector)
             .ok_or_else(|| format!("`{id}` is no body")),
         NameKind::Own => Ok(format!("{}:{id}", plan.namespace)),
+        NameKind::Score => score_read(plan.campaign, id)
+            .ok_or_else(|| format!("`{id}` is none of a flag, a datum and a condition")),
     }
 }
 

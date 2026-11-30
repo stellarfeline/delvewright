@@ -96,6 +96,9 @@
                   "verb": "opens"
                 },
                 "label": "Read the label.",
+                "requires_conditions": [
+                  "condition/labels-unread"
+                ],
                 "requires_state": [
                   {
                     "op": "at-most",
@@ -337,6 +340,6 @@
       }
     ]
   },
-  "dsl_version": "0.90.0",
+  "dsl_version": "0.91.0",
   "stage": "dialogue"
 }

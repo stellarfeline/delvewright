@@ -446,6 +446,22 @@ fn validate_loaded_with(
                 examined.push(cbind.line());
                 diags.extend(cd);
             }
+            // spec-0145 §2, §8: every condition's clauses — names (DW1146), the
+            // parse (DW1147), ids (DW1148), one test (DW1154), what a `party`
+            // condition reads (DW1155), a flag read as a number (DW1158) — and
+            // that each is read (DW1156) and an objective's gate leans on it
+            // (DW1157), with the binding line, zeroes included.
+            {
+                let offers = delvec::compiler::authored::content::offers(
+                    &campaign,
+                    &prefabs,
+                    &loaded.content,
+                );
+                let (cd, cbind) =
+                    delvec::compiler::condition::check(&campaign, &offers, &loaded.content);
+                examined.push(cbind.line());
+                diags.extend(cd);
+            }
             // On-screen narrate text that overruns the title/subtitle/art width
             // budget (DW0330). Advisory tier — see `textfit` for why this warns
             // rather than rejects. Runs over the English source and every

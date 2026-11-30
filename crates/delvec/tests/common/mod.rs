@@ -1818,7 +1818,7 @@ pub fn redeclare_plan(dir: &Path) {
         detail_plan: read("detail-plan.json"),
         design: read("design.json"),
     };
-    let Ok(c) = delvewright_dsl::parse_campaign(&raw) else {
+    let Ok(c) = parse_raw(&raw) else {
         return;
     };
     let by_id: std::collections::BTreeMap<&str, &delvewright_dsl::Quest> = c
@@ -1838,7 +1838,7 @@ pub fn redeclare_plan(dir: &Path) {
         let acts: std::collections::BTreeSet<delvewright_dsl::Act> = q
             .objectives
             .iter()
-            .flat_map(|o| q.objective_acts(o))
+            .flat_map(|o| q.objective_acts(&c, o))
             .collect();
         v["content"]["quests"][i]["activity"] =
             serde_json::json!(acts.iter().map(|a| a.as_str()).collect::<Vec<_>>());
@@ -1846,11 +1846,43 @@ pub fn redeclare_plan(dir: &Path) {
     std::fs::write(&plan_path, patch_doc(&text, |p| *p = v)).unwrap();
 }
 
+/// **The one door a helper here parses a campaign by**: the compiler's
+/// [`delvec::compiler::load::parse_raw`], which reads the campaign's
+/// conditions, so no helper can hand a proof a campaign whose conditions
+/// nobody read.
+pub fn parse_raw(
+    raw: &delvewright_dsl::RawCampaign,
+) -> Result<delvewright_dsl::Campaign, Vec<delvewright_dsl::Diagnostic>> {
+    delvec::compiler::load::parse_raw(raw)
+}
+
+/// **A trigger that fires when a body enters a counted box** (spec-0145
+/// §5.3): the `on` of a `when` over the census `state`, its condition — one
+/// `party` clause, `if score {{score:<state>}} matches 1..` — declared in the
+/// stage-5 `content` where it is not yet. The condition's id is
+/// `condition/<the datum's local id>`.
+pub fn census_when(content: &mut serde_json::Value, state: &str) -> serde_json::Value {
+    let local = state.strip_prefix("state/").unwrap_or(state);
+    let id = format!("condition/{local}");
+    if !content["conditions"].is_array() {
+        content["conditions"] = serde_json::json!([]);
+    }
+    let list = content["conditions"].as_array_mut().unwrap();
+    if !list.iter().any(|c| c["id"] == id.as_str()) {
+        list.push(serde_json::json!({
+            "id": id,
+            "subject": "party",
+            "test": [format!("if score {{{{score:{state}}}}} matches 1..")],
+        }));
+    }
+    serde_json::json!({ "on": "when", "condition": id })
+}
+
 /// [`redeclare_plan`] for a campaign held in memory: the plan of `raw`
 /// re-declared from the expansion it carries. A campaign that does not parse
 /// is returned unchanged.
 pub fn declared(mut raw: delvewright_dsl::RawCampaign) -> delvewright_dsl::RawCampaign {
-    let Ok(c) = delvewright_dsl::parse_campaign(&raw) else {
+    let Ok(c) = parse_raw(&raw) else {
         return raw;
     };
     let by_id: std::collections::BTreeMap<&str, &delvewright_dsl::Quest> = c
@@ -1869,7 +1901,7 @@ pub fn declared(mut raw: delvewright_dsl::RawCampaign) -> delvewright_dsl::RawCa
             let acts: std::collections::BTreeSet<delvewright_dsl::Act> = q
                 .objectives
                 .iter()
-                .flat_map(|o| q.objective_acts(o))
+                .flat_map(|o| q.objective_acts(&c, o))
                 .collect();
             v["content"]["quests"][i]["activity"] =
                 serde_json::json!(acts.iter().map(|a| a.as_str()).collect::<Vec<_>>());

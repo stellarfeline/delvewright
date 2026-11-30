@@ -30,9 +30,14 @@ pub struct LethalVolumePlan {
     pub staged: Option<StagedGate>,
 }
 
-/// A lethal volume's gate (spec-0088), resolved: the three axes as declared,
-/// and [`Plan::gate_terms`]'s reduction of them — the one reading the emitted
-/// tick guard, the PackTest templates and `death-plan.json` all take.
+/// A lethal volume's gate (spec-0088), resolved: the gate read to act
+/// ([`ActTerms`]) and [`Plan::gate_terms`]'s reduction of it — the reading the
+/// emitted tick guard, the PackTest templates and `death-plan.json` all take.
+///
+/// The three axes hold the gate's own terms with the lowered terms of every
+/// condition it leans on (spec-0145 §5.1); a condition it does not lean on is
+/// in `unleaned`, read shut by a proof that needs the volume live and absent
+/// by one that needs it not to be ([`crate::compiler::nav::liveness_of`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StagedGate {
     /// Flags that must all be set for the volume to kill.
@@ -41,35 +46,27 @@ pub struct StagedGate {
     pub forbids_flags: Vec<String>,
     /// Numeric comparisons (every one on a `party` datum: `DW0953`).
     pub requires_state: Vec<delvewright_dsl::StateCompare>,
-    /// [`Plan::gate_terms`] over the three, in its order.
+    /// Conditions the gate requires and does not lean on (spec-0145 §5.1), by
+    /// id: each one more `if score … matches 1` on the condition's holder in
+    /// the guard, and a term no template drives.
+    pub unleaned: Vec<String>,
+    /// [`Plan::gate_terms`] over the gate, in its order.
     pub terms: Vec<GateTerm>,
 }
 
 impl StagedGate {
-    /// A declared [`delvewright_dsl::Guard`], resolved: its three axes and
-    /// [`gate_terms_of`]'s reduction of them. The one constructor every staged
-    /// object takes — a lethal volume (spec-0088) and a pulse (spec-0102).
-    pub fn of(campaign: &Campaign, g: &delvewright_dsl::Guard) -> Self {
+    /// A declared gate, resolved: read to act ([`ActTerms::of`]) and
+    /// [`gate_terms_of`]'s reduction of it. The one constructor every staged
+    /// object takes — a lethal volume (spec-0088), a pulse (spec-0102) and a
+    /// loop (spec-0086).
+    pub fn of(campaign: &Campaign, gate: delvewright_dsl::gate::Gate<'_>) -> Self {
+        let a = ActTerms::of(campaign, gate);
         StagedGate {
-            requires_flags: g
-                .requires_flags
-                .iter()
-                .map(|f| f.as_str().to_string())
-                .collect(),
-            forbids_flags: g
-                .forbids_flags
-                .iter()
-                .map(|f| f.as_str().to_string())
-                .collect(),
-            requires_state: g.requires_state.clone(),
-            terms: gate_terms_of(
-                campaign,
-                delvewright_dsl::gate::Gate::of(
-                    &g.requires_flags,
-                    &g.forbids_flags,
-                    &g.requires_state,
-                ),
-            ),
+            requires_flags: a.requires_flags,
+            forbids_flags: a.forbids_flags,
+            requires_state: a.requires_state,
+            unleaned: a.unleaned,
+            terms: gate_terms_of(campaign, gate),
         }
     }
 
@@ -94,6 +91,11 @@ impl StagedGate {
                 c.value
             )
         }));
+        out.extend(
+            self.unleaned
+                .iter()
+                .map(|c| format!("requires `{c}` (not leaned on)")),
+        );
         out.join(", ")
     }
 }
@@ -138,7 +140,7 @@ pub(super) fn collect_lethal_volumes(
                     .damage_type
                     .unwrap_or(delvewright_dsl::DamageKind::Generic),
                 shown_by: v.shown_by.clone(),
-                staged: v.when.as_ref().map(|g| StagedGate::of(campaign, g)),
+                staged: v.when.as_ref().map(|_| StagedGate::of(campaign, v.gate())),
             })
         })
         .collect()

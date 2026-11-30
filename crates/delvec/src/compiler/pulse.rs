@@ -123,7 +123,7 @@ pub fn resolve(plan: &Plan) -> Vec<PulsePlan> {
                 floor: p.floor,
                 pitch: p.pitch(),
                 category: p.category.unwrap_or_default(),
-                staged: p.when.as_ref().map(|g| StagedGate::of(c, g)),
+                staged: p.when.as_ref().map(|_| StagedGate::of(c, p.gate())),
             })
         })
         .collect()

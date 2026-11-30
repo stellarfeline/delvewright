@@ -116,7 +116,8 @@ fn one_objective_per_kind_titled_with_its_own_act_is_green() {
     assert_eq!(
         b.line(),
         "act binding (DW1045): 5 of 5 English title(s) read against 5 objective(s); 0 head(s) \
-         the lexicon does not know; 0 untitled; 0 refused"
+         the lexicon does not know; 0 untitled; 0 refused; 0 when objective(s) whose \
+         condition performs no act"
     );
 }
 
@@ -586,7 +587,13 @@ fn a_perturbed_gallery_title_is_refused_by_name() {
     let c = common::campaign_at(&dir);
     let (d, b) = telling::check_acts(&c);
     assert!(d.is_empty(), "the gallery's titles all agree: {d:?}");
-    assert!(b.judged > 0 && b.judged == b.titled, "{}", b.line());
+    // spec-0145 §5.2: a `when` objective whose every atom is a `story` atom
+    // performs no act, so its title is counted and read against nothing.
+    assert!(
+        b.judged > 0 && b.actless > 0 && b.judged + b.actless == b.titled,
+        "{}",
+        b.line()
+    );
 
     let mut c = c;
     // `obj/climb-to-the-mezzanine` (a reach-anchor) titled with a `give` head.

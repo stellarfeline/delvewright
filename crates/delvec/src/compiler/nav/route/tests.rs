@@ -22,6 +22,7 @@ fn a_press_from_outside_the_volume_is_found() {
     let occ = crate::compiler::assembled::occupancy_of(blocks, &BTreeSet::new());
     let w = World::from_occupancy(occ, Premises::geometry_only());
     let mut link = crate::compiler::link::LinkPlan {
+        unleaned: Vec::new(),
         trigger_id: "trigger/t".to_string(),
         on: "use",
         anchor_id: Some("anchor/a".to_string()),
@@ -108,6 +109,7 @@ fn a_link_onto_floor_a_staged_volume_may_hold_live_is_not_standable() {
     let w = World::from_occupancy(occ, Premises::geometry_only());
     let to = [10, 64, 0];
     let link = crate::compiler::link::LinkPlan {
+        unleaned: Vec::new(),
         trigger_id: "trigger/t".to_string(),
         on: "use",
         anchor_id: Some("anchor/a".to_string()),

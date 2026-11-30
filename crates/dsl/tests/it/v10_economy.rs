@@ -335,7 +335,7 @@ fn a_shop_offer_is_a_gate_consumer() {
     let c = campaign(GOOD);
     let mut priced = 0usize;
     let binding = for_each_gate(&c, &mut |site, gate| {
-        if site.consumer == GateConsumer::ShopOffer && !gate.requires_state.is_empty() {
+        if site.consumer == GateConsumer::ShopOffer && !gate.written().requires_state.is_empty() {
             priced += 1;
         }
     });

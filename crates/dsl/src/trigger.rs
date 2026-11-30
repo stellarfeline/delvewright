@@ -85,7 +85,7 @@ pub struct EnvTrigger {
     pub on: TriggerOn,
     /// Flags that must be set before the trigger can fire (DSL v0.4).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_flags: Vec<FlagId>,
+    pub(crate) requires_flags: Vec<FlagId>,
     /// Negative flag gate (DSL v0.6): the trigger is
     /// **suppressed** while ANY listed flag is set (by any player — flags are
     /// campaign state). The dual of `requires_flags`, so an "armed between two
@@ -94,13 +94,18 @@ pub struct EnvTrigger {
     /// `forbids_flags: [flag/asleep]` arms when the cave seals and stands down
     /// the moment the wake beat takes over.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forbids_flags: Vec<FlagId>,
+    pub(crate) forbids_flags: Vec<FlagId>,
     /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison must
     /// hold for this gate to be open. The third field of the one gate, carried by
     /// every gate consumer — never by the verb that first wanted it. Default
     /// empty: no numeric term.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_state: Vec<StateCompare>,
+    pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
     /// Fire at most once (default `true`, mirroring objective completion). Set
     /// `false` to allow re-firing every time the condition is met.
     #[serde(default = "default_true")]
@@ -127,6 +132,31 @@ pub struct EnvTrigger {
 }
 
 impl EnvTrigger {
+    /// A trigger with an **open gate**, `id`, `on` and `effects`, and every
+    /// other field at its document default — for a trigger the compiler lowers
+    /// a declaration to, whose gate the lowering states elsewhere. The fields
+    /// that are not the gate are set on the value it returns.
+    pub fn ungated(id: crate::TriggerId, on: TriggerOn, effects: Vec<QuestEffect>) -> Self {
+        EnvTrigger {
+            id,
+            at: None,
+            prop: None,
+            answers: None,
+            release: false,
+            serves: None,
+            highlight: None,
+            clues: Vec::new(),
+            on,
+            requires_flags: Vec::new(),
+            forbids_flags: Vec::new(),
+            requires_state: Vec::new(),
+            requires_conditions: Vec::new(),
+            once: true,
+            audience: TriggerAudience::Party,
+            effects,
+        }
+    }
+
     /// The anchor this trigger watches, if it watches a place at all. `None`
     /// for `strike-npc`, whose target is a character.
     pub fn at_anchor(&self) -> Option<&str> {
@@ -148,8 +178,20 @@ impl EnvTrigger {
     /// player: it alone is refused by `DW0427`. The DSL-side statement of the
     /// compiler's criterion table (`emit::trigger::press_criterion`), held
     /// equal to it by an agreement test.
-    pub fn attributes_its_actor(&self) -> bool {
-        self.on.attributes_its_actor()
+    ///
+    /// A `when` names the member whose own condition turned true where its
+    /// condition is a `player` one (spec-0145 §5.3), and nobody where it is a
+    /// `party` one; `c` is the campaign that declares it.
+    pub fn attributes_its_actor(&self, c: &crate::Campaign) -> bool {
+        match &self.on {
+            TriggerOn::When { condition } => c
+                .quests
+                .content
+                .conditions
+                .iter()
+                .any(|d| d.id == *condition && d.subject == crate::StateScope::Player),
+            on => on.attributes_its_actor(),
+        }
     }
 }
 
@@ -243,14 +285,18 @@ pub enum TriggerOn {
         /// The assembly (stage-5 `assemblies` ref) whose hitbox is the target.
         assembly: AssemblyId,
     },
-    /// **A body enters a counted box** (spec-0134 §1): fires when the counted
-    /// datum `state` rises from zero — the first body of its set inside its
-    /// box. Named by the datum, so the one count has one home; the datum must
-    /// carry `counts` (`DW1088`). Polled by the census tick, with no acting
-    /// player; with `once: false` it re-arms when the count returns to 0.
-    BodyEnters {
-        /// The counted datum (stage-5 `state` ref carrying `counts`).
-        state: crate::StateId,
+    /// **A condition turns true** (spec-0145 §5.3): fires when the declared
+    /// condition `condition` turns true while the trigger is armed — at once
+    /// where it already holds when the trigger arms — and, with `once: false`,
+    /// at every later turn to true. Polled on the tick and edge-latched, as a
+    /// `step` is. With a `player` condition each member fires it on their own
+    /// turn to true and is its presser; with a `party` condition nobody is
+    /// named. It watches no place: `at`, `prop`, `highlight` and `release` bind
+    /// to nothing on it. A body entering a counted box is the `when` over its
+    /// datum: `if score {{score:state/<census>}} matches 1..`.
+    When {
+        /// The condition (stage-5 `conditions` ref).
+        condition: crate::ConditionId,
     },
     /// **A target block is shot** (spec-0134 §2): a projectile the player
     /// launched lands on the `minecraft:target` the trigger's `prop` places at
@@ -291,7 +337,7 @@ impl TriggerOn {
             TriggerOn::Step => "step",
             TriggerOn::StrikeNpc { .. } => "strike-npc",
             TriggerOn::StrikeAssembly { .. } => "strike-assembly",
-            TriggerOn::BodyEnters { .. } => "body-enters",
+            TriggerOn::When { .. } => "when",
             TriggerOn::Shot => "shot",
             TriggerOn::UseItem { .. } => "use-item",
             TriggerOn::StrikeActor { .. } => "strike-actor",
@@ -335,18 +381,25 @@ impl TriggerOn {
                 | TriggerOn::StrikeAssembly { .. }
                 | TriggerOn::StrikeActor { .. }
                 | TriggerOn::UseActor { .. }
-                | TriggerOn::BodyEnters { .. }
+                | TriggerOn::When { .. }
         )
     }
 
-    /// Whether vanilla names the player whose act this event is — every event
-    /// but an `approach`, which has no carrier entity. The one table
-    /// [`EnvTrigger::attributes_its_actor`] reads.
+    /// Whether the event kind alone names the player whose act it is — every
+    /// event but an `approach`, which has no carrier entity, and a `when`,
+    /// which names a member only where its condition is a member's
+    /// ([`EnvTrigger::attributes_its_actor`] reads the condition). The one
+    /// table the emitter's criterion table is held equal to.
     pub fn attributes_its_actor(&self) -> bool {
-        !matches!(
-            self,
-            TriggerOn::Approach { .. } | TriggerOn::BodyEnters { .. }
-        )
+        !matches!(self, TriggerOn::Approach { .. } | TriggerOn::When { .. })
+    }
+
+    /// The condition a `when` trigger watches (spec-0145 §5.3).
+    pub fn when_condition(&self) -> Option<&crate::ConditionId> {
+        match self {
+            TriggerOn::When { condition } => Some(condition),
+            _ => None,
+        }
     }
 
     /// The actor whose body the trigger rides (spec-0134 §8).
@@ -566,7 +619,9 @@ crate::dw_code! {
 
 crate::dw_code! {
     /// (v0.11; spec-0119) **A press answer addressed to an event nobody is named
-    /// for.** A trigger declares `audience: presser` on an `on: approach`.
+    /// for.** A trigger declares `audience: presser` or `answers` on an `on:
+    /// approach`, or on an `on: when` over a `party` condition (spec-0145
+    /// §5.3), which is one value for the party with no member as its executor.
     ///
     /// A presser is named by the event's own carrier: a right-click on an
     /// interaction entity by `minecraft:player_interacted_with_entity`, a
@@ -596,38 +651,55 @@ crate::dw_code! {
 /// they sit together and are checked over the one trigger authority.
 pub(crate) fn press_answer_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     for (i, t) in c.quests.content.triggers.iter().enumerate() {
-        if t.answers.is_some() && !t.attributes_its_actor() {
+        // Why the event names nobody, in words: an approach is a distance test
+        // with no carrier entity; a `party` condition is one value for the
+        // party, tested with no executor (spec-0145 §5.3).
+        let nobody = match &t.on {
+            TriggerOn::When { condition } => format!(
+                "a `when` over a `party` condition names nobody: `{condition}` is one value for \
+                 the whole party, tested with no member as its executor, so its turn to true is \
+                 nobody's act"
+            ),
+            _ => "an approach names nobody: it is a distance test on the tick, with no entity a \
+                  criterion could report"
+                .to_string(),
+        };
+        let remedy = match &t.on {
+            TriggerOn::When { .. } => {
+                "declare the condition `player`, tested as each member, so each member fires \
+                 the trigger on their own turn to true and is its presser"
+            }
+            _ => "make it a `use`, `strike` or `step` on something the player presses or steps on",
+        };
+        if t.answers.is_some() && !t.attributes_its_actor(c) {
             d.push(Diagnostic::error(
                 TRIGGER_AUDIENCE_UNATTRIBUTABLE,
                 "quests",
                 format!("/content/triggers/{i}/answers"),
                 format!(
                     "trigger `{}` watches a `{}` and declares `answers`, but an answer is told to \
-                     the one player who acted, and an approach names nobody: it is a distance \
-                     test on the tick, with no entity a criterion could report. Prescription: \
-                     make it a `use`, `strike` or `step` on something the player presses or \
-                     steps on, or drop `answers`",
+                     the one player who acted, and {nobody}. Prescription: {remedy}, or drop \
+                     `answers`",
                     t.id,
                     t.on.kind()
                 ),
             ));
         }
-        if t.addresses_presser() && !t.attributes_its_actor() {
+        if t.addresses_presser() && !t.attributes_its_actor(c) {
             d.push(Diagnostic::error(
                 TRIGGER_AUDIENCE_UNATTRIBUTABLE,
                 "quests",
                 format!("/content/triggers/{i}/audience"),
                 format!(
                     "trigger `{}` watches a `{}` and asks for `audience: presser`, but a presser \
-                     needs a carrier that names the player, and an approach has none: it is a \
-                     distance test on the tick, with no entity a criterion could report. A click \
-                     names its player through its interaction entity (a right-click by \
+                     needs a carrier that names the player, and {nobody}. A click names its \
+                     player through its interaction entity (a right-click by \
                      `minecraft:player_interacted_with_entity`, a left-click by \
-                     `minecraft:player_hurt_entity`), and a step through the cell's selector. \
-                     Guessing — hoping the nearest player is the one who came — is the kind of \
-                     downstream folklore this engine refuses (CLAUDE.md: a capability with no \
-                     vanilla primitive under it is excluded, not faked). Prescription: make it a \
-                     `use`, `strike` or `step` trigger on something the player presses, or drop \
+                     `minecraft:player_hurt_entity`), a step through the cell's selector, and a \
+                     `when` over a `player` condition as the member it is tested as. Guessing — \
+                     hoping the nearest player is the one who came — is the kind of downstream \
+                     folklore this engine refuses (CLAUDE.md: a capability with no vanilla \
+                     primitive under it is excluded, not faked). Prescription: {remedy}, or drop \
                      `audience` and let the beat address the party",
                     t.id,
                     t.on.kind()
@@ -735,7 +807,7 @@ pub(crate) fn trigger_effect_flag_checks(c: &Campaign, d: &mut Vec<Diagnostic>) 
     // resolution (DW0172).
     for (i, t) in quests.triggers.iter().enumerate() {
         for_each_trigger_effect_deep(t, |path, eff| {
-            for (n, f) in eff.requires_flags().iter().enumerate() {
+            for (n, f) in eff.gate().written().requires_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
                     d.push(Diagnostic::error(
                         codes::FLAG_UNKNOWN,
@@ -749,7 +821,7 @@ pub(crate) fn trigger_effect_flag_checks(c: &Campaign, d: &mut Vec<Diagnostic>) 
                     ));
                 }
             }
-            for (n, f) in eff.forbids_flags().iter().enumerate() {
+            for (n, f) in eff.gate().written().forbids_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
                     d.push(Diagnostic::error(
                         codes::FLAG_UNKNOWN,
@@ -862,13 +934,24 @@ pub(crate) fn trigger_decl_checks(
                 format!(
                     "trigger `{}` fires on `{}`, whose target is {} — it watches no cell, so \
                      the `at` anchor `{at}` names nothing and would be silently ignored. \
-                     Remove `at`.",
+                     Remove `at`{}.",
                     t.id,
                     t.on.kind(),
-                    match (t.on.npc_target(), t.on.assembly_target()) {
-                        (Some(n), _) => format!("NPC `{n}`'s body"),
-                        (_, Some(m)) => format!("assembly `{m}`'s hitbox"),
+                    match (
+                        t.on.npc_target(),
+                        t.on.assembly_target(),
+                        t.on.when_condition()
+                    ) {
+                        (Some(n), _, _) => format!("NPC `{n}`'s body"),
+                        (_, Some(m), _) => format!("assembly `{m}`'s hitbox"),
+                        (_, _, Some(k)) => format!("condition `{k}` turning true"),
                         _ => "an object".to_string(),
+                    },
+                    if t.on.when_condition().is_some() {
+                        "; a place the condition needs a member in is one of its clauses \
+                         (`if entity @a[{{within:<place>}}]`)"
+                    } else {
+                        ""
                     }
                 ),
             )),
@@ -934,6 +1017,21 @@ pub(crate) fn trigger_decl_checks(
                 )),
                 Some(_) => {}
             }
+        }
+        // spec-0145 §1: the condition a `when` trigger watches is declared.
+        if let Some(k) = t.on.when_condition()
+            && !quests.conditions.iter().any(|cd| cd.id == *k)
+        {
+            d.push(Diagnostic::error(
+                codes::DANGLING_REF,
+                "quests",
+                format!("/content/triggers/{i}/on/condition"),
+                format!(
+                    "`when` trigger `{}` watches `{k}`, which the stage-5 `conditions` list \
+                     never declares. Declare it, or fix the id",
+                    t.id
+                ),
+            ));
         }
         // spec-0134 §2: a shot lands on the target block its prop places.
         if matches!(t.on, TriggerOn::Shot) {
@@ -1001,7 +1099,7 @@ pub(crate) fn trigger_decl_checks(
                 ),
             ));
         }
-        for (m, f) in t.requires_flags.iter().enumerate() {
+        for (m, f) in t.gate().written().requires_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
                 d.push(Diagnostic::error(
                     codes::FLAG_UNKNOWN,
@@ -1017,7 +1115,7 @@ pub(crate) fn trigger_decl_checks(
         }
         // v0.6: trigger-level `forbids_flags` — same unknown-flag treatment as
         // `requires_flags` (DW0172).
-        for (m, f) in t.forbids_flags.iter().enumerate() {
+        for (m, f) in t.gate().written().forbids_flags.iter().enumerate() {
             if !flags.contains(f.as_str()) {
                 d.push(Diagnostic::error(
                     codes::FLAG_UNKNOWN,
@@ -1065,8 +1163,11 @@ crate::dw_code! {
     /// `requires_item`; `not_yet` on a press with no shut state; `done` on one
     /// with no settled state, on a released one, or on a gate's own answer;
     /// `release` on a block pressed on its own or on a pressable with no settled
-    /// state; `serves: {gate}` naming an anchor nothing seals; `prop` on a
-    /// gate's own answer. An inert declaration is refused, never ignored.
+    /// state, or on a trigger no hand presses (an approach, a `when`, a shot, an
+    /// item raised); `answers` on a trigger no hand presses that names its
+    /// actor (a shot, an item raised, a `when` that names its member);
+    /// `serves: {gate}` naming an anchor nothing seals; `prop` on a gate's own
+    /// answer. An inert declaration is refused, never ignored.
     pub const PRESS_ANSWER_INERT: DwCode = DwCode::new("DW1052", ExitTier::Build);
 }
 
@@ -1316,9 +1417,9 @@ impl PressSite<'_> {
     }
 }
 
-/// Whether a trigger's own gate can be shut: any of its three gate terms.
+/// Whether a trigger's own gate can be shut: any of its gate terms.
 fn trigger_gated(t: &EnvTrigger) -> bool {
-    !t.requires_flags.is_empty() || !t.forbids_flags.is_empty() || !t.requires_state.is_empty()
+    !t.gate().written().is_empty()
 }
 
 /// The gate anchors a `shortcut` seals from load.
@@ -1401,6 +1502,24 @@ pub fn answers_mut(
     }
 }
 
+/// The kind of press a trigger of event `on` is, or `None` where no hand
+/// presses it: an approach, a condition turning true, a shot landing on a
+/// target, an item held in use.
+fn press_sites_kind(on: &TriggerOn) -> Option<PressKind> {
+    match on {
+        TriggerOn::Use | TriggerOn::UseActor { .. } => Some(PressKind::Use),
+        TriggerOn::Strike
+        | TriggerOn::StrikeNpc { .. }
+        | TriggerOn::StrikeAssembly { .. }
+        | TriggerOn::StrikeActor { .. } => Some(PressKind::Strike),
+        TriggerOn::Step => Some(PressKind::Step),
+        TriggerOn::Approach { .. }
+        | TriggerOn::When { .. }
+        | TriggerOn::Shot
+        | TriggerOn::UseItem { .. } => None,
+    }
+}
+
 /// **Every interaction point the document declares** (spec-0117 §3a), with its
 /// states: `interact` objectives, triggers (every kind but `approach`), shortcut
 /// unlocks, bonfires, shops and both disarms. Deterministic: declaration order,
@@ -1450,19 +1569,8 @@ pub fn press_sites(c: &Campaign) -> Vec<PressSite<'_>> {
         }
     }
     for (ti, t) in quests.triggers.iter().enumerate() {
-        let kind = match &t.on {
-            TriggerOn::Use | TriggerOn::UseActor { .. } => PressKind::Use,
-            TriggerOn::Strike
-            | TriggerOn::StrikeNpc { .. }
-            | TriggerOn::StrikeAssembly { .. }
-            | TriggerOn::StrikeActor { .. } => PressKind::Strike,
-            TriggerOn::Step => PressKind::Step,
-            // No hand presses these: a census, a shot landing on a target, an
-            // item held in use.
-            TriggerOn::Approach { .. }
-            | TriggerOn::BodyEnters { .. }
-            | TriggerOn::Shot
-            | TriggerOn::UseItem { .. } => continue,
+        let Some(kind) = press_sites_kind(&t.on) else {
+            continue;
         };
         let (serves_shut, serves_settled) = match &t.serves {
             None => (false, false),
@@ -1715,6 +1823,50 @@ pub fn press_checks(c: &Campaign) -> (Vec<Diagnostic>, PressBinding) {
         .collect();
     let story_gates = story_gate_anchors(c);
     let sc_gates = shortcut_gates(c);
+    // DW1052 over a trigger that is no press at all (spec-0145 §5.3): no hand
+    // presses an approach, a `when`, a shot or an item raised, so no block of
+    // its is boxed and released, and none has a press for an answer to
+    // follow. Such a field binds to nothing. (`answers` on an event that names
+    // nobody is `DW0427`'s, which asks who would be told.)
+    for (ti, t) in c.quests.content.triggers.iter().enumerate() {
+        if press_sites_kind(&t.on).is_some() {
+            continue;
+        }
+        let mut inert = |field: &str, why: &str| {
+            d.push(Diagnostic::error(
+                PRESS_ANSWER_INERT,
+                "quests",
+                format!("/content/triggers/{ti}/{field}"),
+                format!(
+                    "trigger `{}` is a `{}` and declares `{field}`, and {why}. An inert \
+                     declaration is refused, never ignored. Prescription: drop `{field}`",
+                    t.id,
+                    t.on.kind()
+                ),
+            ));
+        };
+        if t.release {
+            inert(
+                "release",
+                "no hand presses this event, so no block of it is boxed to be released",
+            );
+        }
+        // `answers` on an event that names its actor and is no press: a
+        // member's `when`, a shot, an item raised. (One that names nobody — an
+        // approach, a party `when` — is `DW0427`'s.)
+        if t.answers.is_some() && t.attributes_its_actor(c) {
+            inert(
+                "answers",
+                if t.on.when_condition().is_some() {
+                    "a condition turning true is no press: nothing is pressed before its window \
+                     or after it is done, so no line could ever be said"
+                } else {
+                    "this event is no press: no hand presses a block or a body of it before its \
+                     window or after it is done, so no line could ever be said"
+                },
+            );
+        }
+    }
     for site in press_sites(c) {
         if site.kind != PressKind::Step {
             b.pressables += 1;

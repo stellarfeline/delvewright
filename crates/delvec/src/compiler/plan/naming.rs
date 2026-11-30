@@ -112,6 +112,12 @@ pub fn flag_score(flag_id: &str) -> String {
 pub fn state_score(state_id: &str) -> String {
     format!("dw.s_{}", safe_local(state_id))
 }
+/// Scoreboard objective holding a declared condition's value (spec-0145 §3):
+/// 1 while the condition holds and 0 while it does not, on [`PARTY`] for a
+/// `party` condition and on each member for a `player` one.
+pub fn condition_score(condition_id: &str) -> String {
+    format!("dw.c_{}", safe_local(condition_id))
+}
 
 /// The per-player tag marking "this player's `player`-scoped data are seeded to
 /// their declared initials" (DSL v0.10). Player tags live in player data, so the

@@ -138,21 +138,26 @@ pub struct DialogueOption {
     /// `set-flag` effect (quest or dialogue). Validation guarantees a flag-gated
     /// option cannot be the only way to complete a `talk-to` (`DW0191`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_flags: Vec<FlagId>,
+    pub(crate) requires_flags: Vec<FlagId>,
     /// Negative flag gate (DSL v0.6): the option is
     /// **hidden** (and its `/trigger` handler inert) while ANY listed flag is set
     /// for the player — the dual of `requires_flags`. A `forbids_flags`-gated
     /// option counts as *gated* for the `DW0191` deadlock guard: it can be
     /// suppressed at any point, so it cannot be the only completing path.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forbids_flags: Vec<FlagId>,
+    pub(crate) forbids_flags: Vec<FlagId>,
     /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison must
     /// hold for this gate to be open. The third field of the one gate, carried by
     /// every gate consumer — never by the verb that first wanted it. Default
     /// empty: no numeric term. A `requires_state`-gated option counts as
     /// *gated* for `DW0191`, as a flag-gated one does.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_state: Vec<StateCompare>,
+    pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
     /// Effects fired when this option is chosen.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<DialogueEffect>,
@@ -579,7 +584,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
     for (i, tree) in c.dialogue.content.dialogues.iter().enumerate() {
         for (j, node) in tree.nodes.iter().enumerate() {
             for (k, opt) in node.options.iter().enumerate() {
-                for (m, f) in opt.requires_flags.iter().enumerate() {
+                for (m, f) in opt.gate().written().requires_flags.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
                         d.push(Diagnostic::error(
                             codes::FLAG_UNKNOWN,
@@ -603,7 +608,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
     for (i, tree) in c.dialogue.content.dialogues.iter().enumerate() {
         for (j, node) in tree.nodes.iter().enumerate() {
             for (k, opt) in node.options.iter().enumerate() {
-                for (m, f) in opt.forbids_flags.iter().enumerate() {
+                for (m, f) in opt.gate().written().forbids_flags.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
                         d.push(Diagnostic::error(
                             codes::FLAG_UNKNOWN,
@@ -641,7 +646,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
                             .entry(npc)
                             .or_default()
                             .insert(objective.as_str());
-                        if opt.gate().is_empty() {
+                        if opt.gate().written().is_empty() {
                             ungated_completes
                                 .entry(npc)
                                 .or_default()

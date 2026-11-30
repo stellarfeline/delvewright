@@ -167,6 +167,9 @@ pub(super) fn emit_functions(
             plan::state_score(st.id.as_str())
         ));
     }
+    // spec-0145 §3: each condition's objective, each `party` one seeded to 0.
+    // Empty for a campaign that declares none.
+    setup.extend(condition::condition_setup(plan));
     for st in declared_states(c) {
         if st.scope == StateScope::Party {
             setup.push(format!(
@@ -873,7 +876,9 @@ pub(super) fn emit_functions(
     fns.push(("setup_finish".to_string(), lines(&setup)));
 
     // --- tick ---
-    let mut tick: Vec<String> = Vec::new();
+    // spec-0145 §3: the condition tick first, before every other reader of
+    // the tick. Empty for a campaign that declares no condition.
+    let mut tick: Vec<String> = condition::condition_tick_call(plan);
     // The ground's chunk gate first, while `#placed` is 3 (only a campaign with
     // mass sets it). Then the placement retry loop: until every sentinel
     // verifies, re-place and re-check each tick (idempotent). Gated on
@@ -1277,6 +1282,24 @@ pub(super) fn emit_functions(
                         safe_obj_fn(id.as_str())
                     ));
                 }
+                // spec-0145 §5.2: a `when` completes while its condition
+                // holds and it is pending — a level, polled here. Its term is
+                // the gate's own reading of the condition
+                // (`plan::condition_gate_terms`): a story-only condition as its
+                // lowered terms, any other as its score on the party's holder
+                // or, for a `player` condition, on the member, who is the
+                // first to complete it and its completing player.
+                Objective::When { id, condition, .. } => {
+                    let terms: String = plan::condition_gate_terms(c, condition.as_str())
+                        .iter()
+                        .map(|t| format!(" {}", t.clause(false)))
+                        .collect();
+                    tick.push(format!(
+                        "execute as @a{}{terms} run function {ns}:complete_{}",
+                        pending_guard(plan, o, &qa),
+                        safe_obj_fn(id.as_str())
+                    ));
+                }
                 Objective::TalkTo { .. } => {}
             }
         }
@@ -1562,9 +1585,12 @@ pub(super) fn emit_functions(
     fns.extend(grant_fns(plan));
     fns.extend(cutscene_fns(plan, moves, actor_moves));
     fns.extend(env_trigger_fns(plan, chrome));
-    // spec-0134 §1: the census tick and each `body-enters` dispatch. Empty
-    // for a campaign that counts nothing -> byte-identical.
-    fns.extend(census::census_fns(plan, chrome));
+    // spec-0134 §1: the census tick. Empty for a campaign that counts
+    // nothing -> byte-identical.
+    fns.extend(census::census_fns(plan));
+    // spec-0145 §3: the condition tick. Empty for a campaign that declares
+    // no condition -> byte-identical.
+    fns.extend(condition::condition_fns(plan));
     fns.extend(trap_fns(plan, trap_gates));
     // spec-0022: the proven per-cell volley geometry and the settled collapse
     // debris. Empty for a campaign using neither verb (byte-identical).

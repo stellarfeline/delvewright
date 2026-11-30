@@ -17,7 +17,11 @@ use super::*;
 /// What a PackTest cannot observe is the `playsound` itself: it is a
 /// client-bound packet. The command-tree walk proves the line well-formed, and
 /// the bot hears it (`harness/src/pulse.ts`).
-pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
+///
+/// A gated pulse whose gate requires a condition it does not lean on
+/// (spec-0145 §5.1) has neither template — no template opens or shuts that
+/// gate — and both are skipped by name ([`Skip`]).
+pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
     for p in crate::compiler::pulse::resolve(plan) {
@@ -48,6 +52,28 @@ pub(super) fn emit_pulse_packtests(plan: &Plan, out: &mut BuildOutput) {
             );
             continue;
         };
+        if !gate.unleaned.is_empty() {
+            // The beat's body is still run, so the suite reaches every body it
+            // writes (`DW0811`); nothing is asserted of it.
+            let mut t = packtest_header(&format!(
+                "{title}: pulse `{}` — its gate requires a condition no template brings about",
+                p.id
+            ));
+            t.push(skip(
+                skips,
+                format!("pulse_{s}, pulse_{s}_shut"),
+                gate.unleaned.clone(),
+            ));
+            t.push(own_queue.clone());
+            t.push(format!("function {ns}:pulse_{s}"));
+            t.push(clear.clone());
+            t.push(format!("scoreboard players reset {cleared}"));
+            out.insert(
+                format!("packtest-datapack/data/{ns}/test/pulse_{s}.mcfunction"),
+                lines(&t).into_bytes(),
+            );
+            continue;
+        }
         // --- the open half ---
         let edge = format!(
             "execute {} unless score {holder} matches 1 run function {ns}:pulse_{s}",

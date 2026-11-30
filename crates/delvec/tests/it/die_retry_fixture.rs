@@ -56,7 +56,7 @@ use delvec::compiler::commands::CommandTree;
 use delvec::compiler::emit::{self, BuildOutput};
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::PrefabRegistry;
-use delvewright_dsl::{Campaign, RawCampaign, parse_campaign};
+use delvewright_dsl::{Campaign, RawCampaign};
 
 fn fixture_dir() -> std::path::PathBuf {
     common::compiler_fixtures_dir().join("die-retry")
@@ -64,7 +64,7 @@ fn fixture_dir() -> std::path::PathBuf {
 
 fn parse_dir(dir: &std::path::Path) -> Campaign {
     let read = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap();
-    parse_campaign(&RawCampaign {
+    crate::common::parse_raw(&RawCampaign {
         world: read("world.json"),
         npcs: read("npcs.json"),
         classes: read("classes.json"),
@@ -213,9 +213,11 @@ fn fixture_with_an_unattended_trigger(
                            "of": of}
             }]),
         );
+        let on = common::census_when(&mut q["content"], "state/guards-at-the-stone");
+        let content = q["content"].as_object_mut().unwrap();
         let mut trigger = serde_json::json!({
             "id": "trigger/stone-overrun",
-            "on": {"on": "body-enters", "state": "state/guards-at-the-stone"},
+            "on": on,
             "requires_state": [{"state": "state/guards-at-the-stone", "op": "at-least", "value": 1}],
             "forbids_flags": ["flag/stone-overrun"],
             "effects": [
@@ -310,6 +312,10 @@ fn a_fight_whose_bodies_may_fire_an_unperformed_trigger_names_it() {
     common::patch_file(&spent.join("quests.json"), |q| {
         q["content"]["quests"][1]["objectives"][0]["requires_flags"] =
             serde_json::json!(["flag/summoned", "flag/stone-overrun"]);
+        // The census counts no guard until the talk seats the wave, so the
+        // trigger, and the fight it arms, come after the talk: unannounced,
+        // the fight owes no line from the talk's stand (`DW0863`).
+        q["content"]["quests"][1]["objectives"][0]["announcement"] = serde_json::json!("hidden");
     });
     let campaign = parse_dir(&spent);
     let out = build(&campaign, &spent);

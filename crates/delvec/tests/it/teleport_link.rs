@@ -263,6 +263,43 @@ fn a_flag_the_step_before_sets_opens_the_link() {
     build(&campaign("open-flag", |_| {})).green();
 }
 
+/// **A condition is a term of the link's gate** (spec-0145 §7): a condition
+/// the trigger leans on holds the link shut where its lowered flag is not yet
+/// held, though the trigger's own fields state nothing, and a condition it
+/// does not lean on (a body the engine does not own) is read shut, so no leg
+/// rests on the link. Each is `DW0311` at the leg into the far shore.
+#[test]
+fn a_condition_on_the_trigger_holds_the_link_shut() {
+    let landed = json!([{
+        "type": "set-flag", "flag": "flag/landed",
+        "happening": {"verb": "gains", "subject": "anchor/far-shore",
+                      "text": "The far shore is reached."}
+    }]);
+    let cases = [
+        (
+            "leaned",
+            json!({"id": "condition/landed", "subject": "party",
+                   "test": ["if score {{score:flag/landed}} matches 1"]}),
+        ),
+        (
+            "opaque",
+            json!({"id": "condition/landed", "subject": "party",
+                   "test": ["if entity @e[type=minecraft:pig]"]}),
+        ),
+    ];
+    for (name, cond) in cases {
+        let run = build(&campaign(&format!("shut-condition-{name}"), |q| {
+            q["content"]["conditions"] = json!([cond]);
+            trigger_mut(q)["requires_conditions"] = json!(["condition/landed"]);
+            q["content"]["quests"][0]["on_objective_complete"]["obj/far-shore"] = landed.clone();
+        }));
+        let line = run.refused("DW0311");
+        assert!(line.contains("`trigger/tiller`"), "{name}: {line}");
+        assert!(line.contains("shut at this step"), "{name}: {line}");
+        println!("{name}: {line}");
+    }
+}
+
 #[test]
 fn a_state_term_the_paths_writes_leave_false_holds_the_link_shut() {
     // `state/tide` starts at 0 and nothing on the path writes it, so the

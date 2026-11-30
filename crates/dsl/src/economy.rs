@@ -144,29 +144,22 @@ pub struct ShopOffer {
     pub tooltip: Option<String>,
     /// Flags that must all be set for this offer to be shown (the one gate).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_flags: Vec<FlagId>,
+    pub(crate) requires_flags: Vec<FlagId>,
     /// Flags whose being set hides this offer (the one gate).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forbids_flags: Vec<FlagId>,
+    pub(crate) forbids_flags: Vec<FlagId>,
     /// Numeric gate terms (the one gate) — **this is where a price lives**.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_state: Vec<StateCompare>,
+    pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
     /// What choosing this offer does. Effect root R8; runs with the choosing
     /// player as the acting player, so a `player`-scoped datum is writable here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<QuestEffect>,
-}
-
-impl ShopOffer {
-    /// This offer's whole gate, as one value (DSL v0.10) — see
-    /// [`crate::gate::Gate`].
-    pub fn gate(&self) -> crate::gate::Gate<'_> {
-        crate::gate::Gate::of(
-            &self.requires_flags,
-            &self.forbids_flags,
-            &self.requires_state,
-        )
-    }
 }
 
 /// How much of a datum a death forfeits into a [`Stake`] (DSL v0.10, spec-0032).
@@ -678,18 +671,18 @@ fn effect_lists(c: &Campaign) -> Vec<EffectList<'_>> {
         // judged on the effects' own guards alone.
         let (context, context_path): (Vec<StateCompare>, Option<String>) = match site.owner {
             crate::effects::EffectRootOwner::Trigger(t) => (
-                t.gate().requires_state.to_vec(),
+                t.gate().written().requires_state.to_vec(),
                 Some(trim_suffix(&site.path, "/effects")),
             ),
             crate::effects::EffectRootOwner::TrapPayload(t) => (
-                t.gate().requires_state.to_vec(),
+                t.gate().written().requires_state.to_vec(),
                 Some(trim_suffix(&site.path, "/payload")),
             ),
             crate::effects::EffectRootOwner::ShopOffer(shop) => {
                 let offer = offer_index(&site.path).and_then(|i| shop.offers.get(i));
                 (
                     offer
-                        .map(|o| o.gate_view().requires_state.to_vec())
+                        .map(|o| o.gate().written().requires_state.to_vec())
                         .unwrap_or_default(),
                     Some(trim_suffix(&site.path, "/effects")),
                 )
@@ -723,7 +716,7 @@ fn nested_lists<'a>(
         out.push(EffectList {
             path: lpath.clone(),
             stage,
-            context: eff.requires_state().to_vec(),
+            context: eff.gate().written().requires_state.to_vec(),
             context_path: Some(format!("{path}/when")),
             effects: list,
         });
@@ -785,7 +778,7 @@ fn ceiling_of(terms: &[&StateCompare], state: &str) -> Option<i32> {
 fn in_scope<'a>(list: &'a EffectList<'_>, eff: &'a QuestEffect) -> Vec<&'a StateCompare> {
     list.context
         .iter()
-        .chain(eff.requires_state().iter())
+        .chain(eff.gate().written().requires_state.iter())
         .collect()
 }
 
@@ -920,11 +913,14 @@ fn judge(list: &EffectList<'_>, state: &str, d: &mut Vec<Diagnostic>) {
 /// purchase" rather than a place a datum happens to move.
 fn priced_elsewhere(list: &EffectList<'_>, state: &str, skip: usize) -> bool {
     list.context.iter().any(|t| t.state.as_str() == state)
-        || list
-            .effects
-            .iter()
-            .enumerate()
-            .any(|(j, e)| j != skip && e.requires_state().iter().any(|t| t.state.as_str() == state))
+        || list.effects.iter().enumerate().any(|(j, e)| {
+            j != skip
+                && e.gate()
+                    .written()
+                    .requires_state
+                    .iter()
+                    .any(|t| t.state.as_str() == state)
+        })
 }
 
 /// The clause naming the enclosing gate, when the list has one — a creator whose

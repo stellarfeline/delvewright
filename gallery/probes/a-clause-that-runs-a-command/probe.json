@@ -1,0 +1,13 @@
+{
+  "code": "DW1154",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/conditions/8/test/0",
+      "value": "if score #marks gallery.count matches 3.. run say counted"
+    }
+  ],
+  "units": [],
+  "why": "The Count's clause given a `run` after its test. A condition reads and does nothing else; the engine writes the line that runs. Refused at the clause, saying a clause is the test alone. It declares no unit."
+}
