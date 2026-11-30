@@ -561,14 +561,36 @@ impl<'a> Flow<'a> {
         owed || self.act_enabled(act, st)
     }
 
-    /// Whether ambient act `id`'s own gate holds at `st`.
+    /// Whether ambient act `id`'s own gate holds at `st`. A term on a counted
+    /// datum is answered by the census the act's own step performs
+    /// (`StateCompare::census_bodies`, spec-0134 §1) — the state-gate walk's
+    /// reading — since the step puts the bodies in the box before it acts;
+    /// but only once a body it counts can stand in the world: a census no
+    /// wave has fed yet reads its zero ([`census_feeds`]), and no step puts a
+    /// body there that does not exist.
+    ///
+    /// [`census_feeds`]: super::census_feeds
     fn act_enabled(&self, id: &str, st: &ReplayState) -> bool {
         let Some(b) = self.acts().bundles.get(id) else {
             return false;
         };
+        let counted = |t: &StateCompare| {
+            self.c
+                .quests
+                .content
+                .state_decl(t.state.as_str())
+                .is_some_and(|d| d.counts.is_some())
+        };
         b.requires.iter().all(|f| st.flags.contains(f))
             && !b.forbids.iter().any(|f| st.flags.contains(f))
             && b.state.iter().all(|t| {
+                if counted(t) {
+                    let unfed = self.census_feed.contains_key(t.state.as_str())
+                        && matches!(st.state.get(t.state.as_str()), Some(Datum::Known(_)));
+                    if !unfed {
+                        return t.holds(t.census_bodies());
+                    }
+                }
                 match st
                     .state
                     .get(t.state.as_str())
@@ -748,7 +770,7 @@ impl<'a> Flow<'a> {
     /// data), once.
     fn debt_credit(&self, g: &GatedFlag, paid: &BTreeSet<String>) -> bool {
         if let Some(t) = &g.trigger {
-            return paid.contains(t);
+            return paid.contains(t) || self.is_consequence(t);
         }
         match &g.act {
             Some(a) if self.acts().elective_ids.contains(a) => false,
@@ -779,6 +801,7 @@ impl<'a> Flow<'a> {
         for g in self.ambient.iter().filter(|g| g.flag == flag) {
             if let Some(t) = &g.trigger
                 && open(t)
+                && !self.is_consequence(t)
                 && !out.contains(&Payer::Trigger(t.clone()))
             {
                 out.push(Payer::Trigger(t.clone()));
@@ -1345,13 +1368,18 @@ impl<'a> Flow<'a> {
         let mut data: BTreeSet<String> = BTreeSet::new();
         let mut read = |g: delvewright_dsl::Gate<'_>| {
             flags.extend(
-                g.requires_flags
+                g.to_act(delvewright_dsl::Conditions::of(self.c))
+                    .requires_flags()
                     .iter()
-                    .chain(g.forbids_flags)
+                    .chain(
+                        g.to_act(delvewright_dsl::Conditions::of(self.c))
+                            .forbids_flags(),
+                    )
                     .map(|f| f.as_str().to_string()),
             );
             data.extend(
-                g.requires_state
+                g.to_act(delvewright_dsl::Conditions::of(self.c))
+                    .requires_state()
                     .iter()
                     .map(|t| t.state.as_str().to_string()),
             );
@@ -1458,15 +1486,19 @@ impl<'a> Flow<'a> {
             .filter(|q| q.mandatory)
             .map(|q| q.id.as_str())
             .collect();
-        let mut gated_data: BTreeSet<&str> = BTreeSet::new();
+        let mut gated_data: BTreeSet<String> = BTreeSet::new();
         let mut slain: BTreeSet<&str> = BTreeSet::new();
         for q in &content.quests {
             if !mandatory.contains(q.id.as_str()) {
                 continue;
             }
             for o in &q.objectives {
-                for t in o.requires_state() {
-                    gated_data.insert(t.state.as_str());
+                for t in o
+                    .gate()
+                    .to_act(delvewright_dsl::Conditions::of(self.c))
+                    .requires_state()
+                {
+                    gated_data.insert(t.state.as_str().to_string());
                 }
                 if let Objective::Kill { wave, .. } = o {
                     slain.insert(wave.as_str());
@@ -1504,17 +1536,42 @@ impl<'a> Flow<'a> {
                         (
                             "trigger",
                             None,
-                            names(&t.requires_flags),
-                            names(&t.forbids_flags),
-                            t.requires_state.clone(),
-                            debts.contains(t.id.as_str()) || opens || presses || link,
+                            names(
+                                t.gate()
+                                    .to_act(delvewright_dsl::Conditions::of(self.c))
+                                    .requires_flags(),
+                            ),
+                            names(
+                                t.gate()
+                                    .to_act(delvewright_dsl::Conditions::of(self.c))
+                                    .forbids_flags(),
+                            ),
+                            t.gate()
+                                .to_act(delvewright_dsl::Conditions::of(self.c))
+                                .requires_state()
+                                .to_vec(),
+                            // spec-0145 §5.3: a consequence fires by itself
+                            // in every world.
+                            debts.contains(t.id.as_str())
+                                || opens
+                                || presses
+                                || link
+                                || self.is_consequence(t.id.as_str()),
                         )
                     }
                     delvewright_dsl::EffectRootOwner::TrapPayload(t) => (
                         "trap",
                         Some("springing a trap has no harness step kind"),
-                        names(&t.requires_flags),
-                        names(&t.forbids_flags),
+                        names(
+                            t.gate()
+                                .to_act(delvewright_dsl::Conditions::of(self.c))
+                                .requires_flags(),
+                        ),
+                        names(
+                            t.gate()
+                                .to_act(delvewright_dsl::Conditions::of(self.c))
+                                .forbids_flags(),
+                        ),
                         Vec::new(),
                         false,
                     ),
@@ -1536,9 +1593,32 @@ impl<'a> Flow<'a> {
                         (
                             "shop-offer",
                             Some("a shop purchase has no harness step kind"),
-                            offer.map(|o| names(&o.requires_flags)).unwrap_or_default(),
-                            offer.map(|o| names(&o.forbids_flags)).unwrap_or_default(),
-                            offer.map(|o| o.requires_state.clone()).unwrap_or_default(),
+                            offer
+                                .map(|o| {
+                                    names(
+                                        o.gate()
+                                            .to_act(delvewright_dsl::Conditions::of(self.c))
+                                            .requires_flags(),
+                                    )
+                                })
+                                .unwrap_or_default(),
+                            offer
+                                .map(|o| {
+                                    names(
+                                        o.gate()
+                                            .to_act(delvewright_dsl::Conditions::of(self.c))
+                                            .forbids_flags(),
+                                    )
+                                })
+                                .unwrap_or_default(),
+                            offer
+                                .map(|o| {
+                                    o.gate()
+                                        .to_act(delvewright_dsl::Conditions::of(self.c))
+                                        .requires_state()
+                                        .to_vec()
+                                })
+                                .unwrap_or_default(),
                             false,
                         )
                     }
@@ -1578,7 +1658,11 @@ impl<'a> Flow<'a> {
                 bundles.insert(
                     id.clone(),
                     ActBundle {
-                        requires: names(&t.requires_flags),
+                        requires: names(
+                            t.gate()
+                                .to_act(delvewright_dsl::Conditions::of(self.c))
+                                .requires_flags(),
+                        ),
                         forbids: Vec::new(),
                         state: Vec::new(),
                         effects: None,
@@ -1683,7 +1767,7 @@ impl<'a> Flow<'a> {
                 other => crate::compiler::ending::act_of_owner(other, &site.path)
                     .is_some_and(|a| electives.contains(&a)),
             };
-            collect_undated_writes(list, !dated, &mut still);
+            collect_undated_writes(list, !dated, &mut still, delvewright_dsl::Conditions::of(c));
         });
         for s in &c.quests.content.stakes {
             still.insert(s.state.as_str().to_string());

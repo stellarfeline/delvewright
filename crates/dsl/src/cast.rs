@@ -169,17 +169,22 @@ pub struct CastPlacement {
     /// Branch gate (per-branch casts): this placement describes the world only
     /// once every listed flag is set. Mirrors an option's `requires_flags`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_flags: Vec<FlagId>,
+    pub(crate) requires_flags: Vec<FlagId>,
     /// Negative branch gate: this placement describes the world only while no
     /// listed flag is set. Mirrors an option's `forbids_flags`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forbids_flags: Vec<FlagId>,
+    pub(crate) forbids_flags: Vec<FlagId>,
     /// Numeric gate terms (DSL v0.10, spec-0031): every listed comparison must
     /// hold for this gate to be open. The third field of the one gate, carried by
     /// every gate consumer — never by the verb that first wanted it. Default
     /// empty: no numeric term.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_state: Vec<StateCompare>,
+    pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
 }
 
 /// What an NPC's right-click offers for a quest's duration.

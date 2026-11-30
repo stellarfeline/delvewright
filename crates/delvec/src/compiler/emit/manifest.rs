@@ -598,6 +598,35 @@ pub(super) fn critical_path_json(
                     }
                     v
                 }
+                // Format 19 (spec-0145 §5.2): a `when` — walk to `stand`, the
+                // cell the build proved the party reaches inside `place`, where
+                // the condition names a place; hold `items`; wait for the
+                // objective's marker. The census rows its `story` terms need
+                // ride on it as on every gated step. Format 20 (§5.3): it names
+                // exactly one of `objective` and `trigger` — a `when` trigger
+                // the path performs passes on the trigger's own fired marker.
+                Step::When { of, place, pos, items, hand } => {
+                    let mut v = match of {
+                        plan::WhenOf::Objective(id) => json!({
+                            "action": "when", "objective": id, "items": items, "hand": hand,
+                        }),
+                        plan::WhenOf::Trigger(id) => json!({
+                            "action": "when", "trigger": id, "items": items, "hand": hand,
+                        }),
+                    };
+                    if let (Some((lo, hi)), Some(obj)) = (place, v.as_object_mut()) {
+                        let stand = plan
+                            .act_stances
+                            .get()
+                            .and_then(|m| m.get(of.id()))
+                            .copied()
+                            .or(*pos);
+                        obj.insert("pos".to_string(), json!(pos));
+                        obj.insert("stand".to_string(), json!(stand));
+                        obj.insert("place".to_string(), json!({ "lo": lo, "hi": hi }));
+                    }
+                    v
+                }
                 Step::AssertComplete { objective, value } => {
                     let mut v = json!({
                         "action": "assert-complete", "scoreboard": { "objective": objective, "value": value }
@@ -933,9 +962,9 @@ pub(super) fn path_aftermath(plan: &Plan, fired: &BTreeSet<String>) -> Vec<Value
 /// `region` the box's corners, `count` the bodies the term needs. In
 /// declaration order; empty for a step whose gate reads no census.
 /// **One census per datum a step reads**, with the bodies it places: a
-/// `body-enters` deed's own term and the trigger's gate on the same datum are
-/// one census, and two rows would put two bodies in a box whose gate counts
-/// one. The row places the most any of its terms needs.
+/// `when` trigger's condition term and the trigger's own gate on the same
+/// datum are one census, and two rows would put two bodies in a box whose
+/// gate counts one. The row places the most any of its terms needs.
 fn census_needs<'a>(
     terms: impl Iterator<Item = &'a delvewright_dsl::StateCompare>,
 ) -> Vec<(&'a delvewright_dsl::StateCompare, i32)> {
@@ -952,37 +981,30 @@ fn census_needs<'a>(
 
 pub(super) fn step_census(plan: &Plan, s: &plan::Step) -> Vec<Value> {
     let q = &plan.campaign.quests.content;
-    // A `body-enters` deed (a story world's entry deed, spec-0134 §1) is
-    // performed by its own census: one body of the set put in the box, which
-    // the census tick counts and the trigger fires on.
-    let entered: Option<delvewright_dsl::StateCompare> = s
-        .trigger()
-        .and_then(|t| q.triggers.iter().find(|x| x.id.as_str() == t))
-        .and_then(|t| match &t.on {
-            delvewright_dsl::TriggerOn::BodyEnters { state } => {
-                Some(delvewright_dsl::StateCompare {
-                    state: state.clone(),
-                    op: delvewright_dsl::CompareOp::AtLeast,
-                    value: 1,
-                })
-            }
-            _ => None,
-        });
-    let terms: &[delvewright_dsl::StateCompare] = if let Some(o) = s.objective() {
+    // A `when` trigger over a census (spec-0145 §5.3) is performed by the
+    // census its condition reads: its gate awaits the condition, so the terms
+    // read to act carry the bodies it needs.
+    // The census rows a step needs are the ones its gate must hold at for the
+    // step to act: the gate read to act.
+    let conditions = delvewright_dsl::Conditions::of(plan.campaign);
+    let gate = if let Some(o) = s.objective() {
         q.quests
             .iter()
             .flat_map(|x| &x.objectives)
             .find(|x| x.id().as_str() == o)
-            .map_or(&[], |x| x.requires_state())
+            .map(|x| x.gate())
     } else if let Some(t) = s.trigger() {
         q.triggers
             .iter()
             .find(|x| x.id.as_str() == t)
-            .map_or(&[], |x| x.requires_state.as_slice())
+            .map(|x| x.gate())
     } else {
-        &[]
-    };
-    census_needs(terms.iter().chain(entered.iter()))
+        None
+    }
+    .unwrap_or(delvewright_dsl::Gate::OPEN)
+    .to_act(conditions);
+    let terms = gate.requires_state();
+    census_needs(terms.iter())
         .into_iter()
         .filter_map(|(cmp, count)| {
             let decl = q.state_decl(cmp.state.as_str())?;

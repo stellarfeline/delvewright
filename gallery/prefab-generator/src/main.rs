@@ -139,7 +139,8 @@ const CABIN_LADDER_STATE: &[(&str, &str)] = &[("facing", "east")];
 /// stays open and it hears every vibration within sixteen blocks.
 ///
 /// Nothing in either sensor's reach reads a redstone signal — the cells around
-/// them are floor stone and air — which is what `DW1000` judges. The plain
+/// them are floor stone and air — which is what `DW1047` judges, a sensor
+/// being an origin and a calibrated sensor a reader. The plain
 /// sensor and the shrieker stand west of the loft, clear of the muster room's
 /// fight (`anchor/muster`), which is over before the party walks past them;
 /// the calibrated sensor is more than eight blocks from the shrieker, so only
@@ -1524,6 +1525,46 @@ fn split_state(declared: &'static str) -> (&'static str, Vec<(&'static str, &'st
     }
 }
 
+/// **The march's dispenser** (spec-0146 §10): set in the far hall's south wall,
+/// facing north down the lane to `anchor/march`'s plate, and named as that
+/// anchor's `dispenser` socket. The engine loads it and fires it by command
+/// when the plate's detector fires; nothing joins it to the plate. It stands
+/// six cells south of the plate, in the wall's own course at floor height, so
+/// neither it nor the cell above it is a face neighbour of the plate, of the
+/// floor block under the plate, or of the disarm lever at `anchor/plate-lever`
+/// or the floor under it; and the cell it faces is the hall's open floor.
+const MARCH_DISPENSER: [i32; 3] = [15, 1, SIZE[2] - 1];
+
+/// The dispenser's state: facing the lane.
+const MARCH_DISPENSER_STATE: &[(&str, &str)] = &[("facing", "north"), ("triggered", "false")];
+
+/// **A line of dust at rest** (spec-0146 §10): three cells of redstone dust
+/// across the near hall's floor against the east wall, each at `power=0`,
+/// three cells south of the counter's button and its blackstone. A relay at
+/// rest emits nothing, and no origin stands where its power reaches a cell of
+/// the line, so nothing ever lights it: it is a marking on a floor, and
+/// `DW1047` counts its cells as relays at rest.
+const DUST_LINE: [[i32; 3]; 3] = [[27, 1, 12], [28, 1, 12], [29, 1, 12]];
+
+/// The dust's state: a straight run east to west, unlit.
+const DUST_STATE: &[(&str, &str)] = &[
+    ("east", "side"),
+    ("north", "none"),
+    ("power", "0"),
+    ("south", "none"),
+    ("west", "side"),
+];
+
+/// **A redstone torch that is a light** (spec-0146 §10): standing on the near
+/// hall's floor against the east wall, between the barrier line and the
+/// counter, four cells north of the dust, with no block that reads a signal in
+/// its reach — its six neighbours and the neighbours of the floor block under
+/// it and of the wall beside it — so it lights the corner and changes nothing.
+const LIGHT_TORCH: [i32; 3] = [29, 1, 8];
+
+/// The torch's state: lit, as the block stands with nothing under it powered.
+const LIGHT_TORCH_STATE: &[(&str, &str)] = &[("lit", "true")];
+
 fn block_at(
     x: i32,
     y: i32,
@@ -1533,6 +1574,15 @@ fn block_at(
     &'static str,
     Option<&'static [(&'static str, &'static str)]>,
 ) {
+    if [x, y, z] == MARCH_DISPENSER {
+        return ("minecraft:dispenser", Some(MARCH_DISPENSER_STATE));
+    }
+    if DUST_LINE.contains(&[x, y, z]) {
+        return ("minecraft:redstone_wire", Some(DUST_STATE));
+    }
+    if [x, y, z] == LIGHT_TORCH {
+        return ("minecraft:redstone_torch", Some(LIGHT_TORCH_STATE));
+    }
     if [x, y, z] == LISTENING_SENSOR {
         return ("minecraft:sculk_sensor", Some(LISTENING_SENSOR_STATE));
     }
@@ -1762,7 +1812,7 @@ fn build() -> Structure {
             }
         }
     }
-    // **A trap's trigger is HARDWARE the piece wires**, not a sentence the
+    // **A trap's trigger is HARDWARE the piece holds**, not a sentence the
     // document tells the compiler. A flag gate physically removes that block
     // while it is shut and puts it back verbatim when it opens, so a
     // `trigger_block` over an air cell makes opening the gate create a block the
@@ -1826,6 +1876,49 @@ fn assert_anchors_are_standable(s: &Structure) {
             .unwrap_or_else(|| panic!("{ID}: anchor cell {p:?} is outside the piece"));
         s.palette[cell.state as usize].name.as_str()
     };
+    // spec-0146 §10: the march's dispenser stands where its socket says,
+    // faces an open cell, and is out of every origin's reach the piece holds
+    // near it — the plate and the disarm lever, each with the floor block it
+    // powers.
+    assert_eq!(
+        at(MARCH_DISPENSER),
+        "minecraft:dispenser",
+        "{ID}: no dispenser at the socket"
+    );
+    let mouth = [
+        MARCH_DISPENSER[0],
+        MARCH_DISPENSER[1],
+        MARCH_DISPENSER[2] - 1,
+    ];
+    assert!(
+        delvewright_dsl::blockshape::passes_body(at(mouth)),
+        "{ID}: the march's dispenser faces `{}`",
+        at(mouth)
+    );
+    let near = |p: [i32; 3], q: [i32; 3]| (0..3).map(|i| (p[i] - q[i]).abs()).sum::<i32>() <= 1;
+    for origin in ANCHORS
+        .iter()
+        .filter(|a| matches!(a.name, "anchor/march" | "anchor/plate-lever"))
+    {
+        let below = [origin.pos[0], origin.pos[1] - 1, origin.pos[2]];
+        for reader in [
+            MARCH_DISPENSER,
+            [
+                MARCH_DISPENSER[0],
+                MARCH_DISPENSER[1] + 1,
+                MARCH_DISPENSER[2],
+            ],
+        ] {
+            for powered in [origin.pos, below] {
+                let neighbour = |c: [i32; 3]| near(c, powered) && c != powered;
+                assert!(
+                    !(reader == powered || neighbour(reader)),
+                    "{ID}: the march's dispenser is in reach of `{}`",
+                    origin.name
+                );
+            }
+        }
+    }
     for a in ANCHORS {
         let [x, y, z] = a.pos;
         // spec-0117: a cell of a gate's own bars is a gate's own answer — the
@@ -2498,6 +2591,9 @@ fn metadata() -> serde_json::Value {
         if let Some(t) = a.trigger_block {
             m.insert("trigger_block".into(), json!(t));
         }
+        if a.name == "anchor/march" {
+            m.insert("dispenser".into(), json!(MARCH_DISPENSER));
+        }
         m.insert("note".into(), json!(a.note));
         if let Some(role) = a.role {
             m.insert("role".into(), json!(role));
@@ -2856,7 +2952,10 @@ fn lift_metadata(meta: &serde_json::Value) -> serde_json::Value {
                             continue;
                         }
                     }
-                    if matches!(k.as_str(), "pos" | "local_pos" | "from" | "to") {
+                    if matches!(
+                        k.as_str(),
+                        "pos" | "local_pos" | "from" | "to" | "dispenser"
+                    ) {
                         if let Some(a) = child.as_array_mut() {
                             if a.len() == 3 {
                                 let y = a[1].as_i64().expect("a position's y is an integer");

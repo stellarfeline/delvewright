@@ -19,7 +19,11 @@
 //!
 //! * [`Gate`] is the gate as one value — the three fields together, borrowed.
 //!   Every consumer answers `gate()`, and every proof that reasons about gating
-//!   is written against it rather than against two of three fields.
+//!   is written against it rather than against two of three fields. Its terms
+//!   are private and read through one of three views ([`Gate::written`],
+//!   [`Gate::to_act`], [`Gate::to_abstain`]), and the gate fields of every
+//!   consumer are private to this crate, so no reader outside it takes a term
+//!   without stating what its proof needs of the gated thing (spec-0145 §7).
 //! * [`GateConsumer`] is the **closed set** of object classes that carry a gate.
 //!   `ALL` is the enumeration; adding a variant is a rustc error at every match.
 //! * [`for_each_gate`] visits every gate in a campaign, in one fixed order, and
@@ -42,59 +46,349 @@
 //! fixed order that is part of this module's contract.
 
 use crate::StateCompare;
+pub use crate::condition::Conditions;
 use crate::envelope::Campaign;
-use crate::ids::FlagId;
+use crate::ids::{ConditionId, FlagId};
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 /// A gate, as one value: everything that decides whether the thing carrying it
 /// may happen.
 ///
 /// Borrowed rather than owned, so `gate()` is free on every consumer and no
 /// consumer has to store a second copy of its own fields.
+///
+/// **Its fields are private, and it is read through one of three views**
+/// (spec-0145 §7), so no reader can take a gate's terms without choosing what
+/// it proves:
+///
+/// * [`Gate::written`] — the terms as the document has them: for emission, for
+///   validity (`DW0847`, the reference checks, the ledgers) and for nothing that
+///   judges attainment;
+/// * [`Gate::to_act`] — the terms a proof reads when it needs the gated thing
+///   **to act**: a term the proof cannot lean on is read shut;
+/// * [`Gate::to_abstain`] — the terms a proof reads when it needs the gated
+///   thing **not to act**: a term the proof cannot lean on is read absent.
+///
+/// The two lowered views take the campaign's [`Conditions`]. A gate with no
+/// condition term reads the same through all three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gate<'a> {
     /// Flags that must all be set (DSL v0.3/v0.4).
-    pub requires_flags: &'a [FlagId],
+    requires_flags: &'a [FlagId],
     /// Flags whose being set suppresses this (DSL v0.6).
-    pub forbids_flags: &'a [FlagId],
+    forbids_flags: &'a [FlagId],
     /// Numeric comparisons that must all hold (DSL v0.10, spec-0031).
-    pub requires_state: &'a [StateCompare],
+    requires_state: &'a [StateCompare],
+    /// Conditions that must all hold (spec-0145 §5.1).
+    requires_conditions: &'a [ConditionId],
+    /// **The condition a `when` objective waits on** (spec-0145 §5.2), or a
+    /// `when` trigger watches (§5.3): not a term of the document's gate, so
+    /// [`Gate::written`] does not carry it — the objective is told, announced
+    /// and activated whatever it says, and the trigger is armed — but a term
+    /// of the gate the proofs read where the objective completes or the
+    /// trigger acts, since neither happens until it holds. To the two proof views it
+    /// is leaned on where it is derived (its `story` atoms are its terms; its
+    /// `place` and `holding` atoms are attained by the leg and the supply the
+    /// path proves, never by a term) and read shut or absent where it is
+    /// opaque.
+    awaits: Option<&'a ConditionId>,
 }
 
 impl<'a> Gate<'a> {
-    /// Build a gate from its three fields. The one constructor, so a consumer
+    /// Build a gate from its four fields. The one constructor, so a consumer
     /// that forgets a field is a rustc error rather than a silently narrower
     /// gate.
     pub fn of(
         requires_flags: &'a [FlagId],
         forbids_flags: &'a [FlagId],
         requires_state: &'a [StateCompare],
+        requires_conditions: &'a [ConditionId],
     ) -> Self {
         Gate {
             requires_flags,
             forbids_flags,
             requires_state,
+            requires_conditions,
+            awaits: None,
         }
     }
 
-    /// The always-open gate: no flags, no comparison.
+    /// The always-open gate: no flags, no comparison, no condition.
     pub const OPEN: Gate<'static> = Gate {
         requires_flags: &[],
         forbids_flags: &[],
         requires_state: &[],
+        requires_conditions: &[],
+        awaits: None,
     };
 
+    /// This gate, at the step of a `when` objective that waits on `awaits`
+    /// (spec-0145 §5.2) or of a `when` trigger that watches it (§5.3): the two
+    /// proof views read the condition as one more term ([`Gate::awaits`]); the
+    /// written view does not.
+    pub fn awaiting(self, awaits: Option<&'a ConditionId>) -> Self {
+        Gate { awaits, ..self }
+    }
+
+    /// The condition a `when` objective waits on or a `when` trigger
+    /// watches, when this is its gate.
+    pub fn awaits(&self) -> Option<&'a ConditionId> {
+        self.awaits
+    }
+
+    /// **The gate as the document has it** (spec-0145 §7): for emission, for
+    /// validity and for ledgers — never for a judgement of attainment.
+    pub fn written(&self) -> Written<'a> {
+        Written {
+            requires_flags: self.requires_flags,
+            forbids_flags: self.forbids_flags,
+            requires_state: self.requires_state,
+            requires_conditions: self.requires_conditions,
+        }
+    }
+
+    /// **The gate as a proof that needs the gated thing to act reads it**
+    /// (spec-0145 §7): the lowered flags and comparisons, shut on any term the
+    /// proof cannot lean on.
+    ///
+    /// A shut term is read as a required flag nothing can set — the
+    /// condition's own id, which no `flag/…` id equals — so every rule that
+    /// already reads an unset flag as a closed gate reads the term as shut,
+    /// and [`Lowered::shut_by`] names the conditions that shut it.
+    pub fn to_act(&self, conditions: &Conditions) -> Lowered<'a> {
+        self.lowered(conditions, true)
+    }
+
+    /// **The gate as a proof that needs the gated thing not to act reads it**
+    /// (spec-0145 §7): the lowered flags and comparisons, with every term the
+    /// proof cannot lean on absent.
+    pub fn to_abstain(&self, conditions: &Conditions) -> Lowered<'a> {
+        self.lowered(conditions, false)
+    }
+
+    /// **Every flag the gate requires to act, with the term that requires
+    /// it** (spec-0145 §5.1, §5.2): each of its own `requires_flags` at
+    /// `requires_flags/<m>`, each flag a condition it leans on lowers to at
+    /// `requires_conditions/<k>`, and each its awaited condition's `story`
+    /// atoms lower to at `condition` — the pointer suffix a rule that names a
+    /// required flag where it is written reports at. A term the proof cannot
+    /// lean on requires no flag here: it is read shut, which [`Gate::to_act`]
+    /// states.
+    pub fn required_flags_at(&self, conditions: &Conditions) -> Vec<(String, FlagId)> {
+        let mut out: Vec<(String, FlagId)> = self
+            .requires_flags
+            .iter()
+            .enumerate()
+            .map(|(m, f)| (format!("requires_flags/{m}"), f.clone()))
+            .collect();
+        for (k, id) in self.requires_conditions.iter().enumerate() {
+            if let Some(t) = conditions.leaned_at_gate(id) {
+                out.extend(
+                    t.requires_flags
+                        .iter()
+                        .map(|f| (format!("requires_conditions/{k}"), f.clone())),
+                );
+            }
+        }
+        if let Some(t) = self.awaits.and_then(|id| conditions.awaited_terms(id)) {
+            out.extend(
+                t.requires_flags
+                    .into_iter()
+                    .map(|f| ("condition".to_string(), f)),
+            );
+        }
+        out
+    }
+
+    /// The lowering both proof views share: each condition a gate may lean on
+    /// (story-only, spec-0145 §5.1) adds its own terms; any other is shut
+    /// (`shut`) or absent. With no condition term the lowered gate is the
+    /// written one, term for term.
+    fn lowered(&self, conditions: &Conditions, shut: bool) -> Lowered<'a> {
+        let mut l = Lowered {
+            requires_flags: Cow::Borrowed(self.requires_flags),
+            forbids_flags: Cow::Borrowed(self.forbids_flags),
+            requires_state: Cow::Borrowed(self.requires_state),
+            shut_by: Vec::new(),
+        };
+        for id in self.requires_conditions {
+            match conditions.leaned_at_gate(id) {
+                Some(t) => {
+                    l.requires_flags
+                        .to_mut()
+                        .extend(t.requires_flags.iter().cloned());
+                    l.forbids_flags
+                        .to_mut()
+                        .extend(t.forbids_flags.iter().cloned());
+                    l.requires_state
+                        .to_mut()
+                        .extend(t.requires_state.iter().cloned());
+                }
+                None if shut => {
+                    l.requires_flags
+                        .to_mut()
+                        .push(FlagId(id.as_str().to_string()));
+                    l.shut_by.push(id.clone());
+                }
+                None => {}
+            }
+        }
+        if let Some(id) = self.awaits {
+            match conditions.awaited_terms(id) {
+                Some(t) => {
+                    l.requires_flags
+                        .to_mut()
+                        .extend(t.requires_flags.iter().cloned());
+                    l.forbids_flags
+                        .to_mut()
+                        .extend(t.forbids_flags.iter().cloned());
+                    l.requires_state
+                        .to_mut()
+                        .extend(t.requires_state.iter().cloned());
+                }
+                None if shut => {
+                    l.requires_flags
+                        .to_mut()
+                        .push(FlagId(id.as_str().to_string()));
+                    l.shut_by.push(id.clone());
+                }
+                None => {}
+            }
+        }
+        l
+    }
+}
+
+/// One gate field of an objective, whose terms only the views of [`Gate`]
+/// read outside this crate.
+///
+/// An objective is an enum, and a variant's field cannot be private; this
+/// newtype is what keeps its terms behind the views. It is transparent to serde,
+/// and each field that carries it exports the schema of the list it holds, so
+/// the document and the exported schema are unchanged.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct GateList<T>(pub(crate) Vec<T>);
+
+impl<T> Default for GateList<T> {
+    fn default() -> Self {
+        GateList(Vec::new())
+    }
+}
+
+impl<T> GateList<T> {
+    /// Whether the field is empty — what serde skips on.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// A gate **as written** ([`Gate::written`]): the document's own terms, for
+/// emission, validity and ledgers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Written<'a> {
+    /// Flags that must all be set.
+    pub requires_flags: &'a [FlagId],
+    /// Flags whose being set suppresses the gated thing.
+    pub forbids_flags: &'a [FlagId],
+    /// Numeric comparisons that must all hold.
+    pub requires_state: &'a [StateCompare],
+    /// Conditions that must all hold.
+    pub requires_conditions: &'a [ConditionId],
+}
+
+impl Written<'_> {
     /// True if this gate constrains nothing — the thing carrying it is
     /// unconditional, and emission writes it verbatim with no `execute` wrapper.
     pub fn is_empty(&self) -> bool {
         self.requires_flags.is_empty()
             && self.forbids_flags.is_empty()
             && self.requires_state.is_empty()
+            && self.requires_conditions.is_empty()
     }
 
-    /// How many terms this gate has, across all three axes. The number a binding
+    /// How many terms this gate has, across all four axes. The number a binding
     /// ledger reports.
     pub fn terms(&self) -> usize {
-        self.requires_flags.len() + self.forbids_flags.len() + self.requires_state.len()
+        self.requires_flags.len()
+            + self.forbids_flags.len()
+            + self.requires_state.len()
+            + self.requires_conditions.len()
+    }
+}
+
+/// A gate **as a proof reads it** ([`Gate::to_act`], [`Gate::to_abstain`]): the
+/// flags and comparisons the proof judges attainment by, lowered from every
+/// term the gate carries.
+///
+/// Read through its accessors, so its representation is the lowering's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lowered<'a> {
+    requires_flags: Cow<'a, [FlagId]>,
+    forbids_flags: Cow<'a, [FlagId]>,
+    requires_state: Cow<'a, [StateCompare]>,
+    shut_by: Vec<ConditionId>,
+}
+
+impl Lowered<'_> {
+    /// Flags that must all be set — a shut condition's id among them
+    /// ([`Gate::to_act`]).
+    pub fn requires_flags(&self) -> &[FlagId] {
+        &self.requires_flags
+    }
+
+    /// Flags whose being set suppresses the gated thing.
+    pub fn forbids_flags(&self) -> &[FlagId] {
+        &self.forbids_flags
+    }
+
+    /// Numeric comparisons that must all hold.
+    pub fn requires_state(&self) -> &[StateCompare] {
+        &self.requires_state
+    }
+
+    /// The conditions this view reads shut: every term the proof cannot lean
+    /// on, in the gate's order. Empty in [`Gate::to_abstain`].
+    pub fn shut_by(&self) -> &[ConditionId] {
+        &self.shut_by
+    }
+
+    /// True if the lowered gate constrains nothing.
+    pub fn is_empty(&self) -> bool {
+        self.requires_flags.is_empty()
+            && self.forbids_flags.is_empty()
+            && self.requires_state.is_empty()
+    }
+
+    /// **Every reason this gate and `other` can never both hold**, read as the
+    /// proof that took both views reads them — the arithmetic of
+    /// [`Written::exclusions`], asked of the lowered terms.
+    pub fn exclusions(&self, other: &Lowered<'_>) -> Vec<GateContradiction> {
+        conjunction_contradictions(&[
+            (
+                &*self.requires_flags,
+                &*self.forbids_flags,
+                &*self.requires_state,
+            ),
+            (
+                &*other.requires_flags,
+                &*other.forbids_flags,
+                &*other.requires_state,
+            ),
+        ])
+    }
+
+    /// The first reason the lowered gate can never open (`DW0847` over a
+    /// gate's own terms and the terms of every condition it leans on).
+    pub fn contradiction(&self) -> Option<GateContradiction> {
+        conjunction_contradictions(&[(
+            &*self.requires_flags,
+            &*self.forbids_flags,
+            &*self.requires_state,
+        )])
+        .into_iter()
+        .next()
     }
 }
 
@@ -110,12 +404,30 @@ impl<'a> Gate<'a> {
 // the shape `crates/dsl/tests/it/gate_consumers.rs` fails on.
 
 impl crate::Objective {
-    /// This objective's whole gate, as one value (DSL v0.10).
+    /// This objective's whole gate, as one value (DSL v0.10). A `when`
+    /// objective's gate awaits its condition ([`Gate::awaiting`]): a term of
+    /// the two proof views at its step, and of no written view.
     pub fn gate(&self) -> Gate<'_> {
         Gate::of(
             self.requires_flags(),
             self.forbids_flags(),
             self.requires_state(),
+            self.requires_conditions(),
+        )
+        .awaiting(self.when_condition())
+    }
+}
+
+impl crate::Guard {
+    /// The gate this `when` declares, as one value — what an effect, a lethal
+    /// volume and a pulse answer, and what an enclosing `when` a walk carries
+    /// down is read through.
+    pub fn gate(&self) -> Gate<'_> {
+        Gate::of(
+            &self.requires_flags,
+            &self.forbids_flags,
+            &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -127,18 +439,27 @@ impl crate::QuestEffect {
             self.requires_flags(),
             self.forbids_flags(),
             self.requires_state(),
+            self.requires_conditions(),
         )
     }
 }
 
 impl crate::EnvTrigger {
-    /// This trigger's whole gate, as one value (DSL v0.10).
+    /// This trigger's whole gate, as one value (DSL v0.10). A `when`
+    /// trigger's gate awaits its condition ([`Gate::awaiting`], spec-0145
+    /// §5.3): the trigger acts only once its condition holds, so the two proof
+    /// views read the condition as one more term — its `story` atoms as their
+    /// terms where it is derived, shut or absent where it is opaque — and the
+    /// written view, which emission reads beside the event's own poll, does
+    /// not.
     pub fn gate(&self) -> Gate<'_> {
         Gate::of(
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
+        .awaiting(self.on.when_condition())
     }
 }
 
@@ -149,6 +470,7 @@ impl crate::Trap {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -160,6 +482,7 @@ impl crate::DialogueOption {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -171,6 +494,7 @@ impl crate::CastPlacement {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -178,14 +502,12 @@ impl crate::CastPlacement {
 impl crate::ShopOffer {
     /// This offer's whole gate, as one value (DSL v0.10, spec-0032) — a **price
     /// is a gate**, so a shop declares no comparison surface of its own.
-    ///
-    /// Defined beside the other six rather than on the type, for the reason the
-    /// section header gives: the list of gate consumers is one fact.
-    pub fn gate_view(&self) -> Gate<'_> {
+    pub fn gate(&self) -> Gate<'_> {
         Gate::of(
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -198,6 +520,7 @@ impl crate::Loop {
             &self.requires_flags,
             &self.forbids_flags,
             &self.requires_state,
+            &self.requires_conditions,
         )
     }
 }
@@ -208,10 +531,7 @@ impl crate::LethalVolume {
     ///
     /// [`Guard`]: crate::Guard
     pub fn gate(&self) -> Gate<'_> {
-        match &self.when {
-            Some(g) => Gate::of(&g.requires_flags, &g.forbids_flags, &g.requires_state),
-            None => Gate::OPEN,
-        }
+        self.when.as_ref().map_or(Gate::OPEN, crate::Guard::gate)
     }
 }
 
@@ -221,10 +541,7 @@ impl crate::Pulse {
     ///
     /// [`Guard`]: crate::Guard
     pub fn gate(&self) -> Gate<'_> {
-        match &self.when {
-            Some(g) => Gate::of(&g.requires_flags, &g.forbids_flags, &g.requires_state),
-            None => Gate::OPEN,
-        }
+        self.when.as_ref().map_or(Gate::OPEN, crate::Guard::gate)
     }
 }
 
@@ -472,10 +789,11 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
                      gated: &mut usize,
                      terms: &mut usize| {
         sites[slot_of(consumer)].1 += 1;
-        if !gate.is_empty() {
+        let written = gate.written();
+        if !written.is_empty() {
             *gated += 1;
         }
-        *terms += gate.terms();
+        *terms += written.terms();
         f(&GateSite { consumer, path }, gate);
     };
 
@@ -570,7 +888,7 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
             visit(
                 GateConsumer::ShopOffer,
                 format!("/content/shops/{si}/offers/{oi}"),
-                off.gate_view(),
+                off.gate(),
                 &mut sites,
                 &mut gated,
                 &mut terms,
@@ -650,7 +968,7 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
 /// terms leaves open — an interval with holes, or a pinned point.
 ///
 /// This is the arithmetic shared by every question of the form "can this gate
-/// ever open, and at what value?": [`Gate::contradiction`] asks it per gate,
+/// ever open, and at what value?": [`Written::contradiction`] asks it per gate,
 /// and the compiler's cast-ladder solver asks it per clause while also
 /// *refusing* sibling terms ([`DatumSet::forbid`]). It lives here, on the gate,
 /// because a gate is the object class the question is about — a copy beside
@@ -794,7 +1112,7 @@ impl DatumSet {
     }
 }
 
-/// Why a gate can never open (see [`Gate::contradiction`]).
+/// Why a gate can never open (see [`Written::contradiction`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GateContradiction {
     /// The same flag is both required and forbidden.
@@ -804,7 +1122,14 @@ pub enum GateContradiction {
     Datum(String),
 }
 
-impl Gate<'_> {
+/// A gate's three axes, as the one arithmetic of exclusion reads them.
+type Axes<'g> = (&'g [FlagId], &'g [FlagId], &'g [StateCompare]);
+
+impl<'g> Written<'g> {
+    fn axes(&self) -> Axes<'g> {
+        (self.requires_flags, self.forbids_flags, self.requires_state)
+    }
+
     /// The first reason this gate can NEVER open, or `None` for a satisfiable
     /// gate.
     ///
@@ -812,7 +1137,9 @@ impl Gate<'_> {
     /// on both lists, or one datum's terms intersect to the empty set. Terms on
     /// distinct flags/datums are independent and cannot contradict each other.
     pub fn contradiction(&self) -> Option<GateContradiction> {
-        conjunction_contradictions(&[*self]).into_iter().next()
+        conjunction_contradictions(&[self.axes()])
+            .into_iter()
+            .next()
     }
 
     /// **Every reason this gate and `other` can never both hold** against one
@@ -820,7 +1147,7 @@ impl Gate<'_> {
     /// satisfies both.
     ///
     /// Two gates are mutually exclusive exactly when their conjunction is a
-    /// gate that can never open, so this is [`Gate::contradiction`]'s
+    /// gate that can never open, so this is [`Written::contradiction`]'s
     /// arithmetic asked of the two together: a flag one requires and the other
     /// forbids, or a datum whose terms across both intersect to the empty set.
     /// Nothing else proves exclusivity — two gates on distinct flags or data
@@ -829,28 +1156,28 @@ impl Gate<'_> {
     /// moments must also show that no write to the named flag or datum falls
     /// between them. Every reason is returned, not the first, so that caller
     /// can find one nothing writes.
-    pub fn exclusions(&self, other: &Gate<'_>) -> Vec<GateContradiction> {
-        conjunction_contradictions(&[*self, *other])
+    pub fn exclusions(&self, other: &Written<'_>) -> Vec<GateContradiction> {
+        conjunction_contradictions(&[self.axes(), other.axes()])
     }
 }
 
 /// Every flag and every datum on which the conjunction of `gates` is empty, in
 /// a fixed order: flags in first-required order, then data by id (ADR-0006).
-/// The one arithmetic behind [`Gate::contradiction`] and [`Gate::exclusions`].
-fn conjunction_contradictions(gates: &[Gate<'_>]) -> Vec<GateContradiction> {
+/// The one arithmetic behind [`Written::contradiction`] and [`Written::exclusions`].
+fn conjunction_contradictions(gates: &[Axes<'_>]) -> Vec<GateContradiction> {
     let mut out = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
-    for g in gates {
-        for f in g.requires_flags {
-            let forbidden = gates.iter().any(|h| h.forbids_flags.contains(f));
+    for (requires_flags, _, _) in gates {
+        for f in *requires_flags {
+            let forbidden = gates.iter().any(|(_, forbids, _)| forbids.contains(f));
             if forbidden && seen.insert(f.as_str()) {
                 out.push(GateContradiction::Flag(f.as_str().to_string()));
             }
         }
     }
     let mut per: std::collections::BTreeMap<&str, DatumSet> = std::collections::BTreeMap::new();
-    for g in gates {
-        for t in g.requires_state {
+    for (_, _, requires_state) in gates {
+        for t in *requires_state {
             per.entry(t.state.as_str())
                 .or_default()
                 .require(t.op, t.value);
@@ -868,10 +1195,34 @@ fn conjunction_contradictions(gates: &[Gate<'_>]) -> Vec<GateContradiction> {
 mod tests {
     use super::*;
 
+    /// With no condition term the three views read the same terms: the
+    /// written fields, term for term, in their order (spec-0145 §7).
+    #[test]
+    fn with_no_condition_the_three_views_agree() {
+        use crate::StateCompare;
+        use crate::ids::{FlagId, StateId};
+        let r = vec![FlagId("flag/a".to_string()), FlagId("flag/b".to_string())];
+        let f = vec![FlagId("flag/c".to_string())];
+        let s = vec![StateCompare {
+            state: StateId("state/n".to_string()),
+            op: AtLeast,
+            value: 2,
+        }];
+        for g in [Gate::of(&r, &f, &s, &[]), Gate::OPEN] {
+            let w = g.written();
+            for l in [g.to_act(&Conditions::NONE), g.to_abstain(&Conditions::NONE)] {
+                assert_eq!(l.requires_flags(), w.requires_flags);
+                assert_eq!(l.forbids_flags(), w.forbids_flags);
+                assert_eq!(l.requires_state(), w.requires_state);
+                assert_eq!(l.is_empty(), w.is_empty());
+            }
+        }
+    }
+
     #[test]
     fn open_gate_is_empty() {
-        assert!(Gate::OPEN.is_empty());
-        assert_eq!(Gate::OPEN.terms(), 0);
+        assert!(Gate::OPEN.written().is_empty());
+        assert_eq!(Gate::OPEN.written().terms(), 0);
     }
 
     /// Every consumer names a stage and a label, and the stages are exactly the
@@ -975,7 +1326,7 @@ mod tests {
         use crate::StateCompare;
         use crate::ids::FlagId;
         let f: Vec<FlagId> = vec![FlagId("flag/paid".to_string())];
-        let g = Gate::of(&f, &f, &[]);
+        let g = Gate::of(&f, &f, &[], &[]).written();
         assert_eq!(
             g.contradiction(),
             Some(GateContradiction::Flag("flag/paid".to_string()))
@@ -992,12 +1343,12 @@ mod tests {
                 value: 3,
             },
         ];
-        let g = Gate::of(&[], &[], &terms);
+        let g = Gate::of(&[], &[], &terms, &[]).written();
         assert_eq!(
             g.contradiction(),
             Some(GateContradiction::Datum("state/toll".to_string()))
         );
-        assert_eq!(Gate::OPEN.contradiction(), None);
+        assert_eq!(Gate::OPEN.written().contradiction(), None);
     }
 
     /// Two gates exclude each other exactly when their conjunction cannot open:
@@ -1010,9 +1361,9 @@ mod tests {
         use crate::ids::{FlagId, StateId};
         let x = vec![FlagId("flag/x".to_string())];
         let y = vec![FlagId("flag/y".to_string())];
-        let requires_x = Gate::of(&x, &[], &[]);
-        let forbids_x = Gate::of(&[], &x, &[]);
-        let forbids_y = Gate::of(&[], &y, &[]);
+        let requires_x = Gate::of(&x, &[], &[], &[]).written();
+        let forbids_x = Gate::of(&[], &x, &[], &[]).written();
+        let forbids_y = Gate::of(&[], &y, &[], &[]).written();
         assert_eq!(
             forbids_x.exclusions(&requires_x),
             vec![GateContradiction::Flag("flag/x".to_string())]
@@ -1027,7 +1378,7 @@ mod tests {
             "distinct flags can both hold"
         );
         assert!(requires_x.exclusions(&requires_x).is_empty());
-        assert!(requires_x.exclusions(&Gate::OPEN).is_empty());
+        assert!(requires_x.exclusions(&Gate::OPEN.written()).is_empty());
         let cmp = |op, value| StateCompare {
             state: StateId("state/tide".to_string()),
             op,
@@ -1037,19 +1388,22 @@ mod tests {
         let low = [cmp(AtMost, 4)];
         let mid = [cmp(AtMost, 5)];
         assert_eq!(
-            Gate::of(&[], &[], &high).exclusions(&Gate::of(&[], &[], &low)),
+            Gate::of(&[], &[], &high, &[])
+                .written()
+                .exclusions(&Gate::of(&[], &[], &low, &[]).written()),
             vec![GateContradiction::Datum("state/tide".to_string())]
         );
         assert!(
-            Gate::of(&[], &[], &high)
-                .exclusions(&Gate::of(&[], &[], &mid))
+            Gate::of(&[], &[], &high, &[])
+                .written()
+                .exclusions(&Gate::of(&[], &[], &mid, &[]).written())
                 .is_empty(),
             "ranges meeting at 5 both hold at 5"
         );
         // Every reason is named, so a caller can pick one nothing writes.
-        let both = Gate::of(&x, &[], &high);
+        let both = Gate::of(&x, &[], &high, &[]).written();
         assert_eq!(
-            both.exclusions(&Gate::of(&[], &x, &low)),
+            both.exclusions(&Gate::of(&[], &x, &low, &[]).written()),
             vec![
                 GateContradiction::Flag("flag/x".to_string()),
                 GateContradiction::Datum("state/tide".to_string()),

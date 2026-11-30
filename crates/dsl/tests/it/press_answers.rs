@@ -282,7 +282,7 @@ fn dw0427_names_every_kind_but_the_approach() {
         r#"{ "on": "approach", "range": 3 }"#,
         r#"{ "on": "strike-npc", "npc": "npc/keeper" }"#,
         r#"{ "on": "strike-assembly", "assembly": "assembly/a" }"#,
-        r#"{ "on": "body-enters", "state": "state/a" }"#,
+        r#"{ "on": "when", "condition": "condition/a" }"#,
         r#"{ "on": "shot" }"#,
         r#"{ "on": "use-item", "item": "minecraft:spyglass", "range": 2 }"#,
         r#"{ "on": "strike-actor", "actor": "actor/a" }"#,
@@ -299,8 +299,9 @@ fn dw0427_names_every_kind_but_the_approach() {
             TriggerOn::StrikeActor { .. } | TriggerOn::UseActor { .. } => true,
             // spec-0134: a shot names its shooter, a raised item its holder.
             TriggerOn::Shot | TriggerOn::UseItem { .. } => true,
-            // spec-0134 §1: a census is a body's, never a player's.
-            TriggerOn::Approach { .. } | TriggerOn::BodyEnters { .. } => false,
+            // spec-0145 §5.3: a `when` names a member only by its
+            // condition's subject, which the kind alone does not carry.
+            TriggerOn::Approach { .. } | TriggerOn::When { .. } => false,
         };
         assert_eq!(k.attributes_its_actor(), expected, "{}", k.kind());
     }

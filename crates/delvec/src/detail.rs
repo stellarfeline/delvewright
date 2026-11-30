@@ -830,13 +830,15 @@ fn prepare(
     } else {
         audit::audit_tile_set(&id, meta.size(), &tiles)
     };
+    eprintln!("{}", audit_report.signal);
     for d in &audit_diags {
         d.print(json);
     }
     if audit_report.verdict != "pass" && !look {
         eprintln!(
             "error: `{place}`: `{id}` fails the admission audit ({} forbidden, {} unknown \
-             block(s), {} entit(ies) not an item holder); nothing was written.",
+             block(s), {} entit(ies) not an item holder, or a finding above); nothing was \
+             written.",
             audit_report.forbidden, audit_report.unknown_blocks, audit_report.entities.not_holders
         );
         return Err(1);

@@ -1,0 +1,13 @@
+{
+  "code": "DW1148",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/conditions/8/test/0",
+      "value": "if block {{pos:anchor/pedestal}} minecraft:marble"
+    }
+  ],
+  "units": [],
+  "why": "The Count's clause made to test the pedestal for a block no pinned registry holds and the campaign does not ship. Refused at the clause, naming the id. It declares no unit."
+}

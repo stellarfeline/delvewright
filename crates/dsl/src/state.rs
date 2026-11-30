@@ -367,9 +367,8 @@ crate::dw_code! {
 
 crate::dw_code! {
     /// (spec-0134 §1) A counted datum is derived — the census writes it — so
-    /// an author's `set-state`/`add-state`/`clear-state` naming one, a `player`
-    /// scope on one, or a `body-enters` trigger naming a datum with no
-    /// `counts`, is refused.
+    /// an author's `set-state`/`add-state`/`clear-state` naming one, or a
+    /// `player` scope on one, is refused.
     pub const STATE_CENSUS: DwCode = DwCode::new("DW1088", ExitTier::Build);
 }
 
@@ -507,7 +506,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     // --- the reads: every gate's `requires_state`, from the closed set --------
     let mut read: BTreeSet<String> = BTreeSet::new();
     crate::gate::for_each_gate(c, &mut |site, gate| {
-        for (k, cmp) in gate.requires_state.iter().enumerate() {
+        for (k, cmp) in gate.written().requires_state.iter().enumerate() {
             let path = format!("{}/requires_state/{k}", site.path);
             let stage = site.consumer.stage();
             match declared.get(cmp.state.as_str()) {
@@ -601,6 +600,48 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         }
     });
 
+    // A `story` atom of a condition is a read of its datum (spec-0145 §4.2), and
+    // a `player` datum read by a `party` condition has no member to read it of.
+    for (i, cd) in c.quests.content.conditions.iter().enumerate() {
+        let Some(r) = crate::Conditions::of(c).get(&cd.id) else {
+            continue;
+        };
+        for (j, (_, a)) in r.clauses.iter().enumerate() {
+            let crate::ClauseAtom::Story { var, .. } = a else {
+                continue;
+            };
+            let Some(decl) = declared.get(var.as_str()) else {
+                if var.starts_with("state/") {
+                    d.push(Diagnostic::error(
+                        codes::STATE_UNDECLARED,
+                        "quests",
+                        format!("/content/conditions/{i}/test/{j}"),
+                        format!(
+                            "condition `{}` reads `{var}`, which the campaign never declares. Add \
+                             it to the stage-5 `state` list, or fix the id",
+                            cd.id
+                        ),
+                    ));
+                }
+                continue;
+            };
+            read.insert(var.clone());
+            if decl.scope == crate::StateScope::Player && cd.subject == crate::StateScope::Party {
+                d.push(Diagnostic::error(
+                    STATE_SCOPE_UNREACHABLE,
+                    "quests",
+                    format!("/content/conditions/{i}/test/{j}"),
+                    format!(
+                        "`party` condition `{}` reads `{var}`, which is `player`-scoped: its score \
+                         is the executing member's, and a `party` condition is tested with no \
+                         member. Declare the condition `player`, or the datum `party`",
+                        cd.id
+                    ),
+                ));
+            }
+        }
+    }
+
     // --- the writes: every state verb, at every effect root, nesting included -
     let mut written: BTreeSet<String> = BTreeSet::new();
     crate::for_each_campaign_effect(c, &mut |path, _site, eff| {
@@ -666,7 +707,15 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         // none. Asking the kind would refuse a `player`-scoped read that the
         // emitter can serve — the mirror of the bug this seed was added to fix.
         let scheduled = !site.runs_with_acting_player();
-        check_player_state_not_scheduled(effs, &declared, site.stage, &site.path, scheduled, d);
+        check_player_state_not_scheduled(
+            effs,
+            &declared,
+            &c.quests.content.conditions,
+            site.stage,
+            &site.path,
+            scheduled,
+            d,
+        );
     });
 
     // --- the two halves of the vacuity ledger ---------------------------------
@@ -730,6 +779,7 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
 fn check_player_state_not_scheduled(
     effs: &[QuestEffect],
     declared: &BTreeMap<&str, &crate::StateDecl>,
+    conditions: &[crate::ConditionDecl],
     stage: &str,
     path: &str,
     scheduled: bool,
@@ -742,7 +792,7 @@ fn check_player_state_not_scheduled(
     };
     for e in effs {
         if scheduled {
-            for cmp in e.requires_state() {
+            for cmp in e.gate().written().requires_state {
                 if is_player(cmp.state.as_str()) {
                     d.push(Diagnostic::error(
                         STATE_SCOPE_UNREACHABLE,
@@ -758,6 +808,29 @@ fn check_player_state_not_scheduled(
                              move the comparison onto a beat a player completes",
                             e.verb.tag(),
                             cmp.state.as_str()
+                        ),
+                    ));
+                }
+            }
+        }
+        if scheduled {
+            for id in e.gate().written().requires_conditions {
+                if conditions
+                    .iter()
+                    .any(|cd| cd.id == *id && cd.subject == crate::StateScope::Player)
+                {
+                    d.push(Diagnostic::error(
+                        STATE_SCOPE_UNREACHABLE,
+                        stage,
+                        path.to_string(),
+                        format!(
+                            "a `{}` effect's `requires_conditions` names `{id}`, a `player` \
+                             condition, in a bundle that runs with no acting player (a trigger's \
+                             effects, a trap's payload and a shortcut's `on_unlock` are polled on \
+                             the tick; so are a `sequence` step, an `on_arrive` and a cutscene's \
+                             `then`). There is no member to read it of. Declare the condition \
+                             `party`, or move the term onto a beat a player completes",
+                            e.verb.tag()
                         ),
                     ));
                 }
@@ -832,6 +905,7 @@ fn check_player_state_not_scheduled(
             check_player_state_not_scheduled(
                 list,
                 declared,
+                conditions,
                 stage,
                 path,
                 !how.has_actor(!scheduled),
@@ -904,7 +978,7 @@ fn read_after_write_walk(c: &Campaign, d: &mut Vec<Diagnostic>) -> ReadAfterWrit
         // shape that pays for something and apologises for it in the same breath.
         let mut written: BTreeMap<&str, usize> = BTreeMap::new();
         for (i, eff) in list.iter().enumerate() {
-            for cmp in eff.requires_state() {
+            for cmp in eff.gate().written().requires_state {
                 let Some(at) = written.get(cmp.state.as_str()) else {
                     continue;
                 };
@@ -933,7 +1007,9 @@ fn read_after_write_walk(c: &Campaign, d: &mut Vec<Diagnostic>) -> ReadAfterWrit
             }
             if let Some((id, _)) = eff.writes_state()
                 && eff
-                    .requires_state()
+                    .gate()
+                    .written()
+                    .requires_state
                     .iter()
                     .any(|c| c.state.as_str() == id.as_str())
             {
@@ -955,24 +1031,19 @@ fn read_after_write_walk(c: &Campaign, d: &mut Vec<Diagnostic>) -> ReadAfterWrit
 /// consumer set, because satisfiability is a property of the **gate** and a
 /// check written beside the first verb that needed it would leave the other
 /// six classes with no surface (CLAUDE.md: a capability belongs to the object
-/// class it acts on). The arithmetic is [`crate::gate::Gate::contradiction`],
+/// class it acts on). The arithmetic is [`crate::gate::Written::contradiction`],
 /// the same [`crate::gate::DatumSet`] the compiler's cast-ladder solver picks
 /// drive values from — one authority, so "can this open" and "at what value"
 /// can never disagree.
 pub(crate) fn gate_contradiction_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
+    let conditions = crate::Conditions::of(c);
     crate::gate::for_each_gate(c, &mut |site, gate| {
-        let Some(contra) = gate.contradiction() else {
+        // The gate's own terms with the terms of every condition it leans on
+        // (spec-0145 §4.2): a condition it cannot lean on adds none.
+        let Some(contra) = gate.to_abstain(conditions).contradiction() else {
             return;
         };
-        let what = match contra {
-            crate::gate::GateContradiction::Flag(f) => {
-                format!("flag `{f}` is both required and forbidden, so the gate is never satisfied")
-            }
-            crate::gate::GateContradiction::Datum(s) => format!(
-                "no value of `{s}` satisfies every `requires_state` term that reads it, so the \
-                 gate is never satisfied"
-            ),
-        };
+        let what = contradiction_words(&contra);
         d.push(Diagnostic::error(
             GATE_NEVER_OPENS,
             site.consumer.stage(),
@@ -984,6 +1055,19 @@ pub(crate) fn gate_contradiction_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ),
         ));
     });
+}
+
+/// Why a gate can never open, in words.
+pub(crate) fn contradiction_words(contra: &crate::gate::GateContradiction) -> String {
+    match contra {
+        crate::gate::GateContradiction::Flag(f) => {
+            format!("flag `{f}` is both required and forbidden, so the gate is never satisfied")
+        }
+        crate::gate::GateContradiction::Datum(s) => format!(
+            "no value of `{s}` satisfies every `requires_state` term that reads it, so the \
+             gate is never satisfied"
+        ),
+    }
 }
 
 /// The id of the pulse a `/content/pulses/<i>/…` pointer names, for a
@@ -1007,8 +1091,7 @@ fn volume_id_at(c: &Campaign, path: &str) -> String {
 }
 
 /// The census declarations (spec-0134 §1): a counted datum is `party`-scoped
-/// (`DW1088`), and the set it counts is declared (`DW0112`); a `body-enters`
-/// trigger names a counted datum (`DW1088`).
+/// (`DW1088`), and the set it counts is declared (`DW0112`).
 fn census_decl_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     let q = &c.quests.content;
     for (i, s) in q.state.iter().enumerate() {
@@ -1051,38 +1134,6 @@ fn census_decl_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     s.id.as_str()
                 ),
             ));
-        }
-    }
-    for (i, t) in q.triggers.iter().enumerate() {
-        let crate::TriggerOn::BodyEnters { state } = &t.on else {
-            continue;
-        };
-        match q.state_decl(state.as_str()) {
-            None => d.push(Diagnostic::error(
-                codes::STATE_UNDECLARED,
-                "quests",
-                format!("/content/triggers/{i}/on/state"),
-                format!(
-                    "trigger `{}` fires when a body enters the box `{}` counts, which the \
-                     campaign never declares",
-                    t.id.as_str(),
-                    state.as_str()
-                ),
-            )),
-            Some(decl) if decl.counts.is_none() => d.push(Diagnostic::error(
-                STATE_CENSUS,
-                "quests",
-                format!("/content/triggers/{i}/on/state"),
-                format!(
-                    "trigger `{}` fires when a body enters the box `{}` counts, but `{}` \
-                     counts nothing — give it `counts {{region, of}}`, the one box the \
-                     trigger and the gates read",
-                    t.id.as_str(),
-                    state.as_str(),
-                    state.as_str()
-                ),
-            )),
-            Some(_) => {}
         }
     }
 }

@@ -954,7 +954,17 @@ fn check_undeclared_forks(c: &Campaign, flow: &Flow<'_>, d: &mut Vec<Diagnostic>
     };
     for q in &c.quests.content.quests {
         for o in &q.objectives {
-            for f in o.requires_flags().iter().chain(o.forbids_flags()) {
+            for f in o
+                .gate()
+                .to_act(delvewright_dsl::Conditions::of(c))
+                .requires_flags()
+                .iter()
+                .chain(
+                    o.gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .forbids_flags(),
+                )
+            {
                 note(
                     f.as_str(),
                     format!("objective `{}`", o.id().as_str()),
@@ -964,7 +974,18 @@ fn check_undeclared_forks(c: &Campaign, flow: &Flow<'_>, d: &mut Vec<Diagnostic>
         }
         for (npc, entry) in &q.cast {
             for p in entry.placements() {
-                for f in p.requires_flags.iter().chain(p.forbids_flags.iter()) {
+                for f in p
+                    .gate()
+                    .to_act(delvewright_dsl::Conditions::of(c))
+                    .requires_flags()
+                    .iter()
+                    .chain(
+                        p.gate()
+                            .to_act(delvewright_dsl::Conditions::of(c))
+                            .forbids_flags()
+                            .iter(),
+                    )
+                {
                     note(
                         f.as_str(),
                         format!("the cast of `{}` in `{}`", npc.as_str(), q.id.as_str()),
@@ -978,7 +999,17 @@ fn check_undeclared_forks(c: &Campaign, flow: &Flow<'_>, d: &mut Vec<Diagnostic>
         if !stages_a_story_node(eff) {
             return;
         }
-        for f in eff.requires_flags().iter().chain(eff.forbids_flags()) {
+        for f in eff
+            .gate()
+            .to_act(delvewright_dsl::Conditions::of(c))
+            .requires_flags()
+            .iter()
+            .chain(
+                eff.gate()
+                    .to_act(delvewright_dsl::Conditions::of(c))
+                    .forbids_flags(),
+            )
+        {
             note(f.as_str(), format!("the staging at `{path}`"), &mut readers);
         }
     });
@@ -986,7 +1017,18 @@ fn check_undeclared_forks(c: &Campaign, flow: &Flow<'_>, d: &mut Vec<Diagnostic>
         if !t.effects.iter().any(stages_a_story_node) {
             continue;
         }
-        for f in t.requires_flags.iter().chain(t.forbids_flags.iter()) {
+        for f in t
+            .gate()
+            .to_act(delvewright_dsl::Conditions::of(c))
+            .requires_flags()
+            .iter()
+            .chain(
+                t.gate()
+                    .to_act(delvewright_dsl::Conditions::of(c))
+                    .forbids_flags()
+                    .iter(),
+            )
+        {
             note(
                 f.as_str(),
                 format!("trigger `{}`", t.id.as_str()),
@@ -1264,7 +1306,9 @@ fn check_cast_continuity(
             let hits: Vec<usize> = list
                 .iter()
                 .enumerate()
-                .filter(|(_, p)| crate::compiler::cast::selects(p, flags))
+                .filter(|(_, p)| {
+                    crate::compiler::cast::selects(p, flags, delvewright_dsl::Conditions::of(c))
+                })
                 .map(|(i, _)| i)
                 .collect();
             if hits.len() == 1 {
@@ -1328,15 +1372,25 @@ fn post_fork_quests(order: &[String], opens_at: &[String]) -> Vec<String> {
 }
 
 fn describe(p: &CastPlacement) -> String {
-    let gates = if p.requires_flags.is_empty() && p.forbids_flags.is_empty() {
+    let gates = if p.gate().written().requires_flags.is_empty()
+        && p.gate().written().forbids_flags.is_empty()
+    {
         "ungated".to_string()
     } else {
         let mut g: Vec<String> = p
+            .gate()
+            .written()
             .requires_flags
             .iter()
             .map(|f| f.as_str().to_string())
             .collect();
-        g.extend(p.forbids_flags.iter().map(|f| format!("!{}", f.as_str())));
+        g.extend(
+            p.gate()
+                .written()
+                .forbids_flags
+                .iter()
+                .map(|f| format!("!{}", f.as_str())),
+        );
         g.join(" & ")
     };
     format!("`{}` [{gates}]", p.at.token())
@@ -2142,7 +2196,11 @@ fn each_effect<'e>(effs: &'e [QuestEffect], f: &mut dyn FnMut(&'e QuestEffect)) 
 fn data_gates_read(c: &Campaign) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for_each_campaign_effect(c, &mut |_, _, e| {
-        for cmp in e.requires_state() {
+        for cmp in e
+            .gate()
+            .to_act(delvewright_dsl::Conditions::of(c))
+            .requires_state()
+        {
             out.insert(cmp.state.as_str().to_string());
         }
     });
@@ -2185,19 +2243,43 @@ fn quiet_steps(
     }
     for q in &c.quests.content.quests {
         for o in &q.objectives {
-            gates.extend(o.forbids_flags().iter().map(|f| f.as_str().to_string()));
+            gates.extend(
+                o.gate()
+                    .to_act(delvewright_dsl::Conditions::of(c))
+                    .forbids_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string()),
+            );
         }
     }
     for t in &c.dialogue.content.dialogues {
         for n in &t.nodes {
             for o in &n.options {
-                gates.extend(o.forbids_flags.iter().map(|f| f.as_str().to_string()));
+                gates.extend(
+                    o.gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .forbids_flags()
+                        .iter()
+                        .map(|f| f.as_str().to_string()),
+                );
             }
         }
     }
     for_each_campaign_effect(c, &mut |_, _, e| {
-        gates.extend(e.requires_flags().iter().map(|f| f.as_str().to_string()));
-        gates.extend(e.forbids_flags().iter().map(|f| f.as_str().to_string()));
+        gates.extend(
+            e.gate()
+                .to_act(delvewright_dsl::Conditions::of(c))
+                .requires_flags()
+                .iter()
+                .map(|f| f.as_str().to_string()),
+        );
+        gates.extend(
+            e.gate()
+                .to_act(delvewright_dsl::Conditions::of(c))
+                .forbids_flags()
+                .iter()
+                .map(|f| f.as_str().to_string()),
+        );
     });
     // A flag that lets an ambient producer set a gate flag reaches the gate.
     loop {
@@ -2252,9 +2334,21 @@ fn quiet_steps(
             }
             let mut steady = true;
             let mut bundle = |e: &QuestEffect| {
-                if !e.requires_flags().is_empty()
-                    || !e.forbids_flags().is_empty()
-                    || !e.requires_state().is_empty()
+                if !e
+                    .gate()
+                    .to_act(delvewright_dsl::Conditions::of(c))
+                    .requires_flags()
+                    .is_empty()
+                    || !e
+                        .gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .forbids_flags()
+                        .is_empty()
+                    || !e
+                        .gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .requires_state()
+                        .is_empty()
                     || matches!(
                         e.verb,
                         Verb::CampaignComplete { .. } | Verb::FailObjective { .. }
@@ -2549,17 +2643,23 @@ impl Footprints {
             for list in effs {
                 each_effect(list, &mut |e| {
                     r.extend(
-                        e.requires_flags()
+                        e.gate()
+                            .to_act(delvewright_dsl::Conditions::of(c))
+                            .requires_flags()
                             .iter()
                             .map(|f| Var::Flag(f.as_str().to_string())),
                     );
                     r.extend(
-                        e.forbids_flags()
+                        e.gate()
+                            .to_act(delvewright_dsl::Conditions::of(c))
+                            .forbids_flags()
                             .iter()
                             .map(|f| Var::Flag(f.as_str().to_string())),
                     );
                     r.extend(
-                        e.requires_state()
+                        e.gate()
+                            .to_act(delvewright_dsl::Conditions::of(c))
+                            .requires_state()
                             .iter()
                             .map(|cmp| Var::Data(cmp.state.as_str().to_string())),
                     );
@@ -2643,10 +2743,24 @@ impl Footprints {
                     dr.push(id(&mut fp, Var::Data(d)));
                 }
                 each_effect(flow.act_effects(a), &mut |e| {
-                    for f in e.requires_flags().iter().chain(e.forbids_flags()) {
+                    for f in e
+                        .gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .requires_flags()
+                        .iter()
+                        .chain(
+                            e.gate()
+                                .to_act(delvewright_dsl::Conditions::of(c))
+                                .forbids_flags(),
+                        )
+                    {
                         dr.push(id(&mut fp, Var::Flag(f.as_str().to_string())));
                     }
-                    for cmp in e.requires_state() {
+                    for cmp in e
+                        .gate()
+                        .to_act(delvewright_dsl::Conditions::of(c))
+                        .requires_state()
+                    {
                         dr.push(id(&mut fp, Var::Data(cmp.state.as_str().to_string())));
                     }
                 });

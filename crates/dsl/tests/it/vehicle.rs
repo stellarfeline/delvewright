@@ -67,8 +67,12 @@ fn every_objective_kind_takes_a_ride_and_a_census_counts_riders() {
             )
         })
         .collect();
-    assert_eq!(kinds.len(), 5, "{kinds:?}");
-    assert!(kinds.iter().all(|(_, ride)| *ride), "{kinds:?}");
+    assert_eq!(kinds.len(), 6, "{kinds:?}");
+    // A `when` has no place of its own and no leg to ride (spec-0145 §5.2).
+    assert!(
+        kinds.iter().all(|(k, ride)| *ride == (*k != "when")),
+        "{kinds:?}"
+    );
     let of = serde_json::to_string(&defs["CensusOf"]).unwrap();
     assert!(of.contains("\"riders\""), "{of}");
 }

@@ -93,6 +93,12 @@ pub struct QuestsContent {
     /// against in any gate. A campaign that declares none emits none of it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub state: Vec<StateDecl>,
+    /// Conditions (spec-0145): declared tests in the game's own `execute`
+    /// clauses, kept by the engine as one value each that a gate's
+    /// `requires_conditions` reads by id. A campaign that declares none emits
+    /// none of it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditions: Vec<crate::ConditionDecl>,
     /// **The campaign's death beat** (DSL v0.10, spec-0031): effects run at the
     /// moment a player dies, for that player. Effect root **R7**
     /// ([`crate::EffectRootKind::OnDeath`]); a campaign that declares none emits
@@ -397,9 +403,29 @@ pub struct Quest {
 impl Quest {
     /// The acts `o`'s completion performs (spec-0114 §4), read with the
     /// effects this quest fires when it completes
-    /// ([`Objective::completion_acts`]).
-    pub fn objective_acts(&self, o: &Objective) -> std::collections::BTreeSet<Act> {
-        o.completion_acts(self.objective_completion_effects(o))
+    /// ([`Objective::completion_acts`]) and, for a `when` objective
+    /// (spec-0145 §5.2), with the acts its condition's atoms are: a member in
+    /// a named place is [`Act::Reach`], an item a member holds is
+    /// [`Act::Take`]; a `story` atom is no act of the party's. The one
+    /// derivation every reader of an objective's acts takes.
+    pub fn objective_acts(
+        &self,
+        c: &crate::Campaign,
+        o: &Objective,
+    ) -> std::collections::BTreeSet<Act> {
+        let mut acts = o.completion_acts(self.objective_completion_effects(o));
+        if let Some(r) = o
+            .when_condition()
+            .and_then(|id| crate::Conditions::of(c).get(id))
+        {
+            if !r.places().is_empty() {
+                acts.insert(Act::Reach);
+            }
+            if !r.items().is_empty() {
+                acts.insert(Act::Take);
+            }
+        }
+        acts
     }
 
     /// The kind and fields `o`'s acts are derived from

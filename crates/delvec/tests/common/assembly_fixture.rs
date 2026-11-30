@@ -13,7 +13,7 @@ use delvec::compiler::emit::{self, BuildFailure, BuildOutput};
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::{FullEntityRegistry, FullItemRegistry, PrefabRegistry};
 use delvewright_dsl::rig::{Clip, PartKind, Rig, RigPart, RigProvenance, Transform};
-use delvewright_dsl::{Campaign, RawCampaign, parse_campaign};
+use delvewright_dsl::{Campaign, RawCampaign};
 use serde_json::{Value, json};
 
 pub fn read_hw(name: &str) -> String {
@@ -173,7 +173,7 @@ pub fn campaign(quests: &Value) -> Campaign {
         detail_plan: None,
         design: None,
     };
-    parse_campaign(&raw).expect("the fixture campaign parses")
+    super::parse_raw(&raw).expect("the fixture campaign parses")
 }
 
 /// The pinned library with the fixture rig added as `rig/limb`.

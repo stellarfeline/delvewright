@@ -212,6 +212,7 @@ impl Scenes {
                     &mut inputs,
                     &mut aftermath,
                     &mut terms,
+                    delvewright_dsl::Conditions::of(c),
                 );
             }
             out.scenes.push(Scene {
@@ -469,11 +470,18 @@ fn read_deep(
     inputs: &mut BTreeSet<InputKey>,
     aftermath: &mut Vec<Aftermath>,
     terms: &mut Vec<StateCompare>,
+    conditions: &delvewright_dsl::Conditions,
 ) {
-    for f in e.requires_flags().iter().chain(e.forbids_flags()) {
+    for f in e
+        .gate()
+        .to_act(conditions)
+        .requires_flags()
+        .iter()
+        .chain(e.gate().to_act(conditions).forbids_flags())
+    {
         inputs.insert(InputKey::Flag(f.as_str().to_string()));
     }
-    for t in e.requires_state() {
+    for t in e.gate().to_act(conditions).requires_state() {
         inputs.insert(InputKey::Datum(t.state.as_str().to_string()));
         terms.push(t.clone());
     }
@@ -485,7 +493,14 @@ fn read_deep(
     }
     for (pseg, _, inner) in e.nested_effect_lists_labeled() {
         for (j, x) in inner.iter().enumerate() {
-            read_deep(x, &format!("{path}/{pseg}/{j}"), inputs, aftermath, terms);
+            read_deep(
+                x,
+                &format!("{path}/{pseg}/{j}"),
+                inputs,
+                aftermath,
+                terms,
+                conditions,
+            );
         }
     }
 }
@@ -834,13 +849,13 @@ fn gate_words(c: &Campaign, path: &str) -> String {
             return;
         }
         let mut parts: Vec<String> = Vec::new();
-        for f in e.requires_flags() {
+        for f in e.gate().written().requires_flags {
             parts.push(format!("requires {}", f.as_str()));
         }
-        for f in e.forbids_flags() {
+        for f in e.gate().written().forbids_flags {
             parts.push(format!("forbids {}", f.as_str()));
         }
-        for t in e.requires_state() {
+        for t in e.gate().written().requires_state {
             parts.push(format!("{} {} {}", t.state.as_str(), t.op.token(), t.value));
         }
         if !parts.is_empty() {

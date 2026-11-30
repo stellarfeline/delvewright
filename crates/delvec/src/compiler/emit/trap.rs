@@ -90,7 +90,10 @@ pub(super) fn trap_gate_hardware(
 /// machinery whichever axis shut it, and a trap gated only by a number that
 /// quietly skipped it would be armed forever.
 pub(super) fn trap_is_gated(t: &plan::TrapPlan) -> bool {
-    !t.requires_flags.is_empty() || !t.forbids_flags.is_empty() || !t.requires_state.is_empty()
+    !t.requires_flags.is_empty()
+        || !t.forbids_flags.is_empty()
+        || !t.requires_state.is_empty()
+        || !t.unleaned.is_empty()
 }
 
 /// The authored gate of a planned trap, read off its DSL declaration so every
@@ -213,16 +216,15 @@ pub(super) fn trap_gate_fns(
     out
 }
 
-/// `setup_finish` commands for traps (spec-0011): fill each `dispense` trap's
-/// prefab dispenser with its static payload (`item replace block … container.0`,
-/// the same deterministic mechanism as a `collect` chest — no raw NBT). A
-/// disarm's block and box are placed with every pressable's ([`press_setup`]). The trap's *harm* needs no command:
-/// the plate/tripwire/trapped-chest → dispenser redstone is already in the prefab.
-/// Empty for a campaign with no traps → byte-identical.
+/// `setup_finish` commands for traps: load each `dispense` trap's dispenser
+/// with its rounds (`item replace block … container.0`, the same deterministic
+/// mechanism as a `collect` chest — no raw NBT). A disarm's block and box are
+/// placed with every pressable's ([`press_setup`]). The dispenser is fired by
+/// `trap_fire_<id>` (spec-0146 §7); nothing in the piece is wired to it.
 pub(super) fn trap_setup(plan: &Plan, gate_hardware: &BTreeMap<String, String>) -> Vec<String> {
     let mut out = Vec::new();
     for t in &plan.traps {
-        // Fill the pre-wired dispenser with the declared payload.
+        // Load the dispenser with the declared rounds.
         if let (Some(disp), Some((item, count))) = (t.dispenser, &t.payload) {
             out.push(format!(
                 "item replace block {} {} {} container.0 with {item} {count}",
@@ -248,14 +250,10 @@ pub(super) fn trap_setup(plan: &Plan, gate_hardware: &BTreeMap<String, String>) 
 pub(super) fn trap_tick(plan: &Plan) -> Vec<String> {
     let ns = &plan.namespace;
     let mut out = Vec::new();
-    // spec-0022: fire the command payload when the trigger is sprung. Redstone
-    // keeps exactly one job — being the visible, learnable trigger — and the
-    // consequence is commands, so the compiler owns the detection tick.
-    //
-    // Detection reuses the two primitives already in the compiler and adds none:
-    // a plate/tripwire is a POSITION test on the trigger cell (the `reach-anchor`
-    // idiom), a trapped chest is the v0.4 interaction `use`. Neither reads block
-    // power — that would be the polling hack spec-0011 excluded.
+    // spec-0146 §7: every trap's detector. The trigger is a block the party
+    // sees; the engine detects it and fires every effect by command. A
+    // plate/tripwire is a POSITION test on the trigger cell (the `reach-anchor`
+    // idiom), a trapped chest its own reported use. Neither reads block power.
     out.extend(trap_fire_tick(plan));
     for t in &plan.traps {
         if t.disarm.is_none() || !disarm_by_box(plan, &t.id, false) {
@@ -279,12 +277,13 @@ pub(super) fn trap_tick(plan: &Plan) -> Vec<String> {
 
 /// Disarm functions (`trap_disarm_<id>`) for disarmable traps (spec-0011). Firing
 /// once (`#trapdis_<id>` sentinel): set the disarm flag party-wide (so
-/// `requires_flags` reads elsewhere see it) and **empty the dispenser** — the
-/// modeled, global disarm that actually stops a redstone-native dispense trap for
-/// everyone. Empty for a campaign with no disarmable traps.
+/// `requires_flags` reads elsewhere see it) and **empty the dispenser**, which
+/// the fire's guard reads (spec-0146 §7): an empty dispenser clicks and fires
+/// nothing. Then every trap's `trap_fire_<id>` and `trap_dispense_<id>`.
 pub(super) fn trap_fns(
     plan: &Plan,
     gate_hardware: &BTreeMap<String, String>,
+    dispense: &crate::compiler::dispense::Acts,
 ) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for t in &plan.traps {
@@ -300,8 +299,8 @@ pub(super) fn trap_fns(
             plan::flag_score(&dis.sets_flag)
         ));
         if let Some(disp) = t.dispenser {
-            // Empty the dispenser to an empty stack list — the modeled, global disarm
-            // that actually stops a redstone-native dispense trap (no ammo → no fire).
+            // Empty the dispenser: the fire's guard reads the slot, so no round
+            // left means the trap clicks and fires nothing.
             body.push(format!(
                 "data modify block {} {} {} Items set value []",
                 disp[0], disp[1], disp[2]
@@ -317,7 +316,8 @@ pub(super) fn trap_fns(
         }
         out.push((format!("trap_disarm_{id}"), lines(&body)));
     }
-    out.extend(trap_payload_fns(plan));
+    out.extend(trap_payload_fns(plan, dispense));
+    out.extend(trap_dispense_fns(plan, dispense));
     out.extend(trap_gate_fns(plan, gate_hardware));
     let gate_tick = trap_gate_tick(plan);
     if !gate_tick.is_empty() {
@@ -585,10 +585,9 @@ pub(super) fn collapse_fns(plan: &Plan, payloads: &PayloadPlans) -> Vec<(String,
 /// flag gate (when the trap declares one) and the disarm latch (when it has a
 /// disarm affordance).
 ///
-/// The disarm latch is load-bearing in a way it was not for a redstone trap:
-/// emptying a dispenser stopped a `dispense` trap for everyone, but a command
-/// payload has no ammunition to remove, so "disarmed" has to be read at fire
-/// time or the affordance would be decorative.
+/// The disarm latch is load-bearing: a command payload has no ammunition to
+/// remove, so "disarmed" has to be read at fire time or the affordance would
+/// be decorative.
 pub(super) fn trap_fire_guard(t: &plan::TrapPlan) -> String {
     let mut g = String::new();
     if trap_is_gated(t) {
@@ -603,26 +602,21 @@ pub(super) fn trap_fire_guard(t: &plan::TrapPlan) -> String {
     g
 }
 
-/// Per-tick trigger detection for traps carrying a spec-0022 command payload.
+/// Per-tick trigger detection for every trap (spec-0146 §7).
 ///
 /// Edge-triggered on a per-trap sentinel (`#trapfire_<safe>`), so stepping onto
-/// a plate fires the payload ONCE rather than every tick the player stands
-/// there. A `rearm` trap clears the sentinel when the trigger cell is vacated
-/// (the plate pops back up); a `once` trap never clears it, which is exactly the
-/// survivability discharge `DW0342` reasons about.
-///
-/// A trap with no command payload emits nothing here, so every spec-0011
-/// campaign stays byte-identical.
+/// a plate fires the trap ONCE rather than every tick the player stands there.
+/// A `rearm` trap clears the sentinel when the trigger cell is vacated (the
+/// plate pops back up); a `once` trap never clears it, which is exactly the
+/// survivability discharge `DW0342` reasons about. A plate or tripwire trap
+/// costs one line per tick and a second when `rearm`; a trapped-chest trap
+/// costs none to detect and one when `rearm`.
 pub(super) fn trap_fire_tick(plan: &Plan) -> Vec<String> {
     let ns = &plan.namespace;
     let mut out = Vec::new();
     for t in &plan.traps {
-        if t.payload_effects.is_empty() {
-            continue;
-        }
         let id = &t.safe;
         let guard = trap_fire_guard(t);
-        let _ = ns;
         match t.trigger {
             // spec-0117: the trapped chest the trap names is the body, and its
             // own press is the detector (`trapfire_<id>`'s advancement); a
@@ -651,8 +645,9 @@ pub(super) fn trap_fire_tick(plan: &Plan) -> Vec<String> {
     out
 }
 
-/// The `trap_fire_<id>` function per command-payload trap (spec-0022): latch the
-/// sentinel, then run the authored payload bundle.
+/// The `trap_fire_<id>` function per trap (spec-0146 §7): latch the sentinel,
+/// perform the dispense act if the trap declares one, then run the authored
+/// payload bundle if it has one.
 ///
 /// The bundle is emitted under [`Audience::Scheduled`] — there is no acting
 /// player. That is the honest audience for a trap: the dungeon fires at the
@@ -661,13 +656,13 @@ pub(super) fn trap_fire_tick(plan: &Plan) -> Vec<String> {
 /// nothing). Player-facing effects therefore address `@a`, and a `carrier: "one"`
 /// hand-off has no answer here — the same structural guarantee scheduled
 /// sequences have.
-pub(super) fn trap_payload_fns(plan: &Plan) -> Vec<(String, String)> {
+pub(super) fn trap_payload_fns(
+    plan: &Plan,
+    dispense: &crate::compiler::dispense::Acts,
+) -> Vec<(String, String)> {
     let ns = &plan.namespace;
     let mut out = Vec::new();
     for t in &plan.traps {
-        if t.payload_effects.is_empty() {
-            continue;
-        }
         // A trapped chest's press reaches its payload through the chest's own
         // `default_block_use`, as the player who opened it.
         if t.trigger == delvewright_dsl::TrapTrigger::TrappedChest {
@@ -687,6 +682,9 @@ pub(super) fn trap_payload_fns(plan: &Plan) -> Vec<(String, String)> {
             "scoreboard players set #trapfire_{} dw.sys 1",
             t.safe
         )];
+        if let Some(a) = dispense.get(&t.safe) {
+            body.extend(dispense_fire_lines(ns, &t.safe, a));
+        }
         body.extend(emit_effect_bundle(
             plan,
             &t.payload_effects,
@@ -756,4 +754,199 @@ pub(super) fn disarm_press_fns(plan: &Plan) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+/// The item modifier a trap's dispenser spends one round with: `set_count` of
+/// -1 added (spec-0146 §7).
+pub(super) const TRAP_SPEND: &str = "trap_spend";
+
+/// The `trap_spend` item modifier.
+pub(super) fn trap_spend_modifier() -> serde_json::Value {
+    json!({"function": "minecraft:set_count", "count": -1, "add": true})
+}
+
+/// A block-centre coordinate triple, written as every emitted position is.
+fn centre(c: [i32; 3]) -> String {
+    format!(
+        "{} {} {}",
+        motion_component(f64::from(c[0]) + 0.5),
+        motion_component(f64::from(c[1]) + 0.5),
+        motion_component(f64::from(c[2]) + 0.5)
+    )
+}
+
+/// The two guarded lines of `trap_fire_<id>` for a dispense act: an empty
+/// dispenser clicks, a loaded one fires.
+pub(super) fn dispense_fire_lines(
+    ns: &str,
+    safe: &str,
+    a: &crate::compiler::dispense::DispenseAct,
+) -> Vec<String> {
+    let d = a.cell;
+    let fail = &delvewright_dsl::dispense::shot().fail;
+    vec![
+        format!(
+            "execute unless items block {} {} {} container.0 {} run playsound {} {} @a {} {} {}",
+            d[0],
+            d[1],
+            d[2],
+            a.item,
+            fail.id,
+            fail.source,
+            centre(d),
+            fail.volume,
+            fail.pitch
+        ),
+        format!(
+            "execute if items block {} {} {} container.0 {} run function {ns}:trap_dispense_{safe}",
+            d[0], d[1], d[2], a.item
+        ),
+    ]
+}
+
+/// The body of `trap_dispense_<id>`: spend one round, summon the shot the
+/// game's dispenser would fire without its scatter, and sound the launch.
+pub(super) fn dispense_act_lines(
+    ns: &str,
+    a: &crate::compiler::dispense::DispenseAct,
+) -> Vec<String> {
+    let d = a.cell;
+    let launch = &delvewright_dsl::dispense::shot().launch;
+    let p = a.position;
+    let m = a.motion;
+    vec![
+        format!(
+            "item modify block {} {} {} container.0 {ns}:{TRAP_SPEND}",
+            d[0], d[1], d[2]
+        ),
+        format!(
+            "summon {} {} {} {} {{Motion:[{}d,{}d,{}d],pickup:0b,crit:0b,item:{{id:\"{}\",count:1}}}}",
+            a.entity,
+            motion_component(p[0]),
+            motion_component(p[1]),
+            motion_component(p[2]),
+            motion_component(m[0]),
+            motion_component(m[1]),
+            motion_component(m[2]),
+            a.item
+        ),
+        format!(
+            "playsound {} {} @a {} {} {}",
+            launch.id,
+            launch.source,
+            centre(d),
+            launch.volume,
+            launch.pitch
+        ),
+    ]
+}
+
+/// The `trap_dispense_<id>` function of every trap whose dispense act
+/// resolved (spec-0146 §7).
+pub(super) fn trap_dispense_fns(
+    plan: &Plan,
+    dispense: &crate::compiler::dispense::Acts,
+) -> Vec<(String, String)> {
+    plan.traps
+        .iter()
+        .filter_map(|t| {
+            let a = dispense.get(&t.safe)?;
+            Some((
+                format!("trap_dispense_{}", t.safe),
+                lines(&dispense_act_lines(&plan.namespace, a)),
+            ))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compiler::commands::CommandTree;
+
+    /// The act's emitted lines for every facing a dispenser has — the four
+    /// of a wall and up and down: the guard pair of `trap_fire_<id>` and the
+    /// three lines of `trap_dispense_<id>`, each through the one command walk,
+    /// the `Motion` 1.1 along the facing and the summon 0.7 from the centre
+    /// and 0.1 up.
+    #[test]
+    fn the_emitted_act_for_each_facing() {
+        let tree = CommandTree::pinned();
+        let d = [10, 64, -3];
+        for (facing, pos, motion) in [
+            (
+                "north",
+                "10.500000 64.600000 -3.200000",
+                "0.000000d,0.000000d,-1.100000d",
+            ),
+            (
+                "south",
+                "10.500000 64.600000 -1.800000",
+                "0.000000d,0.000000d,1.100000d",
+            ),
+            (
+                "west",
+                "9.800000 64.600000 -2.500000",
+                "-1.100000d,0.000000d,0.000000d",
+            ),
+            (
+                "east",
+                "11.200000 64.600000 -2.500000",
+                "1.100000d,0.000000d,0.000000d",
+            ),
+            (
+                "up",
+                "10.500000 65.300000 -2.500000",
+                "0.000000d,1.100000d,0.000000d",
+            ),
+            (
+                "down",
+                "10.500000 63.900000 -2.500000",
+                "0.000000d,-1.100000d,0.000000d",
+            ),
+        ] {
+            let a = crate::compiler::dispense::act_at(d, facing, "minecraft:arrow").unwrap();
+            let fire = dispense_fire_lines("gallery", "plate", &a);
+            let act = dispense_act_lines("gallery", &a);
+            assert_eq!(
+                fire,
+                vec![
+                    "execute unless items block 10 64 -3 container.0 minecraft:arrow run \
+                     playsound minecraft:block.dispenser.fail block @a 10.500000 64.500000 \
+                     -2.500000 1.0 1.2"
+                        .to_string(),
+                    "execute if items block 10 64 -3 container.0 minecraft:arrow run function \
+                     gallery:trap_dispense_plate"
+                        .to_string(),
+                ]
+            );
+            assert_eq!(
+                act,
+                vec![
+                    "item modify block 10 64 -3 container.0 gallery:trap_spend".to_string(),
+                    format!(
+                        "summon minecraft:arrow {pos} {{Motion:[{motion}],pickup:0b,crit:0b,\
+                         item:{{id:\"minecraft:arrow\",count:1}}}}"
+                    ),
+                    "playsound minecraft:block.dispenser.launch block @a 10.500000 64.500000 \
+                     -2.500000 1.0 1.2"
+                        .to_string(),
+                ],
+                "{facing}"
+            );
+            for line in fire.iter().chain(&act) {
+                println!("{facing}: {line}");
+                assert!(tree.parse_line(line).is_ok(), "{facing}: {line}");
+            }
+        }
+    }
+
+    /// The spend modifier: `set_count` of -1, added.
+    #[test]
+    fn the_spend_modifier_takes_one() {
+        assert_eq!(
+            trap_spend_modifier(),
+            json!({"function": "minecraft:set_count", "count": -1, "add": true})
+        );
+    }
 }

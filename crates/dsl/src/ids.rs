@@ -139,6 +139,11 @@ prefixed_id!(
     /// campaign JSON.
     RigId, "rig");
 prefixed_id!(
+    /// Condition id: `condition/<kebab>` (stage-5 `conditions` section,
+    /// spec-0145). A declared test in the game's own `execute` clauses that
+    /// gates read by id.
+    ConditionId, "condition");
+prefixed_id!(
     /// Trap id: `trap/<kebab>` (stage-5 `traps` section, DSL v0.6, spec-0011).
     /// Unique within the stage-5 traps namespace.
     TrapId, "trap");

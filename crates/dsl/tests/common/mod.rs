@@ -188,7 +188,7 @@ pub fn declared(mut raw: RawCampaign) -> RawCampaign {
             let acts: std::collections::BTreeSet<delvewright_dsl::Act> = q
                 .objectives
                 .iter()
-                .flat_map(|o| q.objective_acts(o))
+                .flat_map(|o| q.objective_acts(&c, o))
                 .collect();
             v["content"]["quests"][i]["activity"] =
                 serde_json::json!(acts.iter().map(|a| a.as_str()).collect::<Vec<_>>());

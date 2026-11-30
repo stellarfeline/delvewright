@@ -48,6 +48,8 @@ mod cast;
 pub(crate) mod census;
 mod checkpoint;
 mod class;
+mod condition;
+pub(crate) use condition::CONDITION_TICK_FN;
 mod coords;
 mod cutscene;
 mod dialogue;
@@ -703,6 +705,35 @@ fn emit_all(
         });
     }
 
+    // spec-0146 §7 (DW1167, DW1166): every trap's dispenser, its facing and its
+    // mouth, resolved over the assembled world, every runtime write and the
+    // relight fixtures — what the emitter fires by command. The binding line
+    // prints before the verdict, zeroes included.
+    let dispense_acts = {
+        let mut writes = crate::compiler::sculk::runtime_writes(plan);
+        writes.extend(
+            relight
+                .placements
+                .iter()
+                .map(|f| crate::compiler::sculk::Write {
+                    region: (f.pos, f.pos),
+                    block: f.block.clone(),
+                    label: "a relight fixture set at setup".to_string(),
+                }),
+        );
+        let (binding, acts) = crate::compiler::dispense::resolve(
+            &assembled.blocks,
+            &writes,
+            &plan.traps,
+            &plan.anchors,
+        );
+        crate::note!("{}", binding.line());
+        acts.map_err(|e| BuildFailure::Diagnostic {
+            code: e.code,
+            message: e.message,
+        })?
+    };
+
     // The voxel occupancy model backs both nav verification (move-npc / cutscene /
     // critical path) and spawn-wave mob placement, so build it once when
     // either needs it. The relight fixtures stand in it, each classified by the
@@ -967,6 +998,32 @@ fn emit_all(
         &frame_worlds,
         &layout,
     )?;
+
+    // ---- `DW1047` (spec-0146): no signal changes a block ----
+    //
+    // No cell that may hold an origin — as placed, or laid by any runtime
+    // write, prop, fixture, seal, collapse or edit batch the world is built
+    // through — can power a cell that may hold a reader. After the world
+    // block, because a collapse's debris is planned there. The line prints
+    // before the verdict, zeroes included, and the ledger is written beside
+    // it.
+    let signal_extra = signal_writes(&payload_plans, plan, assembled);
+    if assembles_world(plan) {
+        let (binding, refused) = crate::compiler::signal::check(
+            plan,
+            &assembled.blocks,
+            &relight.placements,
+            &signal_extra,
+        );
+        crate::note!("{}", binding.line());
+        put_json(&mut out, "validation/signal.json", &binding.to_json());
+        if let Some(f) = refused {
+            return Err(BuildFailure::Diagnostic {
+                code: f.code,
+                message: f.message,
+            });
+        }
+    }
 
     // ---- `DW1025`: a body that holds its facing faces every approach ----
     //
@@ -1239,6 +1296,11 @@ fn emit_all(
         })?;
         put_json(&mut out, "validation/music.json", &music.to_json());
     }
+    // ---- the conditions (spec-0145 §3) ----
+    // Each clause's names expanded in the built world, refused here when one
+    // does not expand (`DW1146`); the tick itself is written by
+    // `emit_functions`.
+    condition::expanded(plan)?;
     let mut functions = emit_functions(
         plan,
         &chrome,
@@ -1253,6 +1315,7 @@ fn emit_all(
             er.batches.iter().filter_map(|b| b.bounds).collect()
         }),
         &trap_gates,
+        &dispense_acts,
         &payload_plans,
         &branch_transport,
         stake_table.as_ref(),
@@ -1387,6 +1450,18 @@ fn emit_all(
         )?;
     }
 
+    // spec-0146 §7: the round a trap's dispenser spends each time it fires; a
+    // campaign whose traps dispense nothing emits none.
+    if !dispense_acts.is_empty() {
+        insert_unique(
+            &mut out,
+            format!("datapack/data/{ns}/item_modifier/{TRAP_SPEND}.json"),
+            json_bytes(&trap_spend_modifier()),
+            "item modifier",
+            TRAP_SPEND,
+        )?;
+    }
+
     // spec-0095: the stand-in's profile, filled from the player it stands for.
     if cutscene_parties(plan)
         .iter()
@@ -1437,7 +1512,7 @@ fn emit_all(
     }
 
     // ---- packtest datapack ----
-    packtest::emit_packtest(
+    let skipped = packtest::emit_packtest(
         plan,
         &mut out,
         &moves,
@@ -1460,6 +1535,7 @@ fn emit_all(
             holders: &owned_holders,
             guide: &guide,
             chrome: &chrome,
+            dispense: &dispense_acts,
         },
     );
     // spec-0018 criterion 1: the party-division checks state what they bound,
@@ -1682,6 +1758,25 @@ fn emit_all(
     // line names, are refused here (`DW1150`). Writes `validation/content.json`
     // whether or not the campaign holds a `content/`.
     crate::compiler::authored::content::ship(plan, input_bytes, &mut out)?;
+    // spec-0145 §10: what the conditions bound, and `validation/conditions.json`.
+    {
+        let reads = crate::compiler::authored::content::score_reads(
+            &crate::compiler::authored::content::from_inputs(input_bytes),
+        );
+        let mut b = crate::compiler::condition::binding(plan.campaign, &reads);
+        b.skipped = Some(
+            skipped
+                .into_iter()
+                .map(|s| (s.template, s.unleaned))
+                .collect(),
+        );
+        crate::note!("{}", b.line());
+        put_json(
+            &mut out,
+            crate::compiler::condition::LEDGER,
+            &crate::compiler::condition::ledger(plan.campaign, &b),
+        );
+    }
     // Which files are authored, read once off the ledger `ship` wrote; every
     // check below reads the tree its kind decides (`crate::compiler::finished`).
     let authored = crate::compiler::finished::Authored::of(&out);
@@ -2140,6 +2235,26 @@ fn emit_all(
         );
     }
 
+    // **The signal model covers what the emitter lays** (spec-0146 §4): every
+    // block the finished tree's `space` lines lay that the rule reads is one
+    // `DW1047`'s model holds possible in that cell. Measured here, where the
+    // tree, the world and the writes stand together, and written beside the
+    // rule's ledger, which the gallery's test holds at zero uncovered.
+    if let Some(mut ledger) = out
+        .get("validation/signal.json")
+        .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+    {
+        let cov = crate::compiler::signal::emitted_coverage(
+            &out,
+            tree,
+            &assembled.blocks,
+            &crate::compiler::signal::model_writes(plan, &relight.placements, &signal_extra),
+        );
+        crate::note!("{}", cov.line());
+        ledger["emitted"] = cov.to_json();
+        put_json(&mut out, "validation/signal.json", &ledger);
+    }
+
     // ---- manifest (hashes of inputs + all other outputs) ----
     let manifest = emit_manifest(plan, input_bytes, &out, language, resource_pack.as_ref());
     put_json(&mut out, "manifest.json", &manifest);
@@ -2162,6 +2277,56 @@ fn emit_all(
     crate::compiler::notes::mark("emit: done");
     warnings.extend(pacing);
     Ok((out, warnings))
+}
+
+/// **The writes `DW1047` reads that only the build knows** (spec-0146 §4):
+/// every block a `collapse` leaves its debris cells holding and the floor it
+/// paves over them (`nav::CollapseGeometry::laid`), and every block the world
+/// holds while it is built and not once it is
+/// ([`crate::compiler::assembled::Overwritten`]: an area's ground under a
+/// template, a template's block under a seal, a gate's block before the
+/// world-load clear, a falling block before it settles, the block an edit
+/// batch applied at load replaces). Only a block the rule reads is carried.
+fn signal_writes(
+    payloads: &trap::PayloadPlans,
+    plan: &Plan,
+    assembled: &crate::compiler::assembled::Assembled,
+) -> Vec<crate::compiler::sculk::Write> {
+    use crate::compiler::sculk::Write;
+    let mut out = Vec::new();
+    for eff in effect::all_campaign_effects(plan.campaign) {
+        let Some((_, falling, floor)) = eff.collapse() else {
+            continue;
+        };
+        let key = trap::payload_verb_key(eff);
+        let Some(c) = payloads.collapses.iter().find(|c| c.key == key) else {
+            continue;
+        };
+        for d in &c.geom.debris {
+            out.push(Write {
+                region: (*d, *d),
+                block: falling.to_string(),
+                label: format!("the debris of collapse `{key}`"),
+            });
+        }
+        for (d, block) in c.geom.laid(falling, floor) {
+            if block != falling {
+                out.push(Write {
+                    region: (d, d),
+                    block: block.to_string(),
+                    label: format!("the floor collapse `{key}` paves"),
+                });
+            }
+        }
+    }
+    for o in assembled.overwritten.iter() {
+        out.push(Write {
+            region: (o.cell, o.cell),
+            block: o.block.as_str().to_string(),
+            label: o.by.to_string(),
+        });
+    }
+    out
 }
 
 /// Re-validate every emitted vanilla `.mcfunction` in a built tree (used by

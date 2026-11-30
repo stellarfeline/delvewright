@@ -1,0 +1,13 @@
+{
+  "code": "DW0503",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/lethal_volumes/2/when/requires_conditions/-",
+      "value": "condition/seal-raised-in-the-hall"
+    }
+  ],
+  "units": [],
+  "why": "The lid pit's kill gated on a member's condition. A volume's liveness is a fact about the place, read on the party with no acting player, so a `player` condition there has nobody to be about; refused at the gate's term. It declares no unit."
+}

@@ -20,7 +20,6 @@ use delvec::compiler::load::load_campaign_dir;
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::PrefabRegistry;
 use delvewright_dsl::DSL_VERSION;
-use delvewright_dsl::parse_campaign;
 use serde_json::{Value, json};
 
 fn scratch(kind: &str) -> PathBuf {
@@ -45,7 +44,7 @@ fn copy_fixture(src: &Path, kind: &str) -> PathBuf {
 
 fn build(dir: &Path) -> Result<BuildOutput, BuildFailure> {
     let loaded = load_campaign_dir(dir).unwrap();
-    let campaign = parse_campaign(&loaded.raw).expect("valid campaign parses");
+    let campaign = crate::common::parse_raw(&loaded.raw).expect("valid campaign parses");
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
     let mut structures: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -135,10 +134,12 @@ fn and_join_held_by_a_mode() -> PathBuf {
 }
 
 /// The trigger case: the clock's gate reads a census, so its expiry template
-/// stops the census tick while the clock runs and starts it again after; that
-/// tick reaches a trigger on a second census that fails the shrine, which
-/// completes the wards, leaves the mode and expires the clock: the template
-/// reaches the trigger's gate and the wards' completion guard.
+/// stops the census tick while the clock runs and starts it again after; a
+/// `when` trigger over a second census fails the shrine, which completes the
+/// wards, leaves the mode and expires the clock. The census tick only counts
+/// (spec-0145 §5.3): the trigger is polled on the main tick, so the template's
+/// restart of the census tick reaches no trigger gate, and the trigger's own
+/// template drives its gate.
 fn and_join_with_a_raid_on_the_clock() -> PathBuf {
     let dir = copy_fixture(&common::compiler_fixtures_dir().join("and-join"), "raid");
     common::patch_file(&dir.join("quests.json"), |d| {
@@ -159,9 +160,10 @@ fn and_join_with_a_raid_on_the_clock() -> PathBuf {
                 "counts": { "of": { "kind": "minecraft:pillager" }, "region": { "anchor": "anchor/objective", "extent": [3, 2, 3] } }
             }
         ]);
+        let on = common::census_when(&mut d["content"], "state/raiders-in");
         d["content"]["triggers"] = json!([{
             "id": "trigger/raid",
-            "on": { "on": "body-enters", "state": "state/raiders-in" },
+            "on": on,
             "requires_state": [{ "op": "at-least", "state": "state/raiders-in", "value": 1 }],
             "forbids_flags": ["flag/raided"],
             "effects": [
@@ -222,18 +224,38 @@ fn a_join_template_under_a_mode_owns_the_mode_and_the_held_quest() {
 }
 
 #[test]
-fn an_expiry_template_owns_the_gate_of_a_trigger_its_tick_reaches() {
+fn an_expiry_template_that_restarts_the_census_reaches_no_trigger_gate() {
     let out = built(&and_join_with_a_raid_on_the_clock());
     let record = own_gates(&out);
     let terms = written(&record, "limit_o_talk_expires");
     for t in ["dw.f_raided", "dw.s_raiders_in"] {
         assert!(
-            terms.iter().any(|x| x == t),
-            "the expiry template was not given `{t}`: {record}"
+            !terms.iter().any(|x| x == t),
+            "the census tick reaches the trigger's gate again: {record}"
         );
     }
     assert!(
         record["unvalued"].as_array().unwrap().is_empty(),
         "{record}"
     );
+    let census =
+        String::from_utf8(out["datapack/data/and-join/function/census_tick.mcfunction"].clone())
+            .unwrap();
+    assert!(
+        !census
+            .lines()
+            .any(|l| l.starts_with("function ") || l.contains(" run function ")),
+        "the census tick dispatches nothing: {census}"
+    );
+    let own = String::from_utf8(
+        out["packtest-datapack/data/and-join/test/when_trigger_raid.mcfunction"].clone(),
+    )
+    .unwrap();
+    for l in [
+        "scoreboard players set #party dw.f_raided 0",
+        "scoreboard players set #party dw.s_raiders_in 0",
+        "scoreboard players set #party dw.s_raiders_in 1",
+    ] {
+        assert!(own.lines().any(|x| x == l), "no `{l}`: {own}");
+    }
 }

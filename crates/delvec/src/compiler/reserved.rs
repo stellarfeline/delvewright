@@ -244,9 +244,17 @@ pub fn reserved(out: &BuildOutput) -> Reserved {
     let authored = crate::compiler::finished::Authored::of(out);
     let mut r = Reserved::default();
     for (path, bytes) in out {
+        // The condition tick writes the engine's `dw.c_` scores and tests what
+        // the author's clauses name (spec-0145 §3): a name it reads is the
+        // author's, and the engine's own are under its prefix.
+        let tick = format!(
+            "/function/{}.mcfunction",
+            crate::compiler::emit::CONDITION_TICK_FN
+        );
         if !path.ends_with(".mcfunction")
             || Tier::of(path).is_none()
             || authored.file(path).is_some()
+            || path.ends_with(&tick)
         {
             continue;
         }

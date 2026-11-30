@@ -1,0 +1,53 @@
+{
+  "code": "DW1047",
+  "patch": [
+    {
+      "doc": "world-edits.json",
+      "op": "add",
+      "path": "/content/batches/-",
+      "value": {
+        "area": "area/hall",
+        "edits": [
+          {
+            "name": "region/probe-lever",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-hall"
+              },
+              "kind": "box",
+              "max": [
+                15,
+                5,
+                29
+              ],
+              "min": [
+                15,
+                5,
+                29
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:lever[face=wall,facing=north,powered=false]",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/probe-lever",
+            "verb": "fill"
+          }
+        ],
+        "id": "batch/hang-a-lever-over-the-dispenser",
+        "note": "A lever on the far hall's south wall, one course over the block above the march's dispenser."
+      }
+    }
+  ],
+  "units": [],
+  "why": "A lever hung on the wall two courses over the march's dispenser. Its power reaches the wall block it hangs on and every neighbour of that block, so it reaches the block above the dispenser and not the dispenser itself; a dispenser fires when the cell above it is powered, so the lever would fire it with no plate stepped on. The build refuses it naming the lever's cell, the dispenser's cell and that the power reaches the dispenser through the cell above it. It declares no unit: the surface is two blocks, and what must not compile is the lever in reach of what the dispenser reads."
+}

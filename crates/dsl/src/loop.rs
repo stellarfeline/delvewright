@@ -50,16 +50,21 @@ pub struct Loop {
     pub to: Mark,
     /// Flags that must all be set for the loop to hold.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_flags: Vec<FlagId>,
+    pub(crate) requires_flags: Vec<FlagId>,
     /// Flags any one of which stands the loop down — `forbids_flags:
     /// [flag/the-bell-found]` is a loop that ends the moment the bell is found.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forbids_flags: Vec<FlagId>,
+    pub(crate) forbids_flags: Vec<FlagId>,
     /// Numeric gate terms: every comparison must hold for the loop to hold. Each
     /// names a `party`-scoped datum (`DW0949`). The third field of the one gate,
     /// carried by every gate consumer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_state: Vec<StateCompare>,
+    pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
     /// A `party`-scoped datum the loop raises by one on every move, before
     /// `on_cross` runs — the counter a crossing-counted release reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,7 +181,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             }
         }
         // `DW0949`: the gate is the release, and a loop with none holds forever.
-        if l.gate().is_empty() {
+        if l.gate().written().is_empty() {
             d.push(Diagnostic::error(
                 LOOP_GATE,
                 "quests",
@@ -194,7 +199,7 @@ pub(crate) fn loop_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             ));
         }
         // …and the release is a fact about the party.
-        for (k, cmp) in l.requires_state.iter().enumerate() {
+        for (k, cmp) in l.gate().written().requires_state.iter().enumerate() {
             if scope_of.get(cmp.state.as_str()) == Some(&crate::StateScope::Player) {
                 d.push(Diagnostic::error(
                     LOOP_GATE,

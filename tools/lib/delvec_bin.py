@@ -60,6 +60,16 @@ Every CI caller checks out first and builds second, so the binary's mtime is
 later than every source file's by construction. `Swatinem/rust-cache` prunes the
 workspace's own artifacts before saving, so a restored cache never supplies the
 binary; the `cargo build` step does, at the moment it runs.
+
+A binary built in another job keeps that job's timestamp, which is older than
+the checkout that receives it, so it is installed as a fresh file after the
+checkout: `.github/actions/delvec-binary` does it for the jobs that take the
+run's build (after checking its sha256), and a test that hands one of these
+tools the `delvec` cargo built for it (`CARGO_BIN_EXE_delvec`, extracted from
+the nextest archive in a CI partition) installs a fresh copy first
+(`crates/delvec/tests/it/signal_emitted.rs`). Neither is an override: the bytes
+are the ones the run built, and the install only gives them the time they
+arrived in this checkout.
 """
 
 from __future__ import annotations

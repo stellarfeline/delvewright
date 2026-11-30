@@ -100,6 +100,15 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
     let completed = flow.any_completed();
 
     let mut diags = Vec::new();
+    // spec-0145 §7: the quests no world completes, and the consumers of theirs
+    // a condition the proof cannot lean on shuts — the cause DW0201 and DW0202
+    // name, through the one sentence.
+    let uncompleted: std::collections::BTreeSet<String> = quests
+        .iter()
+        .map(|q| q.id.as_str().to_string())
+        .filter(|q| !completed.contains(q.as_str()))
+        .collect();
+    let shut_upstream = crate::compiler::condition::shut_cause_of_quests(c, &uncompleted);
 
     // The layout graph's reachability proofs (`DW0816` / `DW0817` / `DW0819`)
     // are not raised here. This pass runs only on a campaign that validates, and
@@ -120,7 +129,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                 format!(
                     "quest `{}` can never be triggered — its `quest-complete` trigger names a \
                      quest that itself never completes (a dead branch). Point the trigger at a \
-                     completable quest, or make the source quest completable",
+                     completable quest, or make the source quest completable{shut_upstream}",
                     q.id
                 ),
             ));
@@ -152,11 +161,26 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                           producer)"
                         .to_string(),
                 };
+                // spec-0145 §7: each consumer that would have set a flag this
+                // objective needs, and is shut by a condition.
+                let needs: std::collections::BTreeSet<String> = obj
+                    .gate()
+                    .to_act(delvewright_dsl::Conditions::of(c))
+                    .requires_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string())
+                    .collect();
+                let shut = crate::compiler::condition::shut_sentence(
+                    &crate::compiler::condition::shut_producers(c, &needs),
+                );
                 diags.push(Diagnostic::error(
                     codes::OBJECTIVE_DEADLOCK,
                     "quests",
                     format!("/content/quests/{qi}/objectives/{oi}"),
-                    format!("objective `{}` can never be completed: {why}", obj.id()),
+                    format!(
+                        "objective `{}` can never be completed: {why}{shut}",
+                        obj.id()
+                    ),
                 ));
             }
         }
@@ -173,7 +197,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                 "finale quest `{finale}` can never complete (deep reachability) — some objective \
                  on the finale's completion path is unreachable. Look for the accompanying \
                  `DW0202`/`DW0203` on the blocking quest/objective and fix that; the finale \
-                 clears once every quest on its `depends_on` chain can complete"
+                 clears once every quest on its `depends_on` chain can complete{shut_upstream}"
             ),
         ));
     } else {
@@ -182,11 +206,21 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
         // `campaign-complete` exactly at the end.
         let path = flow.playthrough();
         if let Err(f) = flow.replay(&path) {
+            // spec-0145 §7: the consumers of the failing step's quest a
+            // condition the proof cannot lean on shuts.
+            let at: std::collections::BTreeSet<String> = path
+                .steps
+                .iter()
+                .find(|s| s.objective == f.objective)
+                .map(|s| s.quest.clone())
+                .into_iter()
+                .collect();
+            let shut = crate::compiler::condition::shut_cause_of_quests(c, &at);
             diags.push(Diagnostic::error(
                 codes::PATH_INCOHERENT,
                 "quests",
                 "/content/quests".to_string(),
-                f.message(),
+                format!("{}{shut}", f.message()),
             ));
         } else {
             // ... and every item a step presents reaches the party's hands on

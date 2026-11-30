@@ -1110,7 +1110,7 @@ impl<'a> Plan<'a> {
                     .dialogue
                     .content
                     .tree_for(npc.id.as_str())
-                    .map(|tree| plan_npc(npc, tree))
+                    .map(|tree| plan_npc(campaign, npc, tree))
             })
             .collect::<Vec<_>>();
 
@@ -1133,6 +1133,7 @@ impl<'a> Plan<'a> {
         let start = resolve_campaign_start(&areas, &anchors);
         let cp = build_critical_path(
             campaign,
+            &areas,
             &anchors,
             &npcs,
             &flow,

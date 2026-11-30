@@ -19,7 +19,7 @@ use delvec::compiler::emit::{self, BuildFailure, BuildOutput};
 use delvec::compiler::load::load_campaign_dir;
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::PrefabRegistry;
-use delvewright_dsl::{Campaign, DSL_VERSION, parse_campaign};
+use delvewright_dsl::{Campaign, DSL_VERSION};
 
 const ROOM: &str = "vehicle-bay";
 const SIZE: [i32; 3] = [21, 9, 9];
@@ -292,7 +292,7 @@ fn write(tag: &str, bay: Bay, vehicles: &str, talk: &str) -> (PathBuf, PathBuf) 
 
 fn campaign(dir: &Path) -> Campaign {
     let loaded = load_campaign_dir(dir).unwrap();
-    let mut c = parse_campaign(&loaded.raw).expect("the case parses");
+    let mut c = crate::common::parse_raw(&loaded.raw).expect("the case parses");
     delvewright_dsl::tag_translatables(&mut c);
     c
 }
@@ -509,15 +509,17 @@ fn a_required_ride_seats_the_party() {
 
 /// Criterion 6: a census of a vehicle's riders is written by the tick — the
 /// datum set to nothing, then one added for every player in the box whose
-/// vehicle is the vehicle's body — and a `body-enters` over it fires on the
-/// first rider.
+/// vehicle is the vehicle's body — and a `when` over it (spec-0145 §5.3)
+/// fires on the first rider.
 #[test]
 fn a_census_counts_a_vehicles_riders() {
     let more = r#""state": [ { "id": "state/aboard", "scope": "party",
             "counts": { "region": { "anchor": "anchor/bay", "extent": [8, 3, 4] },
                         "of": { "riders": "vehicle/gull" } } } ],
+        "conditions": [ { "id": "condition/aboard", "subject": "party",
+            "test": [ "if score {{score:state/aboard}} matches 1.." ] } ],
         "triggers": [ { "id": "trigger/cast-off",
-            "on": { "on": "body-enters", "state": "state/aboard" },
+            "on": { "on": "when", "condition": "condition/aboard" },
             "requires_state": [ { "state": "state/aboard", "op": "at-least", "value": 1 } ],
             "effects": [ { "type": "narrate", "text": "The Gull casts off.", "style": "chat" } ] } ]"#;
     let out = build(
@@ -541,10 +543,13 @@ fn a_census_counts_a_vehicles_riders() {
             ),
         "{tick}"
     );
+    let main = function(&out, "tick");
     assert!(
-        tick.contains("if score #party dw.s_aboard matches 1.. ")
-            && tick.contains("run function hello-world:be_cast_off"),
-        "{tick}"
+        main.contains(
+            "execute if score #party dw.s_aboard matches 1.. run scoreboard players set \
+             #whn_cast_off dw.sys 1"
+        ) && main.contains("run function hello-world:when_cast_off"),
+        "{main}"
     );
     // The riders of a vehicle nobody declared are a dangling reference.
     let (dir, lib) = write(
@@ -2780,7 +2785,13 @@ fn a_course_step_carries_how_long_its_race_may_still_run() {
     let step = exit(&graced);
     assert_eq!(step["race_wait_ticks"], 600, "{step:#}");
     let cp: serde_json::Value = serde_json::from_str(&text(&graced, "critical-path.json")).unwrap();
-    assert_eq!(cp["format_version"], 18);
+    // The format the export states is the engine's own: the `race_wait_ticks`
+    // field entered at 18 and the field set has grown since (spec-0145 §5.2,
+    // §5.3).
+    assert_eq!(
+        cp["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
+    );
     let open = course_build(
         "course-no-wait",
         course_bay(race(&["cp-bridge", "cp-east"], "")),

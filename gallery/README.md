@@ -40,6 +40,7 @@ order a player would:
 | `classes.json` | two kits, one carrying a flask (what a bonfire rest refills) |
 | `quest-plan.json` | four quests and the branch point the fork opens |
 | `quests.json` | the bulk: objectives, effects, waves, actors (a barded and saddled horse among them), traps, triggers, a shop, a shortcut, a stake, a timed gate, three killing volumes — one of them the pit under the terrace annex, live from the beat that clears the lid over it (spec-0088) — and twelve named datums of which one — the tokens — stands on the sidebar (`display: sidebar`, spec-0076); the hearth's two buttons, like every shop offer and some dialogue options, hover a tooltip saying what pressing them does (spec-0078); and the guidance surface (spec-0093): every objective kind states its `announcement`, the two reach objectives at the end of the hall and over the well are quiet (`announcement: hidden`, the first unmarked too), the ferry deck states both `shown`, and the valley overlay's whole campaign is quiet by `guidance` with its far corner opting its marker back in; the ferry's tiller and the cabin's are levers (`triggers[].prop`), the block the party uses and vanilla reports, so no hitbox stands there; the walk down to the ferry and the crossing to the cabin are walked crouched (`stealth` on `obj/board-the-ferry` and `obj/cross-the-strait`), and the tiller press performed in front of the crossing is walked crouched with it, so the exported path carries `sneak` on all three steps; the walk to the ferry steps down a block and takes a declared jump, two moves a crouched body cannot make, so its leg exports both hops in `stand_ups` and the bot makes them standing; the label under the case is a sign, a visible thing vanilla reports no use of, so its hit area is fitted over the sign; the stone beside the hearth is a stone slab, the thing the `strike` hits, and since the slab's sides lie on its cell's faces its hit area stands one hundredth of a block past them, so a swing at the slab reaches the hit area and not the slab (`DW1013` judges every hit area the gallery places); and the counter's third bark carries two styled spans, one obfuscated and one coloured, which its zh-cn row places in the Chinese order (spec-0096); and the item holders the hall carries (spec-0111): a glow frame on the reliquary wall holding a named map (`loot/map-frame`, its `slot` `contents`), an armour stand beside it wearing a helmet and holding a sword (`loot/sword-stand`, each stack naming its slot), a plain frame on the near hall's south wall the critical path's `obj/take-the-seal` takes from (`holder`), an empty frame beside it that the census prints frozen, and an empty brewing stand beside the long gallery's filled one — two holders whose contents show, exempt from the scenery rules; and one task that can be lost (spec-0133): the climb to the mezzanine has 700 ticks from the moment it opens, a bar counts them down, and if they run out the loft's lamps go out (`on_expire`: a line, `flag/loft-went-dark`, and a `despawn-wave` of the lane the far hall seats at its end), the climb settles **expired** and the hall goes on — the far hall's epilogue reads the flag, so the build exports the world in which the climb lapses and the bot walks it by waiting; the valley overlay starts its two clocks at its quest's start and at the warden's question; and one task the story can lose: a bat drops from the rafters when the long gallery is walked, and a player who kills it fails the climb (`on_kill`: its journal line, `fail-objective`, a line) — the climb settles **failed**, nothing of its completion or its expiry runs, and the hall goes on; the build exports the world in which the bat dies, its kill performed in front of the climb's step and the climb given none |
+| `quests.json`, the conditions | nine declared tests the story reads (spec-0145). Three restate a term their gate sites already read, so `requires_conditions` stands at a site of every gate consumer — an objective of each of the six kinds, an effect's, the lid pit's and the heartbeat's `when`, a trigger, a trap, a dialogue option, a cast placement, a shop offer and a loop — and the build is the same hall: `condition/hall-unsealed` (`unless` the hall's sealed flag), `condition/labels-unread` (the labels read at most 9) and `condition/lid-fell`. `condition/muster-mustered` and `condition/aboard-the-gull` read the two censuses and are the conditions of the two `when` triggers that are acts; `condition/hall-opened` reads the hall's open flag, and its `when` trigger is a consequence, credited by every walk with no step performing it. `obj/raise-the-seal` is a `when` objective on a member's condition — standing in the hall with the seal in the main hand, a place and a held item — and `obj/hear-the-hall-fall-quiet` one on the muster's cleared flag alone, whose title is read against no act. `condition/count-kept` reads a score the Curator's Count keeps in its own function: opaque, so its `when` trigger is free and the consequence's second line, gated on it, is read at its worst. The Count's tally reads `condition/hall-unsealed` by its `score` name. The build's `condition binding:` line counts all of it, and the generated `condition_<id>` PackTest drives each derived condition true and false through the world and the story |
 | `quests.json`, the copyist in the Long Hall | the Long Hall opens in the same tick as the Reliquary, and the two quests' `cast` ledgers both name every NPC. The copyist's Long Hall entry is a list, one placement per branch: a new bark for a party that walked past the label (`forbids_flags`), then `"unchanged"` for one that read it (`requires_flags`). `"unchanged"` claims nothing, so a party that read the label hears the line she had before the Long Hall opened, never a copy of the Long Hall's other placement; the generated `cast_ladder_copyist` drives that branch on a server and asserts the line carried forward |
 | `dialogue.json` | one tree per NPC; the Curator's carries the fork, and the Marshal's carries the two scenes it leads to — a pair of nodes no option leads to, reached only because the quest's `cast` ledger opens one of them per branch; the Curator says what the Long Hall is before the Marshal sends the party to it, the one told name a later line uses (`DW0982` binds to it) |
 | `world-edits.json` | the annex's piece-verb batches, the shards stamped by `fragment`, the barrier course, and the batches that dress the floor, lay the hearth — a lit campfire on the rest point's own cell, so a respawn is seated on the floor beside the fire, on the side the party walks up from — open the vault and rough the lane |
@@ -149,7 +150,7 @@ arrival to the curator, and the walk from the arrival to the marshal pass it on
 cells no step completes from, and carry it.
 Four probes each refill one cell: the shrieker with summoning on (`DW0998`), the
 sensor caught mid-click (`DW0999`), an iron door in the floor beside the sensor
-(`DW1000`), and a catalyst set into the near hall's floor (`DW1001`).
+(`DW1047`), and a catalyst set into the near hall's floor (`DW1001`).
 
 Every block the build writes is one the server keeps (`DW1002`): the build judges
 each block whose pinned `canSurvive` rule asks a neighbour for something — the
@@ -203,6 +204,26 @@ holding them at once.
 | `two-placement-authorities` | `DW0839` | `validate` | carrying `areas[]` and a site plan at once |
 | `aquatic-locomotion` | `DW0455` | `validate` | declaring a body that swims |
 | `peaceful-difficulty` | `DW0468` | `validate` | setting the world to peaceful |
+| `a-condition-with-no-test` | `DW1153` | `validate` | leaving the Count's condition with no clause |
+| `a-clause-that-runs-a-command` | `DW1154` | `validate` | giving the Count's clause a `run` after its test |
+| `a-clause-that-calls-a-function` | `DW1154` | `validate` | making the Count's clause `if function` over its own tally |
+| `a-party-condition-that-reads-itself` | `DW1155` | `validate` | making a `party` condition read `@s` |
+| `a-condition-nothing-reads` | `DW1156` | `validate` | declaring a condition nothing gates on, waits on, watches or reads |
+| `a-task-waiting-on-a-score-of-the-contents` | `DW1157` | `validate` | making the far hall's quiet wait on the Count's own score |
+| `a-task-gated-on-a-place` | `DW1157` | `validate` | gating the Curator's talk on a member standing in the annex |
+| `a-flag-read-as-zero` | `DW1158` | `validate` | reading the lid's flag as `matches 0` |
+| `a-clause-the-game-does-not-parse` | `DW1147` | `validate` | writing a word `if score` has no node for |
+| `a-condition-on-a-block-the-game-lacks` | `DW1148` | `validate` | testing the pedestal for a block no registry holds |
+| `a-condition-over-a-condition` | `DW1146` | `validate` | reading one condition inside another's clause |
+| `a-write-through-a-story-name` | `DW1150` | `validate` | setting the hall's flag through its `score` name in a function |
+| `a-gate-on-a-condition-nobody-declared` | `DW0112` | `validate` | gating the label's trigger on a condition no entry declares |
+| `a-members-condition-on-the-partys-gate` | `DW0503` | `validate` | gating the lid pit's kill on a member's condition |
+| `a-condition-that-contradicts-its-gate` | `DW0847` | `validate` | asking the bread offer for at least 10 labels under a condition of at most 9 |
+| `a-when-trigger-with-a-place` | `DW0194` | `validate` | giving the Count's `when` trigger an anchor |
+| `a-flag-only-a-free-trigger-sets` | `DW0203` | `build` | resting the reliquary well on a flag only the Count's free trigger sets |
+| `a-way-only-a-free-trigger-opens` | `DW0548` | `build` | laying the loft stair's treads from the Count's free trigger instead of the bone's beat |
+| `a-when-in-a-box-nobody-stands-in` | `DW0850` | `build` | asking the seal to be held in the hall and the long hall at once |
+| `a-wait-timed-from-its-own-start` | `DW1086` | `validate` | starting the far hall's quiet's clock at the quiet itself |
 | `a-piece-the-library-does-not-hold` | `DW0856` | `validate` | binding the hall to a piece whose name is one letter wrong |
 | `a-gate-two-areas-provide` | `DW0857` | `validate` | binding the annex to the hall's own piece, so both areas provide one gate anchor |
 | `a-question-nobody-answers` | `DW0858` | `validate` | asking the party to talk to somebody the same quest declares silent |
@@ -294,7 +315,13 @@ holding them at once.
 | `a-ladder-with-nothing-behind-it` | `DW0991` | `build` | turning the cabin ladder's four rungs to face into the cabin's wall, so each hangs on the open hall behind it |
 | `a-shrieker-that-can-summon` | `DW0998` | `validate` | refilling the listening floor's shrieker with `can_summon=true`, a warden no wave declares |
 | `a-sensor-caught-mid-click` | `DW0999` | `validate` | refilling the listening floor's sensor with `sculk_sensor_phase=active`, a click nobody made |
-| `an-iron-door-beside-a-sensor` | `DW1000` | `build` | setting an iron door into the floor beside the listening floor's sensor, a door every footstep would open |
+| `an-iron-door-beside-a-sensor` | `DW1047` | `build` | setting an iron door into the floor beside the listening floor's sensor, a door every footstep would open |
+| `a-lever-beside-a-door` | `DW1047` | `build` | standing an oak door on the near hall's floor with a lever beside it: thrown, the lever opens the door with no trigger declaring it |
+| `a-lever-over-a-dispenser` | `DW1047` | `build` | hanging a lever on the far hall's south wall two courses over the march's dispenser: its power reaches the cell above the dispenser, which the dispenser reads, and not the dispenser itself |
+| `a-dust-line-laid-lit` | `DW1047` | `build` | laying the middle cell of the near hall's dust line at power 15: a relay not at rest is an origin, and the dust beside it reads it |
+| `a-trap-that-dispenses-lava` | `DW1165` | `validate` | loading the plate's dispenser with a lava bucket, an item the dispenser does not shoot and the engine has no command form for |
+| `a-dispenser-facing-a-wall` | `DW1166` | `build` | walling up the cell the march's dispenser faces, so the shot the plate's trap declares cannot happen |
+| `a-dispense-with-no-dispenser` | `DW1167` | `build` | giving the strongbox's trapped chest a dispense effect on an anchor that names no dispenser socket |
 | `a-catalyst-over-the-floor` | `DW1001` | `build` | setting a sculk catalyst into the near hall's floor, under a cell the party walks |
 | `a-watcher-for-a-class-nobody-plays` | `DW0996` | `validate` | setting the Warden to watch the nearest `class/pilgrim`, a class stage 3 does not declare |
 | `a-watcher-nobody-can-reach` | `DW0997` | `build` | setting the destrier at the annex threshold to watch within one block, where no cell the party walks to stands |
@@ -584,16 +611,46 @@ refused: a walk exists that never stands where the selector is sure to catch a
 body, and the message names range 2 as the least range every walk enters. The coverage gate reds if that ledger ever judges no
 trigger; the refusal side is `probes/a-threshold-the-party-walks-round`.
 
-**No signal opens a shut gate.** Every gate the hall resolves is examined for a
-redstone signal that could open it (`DW1047`): the five divider gates are iron
-bars, which read no signal, so the build prints `5 shut gate(s) examined; 0 …
-judged …, 5 whose block reads none not judged` beside the signal sources it
-examined, as placed and as the quests' props and effects lay them, and writes
-the counts to `validation/gate-signal.json`. The judged side is
-the site-plan point: the shaft's hatch and the crawl's cover are closed iron
-trapdoors, which do read one, and no source stands where its power reaches
-them. The coverage gate reds if the ledger ever examines no gate; the refusal
-side is `probes/a-strongbox-beside-the-hatch`.
+**No signal changes a block.** Every cell of the built world that may hold a
+block reading a redstone signal is judged against every cell that may hold one
+originating it (`DW1047`): the build prints `DW1047 binding: 21 cell(s) that
+may hold a reader judged of 21 (1 reading above, 0 in a shut gate, 3 laid by a
+write); 24 cell(s) that may hold a source examined — 16 a player's input sets,
+3 relay(s) at rest and not origins, 5 other origin(s) (15 laid by a write); 0
+pair(s) in reach, the nearest origin 3 block(s) from a reader`, counting the
+quests' props and effects beside the world as placed and every block the world
+holds while it is built, and writes the counts, every pair and every source
+cell to `validation/signal.json`. Each arm of the rule stands in the primary.
+The levers, buttons and target the triggers read and the plate the trap reads
+are entries, each with no reader in its reach. The march's dispenser is the reader that reads the cell
+above it. Three cells of dust at rest cross the near hall's floor against the
+east wall, south of the counter: a relay at rest emits nothing, so the line is
+a marking on a floor and its cells are the relays at rest. A redstone torch
+stands in the corner between the barrier line and the counter with no reader in
+its reach, a light. The five divider gates are iron bars, which read no signal;
+their 30 cells are the shut-gate cells the ledger counts. The judged gate side
+is the site-plan point: the shaft's hatch and the crawl's cover are closed iron
+trapdoors, readers in a shut gate, and no origin stands where its power reaches
+them. The refusal side is the probes: `a-lever-beside-a-door`,
+`a-lever-over-a-dispenser` (reached only through the cell above),
+`a-dust-line-laid-lit`, `an-iron-door-beside-a-sensor` and
+`a-strongbox-beside-the-hatch`.
+
+**A plate fires a dispenser with nothing between them.** `trap/plate` declares
+`effect: {dispense: {item: minecraft:arrow, count: 1}}` on `anchor/march`, whose
+`dispenser` socket is the dispenser set in the far hall's south wall, facing
+north up the lane. Nothing joins it to the plate: the build loads it at setup
+(`item replace block … container.0 with minecraft:arrow 1`), and the plate's
+detector calls `trap_fire_plate`, which spends the round and summons the arrow
+0.7 north of the dispenser's centre and 0.1 up, moving north at 1.1
+(`trap_dispense_plate`), or clicks when the dispenser is empty. Three
+perturbations hold it to what it declares
+(`crates/delvec/tests/it/gallery_dispense.rs`): a count of 2 moves the line that
+loads the dispenser; the dispenser turned to face up moves the shot's `Motion`
+and position; the effect taken away takes `trap_dispense_plate` with it. The
+refusals are `a-trap-that-dispenses-lava` (`DW1165`),
+`a-dispenser-facing-a-wall` (`DW1166`) and `a-dispense-with-no-dispenser`
+(`DW1167`).
 
 ## The barrier pocket
 

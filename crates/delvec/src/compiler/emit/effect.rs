@@ -292,7 +292,7 @@ pub(crate) fn guard_effect_lines(
     body: &mut Vec<String>,
 ) {
     let gate = eff.gate();
-    if gate.is_empty() {
+    if gate.written().is_empty() {
         body.extend(inner);
         return;
     }

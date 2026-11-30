@@ -55,11 +55,29 @@ root whose emitted audience moved without that answer moving with it would turn 
 validated per-player read into an `@s` in a sourceless function, with every check
 green; a tenth root fails the bind until both sides name it.
 
-#### One gate, three fields
+#### One gate, four fields, three views
 
-`requires_flags` / `forbids_flags` / `requires_state` are one object
-(`dsl::gate::Gate`), and every consumer answers `gate()`. Two things keep that
-from decaying:
+`requires_flags` / `forbids_flags` / `requires_state` / `requires_conditions`
+are one object (`dsl::gate::Gate`), and every consumer answers `gate()`. Its
+fields are private, and it is read through one of three views (spec-0145 §7),
+so no reader takes a gate's terms without choosing what it proves:
+
+- `written()` — the four fields as the document has them: for emission, for
+  validity (`DW0847`, the reference checks) and for the ledgers, never for a
+  judgement of attainment;
+- `to_act(conditions)` — the gate as a proof that needs the gated thing **to
+  act** reads it: a condition the gate leans on (story-only) adds its lowered
+  flags and comparisons, and any other is read **shut**, as a required flag
+  nothing sets, named by `Lowered::shut_by`;
+- `to_abstain(conditions)` — the gate as a proof that needs the gated thing
+  **not to act** reads it: the same, with every condition it does not lean on
+  read **absent**, so the gate is as open as its worst reading.
+
+A gate with no condition term reads the same through all three. A `when`
+objective's or a `when` trigger's own condition is carried by `Gate::awaiting`
+into the two proof views and not into `written()`.
+
+Two things keep the gate from decaying:
 
 - `crates/dsl/tests/it/gate_consumers.rs` enumerates the gate-declaring object
   schemas **from the generated JSON Schema** — derived from the Rust types, so
@@ -101,4 +119,4 @@ This module's rows of a section whose prose is on the [`delvewright_dsl::economy
 
 | Code | Meaning |
 |------|---------|
-| `DW1088` | **A counted datum written as if it were not counted** (spec-0134 §1). Validation tier, `state::state_checks` and `state::census_decl_checks`: a datum declaring `counts {region, of}` is written by the engine's census every 10 ticks, so an author's `set-state`/`add-state`/`clear-state` naming it (raised at the verb's `state`), a `player` scope on it (raised at `scope`: a count of bodies is one number), and a `body-enters` trigger naming a datum that counts nothing (raised at the trigger's `on/state`) are refused. A census `of` a wave, an actor or an NPC the campaign never declares is `DW0112`. Prescription: write a datum of your own, declare the census `party`, or give the named datum `counts`. |
+| `DW1088` | **A counted datum written as if it were not counted** (spec-0134 §1). Validation tier, `state::state_checks` and `state::census_decl_checks`: a datum declaring `counts {region, of}` is written by the engine's census every 10 ticks, so an author's `set-state`/`add-state`/`clear-state` naming it (raised at the verb's `state`), and a `player` scope on it (raised at `scope`: a count of bodies is one number), are refused. A census `of` a wave, an actor or an NPC the campaign never declares is `DW0112`. Prescription: write a datum of your own, declare the census `party`, or give the named datum `counts`. |

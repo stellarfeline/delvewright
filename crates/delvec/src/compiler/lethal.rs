@@ -1140,6 +1140,7 @@ pub(crate) fn never_held_term(
             requires_flags: vec![f.clone()],
             forbids_flags: Vec::new(),
             requires_state: Vec::new(),
+            unleaned: Vec::new(),
             terms: Vec::new(),
         };
         if !crate::compiler::nav::liveness_of(&one, events, at, ancestor).is {
@@ -1151,6 +1152,7 @@ pub(crate) fn never_held_term(
             requires_flags: Vec::new(),
             forbids_flags: vec![f.clone()],
             requires_state: Vec::new(),
+            unleaned: Vec::new(),
             terms: Vec::new(),
         };
         if !crate::compiler::nav::liveness_of(&one, events, at, ancestor).is {
@@ -1162,6 +1164,7 @@ pub(crate) fn never_held_term(
             requires_flags: Vec::new(),
             forbids_flags: Vec::new(),
             requires_state: vec![c.clone()],
+            unleaned: Vec::new(),
             terms: Vec::new(),
         };
         if !crate::compiler::nav::liveness_of(&one, events, at, ancestor).is {
@@ -1170,6 +1173,11 @@ pub(crate) fn never_held_term(
                 c.state.as_str()
             );
         }
+    }
+    if let Some(c) = gate.unleaned.first() {
+        return format!(
+            "`{c}` is required and the gate does not lean on it: the engine cannot show it holds"
+        );
     }
     format!("the gate ({}) never holds", gate.words())
 }

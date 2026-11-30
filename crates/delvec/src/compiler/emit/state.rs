@@ -58,6 +58,25 @@ pub(super) fn state_cond(plan: &Plan, cmps: &[StateCompare], negate: bool) -> St
         .collect()
 }
 
+/// A gate's condition terms (spec-0145 §5.1), each one `if score … matches 1`
+/// on the condition's holder, as `execute` sub-clauses without a leading space;
+/// `negate` asks for the clause that holds when the term does not — the
+/// `return fail` form a handler writes.
+pub(super) fn condition_clauses(plan: &Plan, ids: &[String], negate: bool) -> Vec<String> {
+    ids.iter()
+        .flat_map(|id| plan::condition_gate_terms(plan.campaign, id))
+        .map(|t| t.clause(negate))
+        .collect()
+}
+
+/// [`condition_clauses`] as one space-prefixed `execute` condition.
+pub(super) fn condition_cond(plan: &Plan, ids: &[String]) -> String {
+    condition_clauses(plan, ids, false)
+        .into_iter()
+        .map(|c| format!(" {c}"))
+        .collect()
+}
+
 /// The whole gate as one space-prefixed `execute` condition — flags, then the
 /// negative flags, then the numeric terms, in gate field order.
 ///
@@ -431,7 +450,8 @@ pub(super) fn declared_flags(c: &delvewright_dsl::Campaign) -> std::collections:
     for q in &c.quests.content.quests {
         for entry in q.cast.values() {
             for p in entry.placements() {
-                for f in p.requires_flags.iter().chain(&p.forbids_flags) {
+                let gate = p.gate().written();
+                for f in gate.requires_flags.iter().chain(gate.forbids_flags) {
                     out.insert(f.as_str().to_string());
                 }
             }

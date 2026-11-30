@@ -206,6 +206,8 @@ struct Scene<'s> {
     /// it is replayed for is the flag, and a datum it writes on the side is
     /// only lost to the lines that read it later.
     lenient: bool,
+    /// The campaign's conditions, as a gate is read through them.
+    conditions: &'s delvewright_dsl::Conditions,
 }
 
 impl Scene<'_> {
@@ -223,21 +225,26 @@ impl Scene<'_> {
         self.flags.contains(f) || h.flags.contains(f)
     }
 
-    /// Does `gate` hold at `h`? `None` when a term reads an unnamed datum.
-    fn holds(
-        &self,
-        h: &Held,
-        requires: &[delvewright_dsl::FlagId],
-        forbids: &[delvewright_dsl::FlagId],
-        cmps: &[delvewright_dsl::StateCompare],
-    ) -> Option<bool> {
-        if !requires.iter().all(|f| self.flag(h, f.as_str()))
-            || forbids.iter().any(|f| self.flag(h, f.as_str()))
+    /// Does `gate` hold at `h`? `None` when a term reads an unnamed datum, or
+    /// is a condition the replay cannot lean on (spec-0145 §7): the press is
+    /// then undecidable, never driven.
+    fn holds(&self, h: &Held, gate: &delvewright_dsl::Lowered<'_>) -> Option<bool> {
+        if !gate.shut_by().is_empty() {
+            return None;
+        }
+        if !gate
+            .requires_flags()
+            .iter()
+            .all(|f| self.flag(h, f.as_str()))
+            || gate
+                .forbids_flags()
+                .iter()
+                .any(|f| self.flag(h, f.as_str()))
         {
             return Some(false);
         }
         let mut open = true;
-        for c in cmps {
+        for c in gate.requires_state() {
             let v = self.value(h, c.state.as_str())?;
             open &= i32::try_from(v).is_ok_and(|v| c.holds(v));
         }
@@ -249,7 +256,7 @@ impl Scene<'_> {
         if t.once && h.spent.contains(t.id.as_str()) {
             return Pressed::Refused;
         }
-        match self.holds(h, &t.requires_flags, &t.forbids_flags, &t.requires_state) {
+        match self.holds(h, &t.gate().to_act(self.conditions)) {
             None => return Pressed::Undecidable,
             Some(false) => return Pressed::Refused,
             Some(true) => {}
@@ -259,12 +266,7 @@ impl Scene<'_> {
             next.spent.insert(t.id.as_str().to_string());
         }
         for e in &t.effects {
-            match self.holds(
-                &next,
-                e.requires_flags(),
-                e.forbids_flags(),
-                e.requires_state(),
-            ) {
+            match self.holds(&next, &e.gate().to_act(self.conditions)) {
                 None => return Pressed::Undecidable,
                 Some(false) => continue,
                 Some(true) => {}
@@ -320,12 +322,7 @@ impl Scene<'_> {
         }
         for list in lists {
             for e in *list {
-                if !self.holds(
-                    next,
-                    e.requires_flags(),
-                    e.forbids_flags(),
-                    e.requires_state(),
-                )? {
+                if !self.holds(next, &e.gate().to_act(self.conditions))? {
                     continue;
                 }
                 if let delvewright_dsl::Verb::SetFlag { flag, .. } = &e.verb {
@@ -494,26 +491,40 @@ fn press_cell(anchors: &AnchorTable, t: &EnvTrigger, area: &str) -> Option<[i32;
 /// `flag`: `t`'s own `requires_state`, and every `when` on the chain of
 /// effects down to each line that sets it (a reaction bundle is not
 /// descended, the producer table's rule). Empty when nothing numeric gates
-/// the flag, or `t` does not set it.
-pub(crate) fn flag_state_terms<'t>(
-    t: &'t EnvTrigger,
+/// the flag, or `t` does not set it. A term on a counted datum is no term the
+/// presses drive: the census the trigger's own step performs answers it
+/// (spec-0134 §1, `StateCompare::census_bodies`), as the state-gate walk
+/// reads it, so it is left out.
+pub(crate) fn flag_state_terms(
+    campaign: &Campaign,
+    t: &EnvTrigger,
     flag: &str,
-) -> Vec<&'t delvewright_dsl::StateCompare> {
-    fn walk<'t>(
-        list: &'t [QuestEffect],
+) -> Vec<delvewright_dsl::StateCompare> {
+    let conditions = delvewright_dsl::Conditions::of(campaign);
+    let counted = |c: &delvewright_dsl::StateCompare| {
+        campaign
+            .quests
+            .content
+            .state_decl(c.state.as_str())
+            .is_some_and(|d| d.counts.is_some())
+            && c.holds(c.census_bodies())
+    };
+    fn walk(
+        list: &[QuestEffect],
         flag: &str,
-        above: &mut Vec<&'t delvewright_dsl::StateCompare>,
-        out: &mut Vec<&'t delvewright_dsl::StateCompare>,
+        above: &mut Vec<delvewright_dsl::StateCompare>,
+        out: &mut Vec<delvewright_dsl::StateCompare>,
         found: &mut bool,
+        conditions: &delvewright_dsl::Conditions,
     ) {
         for e in list {
             let depth = above.len();
-            above.extend(e.requires_state());
+            above.extend(e.gate().to_act(conditions).requires_state().iter().cloned());
             if let delvewright_dsl::Verb::SetFlag { flag: f, .. } = &e.verb
                 && f.as_str() == flag
             {
                 *found = true;
-                out.extend(above.iter().copied());
+                out.extend(above.iter().cloned());
             }
             if !matches!(
                 e.verb,
@@ -522,19 +533,35 @@ pub(crate) fn flag_state_terms<'t>(
                     | delvewright_dsl::Verb::BeginStealth { .. }
             ) {
                 for nested in e.nested_effect_lists() {
-                    walk(nested, flag, above, out, found);
+                    walk(nested, flag, above, out, found, conditions);
                 }
             }
             above.truncate(depth);
         }
     }
-    let mut out: Vec<&delvewright_dsl::StateCompare> = Vec::new();
+    let mut out: Vec<delvewright_dsl::StateCompare> = Vec::new();
     let mut found = false;
-    walk(&t.effects, flag, &mut Vec::new(), &mut out, &mut found);
-    if !found || (out.is_empty() && t.requires_state.is_empty()) {
+    walk(
+        &t.effects,
+        flag,
+        &mut Vec::new(),
+        &mut out,
+        &mut found,
+        conditions,
+    );
+    let own: Vec<delvewright_dsl::StateCompare> = t
+        .gate()
+        .to_act(conditions)
+        .requires_state()
+        .iter()
+        .filter(|c| !counted(c))
+        .cloned()
+        .collect();
+    out.retain(|c| !counted(c));
+    if !found || (out.is_empty() && own.is_empty()) {
         return Vec::new();
     }
-    let mut all: Vec<&delvewright_dsl::StateCompare> = t.requires_state.iter().collect();
+    let mut all = own;
     for c in out {
         if !all.contains(&c) {
             all.push(c);
@@ -550,7 +577,12 @@ pub(crate) fn flag_state_terms<'t>(
 /// the path already performs. A flag set behind a numeric gate on a nested
 /// line is not a count.
 fn counted_opens(campaign: &Campaign, t: &EnvTrigger, flags: &[&str]) -> bool {
-    if !t.requires_state.is_empty() {
+    if !t
+        .gate()
+        .to_act(delvewright_dsl::Conditions::of(campaign))
+        .requires_state()
+        .is_empty()
+    {
         return false;
     }
     flags.iter().all(|flag| {
@@ -561,7 +593,8 @@ fn counted_opens(campaign: &Campaign, t: &EnvTrigger, flags: &[&str]) -> bool {
                     x.visit_deep(&mut |y| {
                         nested_gate |= matches!(&y.verb,
                             delvewright_dsl::Verb::SetFlag { flag: f, .. } if f.as_str() == *flag)
-                            && !flag_state_terms(t, flag).is_empty();
+                            && !flag_state_terms(campaign, t, flag)
+                                .is_empty();
                     });
                 }
             }
@@ -569,7 +602,7 @@ fn counted_opens(campaign: &Campaign, t: &EnvTrigger, flags: &[&str]) -> bool {
         !nested_gate
             && t.effects.iter().enumerate().all(|(i, e)| {
                 !matches!(&e.verb, delvewright_dsl::Verb::SetFlag { flag: f, .. } if f.as_str() == *flag)
-                    || e.requires_state().is_empty()
+                    || e.gate().to_act(delvewright_dsl::Conditions::of(campaign)).requires_state().is_empty()
                     || super::triggers::count_needed(campaign, t, i).is_some()
             })
     })
@@ -711,6 +744,7 @@ pub(super) fn drive_presses(
             flags: flags_at.get(si).unwrap_or(&no_flags),
             known,
             lenient: false,
+            conditions: delvewright_dsl::Conditions::of(campaign),
         };
         let area = area_of(si);
         let placed: Vec<(&EnvTrigger, [i32; 3])> = candidates
@@ -741,7 +775,7 @@ pub(super) fn drive_presses(
                 .get(t.id.as_str())
                 .into_iter()
                 .flatten()
-                .filter(|o| !flag_state_terms(t, &o.flag).is_empty())
+                .filter(|o| !flag_state_terms(campaign, t, &o.flag).is_empty())
                 .collect();
             if gated.is_empty() {
                 for s in run {
@@ -770,6 +804,7 @@ pub(super) fn drive_presses(
                 flags: &before,
                 known,
                 lenient: true,
+                conditions: delvewright_dsl::Conditions::of(campaign),
             };
             let paid = |h: &Held| flags.iter().all(|f| h.flags.contains(*f));
             // The press as the path performs it.
@@ -849,8 +884,10 @@ pub(super) fn drive_presses(
             }
             pool.push((t, step.clone()));
             let pool_t: Vec<&EnvTrigger> = pool.iter().map(|(c, _)| *c).collect();
-            let terms: Vec<&delvewright_dsl::StateCompare> =
-                flags.iter().flat_map(|f| flag_state_terms(t, f)).collect();
+            let terms: Vec<delvewright_dsl::StateCompare> = flags
+                .iter()
+                .flat_map(|f| flag_state_terms(campaign, t, f))
+                .collect();
             let watch: BTreeSet<&str> = terms.iter().map(|c| c.state.as_str()).collect();
             match search(&pay, &pool_t, &held, &paid, &watch) {
                 Search::Found(seq, end) => {
@@ -887,7 +924,7 @@ pub(super) fn drive_presses(
                     return Err(unpaid(
                         t,
                         &gated,
-                        &terms,
+                        &terms.iter().collect::<Vec<_>>(),
                         &held,
                         &pool_t,
                         &reached,
@@ -900,7 +937,8 @@ pub(super) fn drive_presses(
         let Some(obj) = objective_quest(campaign, &st.objective).map(|(_, o)| o) else {
             continue;
         };
-        let goal: Vec<&delvewright_dsl::StateCompare> = obj
+        let goal_gate = obj.gate().to_act(delvewright_dsl::Conditions::of(campaign));
+        let goal: Vec<&delvewright_dsl::StateCompare> = goal_gate
             .requires_state()
             .iter()
             .filter(|c| driven.contains(c.state.as_str()))

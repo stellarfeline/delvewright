@@ -180,9 +180,9 @@ struct Target<'a> {
     /// Whether right-click opens a consequential dialogue root (the error tier).
     root: Option<&'a str>,
     /// The branch gate this placement carries.
-    requires: BTreeSet<&'a str>,
+    requires: BTreeSet<String>,
     /// The negative branch gate this placement carries.
-    forbids: BTreeSet<&'a str>,
+    forbids: BTreeSet<String>,
 }
 
 impl Target<'_> {
@@ -272,8 +272,20 @@ fn scene<'a>(plan: &Plan<'a>, quest: &'a delvewright_dsl::Quest) -> Vec<Target<'
                 anchor: mark.display(),
                 cell,
                 root: root_of(p),
-                requires: p.requires_flags.iter().map(|f| f.as_str()).collect(),
-                forbids: p.forbids_flags.iter().map(|f| f.as_str()).collect(),
+                requires: p
+                    .gate()
+                    .to_abstain(delvewright_dsl::Conditions::of(plan.campaign))
+                    .requires_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string())
+                    .collect(),
+                forbids: p
+                    .gate()
+                    .to_abstain(delvewright_dsl::Conditions::of(plan.campaign))
+                    .forbids_flags()
+                    .iter()
+                    .map(|f| f.as_str().to_string())
+                    .collect(),
             });
         }
     }
@@ -483,13 +495,13 @@ mod tests {
     fn opposed_branch_gates_are_not_co_present() {
         let mut a = target("npc/a", [0, 64, 0], None);
         let mut b = target("npc/b", [0, 64, 0], None);
-        a.requires.insert("flag/flee");
-        b.forbids.insert("flag/flee");
+        a.requires.insert("flag/flee".to_string());
+        b.forbids.insert("flag/flee".to_string());
         assert!(!co_present(&a, &b));
         // …but a gate that merely differs is still co-presence: the ledger has
         // not proven the two describe different worlds.
         let mut c = target("npc/c", [0, 64, 0], None);
-        c.requires.insert("flag/wait");
+        c.requires.insert("flag/wait".to_string());
         assert!(co_present(&a, &c));
     }
 

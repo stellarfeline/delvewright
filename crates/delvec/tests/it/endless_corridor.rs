@@ -186,12 +186,13 @@ fn the_schema_exports_loops_with_every_field() {
         "requires_flags",
         "forbids_flags",
         "requires_state",
+        "requires_conditions",
         "counts",
         "on_cross",
     ] {
         assert!(props.contains(&f), "`loops[]` exports `{f}`: {props:?}");
     }
-    assert_eq!(props.len(), 8, "{props:?}");
+    assert_eq!(props.len(), 9, "{props:?}");
 }
 
 // ---------------------------------------------------------------------------

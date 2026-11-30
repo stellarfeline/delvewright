@@ -1,0 +1,13 @@
+{
+  "code": "DW1153",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/conditions/8/test",
+      "value": []
+    }
+  ],
+  "units": [],
+  "why": "The Count's condition left with no clause at all. A condition holds when every clause holds, so an empty one would hold always and say nothing; it is refused at the condition, naming it. It declares no unit: what must not validate is a declared test that tests nothing."
+}

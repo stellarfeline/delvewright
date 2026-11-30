@@ -401,15 +401,26 @@ fn the_custom_data_reader_reads_each_spelling() {
 /// **U2** (spec-0144 §12): the two characters `{{` stand in no file of the
 /// gallery's emitted tree, so no grammar the engine writes for the pinned game
 /// needs them, and a name opening there is never something the game would
-/// have read. Counted over every text file of the build, by datapack.
+/// have read. Counted over every text file of the build the game reads, by
+/// datapack. `validation/` is the engine's own record for its readers and no
+/// game's: `validation/conditions.json` quotes each authored clause as the
+/// author wrote it, names and all (spec-0145 §10), and its count is printed.
 #[test]
 fn the_gallerys_emitted_tree_holds_no_double_brace() {
     let out = tree_of(gallery());
     let (mut files, mut holding) = (0usize, BTreeMap::<String, usize>::new());
+    let mut recorded = BTreeMap::<String, usize>::new();
     for (path, bytes) in &out {
         let Ok(text) = std::str::from_utf8(bytes) else {
             continue;
         };
+        if path.starts_with("validation/") {
+            let n = text.matches("{{").count();
+            if n > 0 {
+                recorded.insert(path.clone(), n);
+            }
+            continue;
+        }
         files += 1;
         let n = text.matches("{{").count();
         if n > 0 {
@@ -423,6 +434,7 @@ fn the_gallerys_emitted_tree_holds_no_double_brace() {
         "U2: {files} text file(s) of the gallery's build searched for `{{{{`; occurrences by \
          top-level directory: {holding:?}"
     );
+    println!("`{{{{` quoted in the engine's records, not searched: {recorded:?}");
     assert!(files > 0, "the search binds to the gallery's build");
     assert!(holding.is_empty(), "{holding:?}");
 }

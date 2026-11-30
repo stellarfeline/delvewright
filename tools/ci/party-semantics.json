@@ -209,6 +209,11 @@
       "evidence": "Lowered inside its holder's emission; it selects no player on its own.",
       "semantics": "An operator, a kind, a slot or a rule the holding surface is configured with."
     },
+    "ConditionDecl": {
+      "class": "declared",
+      "evidence": "`emit::condition`: `dw.c_<id>` on `#party` for a `party` condition, on each member outside a cutscene for a `player` one.",
+      "semantics": "A condition is the party's or each player's, by its required `subject`."
+    },
     "Containers": {
       "class": "parameter",
       "evidence": "Lowered inside its holder's emission; it selects no player on its own.",
@@ -930,6 +935,11 @@
       "class": "party",
       "evidence": "`emit::functions` tick drivers; `#party` latch.",
       "semantics": "Any member's act completes it for the party: the wave's last body, a member inside the reach volume, a dialogue option."
+    },
+    "Objective::when": {
+      "class": "declared",
+      "evidence": "`emit::condition`: the condition tick on `#party` for a `party` condition, on each member's `@s` for a `player` one; the `when` objective polled under its pending guard, completion on `#party`.",
+      "semantics": "Completes for the party when its condition holds: a `party` condition is one value for the party; a `player` condition completes it as the first member whose own condition holds, who is the completing player."
     },
     "QuestEffect.audience": {
       "class": "declared",

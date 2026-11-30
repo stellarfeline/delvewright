@@ -70,15 +70,20 @@ pub struct Guard {
     /// Flags that must ALL be set (per party) for the effect to fire. Emission
     /// wraps the effect's commands in `execute if score #party dw.f_<flag> matches 1`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_flags: Vec<FlagId>,
+    pub(crate) requires_flags: Vec<FlagId>,
     /// Flags whose being set SUPPRESSES the effect — the dual of `requires_flags`,
     /// emitted as `execute unless score #party dw.f_<flag> matches 1`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forbids_flags: Vec<FlagId>,
+    pub(crate) forbids_flags: Vec<FlagId>,
     /// Numeric comparisons that must ALL hold (spec-0031), emitted as
     /// `execute if score <holder> dw.s_<state> matches <range>`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub requires_state: Vec<StateCompare>,
+    pub(crate) requires_state: Vec<StateCompare>,
+    /// Conditions that must all hold (spec-0145 §5.1): the fourth field of the
+    /// one gate, each a `condition/<kebab>` the stage-5 `conditions` list
+    /// declares. Default empty: no condition term.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) requires_conditions: Vec<crate::ConditionId>,
 }
 
 /// An effect fired by quest progress: **one guard, one story note, one verb.**
@@ -1442,20 +1447,28 @@ impl QuestEffect {
     /// The per-effect flag gate: flags that must ALL be set (per party) for this
     /// effect to fire. Empty for an ungated effect. Read off the one [`Guard`], so
     /// **every** verb answers it — the staging and souls vocabulary included.
-    pub fn requires_flags(&self) -> &[FlagId] {
+    pub(crate) fn requires_flags(&self) -> &[FlagId] {
         self.when.as_ref().map_or(&[][..], |g| &g.requires_flags)
     }
 
     /// The per-effect **negative** flag gate: flags whose being set suppresses this
     /// effect — the dual of [`QuestEffect::requires_flags`], on the same guard.
-    pub fn forbids_flags(&self) -> &[FlagId] {
+    pub(crate) fn forbids_flags(&self) -> &[FlagId] {
         self.when.as_ref().map_or(&[][..], |g| &g.forbids_flags)
     }
 
     /// The numeric gate terms (spec-0031) — the third axis of the same guard, so
     /// "which verbs are gatable" has exactly one answer.
-    pub fn requires_state(&self) -> &[StateCompare] {
+    pub(crate) fn requires_state(&self) -> &[StateCompare] {
         self.when.as_ref().map_or(&[][..], |g| &g.requires_state)
+    }
+
+    /// The condition terms (spec-0145 §5.1) — the fourth axis of the same
+    /// guard.
+    pub(crate) fn requires_conditions(&self) -> &[crate::ConditionId] {
+        self.when
+            .as_ref()
+            .map_or(&[][..], |g| &g.requires_conditions)
     }
 
     /// The datum this effect writes and how, if it is one of the DSL v0.10 state

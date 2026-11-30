@@ -1,0 +1,22 @@
+{
+  "code": "DW0548",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/triggers/26/effects/-",
+      "value": {
+        "piece": "prefab/gallery-hall",
+        "type": "open-way",
+        "way": "broken-flight"
+      }
+    },
+    {
+      "doc": "quests.json",
+      "op": "remove",
+      "path": "/content/quests/1/on_objective_complete/obj~1take-the-bone/0"
+    }
+  ],
+  "units": [],
+  "why": "The loft stair's missing treads opened by the Count's free trigger instead of by the bone's beat. Nobody has to play a trigger whose condition no proof leans on, so to the proof the way is opened only from a root the party can skip, and the mezzanine the climb reaches stands beyond a way no forced opening precedes; refused naming the way, the effect and the objective. It declares no unit."
+}

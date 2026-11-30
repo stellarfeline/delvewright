@@ -120,9 +120,7 @@ fn key(e: &QuestEffect) -> usize {
 }
 
 fn gated(e: &QuestEffect) -> bool {
-    !e.requires_flags().is_empty()
-        || !e.forbids_flags().is_empty()
-        || !e.requires_state().is_empty()
+    !e.gate().written().is_empty()
 }
 
 impl<'a> Order<'a> {

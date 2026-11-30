@@ -1775,13 +1775,11 @@ pub fn fight_may_fire(c: &Campaign, wave: &str, unattended: &BTreeSet<String>) -
                 .triggers
                 .iter()
                 .find(|t| t.id.as_str() == id.as_str())
-                .and_then(|t| match &t.on {
-                    delvewright_dsl::TriggerOn::BodyEnters { state } => content
-                        .state_decl(state.as_str())
-                        .and_then(|d| d.counts.as_ref()),
-                    _ => None,
+                .is_some_and(|t| {
+                    crate::compiler::condition::trigger_censuses(c, t)
+                        .iter()
+                        .any(|(_, k)| k.of.may_count_wave(w))
                 })
-                .is_some_and(|k| k.of.may_count_wave(w))
         })
         .cloned()
         .collect()

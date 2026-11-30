@@ -1,0 +1,53 @@
+{
+  "code": "DW1166",
+  "patch": [
+    {
+      "doc": "world-edits.json",
+      "op": "add",
+      "path": "/content/batches/-",
+      "value": {
+        "area": "area/hall",
+        "edits": [
+          {
+            "name": "region/probe-mouth",
+            "shape": {
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-hall"
+              },
+              "kind": "box",
+              "max": [
+                15,
+                3,
+                29
+              ],
+              "min": [
+                15,
+                3,
+                29
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:stone",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/probe-mouth",
+            "verb": "fill"
+          }
+        ],
+        "id": "batch/wall-up-the-dispensers-mouth",
+        "note": "A stone block in the cell the march's dispenser faces."
+      }
+    }
+  ],
+  "units": [],
+  "why": "The cell the march's dispenser faces walled up. The trap's act summons its arrow two tenths of a block into that cell, so with stone there the shot it declares cannot happen. The build refuses it naming the trap, the dispenser's cell, the cell it faces and the block standing there. It declares no unit: the surface is the block in front of the dispenser, and what must not compile is an act that cannot take place."
+}

@@ -63,11 +63,11 @@ use super::*;
 /// phases drive `talk_<npc>` itself, precisely because a silent scene emits no
 /// `dialog show`: that is what makes "the record is written and consumed, and
 /// nothing opens" directly assertable.
-pub(super) fn emit_cast_packtests(plan: &Plan, out: &mut BuildOutput) {
+pub(super) fn emit_cast_packtests(plan: &Plan, out: &mut BuildOutput, skips: &mut Skips) {
     let casts = crate::compiler::cast::npc_casts(plan.campaign);
     for npc in &plan.npcs {
         if let Some(cast) = casts.get(&npc.npc_id) {
-            emit_cast_ladder_packtest(plan, npc, cast, out);
+            emit_cast_ladder_packtest(plan, npc, cast, out, skips);
         }
     }
     emit_cast_bark_packtest(plan, &casts, out);
@@ -129,11 +129,19 @@ fn cast_state_holder(plan: &Plan, sel: &str, id: &str) -> String {
 /// its gate one at a time and assert the model's answer for the broken state,
 /// restoring after each. See `emit_cast_packtests` for why the drive is solved
 /// and what the negative phases catch.
+///
+/// A clause's terms are its placement's gate read to act
+/// ([`plan::ActTerms`]): its own and the lowered terms of every condition it
+/// leans on, each broken on its own. A clause that requires a condition it
+/// does not lean on can govern only while that condition holds, which no
+/// template brings about: its phase is skipped by name ([`Skip`]), and every
+/// other phase reads that clause as shut, as the condition's seeded score is.
 fn emit_cast_ladder_packtest(
     plan: &Plan,
     npc: &plan::NpcPlan,
     cast: &crate::compiler::cast::NpcCast,
     out: &mut BuildOutput,
+    skips: &mut Skips,
 ) {
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
@@ -172,6 +180,14 @@ fn emit_cast_ladder_packtest(
     assert(&mut b, 0);
 
     for (n, cl) in cast.by_quest.iter().enumerate() {
+        if !cl.unleaned.is_empty() {
+            b.push(skip(
+                skips,
+                format!("cast_ladder_{safe}: clause {}", n + 1),
+                cl.unleaned.clone(),
+            ));
+            continue;
+        }
         let Some(drive) = crate::compiler::cast::distinguishing_drive(cast, n) else {
             // Unreachable in a validated build: a clause with no distinguishing
             // state is refused as DW0846 (shadowed) or DW0847 (its own gate
@@ -373,8 +389,11 @@ fn emit_cast_silent_packtest(
             }
             // The first clause that can be distinguished while selecting this
             // scene. Every clause has one in a validated build (DW0846/DW0847).
+            // A clause that requires a condition it does not lean on governs
+            // only while that condition holds, which no template brings about.
             let Some((n, _)) = cast.by_quest.iter().enumerate().find(|(n, cl)| {
                 cl.scene == Some(scene.index)
+                    && cl.unleaned.is_empty()
                     && crate::compiler::cast::distinguishing_drive(cast, *n).is_some()
             }) else {
                 continue;

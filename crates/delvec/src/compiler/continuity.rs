@@ -456,7 +456,9 @@ fn excluded_npcs(c: &Campaign) -> BTreeMap<String, &'static str> {
                          (`on_respawn`/`on_rest`/`on_caught`), which fires at no fixed point on \
                          the quest DAG",
                     );
-                } else if !e.requires_flags().is_empty() || !e.forbids_flags().is_empty() {
+                } else if !e.gate().written().requires_flags.is_empty()
+                    || !e.gate().written().forbids_flags.is_empty()
+                {
                     note(
                         out,
                         npc,
@@ -587,6 +589,8 @@ fn scene_anchor(obj: &Objective, state: &BTreeMap<String, NpcState>) -> Option<S
         | Objective::Collect { anchor, .. }
         | Objective::Interact { anchor, .. } => Some(anchor.as_str().to_string()),
         Objective::Kill { .. } => None, // wave anchors resolve per campaign; keep symbolic
+        // A `when` plays where its first anchored place is, when it has one.
+        Objective::When { .. } => None,
         Objective::TalkTo { npc, .. } => state
             .get(npc.as_str())
             .and_then(|s| s.on_stage.as_ref())

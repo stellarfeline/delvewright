@@ -810,6 +810,8 @@ fn run_audit(nbt: &Path, report: Option<&Path>, json: bool) -> ExitCode {
             let claims = claims_door(&meta_path, &grid, &facts);
             (rep, diags, door, waterline, claims)
         };
+    // spec-0146 §4: `DW1047`'s binding over the piece, before its verdict.
+    eprintln!("{}", rep.signal);
     for d in &diags {
         d.print(json);
     }
@@ -958,6 +960,9 @@ fn run_socket(nbt: &Path, args: SocketArgs, json: bool) -> ExitCode {
         Diagnostic::error(DW_TOOLING, e).print(json);
         return ExitCode::from(EXIT_FAIL);
     }
+    if let Err(code) = signal_door(&structure, json) {
+        return code;
+    }
     if let Err(code) = write_piece(nbt, &structure, &meta, json) {
         return code;
     }
@@ -994,6 +999,9 @@ fn run_resolve_jigsaw(nbt: &Path, json: bool) -> ExitCode {
     if resolved.is_empty() {
         eprintln!("no jigsaw markers to resolve");
         return ExitCode::SUCCESS;
+    }
+    if let Err(code) = signal_door(&structure, json) {
+        return code;
     }
     if let Err(e) = write_file(nbt, &structure.write()) {
         return output_err(&format!("cannot write {}: {e}", nbt.display()), json);
@@ -1748,6 +1756,23 @@ fn skeleton_for(nbt: &Path, structure: &Structure) -> PrefabMeta {
             generated_by: None,
         },
     )
+}
+
+/// **`DW1047` at a door that writes a piece's `.nbt`** (spec-0146 §4): the
+/// rule over the piece's own blocks (`compiler::signal::at_door`), its binding
+/// line printed before its verdict; a red writes nothing.
+fn signal_door(structure: &Structure, json: bool) -> Result<(), ExitCode> {
+    let (binding, refused) =
+        crate::compiler::signal::at_door(&crate::admit::spatial::grid(structure));
+    eprintln!("{}", binding.line());
+    match refused {
+        None => Ok(()),
+        Some(f) => {
+            Diagnostic::error(f.code.id(), f.message).print(json);
+            eprintln!("no `.nbt` was written");
+            Err(ExitCode::from(EXIT_FAIL))
+        }
+    }
 }
 
 fn write_piece(

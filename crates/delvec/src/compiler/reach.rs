@@ -798,7 +798,124 @@ pub fn judge_reach_completion(
             ),
         });
     }
+    // spec-0145 §5.2: a `when` with a place is delivered into the box its
+    // places share — the same half of the sentence, for the same reason.
+    for (step_ix, s) in plan.critical_path.iter().enumerate() {
+        let Step::When {
+            of,
+            place: Some((lo, hi)),
+            ..
+        } = s
+        else {
+            continue;
+        };
+        let what = crate::compiler::plan::when_words(of);
+        let Some(&arrival) = arrivals.get(&step_ix) else {
+            continue;
+        };
+        if (0..3).all(|i| lo[i] <= arrival[i] && arrival[i] <= hi[i]) {
+            // The cell the export hands the party to wait on is the cell the
+            // walk delivers it to: a stance the leg stops short of sends a
+            // body to stand where the story has not opened.
+            match plan.act_stances.get().and_then(|m| m.get(of.id())) {
+                Some(&at) if at != arrival => {
+                    return Err(Failure {
+                        code: DW_REACH_UNCOMPLETABLE,
+                        message: format!(
+                            "{what} is waited on from {at:?}, the cell the build exports as its \
+                             `stand`, and the route this build proves delivers the party to \
+                             {arrival:?} — the walk cannot enter the stance at that point of the \
+                             story, so a body sent there waits against what stands in it. Give \
+                             the box standable floor the party reaches on that leg, or name a \
+                             place it does"
+                        ),
+                    });
+                }
+                _ => continue,
+            }
+        }
+        return Err(Failure {
+            code: DW_REACH_UNCOMPLETABLE,
+            message: format!(
+                "{what} happens only while a member stands in {lo:?}..={hi:?}, and the route \
+                 this build proves and exports delivers the party to {arrival:?}, outside it — so arriving does not bring its condition about. Give \
+                 the box standable floor the party reaches, or name a place it does"
+            ),
+        });
+    }
     Ok(())
+}
+
+/// What the `when` place proof examined (spec-0145 §5.2), zeroes included.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WhenPlaceBinding {
+    /// `when` steps on the critical path.
+    pub whens: usize,
+    /// Of them, with a place: `(objective, box, standable cells, stance)`.
+    pub placed: Vec<(
+        String,
+        crate::compiler::region_fill::Region,
+        usize,
+        [i32; 3],
+    )>,
+}
+
+impl WhenPlaceBinding {
+    /// The binding line.
+    pub fn line(&self) -> String {
+        let rows: Vec<String> = self
+            .placed
+            .iter()
+            .map(|(id, (lo, hi), n, at)| {
+                format!("`{id}` over {lo:?}..{hi:?}: {n} standable cell(s), waited on from {at:?}")
+            })
+            .collect();
+        format!(
+            "when place binding (DW0850): {} when step(s) on the critical path, {} with a place{}{}",
+            self.whens,
+            self.placed.len(),
+            if rows.is_empty() { "" } else { ": " },
+            rows.join("; ")
+        )
+    }
+}
+
+/// **`DW0850` for a `when`** (spec-0145 §5.2): the box a `when` objective's
+/// places share holds a cell a member's body stands in, in the final world.
+/// Judged before the route's verdict, so a box nobody can stand in is named as
+/// that and not as the leg to it.
+pub fn check_when_places(plan: &Plan, world: &World) -> Result<WhenPlaceBinding, Failure> {
+    let stances = crate::compiler::nav::fix_stances(plan, world);
+    let mut b = WhenPlaceBinding::default();
+    for s in &plan.critical_path {
+        let Step::When { of, place, .. } = s else {
+            continue;
+        };
+        let what = crate::compiler::plan::when_words(of);
+        b.whens += 1;
+        let Some((lo, hi)) = place else { continue };
+        let mut n = 0;
+        for x in lo[0]..=hi[0] {
+            for y in lo[1]..=hi[1] {
+                for z in lo[2]..=hi[2] {
+                    n += usize::from(world.is_standable([x, y, z]));
+                }
+            }
+        }
+        let Some(&at) = stances.get(of.id()).filter(|_| n > 0) else {
+            return Err(Failure {
+                code: DW_REACH_UNCOMPLETABLE,
+                message: format!(
+                    "{what} happens only while a member stands in {lo:?}..={hi:?}, and no cell \
+                     of that box is standable in the final assembled \
+                     world — so no body is ever in it and its condition never holds. Give the box \
+                     standable floor, or name a place a body can stand in"
+                ),
+            });
+        };
+        b.placed.push((of.id().to_string(), (*lo, *hi), n, at));
+    }
+    Ok(b)
 }
 
 /// What `DW0881` examined, stated on every build whether it found anything or not.

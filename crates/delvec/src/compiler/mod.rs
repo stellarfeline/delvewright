@@ -41,6 +41,7 @@
 //! - [`cohabit`]: one mark, one body — two bodies whose lifetimes overlap may not be declared on one cell (`DW0896`).
 //! - [`combat`]: compile-time combat winnability — the arithmetic half of the combat proofs.
 //! - [`commands`]: the vendored 1.21.11 Brigadier command tree and its one walk — every parse of a line, as clauses of tree nodes.
+//! - [`condition`]: a condition's clauses, read off the one command walk into the atoms the proofs lean on or read at worst, and refused as validity (`DW1154`–`DW1158`); its binding line and `validation/conditions.json` (spec-0145).
 //! - [`continuity`]: the NPC location-continuity lint (`DW0351`).
 //! - [`cost`]: the build's computed cost, stated before the whole-map stages start and
 //!   written as `validation/resource-cost.json` (ADR-0037 §3); nothing measured.
@@ -50,6 +51,7 @@
 //! - [`deathplan`]: `validation/death-plan.json` — the bot tier's contract for dying.
 //! - [`design`]: the approved hour is the built hour — the design record against the world's reachable skies (`DW0890`).
 //! - [`detail`]: a place is detailed inside the box the whole gave it.
+//! - [`dispense`]: a trap's dispenser is fired by a command — its socket, facing and mouth resolved for the emitter, and the refusals of a dispense act that does nothing (`DW1167`) or cannot happen (`DW1166`), spec-0146.
 //! - [`eclipse`]: no body stands in front of an affordance the party clicks (`DW0359`), no affordance shares a cell with a sealed gate's hitboxes (`DW0422`), and no two affordances share a cell with each other (`DW0878`).
 //! - [`edit`]: the map editor's stage-7 edit-script replay.
 //! - [`emit`]: build the `<out>/` output tree (bytes), deterministically.
@@ -63,7 +65,6 @@
 //! - [`framing`]: what a frame frames — the camera, the occupancy grid a sight line is asked of, the one sight rule, the targets a review names and the frame manifest; and a shot frames its subject — the per-tick shot proof (`DW1033`, `DW1034`) and every assembly's derived `view_range` (spec-0110).
 //! - [`freshbody`]: a generated PackTest template's dummy enters with no score on its name.
 //! - [`gates`]: `close-gate` gate-block validation — the physical dual of `open-gate`.
-//! - [`gatesignal`]: no redstone signal opens a shut gate — a source powering a shut seam's trapdoor is refused (`DW1047`).
 //! - [`guarantee`]: which anchors an area's binding guarantees, answered before anything is placed (`DW0889`).
 //! - [`gym`]: the metrics gym — a site-plan campaign generated from the metrics table.
 //! - [`handback`]: a generated PackTest template that writes a pressable's cell lays its block back when it ends.
@@ -112,12 +113,13 @@
 //! - [`resourcepack`]: the per-delve skin resource pack.
 //! - [`respawn`]: what separates a retry from a soft-lock — the evidence `DW0478` accepts.
 //! - [`resting`]: every block the build writes reads as resting on what holds it, by the jar's outlines (`DW1076`, reported).
-//! - [`sculk`]: the sculk family works — at rest (`DW0998`/`DW0999`), a sensor's power reaching nothing (`DW1000`), a catalyst hearing no death (`DW1001`), and the walk's vibrations — spec-0100.
+//! - [`sculk`]: the sculk family works — at rest (`DW0998`/`DW0999`), a catalyst hearing no death (`DW1001`), and the walk's vibrations — spec-0100.
 //! - [`seating`]: a horizon and a piece set are a pair — this base cannot seat this pool (`DW0886`), and a declared waterline is not in the bytes (`DW0887`).
 //! - [`sections`]: the section store the assembled world is held in — 16 × 16 × 16 sections, a palette and one index per cell, iterated in cell order (ADR-0037 §1).
 //! - [`seeding`]: no emitted comparison reads a score entry the emitted pack never creates (`DW0495`).
 //! - [`served`]: what the declared view distance costs the host — the pinned server's chunk set, the fitted live heap, the ceiling stated in `server/resources.properties` (spec-0091).
 //! - [`sign`]: the sign at a `signs` entry's anchor shows its text (`DW1075`).
+//! - [`signal`]: no signal changes a block — no cell that may hold a block originating a redstone signal can power a cell that may hold a block reading one, in a piece at its door or in the assembled world (`DW1047`, spec-0146).
 //! - [`skinparts`]: the model-part table every skin and entity texture is drawn to, and the one rule that refuses paint no box samples (`DW0978`) or nobody standing level sees (`DW0979`) — spec-0097.
 //! - [`solo`]: a generated PackTest whose drive takes every player's body runs alone, in its own test environment.
 //! - [`solver`]: the jigsaw layout solver.
@@ -176,6 +178,7 @@ pub mod clue;
 pub mod cohabit;
 pub mod combat;
 pub mod commands;
+pub mod condition;
 pub mod continuity;
 pub mod cost;
 pub mod creator;
@@ -184,6 +187,7 @@ pub mod daylight;
 pub mod deathplan;
 pub mod design;
 pub mod detail;
+pub mod dispense;
 pub mod eclipse;
 pub mod edit;
 pub mod emit;
@@ -197,7 +201,6 @@ pub mod flow;
 pub mod framing;
 pub mod freshbody;
 pub mod gates;
-pub mod gatesignal;
 pub mod guarantee;
 pub mod gym;
 pub mod handback;
@@ -253,6 +256,7 @@ pub mod sections;
 pub mod seeding;
 pub mod served;
 pub mod sign;
+pub mod signal;
 pub mod skinparts;
 pub mod solo;
 pub mod solver;

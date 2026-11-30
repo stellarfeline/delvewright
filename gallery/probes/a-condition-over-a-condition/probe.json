@@ -1,0 +1,13 @@
+{
+  "code": "DW1146",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/conditions/8/test/0",
+      "value": "if score {{score:condition/hall-unsealed}} matches 1"
+    }
+  ],
+  "units": [],
+  "why": "The Count's clause made to read another condition by its `score` name. A condition over a condition would make the order of the engine's tick part of what the campaign means; refused at the clause, with the remedy: read the flags and data the other condition reads. It declares no unit."
+}

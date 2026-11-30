@@ -295,6 +295,15 @@ const SURFACE: &[(&str, &str, Kind)] = &[
                           for stage 6 (spec-0001)",
         ),
     ),
+    (
+        "ConditionDecl",
+        "note",
+        NotPlayerVisible(
+            "what a condition is for, written for the author; no check reads it and no \
+                          player sees it (spec-0145 §1)",
+        ),
+    ),
+    ("ConditionDecl", "test", Machine),
     ("SoundAt", "at", Machine),
     ("StateDecl", "name", Inventoried),
     (

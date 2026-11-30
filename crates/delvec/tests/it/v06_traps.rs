@@ -31,7 +31,7 @@ fn tmp(name: &str) -> PathBuf {
 }
 
 /// A private prefab copy whose `hello-room.json` gains an `anchor/trap` (trigger
-/// cell [5,1,7] on the spawn→exit path, dispenser socket at [4,1,7]) and an
+/// cell [5,1,7] on the spawn→exit path, dispenser socket at [4,1,10], in the outer wall) and an
 /// `anchor/lever` disarm affordance at [3,1,6]. The trap stands one cell past
 /// the doorway, not in it: the door is a gate region the compiler clears, so a
 /// trigger placed inside it would be erased by the open-gate (`DW0917` reads the
@@ -47,7 +47,7 @@ fn patched_prefabs(name: &str, trigger_block: Option<&str>) -> PathBuf {
         .get_mut("anchors")
         .and_then(|a| a.as_object_mut())
         .unwrap();
-    let mut trap_anchor = serde_json::json!({ "pos": [5, 1, 7], "dispenser": [4, 1, 7] });
+    let mut trap_anchor = serde_json::json!({ "pos": [5, 1, 7], "dispenser": [4, 1, 10] });
     // The trigger hardware the prefab wired onto the trap cell, declared with its
     // blockstate exactly as a gate anchor declares its fill `block`. Only a
     // flag-gated trap needs it (`DW0363`), so it stays optional here.
@@ -236,6 +236,77 @@ fn a_dispense_count_above_the_stack_size_is_dw0436() {
     assert!(!clean.iter().any(|d| d.code == "DW0436"), "{clean:#?}");
 }
 
+/// `DW1165` against the full pinned registry (spec-0146 §7): a lava bucket and
+/// a snowball have no command form, each refused at the item's pointer naming
+/// the behaviour class the game's dispenser acts with; an arrow is silent.
+#[test]
+fn a_trap_that_dispenses_lava_or_snow_is_dw1165() {
+    for (item, class) in [
+        ("minecraft:lava_bucket", "DispenseItemBehavior$"),
+        ("minecraft:snowball", "ProjectileDispenseBehavior"),
+    ] {
+        let diags = validate_trap(
+            &format!("trap-noform-{}", item.trim_start_matches("minecraft:")),
+            serde_json::json!({
+                "id": "trap/dart-hall",
+                "at": "anchor/trap",
+                "trigger": "pressure-plate",
+                "effect": { "dispense": { "item": item, "count": 1 } },
+                "lethality": "harmful"
+            }),
+        );
+        let d = diags
+            .iter()
+            .find(|d| d.code == "DW1165")
+            .unwrap_or_else(|| panic!("`{item}` has no command form: {diags:#?}"));
+        assert_eq!(d.path, "/content/traps/0/effect/dispense/item");
+        assert!(d.message.contains(class), "{}", d.message);
+        println!("{item}: {}", d.message);
+    }
+    let clean = validate_trap(
+        "trap-form-arrow",
+        serde_json::json!({
+            "id": "trap/dart-hall",
+            "at": "anchor/trap",
+            "trigger": "pressure-plate",
+            "effect": { "dispense": { "item": "minecraft:arrow", "count": 1 } },
+            "lethality": "harmful"
+        }),
+    );
+    assert!(!clean.iter().any(|d| d.code == "DW1165"), "{clean:#?}");
+}
+
+/// The dispenser-acts table holds one row per item of the pinned item registry
+/// (spec-0146 §7, criterion 13), and exactly the three arrows carry a form.
+#[test]
+fn the_acts_table_holds_every_item_of_the_registry() {
+    let registry: Vec<String> =
+        serde_json::from_str(include_str!("../../data/items-1.21.11.json")).unwrap();
+    let rows: Vec<&str> = delvewright_dsl::dispense::acts()
+        .map(|a| a.item.as_str())
+        .collect();
+    let mut want: Vec<&str> = registry.iter().map(String::as_str).collect();
+    want.sort();
+    println!(
+        "dispenser acts: {} row(s); pinned item registry: {} item(s)",
+        rows.len(),
+        want.len()
+    );
+    assert_eq!(rows, want);
+    let forms: Vec<&str> = delvewright_dsl::dispense::acts()
+        .filter(|a| a.form.is_some())
+        .map(|a| a.item.as_str())
+        .collect();
+    assert_eq!(
+        forms,
+        [
+            "minecraft:arrow",
+            "minecraft:spectral_arrow",
+            "minecraft:tipped_arrow"
+        ]
+    );
+}
+
 fn text(out: &BuildOutput, key: &str) -> String {
     String::from_utf8(
         out.get(key)
@@ -261,13 +332,13 @@ fn trap_dispense_and_disarm_emit_end_to_end() {
     });
     let out = build_with_trap("trap-clean", trap).expect("harmful trap builds");
 
-    // Dispenser payload fill lands in setup_finish (dispenser socket = [4,65,6]).
+    // Dispenser payload fill lands in setup_finish (dispenser socket = [4,65,10]).
     let setup_finish = text(
         &out,
         &format!("datapack/data/{NS}/function/setup_finish.mcfunction"),
     );
     assert!(
-        setup_finish.contains("item replace block 4 65 7 container.0 with minecraft:arrow 8"),
+        setup_finish.contains("item replace block 4 65 10 container.0 with minecraft:arrow 8"),
         "dispenser payload fill missing:\n{setup_finish}"
     );
     // The disarm is its lever, placed at world init (spec-0117 §3a); open from
@@ -293,7 +364,7 @@ fn trap_dispense_and_disarm_emit_end_to_end() {
         &format!("datapack/data/{NS}/function/trap_disarm_dart_hall.mcfunction"),
     );
     assert!(
-        disarm.contains("data modify block 4 65 7 Items set value []"),
+        disarm.contains("data modify block 4 65 10 Items set value []"),
         "disarm must empty the dispenser:\n{disarm}"
     );
     assert!(
@@ -353,10 +424,9 @@ fn lethal_forced_once_trap_builds() {
         "lethality": "lethal",
         "reset": "once"
     });
-    assert!(
-        build_with_trap("trap-once", trap).is_ok(),
-        "a once-shot lethal trap is survivable and must build"
-    );
+    if let Err(e) = build_with_trap("trap-once", trap) {
+        panic!("a once-shot lethal trap is survivable and must build: {e:?}");
+    }
 }
 
 // --- flag gating: the trap is physically off while the gate is shut -----------

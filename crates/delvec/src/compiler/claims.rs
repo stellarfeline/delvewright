@@ -108,7 +108,7 @@ pub enum ClaimKey {
     AnchorPos,
     /// `anchors.*.region` — a named cell range.
     AnchorRegion,
-    /// `anchors.*.dispenser` — a trap's pre-wired dispenser socket.
+    /// `anchors.*.dispenser` — the dispenser a trap's command fires from.
     AnchorDispenser,
     /// `anchors.*.trigger_block` — the block a trap triggers on.
     AnchorTrigger,
@@ -473,11 +473,11 @@ pub fn check_piece(meta: &PrefabMeta, grid: &VoxelModel, facts: &ByteFacts) -> C
                     format!(
                         "prefab `{id}` declares anchor `{name}`'s `dispenser` at local {cell:?} \
                          and that cell holds {found}. The declaration is what tells the compiler \
-                         where to load a trap's payload, and it loads it with a `data merge` \
-                         against a block entity that has to be there. The moves: (1) WIRE the \
-                         dispenser into the piece at that cell — the socket is the prefab's \
-                         hardware, not the campaign's; (2) correct the cell in `{file}.json` to \
-                         the one the piece really wired.",
+                         where to load a trap's rounds and fire them from, by commands against \
+                         a block entity that has to be there. The moves: (1) PLACE the \
+                         dispenser in the piece at that cell, facing the lane and joined to \
+                         nothing — the socket is the prefab's hardware, not the campaign's; (2) correct the cell in `{file}.json` to \
+                         the one the piece really holds it at.",
                         found = spelled(grid, cell),
                     ),
                 );

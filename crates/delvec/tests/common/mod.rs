@@ -1427,11 +1427,15 @@ pub fn trap_trigger_block(trigger: delvewright_dsl::TrapTrigger) -> &'static str
 }
 
 /// Every structure `plan` places, read from `dir`, with each trap's trigger
-/// block written into its trigger cell.
+/// block written into its trigger cell, and a dispenser into each trap's
+/// `dispenser` socket, facing the first horizontal neighbour the piece leaves
+/// open.
 ///
-/// A trap's trigger is hardware the piece places (`DW0917`), and the shared
-/// test library's pieces carry none: a fixture that hangs a trap on an existing
-/// anchor is a piece that places the trigger there, and this is that piece.
+/// A trap's trigger and its dispenser are hardware the piece places (`DW0917`,
+/// `DW1167`), and the shared test library's pieces carry none: a fixture that
+/// hangs a trap on an existing anchor is a piece that places them there, and
+/// this is that piece. The fixtures put the socket in a wall, so the dispenser
+/// is no step a body can climb, with open air beside it for its mouth (`DW1166`).
 /// Only identity-rotated templates are written; a trap cell no such template
 /// covers is left alone, so the build says `DW0917` rather than this helper
 /// guessing.
@@ -1458,6 +1462,43 @@ pub fn plan_structures_with_trap_triggers(
                                 None,
                             );
                             placed = true;
+                        }
+                        if let Some(c) = trap.dispenser {
+                            let local = [c[0] - t.pos[0], c[1] - t.pos[1], c[2] - t.pos[2]];
+                            // Faced at the first horizontal neighbour the piece
+                            // leaves open: the mouth the engine shoots into.
+                            let open = [
+                                ("north", [0, 0, -1]),
+                                ("south", [0, 0, 1]),
+                                ("west", [-1, 0, 0]),
+                                ("east", [1, 0, 0]),
+                            ]
+                            .into_iter()
+                            .find(|(_, d)| {
+                                let n = [local[0] + d[0], local[1] + d[1], local[2] + d[2]];
+                                s.in_bounds(n)
+                                    && s.entry_at(n).is_none_or(|e| e.name == "minecraft:air")
+                            });
+                            if let (true, Some((facing, _))) = (s.in_bounds(local), open) {
+                                s.set_cell(
+                                    local,
+                                    PaletteEntry::with_props(
+                                        "minecraft:dispenser",
+                                        &[("facing", facing), ("triggered", "false")],
+                                    ),
+                                    Some(delvec::schem::nbt::Nbt::Compound(
+                                        [(
+                                            "id".to_string(),
+                                            delvec::schem::nbt::Nbt::String(
+                                                "minecraft:dispenser".to_string(),
+                                            ),
+                                        )]
+                                        .into_iter()
+                                        .collect(),
+                                    )),
+                                );
+                                placed = true;
+                            }
                         }
                     }
                     if placed {
@@ -1818,7 +1859,7 @@ pub fn redeclare_plan(dir: &Path) {
         detail_plan: read("detail-plan.json"),
         design: read("design.json"),
     };
-    let Ok(c) = delvewright_dsl::parse_campaign(&raw) else {
+    let Ok(c) = parse_raw(&raw) else {
         return;
     };
     let by_id: std::collections::BTreeMap<&str, &delvewright_dsl::Quest> = c
@@ -1838,7 +1879,7 @@ pub fn redeclare_plan(dir: &Path) {
         let acts: std::collections::BTreeSet<delvewright_dsl::Act> = q
             .objectives
             .iter()
-            .flat_map(|o| q.objective_acts(o))
+            .flat_map(|o| q.objective_acts(&c, o))
             .collect();
         v["content"]["quests"][i]["activity"] =
             serde_json::json!(acts.iter().map(|a| a.as_str()).collect::<Vec<_>>());
@@ -1846,11 +1887,43 @@ pub fn redeclare_plan(dir: &Path) {
     std::fs::write(&plan_path, patch_doc(&text, |p| *p = v)).unwrap();
 }
 
+/// **The one door a helper here parses a campaign by**: the compiler's
+/// [`delvec::compiler::load::parse_raw`], which reads the campaign's
+/// conditions, so no helper can hand a proof a campaign whose conditions
+/// nobody read.
+pub fn parse_raw(
+    raw: &delvewright_dsl::RawCampaign,
+) -> Result<delvewright_dsl::Campaign, Vec<delvewright_dsl::Diagnostic>> {
+    delvec::compiler::load::parse_raw(raw)
+}
+
+/// **A trigger that fires when a body enters a counted box** (spec-0145
+/// §5.3): the `on` of a `when` over the census `state`, its condition — one
+/// `party` clause, `if score {{score:<state>}} matches 1..` — declared in the
+/// stage-5 `content` where it is not yet. The condition's id is
+/// `condition/<the datum's local id>`.
+pub fn census_when(content: &mut serde_json::Value, state: &str) -> serde_json::Value {
+    let local = state.strip_prefix("state/").unwrap_or(state);
+    let id = format!("condition/{local}");
+    if !content["conditions"].is_array() {
+        content["conditions"] = serde_json::json!([]);
+    }
+    let list = content["conditions"].as_array_mut().unwrap();
+    if !list.iter().any(|c| c["id"] == id.as_str()) {
+        list.push(serde_json::json!({
+            "id": id,
+            "subject": "party",
+            "test": [format!("if score {{{{score:{state}}}}} matches 1..")],
+        }));
+    }
+    serde_json::json!({ "on": "when", "condition": id })
+}
+
 /// [`redeclare_plan`] for a campaign held in memory: the plan of `raw`
 /// re-declared from the expansion it carries. A campaign that does not parse
 /// is returned unchanged.
 pub fn declared(mut raw: delvewright_dsl::RawCampaign) -> delvewright_dsl::RawCampaign {
-    let Ok(c) = delvewright_dsl::parse_campaign(&raw) else {
+    let Ok(c) = parse_raw(&raw) else {
         return raw;
     };
     let by_id: std::collections::BTreeMap<&str, &delvewright_dsl::Quest> = c
@@ -1869,7 +1942,7 @@ pub fn declared(mut raw: delvewright_dsl::RawCampaign) -> delvewright_dsl::RawCa
             let acts: std::collections::BTreeSet<delvewright_dsl::Act> = q
                 .objectives
                 .iter()
-                .flat_map(|o| q.objective_acts(o))
+                .flat_map(|o| q.objective_acts(&c, o))
                 .collect();
             v["content"]["quests"][i]["activity"] =
                 serde_json::json!(acts.iter().map(|a| a.as_str()).collect::<Vec<_>>());

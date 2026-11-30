@@ -325,7 +325,9 @@ pub fn riders_gates<'c>(
     let Some(ride) = o.ride() else {
         return Vec::new();
     };
-    o.requires_state()
+    o.gate()
+        .to_act(delvewright_dsl::Conditions::of(campaign))
+        .requires_state()
         .iter()
         .filter_map(|cmp| {
             let decl = campaign.quests.content.state_decl(cmp.state.as_str())?;

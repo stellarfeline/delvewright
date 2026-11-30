@@ -1,0 +1,13 @@
+{
+  "code": "DW1165",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/traps/0/effect/dispense/item",
+      "value": "minecraft:lava_bucket"
+    }
+  ],
+  "units": [],
+  "why": "The plate's dispenser loaded with a lava bucket. A dispenser does not shoot a bucket: the game gives the bucket a dispenser behaviour of its own, and the engine has no command form for it, so the trap would declare an act nothing fires. Validation refuses it where the trap declares the item, naming the dispenser's behaviour for it and the effect verbs that do what that dispenser would. It declares no unit: the surface is the item, and what must not compile is an act the engine cannot fire."
+}

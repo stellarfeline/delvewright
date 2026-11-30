@@ -80,12 +80,19 @@ pub(super) fn emit_dialogue_trigger_packtest(plan: &Plan, out: &mut BuildOutput)
 /// a node's options can share a quest-active score, so lighting one condition can
 /// light several bits, and comparing the whole mask would read a sibling's bit as
 /// this option's.
+///
+/// Every gate is read to act ([`plan::ActTerms`]): the option's and each
+/// completed objective's own terms with the lowered terms of every condition
+/// it leans on, each broken on its own. An option that requires a condition it
+/// does not lean on is shown only while that condition holds, which no
+/// template brings about: its bit is skipped by name ([`Skip`]).
 pub(super) fn emit_one_dialogue_mask_packtest(
     plan: &Plan,
     npc: &plan::NpcPlan,
     node_id: &str,
     gated: &[&plan::OptionPlan],
     out: &mut BuildOutput,
+    skips: &mut Skips,
 ) {
     let ns = &plan.namespace;
     let c = plan.campaign;
@@ -138,6 +145,17 @@ pub(super) fn emit_one_dialogue_mask_packtest(
     };
 
     for (bit, o) in gated.iter().enumerate() {
+        if !o.unleaned.is_empty() {
+            bt.push(skip(
+                skips,
+                format!("dlg_mask_{key}: option {}", o.n),
+                o.unleaned.clone(),
+            ));
+            // The mask's body is still run, so the suite reaches every body it
+            // writes (`DW0811`); nothing is asserted of the skipped bit.
+            bt.push(format!("execute as {sel} run function {dmask}"));
+            continue;
+        }
         // Satisfy this option's WHOLE display condition, term by term, from the
         // option itself — never from a hand-listed set of axes.
         let mut satisfied: Vec<String> = Vec::new();
@@ -166,15 +184,16 @@ pub(super) fn emit_one_dialogue_mask_packtest(
         // one datum (`at-most 5` on the option, `at-most 9` on its objective) are
         // driven to one value meeting both, never each to its own boundary with the
         // later write undoing the earlier.
+        let objective_terms: Vec<plan::ActTerms> = o
+            .completes
+            .iter()
+            .filter_map(|obj| objective_quest(c, obj))
+            .map(|(_, objective)| plan::ActTerms::of(c, objective.gate()))
+            .collect();
         let all_cmps: Vec<&StateCompare> = o
             .requires_state
             .iter()
-            .chain(
-                o.completes
-                    .iter()
-                    .filter_map(|obj| objective_quest(c, obj))
-                    .flat_map(|(_, objective)| objective.requires_state().iter()),
-            )
+            .chain(objective_terms.iter().flat_map(|a| a.requires_state.iter()))
             .collect();
         let joint = JointStateDrive::of(&all_cmps);
         joint.drive(plan, &o.requires_state, &mut satisfied, &mut terms);
@@ -216,23 +235,24 @@ pub(super) fn emit_one_dialogue_mask_packtest(
                 satisfied.push(open.clone());
                 terms.push((vec![shut], vec![open]));
             }
-            for f in objective.requires_flags() {
-                let sc = plan::flag_score(f.as_str());
+            let act = plan::ActTerms::of(c, objective.gate());
+            for f in &act.requires_flags {
+                let sc = plan::flag_score(f);
                 satisfied.push(format!("scoreboard players set {p} {sc} 1"));
                 terms.push((
                     vec![format!("scoreboard players set {p} {sc} 0")],
                     vec![format!("scoreboard players set {p} {sc} 1")],
                 ));
             }
-            for f in objective.forbids_flags() {
-                let sc = plan::flag_score(f.as_str());
+            for f in &act.forbids_flags {
+                let sc = plan::flag_score(f);
                 satisfied.push(format!("scoreboard players set {p} {sc} 0"));
                 terms.push((
                     vec![format!("scoreboard players set {p} {sc} 1")],
                     vec![format!("scoreboard players set {p} {sc} 0")],
                 ));
             }
-            joint.drive(plan, objective.requires_state(), &mut satisfied, &mut terms);
+            joint.drive(plan, &act.requires_state, &mut satisfied, &mut terms);
             // spec-0139 §4: an objective that declares a course completes only
             // once its race is over, and that term hides the option too.
             if let Some(r) = objective.course() {

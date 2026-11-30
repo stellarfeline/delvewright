@@ -1,0 +1,25 @@
+{
+  "code": "DW1157",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/conditions/-",
+      "value": {
+        "id": "condition/someone-in-the-annex",
+        "subject": "party",
+        "test": [
+          "if entity @a[{{within:area/annex}}]"
+        ]
+      }
+    },
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/quests/0/objectives/0/requires_conditions/-",
+      "value": "condition/someone-in-the-annex"
+    }
+  ],
+  "units": [],
+  "why": "The Curator's talk gated on a member standing in the annex. A place is leaned on where the standing is the step itself (a `when` objective), never as a gate term: the gate would be open only while someone stands there and the talk is had elsewhere. Refused at the gate's term, with the remedy: a `when` objective before the talk, and a gate on what it sets. It declares no unit."
+}

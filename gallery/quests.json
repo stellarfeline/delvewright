@@ -500,6 +500,76 @@
         "title": "The Long Hall Race"
       }
     ],
+    "conditions": [
+      {
+        "id": "condition/muster-mustered",
+        "note": "The muster's census: some of its soldiers stand on the line.",
+        "subject": "party",
+        "test": [
+          "if score {{score:state/muster-mustered}} matches 1.."
+        ]
+      },
+      {
+        "id": "condition/aboard-the-gull",
+        "subject": "party",
+        "test": [
+          "if score {{score:state/aboard-the-gull}} matches 1.."
+        ]
+      },
+      {
+        "id": "condition/hall-unsealed",
+        "note": "The far hall's quest has not sealed the hall behind the party.",
+        "subject": "party",
+        "test": [
+          "unless score {{score:flag/hall-sealed}} matches 1"
+        ]
+      },
+      {
+        "id": "condition/labels-unread",
+        "subject": "party",
+        "test": [
+          "if score {{score:state/labels-read}} matches ..9"
+        ]
+      },
+      {
+        "id": "condition/lid-fell",
+        "subject": "party",
+        "test": [
+          "if score {{score:flag/lid-fell}} matches 1"
+        ]
+      },
+      {
+        "id": "condition/hall-opened",
+        "subject": "party",
+        "test": [
+          "if score {{score:flag/hall-open}} matches 1"
+        ]
+      },
+      {
+        "id": "condition/muster-cleared",
+        "subject": "party",
+        "test": [
+          "if score {{score:flag/muster-cleared}} matches 1"
+        ]
+      },
+      {
+        "id": "condition/seal-raised-in-the-hall",
+        "note": "A member stands in the hall with a seal in hand.",
+        "subject": "player",
+        "test": [
+          "if entity @s[{{within:area/hall}}]",
+          "if items entity @s weapon.mainhand minecraft:paper"
+        ]
+      },
+      {
+        "id": "condition/count-kept",
+        "note": "The Curator's Count has been marked three times: a score the campaign's own function keeps.",
+        "subject": "party",
+        "test": [
+          "if score #marks gallery.count matches 3.."
+        ]
+      }
+    ],
     "containers": {
       "decoration_notice": {
         "sound": "minecraft:block.chest.close",
@@ -560,6 +630,9 @@
           ]
         },
         "when": {
+          "requires_conditions": [
+            "condition/lid-fell"
+          ],
           "requires_flags": [
             "flag/lid-fell"
           ]
@@ -671,6 +744,9 @@
             0
           ]
         },
+        "requires_conditions": [
+          "condition/hall-unsealed"
+        ],
         "requires_flags": [
           "flag/hall-open"
         ],
@@ -923,6 +999,9 @@
           "forbids_flags": [
             "flag/boarded"
           ],
+          "requires_conditions": [
+            "condition/lid-fell"
+          ],
           "requires_flags": [
             "flag/lid-fell"
           ]
@@ -1067,6 +1146,9 @@
             "id": "obj/hear-the-curator",
             "npc": "npc/curator",
             "record": "The Curator keeps the cases of the near hall, and would not open the way on for anyone who had not heard her out.",
+            "requires_conditions": [
+              "condition/hall-unsealed"
+            ],
             "requires_flags": [],
             "requires_state": [
               {
@@ -1114,6 +1196,9 @@
               "block": "minecraft:stone_button[face=floor,facing=north]"
             },
             "record": "The case on the pedestal held what the hall was keeping.",
+            "requires_conditions": [
+              "condition/hall-unsealed"
+            ],
             "requires_flags": [],
             "requires_item": "minecraft:iron_pickaxe",
             "requires_state": [
@@ -1158,6 +1243,9 @@
             "item": "minecraft:emerald",
             "item_name": "Hall Emerald",
             "record": "The emeralds were the price of the counter.",
+            "requires_conditions": [
+              "condition/hall-unsealed"
+            ],
             "requires_flags": [],
             "requires_state": [
               {
@@ -1193,6 +1281,9 @@
             "hint": "The Factor, the hall's trader, keeps the counter in the near hall.",
             "id": "obj/reach-the-counter",
             "radius": 2,
+            "requires_conditions": [
+              "condition/hall-unsealed"
+            ],
             "requires_flags": [
               "flag/sentinel-sunk",
               "flag/valves-turned"
@@ -1303,6 +1394,35 @@
             "stealth": false,
             "title": "Take the second seal",
             "type": "collect"
+          },
+          {
+            "after": [
+              "obj/take-the-seal"
+            ],
+            "announcement": "shown",
+            "condition": "condition/seal-raised-in-the-hall",
+            "forbids_flags": [
+              "flag/hall-sealed"
+            ],
+            "happening": {
+              "text": "the seal is held up in the hall",
+              "verb": "arrives"
+            },
+            "hint": "In the hall, with the seal in hand.",
+            "id": "obj/raise-the-seal",
+            "record": "The seal was held up in the hall it was cut for.",
+            "requires_conditions": [
+              "condition/hall-unsealed"
+            ],
+            "requires_state": [
+              {
+                "op": "at-most",
+                "state": "state/labels-read",
+                "value": 9
+              }
+            ],
+            "title": "Take the seal up in the hall",
+            "type": "when"
           }
         ],
         "on_complete": [
@@ -1390,6 +1510,9 @@
             "npc": "npc/warden",
             "type": "despawn-npc",
             "when": {
+              "requires_conditions": [
+                "condition/labels-unread"
+              ],
               "requires_state": [
                 {
                   "op": "at-most",
@@ -2407,6 +2530,9 @@
               "forbids_flags": [
                 "flag/hall-sealed"
               ],
+              "requires_conditions": [
+                "condition/hall-unsealed"
+              ],
               "requires_flags": [
                 "flag/read-the-label"
               ],
@@ -2485,6 +2611,9 @@
             "hint": "They are at the muster line.",
             "id": "obj/clear-the-muster",
             "record": "The sergeant's muster held the line across the far hall.",
+            "requires_conditions": [
+              "condition/labels-unread"
+            ],
             "requires_flags": [],
             "requires_state": [
               {
@@ -2726,6 +2855,43 @@
             "radius": 2,
             "title": "Return to the hall",
             "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/clear-the-muster"
+            ],
+            "announcement": "shown",
+            "clues": [
+              {
+                "by": "record",
+                "objective": "obj/clear-the-muster"
+              }
+            ],
+            "condition": "condition/muster-cleared",
+            "forbids_flags": [
+              "flag/hall-sealed"
+            ],
+            "happening": {
+              "text": "the far hall falls quiet",
+              "verb": "learns"
+            },
+            "hint": "The muster is down.",
+            "id": "obj/hear-the-hall-fall-quiet",
+            "requires_conditions": [
+              "condition/labels-unread"
+            ],
+            "requires_flags": [
+              "flag/hall-open"
+            ],
+            "requires_state": [
+              {
+                "op": "at-most",
+                "state": "state/labels-read",
+                "value": 9
+              }
+            ],
+            "title": "Hear the hall fall quiet",
+            "type": "when"
           }
         ],
         "on_complete": [
@@ -5072,6 +5238,9 @@
               "flag/skipped-the-label"
             ],
             "label": "Bread, one emerald",
+            "requires_conditions": [
+              "condition/labels-unread"
+            ],
             "requires_flags": [
               "flag/read-the-label"
             ],
@@ -5572,6 +5741,9 @@
             }
           }
         ],
+        "requires_conditions": [
+          "condition/hall-unsealed"
+        ],
         "requires_flags": [
           "flag/read-the-label"
         ],
@@ -5668,7 +5840,10 @@
         "once": false,
         "prop": {
           "block": "minecraft:stone_button[face=floor,facing=north]"
-        }
+        },
+        "requires_conditions": [
+          "condition/hall-unsealed"
+        ]
       },
       {
         "answers": {
@@ -6349,8 +6524,8 @@
         ],
         "id": "trigger/the-muster-forms",
         "on": {
-          "on": "body-enters",
-          "state": "state/muster-mustered"
+          "condition": "condition/muster-mustered",
+          "on": "when"
         }
       },
       {
@@ -6452,9 +6627,6 @@
         "once": true
       },
       {
-        "answers": {
-          "done": "The mark has been struck; the bolt stands in it."
-        },
         "at": "anchor/mark",
         "audience": "presser",
         "effects": [
@@ -6496,8 +6668,8 @@
         ],
         "id": "trigger/the-gull-casts-off",
         "on": {
-          "on": "body-enters",
-          "state": "state/aboard-the-gull"
+          "condition": "condition/aboard-the-gull",
+          "on": "when"
         }
       },
       {
@@ -6529,6 +6701,46 @@
         "prop": {
           "block": "minecraft:smooth_stone_slab[type=bottom]"
         }
+      },
+      {
+        "effects": [
+          {
+            "style": "chat",
+            "text": "Somewhere past the case a bolt draws back: the hall stands open.",
+            "type": "narrate"
+          },
+          {
+            "style": "chat",
+            "text": "The Curator's Count is already three marks deep.",
+            "type": "narrate",
+            "when": {
+              "requires_conditions": [
+                "condition/count-kept"
+              ]
+            }
+          }
+        ],
+        "id": "trigger/the-hall-stands-open",
+        "on": {
+          "condition": "condition/hall-opened",
+          "on": "when"
+        },
+        "once": true
+      },
+      {
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "The Curator's Count reaches its third mark.",
+            "type": "narrate"
+          }
+        ],
+        "id": "trigger/the-count-reaches-three",
+        "on": {
+          "condition": "condition/count-kept",
+          "on": "when"
+        },
+        "once": true
       }
     ],
     "vehicles": [
@@ -6935,6 +7147,6 @@
       }
     ]
   },
-  "dsl_version": "0.90.0",
+  "dsl_version": "0.91.0",
   "stage": "quests"
 }

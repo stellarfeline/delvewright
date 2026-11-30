@@ -1,0 +1,13 @@
+{
+  "code": "DW1157",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/quests/1/objectives/10/condition",
+      "value": "condition/count-kept"
+    }
+  ],
+  "units": [],
+  "why": "The far hall's quiet made to wait on the Count's own score instead of the muster's flag. A task the story must be able to finish completes only on a condition the engine derives, and nothing the party does is proven to move a score a script keeps; refused at the objective's `condition`, naming the opaque clause. It declares no unit."
+}

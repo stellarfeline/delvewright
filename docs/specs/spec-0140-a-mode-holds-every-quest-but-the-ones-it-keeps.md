@@ -117,9 +117,13 @@ The steward's invitation is the first objective of an optional quest; accepting 
    "counts": {"of": {"riders": "vehicle/race-pigs"},
               "region": {"anchor": "anchor/fairground", "extent": [12, 3, 12]}}}
 ],
+"conditions": [
+  {"id": "condition/racers-mounted", "subject": "party",
+   "test": ["if score {{score:state/racers-mounted}} matches 1.."]}
+],
 "triggers": [
   {"id": "trigger/first-in-the-saddle",
-   "on": {"on": "body-enters", "state": "state/racers-mounted"},
+   "on": {"on": "when", "condition": "condition/racers-mounted"},
    "requires_flags": ["flag/race-called"],
    "effects": [
      {"type": "start-race", "race": "race/round-the-town"},
@@ -161,7 +165,7 @@ The steward's invitation is the first objective of an optional quest; accepting 
 ]
 ```
 
-What each line of the lifecycle is: *the invite teleports the party to the start* — the `teleport` in the dare's bundle; *on confirming, the map switches to race mode* — the dialogue option that completes `obj/take-the-stewards-dare`, whose bundle carries `enter-mode`; *a cutscene shows the course* — the `cutscene` after it; *the race starts when the first player mounts* — `trigger/first-in-the-saddle`, a `body-enters` over the riders' census, gated on the flag the entry set; *it ends thirty seconds after the first finisher or when all have finished* — `grace_ticks: 600` and the race's own end; *then the map returns to the main quest* — `obj/run-the-pig-race` completes for the party once the race is over and a racer stands at the line, `quest/pig-race` completes, and `mode/pig-race`, keeping nothing in progress, is left. `DW1123` reads `obj/run-the-pig-race` (the dare is behind the entry) and finds no flag on it; `DW1124` judges the mode on any path that walks the quest. A party that will not race is not held: the mode is entered only by the dare's acceptance.
+What each line of the lifecycle is: *the invite teleports the party to the start* — the `teleport` in the dare's bundle; *on confirming, the map switches to race mode* — the dialogue option that completes `obj/take-the-stewards-dare`, whose bundle carries `enter-mode`; *a cutscene shows the course* — the `cutscene` after it; *the race starts when the first player mounts* — `trigger/first-in-the-saddle`, a `when` over the riders' census, gated on the flag the entry set; *it ends thirty seconds after the first finisher or when all have finished* — `grace_ticks: 600` and the race's own end; *then the map returns to the main quest* — `obj/run-the-pig-race` completes for the party once the race is over and a racer stands at the line, `quest/pig-race` completes, and `mode/pig-race`, keeping nothing in progress, is left. `DW1123` reads `obj/run-the-pig-race` (the dare is behind the entry) and finds no flag on it; `DW1124` judges the mode on any path that walks the quest. A party that will not race is not held: the mode is entered only by the dare's acceptance.
 
 ## 10. Acceptance criteria
 

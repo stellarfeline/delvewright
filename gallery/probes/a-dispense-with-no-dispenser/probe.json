@@ -1,0 +1,18 @@
+{
+  "code": "DW1167",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/traps/2/effect",
+      "value": {
+        "dispense": {
+          "count": 1,
+          "item": "minecraft:arrow"
+        }
+      }
+    }
+  ],
+  "units": [],
+  "why": "The strongbox's trapped chest given a dispense effect. Its anchor names no dispenser socket, so the round the trap declares has nowhere to be loaded and nothing to fire from: the effect would ship as nothing. The build refuses it naming the trap and its anchor; the repair is to seat a piece whose anchor names its dispenser, or to drop the effect. It declares no unit: the surface is the effect, and what must not compile is an act that does nothing."
+}

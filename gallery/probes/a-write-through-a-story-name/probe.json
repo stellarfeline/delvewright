@@ -1,0 +1,12 @@
+{
+  "code": "DW1150",
+  "patch": [
+    {
+      "doc": "content/function/count/forge.mcfunction",
+      "op": "add",
+      "value": "# The Count tries to open the hall itself.\nscoreboard players set {{score:flag/hall-open}} 1\n"
+    }
+  ],
+  "units": [],
+  "why": "A function writes the hall's flag through its `score` name. The name expands to a store under the engine's prefix, and the story's variables change only through the story's own effects; refused at the line. It declares no unit."
+}

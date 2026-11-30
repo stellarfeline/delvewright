@@ -656,25 +656,38 @@ def test_a_party_ledger_that_binds_no_join_or_carrier_is_a_zero_binding(tmp_path
     assert len(zeroes) == 1 and zeroes[0].startswith("party-division.json: absent"), zeroes
 
 
-def test_a_gate_signal_ledger_that_examines_no_gate_is_a_zero_binding(tmp_path):
-    """DW1047 on the gallery: the gallery resolves gates, so a
-    `gate-signal.json` examining none is a proof that stopped reaching what the
-    gallery writes — read through the shared `gates_examined` rule — as is a
-    build that resolves a gate with no ledger beside it."""
+def test_a_signal_ledger_with_an_arm_unbound_is_a_zero_binding(tmp_path):
+    """DW1047 on the gallery (spec-0146 §10): the gallery binds every arm of the
+    rule, so a `signal.json` reading zero readers judged, readers reading above,
+    relays at rest, origins or shut-gate cells is a rule that stopped
+    reaching what the gallery writes, as is a reader left unjudged and a build
+    that assembled a world with no ledger beside it."""
     mod = _load_checker()
     out = tmp_path / "build"
     (out / "validation").mkdir(parents=True)
-    (out / "validation" / "gate-seal.json").write_text(json.dumps({"gates_examined": 5}))
-    row = {"code": "DW1047", "gates_examined": 5, "gates": 0, "floor_gates": 0, "cells": 0,
-           "inert_gates": 5, "sources": 11, "sources_written": 6, "nearest": None}
-    ledger = out / "validation" / "gate-signal.json"
+    row = {"code": "DW1047", "readers": 40, "readers_judged": 40, "reading_above": 1,
+           "in_gate": 0, "gate_cells": 5, "readers_written": 6, "sources": 9, "entries": 2,
+           "relays_at_rest": 2, "origins": 5, "origins_written": 1, "pair_count": 0}
+    ledger = out / "validation" / "signal.json"
     ledger.write_text(json.dumps(row))
     assert mod.read_build_ledgers(out)[1] == []
-    ledger.write_text(json.dumps({**row, "gates_examined": 0, "inert_gates": 0}))
-    assert mod.read_build_ledgers(out)[1] == ["gate-signal.json: `gates_examined` is 0"]
+    for k in ("readers_judged", "reading_above", "relays_at_rest", "gate_cells"):
+        ledger.write_text(json.dumps({**row, k: 0}))
+        zeroes = mod.read_build_ledgers(out)[1]
+        assert f"signal.json: `{k}` is 0" in zeroes, (k, zeroes)
+    ledger.write_text(json.dumps({**row, "entries": 0, "origins": 0}))
+    assert mod.read_build_ledgers(out)[1] == [
+        "signal.json: `origins (entries + other origins)` is 0"
+    ]
+    ledger.write_text(json.dumps({**row, "readers_judged": 39}))
+    assert mod.read_build_ledgers(out)[1] == [
+        "signal.json: 39 reader(s) judged of 40 that may hold one"
+    ]
     ledger.unlink()
+    assert mod.read_build_ledgers(out)[1] == []
+    (out / "validation" / "resource-cost.json").write_text(json.dumps({"cells": 1}))
     zeroes = mod.read_build_ledgers(out)[1]
-    assert len(zeroes) == 1 and zeroes[0].startswith("gate-signal.json: absent"), zeroes
+    assert len(zeroes) == 1 and zeroes[0].startswith("signal.json: absent"), zeroes
 
 
 def test_an_act_ledger_that_judges_no_title_is_a_zero_binding(tmp_path):
