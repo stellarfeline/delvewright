@@ -735,15 +735,25 @@ def test_a_row_may_not_declare_its_own_binding_as_its_precondition(gate, tmp_pat
         gate.load_ledger(bad)
 
 
-def proofs(tree, *, critical_path=True, world=True, other_build=False, items=0, objects=True):
+def proofs(tree, *, critical_path=True, world=True, other_build=False, items=0, objects=True, plays=True):
     """The two machine-proof records the gate demands before it mints a token,
     written BESIDE `tree` for its current `manifest.json`: a bot ladder run
     report whose critical path passed, and a written-world record that passed.
-    Each keyword perturbs one of them toward what the gate must refuse."""
+    Each keyword perturbs one of them toward what the gate must refuse.
+
+    A build whose manifest lists the code set of spec-0147 also owes its
+    `validation/plays.json`; one that states no play gets the record that says
+    so (`plays=False` leaves it absent, for the test that refuses its absence)."""
     import hashlib as _h
 
     tree = pathlib.Path(tree)
     m = tree / "manifest.json"
+    record = tree / "validation" / "plays.json"
+    if plays and m.is_file() and not record.exists():
+        listed = set(json.loads(m.read_text()).get("dw_codes") or [])
+        if {"DW1159", "DW1160", "DW1161", "DW1162", "DW1163"} <= listed:
+            record.parent.mkdir(parents=True, exist_ok=True)
+            record.write_text(json.dumps({"stated": 0, "tried": 0, "untried": 0, "plays": []}))
     sha = _h.sha256(m.read_bytes()).hexdigest() if m.is_file() else None
     if other_build and sha:
         sha = "0" * 64

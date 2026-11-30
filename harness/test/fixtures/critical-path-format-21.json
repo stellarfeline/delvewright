@@ -1,0 +1,254 @@
+{
+  "version": "0.92.0",
+  "format_version": 21,
+  "campaign_id": "gallery",
+  "non_combatants": {
+    "kinds": [
+      "villager"
+    ],
+    "ambiguous": [],
+    "examined": 1,
+    "unbound": false
+  },
+  "story_bodies": {
+    "bodies": [],
+    "examined": 0
+  },
+  "steps": [
+    {
+      "action": "select-class",
+      "class": "class/wanderer",
+      "command": "/trigger dw.class set 1",
+      "pursuers": []
+    },
+    {
+      "action": "play",
+      "play": "play/the-blade-strikes",
+      "premise": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+      "for": {
+        "objective": "obj/the-blade-strikes"
+      },
+      "given": [
+        {
+          "objective": "dw.f_met_smith",
+          "holder": "#party",
+          "min": 1,
+          "max": 1,
+          "negate": false
+        }
+      ],
+      "within": 40,
+      "transport": [
+        10,
+        64,
+        12
+      ],
+      "steps": [
+        {
+          "do": "go",
+          "stand": [
+            10,
+            64,
+            12
+          ],
+          "target": {
+            "cell": [
+              10,
+              64,
+              13
+            ]
+          },
+          "granted": true
+        },
+        {
+          "do": "look",
+          "stand": [
+            10,
+            64,
+            12
+          ],
+          "target": {
+            "body": "@e[tag=dw_actor_smith,limit=1]"
+          },
+          "granted": false
+        },
+        {
+          "do": "hold",
+          "item": "minecraft:iron_sword",
+          "granted": false
+        },
+        {
+          "do": "sneak",
+          "held": true,
+          "granted": false
+        },
+        {
+          "do": "use-block",
+          "stand": [
+            11,
+            64,
+            12
+          ],
+          "target": {
+            "area": {
+              "lo": [
+                12,
+                64,
+                12
+              ],
+              "hi": [
+                13,
+                65,
+                12
+              ]
+            },
+            "tile": [
+              12,
+              65,
+              12
+            ]
+          },
+          "item": "minecraft:iron_sword",
+          "granted": false
+        },
+        {
+          "do": "strike-block",
+          "stand": [
+            11,
+            64,
+            12
+          ],
+          "target": {
+            "cell": [
+              12,
+              64,
+              13
+            ]
+          },
+          "granted": false
+        },
+        {
+          "do": "sneak",
+          "held": false,
+          "granted": false
+        },
+        {
+          "do": "use-item",
+          "item": "minecraft:bucket",
+          "for": 20,
+          "yields": {
+            "item": "minecraft:water_bucket"
+          },
+          "granted": false
+        },
+        {
+          "do": "mount",
+          "stand": [
+            14,
+            64,
+            12
+          ],
+          "target": {
+            "body": "@e[tag=dw_vehicle_skiff,limit=1]"
+          },
+          "aboard": "vehicle/skiff",
+          "granted": false
+        },
+        {
+          "do": "jump",
+          "aboard": "vehicle/skiff",
+          "granted": false
+        },
+        {
+          "do": "wait",
+          "for": 10,
+          "aboard": "vehicle/skiff",
+          "granted": false
+        },
+        {
+          "do": "dismount",
+          "aboard": "vehicle/skiff",
+          "granted": false
+        },
+        {
+          "do": "use-body",
+          "stand": [
+            15,
+            64,
+            12
+          ],
+          "target": {
+            "body": "@e[tag=dw_actor_cow,limit=1]"
+          },
+          "item": "minecraft:bucket",
+          "yields": {
+            "item": "minecraft:milk_bucket",
+            "count": 1
+          },
+          "granted": true
+        },
+        {
+          "do": "strike-body",
+          "stand": [
+            15,
+            64,
+            13
+          ],
+          "target": {
+            "body": "@e[tag=dw_wave_goat,limit=1]"
+          },
+          "item": "minecraft:iron_sword",
+          "granted": false
+        },
+        {
+          "do": "drop",
+          "item": "minecraft:bucket",
+          "all": true,
+          "granted": false
+        }
+      ],
+      "then": {
+        "condition": "condition/three-blows"
+      },
+      "grant": {
+        "function": "gallery:complete_the_blade_strikes",
+        "before": [
+          {
+            "objective": "dw.o_blade",
+            "holder": "#party",
+            "min": 1,
+            "max": 1,
+            "negate": true
+          }
+        ],
+        "after": [
+          {
+            "objective": "dw.o_blade",
+            "holder": "#party",
+            "min": 1,
+            "max": 1,
+            "negate": false
+          }
+        ]
+      },
+      "pursuers": []
+    },
+    {
+      "action": "when",
+      "objective": "obj/the-blade-strikes",
+      "items": [
+        "minecraft:iron_sword"
+      ],
+      "hand": "minecraft:iron_sword",
+      "pursuers": []
+    },
+    {
+      "action": "assert-complete",
+      "scoreboard": {
+        "objective": "dw.campaign",
+        "value": 1
+      },
+      "pursuers": []
+    }
+  ]
+}

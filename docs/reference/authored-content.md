@@ -652,3 +652,25 @@ That the box admits a body whose hitbox meets it is also what the census of ride
 So `compiler::condition::party_reads` names `@s` always, and `@p`, `@n`, a sorted limit, `distance=` and any of `dx=`, `dy=`, `dz=` in a selector that does not carry all of `x=`, `y=` and `z=`, and a `~` or `^` coordinate. A `{{within:…}}` name expands to all six arguments and reads neither. `@r` and `sort=random` read neither (`EntitySelectorParser.lambda$static$6`, `Collections.shuffle`).
 
 Two more things the source carries are read by a clause and are not among those forms. **The dimension**: a block position is read in `CommandSourceStack.getLevel` (`if block`, `if biome` and `if loaded` in `ExecuteCommand.lambda$addConditionals$35` to `$37`, `if items block` in `$56`), `if dimension` compares it (`$38`), and a world-limited selector reads its players; a delve plays in one dimension, and `if dimension` is opaque. **A predicate's context**: `if predicate` tests the file with the loot origin at the position and `this` the executor (`ExecuteCommand.checkCustomPredicate`: `LootParams$Builder.withParameter` of `LootContextParams.ORIGIN`, `withOptionalParameter` of `LootContextParams.THIS_ENTITY`), so a predicate whose conditions read `this` or the origin reads where and as whom the clause runs. The clause end is opaque whole and the file is not opened, so `party_reads` does not refuse it.
+
+## Record: what the values of `block_dig`'s `status` and `use_entity`'s `mouse` mean (spec-0147 U1)
+
+The pinned protocol table (`minecraft-data` 3.112.0, `pc/1.21.11/protocol.json`) names the fields and types the values and not what they mean: `block_dig.status` is a `varint`, `use_entity.mouse` a `varint` whose value `2` selects the three position floats and `0` or `2` the `hand`. The values are the ordinals of two enums the server reads with `FriendlyByteBuf.readEnum` and a client writes with `writeEnum`, which is a varint of `Enum.ordinal`.
+
+**Read site**: the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants` from a JDK 21: the static initialisers of `ServerboundPlayerActionPacket$Action` and `ServerboundInteractPacket$ActionType`, the constructors and `write` of both packets, `FriendlyByteBuf.readEnum` and `writeEnum`, and `ServerGamePacketListenerImpl.handlePlayerAction` with its `$SwitchMap` class.
+
+| Packet field | Value | Constant | What the handler does |
+|---|---|---|---|
+| `block_dig.status` | 0 | `START_DESTROY_BLOCK` | the start of a strike (`strike-block`) |
+| | 1 | `ABORT_DESTROY_BLOCK` | the end of a strike with no break |
+| | 2 | `STOP_DESTROY_BLOCK` | the end of a strike that breaks |
+| | 3 | `DROP_ALL_ITEMS` | `ServerPlayer.drop(true)`, unless a spectator: the whole stack leaves the hand (`drop` with `all`) |
+| | 4 | `DROP_ITEM` | `ServerPlayer.drop(false)`, unless a spectator: one of the stack leaves the hand (`drop`) |
+| | 5 | `RELEASE_USE_ITEM` | `ServerPlayer.releaseUsingItem`: the release of a held use (`use-item` with `for`) |
+| | 6 | `SWAP_ITEM_WITH_OFFHAND` | the off hand: in no step |
+| | 7 | `STAB` | the spear's thrust: in no step |
+| `use_entity.mouse` | 0 | `INTERACT` | the body's own interaction, with a `hand` (`use-body`, `mount`) |
+| | 1 | `ATTACK` | the player's attack on the body (`strike-body`) |
+| | 2 | `INTERACT_AT` | an interaction at a point of the body, with the point and a `hand`: in no step |
+
+The ordinals agree with the `mouse` switch of the protocol table (`2` selects the point, `0` and `2` the hand), which is the second reading the table gives of the same enum. The five constants a step uses are the ones above; the others are named and used by no step. The harness executes none of them before the bot performs plays.

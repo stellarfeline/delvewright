@@ -2,6 +2,7 @@
 
 import type { WhenStep } from "../critical-path.ts";
 import { presentItem } from "../held-item.ts";
+import { arrivalsBaseline } from "../play.ts";
 import type { Item } from "prismarine-item";
 import { delay } from "./connection.ts";
 import { EFFECT_SETTLE_MS, OBJECTIVE_TIMEOUT_MS } from "./objective.ts";
@@ -31,8 +32,13 @@ export const methods = {
     // marker: count the arrivals before standing, and wait for one more.
     const performed =
       step.trigger !== undefined ? (this.triggerPerformances.get(step.trigger) ?? 0) : 0;
+    // A play granted in front of this step has already broadcast the marker once;
+    // that arrival is this step's own, so the fresh ones are counted above it.
     const arrivalsBefore =
-      step.trigger !== undefined ? (this.markerArrivals.get(step.trigger) ?? 0) : 0;
+      step.trigger !== undefined
+        ? arrivalsBaseline(this.markerArrivals.get(step.trigger) ?? 0, this.grantedArrivals.get(step.trigger) ?? 0)
+        : 0;
+    if (step.trigger !== undefined) this.grantedArrivals.delete(step.trigger);
     if (step.trigger !== undefined) this.triggerPerformances.set(step.trigger, performed + 1);
     if (step.stand !== undefined && this.aboard === undefined) {
       await this.walkTo(
