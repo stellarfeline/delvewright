@@ -217,11 +217,13 @@ fn the_graph_declines_are_enumerated() {
         // is a cell a leg's walk reaches from where the party begins — from
         // the anchors only for a campaign with no start. And a `when` step's
         // stance (spec-0145 §5.2): the cell of its box the bot is walked to
-        // on cue and waits on, read from the same walk.
+        // on cue and waits on, read from the walk of the leg the route proof
+        // walks to the step, in that leg's gate state, or from the same walk
+        // from the start where that leg gives none.
         (
             "compiler/nav/shot.rs",
             ".walk_region(",
-            2,
+            3,
             Question::BotRoute,
         ),
         (

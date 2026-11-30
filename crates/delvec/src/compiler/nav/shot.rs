@@ -373,6 +373,9 @@ pub fn when_stances(
                     owned = world.with_region_state(&st);
                     &owned
                 };
+                // The bot's own route: the leg it is walked along on cue to
+                // the cell it waits on, so the walk relation, as the route
+                // proof walks it.
                 let reached = leg_world.walk_region(&[p[0].pos]);
                 standable_in(leg_world)
                     .into_iter()
