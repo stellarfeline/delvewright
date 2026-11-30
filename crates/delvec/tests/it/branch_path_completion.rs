@@ -91,9 +91,19 @@ fn every_gallery_branch_path_ends_where_the_delve_ends() {
     let paths = branch_paths(&c);
     // Binding: the gallery declares two branch points of two branches each
     // (the label read or skipped; the count kept or not, spec-0147 §13) and
-    // all four combinations are reachable; a strand that is not on them would
-    // make the order question vacuous.
+    // all four combinations are reachable. The count is kept only in the
+    // reliquary's east bay, so the two `branch/counted` paths walk the
+    // optional strand and the two `branch/uncounted` ones do not; a strand
+    // on no path would make the order question vacuous.
     assert_eq!(paths.len(), 4, "branch paths walked: {paths:?}");
+    assert_eq!(
+        paths
+            .iter()
+            .filter(|(id, _)| id.starts_with("branch/counted+"))
+            .count(),
+        2,
+        "branch paths walked: {paths:?}"
+    );
     for (id, p) in &paths {
         let objs = objectives(p);
         assert_eq!(
@@ -102,9 +112,11 @@ fn every_gallery_branch_path_ends_where_the_delve_ends() {
             "branch `{id}` must end on the finale's last objective: {objs:?}"
         );
         let strand = objs.iter().filter(|o| o.starts_with("obj/look-in")).count();
+        let walks = id.starts_with("branch/counted+");
         assert_eq!(
-            strand, 3,
-            "branch `{id}` walks the optional strand: {objs:?}"
+            strand,
+            if walks { 3 } else { 0 },
+            "branch `{id}` walks the optional strand only where the count is kept: {objs:?}"
         );
         flow.replay(p)
             .unwrap_or_else(|f| panic!("branch `{id}`'s path must replay: {}", f.message()));
@@ -166,13 +178,19 @@ fn dw0204_refuses_a_branch_path_with_steps_past_the_ending() {
     flow.replay(&flow.playthrough())
         .expect("the critical path carries no optional quest and still replays");
     let msgs = dw0204(&c);
-    let ids: Vec<String> = branch_paths(&c).into_iter().map(|(id, _)| id).collect();
+    // Only the branches that walk the strand walk it past the ending: the two
+    // where the count is kept (`every_gallery_branch_path_ends_where_the_delve_ends`).
+    let ids: Vec<String> = branch_paths(&c)
+        .into_iter()
+        .map(|(id, _)| id)
+        .filter(|id| id.starts_with("branch/counted+"))
+        .collect();
+    assert_eq!(ids.len(), 2, "the branches that walk the strand: {ids:?}");
     assert_eq!(
+        msgs.len(),
         ids.len(),
-        4,
-        "the gallery's four reachable branches: {ids:?}"
+        "one refusal per branch that walks the strand: {msgs:?}"
     );
-    assert_eq!(msgs.len(), ids.len(), "one refusal per branch: {msgs:?}");
     for (msg, id) in msgs.iter().zip(&ids) {
         assert!(
             msg.contains(&format!(
