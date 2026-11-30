@@ -185,38 +185,73 @@ fn a_when_trigger_over_a_stated_condition_is_an_act() {
 }
 
 /// **Performable** (spec-0147 §4.3, row 3): an item a step presents that only
-/// a play's `yields` supplies is `DW0204` on the path when the play yields
-/// nothing, and in supply when its act yields the item.
+/// a play's `yields` supplies. Without the yield nothing supplies it at all
+/// (`DW0849`); with the yield on a play performed only after the step that
+/// presents the item, it is not in the party's hands there (`DW0204` on the
+/// path, naming the item); with the play performed in front of it, it is in
+/// supply and the analysis is clean.
 #[test]
 fn a_yields_is_a_supply() {
-    let edit = |q: &mut Value| {
-        exit_waits(q);
-        q["content"]["quests"][0]["objectives"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({
+    // The exit waits on the stated condition; the offer presents the heart,
+    // after the exit (`late`) or before it, the exit then after the offer.
+    let edit = |late: bool| {
+        move |q: &mut Value| {
+            exit_waits(q);
+            let mut offer = json!({
                 "type": "interact", "id": "obj/offer", "after": ["obj/exit"],
                 "anchor": "anchor/exit", "requires_item": "minecraft:heart_of_the_sea",
-                "title": "Offer the heart",
+                "prop": {"block": "minecraft:lever"},
+                "answers": {
+                    "not_yet": "Not yet.",
+                    "missing_item": "You hold nothing it wants.",
+                    "done": "It is done.",
+                },
+                "title": "Present the heart",
                 "hint": "At the door.",
                 "happening": {"text": "the party completes obj/offer", "verb": "gains"},
-            }));
+            });
+            if !late {
+                offer["after"] = json!(["obj/talk"]);
+                q["content"]["quests"][0]["objectives"][1]["after"] = json!(["obj/offer"]);
+            }
+            q["content"]["quests"][0]["objectives"]
+                .as_array_mut()
+                .unwrap()
+                .push(offer);
+        }
     };
     let bare = play("play/run-the-laps", after_talk());
     let mut yielding = bare.clone();
     yielding["steps"][1]["yields"] = json!({"item": "minecraft:heart_of_the_sea", "count": 1});
-    let red = story("perform-red", json!([bare]), &["talk", "use"], edit);
-    let d = analysed(&red);
+
+    let none = story("perform-none", json!([bare]), &["talk", "use"], edit(true));
+    let (d, _) = validated(&none);
+    let hit = with_code(&d, "DW0849");
+    assert_eq!(hit.len(), 1, "{d:#?}");
+    println!("no yield: {}", hit[0].2);
+
+    let early = story(
+        "perform-early",
+        json!([yielding.clone()]),
+        &["talk", "use"],
+        edit(false),
+    );
+    let d = analysed(&early);
     let hit = with_code(&d, "DW0204");
     assert_eq!(hit.len(), 1, "{d:#?}");
-    println!("red: {}", hit[0].2);
+    println!("yielded too late: {}", hit[0].2);
     assert!(
         hit[0].2.contains("minecraft:heart_of_the_sea"),
         "{}",
         hit[0].2
     );
 
-    let green = story("perform-green", json!([yielding]), &["talk", "use"], edit);
+    let green = story(
+        "perform-green",
+        json!([yielding]),
+        &["talk", "use"],
+        edit(true),
+    );
     let d = analysed(&green);
     assert!(d.is_empty(), "{:#?}", refusals(&d));
 }
