@@ -83,7 +83,7 @@ pub struct PlayThen {
     pub condition: ConditionId,
 }
 
-/// **The fourteen inputs a step may be** (spec-0147 §2.1): each an input a
+/// **The thirteen inputs a step may be** (spec-0147 §2.1): each an input a
 /// player's client sends; none says what the input is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -98,8 +98,6 @@ pub enum StepKind {
     UseItem,
     /// Use a block.
     UseBlock,
-    /// Strike a block.
-    StrikeBlock,
     /// Use a body.
     UseBody,
     /// Strike a body.
@@ -149,7 +147,7 @@ const fn opt(key: &'static str, holds: &'static str) -> StepField {
 /// **The alphabet** (spec-0147 §2.1): every kind, its tag and the fields it
 /// takes beside `granted`, `yields` and `note`. The one table the schema
 /// export and `DW1160` both read, in the order the spec lists the kinds.
-pub const STEP_KINDS: [(StepKind, &str, &[StepField]); 14] = [
+pub const STEP_KINDS: [(StepKind, &str, &[StepField]); 13] = [
     (StepKind::Go, "go", &[req("to", "place")]),
     (StepKind::Look, "look", &[req("at", "aim")]),
     (StepKind::Hold, "hold", &[req("item", "item")]),
@@ -161,11 +159,6 @@ pub const STEP_KINDS: [(StepKind, &str, &[StepField]); 14] = [
     (
         StepKind::UseBlock,
         "use-block",
-        &[req("at", "place"), opt("with", "item")],
-    ),
-    (
-        StepKind::StrikeBlock,
-        "strike-block",
         &[req("at", "place"), opt("with", "item")],
     ),
     (
@@ -197,13 +190,12 @@ const KIND_FIELDS: [&str; 10] = [
 
 impl StepKind {
     /// Every kind, in the order of [`STEP_KINDS`].
-    pub const ALL: [StepKind; 14] = [
+    pub const ALL: [StepKind; 13] = [
         StepKind::Go,
         StepKind::Look,
         StepKind::Hold,
         StepKind::UseItem,
         StepKind::UseBlock,
-        StepKind::StrikeBlock,
         StepKind::UseBody,
         StepKind::StrikeBody,
         StepKind::Mount,
@@ -254,7 +246,6 @@ impl StepKind {
         matches!(
             self,
             StepKind::UseBlock
-                | StepKind::StrikeBlock
                 | StepKind::UseBody
                 | StepKind::StrikeBody
                 | StepKind::Mount
@@ -294,7 +285,7 @@ pub struct PlayStep {
     /// `go`: the place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
-    /// `look`: a place or a body; `use-block`, `strike-block`: a place.
+    /// `look`: a place or a body; `use-block`: a place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
     /// `hold`, `use-item`, `drop`: the item.
@@ -386,9 +377,7 @@ impl PlayStep {
     pub fn aim(&self) -> Option<(&'static str, &str)> {
         match self.kind {
             StepKind::Go => self.to.as_deref().map(|s| ("to", s)),
-            StepKind::Look | StepKind::UseBlock | StepKind::StrikeBlock => {
-                self.at.as_deref().map(|s| ("at", s))
-            }
+            StepKind::Look | StepKind::UseBlock => self.at.as_deref().map(|s| ("at", s)),
             StepKind::UseBody | StepKind::StrikeBody => self.body.as_deref().map(|s| ("body", s)),
             _ => None,
         }
@@ -429,7 +418,7 @@ impl JsonSchema for StepKind {
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         let tags: Vec<&str> = STEP_KINDS.iter().map(|(_, t, _)| *t).collect();
         schemars::json_schema!({
-            "description": "The input a step is: one of the fourteen a player's client sends.",
+            "description": "The input a step is: one of the thirteen a player's client sends.",
             "type": "string",
             "enum": tags
         })
@@ -857,11 +846,11 @@ fn takes_words(fields: &[StepField]) -> String {
 mod tests {
     use super::*;
 
-    /// The table is the alphabet: fourteen kinds, each once, each tag the
+    /// The table is the alphabet: thirteen kinds, each once, each tag the
     /// kind's own serde spelling.
     #[test]
     fn the_table_holds_each_kind_once_under_its_own_tag() {
-        assert_eq!(STEP_KINDS.len(), 14);
+        assert_eq!(STEP_KINDS.len(), 13);
         for (i, k) in StepKind::ALL.iter().enumerate() {
             assert_eq!(STEP_KINDS[i].0, *k);
             let spelled = serde_json::to_value(k).unwrap();

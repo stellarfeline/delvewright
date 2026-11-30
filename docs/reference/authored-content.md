@@ -89,7 +89,7 @@ A function reads one with `{{score:condition/<id>}}`. Take every name in a claus
 
 A condition whose every clause is a `story` clause is **story-only**; one with no opaque clause is **derived**; any other is **opaque**.
 
-**Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume or a pulse may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on.
+**Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume or a pulse may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on — unless a play states it (*Plays*, below), which makes it **stated**: a `when` objective may then wait on it and a `when` trigger over it is an act. A gate never leans on a stated condition.
 
 **A script's own score.** A score nothing has written is false to every `if` and true to every `unless`. So a condition over a score a campaign's function keeps is false until the function first writes it, and the function should create its objective (`scoreboard objectives add`) before anything reads it.
 
@@ -105,11 +105,61 @@ A condition whose every clause is a `story` clause is **story-only**; one with n
 | is `party` and reads `@s`, `~`/`^`, `@p`, `@n`, a sorted limit, `distance=` or `dx=` with no `x=` | `DW1155` | name the place, anchor the selector with `x=`, `y=`, `z=`, or declare it `player` |
 | reads a flag by a range other than `matches 1` | `DW1158` | `if … matches 1` for set, `unless … matches 1` for not set |
 | is read by nothing — no gate, no `when`, no function | `DW1156` | gate something on it, or remove it |
-| is what a `when` objective waits on and is opaque, or is required by an objective's gate and is not story-only | `DW1157` | rewrite the clause in a read form; or let a trigger set a flag when it comes true and gate on that flag |
+| is what a `when` objective waits on and is opaque with no play stating it, or is required by an objective's gate and is not story-only | `DW1157` | rewrite the clause in a read form; state the play that brings it about; or let a trigger set a flag when it comes true and gate on that flag |
 | reads a `player` datum while it is `party`, or is a `player` condition required where no member acts | `DW0503` | declare the subject that has the value |
 | cannot hold together with itself or with the gate that requires it | `DW0847` | make the terms agree |
 
 What the story must be able to finish rests on flags, data, places and held things; a script's own score drives only what the story can do without.
+
+## Plays: what a script does when a player does something
+
+A **play** states what the campaign's own content does: what a player does, in the inputs the game takes from a player, and the condition that then holds. It is one entry of the stage-5 document's `plays[]`:
+
+```
+{"id": "play/<kebab>", "given"?: <gate>, "steps": [<step>, …], "then": {"condition": "condition/<id>"}, "within": <ticks>, "note"?: "…"}
+```
+
+`given` is a gate like any other (`requires_flags`, `forbids_flags`, `requires_state`, `requires_conditions`), read for the whole party; absent, the play may be performed from the story's first state. `then` names the condition the play leaves true, at most `within` ticks after its last step. A play emits nothing: what answers is the campaign's own content.
+
+**When to write one.** Where a task or a flag the story needs rests on what a script does — a `when` objective, or a `when` trigger whose flag a task reads, waiting on an opaque condition — state the play that brings the condition about. Take every place, body and item from `delvec names` and the documents.
+
+**The thirteen inputs.** A step is `{"do": <kind>, …}`, one input each:
+
+| `do` | Fields | The input |
+|---|---|---|
+| `go` | `to`: a place | walk, or ride, to it |
+| `look` | `at`: a place or a body | turn to it |
+| `hold` | `item` | take the stack in the main hand |
+| `use-item` | `item`, `for?`: ticks | use it in the air, held `for` ticks (a drawn bow, food) |
+| `use-block` | `at`: a place, `with?`: an item | right-click a block |
+| `use-body` | `body`, `with?` | right-click a body |
+| `strike-body` | `body`, `with?` | hit a body |
+| `mount` | `vehicle` | board it |
+| `dismount` | | leave the seat |
+| `sneak` | `held`: `true` or `false` | crouch, or stand up |
+| `jump` | | jump where the body stands |
+| `drop` | `item`, `all?` | drop one, or the whole stack |
+| `wait` | `ticks` | let the game run |
+
+A place is an `anchor/`, `area/` or `node/` id; a body an `npc/`, `actor/` or `wave/` id. `with` is what the main hand holds for the act; absent, the hand is empty. Every act walks to a stance of its own from where the step before left the body; a play ends on foot. A blow on a block, breaking and placing are not inputs: in a delve the mode refuses them before the block is asked (*Record: a blow on a block*).
+
+**Performed and granted.** A step is performed unless it says `"granted": true`: a `go`, or an act that states `yields`, whose result is then applied by command and never made. Use it for what takes skill, luck or a creature's behaviour. An act may state `yields`, a stack it leaves in the party's hands; a later step may use it.
+
+**What the build proves, and what it takes on your word.** On every exported path that performs the play, in front of the step that waits on its condition: the `given` holds there; every walk and ride is a route; every act's click reaches its target first from a stance the party reaches (an NPC's dialogue box, an actor's answer box or a block in the way is refused, except an answer box that steps aside for the use a gathered `collect` open there is owed); every item named is in the party's hands. It takes on your word that the condition then holds within `within` ticks, that a `yields` it cannot read is yielded, and that a granted step can be done. That word is a **premise**: the build counts it (`premises: N stated, 0 tried, N untried`) and the staging gate refuses a build that holds one until a trial has held it. A campaign with a play can be looked at under `--stage-anyway` and cannot be released by this engine.
+
+**What is refused, and the repair.**
+
+| A play that | Code | Repair |
+|---|---|---|
+| has an id that is not `play/<kebab>` or repeats one, no step, or `within` below 1 | `DW1159` | name it once, give it a step and a tick |
+| has a step with a field its kind does not take or without one it needs, `granted` on a kind with no result or an act with no `yields`, `yields` on no act, a `mount` while mounted, a `dismount` with nothing mounted, an end in the saddle, a `sneak` released that was not held, or a use holding a lily pad or frogspawn | `DW1160` | write the input as the game takes it |
+| leaves true a condition the engine reads itself | `DW1163` | delete the play: the engine needs no word for it |
+| no exported path performs | `DW1161` | let a task or a trigger the story needs wait on its condition, or open its `given` where that step is |
+| acts on a target its click does not reach first | `DW1162` | move what stands in the way, or the target |
+| names an id nothing declares | `DW0112` | take it from `delvec names` |
+| is given a `player` condition | `DW0503` | gate on what holds for the party |
+| leaves a step waiting with no performable play, or names an item nothing hands the party | `DW0204` | open the `given` there, or supply the item before the step |
+| walks a leg no route proves | `DW0311` and its family | open a way, or name a place the party reaches |
 
 ## Record: what each row of the component table rests on
 
@@ -661,7 +711,7 @@ The pinned protocol table (`minecraft-data` 3.112.0, `pc/1.21.11/protocol.json`)
 
 | Packet field | Value | Constant | What the handler does |
 |---|---|---|---|
-| `block_dig.status` | 0 | `START_DESTROY_BLOCK` | the start of a strike (`strike-block`) |
+| `block_dig.status` | 0 | `START_DESTROY_BLOCK` | the start of a strike on a block: in no step (an adventure-mode player's strike reaches nothing, *Record: a blow on a block*) |
 | | 1 | `ABORT_DESTROY_BLOCK` | the end of a strike with no break |
 | | 2 | `STOP_DESTROY_BLOCK` | the end of a strike that breaks |
 | | 3 | `DROP_ALL_ITEMS` | `ServerPlayer.drop(true)`, unless a spectator: the whole stack leaves the hand (`drop` with `all`) |
@@ -684,28 +734,28 @@ A step of a play is one input a player's client sends (`dsl::play::STEP_KINDS`).
 | Class | What its packets are | In the alphabet as |
 |---|---|---|
 | `moving` | where the body is and which way it looks | `go`, `look`, `sneak`, `jump`, `dismount`; sprinting is how fast a `go` is made and is no step |
-| `acting` | what the player does to the world with a hand | `use-item`, `use-block`, `strike-block`, `use-body`, `strike-body`, `mount`, `hold`, `drop` |
+| `acting` | what the player does to the world with a hand | `use-item`, `use-block`, `use-body`, `strike-body`, `mount`, `hold`, `drop` |
 | `screen` | a click, a choice or a typed value in a container, trade, crafting, enchanting, beacon, book, sign or recipe screen | nothing: a screen is a second alphabet whose answer is Holdings |
 | `words` | a typed line, a command, a dialog's button | nothing: talk is the engine's own surface |
 | `tool` | picking a block, and the tools of creative mode, an operator and a spectator | nothing: a delve's player is none of them |
 | `session` | the connection's own traffic: acknowledgements, keep-alives, settings, resource packs | nothing: no content reads them |
 
-The third column of a row names the kinds of the alphabet the packet carries, or says nothing and why. `wait` is the one kind with no packet: the game runs. A `use-item` held for ticks releases the use with `block_dig`; `strike-block` is `block_dig` 0, `drop` is 3 or 4, the release is 5 (the record on the values above).
+The third column of a row names the kinds of the alphabet the packet carries, or says nothing and why. `wait` is the one kind with no packet: the game runs. A `use-item` held for ticks releases the use with `block_dig`; `drop` is 3 or 4, the release is 5 (the record on the values above); `block_dig` 0, a strike on a block, is in no step. A `jump` on foot is no packet of its own: the client's physics makes it and the movement packets report the body rising, and the server reads the `jump` flag of `player_input` only in an advancement's input predicate (`InputPredicate`, the one reader of `Input.jump` in the pinned server jar). A mount's jump is `entity_action` with START_RIDING_JUMP, which calls the vehicle's `PlayerRideableJumping.handleStartJump` (`ServerGamePacketListenerImpl.handlePlayerCommand`).
 
 | Packet | Class | In the alphabet as |
 |---|---|---|
 | `abilities` | moving | nothing: a delve's player has no flight to toggle |
-| `entity_action` | moving | nothing: sprinting is how fast a go is made |
+| `entity_action` | moving | `jump` made mounted (START_RIDING_JUMP); sprinting is how fast a go is made |
 | `flying` | moving | `go` |
 | `look` | moving | `look` |
-| `player_input` | moving | `go`, `sneak`, `jump`, `dismount` |
-| `position_look` | moving | `go` |
-| `position` | moving | `go` |
+| `player_input` | moving | `go`, `sneak`, `dismount`; the `jump` flag is sent and no step's answer reads it |
+| `position_look` | moving | `go`, `jump` on foot |
+| `position` | moving | `go`, `jump` on foot |
 | `steer_boat` | moving | `go` |
 | `teleport_confirm` | moving | nothing: the answer to a teleport the server sent |
 | `vehicle_move` | moving | `go` |
-| `arm_animation` | acting | `strike-block`, `strike-body` |
-| `block_dig` | acting | `strike-block`, `drop`, `use-item` |
+| `arm_animation` | acting | `strike-body` |
+| `block_dig` | acting | `drop`, `use-item` |
 | `block_place` | acting | `use-block` |
 | `held_item_slot` | acting | `hold` |
 | `use_entity` | acting | `use-body`, `strike-body`, `mount` |
@@ -796,3 +846,9 @@ So the bound a click is held to is the client's, which is the tighter: 4.5 block
 So the statement spec-0147 §2.2 rested on is read for a use on a block, and does not hold for a use in the air: a performed step that uses a lily pad or frogspawn places a block. spec-0147 §2.2 is changed to refuse such a step (`DW1160`). The items are data read from the jar, not a list written here: `crates/dsl/data/item-use-places-block-1.21.11.json`, written by `tools/maintenance/extract-item-use-places-block.py` by two methods that must agree — a dumper that asks every registered item whether it is an instance of `PlaceOnWaterBlockItem` (`minecraft:frogspawn`, `minecraft:lily_pad`, of 1505), and the `javap -v` reading of `Items`' static initialiser for the items registered through a method handle that constructs that class.
 
 **Unsupported, and stated so**: what an entity a use in the air launches does to a block where it lands — a splash potion of water on fire or a candle, a wind charge on a door, a lever or a bell, an arrow or a trident on a button, a target, a pot or a dripstone. None of it is read here.
+
+## Record: a blow on a block
+
+**Read site**: the pinned server jar and mappings named in the records above, read with `javap -p -c -constants`: `ServerPlayerGameMode.handleBlockBreakAction`, `Player.blockActionRestricted`, `GameType.isBlockPlacingRestricted`.
+
+**A blow on a block reaches nothing in a delve.** `handleBlockBreakAction`, for `START_DESTROY_BLOCK` (`block_dig` 0), refuses a cell beyond reach, above the build height or where `mayInteract` fails, breaks at once in creative, and then returns — sending the block back, logged `block action restricted` — when `Player.blockActionRestricted` holds; only after that does it call `BlockState.attack`, the block's own answer to a blow (`BlockBehaviour.attack`, which the block-behaviour table's `strike` rows name). `blockActionRestricted` is false outside adventure and spectator; in adventure it holds unless the player may build or the main hand's stack carries a `can_break` that admits the block, and an empty hand is restricted. A delve's player is in adventure mode, builds nothing, and no stack a campaign writes carries `can_break` (a component of a class other than `none`, `DW1149`). So a strike on a block runs no block's answer, and the alphabet has no step for it: a blow on a block waits, with breaking and placing, for content that writes the world (spec-0147 §2.3).

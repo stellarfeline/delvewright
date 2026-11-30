@@ -1,0 +1,16 @@
+{
+  "code": "DW0100",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/plays/1/steps/-",
+      "value": {
+        "at": "anchor/east-vault",
+        "do": "strike-block"
+      }
+    }
+  ],
+  "units": [],
+  "why": "A blow on the canopy stone added to the count's play. An adventure-mode player's blow on a block reaches no block's answer in the pinned game, so the alphabet has no such input; the step is refused as any unknown kind is. It declares no unit."
+}

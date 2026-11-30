@@ -112,22 +112,6 @@
           "granted": false
         },
         {
-          "do": "strike-block",
-          "stand": [
-            11,
-            64,
-            12
-          ],
-          "target": {
-            "cell": [
-              12,
-              64,
-              13
-            ]
-          },
-          "granted": false
-        },
-        {
           "do": "sneak",
           "held": false,
           "granted": false

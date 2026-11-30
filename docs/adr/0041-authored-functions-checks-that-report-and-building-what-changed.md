@@ -135,7 +135,7 @@ Because no signal changes a block, a block that moves others only when powered �
 
 ### 4.6 A play, and its trial
 
-Mechanics are unbounded; two things about them are closed. A player has a small, fixed alphabet of inputs — go to a place, look at, use the held item, use or strike a block, use or strike a body, break or place a block, sneak, jump, mount and dismount, drop, select a slot, wait. And a proof can observe only the six facts of §2. Every mechanic, whatever is inside it, is some sequence of inputs between a state and an observable outcome. That sequence is a **play**.
+Mechanics are unbounded; two things about them are closed. A player has a small, fixed alphabet of inputs — go to a place, look at, use the held item, use a block, use or strike a body, break or place a block, sneak, jump, mount and dismount, drop, select a slot, wait. And a proof can observe only the six facts of §2. Every mechanic, whatever is inside it, is some sequence of inputs between a state and an observable outcome. That sequence is a **play**.
 
 ```
 plays[] { id, given: gate, steps: [ {go: place}, {use-block: place, with?: item}, {use-body: body, with?: item, yields?: stack}, {use-item: item}, {mount: body}, ... ],

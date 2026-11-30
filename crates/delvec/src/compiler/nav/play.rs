@@ -12,7 +12,7 @@
 //!   the path walks that leg in. A leg made mounted is ridden through the
 //!   vehicle's medium ([`World::medium_tree_from`]); boarding walks to a
 //!   boarding cell round the vehicle's body; leaving steps to a leaving cell.
-//! - **Each act on a target** — `use-block`, `strike-block`, `use-body`,
+//! - **Each act on a target** — `use-block`, `use-body`,
 //!   `strike-body`, `mount`, `look` — is asked of [`crate::compiler::click`]:
 //!   from the stance [`click::stance`] finds over the cells the body walks to,
 //!   or from the rider's eye, the click meets its target first among
@@ -111,7 +111,10 @@ pub fn prove_plays(
                 by_link: false,
                 by_loop: false,
             });
-        let into = positions.iter().find(|p| p.src_step == *at).copied();
+        // Where the party goes on to from the play: the step it is for, or,
+        // where that step stands nowhere (a `when` with no place), the next
+        // step that stands somewhere.
+        let into = positions.iter().find(|p| p.src_step >= *at).copied();
         let mut prover = Prover {
             plan,
             world,
@@ -179,6 +182,18 @@ impl Prover<'_> {
 
     /// Judge the walked leg `from → to` by the route proof's own judge.
     fn walk(&self, over: &World, from: Body, to: [i32; 3], words: &str) -> Result<(), Failure> {
+        self.walk_into(over, from, to, self.at, words)
+    }
+
+    /// Judge the walked leg `from → to`, `to` the position of step `to_step`.
+    fn walk_into(
+        &self,
+        over: &World,
+        from: Body,
+        to: [i32; 3],
+        to_step: usize,
+        words: &str,
+    ) -> Result<(), Failure> {
         let a = VisitedPos {
             pos: from.cell,
             transport_before: false,
@@ -189,7 +204,7 @@ impl Prover<'_> {
         };
         let b = VisitedPos {
             pos: to,
-            src_step: self.at,
+            src_step: to_step,
             ..a
         };
         judge_leg(over, &[a, b], self.path.region_events, self.path.ancestor).map_err(|f| Failure {
@@ -203,8 +218,14 @@ impl Prover<'_> {
         start: VisitedPos,
         into: Option<VisitedPos>,
     ) -> Result<Performance, Failure> {
+        // Where the party stands when it performs the play: the cell the
+        // path's last leg ends on — beside a body it talked to, never in the
+        // body's own cell, as the route proof snaps that leg's end.
         let mut body = Body {
-            cell: start.pos,
+            cell: self
+                .world
+                .snap_endpoint(start.pos, start.talk_to)
+                .unwrap_or(start.pos),
             from_step: start.src_step,
             aboard: None,
         };
@@ -326,7 +347,7 @@ impl Prover<'_> {
                 k if k.carries_a_leg() => {
                     let (target, aimed) = self.target(leg, s, &words)?;
                     let input = match k {
-                        StepKind::StrikeBlock | StepKind::StrikeBody => Input::Strike,
+                        StepKind::StrikeBody => Input::Strike,
                         _ => Input::Use,
                     };
                     let (scene, window) = if k == StepKind::Look {
@@ -394,15 +415,21 @@ impl Prover<'_> {
         if let Some(next) = into.filter(|p| !p.transport_before)
             && body.aboard.is_none()
         {
-            self.walk(
+            self.walk_into(
                 self.world,
                 body,
                 next.pos,
+                next.src_step,
                 &format!(
-                    "the leg out of play `{}`, performed on `{}`, to {}",
+                    "the leg out of play `{}`, performed on `{}`, to {}{}",
                     self.play.id,
                     self.path.slug,
-                    self.owed.words()
+                    self.owed.words(),
+                    if next.src_step == self.at {
+                        ""
+                    } else {
+                        ", which stands nowhere, and on to the next step that stands somewhere"
+                    }
                 ),
             )?;
             perf.legs += 1;

@@ -129,6 +129,13 @@
           {
             "count": 16,
             "item": "minecraft:arrow"
+          },
+          {
+            "count": 1,
+            "enchantments": {
+              "gallery:tide_spark": 1
+            },
+            "item": "minecraft:iron_sword"
           }
         ],
         "name": "Warder"

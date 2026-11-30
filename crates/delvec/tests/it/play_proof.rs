@@ -30,7 +30,7 @@ fn raced(clause: &str) -> Value {
 const CLAUSE: &str = "if score #laps own.race matches 3..";
 
 /// The green play: walk to the latch, look at the keeper, take the blade,
-/// strike the floor of the keep with it, wait.
+/// use the floor of the keep with it, wait.
 fn the_play() -> Value {
     json!({
         "id": "play/run-the-laps",
@@ -39,7 +39,7 @@ fn the_play() -> Value {
             {"do": "go", "to": "anchor/latch"},
             {"do": "look", "at": "npc/keeper"},
             {"do": "hold", "item": "minecraft:iron_sword"},
-            {"do": "strike-block", "at": "area/keep", "with": "minecraft:iron_sword"},
+            {"do": "use-block", "at": "area/keep", "with": "minecraft:iron_sword"},
             {"do": "wait", "ticks": 10},
         ],
         "then": {"condition": "condition/raced"},
@@ -185,7 +185,7 @@ fn a_play_is_proven_where_it_is_performed() {
     for (j, s) in steps.iter().enumerate() {
         let stands = !matches!(s["do"].as_str(), Some("hold" | "wait"));
         assert_eq!(!s["stand"].is_null(), stands, "step {j}: {s}");
-        if matches!(s["do"].as_str(), Some("look" | "strike-block")) {
+        if matches!(s["do"].as_str(), Some("look" | "use-block")) {
             assert!(!s["target"].is_null(), "step {j}: {s}");
         }
     }
@@ -217,7 +217,7 @@ fn a_play_is_proven_where_it_is_performed() {
         .iter()
         .map(|x| x["do"].as_str().unwrap())
         .collect();
-    assert_eq!(kinds, ["go", "look", "hold", "strike-block", "wait"]);
+    assert_eq!(kinds, ["go", "look", "hold", "use-block", "wait"]);
     println!("exported: {s:#}");
 
     // The manifest lists the five codes, so the gate owes the record.
@@ -459,4 +459,112 @@ fn a_campaign_with_no_play_states_zero() {
     assert!(line.contains("0 play(s)") && line.contains("performed at 0 site(s) on 0 path(s)"));
     assert_eq!(b.path["format_version"], 21);
     assert!(!b.path.to_string().contains("\"play\""));
+}
+
+/// The hello-world campaign of [`campaign`] with an axolotl that wears an
+/// answer box set out at the keeper's word, a bucket of water handed over
+/// there, and `obj/scoop`, a gathered collect of the axolotl's bucket, after
+/// `after`.
+fn axolotl_campaign(name: &str, play: Value, after: &str) -> PathBuf {
+    let after = after.to_string();
+    campaign(name, play, CLAUSE, move |q| {
+        q["content"]["actors"] = json!([{
+            "id": "actor/axo", "entity": "minecraft:axolotl", "anchor": "anchor/latch",
+            "facing": "south",
+            "answers": {"touched": "The axolotl blinks.", "struck": "The axolotl curls away."},
+        }]);
+        let talk = q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap();
+        talk.push(json!({"type": "spawn-actor", "actor": "actor/axo",
+                         "happening": {"verb": "arrives", "text": "the axolotl is set out"}}));
+        talk.push(
+            json!({"type": "give-item", "item": "minecraft:water_bucket", "count": 1,
+                         "carrier": "one"}),
+        );
+        q["content"]["quests"][0]["objectives"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "type": "collect", "id": "obj/scoop", "after": [after],
+                "item": "minecraft:axolotl_bucket", "count": 1, "anchor": "spawn",
+                "gathered": true, "title": "Scoop the axolotl", "hint": "Into a bucket.",
+                "happening": {"verb": "gains", "text": "the party scoop the axolotl"},
+            }));
+    })
+}
+
+/// A play that scoops the axolotl, holding `with` (or an empty hand).
+fn scoop_play(with: Option<&str>) -> Value {
+    let mut use_body = json!({"do": "use-body", "body": "actor/axo",
+                              "yields": {"item": "minecraft:axolotl_bucket", "count": 1}});
+    if let Some(w) = with {
+        use_body["with"] = json!(w);
+    }
+    json!({
+        "id": "play/run-the-laps",
+        "given": {"requires_flags": ["flag/talked"]},
+        "steps": [use_body, {"do": "wait", "ticks": 5}],
+        "then": {"condition": "condition/raced"},
+        "within": 20,
+    })
+}
+
+/// **The window belongs to the box** (spec-0147 §5.3, acceptance 7): a
+/// play's `use-body` with the bucket the gathered collect is owed passes the
+/// axolotl's answer box, performed in front of a `when` objective that stands
+/// nowhere while the collect is open; the same use with an empty hand, and
+/// the same use where no such collect is open, are each `DW1162` naming the
+/// box.
+#[test]
+fn the_window_belongs_to_the_box() {
+    let open = built(&axolotl_campaign(
+        "window-open",
+        scoop_play(Some("minecraft:water_bucket")),
+        "obj/talk",
+    ));
+    assert!(
+        open.ok,
+        "the window refused: {:#?}\n{}",
+        open.diags, open.text
+    );
+    // The collect is open where the play is performed: its step comes after
+    // the `when` step the play is for.
+    let steps = open.path["steps"].as_array().unwrap();
+    let at = |pred: &dyn Fn(&Value) -> bool| steps.iter().position(pred);
+    let play = at(&|s| s["action"] == "play").expect("a play step");
+    let scoop = at(&|s| s["objective"] == "obj/scoop").expect("the scoop's step");
+    assert!(
+        play < scoop,
+        "the scoop is taken after the play: {:#}",
+        open.path
+    );
+    let line = open
+        .text
+        .lines()
+        .find(|l| l.contains("play binding:") && l.contains("performed at"))
+        .unwrap();
+    println!("{line}");
+    assert!(line.contains("1 window(s) opened"), "{line}");
+    // The `when` step the play is for stands nowhere, so the leg out is
+    // walked on to the scoop's step: the stance's leg and that one.
+    assert!(line.contains("2 leg(s) proven"), "{line}");
+    let perf = &open.plays["plays"][0]["performances"][0];
+    assert_eq!(perf["steps"][0]["window"], "obj/scoop", "{perf:#}");
+
+    for (name, play, after) in [
+        ("window-empty-hand", scoop_play(None), "obj/talk"),
+        (
+            "window-shut",
+            scoop_play(Some("minecraft:water_bucket")),
+            "obj/exit",
+        ),
+    ] {
+        let red = built(&axolotl_campaign(name, play, after));
+        assert!(!red.ok, "{name} built:\n{}", red.text);
+        let (_, _, m) = the(&red, "DW1162");
+        println!("{name}: {m}");
+        assert!(m.contains("step 0 (`use-body`)"), "{m}");
+        assert!(m.contains("dw_abody_axo"), "the box is named: {m}");
+    }
 }

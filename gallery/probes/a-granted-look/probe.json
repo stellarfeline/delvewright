@@ -1,0 +1,13 @@
+{
+  "code": "DW1160",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/plays/1/steps/1/granted",
+      "value": true
+    }
+  ],
+  "units": [],
+  "why": "The count's look at the canopy marked granted. A look has no result the engine can apply, so nothing could be granted; refused at the step. It declares no unit."
+}

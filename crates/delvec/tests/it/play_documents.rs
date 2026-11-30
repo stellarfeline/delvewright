@@ -136,7 +136,7 @@ fn a_campaign_with_no_play_states_zero() {
     assert!(
         line.contains(
             "play binding: 0 play(s) — 0 step(s) (go 0, look 0, hold 0, use-item 0, use-block 0, \
-             strike-block 0, use-body 0, strike-body 0, mount 0, dismount 0, sneak 0, jump 0, \
+             use-body 0, strike-body 0, mount 0, dismount 0, sneak 0, jump 0, \
              drop 0, wait 0), 0 granted; yields: 0 read, 0 stated, 0 applied; 0 condition(s) \
              stated"
         ),

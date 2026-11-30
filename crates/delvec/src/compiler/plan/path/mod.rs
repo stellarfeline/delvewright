@@ -1193,8 +1193,10 @@ pub(crate) struct PathFiring {
     /// a datum no ordered walk dates read as open
     /// ([`crate::compiler::flow::Walk::armed_objectives_unless_shut`]), after
     /// the triggers due there for the step's own objective. Aligned 1:1 with the
-    /// path's steps; empty for a step that stands nowhere. Read by `DW0863`
-    /// through [`RegionEvents::armed`].
+    /// path's steps; empty for a step that stands nowhere but a `when` step,
+    /// in front of which a play is performed and whose set is the window a
+    /// play's `use-body` passes (spec-0147 §5.3). Read by `DW0863` through
+    /// [`RegionEvents::armed`], and by a play's proof (`nav::play`).
     pub armed: Vec<BTreeSet<String>>,
     /// Per step, every trigger this path does not perform by then whose bundle writes
     /// the world (a flag, a datum, a recorded outcome) and whose event a body
@@ -2100,12 +2102,14 @@ pub(super) fn build_critical_path(
     };
     // Per step, the armed set in front of it: `taking` at the step of the
     // objective the replay takes there, `before` at every other.
-    let per_step = |sets: &[(BTreeSet<String>, BTreeSet<String>)]| -> Vec<BTreeSet<String>> {
+    let per_step_keeping = |sets: &[(BTreeSet<String>, BTreeSet<String>)],
+                            keep: &dyn Fn(&Step) -> bool|
+     -> Vec<BTreeSet<String>> {
         (0..steps.len())
             .map(|k| {
                 // A step that stands nowhere walks nowhere: a class pick, a
-                // mock, the completion assertion.
-                if steps[k].pos().is_none() {
+                // mock, the completion assertion — unless `keep` holds it.
+                if steps[k].pos().is_none() && !keep(&steps[k]) {
                     return BTreeSet::new();
                 }
                 si_start
@@ -2122,6 +2126,9 @@ pub(super) fn build_critical_path(
                     .unwrap_or_default()
             })
             .collect()
+    };
+    let per_step = |sets: &[(BTreeSet<String>, BTreeSet<String>)]| -> Vec<BTreeSet<String>> {
+        per_step_keeping(sets, &|_| false)
     };
     // A walk-fired trigger's firing volume ([`crate::compiler::reach::trigger_keep_out`]),
     // for every trigger whose gate holds in front of the step and whose firing
@@ -2174,7 +2181,12 @@ pub(super) fn build_critical_path(
                 .collect()
         })
         .collect();
-    let mut armed_ids_by_step: Vec<BTreeSet<String>> = per_step(&armed_open_at);
+    // A `when` step stands nowhere when its condition names no place, and a
+    // play is still performed in front of it (spec-0147 §5.3): the objectives
+    // armed there are the window a play's `use-body` passes, so its set is
+    // kept.
+    let mut armed_ids_by_step: Vec<BTreeSet<String>> =
+        per_step_keeping(&armed_open_at, &|s| matches!(s, Step::When { .. }));
     // Per step, the world-writing triggers a body other than the party may
     // fire while the step is taken — every one of them, until the path's own
     // are dropped below.
