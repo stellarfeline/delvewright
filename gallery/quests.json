@@ -1058,7 +1058,7 @@
       },
       {
         "id": "play/keep-the-count",
-        "note": "In the east bay: look up at the canopy, draw the bow and let the count slip be handed over, scoop the axolotl, knock on the canopy stone, crouch and hop, and leave the count slip on the floor.",
+        "note": "In the east bay: look up at the canopy, draw the bow and let the count slip be handed over, scoop the axolotl, lay a hand on the canopy stone, crouch and hop, and leave the count slip on the floor.",
         "steps": [
           {
             "do": "go",
@@ -1095,10 +1095,6 @@
               "count": 1,
               "item": "minecraft:stone"
             }
-          },
-          {
-            "at": "anchor/east-vault",
-            "do": "strike-block"
           },
           {
             "do": "sneak",

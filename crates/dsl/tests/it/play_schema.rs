@@ -1,6 +1,6 @@
 //! **The play in the exported schema** (spec-0147 §1, §2.1; acceptance 2):
 //! the stage-5 schema exports `plays[]` with exactly the fields of a play,
-//! and a step of exactly the fourteen kinds with exactly the fields each
+//! and a step of exactly the thirteen kinds with exactly the fields each
 //! takes — read off the one table (`STEP_KINDS`) the refusal `DW1160` reads
 //! too — and a document holding a step of every kind is accepted by the
 //! schema and read back by the parser unchanged.
@@ -70,13 +70,13 @@ fn the_schema_exports_a_play_with_exactly_its_fields() {
 }
 
 #[test]
-fn the_schema_exports_a_step_of_exactly_the_fourteen_kinds() {
+fn the_schema_exports_a_step_of_exactly_the_thirteen_kinds() {
     let defs = defs();
     let step = defs.get("PlayStep").expect("the schema exports `PlayStep`");
     let arms = step["oneOf"]
         .as_array()
         .expect("a step is one of its kinds");
-    assert_eq!(arms.len(), 14, "fourteen kinds");
+    assert_eq!(arms.len(), 13, "thirteen kinds");
     let common_keys: BTreeSet<&str> = ["do", "granted", "yields", "note"].into_iter().collect();
     for (arm, (kind, tag, fields)) in arms.iter().zip(STEP_KINDS.iter()) {
         assert_eq!(arm["properties"]["do"]["const"], json!(tag));
@@ -113,7 +113,6 @@ fn every_kind() -> Value {
         {"do": "hold", "item": "minecraft:stick"},
         {"do": "use-item", "item": "minecraft:bow", "for": 20},
         {"do": "use-block", "at": "anchor/door", "with": "minecraft:stick"},
-        {"do": "strike-block", "at": "anchor/door"},
         {"do": "use-body", "body": "npc/keeper", "with": "minecraft:water_bucket",
          "granted": true, "yields": {"item": "minecraft:axolotl_bucket", "count": 1}},
         {"do": "strike-body", "body": "wave/eels", "with": "minecraft:iron_sword"},
@@ -175,4 +174,24 @@ fn a_field_of_another_kind_is_refused_by_the_schema_and_read_by_the_parser() {
     let content: Result<delvewright_dsl::QuestsContent, _> =
         serde_json::from_value(q["content"].clone());
     assert!(content.is_err(), "a field no kind takes is the parser's");
+}
+
+/// **A strike on a block is no kind** (spec-0147 §2.3): an adventure-mode
+/// player's blow on a block reaches no block's answer, so the alphabet has no
+/// step for it, and a step that states one is refused by the schema and by
+/// the parser as any unknown kind is.
+#[test]
+fn a_strike_on_a_block_is_no_kind() {
+    let q = quests_with(json!([{"do": "strike-block", "at": "anchor/door"}]));
+    let schema = stage_schema(Stage::Quests);
+    let validator = jsonschema::validator_for(&schema).expect("compile schema");
+    assert!(
+        validator.validate(&q).is_err(),
+        "`strike-block` is refused by the schema"
+    );
+    let content: Result<delvewright_dsl::QuestsContent, _> =
+        serde_json::from_value(q["content"].clone());
+    let e = content.expect_err("`strike-block` is refused by the parser");
+    println!("parser: {e}");
+    assert!(e.to_string().contains("strike-block"), "{e}");
 }

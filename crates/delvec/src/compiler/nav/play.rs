@@ -12,7 +12,7 @@
 //!   the path walks that leg in. A leg made mounted is ridden through the
 //!   vehicle's medium ([`World::medium_tree_from`]); boarding walks to a
 //!   boarding cell round the vehicle's body; leaving steps to a leaving cell.
-//! - **Each act on a target** — `use-block`, `strike-block`, `use-body`,
+//! - **Each act on a target** — `use-block`, `use-body`,
 //!   `strike-body`, `mount`, `look` — is asked of [`crate::compiler::click`]:
 //!   from the stance [`click::stance`] finds over the cells the body walks to,
 //!   or from the rider's eye, the click meets its target first among
@@ -332,7 +332,7 @@ impl Prover<'_> {
                 k if k.carries_a_leg() => {
                     let (target, aimed) = self.target(leg, s, &words)?;
                     let input = match k {
-                        StepKind::StrikeBlock | StepKind::StrikeBody => Input::Strike,
+                        StepKind::StrikeBody => Input::Strike,
                         _ => Input::Use,
                     };
                     let (scene, window) = if k == StepKind::Look {

@@ -661,7 +661,7 @@ The pinned protocol table (`minecraft-data` 3.112.0, `pc/1.21.11/protocol.json`)
 
 | Packet field | Value | Constant | What the handler does |
 |---|---|---|---|
-| `block_dig.status` | 0 | `START_DESTROY_BLOCK` | the start of a strike (`strike-block`) |
+| `block_dig.status` | 0 | `START_DESTROY_BLOCK` | the start of a strike on a block: in no step (an adventure-mode player's strike reaches nothing, *Record: a blow on a block*) |
 | | 1 | `ABORT_DESTROY_BLOCK` | the end of a strike with no break |
 | | 2 | `STOP_DESTROY_BLOCK` | the end of a strike that breaks |
 | | 3 | `DROP_ALL_ITEMS` | `ServerPlayer.drop(true)`, unless a spectator: the whole stack leaves the hand (`drop` with `all`) |
@@ -684,28 +684,28 @@ A step of a play is one input a player's client sends (`dsl::play::STEP_KINDS`).
 | Class | What its packets are | In the alphabet as |
 |---|---|---|
 | `moving` | where the body is and which way it looks | `go`, `look`, `sneak`, `jump`, `dismount`; sprinting is how fast a `go` is made and is no step |
-| `acting` | what the player does to the world with a hand | `use-item`, `use-block`, `strike-block`, `use-body`, `strike-body`, `mount`, `hold`, `drop` |
+| `acting` | what the player does to the world with a hand | `use-item`, `use-block`, `use-body`, `strike-body`, `mount`, `hold`, `drop` |
 | `screen` | a click, a choice or a typed value in a container, trade, crafting, enchanting, beacon, book, sign or recipe screen | nothing: a screen is a second alphabet whose answer is Holdings |
 | `words` | a typed line, a command, a dialog's button | nothing: talk is the engine's own surface |
 | `tool` | picking a block, and the tools of creative mode, an operator and a spectator | nothing: a delve's player is none of them |
 | `session` | the connection's own traffic: acknowledgements, keep-alives, settings, resource packs | nothing: no content reads them |
 
-The third column of a row names the kinds of the alphabet the packet carries, or says nothing and why. `wait` is the one kind with no packet: the game runs. A `use-item` held for ticks releases the use with `block_dig`; `strike-block` is `block_dig` 0, `drop` is 3 or 4, the release is 5 (the record on the values above).
+The third column of a row names the kinds of the alphabet the packet carries, or says nothing and why. `wait` is the one kind with no packet: the game runs. A `use-item` held for ticks releases the use with `block_dig`; `drop` is 3 or 4, the release is 5 (the record on the values above); `block_dig` 0, a strike on a block, is in no step. A `jump` on foot is no packet of its own: the client's physics makes it and the movement packets report the body rising, and the server reads the `jump` flag of `player_input` only in an advancement's input predicate (`InputPredicate`, the one reader of `Input.jump` in the pinned server jar). A mount's jump is `entity_action` with START_RIDING_JUMP, which calls the vehicle's `PlayerRideableJumping.handleStartJump` (`ServerGamePacketListenerImpl.handlePlayerCommand`).
 
 | Packet | Class | In the alphabet as |
 |---|---|---|
 | `abilities` | moving | nothing: a delve's player has no flight to toggle |
-| `entity_action` | moving | nothing: sprinting is how fast a go is made |
+| `entity_action` | moving | `jump` made mounted (START_RIDING_JUMP); sprinting is how fast a go is made |
 | `flying` | moving | `go` |
 | `look` | moving | `look` |
-| `player_input` | moving | `go`, `sneak`, `jump`, `dismount` |
-| `position_look` | moving | `go` |
-| `position` | moving | `go` |
+| `player_input` | moving | `go`, `sneak`, `dismount`; the `jump` flag is sent and no step's answer reads it |
+| `position_look` | moving | `go`, `jump` on foot |
+| `position` | moving | `go`, `jump` on foot |
 | `steer_boat` | moving | `go` |
 | `teleport_confirm` | moving | nothing: the answer to a teleport the server sent |
 | `vehicle_move` | moving | `go` |
-| `arm_animation` | acting | `strike-block`, `strike-body` |
-| `block_dig` | acting | `strike-block`, `drop`, `use-item` |
+| `arm_animation` | acting | `strike-body` |
+| `block_dig` | acting | `drop`, `use-item` |
 | `block_place` | acting | `use-block` |
 | `held_item_slot` | acting | `hold` |
 | `use_entity` | acting | `use-body`, `strike-body`, `mount` |
@@ -796,3 +796,9 @@ So the bound a click is held to is the client's, which is the tighter: 4.5 block
 So the statement spec-0147 §2.2 rested on is read for a use on a block, and does not hold for a use in the air: a performed step that uses a lily pad or frogspawn places a block. spec-0147 §2.2 is changed to refuse such a step (`DW1160`). The items are data read from the jar, not a list written here: `crates/dsl/data/item-use-places-block-1.21.11.json`, written by `tools/maintenance/extract-item-use-places-block.py` by two methods that must agree — a dumper that asks every registered item whether it is an instance of `PlaceOnWaterBlockItem` (`minecraft:frogspawn`, `minecraft:lily_pad`, of 1505), and the `javap -v` reading of `Items`' static initialiser for the items registered through a method handle that constructs that class.
 
 **Unsupported, and stated so**: what an entity a use in the air launches does to a block where it lands — a splash potion of water on fire or a candle, a wind charge on a door, a lever or a bell, an arrow or a trident on a button, a target, a pot or a dripstone. None of it is read here.
+
+## Record: a blow on a block
+
+**Read site**: the pinned server jar and mappings named in the records above, read with `javap -p -c -constants`: `ServerPlayerGameMode.handleBlockBreakAction`, `Player.blockActionRestricted`, `GameType.isBlockPlacingRestricted`.
+
+**A blow on a block reaches nothing in a delve.** `handleBlockBreakAction`, for `START_DESTROY_BLOCK` (`block_dig` 0), refuses a cell beyond reach, above the build height or where `mayInteract` fails, breaks at once in creative, and then returns — sending the block back, logged `block action restricted` — when `Player.blockActionRestricted` holds; only after that does it call `BlockState.attack`, the block's own answer to a blow (`BlockBehaviour.attack`, which the block-behaviour table's `strike` rows name). `blockActionRestricted` is false outside adventure and spectator; in adventure it holds unless the player may build or the main hand's stack carries a `can_break` that admits the block, and an empty hand is restricted. A delve's player is in adventure mode, builds nothing, and no stack a campaign writes carries `can_break` (a component of a class other than `none`, `DW1149`). So a strike on a block runs no block's answer, and the alphabet has no step for it: a blow on a block waits, with breaking and placing, for content that writes the world (spec-0147 §2.3).

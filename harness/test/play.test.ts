@@ -25,7 +25,7 @@ import { methods as objectiveMethods } from "../src/executor/objective.ts";
 import type { PlayResult } from "../src/play.ts";
 
 // The committed fixture: a format-21 path written from spec-0147 §8 and §9, with
-// one play whose steps are one of each of the fourteen inputs.
+// one play whose steps are one of each of the thirteen inputs.
 const FIXTURE = new URL("./fixtures/critical-path-format-21.json", import.meta.url);
 const fixture = (): Record<string, unknown> => JSON.parse(readFileSync(FIXTURE, "utf8"));
 
@@ -67,14 +67,14 @@ test("the format-21 fixture parses: a play step in front of its when step, every
   assert.equal(play.grant.before.length, 1);
   assert.equal(play.grant.after.length, 1);
   // The count the report states is printed beside the pass: 1 play step, 15 inputs.
-  assert.equal(play.steps.length, 15);
+  assert.equal(play.steps.length, 14);
 });
 
-test("the fixture's play holds each of the fourteen inputs, and the parser knows exactly those", () => {
+test("the fixture's play holds each of the thirteen inputs, and the parser knows exactly those", () => {
   const play = playOf(parseCriticalPath(fixture()));
   const kinds = new Set(play.steps.map((s) => s.do));
   assert.deepEqual([...kinds].sort(), [...PLAY_INPUTS].sort());
-  assert.equal(PLAY_INPUTS.length, 14);
+  assert.equal(PLAY_INPUTS.length, 13);
   // Each target shape of §9, and a yields the table reads and one it does not.
   const targets = play.steps.flatMap((s) => (s.target === undefined ? [] : [Object.keys(s.target)[0]]));
   assert.ok(["cell", "area", "body"].every((k) => targets.includes(k)));
@@ -472,7 +472,7 @@ test("a play step the compiler wrote is read by the parser unchanged", () => {
   assert.deepEqual(play.for, { objective: "obj/exit" });
   assert.deepEqual(
     play.steps.map((s) => s.do),
-    ["go", "look", "hold", "strike-block", "wait"],
+    ["go", "look", "hold", "use-block", "wait"],
   );
   assert.ok(play.steps.filter((s) => s.do !== "hold" && s.do !== "wait").every((s) => s.stand !== undefined));
 });

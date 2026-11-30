@@ -30,7 +30,7 @@ fn raced(clause: &str) -> Value {
 const CLAUSE: &str = "if score #laps own.race matches 3..";
 
 /// The green play: walk to the latch, look at the keeper, take the blade,
-/// strike the floor of the keep with it, wait.
+/// use the floor of the keep with it, wait.
 fn the_play() -> Value {
     json!({
         "id": "play/run-the-laps",
@@ -39,7 +39,7 @@ fn the_play() -> Value {
             {"do": "go", "to": "anchor/latch"},
             {"do": "look", "at": "npc/keeper"},
             {"do": "hold", "item": "minecraft:iron_sword"},
-            {"do": "strike-block", "at": "area/keep", "with": "minecraft:iron_sword"},
+            {"do": "use-block", "at": "area/keep", "with": "minecraft:iron_sword"},
             {"do": "wait", "ticks": 10},
         ],
         "then": {"condition": "condition/raced"},
@@ -185,7 +185,7 @@ fn a_play_is_proven_where_it_is_performed() {
     for (j, s) in steps.iter().enumerate() {
         let stands = !matches!(s["do"].as_str(), Some("hold" | "wait"));
         assert_eq!(!s["stand"].is_null(), stands, "step {j}: {s}");
-        if matches!(s["do"].as_str(), Some("look" | "strike-block")) {
+        if matches!(s["do"].as_str(), Some("look" | "use-block")) {
             assert!(!s["target"].is_null(), "step {j}: {s}");
         }
     }
@@ -217,7 +217,7 @@ fn a_play_is_proven_where_it_is_performed() {
         .iter()
         .map(|x| x["do"].as_str().unwrap())
         .collect();
-    assert_eq!(kinds, ["go", "look", "hold", "strike-block", "wait"]);
+    assert_eq!(kinds, ["go", "look", "hold", "use-block", "wait"]);
     println!("exported: {s:#}");
 
     // The manifest lists the five codes, so the gate owes the record.
