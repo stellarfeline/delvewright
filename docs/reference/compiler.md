@@ -3355,7 +3355,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   `when` trigger the path performs as an act, passed on the trigger's fired
   marker: where it names a
   place, `place` is the box its places share and `stand` the standable cell
-  the build fixes inside it (`nav::when_stances`), where the proven leg ends;
+  the build fixes inside it (`nav::when_stances`), chosen with the gates the
+  story holds shut on the leg to it, where the proven leg ends (a `stand`
+  the leg does not end on is `DW0850`);
   `items` are what its `holding` atoms read, `hand` the one read in the main
   hand; its `census` rows are its `story` terms'. The harness walks to
   `stand`, holds the items and waits for the objective's marker. **A step whose

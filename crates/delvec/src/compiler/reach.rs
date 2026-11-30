@@ -814,7 +814,25 @@ pub fn judge_reach_completion(
             continue;
         };
         if (0..3).all(|i| lo[i] <= arrival[i] && arrival[i] <= hi[i]) {
-            continue;
+            // The cell the export hands the party to wait on is the cell the
+            // walk delivers it to: a stance the leg stops short of sends a
+            // body to stand where the story has not opened.
+            match plan.act_stances.get().and_then(|m| m.get(of.id())) {
+                Some(&at) if at != arrival => {
+                    return Err(Failure {
+                        code: DW_REACH_UNCOMPLETABLE,
+                        message: format!(
+                            "{what} is waited on from {at:?}, the cell the build exports as its \
+                             `stand`, and the route this build proves delivers the party to \
+                             {arrival:?} — the walk cannot enter the stance at that point of the \
+                             story, so a body sent there waits against what stands in it. Give \
+                             the box standable floor the party reaches on that leg, or name a \
+                             place it does"
+                        ),
+                    });
+                }
+                _ => continue,
+            }
         }
         return Err(Failure {
             code: DW_REACH_UNCOMPLETABLE,
