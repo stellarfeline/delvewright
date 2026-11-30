@@ -401,7 +401,12 @@ pub fn certainty(p: &Program<'_>, tree: &CommandTree) -> Certainty {
                     {
                         (c.arg("name"), EdgeKind::Call)
                     } else if c.starts_with(&["schedule", "function", "function"]) {
-                        let Some(id) = c.arg("function") else {
+                        let Some(id) = c
+                            .steps
+                            .iter()
+                            .find(|s| s.parser() == Some("minecraft:function"))
+                            .map(|s| s.token())
+                        else {
                             continue;
                         };
                         let targets = match id.strip_prefix('#') {
