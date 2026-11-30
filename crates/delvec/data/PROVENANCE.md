@@ -535,6 +535,13 @@ not third-party reconstructions.
   opaque. Its unit tests hold it to that tree (every row a clause end the tree holds,
   the clause ends counted as read plus opaque); every row is read against the pinned
   server jar, recorded with its read site in `docs/reference/authored-content.md`.
+- **`write-forms-1.21.11.tsv`** — authored, not extracted (spec-0148 §2.1): the forms
+  a clause end of the four facts of `command-writes-1.21.11.tsv` may take, and the
+  arguments that decide its target, read by `compiler::authored::forms`; a clause end
+  of the four facts no row names has no form. Its unit tests hold it to
+  `commands-1.21.11.json` (every row a clause end of the four facts, every target
+  argument a node of its path, the clause ends counted as read plus unread); its
+  record is in `docs/reference/authored-content.md`.
 - **`entities-1.21.11.json`** — the `entity_type` registry array from
   `registries/data.min.json`, each id namespaced (`minecraft:<id>`), de-duplicated
   and sorted (same transform as the item registry). 157 entity types. Validates
