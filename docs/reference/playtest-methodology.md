@@ -528,7 +528,10 @@ workaround. The mistake was staging builds for the owner while those rows were
 still open — which is how she saw the same defect twice and, in round 16, said so.
 
 **Obligation.** Triage every finding as *content* / *capability gap* on the day it
-is reported. A capability gap is a **staging blocker**: either the engine work
+is reported. A thing the documents have no field for is content, written as the
+campaign's own (`docs/reference/authored-content.md`); a capability gap is only
+what the campaign cannot hold — content the engine refuses, or a fix that rests
+on something the engine does not prove. A capability gap is a **staging blocker**: either the engine work
 lands before the next playtest, or the round summary tells the owner, per item,
 that it is still open and not to test it. The full findings ledger is audited from
 round 1 — never from the last round — before any build is staged.

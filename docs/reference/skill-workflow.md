@@ -365,13 +365,17 @@ in `docs/reference/playtest-methodology.md`. The load-bearing ones:
 ```mermaid
 flowchart LR
     F([owner finding]) --> T{triage, the day it arrives}
-    T -->|content| FIX[fix in the DSL]
+    T -->|content: a field, or the<br/>campaign's own content| FIX[fix in the campaign]
     T -->|capability gap| ENG[[engine work lands BEFORE<br/>the next playtest — or the round<br/>summary says per item: still open,<br/>do not test this]]
     FIX --> GEN[instance fixed]
     GEN --> GF{general form}
     GF -->|becomes a diagnostic,<br/>re-run against the CURRENT build| CLOSED([closed])
     GF -->|instance only| RISK[[recorded as a risk item<br/>at the next staging review]]
 ```
+
+A finding the documents have no field for is content: it is written as the
+campaign's own (`docs/reference/authored-content.md`). A capability gap is only
+what the campaign cannot hold.
 
 Plus: **audit the full ledger from round 1** before staging any build — never
 from the last round only.
