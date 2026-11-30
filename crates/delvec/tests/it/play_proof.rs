@@ -469,8 +469,8 @@ fn axolotl_campaign(name: &str, play: Value, after: &str) -> PathBuf {
     let after = after.to_string();
     campaign(name, play, CLAUSE, move |q| {
         q["content"]["actors"] = json!([{
-            "id": "actor/axo", "entity": "minecraft:axolotl", "anchor": "spawn",
-            "offset": [2, 0, 0], "facing": "south",
+            "id": "actor/axo", "entity": "minecraft:axolotl", "anchor": "anchor/latch",
+            "facing": "south",
             "answers": {"touched": "The axolotl blinks.", "struck": "The axolotl curls away."},
         }]);
         let talk = q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
