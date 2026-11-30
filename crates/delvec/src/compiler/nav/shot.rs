@@ -276,28 +276,48 @@ pub fn fix_stances<'p>(
                 .map(|(id, c)| (id.clone(), c.stance)),
         );
         // A `when` with a place is waited on from a standable cell of the box
-        // its places share (spec-0145 §5.2).
-        m.extend(when_stances(plan, world));
+        // its places share (spec-0145 §5.2), chosen in the world the leg to
+        // it is walked in.
+        let whens = when_stances(plan, world, &m);
+        m.extend(whens);
         m
     })
 }
 
 /// **Where each `when` step with a place is waited on** (spec-0145 §5.2,
-/// §5.3), keyed by the objective or the trigger it waits for: a standable cell of the box its `place` atoms share, one in the
-/// walk region from where the party begins where there is one, the nearest
-/// the box's centre column at its floor, ties by cell (ADR-0006). A box with
-/// no standable cell has no stance: `DW0850` names it
-/// ([`crate::compiler::reach::check_when_places`]).
-pub fn when_stances(plan: &Plan, world: &World) -> std::collections::BTreeMap<String, [i32; 3]> {
-    let whens: Vec<(&str, [i32; 3], [i32; 3])> = plan
+/// §5.3), keyed by the objective or the trigger it waits for: a standable
+/// cell of the box its `place` atoms share, nearest the box's centre column
+/// at its floor, ties by cell (ADR-0006).
+///
+/// The cell is chosen in the world **as the story stands on the leg the
+/// route proof walks to the step** — every gate held shut on that leg shut
+/// ([`World::walked_leg_region_state`]) — among the cells that leg's start
+/// walks to there: it is the cell the leg ends at and the cell the export
+/// hands the party to wait on. A cell of the box only a later beat opens (a
+/// door in the box's footprint) is no stance: the walk stops short of it, and
+/// a body sent to it waits against the door. Where that leg's world gives
+/// none (the step is carried to, or the box is shut off on that leg), the
+/// walk region from where the party begins in `world` decides, and `DW0850`
+/// refuses any stance the proven walk does not deliver the party to
+/// ([`crate::compiler::reach::judge_reach_completion`]). A box with no
+/// standable cell has no stance: `DW0850` names it
+/// ([`crate::compiler::reach::check_when_places`]). `stances` holds every
+/// act stance fixed before these, from which the legs into the steps start.
+pub fn when_stances(
+    plan: &Plan,
+    world: &World,
+    stances: &std::collections::BTreeMap<String, [i32; 3]>,
+) -> std::collections::BTreeMap<String, [i32; 3]> {
+    let whens: Vec<(usize, &str, [i32; 3], [i32; 3])> = plan
         .critical_path
         .iter()
-        .filter_map(|s| match s {
+        .enumerate()
+        .filter_map(|(i, s)| match s {
             crate::compiler::plan::Step::When {
                 of,
                 place: Some((lo, hi)),
                 ..
-            } => Some((of.id(), *lo, *hi)),
+            } => Some((i, of.id(), *lo, *hi)),
             _ => None,
         })
         .collect();
@@ -308,31 +328,68 @@ pub fn when_stances(plan: &Plan, world: &World) -> std::collections::BTreeMap<St
         Some((_, pos)) => world.walk_region(&[pos]),
         None => world.walk_region_rooted(&crate::compiler::edit::anchor_starts(plan)),
     };
+    let positions = super::route::walked_positions_of(
+        plan.campaign_start().map(|(_, pos)| pos),
+        &plan.critical_path,
+        &plan.critical_path_transport,
+        Some(stances),
+    );
     let mut out = std::collections::BTreeMap::new();
-    for (id, lo, hi) in whens {
+    for (step, id, lo, hi) in whens {
         let centre = [
             (lo[0] + hi[0]).div_euclid(2),
             lo[1],
             (lo[2] + hi[2]).div_euclid(2),
         ];
         let d2 = |c: &[i32; 3]| -> i64 { (0..3).map(|i| i64::from(c[i] - centre[i]).pow(2)).sum() };
-        let mut cells: Vec<[i32; 3]> = Vec::new();
-        for x in lo[0]..=hi[0] {
-            for y in lo[1]..=hi[1] {
-                for z in lo[2]..=hi[2] {
-                    if world.is_standable([x, y, z]) {
-                        cells.push([x, y, z]);
+        let standable_in = |w: &World| -> Vec<[i32; 3]> {
+            let mut cells = Vec::new();
+            for x in lo[0]..=hi[0] {
+                for y in lo[1]..=hi[1] {
+                    for z in lo[2]..=hi[2] {
+                        if w.is_standable([x, y, z]) {
+                            cells.push([x, y, z]);
+                        }
                     }
                 }
             }
-        }
-        let best = cells
-            .iter()
-            .filter(|c| walk.contains(*c))
-            .min_by_key(|c| (d2(c), **c))
-            .or_else(|| cells.iter().min_by_key(|c| (d2(c), **c)));
+            cells
+        };
+        // The leg the route proof walks into this step, in that leg's world.
+        let on_leg = positions
+            .windows(2)
+            .find(|p| p[1].src_step == step && !p[1].transport_before)
+            .and_then(|p| {
+                let st = world.walked_leg_region_state(
+                    &plan.region_events,
+                    &|g, s| plan.gate_fired_before(g, s),
+                    p[0].src_step,
+                    step,
+                );
+                let owned;
+                let leg_world: &World = if st.is_empty() {
+                    world
+                } else {
+                    owned = world.with_region_state(&st);
+                    &owned
+                };
+                let reached = leg_world.walk_region(&[p[0].pos]);
+                standable_in(leg_world)
+                    .into_iter()
+                    .filter(|c| reached.contains(c))
+                    .min_by_key(|c| (d2(c), *c))
+            });
+        let best = on_leg.or_else(|| {
+            let cells = standable_in(world);
+            cells
+                .iter()
+                .filter(|c| walk.contains(*c))
+                .min_by_key(|c| (d2(c), **c))
+                .or_else(|| cells.iter().min_by_key(|c| (d2(c), **c)))
+                .copied()
+        });
         if let Some(c) = best {
-            out.insert(id.to_string(), *c);
+            out.insert(id.to_string(), c);
         }
     }
     out

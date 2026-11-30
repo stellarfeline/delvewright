@@ -375,3 +375,174 @@ fn the_generated_packtest_completes_the_when_and_not_before() {
         .unwrap();
     assert_eq!(step["hand"], "minecraft:stick");
 }
+
+/// A private copy of the pinned test library whose `hello-room` declares
+/// `anchor/porch`: the span across the door, from the row on the keeper's
+/// side (`z` 5) through the door's own bars (`z` 6) to the row past it
+/// (`z` 7). Its centre column at its floor is a cell of the door.
+fn porch_library() -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("when-porch-library");
+    let _ = std::fs::remove_dir_all(&dir);
+    crate::common::copy_dir_all(&crate::common::prefabs_dir(), &dir);
+    let path = dir.join("hello-room.json");
+    let mut meta: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    meta["anchors"]["anchor/porch"] = json!({"region": {"from": [4, 1, 5], "to": [5, 1, 7]}});
+    std::fs::write(&path, serde_json::to_vec_pretty(&meta).unwrap()).unwrap();
+    dir
+}
+
+/// The hello-world campaign with a `when` on a member in `anchor/porch`
+/// waited on FIRST, before the keeper's talk opens the door: on the leg to
+/// it the door is shut.
+fn porch_campaign() -> PathBuf {
+    let dir = cond_campaign(
+        "when-porch",
+        json!([{"id": "condition/porch", "subject": "party",
+                "test": ["if entity @a[{{within:anchor/porch}}]"]}]),
+        |q| {
+            let objectives = q["content"]["quests"][0]["objectives"]
+                .as_array_mut()
+                .unwrap();
+            objectives[0]["after"] = json!(["obj/porch"]);
+            objectives.insert(
+                0,
+                json!({
+                    "type": "when", "id": "obj/porch",
+                    "condition": "condition/porch",
+                    "title": "Wait at the door",
+                    "hint": "By the keeper's door, before he opens it.",
+                    "happening": {"text": "the party waits at the door", "verb": "arrives"},
+                }),
+            );
+        },
+    );
+    let path = dir.join("quest-plan.json");
+    let mut p: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    p["content"]["quests"][0]["activity"] = json!(["reach", "talk"]);
+    std::fs::write(&path, serde_json::to_vec_pretty(&p).unwrap()).unwrap();
+    dir
+}
+
+/// **A `when` is waited on where the walk to it ends** (spec-0145 §5.2): the
+/// box's centre column is a cell of a door the story opens only after the
+/// `when`, so the stance is the nearest cell the leg reaches with the door
+/// shut — on the keeper's side — and it is the last cell of the proven leg
+/// the export hands the bot. Chosen in the world with every gate open, the
+/// stance was the door's own cell and the leg stopped a block short of it: a
+/// body sent there waited against the bars.
+#[test]
+fn a_when_is_waited_on_from_the_cell_its_leg_ends_on_with_the_door_shut() {
+    let dir = porch_campaign();
+    let out = dir.join("out");
+    let r = std::process::Command::new(env!("CARGO_BIN_EXE_delvec"))
+        .arg("build")
+        .arg(&dir)
+        .arg("-o")
+        .arg(&out)
+        .arg("--prefabs")
+        .arg(porch_library())
+        .output()
+        .expect("run delvec");
+    assert!(
+        r.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&r.stdout),
+        String::from_utf8_lossy(&r.stderr)
+    );
+    let read = |p: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(out.join(p)).unwrap()).unwrap()
+    };
+    let path = read("critical-path.json");
+    let step = path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["action"] == "when")
+        .unwrap_or_else(|| panic!("no when step: {path:#}"))
+        .clone();
+    println!("when step: {step}");
+    let cell = |v: &Value| -> [i64; 3] { std::array::from_fn(|i| v[i].as_i64().unwrap()) };
+    let (lo, stand) = (cell(&step["place"]["lo"]), cell(&step["stand"]));
+    // The box is the porch: its centre column at its floor is the door's
+    // western cell, `lo + [0, 0, 1]`.
+    let door = [lo[0], lo[1], lo[2] + 1];
+    assert_eq!(
+        cell(&step["pos"]),
+        door,
+        "the box's centre is a cell of the door: {step}"
+    );
+    assert_eq!(
+        stand,
+        [lo[0], lo[1], lo[2]],
+        "the stance is the nearest cell the leg reaches with the door shut: {step}"
+    );
+    // ...and it is where the proven leg to the step ends.
+    let legs = read("validation/critical-path-waypoints.json");
+    let leg = legs["legs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["to"] == step["stand"])
+        .unwrap_or_else(|| panic!("no leg to the stance: {legs:#}"));
+    println!("leg: {leg}");
+    assert_eq!(
+        leg["waypoints"].as_array().unwrap().last().map(cell),
+        Some(stand),
+        "the leg ends on the stance: {leg}"
+    );
+}
+
+/// **`DW0850`: a stance the proven walk does not deliver the party to** — an
+/// arrival inside the box that is not the exported `stand` is refused, and
+/// the same arrival on the stance is clean. Driven from plain data: the plan
+/// of the porch campaign, its stance fixed, and the arrival set beside it.
+#[test]
+fn a_stance_the_walk_stops_short_of_is_dw0850() {
+    use delvec::compiler::nav::World;
+    use delvec::compiler::plan::{Plan, Step};
+    use std::collections::{BTreeMap, BTreeSet};
+    let loaded = delvec::compiler::load::load_campaign_dir(&porch_campaign()).unwrap();
+    let c = delvewright_dsl::parse_campaign(&loaded.raw).expect("the campaign parses");
+    let prefabs = delvec::compiler::registry::PrefabRegistry::load_dir(&porch_library()).unwrap();
+    let plan = Plan::build(&c, &prefabs).expect("plan builds");
+    let (ix, lo) = plan
+        .critical_path
+        .iter()
+        .enumerate()
+        .find_map(|(i, s)| match s {
+            Step::When {
+                place: Some((lo, _)),
+                ..
+            } => Some((i, *lo)),
+            _ => None,
+        })
+        .expect("the when step is placed");
+    let stance = lo;
+    let short = [lo[0] + 1, lo[1], lo[2]];
+    plan.act_stances
+        .set(BTreeMap::from([("obj/porch".to_string(), stance)]))
+        .unwrap();
+    // Floor under the exit, so the reach beside the `when` has footing.
+    let exit = delvec::compiler::reach::sites(&plan)[0].pos;
+    let world = World::from_solid_and_flooded(
+        BTreeSet::from([[exit[0], exit[1] - 1, exit[2]]]),
+        BTreeSet::new(),
+    );
+    let err = delvec::compiler::reach::judge_reach_completion(
+        &plan,
+        &world,
+        &BTreeMap::from([(ix, short)]),
+        None,
+    )
+    .expect_err("an arrival that is not the stance is refused");
+    println!("{}: {}", err.code, err.message);
+    assert_eq!(err.code, delvec::compiler::reach::DW_REACH_UNCOMPLETABLE);
+    assert!(err.message.contains("`stand`"), "{}", err.message);
+    delvec::compiler::reach::judge_reach_completion(
+        &plan,
+        &world,
+        &BTreeMap::from([(ix, stance)]),
+        None,
+    )
+    .expect("an arrival on the stance is clean");
+}
