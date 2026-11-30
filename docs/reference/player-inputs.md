@@ -1,0 +1,78 @@
+# Player inputs — what the pinned bot library sends, and what the pinned server does with it
+
+A record for whoever builds or changes the bot's making of an input. It holds two readings and nothing else: what the bot library the harness pins can send and observe, and what the pinned server's handler does with each packet before any content runs. Every line is **read** (with its site) or **unsupported** (stated, and never built on).
+
+## Read sites
+
+- **The bot library**: `harness/package-lock.json` pins `mineflayer` 4.37.1, `mineflayer-pathfinder` 2.4.5, `minecraft-protocol` 1.66.2, `minecraft-data` 3.112.0, `prismarine-physics` 1.11.1 and `prismarine-entity` 2.6.0. Read from the installed packages at those versions: `mineflayer/lib/plugins/{inventory,entities,digging,physics,simple_inventory}.js`, `prismarine-physics/index.js`, and `minecraft-data/data/pc/1.21.11/protocol.json` (`play.toServer`, `play.toClient`).
+- **The server**: the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants`: `ServerGamePacketListenerImpl` (`handleUseItemOn`, `handleUseItem`, `handlePlayerAction`, `handlePlayerInput`, `handlePlayerCommand`, `handleInteract`, `handleSetCarriedItem`), `ServerPlayerGameMode.handleBlockBreakAction`, `Player.blockActionRestricted`, `GameType.isBlockPlacingRestricted`.
+
+## 1. What the library sends
+
+| Input | Library call | The packet it writes | What the call fixes, hides or leaves out |
+|---|---|---|---|
+| walking | `bot.pathfinder` (the pathfinder plugin) over the physics plugin | `position`, `position_look`, `look`, `flying`, one a physics tick (`physics.js`: `sendPacketPosition`, `sendPacketLook`, `sendPacketPositionAndLook`, `updatePosition`) | the body's physics is simulated on the client (`prismarine-physics`), and the packets report where it went |
+| looking | `bot.lookAt(point, force)` → `bot.look(yaw, pitch, force)` | `look`, with the next physics tick | the turn is rounded to a quantum of 0.15 notchian degrees; unforced, the call returns only once later physics ticks have turned the body, and physics stops while the body rides |
+| the held slot | `bot.setQuickBarSlot(n)` | `held_item_slot {slotId}` | nothing |
+| holding a stack | `bot.equip(item, "hand")` | `held_item_slot` when the stack is in the hotbar; otherwise `window_click` on the player's own inventory (`moveSlotItem`) | a stack outside the hotbar is moved with clicks on a screen |
+| an empty hand | `bot.unequip("hand")` → `equipEmpty` | `held_item_slot` to an empty hotbar slot; with none, `window_click`, and with a full inventory it **drops the held stack** (`tossStack`) | the call may throw a stack away |
+| a use in the air | `bot.activateItem()` | `use_item {hand: 0, sequence, rotation}`, the rotation the body's own yaw and pitch | `sequence` is a counter private to the module |
+| releasing a held use | `bot.deactivateItem()` | `block_dig {status: 5, location: (0,0,0), face: 0, sequence: 0}` | nothing |
+| a use on a block | `bot.activateBlock(block, direction, cursorPos)` | `block_place {hand: 0, location, direction, cursorX/Y/Z, insideBlock: false, worldBorderHit: false, sequence: 0}`, then `arm_animation` | it first looks, unforced, at the block's centre and not at the cursor; `sequence` is always 0; the arm always swings |
+| a use on a body | `bot.activateEntity(entity)` | `use_entity {target, mouse: 0, hand: 0, sneaking: false}` | it first looks, unforced, one block above the body's feet; `sneaking` is always `false` |
+| | `bot.useOn(entity)`, `bot.mount(entity)` | `use_entity {target, mouse: 0, sneaking}`, `sneaking` the sneak control's state | no `hand` is written, though the protocol's `mouse: 0` carries one |
+| a use on a point of a body | `bot.activateEntityAt(entity, position)` | `use_entity {target, mouse: 2, x, y, z, hand: 0, sneaking: false}` | as `activateEntity` |
+| a blow on a body | `bot.attack(entity)` | `use_entity {target, mouse: 1, sneaking}`, then `arm_animation` | nothing |
+| a blow on a block | `bot.dig(block)` | `block_dig {status: 0, location, face}`, `arm_animation` every 350 ms, and `block_dig {status: 2}` after the time the library computes the break takes | it is a break, not a blow: it always sends the finish; no `sequence` is written |
+| dropping from the hand | none | none | `bot.toss` and `bot.tossStack` click the window (`window_click` with slot −999); nothing writes `block_dig` with `status` 3 or 4 |
+| sneaking | `bot.setControlState("sneak", bool)` | `player_input {inputs: {shift}}` | the other six flags are written unset |
+| a jump on foot | `bot.setControlState("jump", true)` | none of its own: it queues a jump the client's physics makes (`prismarine-physics`: `control.jump` or `jumpQueued`, on the ground), and the movement packets report the body rising | nothing |
+| sprinting | `bot.setControlState("sprint", bool)` | `entity_action {actionId: start_sprinting / stop_sprinting}` | nothing |
+| steering a vehicle | `bot.moveVehicle(left, forward)` | `player_input {inputs: {forward, backward, left, right}}` | `shift` is written unset, so the call releases a held sneak |
+| leaving a vehicle | `bot.dismount()` | `player_input {inputs: {jump: true}}` | it does not write `shift`, which is the input that leaves a seat (§2) |
+| a mount's jump | none | none | nothing writes `entity_action` with `start_horse_jump` |
+
+`bot._client.write(name, params)` writes any packet of the pinned protocol with every field stated. The harness already writes four that way: `vehicle_move` and `player_input` for a ride, `client_command` for a respawn, and `player_loaded`.
+
+## 2. What the server's handler does before any content runs
+
+| Packet | The handler, in order | Site |
+|---|---|---|
+| every packet below but `player_input` and `held_item_slot` | returns at once unless the client has reported itself loaded (`player_loaded`) | `ServerGamePacketListenerImpl.hasClientLoaded`, first in each handler |
+| `use_item` | acknowledges the packet's `sequence`; returns when the hand's stack is empty or its item is not enabled; turns the body to the packet's own `rotation`; runs `ServerPlayerGameMode.useItem` | `handleUseItem` |
+| `block_place` | acknowledges `sequence`; returns when the item is not enabled, when the cell is beyond the block interaction range plus 1.0, or when the hit point is 1.0000001 or more from the cell's centre on any axis (logged as a rejected packet); then, below the build height, with no teleport awaiting an answer and `mayInteract` holding, runs `ServerPlayerGameMode.useItemOn`, and reports an answer that consumes the action to `minecraft:any_block_use` | `handleUseItemOn` |
+| `block_dig`, `status` 0, 1, 2 | runs `ServerPlayerGameMode.handleBlockBreakAction`, then acknowledges `sequence` | `handlePlayerAction` |
+| `block_dig`, `status` 0, inside that call | refuses beyond reach, above the build height and where `mayInteract` fails; breaks at once in creative; then **returns when `Player.blockActionRestricted` holds**, having sent the block back and logged `block action restricted`; only after that does it call `BlockState.attack` | `ServerPlayerGameMode.handleBlockBreakAction` |
+| | `blockActionRestricted` is false in survival and creative; in adventure it holds unless the player may build, or the main hand holds a stack whose `can_break` admits the block; an empty hand is restricted | `Player.blockActionRestricted`, `GameType.isBlockPlacingRestricted` (adventure and spectator) |
+| `block_dig`, `status` 3 and 4 | `ServerPlayer.drop(true)` and `drop(false)`, unless a spectator; no acknowledgement | `handlePlayerAction` |
+| `block_dig`, `status` 5 | `releaseUsingItem`; no acknowledgement | `handlePlayerAction` |
+| `use_entity` | **sets the body's sneak state to the packet's `sneaking`**; returns unless the target exists, is inside the world border and is within the entity interaction range plus 3.0 (an attack: the attack range plus 3.0); then dispatches the interaction or the attack | `handleInteract` |
+| `player_input` | keeps the seven flags as the body's last input and, for a loaded client, sets the body's sneak state to `shift` | `handlePlayerInput` |
+| `entity_action`, `start_horse_jump` | where the body controls a vehicle that can jump, and `jumpBoost` is above 0, calls that vehicle's `handleStartJump(jumpBoost)` | `handlePlayerCommand` |
+| `held_item_slot` | selects the slot when it is a hotbar slot, else logs an invalid carried item | `handleSetCarriedItem` |
+
+Four things follow.
+
+- **A blow on a block does nothing in a delve.** A delve's player is in adventure mode, and a strike reaches `BlockBehaviour.attack` only for a stack whose `can_break` admits the block. With an empty hand or any other stack the server sends the block back and runs nothing.
+- **An acknowledgement says a packet was handled, never that it was taken.** `use_item` and `block_place` are acknowledged before any of the handler's own tests; a strike after its handling whatever came of it. Nothing acknowledges a use or a blow on a body, a drop or a release.
+- **A use on a body states the sneak, and the server believes it.** A `use_entity` written with `sneaking: false` stands a sneaking body up.
+- **Leaving a seat is `shift`.** The sneak state is what the server reads; `bot.dismount()` writes `jump`.
+
+## 3. What a client can read back
+
+| Fact | Where a client reads it |
+|---|---|
+| a `use_item`, a `block_place` or a strike was handled | `acknowledge_player_digging {sequenceId}`, the highest sequence handled so far |
+| which body rides which | `set_passengers {entityId, passengers}`, which the library keeps as `entity.vehicle` and `entity.passengers` |
+| a tracked body's identity | `entity.uuid`, set for players and for every other entity as it is spawned (`entities.js`: `addNewPlayer`, `addNewNonPlayer`); a client reads no tag |
+| the body's own position, health, food and inventory | the library's own state, from the packets the server sends the player |
+
+Everything else about the body or the world is read by asking the server through the command channel, as the harness already does for a score, a position and a ride.
+
+## Unsupported, and stated so
+
+- What the pinned **client** sends for one click beyond the one packet: a use in the air after a use on a block or a body that passes, the off hand after the main hand, `use_entity` with `mouse: 2` before `mouse: 0`, the swing of the arm after a use. The client decides each by running the game's own code on its side; the client jar is not read here.
+- Whether the pinned client sends a strike at all for a block the mode restricts. The server's refusal is read; the client's own gate is not.
+- What on the server reads the `jump` flag of `player_input` for a body on foot, and how the server comes to count a jump from the movement packets.
+- What `jumpBoost` the pinned client sends for a mount's jump held for a given time.
+- That the server's own tick unseats a rider whose sneak state is set. The harness's ride relies on it and reads the seat back on the server after every ride; the code that does it is not read here.
