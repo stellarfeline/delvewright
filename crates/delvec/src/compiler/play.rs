@@ -20,7 +20,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use delvewright_dsl::{
-    Aim, BodyRef, Campaign, Diagnostic, PlayStep, Standing, StepKind, diagnostic::codes,
+    Aim, BodyRef, Campaign, Diagnostic, DwCode, ExitTier, PlayStep, Standing, StepKind,
+    diagnostic::codes,
 };
 
 use crate::compiler::authored::names::{NameKind, Offers};
@@ -29,8 +30,7 @@ use crate::compiler::flow::Flow;
 delvewright_dsl::dw_code! {
     /// `DW1161` (spec-0147 §11): a play no exported path performs — nothing
     /// awaits its condition, or its `given` holds at no step where it is owed.
-    pub const DW_PLAY_UNPERFORMED: delvewright_dsl::DwCode =
-        delvewright_dsl::DwCode::new("DW1161", delvewright_dsl::ExitTier::Analysis);
+    pub const DW_PLAY_UNPERFORMED: DwCode = DwCode::new("DW1161", ExitTier::Analysis);
 }
 
 /// The stage a play lives in.
