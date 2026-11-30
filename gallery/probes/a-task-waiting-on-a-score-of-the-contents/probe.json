@@ -11,8 +11,13 @@
       "doc": "quests.json",
       "op": "remove",
       "path": "/content/plays/1"
+    },
+    {
+      "doc": "quest-plan.json",
+      "op": "remove",
+      "path": "/content/branch_points/1"
     }
   ],
   "units": [],
-  "why": "The far hall's quiet made to wait on the Count's own score instead of the muster's flag. A task the story must be able to finish completes only on a condition the engine derives, and nothing the party does is proven to move a score a script keeps; refused at the objective's `condition`, naming the opaque clause. The count's play is taken away, so no play states the condition. It declares no unit."
+  "why": "The far hall's quiet made to wait on the Count's own score instead of the muster's flag. A task the story must be able to finish completes only on a condition the engine derives, and nothing the party does is proven to move a score a script keeps; refused at the objective's `condition`, naming the opaque clause. The count's play is taken away, so no play states the condition. The fork the count's flag made goes with it, since no world can now take it. It declares no unit."
 }
