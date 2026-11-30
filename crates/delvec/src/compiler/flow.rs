@@ -106,7 +106,9 @@
 use delvewright_dsl::Verb;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+mod plays;
 mod story;
+pub use plays::{Owed, PlayDebt, PlayDebts};
 pub use story::{
     BranchSearch, Elective, SearchedBranch, StoryModel, StoryRun, StoryWorld, Target, WorldOrigin,
 };
@@ -154,6 +156,12 @@ struct GatedFlag {
     /// shop offer, an `on_kill`. `None` for a quest bundle's producer, which
     /// a story world performs or skips with its quest.
     act: Option<String>,
+    /// The play whose `then` this row is, when it is one (spec-0147 §4.2):
+    /// the term a step that waits on a stated condition reads
+    /// ([`delvewright_dsl::stated_term`]), credited wherever the play's
+    /// `given` lets it be performed — by every stance, the guaranteed one
+    /// included, since a path performs the play where it is owed.
+    play: Option<String>,
     /// Credited only in a story world that performs its act (spec-0108 §4.1):
     /// an `on_kill` producer, which today's model never credits (no kill is
     /// forced) and a story world credits exactly when it performs the kill.
@@ -267,6 +275,15 @@ pub enum Blocked {
     Option(String),
     /// This entry deed due in front of it cannot be performed.
     Deed(String),
+    /// It waits on this stated condition (spec-0147 §4.2), and no play that
+    /// names it can be performed here: `why` names each play and the first
+    /// term of its `given` that does not hold.
+    Unplayed {
+        /// The stated condition.
+        condition: String,
+        /// Each play that names it, with the term of its `given` that fails.
+        why: String,
+    },
 }
 
 impl Blocked {
@@ -303,6 +320,12 @@ impl Blocked {
             Blocked::Deed(act) => format!(
                 "the entry deed `{act}` its world performs in front of it cannot be performed \
                  here: the act's own gate is shut"
+            ),
+            Blocked::Unplayed { condition, why } => format!(
+                "it waits on `{condition}`, a condition only a play states, and no play that \
+                 names it can be performed here: {why}. A path performs a play in front of the \
+                 step that waits on its condition, where the play's `given` holds — make it hold \
+                 there, or move the step behind what sets it"
             ),
         }
     }
@@ -712,11 +735,15 @@ impl Walk<'_, '_> {
         let stance = match &self.performed {
             None => default_credit(g),
             // A consequence (spec-0145 §5.3) is performed by nobody: it fires
-            // by itself wherever its gate holds.
-            Some(done) => g
-                .trigger
-                .as_ref()
-                .is_some_and(|t| done.contains(t) || self.flow.consequences.contains(t)),
+            // by itself wherever its gate holds. A play's term (spec-0147
+            // §4.2) is paid where a step waits on it, by the play the path
+            // performs there.
+            Some(done) => {
+                g.play.is_some()
+                    || g.trigger
+                        .as_ref()
+                        .is_some_and(|t| done.contains(t) || self.flow.consequences.contains(t))
+            }
         };
         match &self.story {
             None => stance,
@@ -1416,6 +1443,7 @@ impl<'a> Flow<'a> {
                 trigger: None,
                 act: p.act,
                 story_only: p.story_only,
+                play: None,
             };
             match p.site {
                 delvewright_dsl::producers::ProducerSite::ObjectiveComplete {
@@ -1438,6 +1466,11 @@ impl<'a> Flow<'a> {
                 }
             }
         }
+        // spec-0147 §4.2: a play is one more payer of what a step reads — the
+        // term a step that waits on a stated condition reads, credited where
+        // the play's `given`, read to act, lets it be performed. It sets no
+        // flag of the story; its term is no effect's.
+        ambient.extend(plays::rows(c));
 
         // A declared fork's flags are read by the branch proofs, whatever else
         // reads them: a group that sets one is a choice every proof must see.
@@ -1703,8 +1736,9 @@ impl<'a> Flow<'a> {
     /// path takes whose wave drops it ([`delvewright_dsl::wave_drop_items`]),
     /// a `give-item` the walk of `p` fires (an objective's or a quest's bundle,
     /// an entry deed — a purchase, an elective trigger), or a `give-item` of a
-    /// trigger the path performs to pay a flag ([`Self::trigger_debts`]). A
-    /// `loot` container is no supply: no step of any path opens one. The
+    /// trigger the path performs to pay a flag ([`Self::trigger_debts`]), or
+    /// a `yields` of a play the path performs ([`Self::play_debts`],
+    /// spec-0147 §4.2). A `loot` container is no supply: no step of any path opens one. The
     /// direction is generous: a gated `give-item` of a performed trigger
     /// counts, and an item presented once stays held.
     ///
@@ -1742,11 +1776,26 @@ impl<'a> Flow<'a> {
             })
             .unwrap_or_default();
         let debts = self.trigger_debts(p);
+        // spec-0147 §4.2: a play the path performs is a supply of every stack
+        // its steps yield, in front of the step it is performed for.
+        let plays = self.play_debts(p).paid;
         let mut w = self.walk_for(p);
         let mut out: Vec<(usize, String)> = Vec::new();
         for (i, step) in p.steps.iter().enumerate() {
             for d in debts.iter().filter(|d| d.step == i) {
                 held.extend(trigger_gives.get(&d.trigger).into_iter().flatten().cloned());
+            }
+            for d in plays.iter().filter(|d| d.step == i) {
+                held.extend(
+                    c.quests
+                        .content
+                        .plays
+                        .iter()
+                        .filter(|x| x.id.as_str() == d.play)
+                        .flat_map(|x| &x.steps)
+                        .filter_map(|s| s.yields.as_ref())
+                        .map(|y| ns_item(&y.item)),
+                );
             }
             // An objective the story settles (failed, or lapsed by its clock)
             // is never presented: the party performs nothing at it.
@@ -1769,8 +1818,8 @@ impl<'a> Flow<'a> {
                     format!(
                         "step {} (`{}`) presents `{raw}` (its `requires_item`), and nothing \
                          earlier on the path puts one in the party's hands — no `collect` of it, \
-                         no `kill` whose wave drops it, no `give-item` the path fires, and not \
-                         every class's kit; a `loot` fill is no supply, since no step of the path \
+                         no `kill` whose wave drops it, no `give-item` the path fires, no `yields` \
+                         of a play it performs, and not every class's kit; a `loot` fill is no supply, since no step of the path \
                          takes from it",
                         i + 1,
                         step.objective
@@ -1950,6 +1999,17 @@ impl<'a> Flow<'a> {
             .iter()
             .filter(|_| gated)
         {
+            // spec-0147 §4.2: the term of a stated condition is paid by the
+            // first play performable here, judged on its whole `given`.
+            if let Some(condition) = delvewright_dsl::stated_condition(f.as_str()) {
+                if let Err(why) = self.play_paying(condition, st8) {
+                    return Some(Blocked::Unplayed {
+                        condition: condition.to_string(),
+                        why,
+                    });
+                }
+                continue;
+            }
             if !st8.flags.contains(f.as_str()) {
                 return Some(Blocked::Requires(f.as_str().to_string()));
             }
@@ -2008,6 +2068,15 @@ impl<'a> Flow<'a> {
                     .iter()
                     .map(|f| f.as_str().to_string()),
             );
+            // spec-0147 §4.2: a step that waits on a stated condition is
+            // legal where a play that names it can be performed, so every
+            // flag those plays' `given` reads can move it.
+            if let Some(cid) = o.when_condition() {
+                let (requires, forbids, data) = self.play_reads(cid.as_str());
+                r.requires.extend(requires);
+                r.forbids.extend(forbids);
+                r.data.extend(data);
+            }
             if let Objective::TalkTo { npc, .. } = o {
                 if let Some(t) = self.trees.iter().find(|t| t.npc == npc.as_str()) {
                     for opt in &t.options {

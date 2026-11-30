@@ -91,8 +91,9 @@ pub struct Gate<'a> {
     /// trigger acts, since neither happens until it holds. To the two proof views it
     /// is leaned on where it is derived (its `story` atoms are its terms; its
     /// `place` and `holding` atoms are attained by the leg and the supply the
-    /// path proves, never by a term) and read shut or absent where it is
-    /// opaque.
+    /// path proves, never by a term), read shut or absent where it is
+    /// opaque, and — where a play states it (spec-0147 §4.1) — a term a
+    /// performable play pays to act and absent to abstain.
     awaits: Option<&'a ConditionId>,
 }
 
@@ -175,7 +176,8 @@ impl<'a> Gate<'a> {
     /// atoms lower to at `condition` — the pointer suffix a rule that names a
     /// required flag where it is written reports at. A term the proof cannot
     /// lean on requires no flag here: it is read shut, which [`Gate::to_act`]
-    /// states.
+    /// states; nor does a stated condition, whose term no effect sets and a
+    /// play pays ([`Lowered::stated_by`]).
     pub fn required_flags_at(&self, conditions: &Conditions) -> Vec<(String, FlagId)> {
         let mut out: Vec<(String, FlagId)> = self
             .requires_flags
@@ -212,6 +214,7 @@ impl<'a> Gate<'a> {
             forbids_flags: Cow::Borrowed(self.forbids_flags),
             requires_state: Cow::Borrowed(self.requires_state),
             shut_by: Vec::new(),
+            stated_by: Vec::new(),
         };
         for id in self.requires_conditions {
             match conditions.leaned_at_gate(id) {
@@ -247,6 +250,15 @@ impl<'a> Gate<'a> {
                     l.requires_state
                         .to_mut()
                         .extend(t.requires_state.iter().cloned());
+                }
+                // spec-0147 §4.1: a stated condition is leaned on where a
+                // step waits on it, as a term a performable play pays — and
+                // only there, never at a gate.
+                None if shut && conditions.is_stated(id) => {
+                    l.requires_flags
+                        .to_mut()
+                        .push(crate::condition::stated_term(id));
+                    l.stated_by.push(id.clone());
                 }
                 None if shut => {
                     l.requires_flags
@@ -330,6 +342,7 @@ pub struct Lowered<'a> {
     forbids_flags: Cow<'a, [FlagId]>,
     requires_state: Cow<'a, [StateCompare]>,
     shut_by: Vec<ConditionId>,
+    stated_by: Vec<ConditionId>,
 }
 
 impl Lowered<'_> {
@@ -353,6 +366,15 @@ impl Lowered<'_> {
     /// on, in the gate's order. Empty in [`Gate::to_abstain`].
     pub fn shut_by(&self) -> &[ConditionId] {
         &self.shut_by
+    }
+
+    /// **The stated conditions this view waits on** (spec-0147 §4.1): the
+    /// awaited condition of a `when` objective or a `when` trigger, when a
+    /// play states it. Each is one required term of [`Gate::to_act`]
+    /// ([`crate::stated_term`]), which a play performable where the gated
+    /// thing acts pays; empty in [`Gate::to_abstain`], where it is absent.
+    pub fn stated_by(&self) -> &[ConditionId] {
+        &self.stated_by
     }
 
     /// True if the lowered gate constrains nothing.

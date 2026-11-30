@@ -229,7 +229,7 @@ impl Scene<'_> {
     /// is a condition the replay cannot lean on (spec-0145 §7): the press is
     /// then undecidable, never driven.
     fn holds(&self, h: &Held, gate: &delvewright_dsl::Lowered<'_>) -> Option<bool> {
-        if !gate.shut_by().is_empty() {
+        if !gate.shut_by().is_empty() || !gate.stated_by().is_empty() {
             return None;
         }
         if !gate

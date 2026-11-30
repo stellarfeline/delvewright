@@ -8,16 +8,30 @@
 //! over the world and the exported paths, and is not computed here: the
 //! validate line says which counts it leaves to the build.
 //!
+//! **A premise in the story** (spec-0147 §4): where the exported paths
+//! perform each play is the flow model's ([`Flow::play_debts`]); this module
+//! judges what follows from it — a play no exported path performs
+//! (`DW1161`), and a `when` trigger a path performs that no play performable
+//! there pays (`DW0204`).
+//!
 //! Determinism (ADR-0006): every walk is over declaration order or a
 //! `BTreeMap`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use delvewright_dsl::{
-    Aim, BodyRef, Campaign, Diagnostic, PlayStep, Standing, StepKind, diagnostic::codes,
+    Aim, BodyRef, Campaign, Diagnostic, DwCode, ExitTier, PlayStep, Standing, StepKind,
+    diagnostic::codes,
 };
 
 use crate::compiler::authored::names::{NameKind, Offers};
+use crate::compiler::flow::Flow;
+
+delvewright_dsl::dw_code! {
+    /// `DW1161` (spec-0147 §11): a play no exported path performs — nothing
+    /// awaits its condition, or its `given` holds at no step where it is owed.
+    pub const DW_PLAY_UNPERFORMED: DwCode = DwCode::new("DW1161", ExitTier::Analysis);
+}
 
 /// The stage a play lives in.
 const STAGE: &str = "quests";
@@ -169,10 +183,7 @@ impl Binding {
                     *b.yields.entry(st).or_default() += 1;
                 }
             }
-            if table
-                .get(&p.then.condition)
-                .is_some_and(|r| r.standing() == Standing::Opaque)
-            {
+            if table.standing(&p.then.condition) == Some(Standing::Stated) {
                 stated.insert(p.then.condition.as_str());
             }
         }
@@ -203,4 +214,202 @@ impl Binding {
             self.stated,
         )
     }
+}
+
+/// **A play's `given`, in words**: the terms it is performed from, or that it
+/// may be performed from the first state of the story.
+pub fn given_words(c: &Campaign, p: &delvewright_dsl::Play) -> String {
+    let Some(g) = &p.given else {
+        return "has no `given`: it may be performed from the first state of the story".to_string();
+    };
+    let w = g.gate().written();
+    let mut terms: Vec<String> = Vec::new();
+    terms.extend(w.requires_flags.iter().map(|f| format!("requires `{f}`")));
+    terms.extend(w.forbids_flags.iter().map(|f| format!("forbids `{f}`")));
+    terms.extend(
+        w.requires_state
+            .iter()
+            .map(|s| format!("requires `{}` {} {}", s.state, s.op.token(), s.value)),
+    );
+    let table = delvewright_dsl::Conditions::of(c);
+    terms.extend(w.requires_conditions.iter().map(|id| {
+        match table.get(id).filter(|_| table.leaned_at_gate(id).is_none()) {
+            Some(r) => format!(
+                "requires {}, which a gate does not lean on, so the play is never performed",
+                r.cause()
+            ),
+            None => format!("requires `{id}`"),
+        }
+    }));
+    if terms.is_empty() {
+        return "has an empty `given`: it may be performed from the first state of the story"
+            .to_string();
+    }
+    format!("is performed where its `given` holds: {}", terms.join(", "))
+}
+
+/// **The plays that state `condition`, each with its `given`**, in words: what
+/// a completability message names when what it misses waits on a stated
+/// condition (spec-0147 §11).
+pub fn stated_words(c: &Campaign, condition: &str) -> String {
+    let named: Vec<String> = c
+        .quests
+        .content
+        .plays
+        .iter()
+        .filter(|p| p.then.condition.as_str() == condition)
+        .map(|p| format!("play `{}` {}", p.id, given_words(c, p)))
+        .collect();
+    format!("only a play states — {}", named.join("; "))
+}
+
+/// **Where the exported paths perform each play, judged** (spec-0147 §4.2):
+/// `DW0204` for a `when` trigger a path performs that no play performable in
+/// front of it pays, and `DW1161` for a play no path performs. The paths are
+/// the exported critical path and every coherent story world's;
+/// `critical_ok` says whether the critical path replays (a play is called
+/// unperformed only where the path it would be performed on is walkable).
+/// Returns the diagnostics and the count of performances.
+pub fn judge_performances(
+    c: &Campaign,
+    flow: &Flow<'_>,
+    critical_ok: bool,
+) -> (Vec<Diagnostic>, usize) {
+    use crate::compiler::analyze::objective_path;
+    let mut d = Vec::new();
+    let plays = &c.quests.content.plays;
+    if plays.is_empty() {
+        return (d, 0);
+    }
+    let table = delvewright_dsl::Conditions::of(c);
+    // (path words, debts) per walkable path.
+    let mut paths: Vec<(String, crate::compiler::flow::PlayDebts, Vec<String>)> = Vec::new();
+    if critical_ok {
+        let p = flow.playthrough();
+        let debts = flow.play_debts(&p);
+        let steps = p.steps.iter().map(|s| s.objective.clone()).collect();
+        paths.push(("the exported critical path".to_string(), debts, steps));
+    }
+    for (k, run) in flow.story().runs.iter().enumerate() {
+        if run.incoherent.is_some() {
+            continue;
+        }
+        let debts = flow.play_debts(&run.playthrough);
+        let steps = run
+            .playthrough
+            .steps
+            .iter()
+            .map(|s| s.objective.clone())
+            .collect();
+        paths.push((
+            format!("world/{k}'s exported path (`validation/world-path-{k}.json`)"),
+            debts,
+            steps,
+        ));
+    }
+    let mut performed: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut count = 0;
+    // A story world whose path is the critical path's owes the same debt at
+    // the same step: one cause, named once, on the first path that owes it.
+    let mut named: BTreeSet<(&str, &str)> = BTreeSet::new();
+    for (words, debts, steps) in &paths {
+        for (i, why) in &debts.unpaid {
+            if !named.insert((steps[*i].as_str(), why.as_str())) {
+                continue;
+            }
+            d.push(Diagnostic::error(
+                crate::compiler::flow::DW_PATH_INCOHERENT,
+                STAGE,
+                objective_path(c, &steps[*i]),
+                format!(
+                    "{words} is not a playthrough any player can walk: {why}. A path performs a \
+                     play in front of the step that waits on its condition, where the play's \
+                     `given` holds — make it hold there, or move the trigger's reader behind what \
+                     sets it"
+                ),
+            ));
+        }
+        for p in &debts.paid {
+            count += 1;
+            *performed.entry(p.play.as_str()).or_default() += 1;
+        }
+    }
+    if !critical_ok {
+        return (d, count);
+    }
+    for (i, p) in plays.iter().enumerate() {
+        if performed.contains_key(p.id.as_str()) || !table.is_stated(&p.then.condition) {
+            continue;
+        }
+        let cond = &p.then.condition;
+        let objectives: Vec<&str> = c
+            .quests
+            .content
+            .quests
+            .iter()
+            .flat_map(|q| &q.objectives)
+            .filter(|o| o.when_condition() == Some(cond))
+            .map(|o| o.id().as_str())
+            .collect();
+        let triggers: Vec<&str> = c
+            .quests
+            .content
+            .triggers
+            .iter()
+            .filter(|t| t.on.when_condition() == Some(cond))
+            .map(|t| t.id.as_str())
+            .collect();
+        let why = if objectives.is_empty() && triggers.is_empty() {
+            format!(
+                "nothing waits on `{cond}`: no `when` objective waits on it and no `when` \
+                 trigger watches it, so no path ever owes the play. Wait on the condition where \
+                 the story needs it, or take the play out"
+            )
+        } else {
+            let waiting: Vec<String> = objectives
+                .iter()
+                .map(|o| format!("`when` objective `{o}`"))
+                .chain(triggers.iter().map(|t| format!("`when` trigger `{t}`")))
+                .collect();
+            let others: BTreeSet<&str> = paths
+                .iter()
+                .flat_map(|(_, debts, _)| &debts.paid)
+                .filter(|x| x.condition == cond.as_str())
+                .map(|x| x.play.as_str())
+                .collect();
+            let instead = if others.is_empty() {
+                format!(
+                    "no exported path performs a step that waits on it where its `given` holds \
+                     — it {}",
+                    given_words(c, p)
+                )
+            } else {
+                format!(
+                    "wherever a path owes it, {} — declared before it, or performable where it \
+                     is not — pays the debt instead",
+                    others
+                        .iter()
+                        .map(|o| format!("`{o}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
+            format!(
+                "{} wait(s) on `{cond}`, and {instead}. Give the play a `given` that holds where \
+                 the step waits, or take it out",
+                waiting.join(", ")
+            )
+        };
+        d.push(Diagnostic::error(
+            DW_PLAY_UNPERFORMED,
+            STAGE,
+            format!("/content/plays/{i}"),
+            format!(
+                "play `{}` is performed by no exported path — the critical path or any story \
+                 world's: {why}. A declared thing that does nothing has not worked",
+                p.id
+            ),
+        ));
+    }
+    (d, count)
 }

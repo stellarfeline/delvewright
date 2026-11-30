@@ -5,8 +5,8 @@
 //! This module holds the declaration ([`Play`], [`PlayStep`]) and the checks
 //! that need no world: a play declared wrongly (`DW1159`), a step that is not
 //! one input as written (`DW1160`), the references a play makes to a
-//! condition and a vehicle (`DW0112`), and the items its steps name
-//! (`DW0143`). A place and a body a step names are resolved by the compiler's
+//! condition and a vehicle (`DW0112`), the items its steps name
+//! (`DW0143`), and a `then` over a condition the engine derives (`DW1163`). A place and a body a step names are resolved by the compiler's
 //! one name resolver (`delvec::compiler::play`), the function a name in
 //! authored content is resolved by. The `given` is a gate site
 //! ([`crate::GateConsumer::Play`]), so the gate's own checks (`DW0112` for a
@@ -39,6 +39,13 @@ crate::dw_code! {
     /// be applied, `yields` on a kind that is no act, a ride out of order, a
     /// sneak released that was not held.
     pub const PLAY_STEP: DwCode = DwCode::new("DW1160", ExitTier::Build);
+}
+
+crate::dw_code! {
+    /// `DW1163` (spec-0147 §11): a `then` over a condition the engine derives
+    /// — story-only or derived — which needs no play: a premise never stands
+    /// where a derivation exists.
+    pub const PLAY_THEN_DERIVED: DwCode = DwCode::new("DW1163", ExitTier::Build);
 }
 
 /// One declared play (spec-0147 §1).
@@ -515,7 +522,8 @@ impl JsonSchema for PlayStep {
 /// declared wrongly, `DW1160` for a step that is not one input as written,
 /// `DW0112` for a `then` naming no declared condition and a `mount` naming no
 /// declared vehicle or a place or body field holding an id of neither kind,
-/// `DW0143` for an item a step names that the pinned registry does not hold.
+/// `DW0143` for an item a step names that the pinned registry does not hold,
+/// `DW1163` for a `then` over a condition the engine derives.
 pub(crate) fn play_checks(
     c: &Campaign,
     items: &dyn crate::registry::ItemRegistry,
@@ -590,8 +598,60 @@ pub(crate) fn play_checks(
                     p.id, p.then.condition
                 ),
             ));
+        } else if let Some(r) = crate::Conditions::of(c).get(&p.then.condition)
+            && let Some(how) = derived_how(r)
+        {
+            d.push(Diagnostic::error(
+                PLAY_THEN_DERIVED,
+                "quests",
+                format!("{at}/then/condition"),
+                format!(
+                    "play `{}` leaves `{}` true, which the engine derives with no play: {how}. A \
+                     premise never stands where a derivation exists — wait on the condition \
+                     with a `when` objective or a `when` trigger as it is, and take the play \
+                     out; a play states only a condition with a clause the engine cannot read",
+                    p.id, p.then.condition
+                ),
+            ));
         }
         step_checks(c, p, &at, items, d);
+    }
+}
+
+/// **How the engine attains condition `r` with no play** (spec-0147 §3.1),
+/// in words, or `None` when it is opaque.
+fn derived_how(r: &crate::ConditionRead) -> Option<String> {
+    let list = |xs: Vec<&str>| {
+        xs.iter()
+            .map(|x| format!("`{x}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    match r.standing() {
+        crate::Standing::StoryOnly => Some(
+            "it is story-only — every clause reads a flag or a datum by its score, which the \
+             story sets"
+                .to_string(),
+        ),
+        crate::Standing::Derived => {
+            let mut parts = vec!["it is derived — no clause is opaque".to_string()];
+            let places = r.places();
+            if !places.is_empty() {
+                parts.push(format!(
+                    "a member standing in {} is a leg the path proves",
+                    list(places)
+                ));
+            }
+            let items = r.items();
+            if !items.is_empty() {
+                parts.push(format!(
+                    "a member holding {} is a supply the path proves",
+                    list(items)
+                ));
+            }
+            Some(parts.join("; "))
+        }
+        crate::Standing::Opaque | crate::Standing::Stated => None,
     }
 }
 

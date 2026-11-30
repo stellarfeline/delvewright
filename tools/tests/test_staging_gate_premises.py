@@ -67,7 +67,9 @@ def subject(tmp_path, gate, *, plays=None, owed=True, raw=None):
     ledger = tmp_path / "led.json"
     ledger.write_text(json.dumps({"findings": [dict(BOUND_ROW, id="ok")]}))
     base = [sys.executable, str(SCRIPT), "--campaign", str(camp), "--build", str(tree), "--ledger", str(ledger)]
-    return tree, base + proofs(tree)
+    # The record is this fixture's to write or to leave absent: `proofs` would
+    # otherwise write the zero record into a tree the test means to hold none.
+    return tree, base + proofs(tree, plays=False)
 
 
 def run(cmd):
