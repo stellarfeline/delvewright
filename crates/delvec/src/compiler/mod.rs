@@ -162,6 +162,7 @@ pub mod blocking;
 pub mod blockout;
 pub mod blockstate;
 pub mod bodies;
+pub mod bodyclass;
 pub mod bound;
 pub mod branch;
 pub mod burial;
