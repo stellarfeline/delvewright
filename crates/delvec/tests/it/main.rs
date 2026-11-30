@@ -56,6 +56,7 @@ mod chart_routes;
 mod clear_width;
 mod clearance;
 mod cli;
+mod click_agreement;
 mod click_box;
 mod clue_presented;
 mod codes;
