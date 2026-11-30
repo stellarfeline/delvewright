@@ -1049,8 +1049,8 @@
           },
           {
             "do": "go",
-            "note": "Across the yard on the water.",
-            "to": "area/long-hall"
+            "note": "Rowed down the basin to the floating crate.",
+            "to": "anchor/long-hall-crate-alongside"
           },
           {
             "do": "dismount",
