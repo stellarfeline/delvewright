@@ -256,6 +256,20 @@ impl StepKind {
     }
 }
 
+/// **Whether the pinned game's use of an item in the air places a block**
+/// (spec-0147 §2.2): the vendored table
+/// `tools/maintenance/extract-item-use-places-block.py` writes from the jar
+/// (the items of `PlaceOnWaterBlockItem`, whose `use` places its block on the
+/// water it is aimed at with no ability read).
+pub fn item_use_places_block(item: &str) -> bool {
+    static T: std::sync::OnceLock<std::collections::BTreeSet<String>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        serde_json::from_str(include_str!("../data/item-use-places-block-1.21.11.json"))
+            .expect("the vendored place-on-use table parses")
+    })
+    .contains(item)
+}
+
 /// **One step of a play** (spec-0147 §2): one input of a player, tagged
 /// `do`, with the fields of its kind ([`STEP_KINDS`]), and beside them
 /// `granted` and `yields` where §2.4 and §3.2 admit them, and a `note`.
@@ -369,6 +383,18 @@ impl PlayStep {
                 self.at.as_deref().map(|s| ("at", s))
             }
             StepKind::UseBody | StepKind::StrikeBody => self.body.as_deref().map(|s| ("body", s)),
+            _ => None,
+        }
+    }
+
+    /// **The stack a use is made holding**, with the field it is written in:
+    /// the `item` of a `use-item`, the `with` of a `use-block` and a
+    /// `use-body`. The client sends a use in the air after a use on a block or
+    /// a body that passes, so a `with` is used in the air too.
+    pub fn used_item(&self) -> Option<(&'static str, &str)> {
+        match self.kind {
+            StepKind::UseItem => self.item.as_deref().map(|i| ("item", i)),
+            StepKind::UseBlock | StepKind::UseBody => self.with.as_deref().map(|i| ("with", i)),
             _ => None,
         }
     }
@@ -663,6 +689,18 @@ fn step_checks(
                 None => {}
             },
             _ => {}
+        }
+        // Arm 9: a use made holding a stack whose use in the air places a block
+        // is a player's write of Space (spec-0147 §2.2).
+        if let Some((field, item)) = s.used_item()
+            && item_use_places_block(item)
+        {
+            refuse(format!(
+                "makes a use holding `{item}` (`{field}`), whose use in the air places its block \
+                 on the water it is aimed at: an adventure-mode player breaks and places no \
+                 block by hand, and this use is one that does. Hold something whose use places \
+                 nothing, or take the step out"
+            ));
         }
         // References.
         if let Some((field, id)) = s.aim() {
