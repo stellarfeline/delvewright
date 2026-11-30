@@ -231,6 +231,7 @@ pub mod onkill;
 pub mod owncells;
 pub mod placed;
 pub mod plan;
+pub mod play;
 pub mod plot;
 pub mod png;
 pub mod pool;

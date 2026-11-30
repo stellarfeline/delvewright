@@ -1000,9 +1000,10 @@ delvewright_dsl::dw_code! {
 const STAGE: &str = "quests";
 
 /// The number of gate sites the schema declares (`gate_consumers.rs`): the
-/// six objective kinds, the `when` of an effect, a lethal volume and a pulse,
-/// and the trigger, the trap, the dialogue option, the cast placement, the
-/// shop offer and the loop.
+/// six objective kinds, the one `Guard` — the `when` of an effect, a lethal
+/// volume and a pulse, and a play's `given` (spec-0147 §1) — and the trigger,
+/// the trap, the dialogue option, the cast placement, the shop offer and the
+/// loop.
 pub const GATE_SITES: usize = 13;
 
 /// The gate site a gate's pointer and consumer name, as the schema declares
@@ -1024,7 +1025,8 @@ fn site_of(c: &delvewright_dsl::Campaign, site: &delvewright_dsl::GateSite) -> S
                 .map_or("objective", |o| o.kind());
             format!("objective {kind}")
         }
-        G::Effect | G::LethalVolume | G::Pulse => "when".to_string(),
+        // The one `Guard` schema, whichever field holds it.
+        G::Effect | G::LethalVolume | G::Pulse | G::Play => "when".to_string(),
         k => k.label().to_string(),
     }
 }

@@ -555,17 +555,25 @@ pub(crate) fn condition_checks(c: &Campaign, d: &mut Vec<crate::Diagnostic>) {
             if decl.subject == StateScope::Player
                 && site.consumer.evaluates_per_player() == Some(false)
             {
+                let reader = if site.consumer == crate::GateConsumer::Play {
+                    "a play's `given` is read against the party, the one state of the story a \
+                     play is performed from"
+                        .to_string()
+                } else {
+                    format!(
+                        "emission reads a {}'s gate against the party",
+                        site.consumer.label()
+                    )
+                };
                 d.push(Diagnostic::error(
                     crate::state::STATE_SCOPE_UNREACHABLE,
                     stage,
                     path,
                     format!(
-                        "`{id}` is a `player` condition, one value per member, but emission reads a \
-                         {}'s gate against the party — there is no member to read it of. Declare \
-                         the condition `party`, or move the term onto a site a player drives (a \
-                         dialogue option, a cast placement, a shop offer, or an effect on a beat a \
-                         player completes)",
-                        site.consumer.label()
+                        "`{id}` is a `player` condition, one value per member, but {reader} — \
+                         there is no member to read it of. Declare the condition `party`, or move \
+                         the term onto a site a player drives (a dialogue option, a cast \
+                         placement, a shop offer, or an effect on a beat a player completes)"
                     ),
                 ));
             }
