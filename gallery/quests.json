@@ -1049,8 +1049,8 @@
           },
           {
             "do": "go",
-            "note": "Rowed down the basin to the floating crate.",
-            "to": "anchor/long-hall-crate-alongside"
+            "note": "Rowed half-way down the basin.",
+            "to": "anchor/long-hall-mid-basin"
           },
           {
             "do": "dismount",
