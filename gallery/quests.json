@@ -1028,26 +1028,37 @@
         "steps": [
           {
             "do": "hold",
-            "item": "minecraft:iron_sword"
+            "item": "minecraft:iron_sword",
+            "note": "The Gallery Blade, the Tide Spark on it."
           },
           {
             "body": "wave/yard-hen",
             "do": "strike-body",
-            "with": "minecraft:iron_sword"
+            "granted": true,
+            "note": "Landing the hen takes a quick hand: the blow is granted, and the feather it knocks loose is handed over.",
+            "with": "minecraft:iron_sword",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:feather"
+            }
           },
           {
             "do": "mount",
+            "note": "Into the Gull at her mooring.",
             "vehicle": "vehicle/yard-skiff"
           },
           {
             "do": "go",
+            "note": "Across the yard on the water.",
             "to": "area/long-hall"
           },
           {
-            "do": "dismount"
+            "do": "dismount",
+            "note": "Ashore again."
           },
           {
             "do": "wait",
+            "note": "The spark's count settles.",
             "ticks": 10
           }
         ],
@@ -1063,17 +1074,20 @@
           {
             "do": "go",
             "granted": true,
+            "note": "Into the east bay, wherever the party stands.",
             "to": "anchor/east-bay"
           },
           {
             "at": "anchor/east-vault",
-            "do": "look"
+            "do": "look",
+            "note": "Up at the stone canopy."
           },
           {
             "do": "use-item",
             "for": 20,
             "granted": true,
             "item": "minecraft:bow",
+            "note": "The bow drawn a full second; the count slip is handed over.",
             "yields": {
               "count": 1,
               "item": "minecraft:paper"
@@ -1082,6 +1096,7 @@
           {
             "body": "actor/bay-axolotl",
             "do": "use-body",
+            "note": "The bucket of water over the bay's axolotl.",
             "with": "minecraft:water_bucket",
             "yields": {
               "count": 1,
@@ -1089,31 +1104,59 @@
             }
           },
           {
+            "body": "actor/hall-moth",
+            "do": "use-body",
+            "granted": true,
+            "note": "The moth takes the arrow's fletching and gives back a feather: granted, for it is the moth's choice.",
+            "with": "minecraft:arrow",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:feather"
+            }
+          },
+          {
             "at": "anchor/east-vault",
             "do": "use-block",
+            "note": "A hand laid on the canopy stone.",
             "yields": {
               "count": 1,
               "item": "minecraft:stone"
             }
           },
           {
-            "do": "sneak",
-            "held": true
+            "at": "anchor/east-vault",
+            "do": "use-block",
+            "granted": true,
+            "note": "A chip prised off the canopy with an arrow's head: granted, the flint handed over.",
+            "with": "minecraft:arrow",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:flint"
+            }
           },
           {
-            "do": "jump"
+            "do": "sneak",
+            "held": true,
+            "note": "Down into a crouch, and up again."
+          },
+          {
+            "do": "jump",
+            "note": "A hop where the body stands."
           },
           {
             "do": "sneak",
-            "held": false
+            "held": false,
+            "note": "Down into a crouch, and up again."
           },
           {
             "all": true,
             "do": "drop",
-            "item": "minecraft:paper"
+            "item": "minecraft:paper",
+            "note": "The count slip left on the floor."
           },
           {
             "do": "wait",
+            "note": "The Count marks its third.",
             "ticks": 20
           }
         ],
