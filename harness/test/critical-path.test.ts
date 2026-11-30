@@ -236,7 +236,7 @@ test("rejects an unknown action with the closed enum in the message", () => {
     (err: unknown) =>
       err instanceof CriticalPathParseError &&
       err.pointer === "/steps/1/action" &&
-      /select-class, talk-to, choose, reach, kill, collect, interact, rest, trigger, witness-strike, loop, mock, expire, ride, when, assert-complete/.test(err.message),
+      /select-class, talk-to, choose, reach, kill, collect, interact, rest, trigger, witness-strike, loop, mock, expire, ride, when, play, assert-complete/.test(err.message),
   );
 });
 
@@ -1662,10 +1662,10 @@ test("format 13: a kill step carries the triggers its fight's bodies may fire wh
   }
 });
 
-test("format 20: the constant moved, and a format-19 artifact is refused", () => {
-  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 20);
+test("format 21: the constant moved, and a format-20 artifact is refused", () => {
+  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 21);
   const raw = validRaw();
-  raw["format_version"] = 19;
+  raw["format_version"] = 20;
   assert.throws(
     () => parseCriticalPath(raw),
     (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/format_version",

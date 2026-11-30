@@ -149,9 +149,17 @@ import type { GateTerm } from "./death-loop.ts";
  *   trigger over its datum, and `body-enters` is no trigger kind. A format-19
  *   bot would refuse the key.
  *
+ * * `21` — a step may be `play` (spec-0147 §9): a play the party is granted
+ *   whole, in front of the `when` step it is for — `{play, premise, for,
+ *   given, within, transport, steps, then, grant}`. The harness asks every
+ *   `given` term, moves to `transport`, hands each step's `yields`, runs
+ *   `grant.function` between `grant.before` and `grant.after`, and records
+ *   the play as granted, never performed. A format-20 bot would refuse the
+ *   kind.
+ *
  * Rebuild the delve with a current `delvec` to produce a supported path.
  */
-export const CRITICAL_PATH_FORMAT_VERSION = 20;
+export const CRITICAL_PATH_FORMAT_VERSION = 21;
 
 /**
  * One census a step is gated on (spec-0134 §1): the datum, its scoreboard
@@ -235,6 +243,7 @@ export const STEP_ACTIONS = [
   "expire",
   "ride",
   "when",
+  "play",
   "assert-complete",
 ] as const;
 
@@ -800,6 +809,99 @@ export interface WhenStep extends PresentationMarkers, Pursued {
   readonly transport?: Transport;
 }
 
+/**
+ * The inputs of a player a play's step is one of (spec-0147 §2.1), in the
+ * order the spec's table lists them. Every kind is an input a client sends;
+ * none says what the input is for.
+ */
+export const PLAY_INPUTS = [
+  "go",
+  "look",
+  "hold",
+  "use-item",
+  "use-block",
+  "strike-block",
+  "use-body",
+  "strike-body",
+  "mount",
+  "dismount",
+  "sneak",
+  "jump",
+  "drop",
+  "wait",
+] as const;
+export type PlayInput = (typeof PLAY_INPUTS)[number];
+
+/** What a step of a play acts on, resolved by the build (spec-0147 §9). */
+export type PlayTarget =
+  | { readonly cell: Vec3Tuple }
+  | { readonly area: { readonly lo: Vec3Tuple; readonly hi: Vec3Tuple }; readonly tile: Vec3Tuple }
+  | { readonly body: string };
+
+/**
+ * A stack a step yields (spec-0147 §3.2): the document's own `Stack`, whose
+ * keys are the document's `STACK_FIELDS`, held by {@link PLAY_STACK_KEYS}. The harness hands `item` and `count`; a
+ * key beyond them is named, never silently dropped.
+ */
+export interface PlayStack {
+  readonly item: string;
+  readonly count: number;
+  /** The stack's other keys, in the order the stack wrote them. */
+  readonly beyond: readonly string[];
+}
+
+/** One step of a play: one input, every stance and target resolved (spec-0147 §9). */
+export interface PlayStepInput {
+  readonly do: PlayInput;
+  /** Where the body stands to make the input, for the kinds that stand somewhere. */
+  readonly stand?: Vec3Tuple;
+  readonly target?: PlayTarget;
+  /** The held item of `hold`, `use-item` and `drop`; on an act, what the main hand holds (`with`). */
+  readonly item?: string;
+  /** `use-item`'s ticks of a held use, and `wait`'s ticks. */
+  readonly for?: number;
+  /** The vehicle a `mount` boards, and the one every step made while mounted is made on. */
+  readonly aboard?: string;
+  /** `sneak`: held or released. */
+  readonly held?: boolean;
+  /** `drop`: the whole stack rather than one. */
+  readonly all?: boolean;
+  /** The result is applied by command, and the input is not made (spec-0147 §2.4). */
+  readonly granted: boolean;
+  readonly yields?: PlayStack;
+}
+
+/**
+ * spec-0147 §9: a play the party is **granted whole**. No executor performs a
+ * play's steps before the bot does: at this step the harness asks every
+ * `given` term, moves to `transport`, hands itself each step's `yields`, runs
+ * `grant.function` between `grant.before` and `grant.after`, and records the
+ * play as granted — never performed, and never a proof of its premise.
+ */
+export interface PlayStep extends Pursued {
+  readonly action: "play";
+  /** The `play/<id>` granted. */
+  readonly play: string;
+  /** The premise's hash (spec-0147 §7): 64 hex digits. */
+  readonly premise: string;
+  /** What the play is for: the objective or the trigger the next `when` step waits on. */
+  readonly for: { readonly objective: string } | { readonly trigger: string };
+  /** The terms that hold in front of the play. */
+  readonly given: readonly GateTerm[];
+  /** Ticks after the last step by which `then` holds. */
+  readonly within: number;
+  /** Where the party goes on from. */
+  readonly transport: Vec3Tuple;
+  readonly steps: readonly PlayStepInput[];
+  readonly then: { readonly condition: string };
+  readonly grant: {
+    /** The engine's own function for what the play is for, namespaced. */
+    readonly function: string;
+    readonly before: readonly GateTerm[];
+    readonly after: readonly GateTerm[];
+  };
+}
+
 /** The kinds of vehicle a ride step names (spec-0135 §1). */
 export const VEHICLE_KINDS = ["boat", "minecart", "mount"] as const;
 export type VehicleKind = (typeof VEHICLE_KINDS)[number];
@@ -858,6 +960,7 @@ export type Step =
   | ExpireStep
   | RideStep
   | WhenStep
+  | PlayStep
   | AssertCompleteStep;
 
 /**
@@ -2084,6 +2187,14 @@ function parseStepBody(value: unknown, pointer: string): Step {
         ...presentationFields(obj, pointer),
       };
     }
+    case "play": {
+      rejectUnknownKeys(
+        obj,
+        ["action", "play", "premise", "for", "given", "within", "transport", "steps", "then", "grant"],
+        pointer,
+      );
+      return parsePlayStep(obj, pointer);
+    }
     case "ride": {
       rejectUnknownKeys(
         obj,
@@ -2193,6 +2304,221 @@ function parseStepBody(value: unknown, pointer: string): Step {
  * {@link CriticalPathParseError} on any structural fault. Does NOT check step
  * ordering invariants — see `validateStepOrder` in `sequencer.ts`.
  */
+/** The keys of a document `Stack` (`dsl::STACK_FIELDS`): what a `yields` may carry. */
+export const PLAY_STACK_KEYS = [
+  "item",
+  "count",
+  "name",
+  "enchantments",
+  "contents",
+  "fireworks",
+  "components",
+] as const;
+
+/** The acts a `yields` may stand on, and the only kinds `granted` may name besides `go` (spec-0147 §2.4). */
+const PLAY_ACTS_WITH_RESULT = ["use-item", "use-block", "use-body", "strike-body"] as const;
+
+/** What each input's step carries beyond `do` and `granted`: the fields it requires, then those it may. */
+const PLAY_INPUT_FIELDS: Record<PlayInput, { required: readonly string[]; optional: readonly string[] }> = {
+  go: { required: ["stand"], optional: ["target", "aboard"] },
+  look: { required: ["stand", "target"], optional: ["aboard"] },
+  hold: { required: ["item"], optional: ["aboard"] },
+  "use-item": { required: ["item"], optional: ["for", "yields", "aboard"] },
+  "use-block": { required: ["stand", "target"], optional: ["item", "yields", "aboard"] },
+  "strike-block": { required: ["stand", "target"], optional: ["item", "aboard"] },
+  "use-body": { required: ["stand", "target"], optional: ["item", "yields", "aboard"] },
+  "strike-body": { required: ["stand", "target"], optional: ["item", "yields", "aboard"] },
+  mount: { required: ["stand", "target", "aboard"], optional: [] },
+  dismount: { required: [], optional: ["aboard"] },
+  sneak: { required: ["held"], optional: ["aboard"] },
+  jump: { required: [], optional: ["aboard"] },
+  drop: { required: ["item"], optional: ["all", "aboard"] },
+  wait: { required: ["for"], optional: ["aboard"] },
+};
+
+function requireHexDigest(obj: Record<string, unknown>, key: string, pointer: string): string {
+  const value = requireString(obj, key, pointer);
+  if (!/^[0-9a-f]{64}$/.test(value)) {
+    fail(`${pointer}/${key}`, `must be 64 lowercase hex digits (a SHA-256), got ${JSON.stringify(value)}`);
+  }
+  return value;
+}
+
+function requireTicks(obj: Record<string, unknown>, key: string, pointer: string): number {
+  const value = obj[key];
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
+    fail(`${pointer}/${key}`, `must be a positive integer, got ${describe(value)}`);
+  }
+  return value;
+}
+
+function parsePlayTarget(value: unknown, pointer: string): PlayTarget {
+  const t = requireObject(value, pointer);
+  const keys = Object.keys(t);
+  if (keys.length === 0 || keys.some((k) => !["cell", "area", "tile", "body"].includes(k))) {
+    fail(pointer, "names exactly one of `cell`, `area` (with its `tile`) and `body`");
+  }
+  if (t["cell"] !== undefined) {
+    rejectUnknownKeys(t, ["cell"], pointer);
+    return { cell: requireVec3(t, "cell", pointer) };
+  }
+  if (t["body"] !== undefined) {
+    rejectUnknownKeys(t, ["body"], pointer);
+    return { body: requireString(t, "body", pointer) };
+  }
+  rejectUnknownKeys(t, ["area", "tile"], pointer);
+  if (t["area"] === undefined || t["tile"] === undefined) {
+    fail(pointer, "an area target names its `area` and the `tile` of it that takes the click, together");
+  }
+  const area = requireObject(t["area"], `${pointer}/area`);
+  rejectUnknownKeys(area, ["lo", "hi"], `${pointer}/area`);
+  return {
+    area: { lo: requireVec3(area, "lo", `${pointer}/area`), hi: requireVec3(area, "hi", `${pointer}/area`) },
+    tile: requireVec3(t, "tile", pointer),
+  };
+}
+
+function parsePlayStack(value: unknown, pointer: string): PlayStack {
+  const o = requireObject(value, pointer);
+  rejectUnknownKeys(o, PLAY_STACK_KEYS, pointer);
+  const count = o["count"] === undefined ? 1 : requireTicks(o, "count", pointer);
+  return {
+    item: requireString(o, "item", pointer),
+    count,
+    beyond: Object.keys(o).filter((k) => k !== "item" && k !== "count"),
+  };
+}
+
+function parsePlayInput(value: unknown, pointer: string): PlayStepInput {
+  const o = requireObject(value, pointer);
+  const kind = o["do"];
+  if (typeof kind !== "string" || !(PLAY_INPUTS as readonly string[]).includes(kind)) {
+    fail(
+      `${pointer}/do`,
+      `must be one of ${PLAY_INPUTS.join(", ")}, got ${JSON.stringify(kind)} — this harness ` +
+        "knows no other input of a player",
+    );
+  }
+  const input = kind as PlayInput;
+  const fields = PLAY_INPUT_FIELDS[input];
+  rejectUnknownKeys(o, ["do", "granted", ...fields.required, ...fields.optional], pointer);
+  for (const key of fields.required) {
+    if (o[key] === undefined) fail(`${pointer}/${key}`, `is required on a \`${input}\` step`);
+  }
+  const granted = o["granted"];
+  if (typeof granted !== "boolean") fail(`${pointer}/granted`, `must be a boolean, got ${describe(granted)}`);
+  const yields = o["yields"] === undefined ? undefined : parsePlayStack(o["yields"], `${pointer}/yields`);
+  if (granted) {
+    const isAct = (PLAY_ACTS_WITH_RESULT as readonly string[]).includes(input);
+    if (!(input === "go" || (isAct && yields !== undefined))) {
+      fail(
+        `${pointer}/granted`,
+        isAct || (input as string) === "go"
+          ? `a granted \`${input}\` states a \`yields\`: a grant with no result grants nothing`
+          : `no \`${input}\` step has a result to apply, so none is granted`,
+      );
+    }
+  }
+  const text = (key: string): string | undefined => (o[key] === undefined ? undefined : requireString(o, key, pointer));
+  const bool = (key: string): boolean | undefined => {
+    const v = o[key];
+    if (v === undefined) return undefined;
+    if (typeof v !== "boolean") fail(`${pointer}/${key}`, `must be a boolean, got ${describe(v)}`);
+    return v;
+  };
+  const stand = o["stand"] === undefined ? undefined : requireVec3(o, "stand", pointer);
+  const target = o["target"] === undefined ? undefined : parsePlayTarget(o["target"], `${pointer}/target`);
+  const item = text("item");
+  const aboard = text("aboard");
+  const held = bool("held");
+  const all = bool("all");
+  const ticks = o["for"] === undefined ? undefined : requireTicks(o, "for", pointer);
+  if (aboard !== undefined && !/^vehicle\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(aboard)) {
+    fail(`${pointer}/aboard`, `must be a \`vehicle/<kebab>\` id, got ${JSON.stringify(aboard)}`);
+  }
+  return {
+    do: input,
+    ...(stand === undefined ? {} : { stand }),
+    ...(target === undefined ? {} : { target }),
+    ...(item === undefined ? {} : { item }),
+    ...(ticks === undefined ? {} : { for: ticks }),
+    ...(aboard === undefined ? {} : { aboard }),
+    ...(held === undefined ? {} : { held }),
+    ...(all === undefined ? {} : { all }),
+    granted,
+    ...(yields === undefined ? {} : { yields }),
+  };
+}
+
+/** A `play` step (spec-0147 §9), every field required whole: a play the bot cannot grant is refused. */
+function parsePlayStep(obj: Record<string, unknown>, pointer: string): PlayStep {
+  const play = requireString(obj, "play", pointer);
+  if (!/^play\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(play)) {
+    fail(`${pointer}/play`, `must be a \`play/<kebab>\` id, got ${JSON.stringify(play)}`);
+  }
+  const forOf = requireObject(obj["for"], `${pointer}/for`);
+  rejectUnknownKeys(forOf, ["objective", "trigger"], `${pointer}/for`);
+  if ((forOf["objective"] === undefined) === (forOf["trigger"] === undefined)) {
+    fail(`${pointer}/for`, "names exactly one of `objective` and `trigger`");
+  }
+  let waits: PlayStep["for"];
+  if (forOf["objective"] !== undefined) {
+    waits = { objective: requireObjectiveId(forOf, `${pointer}/for`) };
+  } else {
+    const trigger = requireString(forOf, "trigger", `${pointer}/for`);
+    if (!/^trigger\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(trigger)) {
+      fail(`${pointer}/for/trigger`, `must be a \`trigger/<kebab>\` id, got ${JSON.stringify(trigger)}`);
+    }
+    waits = { trigger };
+  }
+  const terms = (holder: Record<string, unknown>, key: string, at: string): GateTerm[] => {
+    const raw = holder[key];
+    if (!Array.isArray(raw)) fail(`${at}/${key}`, `must be an array, got ${describe(raw)}`);
+    return raw.map((t, i) => requireTerm(t, `${at}/${key}/${i}`));
+  };
+  const given = terms(obj, "given", pointer);
+  const rawSteps = obj["steps"];
+  if (!Array.isArray(rawSteps) || rawSteps.length === 0) {
+    fail(`${pointer}/steps`, `must be a non-empty array, got ${describe(rawSteps)}`);
+  }
+  const steps = rawSteps.map((s, i) => parsePlayInput(s, `${pointer}/steps/${i}`));
+  const then = requireObject(obj["then"], `${pointer}/then`);
+  rejectUnknownKeys(then, ["condition"], `${pointer}/then`);
+  const condition = requireString(then, "condition", `${pointer}/then`);
+  if (!/^condition\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(condition)) {
+    fail(`${pointer}/then/condition`, `must be a \`condition/<kebab>\` id, got ${JSON.stringify(condition)}`);
+  }
+  const grant = requireObject(obj["grant"], `${pointer}/grant`);
+  rejectUnknownKeys(grant, ["function", "before", "after"], `${pointer}/grant`);
+  const fn = requireString(grant, "function", `${pointer}/grant`);
+  if (!/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(fn)) {
+    fail(`${pointer}/grant/function`, `must be a namespaced function id, got ${JSON.stringify(fn)}`);
+  }
+  const before = terms(grant, "before", `${pointer}/grant`);
+  const after = terms(grant, "after", `${pointer}/grant`);
+  if (after.length === 0) {
+    fail(
+      `${pointer}/grant/after`,
+      "a grant that changes nothing asserts nothing — the compiler exports no play whose completion leaves no term",
+    );
+  }
+  if (before.length !== after.length) {
+    fail(`${pointer}/grant/before`, `must name the same ${after.length} term(s) as \`after\`, got ${before.length}`);
+  }
+  return {
+    action: "play",
+    play,
+    premise: requireHexDigest(obj, "premise", pointer),
+    for: waits,
+    given,
+    within: requireTicks(obj, "within", pointer),
+    transport: requireVec3(obj, "transport", pointer),
+    steps,
+    then: { condition },
+    grant: { function: fn, before, after },
+  };
+}
+
 /**
  * The index of the step whose carry a `completed_on_landing` reach at `index`
  * completes on: the nearest earlier step that is not a `rest` (a bonfire rest is

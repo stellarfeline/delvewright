@@ -211,23 +211,38 @@ The hash covers what a trial of the play would read of the campaign and nothing 
 
 ## 8. The ledger **[authored, under Vacuity]**
 
-`delvec validate` and `delvec build` print `play binding: P play(s) — S step(s) (by kind), g granted; performed at M site(s) on N path(s); L leg(s) proven, C click(s) proven, I item(s) in supply (by source), W window(s) opened; yields: r read, s stated, a applied; K condition(s) stated`, zeroes included; `delvec validate` prints the counts that need no world and says which it left to the build. The build prints the `premises:` line of §6 and writes `validation/plays.json`: the counts, and a row per play with its id, its premise hash, what rests on it (each objective, trigger and step, by pointer), each performance (path, position, the stance and target of each step, the supply of each item), each step's kind and whether it is performed or granted, and the SHA-256 of the canonical form of the row. A campaign that declares no play prints both lines with zeroes and writes the file with no row.
+`delvec validate` and `delvec build` print `play binding: P play(s) — S step(s) (by kind), g granted; performed at M site(s) on N path(s); L leg(s) proven, C click(s) proven, I item(s) in supply (by source), W window(s) opened; yields: r read, s stated, a applied; K condition(s) stated`, zeroes included; `delvec validate` prints the counts that need no world and says which it left to the build. The build prints the `premises:` line of §6 and writes `validation/plays.json`: the counts, and a row per play with its id, its premise hash, what rests on it (each objective, trigger and step, by pointer), each performance (path, position, the stance and target of each step, the supply of each item), each step's kind and whether it is performed or granted, and the SHA-256 of the canonical form of the row.
+
+`validation/plays.json` is one object: `stated` (the plays declared), `tried` and `untried` (which sum to `stated`), and `plays`, one row per play in the order `plays[]` declares them. A row is `{ "id": "play/<kebab>", "premise": "<64 hex>", "rests_on": [ "<pointer>", … ], "performances": [ … ], "steps": [ { "do": …, "granted": bool }, … ], "sha256": "<64 hex>" }`, where each `rests_on` entry is the id of an objective or a trigger, or the JSON pointer of a step, that reads the condition the play leaves true. The staging gate reads `stated`, `plays[].id`, `plays[].premise` and `plays[].rests_on`; it counts the rows and refuses a record whose `stated` disagrees with them, whose ids repeat or whose hash is not 64 hex digits, and it asks the trial ledger about each `premise`, never about the file's own `tried`. The SHA-256 of the file's bytes is `proven.premises.plays_sha256` in the admission token. A campaign that declares no play prints both lines with zeroes and writes the file with no row.
 
 ## 9. The exported path **[authored]**
 
-`critical-path.json` and each `validation/world-path-*.json` move to format 21. One step kind is added, `play`, in front of the step that owes it:
+`critical-path.json` and each `validation/world-path-*.json` move to format 21. One step kind is added, `play`, in front of the step that owes it. The wire tag of a step is `action`, as for every step of the format, and every step carries `pursuers`:
 
 ```
-{ "kind": "play", "play": "play/<id>", "premise": "<sha256>", "for": { "objective": … } | { "trigger": … },
+{ "action": "play", "play": "play/<id>", "premise": "<sha256>", "for": { "objective": … } | { "trigger": … },
   "given": [ term, … ], "within": ticks, "transport": [x, y, z],
-  "steps": [ { "do": …, "stand"?: [x, y, z], "target"?: { "cell": … } | { "area": … , "tile": … } | { "body": selector }, "item"?: …, "for"?: …, "aboard"?: "vehicle/<id>", "granted": bool, "yields"?: stack } … ],
+  "steps": [ step, … ],
   "then": { "condition": "condition/<id>" },
-  "grant": { "function": "<the engine's own function for what the play is for>", "before": [ term, … ], "after": [ term, … ] } }
+  "grant": { "function": "<the engine's own function for what the play is for>", "before": [ term, … ], "after": [ term, … ] },
+  "pursuers": [] }
 ```
+
+A `term` is the scoreboard term a `mock` step carries (`{objective, holder, min, max, negate}`), `grant.function` is namespaced as a `mock` step's is, and `after` is never empty and pairs with `before` term for term. Each step of `steps` is one input of §2.1, resolved:
+
+```
+{ "do": <the fourteen>, "granted": bool,
+  "stand"?: [x, y, z],
+  "target"?: { "cell": [x, y, z] } | { "area": { "lo": [x, y, z], "hi": [x, y, z] }, "tile": [x, y, z] } | { "body": "<selector>" },
+  "item"?: "minecraft:…", "for"?: ticks, "aboard"?: "vehicle/<id>", "held"?: bool, "all"?: bool,
+  "yields"?: stack }
+```
+
+`stand` is the stance, `target` what the input acts on (`tile` is the cell of an area that takes the click), `item` the held item of `hold`, `use-item` and `drop` and, on an act, its `with`, `for` the ticks of a held `use-item` and of a `wait`, `aboard` the vehicle a `mount` boards and the one every step made while mounted is made on, `held` a `sneak`'s state, `all` a `drop` of the whole stack, `yields` the stack the act leaves in the party's hands, as the document writes a `Stack`. A kind takes exactly the fields it needs: `go` a `stand` (and may name its `target`); `look`, `use-block`, `strike-block`, `use-body`, `strike-body` a `stand` and a `target`; `mount` a `stand`, a `target` (the vehicle's body) and `aboard`; `hold` and `drop` an `item`; `sneak` a `held`; `wait` a `for`; `dismount` and `jump` none. `granted` is true only on a `go`, or on an act that states a `yields`.
 
 - **Everything a performer needs is in the step**: every stance and target is resolved, every term is a scoreboard term as a `mock` step's is, `transport` is where the party goes on from. Step 7 changes the harness and not this record.
 - **The `when` step that follows is unchanged.** A `when` objective's step, or the `when` step of a trigger performed as an act, stands after the play exactly as spec-0145 exports it.
-- **The harness, in this step, grants a play whole.** No executor performs a play's steps before step 7. At a `play` step the harness asks every `given` term and fails the step if one does not hold (the build proved it holds there); moves itself to `transport` and hands itself each `yields` by command, as it hands itself a gathered item today; runs `grant.function` between its `before` and `after` terms, as a `mock` step runs an act's function (`complete_<obj>` for a `when` objective, `trig_<id>` for a `when` trigger); and records the play in the run report as `granted`, with its premise hash, never as performed. The run report states the count of plays granted and the count performed, the second zero. This is ADR-0041 §4.6's granted step — a result applied by command, as a fight's is today — applied to the whole play until something can perform one.
+- **The harness, in this step, grants a play whole.** No executor performs a play's steps before step 7. At a `play` step the harness asks every `given` term and fails the step if one does not hold (the build proved it holds there); moves itself to `transport` and hands itself each `yields` by command, as it hands itself a gathered item today; runs `grant.function` between its `before` and `after` terms, as a `mock` step runs an act's function (`complete_<obj>` for a `when` objective, `trig_<id>` for a `when` trigger); and records the play in the run report as `granted`, with its premise hash, never as performed. The run report states, under `plays`, the count of plays granted and the count performed (the second zero) and a row per play: its id, premise hash, what it is for, its step counts, the stacks handed and the verdict. The move is a `/tp` to the centre of the `transport` cell and a hand-over is `/give @s <item> <count>`: a key of a `yields` stack beyond `item` and `count` is not carried by that command, and the row names it under `bare`. A `when` trigger the grant has already fired is not owed a second marker: the grant's arrival is the step's own, so a performance past the first waits for no fresh one. This is ADR-0041 §4.6's granted step — a result applied by command, as a fight's is today — applied to the whole play until something can perform one.
 - **A granted play is not a proof of its premise**, and nothing reads it as one: the staging gate's refusal of §6 reads the build, not the run.
 - A harness handed a format it does not know, or a `do` it does not know, refuses, as it refuses an unknown step kind today.
 
@@ -285,7 +300,7 @@ Read, with the site: the 66 packets and the fields named in §2.2 (`minecraft-da
 
 Unsupported, each owed by a named round before anything is entered as measured, with its read site in the pinned jar or a run on the pinned server recorded in `docs/reference/authored-content.md`:
 
-- **U1** what the values of `block_dig`'s `status` and `use_entity`'s `mouse` mean: which is the start of a strike, a drop of one, a drop of all, the release of a held use, an interact and an attack. The protocol table names the fields and not the values. Owed by round 3, which exports them.
+- **U1** what the values of `block_dig`'s `status` and `use_entity`'s `mouse` mean: which is the start of a strike, a drop of one, a drop of all, the release of a held use, an interact and an attack. The protocol table names the fields and not the values. Read in round 3, from the pinned jar, into `docs/reference/authored-content.md`: `block_dig` 0 starts a strike, 3 drops the stack, 4 drops one, 5 releases a held use; `use_entity` 0 interacts, 1 attacks, 2 interacts at a point.
 - **U2** that every item's use on a block that would place or break is refused to an adventure-mode player without `can_place_on` or `can_break`, beyond the bucket that is read. §2.2's statement that a performed step changes no block but an entry's own state rests on it. Owed by round 2.
 - **U3** the reach the game gives a use and a blow, on a block and on a body, on foot. The engine has constants for both that its click proofs use; whether they are recorded with a read site is for round 2 to establish, and to read if not.
 - **U4** that a `use_item` held and released is what a bow, food and a spyglass take. Nothing is proven from it: `for` is exported and no proof reads it. Owed by nobody, and stands named.
