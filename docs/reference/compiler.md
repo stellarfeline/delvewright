@@ -5666,8 +5666,8 @@ block under a seal or a later template, a gate's block before the world-load
 clear, a falling block where it was placed before it settles, the block an
 edit batch applied at load replaces — kept where the step that replaces it is
 decided, `assembled::placed_blocks`' sweep, `assemble`'s settle,
-`edit::write_cell` and the replay's resettle) (`sculk::possible` over
-`signal::model_writes`, asked of many cells through `sculk::MayHold`, which
+`edit::write_cell` and the replay's resettle) (`mayhold::possible` over
+`signal::model_writes`, asked of many cells through `mayhold::MayHold`, which
 indexes the writes by section and gives `possible`'s answer). The
 build prints `DW1047 binding: …` before the verdict and writes
 `validation/signal.json`; every door a piece enters by (`signal::DOORS`) asks

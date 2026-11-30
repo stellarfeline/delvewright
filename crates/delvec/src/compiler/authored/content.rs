@@ -488,15 +488,16 @@ impl Binding {
     }
 }
 
-/// One text, judged: each name resolved (or refused) and the text with each
-/// replaced by `expand`.
+/// One text, judged: each name resolved (or refused), the text with each
+/// replaced by `expand`, the lines whose name was refused, and where each
+/// replacement lies in the text.
 fn named_text(
     f: &Shipped,
     mut resolve: impl FnMut(NameKind, &str) -> Result<String, String>,
     names_seen: &mut BTreeMap<NameKind, usize>,
     diags: &mut Vec<Diagnostic>,
     code_at: impl Fn(usize, usize) -> String,
-) -> (String, BTreeSet<usize>) {
+) -> (String, BTreeSet<usize>, Vec<names::Placed>) {
     let mut refused: BTreeSet<usize> = BTreeSet::new();
     for m in names::scan(&f.text).into_iter().filter_map(Result::err) {
         refused.insert(m.line);
@@ -511,7 +512,7 @@ fn named_text(
             ),
         ));
     }
-    let (text, _) = names::replace(&f.text, |n| {
+    let (text, placed) = names::replace_placed(&f.text, |n| {
         if f.kind.json && n.kind != NameKind::Own {
             refused.insert(n.line);
             diags.push(Diagnostic::error(
@@ -546,7 +547,34 @@ fn named_text(
             }
         }
     });
-    (text, refused)
+    (text, refused, placed)
+}
+
+/// Each line of a replaced text with its 1-based number and the names whose
+/// replacements lie in it, their ranges taken from the line's start, as
+/// [`str::lines`] splits it.
+fn placed_lines<'t>(
+    text: &'t str,
+    placed: &[names::Placed],
+) -> Vec<(usize, &'t str, Vec<names::Placed>)> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, raw) in text.split_inclusive('\n').enumerate() {
+        let line = raw.strip_suffix('\n').unwrap_or(raw);
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let end = start + line.len();
+        let names = placed
+            .iter()
+            .filter(|p| p.at.start >= start && p.at.end <= end)
+            .map(|p| names::Placed {
+                name: p.name.clone(),
+                at: p.at.start - start..p.at.end - start,
+            })
+            .collect();
+        out.push((i + 1, line, names));
+        start += raw.len();
+    }
+    out
 }
 
 /// Judge every line of a function, and the values of a function tag. A line
@@ -554,7 +582,7 @@ fn named_text(
 /// refusal is the name's.
 fn judge_file(
     f: &Shipped,
-    (text, refused): (&str, &BTreeSet<usize>),
+    (text, refused, placed): (&str, &BTreeSet<usize>, &[names::Placed]),
     judge: &Judge<'_>,
     tree: &CommandTree,
     b: &mut Binding,
@@ -562,7 +590,8 @@ fn judge_file(
 ) {
     if f.kind.dir == "function" {
         b.functions += 1;
-        for (i, line) in text.lines().enumerate() {
+        for (n, line, names) in placed_lines(text, placed) {
+            let i = n - 1;
             let t = line.trim();
             if t.is_empty() || t.starts_with('#') {
                 continue;
@@ -571,7 +600,11 @@ fn judge_file(
             if refused.contains(&(i + 1)) {
                 continue;
             }
-            let (findings, Counts { stores, calls }) = judge.line(tree, line);
+            let written = super::reading::Line {
+                text: line,
+                names: &names,
+            };
+            let (findings, Counts { stores, calls }) = judge.written(tree, &written);
             b.stores += stores;
             b.calls += calls;
             for fd in findings {
@@ -688,14 +721,21 @@ pub fn check(
     };
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
-        let (text, refused) = named_text(
+        let (text, refused, placed) = named_text(
             f,
             |k, id| offers.resolves(k, id).map(|()| offers.stand_in(k, id)),
             &mut b.names,
             &mut diags,
             |l, col| format!("{}:{l}:{col}", f.rel),
         );
-        judge_file(f, (&text, &refused), &judge, tree, &mut b, &mut diags);
+        judge_file(
+            f,
+            (&text, &refused, &placed),
+            &judge,
+            tree,
+            &mut b,
+            &mut diags,
+        );
     }
     judge_runs(c, &own, &mut b, &mut diags);
     (diags, b)
@@ -786,14 +826,21 @@ pub fn ship(
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
         let mut diags = Vec::new();
-        let (text, refused) = named_text(
+        let (text, refused, placed) = named_text(
             f,
             |k, id| names::expand(plan, k, id),
             &mut b.names,
             &mut diags,
             |l, col| format!("{}:{l}:{col}", f.rel),
         );
-        judge_file(f, (&text, &refused), &judge, tree, &mut b, &mut diags);
+        judge_file(
+            f,
+            (&text, &refused, &placed),
+            &judge,
+            tree,
+            &mut b,
+            &mut diags,
+        );
         if let Some(d) = diags.into_iter().next() {
             let code = super::code_of(&d.code).unwrap_or(DW_NAME_UNRESOLVED);
             return Err(refusal(code, format!("{} (at {})", d.message, d.path)));

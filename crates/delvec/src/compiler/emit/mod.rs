@@ -710,12 +710,12 @@ fn emit_all(
     // relight fixtures — what the emitter fires by command. The binding line
     // prints before the verdict, zeroes included.
     let dispense_acts = {
-        let mut writes = crate::compiler::sculk::runtime_writes(plan);
+        let mut writes = crate::compiler::mayhold::runtime_writes(plan);
         writes.extend(
             relight
                 .placements
                 .iter()
-                .map(|f| crate::compiler::sculk::Write {
+                .map(|f| crate::compiler::mayhold::Write {
                     region: (f.pos, f.pos),
                     block: f.block.clone(),
                     label: "a relight fixture set at setup".to_string(),
@@ -2291,8 +2291,8 @@ fn signal_writes(
     payloads: &trap::PayloadPlans,
     plan: &Plan,
     assembled: &crate::compiler::assembled::Assembled,
-) -> Vec<crate::compiler::sculk::Write> {
-    use crate::compiler::sculk::Write;
+) -> Vec<crate::compiler::mayhold::Write> {
+    use crate::compiler::mayhold::Write;
     let mut out = Vec::new();
     for eff in effect::all_campaign_effects(plan.campaign) {
         let Some((_, falling, floor)) = eff.collapse() else {

@@ -5,6 +5,10 @@
 //! the write class of each clause ([`WriteTable`]: `DW1149`, `DW1150`,
 //! `DW1151`), and the store names a write reaches ([`Reserved`], `DW1150`).
 //!
+//! A clause of one of the four facts is read (spec-0148 §2.1,
+//! [`super::reading`]) and judged by its fact's own file — [`super::space`],
+//! [`super::bodies`], [`super::holdings`], [`super::harm`] — with its reading.
+//!
 //! Where a line has more than one parse each is judged and the findings of
 //! every parse stand together, so the most adverse judgement stands.
 
@@ -12,6 +16,8 @@ use std::collections::BTreeSet;
 
 use delvewright_dsl::DwCode;
 
+use super::forms::FormTable;
+use super::reading::{Line, WriteReading, read_parse};
 use super::{
     DW_AUTHORED_ENGINE_STATE, DW_AUTHORED_ID_UNKNOWN, DW_AUTHORED_LINE_INVALID, DW_AUTHORED_SERVER,
     DW_AUTHORED_WRITE_REACHES_PROOFS, WriteClass,
@@ -85,8 +91,17 @@ fn head(token: &str) -> &str {
 }
 
 impl Judge<'_> {
-    /// **Judge one line.** Blank lines and comments have no finding.
+    /// **Judge one line** that held no name. Blank lines and comments have
+    /// no finding.
     pub fn line(&self, tree: &CommandTree, line: &str) -> (BTreeSet<Finding>, Counts) {
+        self.written(tree, &Line::bare(line))
+    }
+
+    /// **Judge one line**, its names' replacements placed in it so a write's
+    /// target is read through them (spec-0148 §2.1). Blank lines and comments
+    /// have no finding.
+    pub fn written(&self, tree: &CommandTree, written: &Line<'_>) -> (BTreeSet<Finding>, Counts) {
+        let line = written.text;
         let mut out = BTreeSet::new();
         let mut counts = Counts::default();
         let parses = match tree.parse_line(line) {
@@ -113,8 +128,17 @@ impl Judge<'_> {
         let mut classes: BTreeSet<WriteClass> = BTreeSet::new();
         for (i, parse) in parses.iter().enumerate() {
             let mut c = Counts::default();
-            for clause in &parse.clauses {
-                self.clause(table, clause, line, &mut out, &mut c, &mut classes);
+            let readings = read_parse(parse, written, FormTable::pinned());
+            for (k, clause) in parse.clauses.iter().enumerate() {
+                let reading = readings.iter().find(|r| r.clause == k);
+                self.clause(
+                    table,
+                    (clause, reading),
+                    line,
+                    &mut out,
+                    &mut c,
+                    &mut classes,
+                );
             }
             self.ids(parse, line, &mut out);
             if i == 0 {
@@ -127,7 +151,7 @@ impl Judge<'_> {
     fn clause(
         &self,
         table: &WriteTable,
-        clause: &Clause,
+        (clause, reading): (&Clause, Option<&WriteReading<'_>>),
         line: &str,
         out: &mut BTreeSet<Finding>,
         counts: &mut Counts,
@@ -188,21 +212,31 @@ impl Judge<'_> {
                     }
                 }
             }
-            WriteClass::Space
-            | WriteClass::Bodies
-            | WriteClass::Holdings
-            | WriteClass::Harm
-            | WriteClass::Any => {
-                out.insert(Finding {
-                    code: DW_AUTHORED_WRITE_REACHES_PROOFS,
-                    message: format!(
-                        "`{line}`: the clause `{path}` is classed `{}` ({row}): it {}, which the \
-                         proof model holds, and the step that reads or bounds such a write has \
-                         not landed. Remove the line, or let the campaign's documents say it",
-                        classed.class.word(),
-                        fact(classed.class)
-                    ),
-                });
+            WriteClass::Space | WriteClass::Bodies | WriteClass::Holdings | WriteClass::Harm => {
+                let said = Said {
+                    line,
+                    path: &path,
+                    row: &row,
+                };
+                let reading = reading.expect("a clause of the four facts is read");
+                let found = match classed.class {
+                    WriteClass::Space => super::space::judge(reading, &said),
+                    WriteClass::Bodies => super::bodies::judge(reading, &said),
+                    WriteClass::Holdings => super::holdings::judge(reading, &said),
+                    _ => super::harm::judge(reading, &said),
+                };
+                out.extend(found);
+            }
+            WriteClass::Any => {
+                out.insert(reaches_proofs(
+                    WriteClass::Any,
+                    "may write any fact, since nothing measured says it does not",
+                    &Said {
+                        line,
+                        path: &path,
+                        row: &row,
+                    },
+                ));
             }
             WriteClass::Engine => {
                 out.insert(Finding {
@@ -393,14 +427,30 @@ fn row_words(c: &Classed<'_>) -> String {
     }
 }
 
-/// What a proof-model class writes, in words.
-fn fact(class: WriteClass) -> &'static str {
-    match class {
-        WriteClass::Space => "writes the world's blocks (Space)",
-        WriteClass::Bodies => "moves, makes or changes a body (Bodies)",
-        WriteClass::Holdings => "changes what a player holds (Holdings)",
-        WriteClass::Harm => "harms a body (Harm)",
-        _ => "may write any fact, since nothing measured says it does not",
+/// A clause as a refusal names it: the line, the clause's path, and the row
+/// of the write table that classes it, in words.
+pub struct Said<'a> {
+    /// The line, trimmed.
+    pub line: &'a str,
+    /// The clause's path of node names.
+    pub path: &'a str,
+    /// The row that classes it, in words.
+    pub row: &'a str,
+}
+
+/// **The refusal of a write that reaches the proof model** (`DW1149`): what a
+/// clause of class `class`, which `writes` in words, meets where it is neither
+/// read nor bounded.
+pub(super) fn reaches_proofs(class: WriteClass, writes: &str, said: &Said<'_>) -> Finding {
+    let Said { line, path, row } = said;
+    Finding {
+        code: DW_AUTHORED_WRITE_REACHES_PROOFS,
+        message: format!(
+            "`{line}`: the clause `{path}` is classed `{}` ({row}): it {writes}, which the proof \
+             model holds, and the step that reads or bounds such a write has not landed. Remove \
+             the line, or let the campaign's documents say it",
+            class.word(),
+        ),
     }
 }
 

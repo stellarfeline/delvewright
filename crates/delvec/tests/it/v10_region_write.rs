@@ -411,7 +411,7 @@ fn the_sculk_proofs_judge_a_runtime_write_whatever_the_walk_makes_of_it() {
     let (c, dir) = doorway_filled_with_in("sculk", vein);
     let prefabs = PrefabRegistry::load_dir(&dir).unwrap();
     let plan = Plan::build(&c, &prefabs).expect("plan builds");
-    let laid = delvec::compiler::sculk::runtime_writes(&plan);
+    let laid = delvec::compiler::mayhold::runtime_writes(&plan);
     assert!(
         laid.iter()
             .any(|w| w.block == vein && w.region == ([3, 65, 6], [5, 67, 6])),
