@@ -209,7 +209,7 @@ impl Target {
 /// stand in it — the bodies and the engine's own boxes — each with its box.
 /// A box set aside (an answer box while its window is open,
 /// [`crate::compiler::bodies::windows_for`]) is not in it.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Scene<'w> {
     world: &'w World,
     things: Vec<Target>,
