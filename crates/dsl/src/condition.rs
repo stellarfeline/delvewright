@@ -102,27 +102,60 @@ impl ClauseAtom {
     }
 }
 
-/// A condition's standing (spec-0145 §4.3).
+/// A condition's standing (spec-0145 §4.3, spec-0147 §4.1).
+///
+/// The first three are the condition's own: what its clauses let the engine
+/// read ([`ConditionRead::standing`]). The fourth is the campaign's: an opaque
+/// condition a play's `then` names is **stated** ([`Conditions::standing`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Standing {
     /// Every atom is a `story` atom that lowers to the gate's terms.
     StoryOnly,
     /// No atom is opaque.
     Derived,
-    /// Some atom is opaque.
+    /// Some atom is opaque, and no play states it.
     Opaque,
+    /// Some atom is opaque, and at least one play names it in `then`: a
+    /// premise the proofs lean on where a step waits on it (spec-0147 §4.1).
+    Stated,
 }
 
 impl Standing {
+    /// The four standings, in the order the binding line counts them.
+    pub const ALL: [Standing; 4] = [
+        Standing::StoryOnly,
+        Standing::Derived,
+        Standing::Opaque,
+        Standing::Stated,
+    ];
+
     /// The standing's word.
     pub fn word(self) -> &'static str {
         match self {
             Standing::StoryOnly => "story-only",
             Standing::Derived => "derived",
             Standing::Opaque => "opaque",
+            Standing::Stated => "stated",
         }
     }
 }
+
+/// **The term a step that waits on a stated condition reads** (spec-0147
+/// §4.2): to a proof that needs the step to act, a stated condition is one
+/// more required term, which no effect sets and which a play performable
+/// where the step stands pays. Spelled so that no flag, datum or condition id
+/// equals it, and so that the gate's shut term (the condition's own id) is a
+/// different term: a gate never leans on a stated condition (§4.1).
+pub fn stated_term(id: &ConditionId) -> FlagId {
+    FlagId(format!("{STATED_PREFIX}{id}"))
+}
+
+/// The condition a [`stated_term`] names, when `term` is one.
+pub fn stated_condition(term: &str) -> Option<&str> {
+    term.strip_prefix(STATED_PREFIX)
+}
+
+const STATED_PREFIX: &str = "stated:";
 
 /// The gate terms a story-only condition lowers to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -389,6 +422,12 @@ impl ConditionRead {
 pub struct Conditions {
     source: Vec<ConditionDecl>,
     read: BTreeMap<ConditionId, ConditionRead>,
+    /// The condition each play's `then` names, in `plays[]` order: what the
+    /// table was told the plays state ([`Self::stating`]).
+    named: Vec<ConditionId>,
+    /// The declared opaque conditions of `named`: the stated ones
+    /// (spec-0147 §4.1).
+    stated: std::collections::BTreeSet<ConditionId>,
 }
 
 static EMPTY: Conditions = Conditions::NONE;
@@ -398,6 +437,8 @@ impl Conditions {
     pub const NONE: Conditions = Conditions {
         source: Vec::new(),
         read: BTreeMap::new(),
+        named: Vec::new(),
+        stated: std::collections::BTreeSet::new(),
     };
 
     /// The table read from `source`, each condition's clauses read by `atom`
@@ -426,7 +467,36 @@ impl Conditions {
         Conditions {
             source: source.to_vec(),
             read,
+            named: Vec::new(),
+            stated: std::collections::BTreeSet::new(),
         }
+    }
+
+    /// **This table, told which conditions the plays name** (spec-0147
+    /// §4.1): `named` is the condition of each play's `then`, in `plays[]`
+    /// order. A named condition that is declared and opaque is stated.
+    pub fn stating(mut self, named: Vec<ConditionId>) -> Conditions {
+        self.stated = named
+            .iter()
+            .filter(|id| {
+                self.read
+                    .get(*id)
+                    .is_some_and(|r| r.standing() == Standing::Opaque)
+            })
+            .cloned()
+            .collect();
+        self.named = named;
+        self
+    }
+
+    /// The condition each play of `c` names in `then`, in `plays[]` order.
+    pub fn named_by_plays(c: &Campaign) -> Vec<ConditionId> {
+        c.quests
+            .content
+            .plays
+            .iter()
+            .map(|p| p.then.condition.clone())
+            .collect()
     }
 
     /// **The campaign's table.** The empty table for a campaign that declares
@@ -444,11 +514,20 @@ impl Conditions {
             return &EMPTY;
         }
         match &c.condition_reading {
-            Some(t) if t.source == *declared => t,
+            Some(t)
+                if t.source == *declared
+                    && t.named.len() == c.quests.content.plays.len()
+                    && t.named
+                        .iter()
+                        .zip(&c.quests.content.plays)
+                        .all(|(n, p)| *n == p.then.condition) =>
+            {
+                t
+            }
             Some(_) => panic!(
                 "the campaign's condition table was read from other declarations than it now \
-                 holds: read it again after changing `conditions` (the compiler's \
-                 `condition::install`)"
+                 holds: read it again after changing `conditions` or a play's `then` (the \
+                 compiler's `condition::install`)"
             ),
             None => panic!(
                 "the campaign declares {} condition(s) and no condition table is installed: \
@@ -467,6 +546,24 @@ impl Conditions {
     /// Every condition, in id order.
     pub fn iter(&self) -> impl Iterator<Item = &ConditionRead> {
         self.read.values()
+    }
+
+    /// **The standing of the condition `id`** in this campaign (spec-0147
+    /// §4.1): its own ([`ConditionRead::standing`]), except that an opaque
+    /// condition a play names is stated. `None` for an undeclared id.
+    pub fn standing(&self, id: &ConditionId) -> Option<Standing> {
+        let r = self.read.get(id)?;
+        Some(if self.stated.contains(id) {
+            Standing::Stated
+        } else {
+            r.standing()
+        })
+    }
+
+    /// Whether the condition `id` is stated (spec-0147 §4.1): declared,
+    /// opaque, and named by a play's `then`.
+    pub fn is_stated(&self, id: &ConditionId) -> bool {
+        self.stated.contains(id)
     }
 
     /// Whether a gate may lean on the condition `id` (spec-0145 §5.1): it is
