@@ -89,9 +89,11 @@ fn every_gallery_branch_path_ends_where_the_delve_ends() {
     let c = parse(&gallery_primary("as-committed", |_| {}));
     let flow = Flow::new(&c);
     let paths = branch_paths(&c);
-    // Binding: the gallery declares two branches and both are reachable; a
-    // strand that is not on them would make the order question vacuous.
-    assert_eq!(paths.len(), 2, "branch paths walked: {paths:?}");
+    // Binding: the gallery declares two branch points of two branches each
+    // (the label read or skipped; the count kept or not, spec-0147 §13) and
+    // all four combinations are reachable; a strand that is not on them would
+    // make the order question vacuous.
+    assert_eq!(paths.len(), 4, "branch paths walked: {paths:?}");
     for (id, p) in &paths {
         let objs = objectives(p);
         assert_eq!(
@@ -122,9 +124,9 @@ fn a_branch_path_that_runs_past_the_ending_does_not_replay() {
         .drain(..)
         .partition(|s| s.quest == "quest/the-reliquary");
     // The reliquary's three looks, its bay door, the one lookout its lid's
-    // quorum walks (the other lapses, spec-0134 §7) and its chest
-    // (spec-0117 §7).
-    assert_eq!(strand.len(), 6, "branch `{id}`");
+    // quorum walks (the other lapses, spec-0134 §7), its chest (spec-0117
+    // §7) and the axolotl it scoops (spec-0147 §13).
+    assert_eq!(strand.len(), 7, "branch `{id}`");
     assert!(
         strand
             .iter()
@@ -140,7 +142,7 @@ fn a_branch_path_that_runs_past_the_ending_does_not_replay() {
         .expect_err("a path with objective steps past `campaign-complete` must not replay");
     assert_eq!(err.objective, "obj/reach-the-end");
     assert!(
-        err.reason.contains("6 step(s) before the end of the path"),
+        err.reason.contains("7 step(s) before the end of the path"),
         "{}",
         err.reason
     );
@@ -164,8 +166,14 @@ fn dw0204_refuses_a_branch_path_with_steps_past_the_ending() {
     flow.replay(&flow.playthrough())
         .expect("the critical path carries no optional quest and still replays");
     let msgs = dw0204(&c);
-    assert_eq!(msgs.len(), 2, "one refusal per branch: {msgs:?}");
-    for (msg, id) in msgs.iter().zip(["branch/read", "branch/skipped"]) {
+    let ids: Vec<String> = branch_paths(&c).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(
+        ids.len(),
+        4,
+        "the gallery's four reachable branches: {ids:?}"
+    );
+    assert_eq!(msgs.len(), ids.len(), "one refusal per branch: {msgs:?}");
+    for (msg, id) in msgs.iter().zip(&ids) {
         assert!(
             msg.contains(&format!(
                 "branch `{id}`'s exported path (`validation/world-path-"
