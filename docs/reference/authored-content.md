@@ -652,3 +652,77 @@ That the box admits a body whose hitbox meets it is also what the census of ride
 So `compiler::condition::party_reads` names `@s` always, and `@p`, `@n`, a sorted limit, `distance=` and any of `dx=`, `dy=`, `dz=` in a selector that does not carry all of `x=`, `y=` and `z=`, and a `~` or `^` coordinate. A `{{within:…}}` name expands to all six arguments and reads neither. `@r` and `sort=random` read neither (`EntitySelectorParser.lambda$static$6`, `Collections.shuffle`).
 
 Two more things the source carries are read by a clause and are not among those forms. **The dimension**: a block position is read in `CommandSourceStack.getLevel` (`if block`, `if biome` and `if loaded` in `ExecuteCommand.lambda$addConditionals$35` to `$37`, `if items block` in `$56`), `if dimension` compares it (`$38`), and a world-limited selector reads its players; a delve plays in one dimension, and `if dimension` is opaque. **A predicate's context**: `if predicate` tests the file with the loot origin at the position and `this` the executor (`ExecuteCommand.checkCustomPredicate`: `LootParams$Builder.withParameter` of `LootContextParams.ORIGIN`, `withOptionalParameter` of `LootContextParams.THIS_ENTITY`), so a predicate whose conditions read `this` or the origin reads where and as whom the clause runs. The clause end is opaque whole and the file is not opened, so `party_reads` does not refuse it.
+
+## Record: what each read row of the behaviour and body tables rests on (spec-0148 U1, U2)
+
+`crates/dsl/data/block-behaviour-1.21.11.tsv` (spec-0148 §6.1) and `crates/delvec/data/body-classes-1.21.11.tsv` (§8.1) each pair a mechanical measure per column with a declared reading list in their dumper (`tools/maintenance/dump-block-behaviour.py`, `tools/maintenance/dump-body-classes.py`). Every entry of a list carries its read site in the dumper; this record states the measures' game names as the jar holds them and every row entered as read. A row no entry reads stands at its column's most adverse value and is never a reason to refuse a block or a body.
+
+**Read site** (U1, U2): the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c` from a JDK 21; per-block and per-type values asked of the booted registries by `tools/maintenance/behaviour/BehaviourDump.java` and `tools/maintenance/bodyclasses/BodyClassDump.java`.
+
+### The names the measures start from
+
+| spec-0148 recalled | The jar holds | Where the measure reads it |
+|---|---|---|
+| `Fallable` | `net.minecraft.world.level.block.Fallable`, an interface | the block class assignable to it, asked of the JVM |
+| `BlockBehaviour.isRandomlyTicking` | `BlockBehaviour.isRandomlyTicking(BlockState)`, reached per state through `BlockBehaviour$BlockStateBase.isRandomlyTicking()` | the state's answer, every state of the registry |
+| a state that carries a fluid | `BlockBehaviour$BlockStateBase.getFluidState()`, `FluidState.isEmpty()` | every state |
+| a class that schedules its own tick when placed | `BlockBehaviour.onPlace` reaching `ScheduledTickAccess.scheduleTick` (its four overloads, block and fluid) through the block's own classes | the walk `set_by` makes |
+| the `neighborChanged` of each reader | `BlockBehaviour.neighborChanged`, the method `dump-redstone.py`'s `READINGS` cites for the doors, trapdoors and gates | read per class |
+| `Entity.canBeCollidedWith` | `Entity.canBeCollidedWith(Entity)` | a class of the type below `Entity` declaring it |
+| `Mob`, `Projectile`, `Enemy` | `net.minecraft.world.entity.Mob`; `net.minecraft.world.entity.projectile.Projectile`; `net.minecraft.world.entity.monster.Enemy`, an interface | the type's class assignable to each, asked of the JVM |
+| the default attribute suppliers | `DefaultAttributes.hasSupplier` / `getSupplier`, `AttributeSupplier.hasAttribute(Attributes.ATTACK_DAMAGE)` | every registered type, at run time |
+| `MinecartCommandBlock`, `MinecartSpawner` | `net.minecraft.world.entity.vehicle.minecart.MinecartCommandBlock` and `MinecartSpawner`; the measure is a call of `BaseCommandBlock` or `BaseSpawner` from the type's own classes | the type's own classes |
+| a type's class | the factory each registration in `EntityType.<clinit>` binds, by `invokedynamic`; `ServerPlayer` for `minecraft:player`, registered with no factory | `javap -c -p -v`, the bootstrap method handles followed |
+
+157 entity types, the count `entity-bodies-1.21.11.json` holds, are both the types `EntityType.<clinit>` registers and the running registry's.
+
+### `sets`: the rows entered as read
+
+| Blocks | What each input sets | Read site |
+|---|---|---|
+| `lever` | `use`: `powered` to `true` or `false`, stays | `LeverBlock.useWithoutItem` calls `pull`, which cycles `POWERED` and calls `Level.setBlock(pos, state, 3)`; nothing schedules it back |
+| the 12 wooden buttons | `use`: `powered` to `true`, lapses after 30 ticks; `touch`: `powered` to `true` while an arrow lies in it | `ButtonBlock.useWithoutItem` returns `CONSUME` when `POWERED`, else `press`: `POWERED` true, `Level.setBlock`, `scheduleTick(ticksToStayPressed)`; `tick` calls `checkPressed`, which sets `POWERED` to whether an `AbstractArrow` lies in the shape when `type.canButtonBeActivatedByArrows()`, else false; `entityInside` returns unless that holds and the button is unpowered. `ticksToStayPressed` 30 and `canButtonBeActivatedByArrows` true asked of each block |
+| `stone_button`, `polished_blackstone_button` | `use`: `powered` to `true`, lapses after 20 ticks; `touch`: nothing | as above, with `ticksToStayPressed` 20 and `canButtonBeActivatedByArrows` false |
+| the 12 wooden pressure plates | `touch`: `powered` to `true` while any entity is on it | `BasePressurePlateBlock.entityInside` calls `checkPressed` when its signal is 0; `PressurePlateBlock.getSignalStrength` counts `Entity` for `PressurePlateSensitivity.EVERYTHING`; while on, `scheduleTick(getPressedTime())`, 20, checks again |
+| `stone_pressure_plate`, `polished_blackstone_pressure_plate` | `touch`: `powered` to `true` while a living entity is on it | as above, counting `LivingEntity` for `MOBS` |
+| `light_weighted_pressure_plate`, `heavy_weighted_pressure_plate` | `touch`: `power` to 1–15 while entities are on it | `WeightedPressurePlateBlock.getSignalStrength` is `ceil(min(count, maxWeight) / maxWeight × 15)` over `Entity`; `setSignalForState` sets `POWER`; `getPressedTime` 10 |
+| the 20 doors and 20 trapdoors a hand opens | `use`: `open` to `true` or `false`, stays | `DoorBlock.useWithoutItem` and `TrapDoorBlock.useWithoutItem` return `PASS` unless `type.canOpenByHand()`, else cycle `OPEN` and call `Level.setBlock`; the copper ones' classes (`WeatheringCopperDoorBlock`, `WeatheringCopperTrapDoorBlock`) declare no use hook (`docs/reference/doors-by-hand.md`) |
+| `iron_door`, `iron_trapdoor` | `use`: nothing | the same hooks return `PASS`: `canOpenByHand` is false for the iron set type |
+| the 12 fence gates | `use`: `open` to `true` or `false`, and `facing` to the player's facing when it opens, stays | `FenceGateBlock.useWithoutItem` consults no set type: open, it sets `OPEN` false; shut, it sets `OPEN` true and, when the player faces opposite the gate's `FACING`, `FACING` to the player's; then `Level.setBlock(pos, state, 10)` |
+
+The hold of each `lapses` value (U1): 30 ticks for a wooden button, 20 for a stone and a polished blackstone one. Every other block `set_by` finds (140 rows over 46 classes) is entered `unread`.
+
+### `kept`: the rows entered as read
+
+| Blocks | Reading | Read site |
+|---|---|---|
+| every door, trapdoor and fence gate (54) | `keeps[powered=false]`: a state whose `powered` is false is kept with no signal; one whose `powered` is true closes at its next neighbour update | `DoorBlock.neighborChanged`: signal = `hasNeighborSignal` of its cell or its other half; when the neighbour is no door and the signal differs from `POWERED`, `setBlock` with `POWERED` and `OPEN` set to the signal; otherwise nothing. `TrapDoorBlock.neighborChanged` and `FenceGateBlock.neighborChanged`: the same comparison of `hasNeighborSignal(pos)` with `POWERED`. `OPEN` is compared with nothing |
+
+Every other reader (60 rows over 32 classes) is entered `unread`.
+
+### `self`: the rows entered as read
+
+`flows`, `falls` and `breaks` are the measures' own answers. Exactly seven ids carry a fluid in every state — `water`, `lava`, `bubble_column`, `kelp`, `kelp_plant`, `seagrass`, `tall_seagrass` — and every other id that carries one does so in its `waterlogged=true` states alone (410 ids). The one tick read: `FallingBlock.tick`, `falls` (`onPlace` calls `Level.scheduleTick(pos, this, getDelayAfterPlace())`; `tick` returns unless `FallingBlock.isFree` of the state below and the cell is above the level's floor, then `FallingBlockEntity.fall`). `water` and `lava` schedule their fluid's tick on placing (`LiquidBlock.onPlace`), which no block tick runs: their `flows`. Every other tick (60 methods) is entered `unread`.
+
+### The body table: the rows entered as read
+
+| Types | Column | Reading | Read site |
+|---|---|---|---|
+| the 20 boats and rafts | `solid` | `yes` | `AbstractBoat.canBeCollidedWith` returns true |
+| `shulker` | `solid` | `yes` | `Shulker.canBeCollidedWith` returns `isAlive()` |
+| `happy_ghast` | `solid` | `yes` | `HappyGhast.canBeCollidedWith` returns false for a baby or an unharnessed ghast and true for a harnessed one standing still or carrying a player above it: read at its most solid |
+| `block_display`, `item_display`, `text_display`, `marker`, `interaction` | `moves`, `harms` | `still`, `no` | no method of the class chain below `Entity` calls `Entity.move`, `applyGravity`, `hurtServer`, `hurtOrSimulate`, `addEffect` or `explode` (`Marker.tick` is a bare `return`) |
+| `item_frame`, `glow_item_frame` | `moves`, `harms` | `still`, `no` | `BlockAttachedEntity.tick` only checks `survives()` and drops the frame; `ItemFrame.move`, called from outside, drops it; `ItemFrame.hurtServer` is its own being hit |
+| `armor_stand`, `mannequin` | `moves`, `harms` | `falls`, `no` | no `Mob`: no goal or brain moves or attacks; `LivingEntity.travel` moves it by gravity and pushes; `LivingEntity`'s `hurtServer` calls are on itself (cramming, suffocation, `kill`) |
+| `item` | `moves`, `harms` | `falls`, `no` | `ItemEntity.tick` calls `applyGravity` then `Entity.move`, and hurts nothing |
+| `falling_block` | `moves`, `harms`, `changes_blocks` | `falls`, `strikes`, `yes:carried:column` | `FallingBlockEntity.tick` applies gravity and moves; `causeFallDamage` hurts every living body in its box; `tick` lays the block it carries where it lands and `fall` clears the cell it leaves |
+| `player` | `moves` | `self` | a member steers it |
+| the 20 boats and rafts, `minecart` | `moves`, `harms` | `self`, `no` | `AbstractBoat.tick` calls `controlBoat`, which a passenger steers; `AbstractMinecart.move` follows a rail, which a powered rail drives; both push another body (`Entity.push`) and hurt none |
+| `pig`, `villager`, `zombie_horse`, `bat`, `chicken`, `cod`, `salmon`, `donkey`, `horse` | `harms` | `no` | no `Enemy`, no `attack_damage` in the default supplier (which `Mob.doHurtTarget` reads), and no projectile or explosion in its goals or brain; `ZombieHorse.addBehaviourGoals` adds `FloatGoal` and `TemptGoal` alone |
+| the 65 living types whose only block writes are `LivingEntity`'s | `changes_blocks` | `ruled` | `LivingEntity.createWitherRose` reads `GameRules.MOB_GRIEFING` and writes nothing when it is false; `startSleeping` and the `stopSleeping` lambda set a bed's `OCCUPIED`, and a sleep is started only by `Player.startSleepInBed` and the villager brain's `SleepInBed` |
+| `zombie`, `husk`, `drowned`, `zombie_villager`, `zombified_piglin` | `changes_blocks` | `ruled` | `LivingEntity`'s writes as above; `BreakDoorGoal.canUse` and `RemoveBlockGoal.canUse` return false unless `GameRules.MOB_GRIEFING`; `DoorInteractGoal.setOpen`, `BreakDoorGoal`'s superclass's, is called by `OpenDoorGoal` alone, which their goals do not construct |
+| `vindicator` | `changes_blocks` | `yes:doors_by_hand:frame+1` | `Vindicator.registerGoals` constructs `VindicatorBreakDoorGoal` (a `BreakDoorGoal`, held off by `MOB_GRIEFING`) and `AbstractIllager$RaiderOpenDoorGoal`, an `OpenDoorGoal` that opens and closes by `DoorInteractGoal.setOpen` a door on its path that `DoorBlock.isWoodenDoor` admits (a `DoorBlock` whose set type `canOpenByHand`) |
+| `villager` | `changes_blocks` | `yes:doors_by_hand\|beds:frame+48` | its brain's `InteractWithDoor` opens and closes such a door on its path by `DoorBlock.setOpen`; `SleepInBed` sleeps in the bed its `HOME` memory names, which `AcquirePoi` finds within 48 cells, and `startSleeping` sets its `OCCUPIED`; `HarvestFarmland.checkExtraStartConditions` returns false unless `MOB_GRIEFING` |
+| `command_block_minecart`, `spawner_minecart` | `runs_commands` | `yes` | `MinecartCommandBlock` holds a `BaseCommandBlock`; `MinecartSpawner` a `BaseSpawner` |
+
+A read `changes_blocks` entry names in the dumper every block-write site of the type's own classes it accounts for; a pin that adds one refuses the entry. Every other flagged column of every other type is entered `unread`; the table's header prints the counts.

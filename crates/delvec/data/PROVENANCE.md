@@ -370,11 +370,15 @@ not third-party reconstructions.
   `tools/maintenance/collision/RedstoneDump.java` names no obfuscated member; the
   dumper's state count must equal the rows' coverage; two runs give the same
   bytes.
-- **`block-behaviour-1.21.11.tsv`** (in `crates/dsl/data/`) — the behaviour
-  classes of every 1.21.11 block that are measured, one row per block id (1,166
-  rows; same jar sha256 and mappings sha1 as the collision table, both recorded in
-  the file's header). One column: `set_by`, the inputs of a player that may set a
-  block of the id — `use` (`BlockBehaviour.useWithoutItem`, `useItemOn`), `touch`
+- **`block-behaviour-1.21.11.tsv`** (in `crates/dsl/data/`) — what every 1.21.11
+  block does, one row per block id (1,166 rows; same jar sha256 and mappings sha1
+  as the collision table, both recorded in the file's header). Four columns, each
+  a mechanical measure over the jar plus, where a measure cannot class a block, a
+  declared reading list in the dumper whose entries name their read site; the
+  dumper refuses to write while a block a measure found has no entry, or an entry
+  names a class no found block has (spec-0146 §6, spec-0148 §6.1):
+  `set_by`, the inputs of a player that may set a block of the id — `use`
+  (`BlockBehaviour.useWithoutItem`, `useItemOn`), `touch`
   (`BlockBehaviour.entityInside`, `Block.stepOn`, `Block.fallOn`), `strike`
   (`BlockBehaviour.attack`), `shot` (`BlockBehaviour.onProjectileHit`) — each in
   the set when one of its hooks, as the block's class or an ancestor below
@@ -382,20 +386,42 @@ not third-party reconstructions.
   `destroyBlock` or `Level.setBlockAndUpdate` on a receiver assignable to
   `LevelWriter` through methods of the block's own class set (the one
   `dump-redstone.py` reads), every dispatch target and `invokedynamic` method
-  handle followed. 225 blocks are set by an input: `use` 186, `touch` 49,
-  `strike` 3, `shot` 42.
+  handle followed (225 blocks: `use` 186, `touch` 49, `strike` 3, `shot` 42);
+  `sets`, per input of `set_by`, the property it sets, the values, how each holds
+  (`stays`, `while`, `lapses=<ticks>`) and the bodies a `touch` counts — read for
+  the lever, the buttons, the plates and the hand-opened doors, trapdoors and
+  gates (`SETS`), the per-block values those readings need (a button's
+  `ticksToStayPressed`, a set type's `canOpenByHand`,
+  `canButtonBeActivatedByArrows` and `pressurePlateSensitivity`) asked of the
+  block's own object by `tools/maintenance/behaviour/BehaviourDump.java`; `self`,
+  what the block does with no signal and no input — `flows` (a state carries a
+  fluid, `!BlockState.getFluidState().isEmpty()`, qualified `[waterlogged=true]`
+  where not every state does), `falls` (its class is assignable to `Fallable`),
+  `breaks` (the support table gives a state a support or leaves it unjudged), the
+  reading of each tick that runs (`TICKS`, per class that declares the
+  `randomTick` of a state `isRandomlyTicking` answers, or the `tick` its
+  `BlockBehaviour.onPlace` schedules through `ScheduledTickAccess.scheduleTick`),
+  `unread` where a tick is not read, `rests` where no measure finds the block;
+  `kept`, for each reader of the redstone table, whether a state given with no
+  signal is kept (`KEPT`: `keeps[powered=false]` for the doors, trapdoors and
+  gates).
   **Why it exists**: an entry is a block whose own state a player's input sets
-  (ADR-0041 §4.3, spec-0146 §6). Consumed by
-  `delvewright_dsl::blockshape::block_set_by`, which answers all four inputs for
-  an id the table does not hold. **Cross-checked** by three agreement tests in
-  `blockshape::tests`, each against a list made by another method: the blocks
-  `is_hand_pressed` names (each `use`, the bell none), `stepped_blocks` (each
-  `touch`), and `minecraft:target` (`shot`).
+  (ADR-0041 §4.3, spec-0146 §6), and a write is bounded by what the block it lays
+  does by itself (spec-0148 §6.2). Consumed by
+  `delvewright_dsl::blockshape::block_set_by`, `block_sets`, `block_self` and
+  `block_kept`, each the most adverse answer for an id the table does not hold.
+  **Cross-checked** by five agreement tests in `blockshape::tests`, each against
+  a list made by another method: the blocks `is_hand_pressed` names (each `use`,
+  the bell none), `stepped_blocks` (each `touch`), `minecraft:target` (`shot`),
+  the fluids `collision_class` knows (exactly the ids that flow in every state),
+  and `doors_by_hand` (each opened by hand has `use` set `open` both ways,
+  staying; the iron door and iron trapdoor have none).
   **Reproduce it**: `python3 tools/maintenance/dump-block-behaviour.py [--check]
-  [--work DIR]` (JDK ≥ 21 with `javap` on `PATH`, network for the mappings). Its
-  pin, fetch and mapping steps are `dump-collision-tops.py`'s, and its class set,
-  bytecode read and mapped names `dump-redstone.py`'s, imported; it names no
-  obfuscated member.
+  [--work DIR] [--drop ENTRY]` (JDK ≥ 21 with `javap` on `PATH`, network for the
+  mappings). Its pin, fetch and mapping steps are `dump-collision-tops.py`'s, and
+  its class set, bytecode read and mapped names `dump-redstone.py`'s, imported; it
+  and its Java dumper name no obfuscated member; `--drop` removes one reading
+  entry, under which the dumper refuses naming the blocks.
 - **`block-entities-1.21.11.tsv`** — the block entity type of every 1.21.11
   block that carries one (200 of 1,166 blocks over 29,671 states, 48 types;
   same jar sha256 and mappings sha1 as the collision table, both recorded in
@@ -861,6 +887,33 @@ not third-party reconstructions.
   every one equals the runtime answer; the two methods see the same 89 types.
   Pillager 32, vindicator 12, zombie 35, skeleton 16, warden 24. Read by
   `nav::follow` (the reach of a fight, spec-0016 §6) and the engagement PackTest.
+
+- **`body-classes-1.21.11.tsv`** — what a body of every registered entity type
+  (157) does, one row per type: `solid`, `moves`, `harms`, `changes_blocks`,
+  `runs_commands` and the columns left unread (spec-0148 §8.1), by
+  `tools/maintenance/dump-body-classes.py` from the pinned server jar through the
+  same mappings as `entity-bodies-1.21.11.json` (sha256 and sha1 in the file's
+  header). Each column is a mechanical measure — a class of the type overriding
+  `Entity.canBeCollidedWith`; assignable to `Mob`, `Projectile`, `Enemy`; a
+  default supplier carrying `attack_damage`; a block write
+  (`LevelWriter.setBlock` / `removeBlock` / `destroyBlock`,
+  `Level.setBlockAndUpdate`, `Level.explode`, or a block class's method that
+  makes one) or a `BaseCommandBlock` / `BaseSpawner` call from the type's own
+  classes — and a declared reading list for the types a measure flags, each entry
+  with its read site; an unread column stands at its most adverse value. A type's
+  class is its registration's factory in `EntityType.<clinit>` (`javap -c -p -v`,
+  the `invokedynamic` method handles followed), and `ServerPlayer` for the player,
+  which no factory makes. Two methods name the types: that read, and a dumper
+  (`tools/maintenance/bodyclasses/BodyClassDump.java`) that boots the registries
+  and asks every type for its category and attack damage; they name one set.
+  Read by `compiler::bodyclass`. **Cross-checked** by `bodyclass::tests` against
+  `peaceful-despawn-1.21.11.json` and the `monster` category of
+  `entity-engagement-1.21.11.json`, and by the integration test
+  `body_classes_engine`, which holds every type the gallery primary summons to a
+  row with no column unread.
+  **Reproduce it**: `python3 tools/maintenance/dump-body-classes.py [--check]
+  [--work DIR] [--drop COLUMN:TYPE]` (JDK ≥ 21 with `javap` on `PATH`, network for
+  the mappings).
 
 - **`item-use-duration-1.21.11.json`** (in `crates/dsl/data/`) — every item the pinned game holds in use (74 of 1505) with its use duration in ticks, from `Item#getUseDuration(ItemStack, LivingEntity)` on the item's default stack, by `tools/maintenance/extract-item-use-duration.py` from the pinned server jar through the official 1.21.11 server mappings (same verification as `entity-bodies-1.21.11.json`). Two methods: (1) a dumper boots the registries and asks every item; (2) the same jar's data generator report (`reports/items.json`) — all 43 items carrying `minecraft:consumable` take `consume_seconds × 20` ticks at runtime. The goat horn reads its duration through its holder's registries, so it is resolved from its default instrument (`ponder_goat_horn`) and the jar's `data/minecraft/instrument/ponder_goat_horn.json` (`use_duration` 7.0 s, 140 ticks). Lives in the DSL crate because `DW1092` (spec-0134 §3) is a validation rule. sha256 `6580c367de73be2fb7c6a0f83ffb80e7f9bc2f973301dced8f714d16ee33288e`.
 
