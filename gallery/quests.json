@@ -4546,6 +4546,9 @@
             "hint": "The well is in a corner of the reliquary.",
             "id": "obj/look-into-the-well",
             "radius": 3,
+            "requires_flags": [
+              "flag/count-reached"
+            ],
             "title": "Go to the mouth of the well",
             "type": "reach-anchor"
           },
@@ -4653,12 +4656,9 @@
               "text": "the party scoops the bay's axolotl into a bucket",
               "verb": "gains"
             },
-            "hint": "The axolotl in the east bay goes into a bucket of water.",
+            "hint": "The axolotl on the side bay's floor goes into a bucket of water.",
             "id": "obj/scoop-the-axolotl",
             "item": "minecraft:axolotl_bucket",
-            "requires_flags": [
-              "flag/count-reached"
-            ],
             "title": "Scoop the bay's axolotl",
             "type": "collect"
           }
