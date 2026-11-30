@@ -108,7 +108,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 mod plays;
 mod story;
-pub use plays::{Owed, PlayDebt, PlayDebts};
+pub use plays::{ItemSupply, Owed, PlayDebt, PlayDebts, PlaySupply, Supply};
 pub use story::{
     BranchSearch, Elective, SearchedBranch, StoryModel, StoryRun, StoryWorld, Target, WorldOrigin,
 };
@@ -1745,10 +1745,24 @@ impl<'a> Flow<'a> {
     /// Each entry is `(step index, sentence)`; empty when every presented
     /// item has a supply on the path. `DW0204` on the path that carries one.
     pub fn item_debts(&self, p: &Playthrough) -> Vec<(usize, String)> {
+        self.supply(p).debts
+    }
+
+    /// **The supply walk of `p`** (spec-0147 §5.4): [`Self::item_debts`]'s
+    /// walk, with what answered each item. Beside the debts of the steps the
+    /// path presents an item at, every play the path performs
+    /// ([`Self::play_debts`]) reads the supply in front of the step it is
+    /// performed for: each item a step of the play names (`with`, and the
+    /// `item` of a `hold`, a `use-item` and a `drop`) is in the party's hands
+    /// there, or is a `yields` of an earlier step of the same play — else a
+    /// debt naming the play, the step and the item. Each answered item is
+    /// recorded with the supply that answered it: a kit, a `collect`, a
+    /// wave's drop, a `give-item` at its pointer, a `yields` at its step.
+    pub fn supply(&self, p: &Playthrough) -> Supply {
         use delvewright_dsl::{EffectSite, ns_item};
         let c = self.c;
         let mut gives: BTreeMap<String, String> = BTreeMap::new();
-        let mut trigger_gives: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut trigger_gives: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
         delvewright_dsl::for_each_campaign_effect(c, &mut |path, site, eff| {
             let Some(item) = eff.give_item() else { return };
             gives.insert(path.to_string(), ns_item(item));
@@ -1756,11 +1770,13 @@ impl<'a> Flow<'a> {
                 trigger_gives
                     .entry(trigger.clone())
                     .or_default()
-                    .insert(ns_item(item));
+                    .entry(ns_item(item))
+                    .or_insert_with(|| path.to_string());
             }
         });
         let classes = &c.classes.content.classes;
-        let mut held: BTreeSet<String> = classes
+        // Each item the party holds, with the first supply that put it there.
+        let mut held: BTreeMap<String, (&'static str, String)> = classes
             .first()
             .map(|first| {
                 first
@@ -1772,30 +1788,101 @@ impl<'a> Flow<'a> {
                             .iter()
                             .all(|cl| cl.kit.iter().any(|k| ns_item(&k.item) == *it))
                     })
+                    .map(|it| (it, ("kit", "every class's kit".to_string())))
                     .collect()
             })
             .unwrap_or_default();
+        let hold = |held: &mut BTreeMap<String, (&'static str, String)>,
+                    item: String,
+                    from: (&'static str, String)| {
+            held.entry(item).or_insert(from);
+        };
         let debts = self.trigger_debts(p);
         // spec-0147 §4.2: a play the path performs is a supply of every stack
         // its steps yield, in front of the step it is performed for.
         let plays = self.play_debts(p).paid;
         let mut w = self.walk_for(p);
-        let mut out: Vec<(usize, String)> = Vec::new();
+        let mut out = Supply::default();
         for (i, step) in p.steps.iter().enumerate() {
             for d in debts.iter().filter(|d| d.step == i) {
-                held.extend(trigger_gives.get(&d.trigger).into_iter().flatten().cloned());
+                for (item, at) in trigger_gives.get(&d.trigger).into_iter().flatten() {
+                    hold(
+                        &mut held,
+                        item.clone(),
+                        ("give-item", format!("`give-item` at `{at}`")),
+                    );
+                }
             }
             for d in plays.iter().filter(|d| d.step == i) {
-                held.extend(
-                    c.quests
-                        .content
-                        .plays
-                        .iter()
-                        .filter(|x| x.id.as_str() == d.play)
-                        .flat_map(|x| &x.steps)
-                        .filter_map(|s| s.yields.as_ref())
-                        .map(|y| ns_item(&y.item)),
-                );
+                let Some(play) = c
+                    .quests
+                    .content
+                    .plays
+                    .iter()
+                    .find(|x| x.id.as_str() == d.play)
+                else {
+                    continue;
+                };
+                let mut row = PlaySupply {
+                    step: i,
+                    play: d.play.clone(),
+                    items: Vec::new(),
+                };
+                // What the play's own earlier steps have yielded.
+                let mut yielded: BTreeMap<String, usize> = BTreeMap::new();
+                for (j, s) in play.steps.iter().enumerate() {
+                    for (field, raw) in s.items() {
+                        let item = ns_item(raw);
+                        let from = held.get(&item).cloned().or_else(|| {
+                            yielded.get(&item).map(|k| {
+                                (
+                                    "yields",
+                                    format!("`yields` of step {k} of play `{}`", play.id),
+                                )
+                            })
+                        });
+                        match from {
+                            Some((source, from)) => row.items.push(ItemSupply {
+                                step: j,
+                                field,
+                                item,
+                                source,
+                                from,
+                            }),
+                            None => out.debts.push((
+                                i,
+                                format!(
+                                    "in front of step {} (`{}`), the path performs play `{}`, \
+                                     whose step {j} (`{}`) names `{raw}` in `{field}`, and \
+                                     nothing earlier on the path puts one in the party's hands — \
+                                     no `collect` of it, no `kill` whose wave drops it, no \
+                                     `give-item` the path fires, no `yields` of an earlier step \
+                                     of the play, and not every class's kit",
+                                    i + 1,
+                                    step.objective,
+                                    play.id,
+                                    s.kind.tag()
+                                ),
+                            )),
+                        }
+                    }
+                    if let Some(y) = &s.yields {
+                        yielded.entry(ns_item(&y.item)).or_insert(j);
+                    }
+                }
+                out.plays.push(row);
+                for (j, s) in play.steps.iter().enumerate() {
+                    if let Some(y) = &s.yields {
+                        hold(
+                            &mut held,
+                            ns_item(&y.item),
+                            (
+                                "yields",
+                                format!("`yields` of step {j} of play `{}`", play.id),
+                            ),
+                        );
+                    }
+                }
             }
             // An objective the story settles (failed, or lapsed by its clock)
             // is never presented: the party performs nothing at it.
@@ -1803,7 +1890,15 @@ impl<'a> Flow<'a> {
                 w.st.failed.contains(&step.objective) || w.st.expired.contains(&step.objective);
             let j = w.take(step);
             for (_, fired) in &j.deeds {
-                held.extend(fired.iter().filter_map(|f| gives.get(f)).cloned());
+                for f in fired {
+                    if let Some(item) = gives.get(f) {
+                        hold(
+                            &mut held,
+                            item.clone(),
+                            ("give-item", format!("`give-item` at `{f}`")),
+                        );
+                    }
+                }
             }
             let obj = self.objective(&step.objective);
             if let Some(Objective::Interact {
@@ -1811,9 +1906,9 @@ impl<'a> Flow<'a> {
                 ..
             }) = obj
                 && !settled
-                && !held.contains(&ns_item(raw))
+                && !held.contains_key(&ns_item(raw))
             {
-                out.push((
+                out.debts.push((
                     i,
                     format!(
                         "step {} (`{}`) presents `{raw}` (its `requires_item`), and nothing \
@@ -1834,10 +1929,10 @@ impl<'a> Flow<'a> {
             {
                 let cond = o.when_condition().map(|c| c.as_str()).unwrap_or("");
                 for item in crate::compiler::condition::when_items(c, o) {
-                    if held.contains(&ns_item(&item)) {
+                    if held.contains_key(&ns_item(&item)) {
                         continue;
                     }
-                    out.push((
+                    out.debts.push((
                         i,
                         format!(
                             "step {} (`{}`) waits on `{cond}`, which holds only while a member \
@@ -1852,14 +1947,41 @@ impl<'a> Flow<'a> {
                     ));
                 }
             }
-            held.extend(j.fired.iter().filter_map(|f| gives.get(f)).cloned());
+            for f in &j.fired {
+                if let Some(item) = gives.get(f) {
+                    hold(
+                        &mut held,
+                        item.clone(),
+                        ("give-item", format!("`give-item` at `{f}`")),
+                    );
+                }
+            }
             match obj {
                 Some(Objective::Collect { item, .. }) => {
-                    held.insert(ns_item(item));
+                    hold(
+                        &mut held,
+                        ns_item(item),
+                        (
+                            "collect",
+                            format!("`collect` objective `{}`", step.objective),
+                        ),
+                    );
                 }
                 Some(Objective::Kill { wave, .. }) => {
                     if let Some(wv) = c.quests.content.waves.iter().find(|x| x.id == *wave) {
-                        held.extend(delvewright_dsl::wave_drop_items(wv));
+                        for item in delvewright_dsl::wave_drop_items(wv) {
+                            hold(
+                                &mut held,
+                                item,
+                                (
+                                    "drop",
+                                    format!(
+                                        "the drop of wave `{wave}` (`kill` `{}`)",
+                                        step.objective
+                                    ),
+                                ),
+                            );
+                        }
                     }
                 }
                 _ => {}

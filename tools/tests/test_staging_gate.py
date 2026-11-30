@@ -753,7 +753,7 @@ def proofs(tree, *, critical_path=True, world=True, other_build=False, items=0, 
         listed = set(json.loads(m.read_text()).get("dw_codes") or [])
         if {"DW1159", "DW1160", "DW1161", "DW1162", "DW1163"} <= listed:
             record.parent.mkdir(parents=True, exist_ok=True)
-            record.write_text(json.dumps({"stated": 0, "tried": 0, "untried": 0, "plays": []}))
+            record.write_text(json.dumps({"stated": 0, "plays": []}))
     sha = _h.sha256(m.read_bytes()).hexdigest() if m.is_file() else None
     if other_build and sha:
         sha = "0" * 64
@@ -1964,6 +1964,9 @@ def admitted_tree(tmp_path, gate, *, overridden=False):
     tree = tmp_path / "out"
     (tree / "validation").mkdir(parents=True, exist_ok=True)
     (tree / "manifest.json").write_text(manifest(outputs={"a": "b"}))
+    # The engine writes its record of premises in every build of the code set
+    # of spec-0147, a build that states no play included.
+    (tree / "validation" / "plays.json").write_text(json.dumps({"stated": 0, "plays": []}))
     camp = make_campaign(tmp_path, objectives=[{"type": "interact"}])
     ledger = tmp_path / "led.json"
     rows = [dict(BOUND_ROW, id="ok")]
@@ -3058,6 +3061,9 @@ def _proof_subject(tmp_path, *, red_ledger=False):
     tree = tmp_path / "out"
     (tree / "validation").mkdir(parents=True, exist_ok=True)
     (tree / "manifest.json").write_text(manifest(outputs={"a": "b"}))
+    # The engine writes its record of premises in every build of the code set
+    # of spec-0147, a build that states no play included.
+    (tree / "validation" / "plays.json").write_text(json.dumps({"stated": 0, "plays": []}))
     camp = make_campaign(tmp_path, objectives=[{"type": "interact"}])
     ledger = tmp_path / "led.json"
     rows = [dict(BOUND_ROW, id="ok")]

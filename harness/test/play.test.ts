@@ -454,3 +454,25 @@ test("the run report states plays granted and performed, zero included, and list
   assert.equal(plays.rows[0]!["performed"], false);
   assert.equal(plays.rows[0]!["passed"], true);
 });
+
+// The path the compiler writes (spec-0147 round 6): `crates/delvec/tests/it/play_proof.rs`
+// holds this fixture to the build's own `critical-path.json`, byte for byte, so the
+// parser here reads a step the compiler wrote, unchanged.
+const BUILT = new URL("./fixtures/critical-path-format-21-built.json", import.meta.url);
+
+test("a play step the compiler wrote is read by the parser unchanged", () => {
+  const raw = JSON.parse(readFileSync(BUILT, "utf8"));
+  assert.equal(raw.format_version, CRITICAL_PATH_FORMAT_VERSION);
+  const path = parseCriticalPath(raw);
+  const i = path.steps.findIndex((s) => s.action === "play");
+  assert.ok(i >= 0, "the built path holds a play step");
+  const play = path.steps[i] as PlayStep;
+  assert.equal(path.steps[i + 1]?.action, "when", "the play stands in front of the `when` step it is for");
+  assert.match(play.premise, /^[0-9a-f]{64}$/);
+  assert.deepEqual(play.for, { objective: "obj/exit" });
+  assert.deepEqual(
+    play.steps.map((s) => s.do),
+    ["go", "look", "hold", "strike-block", "wait"],
+  );
+  assert.ok(play.steps.filter((s) => s.do !== "hold" && s.do !== "wait").every((s) => s.stand !== undefined));
+});

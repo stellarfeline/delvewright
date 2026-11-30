@@ -985,6 +985,8 @@ fn emit_all(
         death_plan,
         pulse_gate,
         census_cells,
+        plays,
+        play_supplies,
     } = prove_world(
         plan,
         &world,
@@ -2261,6 +2263,89 @@ fn emit_all(
         crate::note!("{}", cov.line());
         ledger["emitted"] = cov.to_json();
         put_json(&mut out, "validation/signal.json", &ledger);
+    }
+
+    // ---- spec-0147 §6 to §9: the premises, named and counted ----
+    // After the campaign's `content/` has shipped (the premise's `content`
+    // member is what shipped) and every exported path is written: each play's
+    // hash, `validation/plays.json`, the build's binding line and the
+    // `premises:` line, last of the binding lines, and the `play` step written
+    // into each slot the paths' layout left in front of a `when` step.
+    {
+        use crate::compiler::play::record;
+        let content = out
+            .get(crate::compiler::authored::content::LEDGER)
+            .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+            .map(|v| record::content_member(&v))
+            .unwrap_or_else(|| record::content_member(&Value::Null));
+        let built = record::Built::of(plan.campaign, &plays, &play_supplies);
+        let (doc, hashes) = record::ledger(plan.campaign, &built, &plays, &play_supplies, &content);
+        put_json(&mut out, record::LEDGER, &doc);
+        // Every path written: the critical path, and each story world's under
+        // the name `branch::world_file` gives it. A file holding a slot no
+        // path's performances name is refused below with the rest.
+        let slugs: BTreeSet<&str> = plays.iter().map(|p| p.path.as_str()).collect();
+        let file_of = |slug: &str| -> String {
+            if slug == "critical-path" {
+                "critical-path.json".to_string()
+            } else {
+                format!("validation/{}.json", world_file(slug, "path"))
+            }
+        };
+        let mut files: BTreeMap<String, Option<&str>> = out
+            .iter()
+            .filter(|(k, b)| {
+                k.ends_with(".json")
+                    && b.windows(record::SLOT.len())
+                        .any(|w| w == record::SLOT.as_bytes())
+            })
+            .map(|(k, _)| (k.clone(), None))
+            .collect();
+        for slug in &slugs {
+            files.insert(file_of(slug), Some(slug));
+        }
+        for (file, slug) in files {
+            let Some(mut path) = out
+                .get(&file)
+                .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+            else {
+                return Err(BuildFailure::Diagnostic {
+                    code: plan::DW_BUILD,
+                    message: format!(
+                        "internal invariant violation: a play is performed on `{}`, and the \
+                         build wrote no `{file}` for it. This is a compiler bug; stop and \
+                         escalate",
+                        slug.unwrap_or("?")
+                    ),
+                });
+            };
+            let mut granted: BTreeSet<String> = BTreeSet::new();
+            let rows: BTreeMap<usize, Value> = plays
+                .iter()
+                .filter(|p| Some(p.path.as_str()) == slug)
+                .map(|p| {
+                    let repeat = match &p.owed {
+                        crate::compiler::flow::Owed::Trigger(t) => !granted.insert(t.clone()),
+                        crate::compiler::flow::Owed::Objective(_) => false,
+                    };
+                    (p.at, record::step_json(plan, p, &hashes[&p.play], repeat))
+                })
+                .collect();
+            record::fill(&mut path, &rows).map_err(|why| BuildFailure::Diagnostic {
+                code: plan::DW_BUILD,
+                message: format!(
+                    "internal invariant violation in `{file}`: {why}. The exported layout and \
+                     the play proof disagree on where a play is performed. This is a compiler \
+                     bug; stop and escalate"
+                ),
+            })?;
+            put_json(&mut out, &file, &path);
+        }
+        crate::note!("{}", built.line());
+        crate::note!(
+            "{}",
+            record::premises_line(doc["stated"].as_u64().unwrap_or(0) as usize)
+        );
     }
 
     // ---- manifest (hashes of inputs + all other outputs) ----

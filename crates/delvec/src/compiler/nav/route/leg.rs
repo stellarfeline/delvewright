@@ -1707,7 +1707,7 @@ pub(in crate::compiler::nav) fn route_visited(
 /// Judge ONE walked leg, `pair[0] → pair[1]`, over its causally-sealed world —
 /// every refusal `DW0311` and its family give for a leg that does not route. A
 /// `transport_before` leg is a ride and is not judged.
-fn judge_leg(
+pub(in crate::compiler::nav) fn judge_leg(
     world: &World,
     pair: &[VisitedPos],
     region_events: &RegionEvents,

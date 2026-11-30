@@ -781,9 +781,15 @@ fn choices_before(
 ///   trigger over its datum — `body-enters` is no trigger kind. A format-19
 ///   bot would refuse the key.
 ///
+/// * `21` — a step may be `play` (spec-0147 §9), in front of the `when` step
+///   it is for: `{play, premise, for, given, within, transport, steps, then,
+///   grant}` — the play the party performs there, every stance and target of
+///   its steps resolved, and the grant the harness applies whole until it can
+///   perform one. A format-20 bot would refuse the kind.
+///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.
-pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 20;
+pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 21;
 
 impl<'a> Plan<'a> {
     /// The EXECUTABLE critical path of one enumerated branch (spec-0025 §3).
@@ -986,7 +992,7 @@ impl<'a> Plan<'a> {
                 .position(|s| matches!(s, Step::Trigger { assembly_id: Some(a), .. } if a == id))
         };
         let mut entries: Vec<Exported> = Vec::new();
-        for i in 0..walked.len() {
+        for (i, step) in walked.iter().enumerate() {
             for (id, n) in witnesses {
                 if strike_at(id) == Some(i) {
                     entries.extend((0..*n).map(|k| Exported::Witness {
@@ -994,6 +1000,9 @@ impl<'a> Plan<'a> {
                         k,
                     }));
                 }
+            }
+            if self.owes_play(step) {
+                entries.push(Exported::Play(i));
             }
             entries.push(Exported::Step(i));
             entries.extend(
@@ -1004,6 +1013,31 @@ impl<'a> Plan<'a> {
             );
         }
         ExportedLayout { entries }
+    }
+
+    /// **Whether a play is performed in front of `step`** (spec-0147 §9): a
+    /// `when` step — of an objective, or of a trigger the path performs as an
+    /// act — over a condition only a play states. The path that walks it
+    /// owes a play there, which `DW0204` refuses when none pays it.
+    pub fn owes_play(&self, step: &Step) -> bool {
+        let Step::When { of, .. } = step else {
+            return false;
+        };
+        let content = &self.campaign.quests.content;
+        let condition = match of {
+            WhenOf::Objective(id) => content
+                .quests
+                .iter()
+                .flat_map(|q| &q.objectives)
+                .find(|o| o.id().as_str() == id)
+                .and_then(|o| o.when_condition()),
+            WhenOf::Trigger(id) => content
+                .triggers
+                .iter()
+                .find(|t| t.id.as_str() == id)
+                .and_then(|t| t.on.when_condition()),
+        };
+        condition.is_some_and(|c| delvewright_dsl::Conditions::of(self.campaign).is_stated(c))
     }
 }
 
@@ -1031,6 +1065,9 @@ pub enum Exported {
     Rest(usize),
     /// Witness step `k` of an assembly's blow (spec-0082 §5.4).
     Witness { assembly: String, k: usize },
+    /// The `play` performed in front of walked step `i`, the `when` step it
+    /// is for (spec-0147 §9).
+    Play(usize),
 }
 
 /// An exported path's entries, in the order `critical-path.json` carries them.
