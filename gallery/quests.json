@@ -275,6 +275,21 @@
           -2
         ],
         "outrun": true
+      },
+      {
+        "anchor": "anchor/east-bay",
+        "answers": {
+          "struck": "The axolotl curls away from the blow.",
+          "touched": "The axolotl blinks up at you."
+        },
+        "entity": "minecraft:axolotl",
+        "facing": "west",
+        "id": "actor/bay-axolotl",
+        "offset": [
+          0,
+          0,
+          2
+        ]
       }
     ],
     "ambushes": [
@@ -567,6 +582,14 @@
         "subject": "party",
         "test": [
           "if score #marks gallery.count matches 3.."
+        ]
+      },
+      {
+        "id": "condition/spark-landed",
+        "note": "The Tide Spark has landed a blow: a score the campaign's own function keeps.",
+        "subject": "party",
+        "test": [
+          "if score #strikes gallery.strikes matches 1.."
         ]
       }
     ],
@@ -978,6 +1001,130 @@
         },
         "function": "count/bow",
         "type": "run"
+      }
+    ],
+    "plays": [
+      {
+        "given": {
+          "forbids_flags": [
+            "flag/hall-sealed"
+          ],
+          "requires_conditions": [
+            "condition/hall-unsealed"
+          ],
+          "requires_flags": [
+            "flag/mark-struck"
+          ],
+          "requires_state": [
+            {
+              "op": "at-most",
+              "state": "state/labels-read",
+              "value": 9
+            }
+          ]
+        },
+        "id": "play/land-the-spark",
+        "note": "Take the blade with the Tide Spark on it and land a blow on the yard's hen; then row out to the crate and come ashore.",
+        "steps": [
+          {
+            "do": "hold",
+            "item": "minecraft:iron_sword"
+          },
+          {
+            "body": "wave/yard-hen",
+            "do": "strike-body",
+            "with": "minecraft:iron_sword"
+          },
+          {
+            "do": "mount",
+            "vehicle": "vehicle/yard-skiff"
+          },
+          {
+            "do": "go",
+            "to": "anchor/long-hall-crate-alongside"
+          },
+          {
+            "do": "dismount"
+          },
+          {
+            "do": "wait",
+            "ticks": 10
+          }
+        ],
+        "then": {
+          "condition": "condition/spark-landed"
+        },
+        "within": 20
+      },
+      {
+        "id": "play/keep-the-count",
+        "note": "In the east bay: look up at the canopy, sight the count through the spyglass, scoop the axolotl, knock on the canopy stone, crouch and hop, and leave the count slip on the floor.",
+        "steps": [
+          {
+            "do": "go",
+            "granted": true,
+            "to": "anchor/east-bay"
+          },
+          {
+            "at": "anchor/east-vault",
+            "do": "look"
+          },
+          {
+            "do": "use-item",
+            "for": 40,
+            "granted": true,
+            "item": "minecraft:spyglass",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:paper"
+            }
+          },
+          {
+            "body": "actor/bay-axolotl",
+            "do": "use-body",
+            "with": "minecraft:water_bucket",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:axolotl_bucket"
+            }
+          },
+          {
+            "at": "anchor/east-vault",
+            "do": "use-block",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:stone"
+            }
+          },
+          {
+            "at": "anchor/east-vault",
+            "do": "strike-block"
+          },
+          {
+            "do": "sneak",
+            "held": true
+          },
+          {
+            "do": "jump"
+          },
+          {
+            "do": "sneak",
+            "held": false
+          },
+          {
+            "all": true,
+            "do": "drop",
+            "item": "minecraft:paper"
+          },
+          {
+            "do": "wait",
+            "ticks": 20
+          }
+        ],
+        "then": {
+          "condition": "condition/count-kept"
+        },
+        "within": 40
       }
     ],
     "pulses": [
@@ -4493,6 +4640,27 @@
             },
             "title": "Lift the reliquary lid",
             "type": "interact"
+          },
+          {
+            "after": [
+              "obj/look-in-the-east-bay"
+            ],
+            "anchor": "anchor/east-bay",
+            "count": 1,
+            "gathered": true,
+            "happening": {
+              "subject": "anchor/east-bay",
+              "text": "the party scoops the bay's axolotl into a bucket",
+              "verb": "gains"
+            },
+            "hint": "The axolotl in the east bay goes into a bucket of water.",
+            "id": "obj/scoop-the-axolotl",
+            "item": "minecraft:axolotl_bucket",
+            "requires_flags": [
+              "flag/count-reached"
+            ],
+            "title": "Scoop the bay's axolotl",
+            "type": "collect"
           }
         ],
         "on_complete": [
@@ -4516,6 +4684,21 @@
                   "flag/hall-sealed"
                 ]
               }
+            },
+            {
+              "actor": "actor/bay-axolotl",
+              "happening": {
+                "subject": "actor/bay-axolotl",
+                "text": "An axolotl is set down on the east bay's floor.",
+                "verb": "arrives"
+              },
+              "type": "spawn-actor"
+            },
+            {
+              "carrier": "one",
+              "count": 1,
+              "item": "minecraft:water_bucket",
+              "type": "give-item"
             }
           ],
           "obj/look-in-the-west-bay": [
@@ -4833,6 +5016,21 @@
             "radius": 1,
             "ride": "vehicle/hall-cart",
             "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/ride-the-line"
+            ],
+            "announcement": "shown",
+            "condition": "condition/spark-landed",
+            "happening": {
+              "text": "the Tide Spark lands its first blow",
+              "verb": "learns"
+            },
+            "hint": "The blade the Tide Spark is on answers a blow it lands.",
+            "id": "obj/land-the-spark",
+            "title": "Land a blow with the Tide Spark",
+            "type": "when"
           }
         ],
         "on_complete": [],
@@ -6733,6 +6931,10 @@
             "style": "actionbar",
             "text": "The Curator's Count reaches its third mark.",
             "type": "narrate"
+          },
+          {
+            "flag": "flag/count-reached",
+            "type": "set-flag"
           }
         ],
         "id": "trigger/the-count-reaches-three",
