@@ -158,6 +158,8 @@ struct Arm {
 fn each_arm_of_dw1159_and_dw1160_is_raised_at_its_pointer() {
     let mut dup = primary();
     dup["steps"] = json!([{"do": "jump"}]);
+    let mut dup_same = dup.clone();
+    dup_same["id"] = json!("play/ring-the-laps");
     let mut renamed = dup.clone();
     renamed["id"] = json!("play/jump-once");
     let mut bad_id = primary();
@@ -178,11 +180,7 @@ fn each_arm_of_dw1159_and_dw1160_is_raised_at_its_pointer() {
             name: "dw1159-repeated-id",
             code: "DW1159",
             at: "/content/plays/1/id",
-            bad: json!([primary(), {
-                let mut p = dup.clone();
-                p["id"] = json!("play/ring-the-laps");
-                p
-            }]),
+            bad: json!([primary(), dup_same]),
             good: json!([primary(), renamed]),
         },
         Arm {
