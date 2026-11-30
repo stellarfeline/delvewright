@@ -659,7 +659,7 @@ A play's trial (spec-0149) runs one PackTest test, by one test body, on the inst
 
 **Read site, the source**: PackTest's repository (`misode/packtest`, MIT) at commit `501ed33b326941c2edf62b09a8d154e688448426` (`v2.4.0 for 1.21.11`; `gradle.properties` states `mod_version=2.4.0`, `minecraft_version=1.21.11`): `README.md`, `commands/DummyCommand.java`, `commands/AssertCommand.java`, `dummy/Dummy.java`, `PackTestFunction.java`, `mixin/LogTestReporterMixin.java`, `mixin/GameTestServerMixin.java`, `mixin/PlayerListMixin.java`.
 
-**Read site, the runs**: hand-made trial packs (not kept), each run by `validation/packtest-run.sh --trial` over the gallery build on the pinned image, five runs of readings and one run of each scratch trial whose log is kept under `tools/tests/fixtures/trial-logs/`. A reading prints its value with `say`, which the server logs as `[Not Secure] [Dummy<n>] R <key>=<value>`.
+**Read site, the runs**: hand-made trial packs (not kept), each run by `validation/packtest-run.sh --trial` over the gallery build on the pinned image: six runs of readings, whose logs and test texts are kept under `tools/tests/fixtures/trial-logs/readings/`, and one run of each scratch trial below. A reading prints its value with `say`, which the server logs as `[Not Secure] [Dummy<n>] R <key>=<value>`.
 
 **U1 — the pinned jar is the source read.** What ties them, and what does not:
 
@@ -690,6 +690,8 @@ A play's trial (spec-0149) runs one PackTest test, by one test body, on the inst
 | `dummy <d> selectslot <n>` | an error when already selected | `DummyCommand.selectSlot` | read: `selectslot 3` reads `SelectedItemSlot` 2 |
 | conditions of `assert` and `await` | `block`, `data`, `entity`, `items entity`, `items block`, `predicate`, `score`, `chat` | `AssertCommand.register` | read: each passed once, but `chat`, which no trial uses: an `await chat` for a `say` of the same tick timed out |
 
+**A body cannot be hurt in its first ticks.** `kill @s` and `damage @s 1000 minecraft:out_of_world` five ticks after the body spawned left it at full health with no death counted (`kill` still reads as a success); 125 ticks after, `kill` killed it (`Dummy<n> was killed`, the `deathCount` score 1).
+
 **U2 — an erroring line.** An ordinary command that errors does not fail the test (a `dummy … selectslot 1` on the selected slot, then the next line ran and the test passed). `execute store success` reads 0 for a `dummy` line that errors (preset 7, read 0, for `selectslot` and for `use item` with empty hands), `execute store result` reads 0 for it, and `store success` reads 1 for a `use item` the game took.
 
 **U3 — a teleported body.** A body teleported into a stone pressure plate's cell powers it from the next tick, not the tick of the teleport; into a tripwire's cell, the same; onto redstone ore, lights it the next tick. A teleported body reads `OnGround` and jumps in the tick of the teleport, one and five ticks later — and also when teleported three blocks up into open air: a teleport does not clear the ground flag, so `jump` on foot holds, and a jump straight after a teleport does not prove there is ground under the body.
@@ -705,3 +707,28 @@ A play's trial (spec-0149) runs one PackTest test, by one test body, on the inst
 **U8 — a wind charge's burst does not set a lever in a delve.** Thrown by the body at a wall lever, at a floor lever, button and trapdoor beside the block it struck, and summoned moving at a block beside a lever (with `mob_griefing` set true for that one): no lever, button or trapdoor changed in 20 ticks. The gallery sets `mob_griefing false`. Read instead: a `dummy … drop` of a stick, the body facing three oak pressure plates in a row, powered the plates two and three cells ahead within 30 ticks, and the plate one cell ahead stayed off. A splash bottle of water thrown at two lit candles put neither out.
 
 **U9 — where a test stands, and what the delve does to its body.** The server logs `<n> tests are now running at position <x>, -59, <z>!`; five runs stood at five random columns millions of blocks from the origin (`7025789, 5512322`; `13316591, -19294748`; `-7118313, -5143616`; `7234843, 1737500` among them), the world border at its default 59,999,968 (no `worldborder` line in the gallery's datapack). A test's origin is air, with a barrier block under it and air under that, at y = -59, so the column is below any layout a delve builds over its void. The delve's own per-player functions act on a test body as on a joining player: the gallery's `tick` runs `join_place` for every player without `dw_joined`, so one tick after it spawned the body stood at the gallery's join point `15 67 2`, tagged; a test that acts at its own column brings the body back in the tick it acts.
+
+**The pour, by a body in survival and in adventure** (spec-0149 §2, criterion 7). One scratch trial, the pond carry's pour in the test's own column: a 3 × 3 pond, the body at its edge facing the pond's floor, an axolotl bucket in the main hand, `dummy @s use item`, and a latch that holds when an axolotl stands in the pond's box within 40 ticks. Left in survival (the pack's `gamemode adventure @s` and its mode assertion absent), the game took the input (`store success` 1) and the creature stood in the pond: the test passed. Put in adventure and asserted there, the game did not take the input (`store success` 0) and the latch lapsed: `failed on line 44! Expected #latch dw.trial to match 1, but got 2 on tick 63`. The bucket reading (`docs/reference/fishing-buckets-and-cat-coats.md` §2) holds for the adventure body and answers the other way for the body PackTest spawns. Logs: `tools/tests/fixtures/trial-logs/carry-survival.log` and `carry-adventure.log`.
+
+**The recorded trial logs.** `tools/tests/fixtures/trial-logs/<name>.log` is the whole output of one `validation/packtest-run.sh --trial` run (the script's own lines and the server's, colour codes kept, the host's engine path written `<engine>`); `<name>.json` beside it holds its provenance: the perturbation, the test's text, its line table (each line that can fail, with its phase, code and arm), the instrument, the engine revision, the command, the exit status, the wall time and the log's SHA-256, and what the log shows. The scratch trial puts §3's phases in the test's own column (the body is not a gallery play's), makes its first failure final by a stop score, and is varied by one named perturbation a log:
+
+| Log | Shows | Exit |
+|---|---|---|
+| `carry-survival` | green | 0 |
+| `carry-adventure` | `DW1168`, `then` did not hold | 1 |
+| `carry-yield` | `DW1168`, a stated yield not held | 1 |
+| `carry-slot` | `DW1168`, a stack in no slot | 1 |
+| `carry-mount` | `DW1168`, a mount did not seat the body | 1 |
+| `carry-dismount` | `DW1168`, a dismount did not unseat it | 1 |
+| `carry-died` | `DW1168`, the body died | 1 |
+| `carry-watch` | `DW1169`, a watched cell changed | 1 |
+| `carry-already` | `DW1170`, `then` held before the first step | 1 |
+| `carry-mode`, `carry-given`, `carry-item`, `carry-stands`, `carry-target`, `carry-control` | `DW1177`, each arm of phases 5, 7 and 8 | 1 |
+| `carry-refused` | `DW1178`, a resource refused at load (`load check: REFUSED function dwtrial:broken`) | 2 |
+| `carry-notest` | `DW1178`, no test of the pack loaded: PackTest's own extra test passed (`All 1 required tests passed`), and only the load check (`0 of the 1 shipped test(s)`) refuses | 1 |
+| `carry-hang` | `DW1178`, a run stopped by the watch (`--timeout 60`) | 124 |
+| `carry-nostart` | `DW1178`, a server that never started (a heap ceiling under the image's initial heap) | 1 |
+
+No log of a server that ran out of heap is recorded: the gallery ran its trial at a 1G ceiling, and a ceiling under 1G stops the JVM before it starts (`carry-nostart`).
+
+A refused trial-pack function named by the pack's `minecraft:tick` tag takes the whole merged tag down (`Failed to load tag minecraft:tick - Missing references`), the delve's own tick with it: `#placed` never reached 1, and every test awaiting it timed out. The load check names both refusals.

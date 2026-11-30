@@ -1,0 +1,118 @@
+{
+ "base": "adventure",
+ "build": "delvec build gallery --prefabs <gallery/prefab-generator output>, at engine_revision",
+ "command": "validation/packtest-run.sh --project dw-ti-carry-refused --output <gallery build> --trial carry-refused",
+ "engine_revision": "087dc8236e7e4ccb118462db97a4456a6540fd81",
+ "establish": "tag @s add dwtrial_body\nscoreboard players set @s dwtrial.deaths 0\nkill @e[type=minecraft:marker,tag=dwtrial_origin]\nsummon minecraft:marker ~ ~ ~ {Tags:[\"dwtrial_origin\"]}\nfill ~-3 ~-2 ~-3 ~5 ~-1 ~3 minecraft:stone\nfill ~-3 ~ ~-3 ~5 ~3 ~3 minecraft:air\nfill ~1 ~-1 ~-1 ~3 ~-1 ~1 minecraft:water\nscoreboard players set #given dw.trial 1\nscoreboard players set #open dw.trial 0\nscoreboard players set #latch dw.trial 0\nscoreboard players set #ticks dw.trial 0\n",
+ "exit": 2,
+ "instrument": {
+  "minecraft": "1.21.11",
+  "packtest": "2.4.0",
+  "packtest_jar_sha1": "7c9f83f1673209abb1d5262dd69583e61c85cbd2",
+  "server_jar_sha256": "f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726",
+  "toolserver_image": "ghcr.io/stellarfeline/delvewright-toolserver@sha256:31ed5d5a5c50158470bfee8c7197a75e6f586a25c950bf25b69b533f88e0ba0b"
+ },
+ "latch": "execute if score #latch dw.trial matches 0 if score #then dw.trial matches 1 run scoreboard players set #latch dw.trial 1\nscoreboard players add #ticks dw.trial 1\nexecute if score #latch dw.trial matches 0 if score #ticks dw.trial matches 41.. run scoreboard players set #latch dw.trial 2\n",
+ "lines": [
+  {
+   "arm": "the delve did not load in the test's time",
+   "code": "DW1178",
+   "line": 7,
+   "phase": "1 load"
+  },
+  {
+   "arm": "the body is not alive",
+   "code": "DW1177",
+   "line": 16,
+   "phase": "5 bind"
+  },
+  {
+   "arm": "the body is not in adventure",
+   "code": "DW1177",
+   "line": 18,
+   "phase": "5 bind"
+  },
+  {
+   "arm": "a given term does not hold",
+   "code": "DW1177",
+   "line": 20,
+   "phase": "5 bind"
+  },
+  {
+   "arm": "an item a step names is not in the inventory",
+   "code": "DW1177",
+   "line": 22,
+   "phase": "5 bind"
+  },
+  {
+   "arm": "a stands cell is not the block the build hashed",
+   "code": "DW1177",
+   "line": 24,
+   "phase": "5 bind"
+  },
+  {
+   "arm": "the then condition already holds",
+   "code": "DW1170",
+   "line": 26,
+   "phase": "6 not yet true"
+  },
+  {
+   "arm": "a watched cell changed with no input",
+   "code": "DW1177",
+   "line": 30,
+   "phase": "7 control"
+  },
+  {
+   "arm": "a stack a step names is in no slot",
+   "code": "DW1168",
+   "line": 34,
+   "phase": "8 steps",
+   "step": 2
+  },
+  {
+   "arm": "an act's target is not present",
+   "code": "DW1177",
+   "line": 36,
+   "phase": "8 steps",
+   "step": 2
+  },
+  {
+   "arm": "the body died",
+   "code": "DW1168",
+   "line": 40,
+   "phase": "8 steps"
+  },
+  {
+   "arm": "then did not hold in its window",
+   "code": "DW1168",
+   "line": 44,
+   "phase": "9 outcome"
+  },
+  {
+   "arm": "a stated yields was not held in its window",
+   "code": "DW1168",
+   "line": 46,
+   "phase": "9 outcome",
+   "step": 2
+  },
+  {
+   "arm": "a watched cell changed that no input sets",
+   "code": "DW1169",
+   "line": 48,
+   "phase": "10 watch"
+  }
+ ],
+ "log": "carry-refused.log",
+ "log_sha256": "41bdcabf83fde8af2d2aa49aeeb129a551205c8aa26e646a1c112ceaf0822825",
+ "perturbation": "the pack also ships `dwtrial:broken`, a function holding an unknown command",
+ "shows": {
+  "arm": "the server refused a resource at load",
+  "code": "DW1178",
+  "failure_line": 44,
+  "verdict": "not judged"
+ },
+ "test": "dwtrial:carry",
+ "test_text": "#> hand-made scratch trial: the pond carry's pour (spec-0149 round 1, not a generated test)\n# @dummy\n# @skyaccess true\n# @timeout 1600\n\nscoreboard players set #stop dw.trial 0\nawait score #placed dw.sys matches 1\nexecute if score #stop dw.trial matches 0 run gamerule minecraft:random_tick_speed 0\nexecute if score #stop dw.trial matches 0 run function dwtrial:establish\nawait delay 2t\nexecute if score #stop dw.trial matches 0 run gamemode adventure @s\nexecute if score #stop dw.trial matches 0 run clear @s\nexecute if score #stop dw.trial matches 0 run item replace entity @s weapon.offhand with minecraft:air\nexecute if score #stop dw.trial matches 0 run give @s minecraft:axolotl_bucket\nexecute if score #stop dw.trial matches 0 unless score @s dwtrial.deaths matches ..0 run scoreboard players set #stop dw.trial 1\nexecute if score #stop dw.trial matches 1 run assert score @s dwtrial.deaths matches ..0\nexecute if score #stop dw.trial matches 0 unless entity @s[gamemode=adventure] run scoreboard players set #stop dw.trial 2\nexecute if score #stop dw.trial matches 2 run assert entity @s[gamemode=adventure]\nexecute if score #stop dw.trial matches 0 unless score #given dw.trial matches 1 run scoreboard players set #stop dw.trial 3\nexecute if score #stop dw.trial matches 3 run assert score #given dw.trial matches 1\nexecute if score #stop dw.trial matches 0 unless items entity @s container.* minecraft:axolotl_bucket run scoreboard players set #stop dw.trial 4\nexecute if score #stop dw.trial matches 4 run assert items entity @s container.* minecraft:axolotl_bucket\nexecute if score #stop dw.trial matches 0 unless block ~ ~-1 ~ minecraft:stone run scoreboard players set #stop dw.trial 5\nexecute if score #stop dw.trial matches 5 run assert block ~ ~-1 ~ minecraft:stone\nexecute if score #stop dw.trial matches 0 unless score #then dw.trial matches 0 run scoreboard players set #stop dw.trial 6\nexecute if score #stop dw.trial matches 6 run assert score #then dw.trial matches 0\nexecute if score #stop dw.trial matches 0 run clone ~-3 ~-2 ~-3 ~5 ~2 ~3 ~-3 ~10 ~-3 strict\nawait delay 20t\nexecute if score #stop dw.trial matches 0 unless blocks ~-3 ~-2 ~-3 ~5 ~2 ~3 ~-3 ~10 ~-3 all run scoreboard players set #stop dw.trial 7\nexecute if score #stop dw.trial matches 7 run fail \"control: a watched cell changed with no input\"\nexecute if score #stop dw.trial matches 0 run tp @s ~0.5 ~ ~0.5\nexecute if score #stop dw.trial matches 0 run rotate @s facing ~2.5 ~-1.5 ~0.5\nexecute if score #stop dw.trial matches 0 unless items entity @s container.* minecraft:axolotl_bucket run scoreboard players set #stop dw.trial 8\nexecute if score #stop dw.trial matches 8 run fail \"step 2: the stack is in no slot\"\nexecute if score #stop dw.trial matches 0 unless block ~2 ~-1 ~ minecraft:water run scoreboard players set #stop dw.trial 9\nexecute if score #stop dw.trial matches 9 run assert block ~2 ~-1 ~ minecraft:water\nexecute if score #stop dw.trial matches 0 run execute store success score #in2 dw.trial run dummy @s use item\nexecute if score #stop dw.trial matches 0 run function dwtrial:p {k:\"step2.input_taken\",h:\"#in2\"}\nexecute if score #stop dw.trial matches 0 unless score @s dwtrial.deaths matches ..0 run scoreboard players set #stop dw.trial 10\nexecute if score #stop dw.trial matches 10 run assert score @s dwtrial.deaths matches ..0\nexecute if score #stop dw.trial matches 0 run scoreboard players set #open dw.trial 1\nawait score #latch dw.trial matches 1..2\nexecute if score #stop dw.trial matches 0 unless score #latch dw.trial matches 1 run scoreboard players set #stop dw.trial 11\nexecute if score #stop dw.trial matches 11 run assert score #latch dw.trial matches 1\nexecute if score #stop dw.trial matches 0 unless items entity @s container.* minecraft:bucket run scoreboard players set #stop dw.trial 12\nexecute if score #stop dw.trial matches 12 run assert items entity @s container.* minecraft:bucket\nexecute if score #stop dw.trial matches 0 unless blocks ~-3 ~-2 ~-3 ~5 ~2 ~3 ~-3 ~10 ~-3 all run scoreboard players set #stop dw.trial 13\nexecute if score #stop dw.trial matches 13 run fail \"watch: a watched cell changed\"\n",
+ "tick": "execute store success score #then dw.trial at @e[type=minecraft:marker,tag=dwtrial_origin,limit=1] positioned ~1 ~-2 ~-1 if entity @e[type=minecraft:axolotl,dx=2,dy=2,dz=2]\nexecute if score #open dw.trial matches 1 run function dwtrial:latch\n",
+ "wall_seconds": 31
+}
