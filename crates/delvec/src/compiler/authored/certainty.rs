@@ -444,7 +444,7 @@ pub fn certainty(p: &Program<'_>, tree: &CommandTree) -> Certainty {
     }
     // Entries from outside the functions.
     let mut roots: BTreeSet<String> = BTreeSet::new();
-    let mut entry = |out: &mut Certainty, to: &str, e: Entry| {
+    let entry = |out: &mut Certainty, to: &str, e: Entry| {
         if let Some(st) = out.functions.get_mut(to) {
             st.entries.insert(e);
         }
@@ -627,4 +627,222 @@ pub fn certainty(p: &Program<'_>, tree: &CommandTree) -> Certainty {
         }
     }
     out
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::super::names::Placed;
+    use super::super::reading::test_expand;
+    use super::*;
+
+    /// A test program's functions, expanded: `(path, [(number, text, names)])`.
+    pub(crate) type Store = Vec<(String, Vec<(usize, String, Vec<Placed>)>)>;
+
+    /// Expand every function's lines as the build does.
+    pub(crate) fn store(fns: &[(&str, &str)]) -> Store {
+        fns.iter()
+            .map(|(path, body)| {
+                let lines = body
+                    .lines()
+                    .enumerate()
+                    .map(|(i, l)| {
+                        let (t, n) = test_expand(l);
+                        (i + 1, t, n)
+                    })
+                    .collect();
+                (path.to_string(), lines)
+            })
+            .collect()
+    }
+
+    /// A program over a store.
+    pub(crate) fn program<'a>(s: &'a Store, runs: &[(&str, &str, RunAudience)]) -> Program<'a> {
+        Program {
+            ns: "isle".to_string(),
+            functions: s
+                .iter()
+                .map(|(path, lines)| Function {
+                    path: path.clone(),
+                    lines: lines
+                        .iter()
+                        .map(|(n, t, names)| (*n, Line { text: t, names }))
+                        .collect(),
+                })
+                .collect(),
+            runs: runs
+                .iter()
+                .map(|(at, f, a)| RunDoor {
+                    at: at.to_string(),
+                    function: f.to_string(),
+                    audience: a.clone(),
+                })
+                .collect(),
+            ..Program::default()
+        }
+    }
+
+    const WRITE: &str = "setblock {{pos:anchor/a}} minecraft:stone";
+
+    /// **Certainty, one function per row of spec-0148 §3** (acceptance 4): a
+    /// bare write line is certain; the same after `execute if`, after `execute
+    /// as`, after a `return`, as a macro line, in a function called under
+    /// `execute if`, scheduled, or named by a function tag is not; `execute
+    /// positioned {{pos:…}} run` keeps it certain; a chain of certain calls
+    /// carries it; a function that schedules itself is uncertain throughout; a
+    /// function nothing reaches is unreached.
+    #[test]
+    fn each_row_of_the_dating_table_reads_as_it_says() {
+        let w = WRITE;
+        let s = store(&[
+            (
+                "root",
+                "function {{own:bare}}\nfunction {{own:positioned}}\nfunction {{own:guarded_if}}\nfunction {{own:guarded_as}}\nfunction {{own:returns}}\nfunction {{own:macro}}\nexecute if score #x isle.s matches 1 run function {{own:called_if}}\nschedule function {{own:scheduled}} 1t\nfunction #isle:all\nfunction {{own:mid}}\nfunction {{own:loops}}",
+            ),
+            ("bare", w),
+            (
+                "positioned",
+                "execute positioned {{pos:anchor/a}} run setblock ~ ~1 ~ minecraft:stone",
+            ),
+            (
+                "guarded_if",
+                &format!("execute if score #x isle.s matches 1 run {w}"),
+            ),
+            ("guarded_as", &format!("execute as @a run {w}")),
+            (
+                "returns",
+                &format!("execute if score #x isle.s matches 1 run return 0\n{w}"),
+            ),
+            ("macro", "$setblock {{pos:anchor/a}} $(block)"),
+            ("called_if", w),
+            ("scheduled", w),
+            ("tagged", w),
+            ("mid", "function {{own:leaf}}"),
+            ("leaf", w),
+            (
+                "loops",
+                &format!("{w}\nschedule function {{{{own:loops}}}} 20t"),
+            ),
+            ("unreached", w),
+        ]);
+        let mut p = program(
+            &s,
+            &[("/quests/0/on_complete/0", "root", RunAudience::Bundle)],
+        );
+        p.tags
+            .insert("all".to_string(), vec!["isle:tagged".to_string()]);
+        let c = certainty(&p, CommandTree::pinned());
+        let runs = BTreeSet::from(["/quests/0/on_complete/0".to_string()]);
+        let certain = When::Certain {
+            runs: runs.clone(),
+            possibly: false,
+        };
+        let rows: Vec<(&str, usize, When)> = vec![
+            ("bare", 1, certain.clone()),
+            ("positioned", 1, certain.clone()),
+            ("leaf", 1, certain.clone()),
+            ("guarded_if", 1, When::Uncertain(Some(Why::Guarded))),
+            ("guarded_as", 1, When::Uncertain(Some(Why::Guarded))),
+            ("returns", 2, When::Uncertain(Some(Why::AfterReturn(1)))),
+            ("macro", 1, When::Uncertain(Some(Why::Macro))),
+            ("called_if", 1, When::Uncertain(None)),
+            ("scheduled", 1, When::Uncertain(None)),
+            ("tagged", 1, When::Uncertain(None)),
+            ("loops", 1, When::Uncertain(Some(Why::Loops))),
+            ("unreached", 1, When::Unreached),
+        ];
+        for (f, n, want) in &rows {
+            assert_eq!(&c.when(f, *n), want, "{f}:{n}");
+        }
+        println!(
+            "certainty: {} function(s), one per row of spec-0148 §3, read as the table says",
+            rows.len()
+        );
+        assert!(c.functions["called_if"].possibly && c.functions["called_if"].reached);
+        assert!(c.functions["scheduled"].executor.contains(&Who::Nobody));
+        assert!(!c.functions["unreached"].reached);
+        // The same root under an `execute if` of its own `run`'s line is not the
+        // root's: a `run` addressed to players is not certain.
+        let s2 = store(&[("f", w)]);
+        let p2 = program(&s2, &[("/x", "f", RunAudience::Players)]);
+        assert_eq!(
+            certainty(&p2, CommandTree::pinned()).when("f", 1),
+            When::Uncertain(None)
+        );
+        let p3 = program(&s2, &[("/x", "f", RunAudience::Party)]);
+        assert!(matches!(
+            certainty(&p3, CommandTree::pinned()).when("f", 1),
+            When::Certain { .. }
+        ));
+    }
+
+    /// **The executor** (spec-0148 §2.2, U6): the join over every way in, read
+    /// where it is one reading.
+    #[test]
+    fn the_executor_is_the_join_over_every_way_in() {
+        let s = store(&[
+            ("party", "kill @s"),
+            ("bodies", "kill @s"),
+            ("bundle", "kill @s"),
+            ("both", "kill @s"),
+            ("sched", "kill @s"),
+            (
+                "caller",
+                "function {{own:callee}}\nexecute as {{body:actor/guard}} run function {{own:asbody}}",
+            ),
+            ("callee", "kill @s"),
+            ("asbody", "kill @s"),
+            ("line_as", "execute as @e[tag=isle_crab] run kill @s"),
+            ("starter", "schedule function {{own:sched}} 1t"),
+        ]);
+        let mut p = program(
+            &s,
+            &[
+                ("/a", "party", RunAudience::Party),
+                (
+                    "/b",
+                    "bodies",
+                    RunAudience::Bodies(vec!["wave/w".to_string()]),
+                ),
+                ("/c", "bundle", RunAudience::Bundle),
+                ("/d", "both", RunAudience::Party),
+                (
+                    "/e",
+                    "both",
+                    RunAudience::Bodies(vec!["wave/w".to_string()]),
+                ),
+                ("/f", "caller", RunAudience::Players),
+                ("/g", "line_as", RunAudience::Bundle),
+                ("/h", "starter", RunAudience::Bundle),
+            ],
+        );
+        p.rewards
+            .push(("advancement/x.json".to_string(), "isle:party".to_string()));
+        let c = certainty(&p, CommandTree::pinned());
+        let read = |f: &str, n: usize| read_executor(&c.executor(f, n)).cloned();
+        assert_eq!(
+            read("party", 1),
+            Some(Who::Member),
+            "a run to the party and a reward"
+        );
+        assert_eq!(read("bodies", 1), Some(Who::Body("wave/w".to_string())));
+        assert_eq!(read("bundle", 1), None, "the bundle's source is not read");
+        assert_eq!(read("both", 1), None, "two ways that disagree");
+        assert_eq!(read("sched", 1), Some(Who::Nobody));
+        assert_eq!(read("callee", 1), Some(Who::Member), "the caller's own");
+        assert_eq!(
+            read("asbody", 1),
+            Some(Who::Body("actor/guard".to_string()))
+        );
+        assert_eq!(
+            read("line_as", 1),
+            Some(Who::Selected("@e[tag=isle_crab]".to_string())),
+            "the line's own `execute as`"
+        );
+        let mut q = program(&s, &[]);
+        q.enchantments
+            .push(("enchantment/x.json".to_string(), "isle:party".to_string()));
+        let c = certainty(&q, CommandTree::pinned());
+        assert_eq!(read_executor(&c.executor("party", 1)), None, "anything");
+        assert!(c.functions["party"].executor.contains(&Who::Anything));
+    }
 }

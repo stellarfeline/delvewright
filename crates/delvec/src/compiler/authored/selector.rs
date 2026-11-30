@@ -441,4 +441,44 @@ mod tests {
         assert!(mentions(r#"{Tags:["isle_crab"]}"#, "isle_crab"));
         assert!(!mentions(r#"{Tags:["isle_crab2"]}"#, "isle_crab"));
     }
+
+    /// **The born tags are the greatest set** (spec-0148 §8.2): a tag a read
+    /// `summon` gives stays born while every `tag … add` of it selects players
+    /// only or carries a born tag; one added through a selector that may reach
+    /// an engine body is not born, and a tag added only through it falls with
+    /// it.
+    #[test]
+    fn the_born_tags_are_the_greatest_set() {
+        use super::super::certainty::tests::{program, store};
+        use super::super::certainty::{RunAudience, certainty};
+        let s = store(&[(
+            "f",
+            "summon minecraft:pig {{pos:anchor/a}} {Tags:[\"isle_crab\",\"isle_pet\",\"isle_shy\"]}\n\
+             summon minecraft:pig ~ ~ ~ {Tags:[\"isle_far\"]}\n\
+             tag @a add isle_crab\n\
+             execute as @e[tag=isle_crab] run tag @s add isle_pet\n\
+             tag @e[type=minecraft:pig] add isle_shy",
+        )]);
+        let p = program(&s, &[("/r", "f", RunAudience::Bundle)]);
+        let tree = CommandTree::pinned();
+        let c = certainty(&p, tree);
+        let born = born_tags(&p, tree, &c);
+        assert_eq!(
+            born,
+            BTreeSet::from(["isle_crab".to_string(), "isle_pet".to_string()]),
+            "isle_shy is added through a selector that may reach an engine body; isle_far's \
+             summon is not read"
+        );
+        // The perturbation: the one carrier tag falls, and the tag it carried
+        // falls with it.
+        let s = store(&[(
+            "f",
+            "summon minecraft:pig {{pos:anchor/a}} {Tags:[\"isle_crab\",\"isle_pet\"]}\n\
+             tag @e add isle_crab\n\
+             execute as @e[tag=isle_crab] run tag @s add isle_pet",
+        )]);
+        let p = program(&s, &[("/r", "f", RunAudience::Bundle)]);
+        let c = certainty(&p, tree);
+        assert!(born_tags(&p, tree, &c).is_empty());
+    }
 }

@@ -394,27 +394,37 @@ fn positioned_prefix(parse: &Parse) -> Option<usize> {
     c[0].steps.iter().position(|s| s.name == "pos")
 }
 
+/// **A test line's names expanded as the build expands them**, to fixed
+/// stand-ins: a `body` to a selector of one body, so it parses where an
+/// argument takes one entity.
+#[cfg(test)]
+pub(crate) fn test_expand(line: &str) -> (String, Vec<Placed>) {
+    super::names::replace_placed(line, |n| match n.kind {
+        NameKind::Pos => "10 64 -3".to_string(),
+        NameKind::Box => "10 64 -3 12 66 -1".to_string(),
+        NameKind::Body => format!("@e[tag=dw_actor_{},limit=1]", n.id.replace(['/', '-'], "_")),
+        NameKind::Own => format!("isle:{}", n.id),
+        NameKind::Within => "x=1,dx=1,y=1,dy=1,z=1,dz=1".to_string(),
+        NameKind::Score => "#x dw.flag".to_string(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::forms::Form;
-    use super::super::names::replace_placed;
     use super::*;
     use crate::compiler::commands::CommandTree;
 
-    /// Expand a test line's names as the build does, to fixed stand-ins.
-    pub(crate) fn expand(line: &str) -> (String, Vec<Placed>) {
-        replace_placed(line, |n| match n.kind {
-            NameKind::Pos => "10 64 -3".to_string(),
-            NameKind::Box => "10 64 -3 12 66 -1".to_string(),
-            NameKind::Body => format!("@e[tag=dw_actor_{}]", n.id.replace(['/', '-'], "_")),
-            NameKind::Own => format!("isle:{}", n.id),
-            NameKind::Within => "x=1,dx=1,y=1,dy=1,z=1,dz=1".to_string(),
-            NameKind::Score => "#x dw.flag".to_string(),
-        })
+    fn expand(line: &str) -> (String, Vec<Placed>) {
+        test_expand(line)
     }
 
+    /// One clause read: its path, its forms, its target's kind, whether its
+    /// value is literal.
+    pub(crate) type Read = (String, Option<String>, Option<TargetKind>, bool);
+
     /// Read the write clauses of a test line, each parse.
-    pub(crate) fn read(line: &str) -> Vec<Vec<(String, Option<String>, Option<TargetKind>, bool)>> {
+    pub(crate) fn read(line: &str) -> Vec<Vec<Read>> {
         let (text, names) = expand(line);
         let l = Line {
             text: &text,
@@ -440,7 +450,7 @@ mod tests {
             .collect()
     }
 
-    fn one(line: &str) -> (String, Option<String>, Option<TargetKind>, bool) {
+    fn one(line: &str) -> Read {
         let r = read(line);
         assert_eq!(r[0].len(), 1, "{line}: {r:?}");
         r[0][0].clone()
@@ -544,5 +554,160 @@ mod tests {
             Some(TargetKind::Offset)
         );
         assert_eq!(one("kill").2, Some(TargetKind::Selected), "the executor");
+    }
+
+    /// A sample token for an argument the corpus does not aim, by its parser.
+    fn sample(parser: &str) -> &'static str {
+        match parser {
+            "brigadier:bool" => "true",
+            "brigadier:double" | "brigadier:float" | "brigadier:integer" => "2",
+            "minecraft:block_predicate" | "minecraft:block_state" => "minecraft:stone",
+            "minecraft:entity" => "@e[type=minecraft:pig,limit=1]",
+            "minecraft:entity_anchor" => "eyes",
+            "minecraft:item_predicate" | "minecraft:item_stack" => "minecraft:stick",
+            "minecraft:item_slot" => "weapon.mainhand",
+            "minecraft:loot_modifier" | "minecraft:resource" | "minecraft:resource_location" => {
+                "minecraft:speed"
+            }
+            "minecraft:nbt_compound_tag" => "{NoAI:1b}",
+            "minecraft:nbt_path" => "Health",
+            "minecraft:nbt_tag" => "1",
+            "minecraft:rotation" => "0 0",
+            "minecraft:vec3" | "minecraft:block_pos" => "1 2 3",
+            other => panic!("the corpus has no sample for the parser `{other}`"),
+        }
+    }
+
+    /// What the corpus writes for a target argument in kind `k`, and the kind
+    /// the reading owes it; `None` where `k` is no kind of this argument.
+    fn aimed(position: bool, k: TargetKind) -> Option<(&'static str, TargetKind)> {
+        use TargetKind as K;
+        Some(match (position, k) {
+            (true, K::Named) => ("{{pos:anchor/a}}", K::Named),
+            (true, K::Offset) => ("~ ~1 ~-1", K::Offset),
+            (true, K::Computed) => ("~ ~ ~", K::Computed),
+            (true, K::Literal) => ("4 70 -9", K::Literal),
+            (false, K::Named) => ("{{body:actor/guard}}", K::Named),
+            (false, K::Selected) => ("@e[type=minecraft:pig,limit=1]", K::Selected),
+            (false, K::Computed) => ("$(who)", K::Computed),
+            _ => return None,
+        })
+    }
+
+    /// **The generated corpus** (spec-0148 §2.1, acceptance 3): for every row
+    /// of the form table and every kind of target its arguments can take, a
+    /// line ending at the row's clause end, its target written in that kind,
+    /// is read in the row's forms with that kind; and the same line with a
+    /// value argument made a macro argument reads its value as not literal.
+    /// Each case is counted by kind, and the rows times the kinds each takes
+    /// are the denominator.
+    #[test]
+    fn the_corpus_is_read_as_the_reading_says() {
+        use TargetKind as K;
+        let tree = CommandTree::pinned();
+        let table = FormTable::pinned();
+        let mut by_kind: std::collections::BTreeMap<&str, usize> = Default::default();
+        let (mut cases, mut owed, mut values) = (0usize, 0usize, 0usize);
+        for row in table.rows().filter(|r| r.forms != [Form::Redirect]) {
+            let path: Vec<&str> = row.path.iter().map(String::as_str).collect();
+            for k in [K::Named, K::Offset, K::Selected, K::Computed, K::Literal] {
+                let mut words: Vec<String> = Vec::new();
+                let mut expect: Option<K> = None;
+                let mut applies = false;
+                let mut value_arg: Option<usize> = None;
+                for (i, node) in path.iter().enumerate() {
+                    let Some(parser) = tree.parser_at(&path[..=i]) else {
+                        words.push(node.to_string());
+                        continue;
+                    };
+                    let target = row.targets.contains(&TargetArg::Arg(node.to_string()));
+                    if !target {
+                        if !sample(parser).contains(' ') {
+                            value_arg.get_or_insert(words.len());
+                        }
+                        words.push(sample(parser).to_string());
+                        continue;
+                    }
+                    let position = is_position(Some(parser));
+                    let (word, kind) = match aimed(position, k) {
+                        Some(a) => {
+                            applies = true;
+                            a
+                        }
+                        None => aimed(position, K::Named).unwrap(),
+                    };
+                    words.push(word.to_string());
+                    expect = expect.max(Some(kind));
+                }
+                for t in &row.targets {
+                    match t {
+                        TargetArg::Source => {
+                            applies |= matches!(k, K::Offset | K::Computed);
+                            let kind = if k == K::Offset {
+                                K::Offset
+                            } else {
+                                K::Computed
+                            };
+                            expect = expect.max(Some(kind));
+                        }
+                        TargetArg::Executor => {
+                            applies |= k == K::Selected;
+                            expect = expect.max(Some(K::Selected));
+                        }
+                        TargetArg::Arg(_) => {}
+                    }
+                }
+                if !applies {
+                    continue;
+                }
+                owed += 1;
+                let mut line = words.join(" ");
+                if k == K::Offset {
+                    line = format!("execute positioned {{{{pos:anchor/o}}}} run {line}");
+                }
+                if line.contains("$(") {
+                    line = format!("${line}");
+                }
+                let got = read(&line);
+                let hit = got
+                    .iter()
+                    .flatten()
+                    .find(|r| r.0 == row.spelling())
+                    .unwrap_or_else(|| {
+                        panic!("`{line}` reads no clause `{}`: {got:?}", row.spelling())
+                    });
+                assert_eq!(hit.1.as_deref(), Some(row.forms_words().as_str()), "{line}");
+                assert_eq!(hit.2, expect, "`{line}` ({})", k.word());
+                assert!(hit.3, "`{line}`: a value with no `$(` is literal");
+                cases += 1;
+                *by_kind.entry(k.word()).or_default() += 1;
+                if let Some(v) = value_arg.filter(|_| k == K::Named) {
+                    let mut w = words.clone();
+                    w[v] = "$(v)".to_string();
+                    let macro_line = format!("${}", w.join(" "));
+                    let got = read(&macro_line);
+                    let hit = got.iter().flatten().find(|r| r.0 == row.spelling());
+                    if let Some(hit) = hit {
+                        assert!(!hit.3, "`{macro_line}`: a value with `$(` is not literal");
+                        values += 1;
+                    }
+                }
+            }
+        }
+        println!(
+            "write-reading corpus: {cases} of {owed} owed case(s) read as owed over {} row(s) \
+             ({}); {values} macro value(s) read as not literal",
+            table.rows().filter(|r| r.forms != [Form::Redirect]).count(),
+            by_kind
+                .iter()
+                .map(|(k, n)| format!("{k} {n}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        assert_eq!(cases, owed);
+        for k in ["named", "offset", "selected", "computed", "literal"] {
+            assert!(by_kind.get(k).copied().unwrap_or(0) > 0, "no case of `{k}`");
+        }
+        assert!(values > 0);
     }
 }

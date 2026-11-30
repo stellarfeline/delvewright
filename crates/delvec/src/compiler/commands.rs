@@ -1190,8 +1190,12 @@ pub fn token_spans(line: &str) -> Option<Vec<std::ops::Range<usize>>> {
     )
 }
 
+/// A line's tokens, whether the separator before each was loose, and the
+/// byte offset each starts at.
+type Tokens = (Vec<String>, Vec<bool>, Vec<usize>);
+
 /// [`tokenize`], with the byte offset in `s` each token starts at.
-fn tokenize_at(s: &str) -> Result<(Vec<String>, Vec<bool>, Vec<usize>), String> {
+fn tokenize_at(s: &str) -> Result<Tokens, String> {
     let mut tokens = Vec::new();
     let mut loose = Vec::new();
     let mut starts = Vec::new();
@@ -1652,6 +1656,22 @@ mod tests {
         );
         let mac_over = format!("$say {} $(tail)", "z".repeat(MESSAGE_MAX_CHARS + 1));
         assert!(tree.validate_line(&mac_over).is_err());
+    }
+
+    #[test]
+    fn token_spans_are_the_tokens_in_the_line_as_written() {
+        for line in [
+            "setblock 1 2 3 minecraft:stone",
+            "  $fill 1 2 3 $(x) 5 6 minecraft:chest{Items:[{id:\"a b\"}]}",
+            "/give @s minecraft:stick[custom_name='A B'] 1",
+        ] {
+            let spans = token_spans(line).unwrap();
+            let body = line.trim().trim_start_matches('$').trim_start_matches('/');
+            let (tokens, _) = tokenize(body).unwrap();
+            let got: Vec<&str> = spans.iter().map(|r| &line[r.clone()]).collect();
+            assert_eq!(got, tokens, "{line}");
+        }
+        assert!(token_spans("say \"unclosed").is_none());
     }
 
     #[test]
