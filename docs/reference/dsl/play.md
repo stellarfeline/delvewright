@@ -1,6 +1,6 @@
 # `delvewright_dsl::play`
 
-The reference page for `crates/dsl/src/play.rs`: the diagnostics-catalog row of every DW code this module declares. The catalog's shared rules are in [`compiler.md` §5](../compiler.md#5-diagnostics-catalog). The surface is the stage-5 `plays[]` list (spec-0147 §1): a play's `id`, its `given` (the one `Guard`, a gate site of the consumer class `play`, read against the party), its `steps` (one input each, of the fourteen kinds `STEP_KINDS` lists with the fields each takes), its `then.condition`, its `within` ticks and a `note`. A step's `yields` is a stack site (`StackSiteKind::Yield`). A play emits nothing.
+The reference page for `crates/dsl/src/play.rs`: the diagnostics-catalog row of every DW code this module declares. The catalog's shared rules are in [`compiler.md` §5](../compiler.md#5-diagnostics-catalog). The surface is the stage-5 `plays[]` list (spec-0147 §1): a play's `id`, its `given` (the one `Guard`, a gate site of the consumer class `play`, read against the party), its `steps` (one input each, of the thirteen kinds `STEP_KINDS` lists with the fields each takes), its `then.condition`, its `within` ticks and a `note`. A step's `yields` is a stack site (`StackSiteKind::Yield`). A play emits nothing. A blow on a block is no kind: an adventure-mode player's strike on a block reaches no block's answer in the pinned game ([`authored-content.md`](../authored-content.md), *Record: a blow on a block*), so a step that states `strike-block` is refused by the parser as any unknown kind is (`DW0100`).
 
 ## Diagnostics
 

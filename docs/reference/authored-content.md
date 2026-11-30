@@ -89,7 +89,7 @@ A function reads one with `{{score:condition/<id>}}`. Take every name in a claus
 
 A condition whose every clause is a `story` clause is **story-only**; one with no opaque clause is **derived**; any other is **opaque**.
 
-**Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume or a pulse may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on.
+**Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume or a pulse may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on — unless a play states it (*Plays*, below), which makes it **stated**: a `when` objective may then wait on it and a `when` trigger over it is an act. A gate never leans on a stated condition.
 
 **A script's own score.** A score nothing has written is false to every `if` and true to every `unless`. So a condition over a score a campaign's function keeps is false until the function first writes it, and the function should create its objective (`scoreboard objectives add`) before anything reads it.
 
@@ -105,11 +105,61 @@ A condition whose every clause is a `story` clause is **story-only**; one with n
 | is `party` and reads `@s`, `~`/`^`, `@p`, `@n`, a sorted limit, `distance=` or `dx=` with no `x=` | `DW1155` | name the place, anchor the selector with `x=`, `y=`, `z=`, or declare it `player` |
 | reads a flag by a range other than `matches 1` | `DW1158` | `if … matches 1` for set, `unless … matches 1` for not set |
 | is read by nothing — no gate, no `when`, no function | `DW1156` | gate something on it, or remove it |
-| is what a `when` objective waits on and is opaque, or is required by an objective's gate and is not story-only | `DW1157` | rewrite the clause in a read form; or let a trigger set a flag when it comes true and gate on that flag |
+| is what a `when` objective waits on and is opaque with no play stating it, or is required by an objective's gate and is not story-only | `DW1157` | rewrite the clause in a read form; state the play that brings it about; or let a trigger set a flag when it comes true and gate on that flag |
 | reads a `player` datum while it is `party`, or is a `player` condition required where no member acts | `DW0503` | declare the subject that has the value |
 | cannot hold together with itself or with the gate that requires it | `DW0847` | make the terms agree |
 
 What the story must be able to finish rests on flags, data, places and held things; a script's own score drives only what the story can do without.
+
+## Plays: what a script does when a player does something
+
+A **play** states what the campaign's own content does: what a player does, in the inputs the game takes from a player, and the condition that then holds. It is one entry of the stage-5 document's `plays[]`:
+
+```
+{"id": "play/<kebab>", "given"?: <gate>, "steps": [<step>, …], "then": {"condition": "condition/<id>"}, "within": <ticks>, "note"?: "…"}
+```
+
+`given` is a gate like any other (`requires_flags`, `forbids_flags`, `requires_state`, `requires_conditions`), read for the whole party; absent, the play may be performed from the story's first state. `then` names the condition the play leaves true, at most `within` ticks after its last step. A play emits nothing: what answers is the campaign's own content.
+
+**When to write one.** Where a task or a flag the story needs rests on what a script does — a `when` objective, or a `when` trigger whose flag a task reads, waiting on an opaque condition — state the play that brings the condition about. Take every place, body and item from `delvec names` and the documents.
+
+**The thirteen inputs.** A step is `{"do": <kind>, …}`, one input each:
+
+| `do` | Fields | The input |
+|---|---|---|
+| `go` | `to`: a place | walk, or ride, to it |
+| `look` | `at`: a place or a body | turn to it |
+| `hold` | `item` | take the stack in the main hand |
+| `use-item` | `item`, `for?`: ticks | use it in the air, held `for` ticks (a drawn bow, food) |
+| `use-block` | `at`: a place, `with?`: an item | right-click a block |
+| `use-body` | `body`, `with?` | right-click a body |
+| `strike-body` | `body`, `with?` | hit a body |
+| `mount` | `vehicle` | board it |
+| `dismount` | | leave the seat |
+| `sneak` | `held`: `true` or `false` | crouch, or stand up |
+| `jump` | | jump where the body stands |
+| `drop` | `item`, `all?` | drop one, or the whole stack |
+| `wait` | `ticks` | let the game run |
+
+A place is an `anchor/`, `area/` or `node/` id; a body an `npc/`, `actor/` or `wave/` id. `with` is what the main hand holds for the act; absent, the hand is empty. Every act walks to a stance of its own from where the step before left the body; a play ends on foot. A blow on a block, breaking and placing are not inputs: in a delve the mode refuses them before the block is asked (*Record: a blow on a block*).
+
+**Performed and granted.** A step is performed unless it says `"granted": true`: a `go`, or an act that states `yields`, whose result is then applied by command and never made. Use it for what takes skill, luck or a creature's behaviour. An act may state `yields`, a stack it leaves in the party's hands; a later step may use it.
+
+**What the build proves, and what it takes on your word.** On every exported path that performs the play, in front of the step that waits on its condition: the `given` holds there; every walk and ride is a route; every act's click reaches its target first from a stance the party reaches (an NPC's dialogue box, an actor's answer box or a block in the way is refused, except an answer box that steps aside for the use a gathered `collect` open there is owed); every item named is in the party's hands. It takes on your word that the condition then holds within `within` ticks, that a `yields` it cannot read is yielded, and that a granted step can be done. That word is a **premise**: the build counts it (`premises: N stated, 0 tried, N untried`) and the staging gate refuses a build that holds one until a trial has held it. A campaign with a play can be looked at under `--stage-anyway` and cannot be released by this engine.
+
+**What is refused, and the repair.**
+
+| A play that | Code | Repair |
+|---|---|---|
+| has an id that is not `play/<kebab>` or repeats one, no step, or `within` below 1 | `DW1159` | name it once, give it a step and a tick |
+| has a step with a field its kind does not take or without one it needs, `granted` on a kind with no result or an act with no `yields`, `yields` on no act, a `mount` while mounted, a `dismount` with nothing mounted, an end in the saddle, a `sneak` released that was not held, or a use holding a lily pad or frogspawn | `DW1160` | write the input as the game takes it |
+| leaves true a condition the engine reads itself | `DW1163` | delete the play: the engine needs no word for it |
+| no exported path performs | `DW1161` | let a task or a trigger the story needs wait on its condition, or open its `given` where that step is |
+| acts on a target its click does not reach first | `DW1162` | move what stands in the way, or the target |
+| names an id nothing declares | `DW0112` | take it from `delvec names` |
+| is given a `player` condition | `DW0503` | gate on what holds for the party |
+| leaves a step waiting with no performable play, or names an item nothing hands the party | `DW0204` | open the `given` there, or supply the item before the step |
+| walks a leg no route proves | `DW0311` and its family | open a way, or name a place the party reaches |
 
 ## Record: what each row of the component table rests on
 

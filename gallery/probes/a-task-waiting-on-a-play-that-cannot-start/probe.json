@@ -1,0 +1,15 @@
+{
+  "code": "DW0204",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/0/given/forbids_flags",
+      "value": [
+        "flag/mark-struck"
+      ]
+    }
+  ],
+  "units": [],
+  "why": "The blade's play forbidden once the mark is struck, which the path does long before the long hall. The task that waits on the blade's condition is owed a play no state on the path can start; refused naming the step, the condition, the play and its term. It declares no unit."
+}

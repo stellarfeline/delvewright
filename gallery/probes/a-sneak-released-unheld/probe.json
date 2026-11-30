@@ -1,0 +1,16 @@
+{
+  "code": "DW1160",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/1/steps/5",
+      "value": {
+        "do": "wait",
+        "ticks": 5
+      }
+    }
+  ],
+  "units": [],
+  "why": "The count's crouch made a wait, so the release after it lets go of a sneak nobody held. Refused at the release. It declares no unit."
+}
