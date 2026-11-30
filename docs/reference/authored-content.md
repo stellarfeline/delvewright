@@ -726,3 +726,53 @@ Every other reader (60 rows over 32 classes) is entered `unread`.
 | `command_block_minecart`, `spawner_minecart` | `runs_commands` | `yes` | `MinecartCommandBlock` holds a `BaseCommandBlock`; `MinecartSpawner` a `BaseSpawner` |
 
 A read `changes_blocks` entry names in the dumper every block-write site of the type's own classes it accounts for; a pin that adds one refuses the entry. Every other flagged column of every other type is entered `unread`; the table's header prints the counts.
+
+## Record: the form of a write clause (spec-0148 §2.1)
+
+`crates/delvec/data/write-forms-1.21.11.tsv` names, for a clause end of the four facts (`space`, `bodies`, `holdings`, `harm` in the command write table), the forms a clause ending there may take and the arguments that decide its target; every other argument the clause passes is its value. Its rows are paths of the vendored tree (`commands-1.21.11.json`), read structurally: what each form writes in the game is owed by the round that enters it (spec-0148 U3, U7). `compiler::authored::forms`' test `the_form_table_is_held_to_the_pinned_tree` prints the clause ends of the four facts, the number a row reads by fact, and the number left unread, and `the_clause_ends_of_the_facts_are_the_trees` counts the first a second way, off the raw tree and the write table's text. A row names more than one form where the target decides among them (a `teleport` of one engine body by its name, of the party, or of the content's own bodies); `tp` is a `redirect`, which writes nothing itself while the `teleport` clause it redirects to is read in its place. A position the clause does not name is the source's (`~`), and a body it does not name is the executor (`@s`).
+
+## Record: when an authored line runs, and as whom (spec-0148 U5, U6)
+
+`compiler::authored::certainty` reads a line as certain when its parse is the write alone or the write after `execute positioned {{pos:…}}`, no earlier line of its function is a `return` in any form, and it is no macro line; and a function's executor as the join over the ways it is entered. Each statement it rests on, as the pinned game holds it.
+
+**Read site** (U5, U6): the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), and the brigadier library it ships (`com/mojang/brigadier/1.3.10`, sha256 `c8ee4136e474ac7723ca2b432ec8d1a2bc88ef7d1ec57c314ba9e33cdc83dd75`), read with `javap -p -c`.
+
+**U5, that `execute positioned <pos>` passes the chain on unchanged.**
+
+| What the game does | Read site |
+|---|---|
+| `positioned <pos>` is a single redirect back to `execute` | `ExecuteCommand.register`: the `pos` argument (`Vec3Argument.vec3`) is built with `RequiredArgumentBuilder.redirect(CommandNode, SingleRedirectModifier)` |
+| a single redirect hands on exactly one source for the one it is given | brigadier `ArgumentBuilder.redirect(CommandNode, SingleRedirectModifier)` forwards with `lambda$redirect$1`: `Collections.singleton` of the modifier's answer |
+| the source handed on is the same source moved: the executor and everything else kept, the position the argument's, the anchor the feet | `ExecuteCommand.lambda$register$5`: `CommandSourceStack.withPosition(Vec3Argument.getVec3(ctx, "pos"))`, then `withAnchor(EntityAnchorArgument$Anchor.FEET)` |
+
+**U5, that a `return` ends its function.**
+
+| What the game does | Read site |
+|---|---|
+| `return <value>` and `return fail` end the function's frame | `ReturnCommand$ReturnValueCustomExecutor.run` and `ReturnCommand$ReturnFailCustomExecutor.run`: `Frame.returnSuccess` or `Frame.returnFailure`, then `Frame.discard` on `ExecutionControl.currentFrame` |
+| ending a frame drops every queued entry at its depth or deeper: the function's lines not yet run | `Frame.discard` calls `Frame$FrameControl.discard`, which `ExecutionContext.frameControlForDepth` binds to `ExecutionContext.discardAtDepthOrHigher` |
+| `return run <command>` ends the frame when its chain reaches the command, and goes on to the next line when no source is left | `ReturnCommand$ReturnFromCommandCustomModifier.apply`: an empty source list queues `FallthroughTask.instance` (when the chain is a return); otherwise `Frame.discard`, then the next stage |
+
+So a `return` in any form, a conditional one (`execute if … run return …`) included, may end its function, and every line after it is uncertain.
+
+**U5, that a failed command does not end its function.**
+
+| What the game does | Read site |
+|---|---|
+| a function's lines are queued in order as separate entries of one frame | `CallFunction.execute`: `ContinuationTask.schedule` over `InstantiatedFunction.entries` |
+| a command that fails is reported and returns; nothing discards the frame | `tasks.ExecuteCommand.execute` catches `CommandSyntaxException` and calls `ExecutionCommandSource.handleError`; `BuildContexts.execute` catches it around `ContextChain.runModifier` the same way |
+
+The queue as a whole stops past the command limit (`ExecutionContext.runCommandQueue`: "Command execution stopped due to limit"), which `compiler::chain` keeps every chain of a delve within.
+
+**U6, who a function runs as from each way it is entered.**
+
+| Way in | Executor | Read site |
+|---|---|---|
+| `schedule function` (and a scheduled tag) | nobody: the server's source | `FunctionCallback.handle` and `FunctionTagCallback.handle` call `ServerFunctionManager.execute` with `ServerFunctionManager.getGameLoopSender`, which is `MinecraftServer.createCommandSourceStack` (a `CommandSourceStack` built with a null entity, at the world's spawn) with its permission and output set |
+| a plain `function` call, and a function tag it names | the caller's own source at that clause | `FunctionCommand.queueFunctionsNoReturn` and `queueFunctionsAsReturn` queue `CallFunction`, bound to the clause's source (`FunctionCommand.instantiateAndQueueFunctions`) |
+| an advancement's reward | the member it is granted to | `AdvancementRewards.grant(ServerPlayer)`: `ServerFunctionManager.execute` with `ServerPlayer.createCommandSourceStack`, its output suppressed and its permission set |
+| an enchantment's `run_function` | the affected entity, of any type | `RunFunction.apply`: `MinecraftServer.createCommandSourceStack`, then `withEntity` of the entity the effect is applied to, `withLevel`, `withPosition`, `withRotation` |
+| a `run` with no `audience` and no `in` | the bundle's own source: a member for a party's or one player's bundle, the server's for a scheduled one | the engine's own emission: `emit::effect`, `Verb::Run` writes `function <ns>:<path>` in the bundle, and `emit::effect::Audience` states each bundle's source |
+| a `run` addressed to players or bodies | each one addressed, at its place | `emit::effect::run_as`: `execute as <who> at @s run function <ns>:<path>` |
+
+So `@s` is read where the join is one of nobody, a member, a named body or the selector of the line's own `execute as`; the bundle's own source, an enchantment's entity, `execute on` and `execute summon` are not read.
