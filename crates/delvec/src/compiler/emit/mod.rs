@@ -1564,6 +1564,14 @@ fn emit_all(
     }
     emit_server(plan, &mut out);
 
+    // ---- spec-0147 §5.3: what a click meets first, asked of every press a
+    // walked path performs, from the stance its leg ends at. A measurement,
+    // printed on every build, zeroes included; it refuses nothing.
+    crate::note!(
+        "{}",
+        crate::compiler::click::agreement(plan, &world, &path_legs).line()
+    );
+
     // ---- critical path ----
     let exported_routes: &[crate::compiler::nav::LegRoute] = path_legs
         .iter()

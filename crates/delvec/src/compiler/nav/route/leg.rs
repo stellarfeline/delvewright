@@ -448,7 +448,7 @@ pub fn press_cells_outside(
                         }
                         None => {
                             let bx = body(*b);
-                            eye_within(w, c, &bx, reach) && sees_body(w, c, &bx)
+                            eye_within(w, c, &bx, reach)
                         }
                     };
                     if presses {
@@ -483,7 +483,7 @@ pub fn stance_cells(
                 if !reachable.contains(&c) || !w.is_standable(c) {
                     continue;
                 }
-                if eye_within(w, c, body, reach) && sees_body(w, c, body) {
+                if eye_within(w, c, body, reach) {
                     out.push(c);
                 }
             }
@@ -513,81 +513,18 @@ pub fn interaction_stances(
 }
 
 /// Whether an eye standing in `p` is within `reach` of the nearest point of
-/// `body` — [`crate::compiler::strand::eye_reaches_box`]'s measure with the
-/// reach a parameter.
+/// `body` and sees it — [`crate::compiler::click::reaches`], the one click
+/// question, asked with nothing standing in the way.
 fn eye_within(w: &World, p: [i32; 3], body: &BodyBox, reach: f64) -> bool {
-    eye_point_within(standing_eye(w, p), body, reach)
-}
-
-/// The eye of a body standing in `p`.
-fn standing_eye(w: &World, p: [i32; 3]) -> [f64; 3] {
-    use delvewright_dsl::metrics::PLAYER_EYE_HEIGHT;
-    [
-        f64::from(p[0]) + 0.5,
-        w.feet_y(p) + PLAYER_EYE_HEIGHT,
-        f64::from(p[2]) + 0.5,
-    ]
-}
-
-/// Whether the eye at `eye` is within `reach` of the nearest point of `body`
-/// — the measure the server reads a block use and an entity interaction by
-/// (`Player.isWithinBlockInteractionRange`, `isWithinEntityInteractionRange`:
-/// the eye position to the target's box).
-pub fn eye_point_within(eye: [f64; 3], body: &BodyBox, reach: f64) -> bool {
-    let gap = |e: f64, lo: f64, hi: f64| (lo - e).max(e - hi).max(0.0);
-    let d = [
-        gap(eye[0], body.lo[0], body.hi[0]),
-        gap(eye[1], body.lo[1], body.hi[1]),
-        gap(eye[2], body.lo[2], body.hi[2]),
-    ];
-    (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() <= reach
+    crate::compiler::click::reaches(w, crate::compiler::click::Eye::Foot(p), body, reach)
 }
 
 /// Whether an eye standing in `p` sees some point of `body` past every solid
-/// cell — the box's centre or one of its eight corners pulled inward (a tenth
-/// of a block, or a quarter of a side too thin for that), each sought along the
-/// line from the eye in tenth-of-a-block steps. A press through a wall is no
-/// press: the client's pick stops at the first block it meets. The eye's own
-/// cell and the cells the box stands in never block.
+/// cell, at any distance — [`crate::compiler::click::reaches`] with no bound on
+/// the reach. A press through a wall is no press: the client's pick stops at
+/// the first block it meets.
 fn sees_body(w: &World, p: [i32; 3], body: &BodyBox) -> bool {
-    sees_from(w, standing_eye(w, p), Some(p), body)
-}
-
-/// [`sees_body`] from an eye at `eye` that stands in no cell of its own — a
-/// rider's (spec-0135 §5): the cell the eye is in never blocks.
-pub fn eye_point_sees(w: &World, eye: [f64; 3], body: &BodyBox) -> bool {
-    sees_from(w, eye, None, body)
-}
-
-/// The sight rule, from `eye`; `feet` is the cell a standing body's ray may
-/// pass through as its own.
-fn sees_from(w: &World, eye: [f64; 3], feet: Option<[i32; 3]>, body: &BodyBox) -> bool {
-    let p = feet.unwrap_or_else(|| eye.map(|v| v.floor() as i32));
-    let own = body.cells();
-    let mid = |i: usize| (body.lo[i] + body.hi[i]) / 2.0;
-    let inset = |i: usize| (0.1f64).min((body.hi[i] - body.lo[i]) / 4.0);
-    let mut targets = vec![[mid(0), mid(1), mid(2)]];
-    for dx in [body.lo[0] + inset(0), body.hi[0] - inset(0)] {
-        for dy in [body.lo[1] + inset(1), body.hi[1] - inset(1)] {
-            for dz in [body.lo[2] + inset(2), body.hi[2] - inset(2)] {
-                targets.push([dx, dy, dz]);
-            }
-        }
-    }
-    targets.iter().any(|t| {
-        let d = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]];
-        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        let steps = (len / 0.1).ceil().max(1.0) as i32;
-        (1..steps).all(|i| {
-            let f = f64::from(i) / f64::from(steps);
-            let c = [
-                (eye[0] + d[0] * f).floor() as i32,
-                (eye[1] + d[1] * f).floor() as i32,
-                (eye[2] + d[2] * f).floor() as i32,
-            ];
-            c == p || own.contains(&c) || !w.solid.contains(&c)
-        })
-    })
+    crate::compiler::click::reaches(w, crate::compiler::click::Eye::Foot(p), body, f64::INFINITY)
 }
 
 /// Whether `l`'s `to` is a cell a body stands on in the world as the link's own

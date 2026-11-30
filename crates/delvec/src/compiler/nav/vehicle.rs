@@ -244,8 +244,7 @@ pub fn eye_acts_on(
     body: &crate::compiler::nav::route::BodyBox,
     reach: f64,
 ) -> bool {
-    crate::compiler::nav::route::eye_point_within(eye, body, reach)
-        && crate::compiler::nav::route::eye_point_sees(world, eye, body)
+    crate::compiler::click::reaches(world, crate::compiler::click::Eye::At(eye), body, reach)
 }
 
 /// Every vehicle the campaign declares that the plan can resolve, in

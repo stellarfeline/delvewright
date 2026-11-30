@@ -674,3 +674,39 @@ The pinned protocol table (`minecraft-data` 3.112.0, `pc/1.21.11/protocol.json`)
 | | 2 | `INTERACT_AT` | an interaction at a point of the body, with the point and a `hand`: in no step |
 
 The ordinals agree with the `mouse` switch of the protocol table (`2` selects the point, `0` and `2` the hand), which is the second reading the table gives of the same enum. The five constants a step uses are the ones above; the others are named and used by no step. The harness executes none of them before the bot performs plays.
+
+## Record: what a click reaches (spec-0147 U3)
+
+**Read site**: the pinned client jar (sha256 `1473c9489ac50fda3c435049a76a70d61a10b8610db27f5ba9d8756b686cd3bd`) named through the pinned client mappings (sha1 `031a68bebf55d824f66d6573d8c752f0e1bf232a`), and the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`) named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants`.
+
+| What the game does | Read site |
+|---|---|
+| the client picks what a click lands on once a frame, the same pick for a use and a blow | `GameRenderer.pick(float)` → `LocalPlayer.raycastHitResult(float, Entity)`, the result kept as `Minecraft.hitResult` |
+| with no `minecraft:attack_range` on the held stack, the pick is made at `blockInteractionRange()` for a block and `entityInteractionRange()` for an entity | `LocalPlayer.raycastHitResult(float, Entity)`: `DataComponents.ATTACK_RANGE` read off the main hand; absent, or its own pick a miss, `LocalPlayer.pick(Entity, double, double, float)` with `Player.blockInteractionRange` and `Player.entityInteractionRange` |
+| the block ray is cast to the greater of the two ranges and stops at the first block outline; an entity is kept only when its hit is strictly nearer than the block hit | `LocalPlayer.pick(Entity, double, double, float)`: `Math.max`, `Entity.pick(double, float, false)`, `ProjectileUtil.getEntityHitResult` with `EntitySelector.CAN_BE_PICKED`, kept when `distanceToSqr` is below the block hit's |
+| a hit farther from the eye than its own range is a miss: an entity met first beyond the entity range lands on nothing, not on the block behind it | `LocalPlayer.filterHitResult(HitResult, Vec3, double)`: `Vec3.closerThan` fails → `BlockHitResult.miss` |
+| the two ranges default to 4.5 and 3.0 | `Attributes`: `block_interaction_range` registered with default `4.5`, `entity_interaction_range` with `3.0`; `Player.DEFAULT_BLOCK_INTERACTION_RANGE` `4.5f`, `DEFAULT_ENTITY_INTERACTION_RANGE` `3.0f` |
+| the server holds a use and a blow on a block to the block range plus 1.0 from the eye | `ServerGamePacketListenerImpl.handleUseItemOn` and `ServerPlayerGameMode.handleBlockBreakAction`: `Player.isWithinBlockInteractionRange(BlockPos, 1.0)` |
+| the server holds a use on an entity to the entity range plus 3.0, and a blow to the held stack's attack range plus 3.0 | `ServerGamePacketListenerImpl.handleInteract` → `ServerboundInteractPacket.isWithinRange(ServerPlayer, AABB, 3.0)`: `Player.isWithinEntityInteractionRange(AABB, double)` for an interact, `Player.isWithinAttackRange(AABB, double)` for an attack |
+
+So the bound a click is held to is the client's, which is the tighter: 4.5 blocks to a block and 3.0 to an entity, from the eye to the point the ray meets, for a use and a blow alike, standing or seated (`vehicles-animals-and-targets.md` §15). `crosshair::BLOCK_INTERACTION_REACH` and `crosshair::INTERACTION_REACH` are those two defaults, and `compiler::click` measures each from the eye to the box's nearest point, the point an aim through it meets.
+
+**Unsupported, and stated so**: a blow made with a stack that carries `minecraft:attack_range` is picked by that component's own range (`AttackRange`), which is not read here, and the pinned game's spears carry it by default. `compiler::click` proves no reach for such a blow.
+
+## Record: what a step can change in the world (spec-0147 U2)
+
+**Read site**: the pinned server jar and mappings named in the record above, read with `javap -p -c -constants`; the classes overriding `Item.use` enumerated from the mappings (every class with `use(Level, Player, InteractionHand)`: 29).
+
+**A use on a block** — the `block_place` input — **places and breaks nothing for an adventure-mode player whose stack carries no `can_place_on`**, for every item. `ServerPlayerGameMode.useItemOn` runs the block's own `useItemOn` and `useWithoutItem`, then `ItemStack.useOn`, which returns `PASS` before `Item.useOn` runs when the player's `Abilities.mayBuild` is false and `ItemStack.canPlaceOnBlockInAdventureMode` is false. Every item's `useOn` — a block item's placing, a hoe's, an axe's, flint and steel, bone meal, a brush — is behind that one test. What the block's own `useItemOn` and `useWithoutItem` do is the block's own state, an entry.
+
+**A use in the air** — the `use_item` input, which the client also sends after a use on a block or a body that `PASS`es — runs `Item.use`. Of the 29 classes that override it:
+
+| Class | What its `use` does to a block |
+|---|---|
+| `PlaceOnWaterBlockItem` (`minecraft:lily_pad`, `minecraft:frogspawn`, read from `Items`) | **places its block** on the water it is aimed at: it calls `BlockItem.useOn` on the cell above the fluid hit directly, past `ItemStack.useOn`, and `BlockItem.place` reads no ability. An adventure-mode player with no `can_place_on` places it |
+| `BucketItem`, `SpawnEggItem` | acts on the block it is aimed at only when `Player.mayUseItemAt` holds (`Abilities.mayBuild`, or the stack's `can_place_on`) |
+| `BoatItem`, `BottleItem`, `BowItem`, `BundleItem`, `CrossbowItem`, `EggItem`, `EmptyMapItem`, `EnderEyeItem`, `EnderpearlItem`, `ExperienceBottleItem`, `FireworkRocketItem`, `FishingRodItem`, `FoodOnAStickItem`, `InstrumentItem`, `Item`, `ItemStack`, `KnowledgeBookItem`, `LingeringPotionItem`, `SnowballItem`, `SplashPotionItem`, `SpyglassItem`, `ThrowablePotionItem`, `TridentItem`, `WindChargeItem`, `WritableBookItem`, `WrittenBookItem` | calls no write of a block in `use` itself (its `Level` calls are reads, sounds, game events and entity spawns) |
+
+So the statement spec-0147 §2.2 rested on is read for a use on a block, and does not hold for a use in the air: a performed step that uses a lily pad or frogspawn places a block. spec-0147 §2.2 is changed to refuse such a step (`DW1160`).
+
+**Unsupported, and stated so**: what an entity a use in the air launches does to a block where it lands — a splash potion of water on fire or a candle, a wind charge on a door, a lever or a bell, an arrow or a trident on a button, a target, a pot or a dripstone. None of it is read here.

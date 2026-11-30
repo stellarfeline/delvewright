@@ -11,7 +11,7 @@
 //!   in (rooted at every placed anchor), outside the area's own columns, from whose eye a cell of the
 //!   area's top face is within the entity reach
 //!   ([`crate::compiler::crosshair::INTERACTION_REACH`]) along a line no solid
-//!   block stops ([`eye_point_sees`], the one sight rule a press is judged
+//!   block stops ([`crate::compiler::click::reaches`], the one click question a press is judged
 //!   by). Of the stances, the one nearest the objective's `anchor` is chosen
 //!   (ties in cell order), with the nearest such top cell from its eye: the
 //!   route proof's leg to the step ends there ([`super::fix_stances`]), and
@@ -27,7 +27,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{BodyBox, World, eye_point_sees, eye_point_within, interaction_stances};
+use super::{BodyBox, World, interaction_stances};
+use crate::compiler::click::{Eye, reaches};
 use crate::compiler::failure::Failure;
 use crate::compiler::plan::Plan;
 
@@ -124,7 +125,7 @@ pub fn area_click(
             .iter()
             .filter(|c| {
                 let b = BodyBox::block(**c);
-                eye_point_within(e, &b, reach) && eye_point_sees(world, e, &b)
+                reaches(world, Eye::At(e), &b, reach)
             })
             .min_by(|a, b| gap(a).total_cmp(&gap(b)).then(a.cmp(b)))
             .copied()
@@ -318,7 +319,10 @@ mod tests {
         assert!(walk.contains(&c.stance));
         assert!(top_cells(region).contains(&c.cell));
         let e = eye(&w, c.stance);
-        assert!(eye_point_within(e, &BodyBox::block(c.cell), 3.0), "{c:?}");
+        assert!(
+            reaches(&w, Eye::At(e), &BodyBox::block(c.cell), 3.0),
+            "{c:?}"
+        );
         // The bank cell beside the pond's middle row is as near the anchor as
         // any; the least in cell order of those is taken, and its nearest top
         // cell is the pond's own edge in front of it.
