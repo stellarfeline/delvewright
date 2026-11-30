@@ -25,8 +25,13 @@
       "doc": "quest-plan.json",
       "op": "remove",
       "path": "/content/branch_points/1"
+    },
+    {
+      "doc": "quests.json",
+      "op": "remove",
+      "path": "/content/quests/2/objectives/1/requires_flags"
     }
   ],
   "units": [],
-  "why": "The loft stair's missing treads opened by the Count's free trigger instead of by the bone's beat. Nobody has to play a trigger whose condition no proof leans on, so to the proof the way is opened only from a root the party can skip, and the mezzanine the climb reaches stands beyond a way no forced opening precedes; refused naming the way, the effect and the objective. The count's play is taken away, so its trigger is free again: a condition no play states. The fork the count's flag made goes with it, since no world can now take it. It declares no unit."
+  "why": "The loft stair's missing treads opened by the Count's free trigger instead of by the bone's beat. Nobody has to play a trigger whose condition no proof leans on, so to the proof the way is opened only from a root the party can skip, and the mezzanine the climb reaches stands beyond a way no forced opening precedes; refused naming the way, the effect and the objective. The count's play is taken away, so its trigger is free again: a condition no play states. The fork the count's flag made goes with it, since no world can now take it, and so does the west bay's need of that flag. It declares no unit."
 }
