@@ -4527,6 +4527,9 @@
             "hint": "The other arch, on the far side of the ferry's deck.",
             "id": "obj/look-in-the-west-bay",
             "radius": 1,
+            "requires_flags": [
+              "flag/count-reached"
+            ],
             "title": "Look into the other side bay",
             "type": "reach-anchor"
           },
@@ -4546,9 +4549,6 @@
             "hint": "The well is in a corner of the reliquary.",
             "id": "obj/look-into-the-well",
             "radius": 3,
-            "requires_flags": [
-              "flag/count-reached"
-            ],
             "title": "Go to the mouth of the well",
             "type": "reach-anchor"
           },
