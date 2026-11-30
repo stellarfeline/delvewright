@@ -47,7 +47,7 @@ def row(play, premise, rests=("obj/the-blade-strikes",)):
 
 
 def record(rows):
-    return {"stated": len(rows), "tried": 0, "untried": len(rows), "plays": rows}
+    return {"stated": len(rows), "plays": rows}
 
 
 def subject(tmp_path, gate, *, plays=None, owed=True, raw=None):

@@ -340,8 +340,6 @@ pub fn ledger(
     let stated = rows.len();
     let doc = json!({
         "stated": stated,
-        "tried": 0,
-        "untried": stated,
         "counts": {
             "performances": built.performances,
             "paths": built.paths,

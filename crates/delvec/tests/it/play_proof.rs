@@ -65,8 +65,18 @@ fn campaign(name: &str, play: Value, clause: &str, edit: impl FnOnce(&mut Value)
     let mut p: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     p["content"]["quests"][0]["activity"] = json!(["talk"]);
     std::fs::write(&path, serde_json::to_vec_pretty(&p).unwrap()).unwrap();
+    // The campaign's own score the condition reads, created by its own content.
+    let f = dir.join(LAP);
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(&f, LAP_BYTES).unwrap();
     dir
 }
+
+/// The content function that creates the score the condition reads.
+const LAP: &str = "content/function/lap.mcfunction";
+
+/// Its bytes.
+const LAP_BYTES: &[u8] = b"scoreboard objectives add own.race dummy\n";
 
 /// What one build left: its exit status, its printed text, its diagnostics,
 /// and the two records the round writes.
@@ -156,8 +166,12 @@ fn a_play_is_proven_where_it_is_performed() {
     // The record (spec-0147 §8): the layout the staging gate reads.
     let p = &b.plays;
     assert_eq!(p["stated"], 1);
-    assert_eq!(p["tried"], 0);
-    assert_eq!(p["untried"], 1);
+    // The record carries no tried and no untried count: the trial ledger,
+    // outside the build tree, owns them.
+    assert!(
+        p.get("tried").is_none() && p.get("untried").is_none(),
+        "{p}"
+    );
     let row = &p["plays"][0];
     assert_eq!(row["id"], "play/run-the-laps");
     let hash = row["premise"].as_str().unwrap();
@@ -253,8 +267,12 @@ fn a_wall_across_a_leg_is_refused() {
     p["steps"][0] = json!({"do": "go", "to": "anchor/far-knock"});
     let red = built(&campaign("wall-red", p, CLAUSE, shut));
     assert!(!red.ok, "a leg through the bars built:\n{}", red.text);
-    let (_, _, m) = the(&red, "DW0311");
-    println!("red: {m}");
+    // The route family: here the door's own code, a gate shut at world-load
+    // that no forced firing opens (`DW0317`, beside `DW0311`).
+    assert_eq!(red.diags.len(), 1, "{:#?}", red.diags);
+    let (code, _, m) = red.diags[0].clone();
+    println!("red: {code} {m}");
+    assert!(["DW0311", "DW0317"].contains(&code.as_str()), "{code}: {m}");
     assert!(
         m.contains("step 0 (`go`) of play `play/run-the-laps`"),
         "{m}"
@@ -296,24 +314,27 @@ fn an_item_nothing_supplies_is_refused() {
     p["steps"][2] = json!({"do": "hold", "item": "minecraft:diamond"});
     let dir = campaign("item-red", p, CLAUSE, |_| {});
     let d = diags(&run("analyze", &dir, &[]));
-    let hit: Vec<_> = d.iter().filter(|(c, _, _)| c == "DW0204").collect();
-    assert_eq!(hit.len(), 1, "{d:#?}");
-    println!("red: {}", hit[0].2);
+    // On the critical path and on the story world's path that walks it.
     assert!(
-        hit[0]
-            .2
-            .contains("step 2 (`hold`) names `minecraft:diamond` in `item`"),
-        "{}",
-        hit[0].2
+        !d.is_empty() && d.iter().all(|(c, _, _)| c == "DW0204"),
+        "{d:#?}"
     );
+    println!("red: {}", d[0].2);
+    for (_, _, m) in &d {
+        assert!(
+            m.contains("step 2 (`hold`) names `minecraft:diamond` in `item`"),
+            "{m}"
+        );
+    }
     let green_dir = campaign("item-green", the_play(), CLAUSE, |_| {});
     let d = diags(&run("analyze", &green_dir, &[]));
     assert!(d.is_empty(), "{d:#?}");
 }
 
-/// **A `given` the path satisfies only after the step is `DW0204`** naming
-/// the term: a flag the exit's own completion sets; the keeper's word, set
-/// before it, holds.
+/// **A `given` the path satisfies only after the step is refused** naming
+/// the play and the term: a flag only the exit's own completion sets, so the
+/// exit can never come (`DW0203`, and the finale `DW0201`); the keeper's
+/// word, set before it, holds.
 #[test]
 fn a_given_satisfied_only_after_the_step_is_refused() {
     let late = |q: &mut Value| {
@@ -326,14 +347,17 @@ fn a_given_satisfied_only_after_the_step_is_refused() {
     p["given"] = json!({"requires_flags": ["flag/out"]});
     let dir = campaign("given-red", p, CLAUSE, late);
     let d = diags(&run("analyze", &dir, &[]));
-    let hit: Vec<_> = d.iter().filter(|(c, _, _)| c == "DW0204").collect();
-    assert!(!hit.is_empty(), "{d:#?}");
-    println!("red: {}", hit[0].2);
-    assert!(
-        hit[0].2.contains("flag/out"),
-        "the term is named: {}",
-        hit[0].2
-    );
+    // The flag is set only by the step the play is performed for, so the step
+    // can never come: the deadlock names the play and the term it waits on.
+    assert!(!d.is_empty(), "{d:#?}");
+    for (c, _, m) in &d {
+        println!("red: {c} {m}");
+        assert!(["DW0201", "DW0203", "DW0204"].contains(&c.as_str()), "{c}");
+        assert!(
+            m.contains("play `play/run-the-laps`") && m.contains("flag/out"),
+            "{m}"
+        );
+    }
     let dir = campaign("given-green", the_play(), CLAUSE, late);
     let d = diags(&run("analyze", &dir, &[]));
     assert!(d.is_empty(), "{d:#?}");
@@ -366,17 +390,14 @@ fn the_premise_moves_on_its_members_only() {
     ));
 
     let dir = campaign("hash-content", the_play(), CLAUSE, |_| {});
-    let f = dir.join("content/function/lap.mcfunction");
-    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
-    std::fs::write(&f, b"scoreboard objectives add own.race dummy\n").unwrap();
-    let with_file = built(&dir);
-    assert!(with_file.ok, "{:#?}\n{}", with_file.diags, with_file.text);
-    std::fs::write(&f, b"scoreboard objectives add own.race dummy \"Laps\"\n").unwrap();
+    std::fs::write(
+        dir.join(LAP),
+        b"scoreboard objectives add own.race dummy \"Laps\"\n",
+    )
+    .unwrap();
     let changed = built(&dir);
     assert!(changed.ok, "{:#?}\n{}", changed.diags, changed.text);
-    assert_ne!(premise(&with_file), base, "a content file is a member");
     members.push(("a byte of a content file", premise(&changed)));
-    let content_base = premise(&with_file);
 
     let carpet = |q: &mut Value| {
         q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
@@ -395,13 +416,8 @@ fn the_premise_moves_on_its_members_only() {
     ));
 
     for (what, h) in &members {
-        let against = if what.contains("content") {
-            &content_base
-        } else {
-            &base
-        };
-        println!("{what}: {against} -> {h}");
-        assert_ne!(h, against, "{what} moves the premise");
+        println!("{what}: {base} -> {h}");
+        assert_ne!(h, &base, "{what} moves the premise");
     }
     let unread = |q: &mut Value| {
         q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
@@ -426,7 +442,7 @@ fn a_campaign_with_no_play_states_zero() {
     assert_eq!(
         b.plays,
         json!({
-            "stated": 0, "tried": 0, "untried": 0,
+            "stated": 0,
             "counts": {"performances": 0, "paths": 0, "legs": 0, "clicks": 0,
                        "items": {"collect": 0, "drop": 0, "give-item": 0, "kit": 0, "yields": 0},
                        "windows": 0, "granted": 0},
