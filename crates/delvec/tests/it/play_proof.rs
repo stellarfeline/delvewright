@@ -227,10 +227,20 @@ fn a_play_is_proven_where_it_is_performed() {
     }
 
     // The exported step is what the harness reads (round 3's parser): the
-    // committed fixture is this build's, byte for byte.
+    // committed fixture is this build's, byte for byte, but for the
+    // `dsl_version` the path echoes: a fixture that typed the number would be
+    // a site every bump edits by hand (`tools/lib/version_sites.py`), so the
+    // fixture holds the echo's name in its place and the echo is asserted here.
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../harness/test/fixtures/critical-path-format-21-built.json");
-    let want = serde_json::to_string_pretty(&b.path).unwrap() + "\n";
+    let mut path = b.path.clone();
+    assert_eq!(
+        path["version"],
+        json!(delvewright_dsl::DSL_VERSION),
+        "the path echoes the dsl_version"
+    );
+    path["version"] = json!("dsl_version");
+    let want = serde_json::to_string_pretty(&path).unwrap() + "\n";
     if std::env::var_os("DELVEC_BLESS").is_some() {
         std::fs::write(&fixture, &want).unwrap();
     }

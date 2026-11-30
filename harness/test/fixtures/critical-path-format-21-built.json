@@ -158,7 +158,7 @@
     "bodies": [],
     "examined": 0
   },
-  "version": "0.92.0",
+  "version": "dsl_version",
   "watchers": [
     {
       "class": "npc",
