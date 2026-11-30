@@ -1,0 +1,199 @@
+# The form of each clause end of the four facts in the pinned 1.21.11 command tree (spec-0148 §2.1).
+#
+# One row per line, three columns separated by one tab: the path of node names to one clause end,
+# exactly; the forms a clause ending there may take, separated by commas, of spec-0148 §4.1, §8.3,
+# §9 and §10 (where a row names more than one, the target decides among them, §8.2); and the
+# arguments that decide its target, separated by commas: an argument node of the path, `~` for the
+# position of the source when the clause names none, `@s` for the executor when the clause names
+# nobody, `-` for none. Every other argument the clause passes is its value. The form `redirect`
+# writes nothing itself: the clause it redirects to is read in its place. A clause end of the four
+# facts that no row names has no form, and is `DW1149`. `#` opens a comment line.
+#
+# path	forms	targets
+attribute target attribute base reset	change-own	target
+attribute target attribute base set value	change-own	target
+attribute target attribute modifier add id value add_multiplied_base	change-own	target
+attribute target attribute modifier add id value add_multiplied_total	change-own	target
+attribute target attribute modifier add id value add_value	change-own	target
+attribute target attribute modifier remove id	change-own	target
+clear targets item	take	targets
+clear targets item maxCount	take	targets
+clone begin end destination	clone	begin,end,destination
+clone begin end destination filtered filter	clone	begin,end,destination
+clone begin end destination filtered filter force	clone	begin,end,destination
+clone begin end destination filtered filter move	clone	begin,end,destination
+clone begin end destination filtered filter normal	clone	begin,end,destination
+clone begin end destination masked	clone	begin,end,destination
+clone begin end destination masked force	clone	begin,end,destination
+clone begin end destination masked move	clone	begin,end,destination
+clone begin end destination masked normal	clone	begin,end,destination
+clone begin end destination replace	clone	begin,end,destination
+clone begin end destination replace force	clone	begin,end,destination
+clone begin end destination replace move	clone	begin,end,destination
+clone begin end destination replace normal	clone	begin,end,destination
+clone begin end destination strict	clone	begin,end,destination
+clone begin end destination strict filtered filter	clone	begin,end,destination
+clone begin end destination strict filtered filter force	clone	begin,end,destination
+clone begin end destination strict filtered filter move	clone	begin,end,destination
+clone begin end destination strict filtered filter normal	clone	begin,end,destination
+clone begin end destination strict masked	clone	begin,end,destination
+clone begin end destination strict masked force	clone	begin,end,destination
+clone begin end destination strict masked move	clone	begin,end,destination
+clone begin end destination strict masked normal	clone	begin,end,destination
+clone begin end destination strict replace	clone	begin,end,destination
+clone begin end destination strict replace force	clone	begin,end,destination
+clone begin end destination strict replace move	clone	begin,end,destination
+clone begin end destination strict replace normal	clone	begin,end,destination
+damage target amount	hurt,change-own	target
+damage target amount damageType	hurt,change-own	target
+damage target amount damageType at location	hurt,change-own	target
+damage target amount damageType by entity	hurt,change-own	target
+damage target amount damageType by entity from cause	hurt,change-own	target
+data merge entity target nbt	change-own	target
+data modify entity target targetPath append from block sourcePos	change-own	target
+data modify entity target targetPath append from block sourcePos sourcePath	change-own	target
+data modify entity target targetPath append from entity source	change-own	target
+data modify entity target targetPath append from entity source sourcePath	change-own	target
+data modify entity target targetPath append from storage source	change-own	target
+data modify entity target targetPath append from storage source sourcePath	change-own	target
+data modify entity target targetPath append string block sourcePos	change-own	target
+data modify entity target targetPath append string block sourcePos sourcePath	change-own	target
+data modify entity target targetPath append string block sourcePos sourcePath start	change-own	target
+data modify entity target targetPath append string block sourcePos sourcePath start end	change-own	target
+data modify entity target targetPath append string entity source	change-own	target
+data modify entity target targetPath append string entity source sourcePath	change-own	target
+data modify entity target targetPath append string entity source sourcePath start	change-own	target
+data modify entity target targetPath append string entity source sourcePath start end	change-own	target
+data modify entity target targetPath append string storage source	change-own	target
+data modify entity target targetPath append string storage source sourcePath	change-own	target
+data modify entity target targetPath append string storage source sourcePath start	change-own	target
+data modify entity target targetPath append string storage source sourcePath start end	change-own	target
+data modify entity target targetPath append value value	change-own	target
+data modify entity target targetPath insert index from block sourcePos	change-own	target
+data modify entity target targetPath insert index from block sourcePos sourcePath	change-own	target
+data modify entity target targetPath insert index from entity source	change-own	target
+data modify entity target targetPath insert index from entity source sourcePath	change-own	target
+data modify entity target targetPath insert index from storage source	change-own	target
+data modify entity target targetPath insert index from storage source sourcePath	change-own	target
+data modify entity target targetPath insert index string block sourcePos	change-own	target
+data modify entity target targetPath insert index string block sourcePos sourcePath	change-own	target
+data modify entity target targetPath insert index string block sourcePos sourcePath start	change-own	target
+data modify entity target targetPath insert index string block sourcePos sourcePath start end	change-own	target
+data modify entity target targetPath insert index string entity source	change-own	target
+data modify entity target targetPath insert index string entity source sourcePath	change-own	target
+data modify entity target targetPath insert index string entity source sourcePath start	change-own	target
+data modify entity target targetPath insert index string entity source sourcePath start end	change-own	target
+data modify entity target targetPath insert index string storage source	change-own	target
+data modify entity target targetPath insert index string storage source sourcePath	change-own	target
+data modify entity target targetPath insert index string storage source sourcePath start	change-own	target
+data modify entity target targetPath insert index string storage source sourcePath start end	change-own	target
+data modify entity target targetPath insert index value value	change-own	target
+data modify entity target targetPath merge from block sourcePos	change-own	target
+data modify entity target targetPath merge from block sourcePos sourcePath	change-own	target
+data modify entity target targetPath merge from entity source	change-own	target
+data modify entity target targetPath merge from entity source sourcePath	change-own	target
+data modify entity target targetPath merge from storage source	change-own	target
+data modify entity target targetPath merge from storage source sourcePath	change-own	target
+data modify entity target targetPath merge string block sourcePos	change-own	target
+data modify entity target targetPath merge string block sourcePos sourcePath	change-own	target
+data modify entity target targetPath merge string block sourcePos sourcePath start	change-own	target
+data modify entity target targetPath merge string block sourcePos sourcePath start end	change-own	target
+data modify entity target targetPath merge string entity source	change-own	target
+data modify entity target targetPath merge string entity source sourcePath	change-own	target
+data modify entity target targetPath merge string entity source sourcePath start	change-own	target
+data modify entity target targetPath merge string entity source sourcePath start end	change-own	target
+data modify entity target targetPath merge string storage source	change-own	target
+data modify entity target targetPath merge string storage source sourcePath	change-own	target
+data modify entity target targetPath merge string storage source sourcePath start	change-own	target
+data modify entity target targetPath merge string storage source sourcePath start end	change-own	target
+data modify entity target targetPath merge value value	change-own	target
+data modify entity target targetPath prepend from block sourcePos	change-own	target
+data modify entity target targetPath prepend from block sourcePos sourcePath	change-own	target
+data modify entity target targetPath prepend from entity source	change-own	target
+data modify entity target targetPath prepend from entity source sourcePath	change-own	target
+data modify entity target targetPath prepend from storage source	change-own	target
+data modify entity target targetPath prepend from storage source sourcePath	change-own	target
+data modify entity target targetPath prepend string block sourcePos	change-own	target
+data modify entity target targetPath prepend string block sourcePos sourcePath	change-own	target
+data modify entity target targetPath prepend string block sourcePos sourcePath start	change-own	target
+data modify entity target targetPath prepend string block sourcePos sourcePath start end	change-own	target
+data modify entity target targetPath prepend string entity source	change-own	target
+data modify entity target targetPath prepend string entity source sourcePath	change-own	target
+data modify entity target targetPath prepend string entity source sourcePath start	change-own	target
+data modify entity target targetPath prepend string entity source sourcePath start end	change-own	target
+data modify entity target targetPath prepend string storage source	change-own	target
+data modify entity target targetPath prepend string storage source sourcePath	change-own	target
+data modify entity target targetPath prepend string storage source sourcePath start	change-own	target
+data modify entity target targetPath prepend string storage source sourcePath start end	change-own	target
+data modify entity target targetPath prepend value value	change-own	target
+data modify entity target targetPath set from block sourcePos	change-own	target
+data modify entity target targetPath set from block sourcePos sourcePath	change-own	target
+data modify entity target targetPath set from entity source	change-own	target
+data modify entity target targetPath set from entity source sourcePath	change-own	target
+data modify entity target targetPath set from storage source	change-own	target
+data modify entity target targetPath set from storage source sourcePath	change-own	target
+data modify entity target targetPath set string block sourcePos	change-own	target
+data modify entity target targetPath set string block sourcePos sourcePath	change-own	target
+data modify entity target targetPath set string block sourcePos sourcePath start	change-own	target
+data modify entity target targetPath set string block sourcePos sourcePath start end	change-own	target
+data modify entity target targetPath set string entity source	change-own	target
+data modify entity target targetPath set string entity source sourcePath	change-own	target
+data modify entity target targetPath set string entity source sourcePath start	change-own	target
+data modify entity target targetPath set string entity source sourcePath start end	change-own	target
+data modify entity target targetPath set string storage source	change-own	target
+data modify entity target targetPath set string storage source sourcePath	change-own	target
+data modify entity target targetPath set string storage source sourcePath start	change-own	target
+data modify entity target targetPath set string storage source sourcePath start end	change-own	target
+data modify entity target targetPath set value value	change-own	target
+data remove entity target path	change-own	target
+effect clear	change-own	@s
+effect clear targets	change-own	targets
+effect clear targets effect	change-own	targets
+effect give targets effect	affect-party,change-own	targets
+effect give targets effect infinite	affect-party,change-own	targets
+effect give targets effect infinite amplifier	affect-party,change-own	targets
+effect give targets effect infinite amplifier hideParticles	affect-party,change-own	targets
+effect give targets effect seconds	affect-party,change-own	targets
+effect give targets effect seconds amplifier	affect-party,change-own	targets
+effect give targets effect seconds amplifier hideParticles	affect-party,change-own	targets
+fill from to block	fill	from,to
+fill from to block hollow	fill-shell	from,to
+fill from to block keep	fill-filtered	from,to
+fill from to block outline	fill-shell	from,to
+fill from to block replace	fill	from,to
+fill from to block replace filter	fill-filtered	from,to
+fill from to block replace filter strict	fill-filtered	from,to
+fill from to block strict	fill	from,to
+give targets item	hand	targets
+give targets item count	hand	targets
+item modify entity targets slot modifier	change-own	targets
+item replace entity targets slot from block source sourceSlot	change-own	targets
+item replace entity targets slot from block source sourceSlot modifier	change-own	targets
+item replace entity targets slot from entity source sourceSlot	change-own	targets
+item replace entity targets slot from entity source sourceSlot modifier	change-own	targets
+item replace entity targets slot with item	change-own	targets
+item replace entity targets slot with item count	change-own	targets
+kill	change-own	@s
+kill targets	change-own	targets
+ride target dismount	change-own	target
+ride target mount vehicle	change-own	target,vehicle
+rotate target facing entity facingEntity	turn-party,change-own	target
+rotate target facing entity facingEntity facingAnchor	turn-party,change-own	target
+rotate target facing facingLocation	turn-party,change-own	target
+rotate target rotation	turn-party,change-own	target
+setblock pos block	set	pos
+setblock pos block keep	set-kept	pos
+setblock pos block replace	set	pos
+setblock pos block strict	set	pos
+summon entity	make	~
+summon entity pos	make	pos
+summon entity pos nbt	make	pos
+teleport destination	change-own	@s,destination
+teleport location	change-own	@s,location
+teleport targets destination	change-own	targets,destination
+teleport targets location	put-body,put-party,change-own	targets,location
+teleport targets location facing entity facingEntity	change-own	targets,location
+teleport targets location facing entity facingEntity facingAnchor	change-own	targets,location
+teleport targets location facing facingLocation	change-own	targets,location
+teleport targets location rotation	change-own	targets,location
+tp	redirect	-

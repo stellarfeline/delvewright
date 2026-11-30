@@ -160,7 +160,7 @@ pub(crate) type ResolvedWrite = (([i32; 3], [i32; 3]), RegionWrite, Option<Strin
 /// **What one effect writes into the world, resolved** — the one reading of
 /// "this effect lays that block in that box" every model of runtime writes
 /// takes: the region model ([`collect_region_events`]), the sculk proofs'
-/// every-block-at-once list (`sculk::runtime_writes`) and the loop's tiling
+/// every-block-at-once list (`mayhold::runtime_writes`) and the loop's tiling
 /// (`r#loop`). Empty for an effect that writes no block, and for one whose
 /// anchor, box or way does not resolve (`DW0142`/`DW0343`/`DW0360`/`DW0547`'s
 /// finding, raised elsewhere).

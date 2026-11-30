@@ -221,6 +221,7 @@ pub mod loot;
 pub mod loss;
 pub mod mark;
 pub mod massing;
+pub mod mayhold;
 pub mod mode;
 pub mod music;
 pub mod muster;

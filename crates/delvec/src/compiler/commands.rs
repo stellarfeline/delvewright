@@ -1165,15 +1165,52 @@ fn arity(node: &Node) -> Arity {
 /// `execute` each fail to load, while `say  hello` and `say hello  world` load).
 /// Whitespace inside a balanced or quoted span is the span's own business.
 pub(crate) fn tokenize(s: &str) -> Result<(Vec<String>, Vec<bool>), String> {
+    tokenize_at(s).map(|(tokens, loose, _)| (tokens, loose))
+}
+
+/// **The byte range of every token of a line**, in the line as written, as the
+/// walk ([`CommandTree::parse_line`]) splits it: the same trimming, the same
+/// macro marker and slash, the same [`tokenize`]. A parse takes the tokens in
+/// order, every step its own run of them ([`Parse::tokens`]), so the `k`-th
+/// token of a parse lies at the `k`-th range. `None` when the line does not
+/// tokenize.
+pub fn token_spans(line: &str) -> Option<Vec<std::ops::Range<usize>>> {
+    let lead = line.len() - line.trim_start().len();
+    let trimmed = line.trim();
+    let after_macro = trimmed.strip_prefix('$').unwrap_or(trimmed);
+    let body = after_macro.strip_prefix('/').unwrap_or(after_macro);
+    let at = lead + (trimmed.len() - body.len());
+    let (tokens, _, starts) = tokenize_at(body).ok()?;
+    Some(
+        tokens
+            .iter()
+            .zip(starts)
+            .map(|(t, s)| at + s..at + s + t.len())
+            .collect(),
+    )
+}
+
+/// A line's tokens, whether the separator before each was loose, and the
+/// byte offset each starts at.
+type Tokens = (Vec<String>, Vec<bool>, Vec<usize>);
+
+/// [`tokenize`], with the byte offset in `s` each token starts at.
+fn tokenize_at(s: &str) -> Result<Tokens, String> {
     let mut tokens = Vec::new();
     let mut loose = Vec::new();
+    let mut starts = Vec::new();
     // The whitespace run since the last token ended (`None` before the first).
     let mut sep: Option<String> = None;
     let mut cur = String::new();
     let mut depth: i32 = 0;
     let mut quote: Option<char> = None;
     let mut escaped = false;
-    for ch in s.chars() {
+    for (at, ch) in s.char_indices() {
+        if cur.is_empty() {
+            // Where the next token starts, if this character starts one.
+            starts.truncate(tokens.len());
+            starts.push(at);
+        }
         if let Some(q) = quote {
             cur.push(ch);
             if escaped {
@@ -1228,8 +1265,10 @@ pub(crate) fn tokenize(s: &str) -> Result<(Vec<String>, Vec<bool>), String> {
     if !cur.is_empty() {
         tokens.push(cur);
     }
+    starts.truncate(tokens.len());
     debug_assert_eq!(tokens.len(), loose.len());
-    Ok((tokens, loose))
+    debug_assert_eq!(tokens.len(), starts.len());
+    Ok((tokens, loose, starts))
 }
 
 #[cfg(test)]
@@ -1617,6 +1656,22 @@ mod tests {
         );
         let mac_over = format!("$say {} $(tail)", "z".repeat(MESSAGE_MAX_CHARS + 1));
         assert!(tree.validate_line(&mac_over).is_err());
+    }
+
+    #[test]
+    fn token_spans_are_the_tokens_in_the_line_as_written() {
+        for line in [
+            "setblock 1 2 3 minecraft:stone",
+            "  $fill 1 2 3 $(x) 5 6 minecraft:chest{Items:[{id:\"a b\"}]}",
+            "/give @s minecraft:stick[custom_name='A B'] 1",
+        ] {
+            let spans = token_spans(line).unwrap();
+            let body = line.trim().trim_start_matches('$').trim_start_matches('/');
+            let (tokens, _) = tokenize(body).unwrap();
+            let got: Vec<&str> = spans.iter().map(|r| &line[r.clone()]).collect();
+            assert_eq!(got, tokens, "{line}");
+        }
+        assert!(token_spans("say \"unclosed").is_none());
     }
 
     #[test]

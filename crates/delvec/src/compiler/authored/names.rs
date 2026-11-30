@@ -550,18 +550,38 @@ pub fn expand(plan: &Plan, kind: NameKind, id: &str) -> Result<String, String> {
 
 /// `text` with every name replaced by `with(name)`, and the names it replaced.
 /// A malformed `{{` is left as it is: the caller has refused it already.
-pub fn replace(text: &str, mut with: impl FnMut(&Name) -> String) -> (String, Vec<Name>) {
+pub fn replace(text: &str, with: impl FnMut(&Name) -> String) -> (String, Vec<Name>) {
+    let (out, placed) = replace_placed(text, with);
+    (out, placed.into_iter().map(|p| p.name).collect())
+}
+
+/// A name, and the byte range its replacement takes in the replaced text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placed {
+    /// The name as written.
+    pub name: Name,
+    /// Where its replacement lies in the text [`replace_placed`] returns.
+    pub at: std::ops::Range<usize>,
+}
+
+/// [`replace`], with the range each replacement takes in the replaced text:
+/// what tells a token a name stood for from one the author wrote.
+pub fn replace_placed(text: &str, mut with: impl FnMut(&Name) -> String) -> (String, Vec<Placed>) {
     let mut out = String::with_capacity(text.len());
-    let mut names = Vec::new();
+    let mut placed = Vec::new();
     let mut at = 0;
     for n in scan(text).into_iter().flatten() {
         out.push_str(&text[at..n.span.start]);
+        let start = out.len();
         out.push_str(&with(&n));
         at = n.span.end;
-        names.push(n);
+        placed.push(Placed {
+            at: start..out.len(),
+            name: n,
+        });
     }
     out.push_str(&text[at..]);
-    (out, names)
+    (out, placed)
 }
 
 #[cfg(test)]

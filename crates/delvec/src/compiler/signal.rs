@@ -27,7 +27,7 @@
 //! above `r` is; or both are `minecraft:redstone_wire`, the one at `s` is not
 //! at rest, and `r` is one step sideways and one step up or down from `s`.
 //!
-//! **What a cell may hold** is `sculk::possible` over the writes the build
+//! **What a cell may hold** is `mayhold::possible` over the writes the build
 //! gathers ([`model_writes`]): the block as placed, and every block a runtime
 //! write, a prop, a relight fixture, a shut gate's seal, a collapse or an edit
 //! batch the world is built through may lay there, all at once — every state
@@ -51,9 +51,10 @@ use serde_json::{Value, json};
 
 use crate::compiler::blockstate::BlockMap;
 use crate::compiler::failure::Failure;
+use crate::compiler::mayhold::{MayHold, Write, runtime_writes};
 use crate::compiler::plan::Plan;
 use crate::compiler::plan::ResolvedAnchor;
-use crate::compiler::sculk::{MayHold, Write, neighbours, runtime_writes};
+use crate::compiler::sculk::neighbours;
 
 delvewright_dsl::dw_code! {
     /// `DW1047`: **a redstone signal can change a block** (spec-0146). A cell
@@ -376,7 +377,7 @@ fn manhattan(a: [i32; 3], b: [i32; 3]) -> i64 {
         .sum()
 }
 
-/// What `sculk::possible` calls a block in the world as placed.
+/// What `mayhold::possible` calls a block in the world as placed.
 const IN_PLACE: &str = "in the world as placed";
 
 /// **`DW1047`: no origin can power a reader** (spec-0146 §4), over `blocks`
@@ -582,7 +583,7 @@ fn refusal(p: &Pair, count: usize) -> Failure {
 }
 
 /// **Every write the build's world may receive**, as the rule reads it: every
-/// runtime write and prop the region model carries (`sculk::runtime_writes`),
+/// runtime write and prop the region model carries (`mayhold::runtime_writes`),
 /// every block a pressable lays at setup (`pressable::props`), the relight
 /// fixtures, every shut gate's block over its cells ([`shut_gates`]), and the
 /// writes only the build knows (`extra`: a collapse's debris and floor, an edit
