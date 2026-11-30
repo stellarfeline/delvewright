@@ -172,6 +172,7 @@ pub mod cellset;
 pub mod chain;
 pub mod claims;
 pub mod clearance;
+pub mod click;
 pub mod clickbox;
 pub mod clock;
 pub mod clue;
