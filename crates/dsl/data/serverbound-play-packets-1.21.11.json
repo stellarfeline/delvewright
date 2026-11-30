@@ -1,6 +1,5 @@
 {
   "minecraft_data": "3.112.0",
-  "protocol": "1.21.11",
   "packets": [
     "abilities",
     "advancement_tab",
@@ -68,5 +67,6 @@
     "use_item",
     "vehicle_move",
     "window_click"
-  ]
+  ],
+  "protocol": "1.21.11"
 }
