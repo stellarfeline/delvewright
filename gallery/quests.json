@@ -4698,7 +4698,7 @@
             "hint": "The axolotl on the side bay's floor goes into a bucket of water.",
             "id": "obj/scoop-the-axolotl",
             "item": "minecraft:axolotl_bucket",
-            "title": "Scoop the bay's axolotl",
+            "title": "Collect the bay's axolotl in a bucket",
             "type": "collect"
           }
         ],
@@ -5068,7 +5068,7 @@
             },
             "hint": "The blade the Tide Spark is on answers a blow it lands.",
             "id": "obj/land-the-spark",
-            "title": "Land a blow with the Tide Spark",
+            "title": "Hit the yard's hen with the Tide Spark",
             "type": "when"
           }
         ],
