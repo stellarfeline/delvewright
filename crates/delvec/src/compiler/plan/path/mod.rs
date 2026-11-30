@@ -992,7 +992,7 @@ impl<'a> Plan<'a> {
                 .position(|s| matches!(s, Step::Trigger { assembly_id: Some(a), .. } if a == id))
         };
         let mut entries: Vec<Exported> = Vec::new();
-        for i in 0..walked.len() {
+        for (i, step) in walked.iter().enumerate() {
             for (id, n) in witnesses {
                 if strike_at(id) == Some(i) {
                     entries.extend((0..*n).map(|k| Exported::Witness {
@@ -1001,7 +1001,7 @@ impl<'a> Plan<'a> {
                     }));
                 }
             }
-            if self.owes_play(&walked[i]) {
+            if self.owes_play(step) {
                 entries.push(Exported::Play(i));
             }
             entries.push(Exported::Step(i));

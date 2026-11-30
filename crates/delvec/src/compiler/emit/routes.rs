@@ -1599,6 +1599,13 @@ pub(super) fn prove_world(
     })
 }
 
+/// What [`prove_path_plays`] answers: the performances proven, and per
+/// performance the supply of each item, by path slug.
+type PathPlays = (
+    Vec<crate::compiler::play::Performance>,
+    Vec<(String, crate::compiler::flow::PlaySupply)>,
+);
+
 /// **Every play `path` performs, proven** (spec-0147 §5): the debts the flow
 /// model's walk of `walk` pays, each at the `when` step it is for, with the
 /// legs and clicks [`crate::compiler::nav::play::prove_plays`] judges and the
@@ -1610,13 +1617,7 @@ fn prove_path_plays(
     flow: &crate::compiler::flow::Flow,
     walk: &crate::compiler::flow::Playthrough,
     path: &crate::compiler::nav::play::PlayPath<'_>,
-) -> Result<
-    (
-        Vec<crate::compiler::play::Performance>,
-        Vec<(String, crate::compiler::flow::PlaySupply)>,
-    ),
-    BuildFailure,
-> {
+) -> Result<PathPlays, BuildFailure> {
     if plan.campaign.quests.content.plays.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
