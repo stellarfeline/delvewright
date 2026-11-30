@@ -37,6 +37,11 @@ impl Lcg {
 /// A 12 x 12 floor at y=64 under a ceiling at y=68, with pillars (one to three
 /// high), raised floor cells and one wall segment, drawn from `g`.
 fn world(g: &mut Lcg) -> World {
+    World::from_solid_cells(cells(g))
+}
+
+/// The solid cells of [`world`].
+fn cells(g: &mut Lcg) -> BTreeSet<[i32; 3]> {
     let mut solid: BTreeSet<[i32; 3]> = BTreeSet::new();
     for x in 0..12 {
         for z in 0..12 {
@@ -63,7 +68,7 @@ fn world(g: &mut Lcg) -> World {
             }
         }
     }
-    World::from_solid_cells(solid)
+    solid
 }
 
 /// A box of a size a body, a press box or a block is, standing somewhere in
@@ -209,11 +214,26 @@ fn a_riders_act_agrees_with_the_click_question() {
 fn an_area_click_agrees_with_the_click_question() {
     let mut g = Lcg(0x5eed_1143);
     let (mut found, mut none) = (0usize, 0usize);
-    for _ in 0..CASES {
-        let w = world(&mut g);
-        let walk = w.walk_region(&[[0, 65, 0], [11, 65, 11], [6, 65, 6]]);
+    for case in 0..CASES {
+        let mut solid = cells(&mut g);
         let (x, z) = (g.below(10), g.below(10));
         let region = ([x, 64, z], [x + g.below(2), 64, z + g.below(2)]);
+        // Every third area is walled to the ceiling on every side: no click.
+        if case % 3 == 0 {
+            for rx in region.0[0] - 1..=region.1[0] + 1 {
+                for rz in region.0[2] - 1..=region.1[2] + 1 {
+                    let inside = (region.0[0]..=region.1[0]).contains(&rx)
+                        && (region.0[2]..=region.1[2]).contains(&rz);
+                    if !inside {
+                        for y in 65..68 {
+                            solid.insert([rx, y, rz]);
+                        }
+                    }
+                }
+            }
+        }
+        let w = World::from_solid_cells(solid);
+        let walk = w.walk_region(&[[0, 65, 0], [11, 65, 11], [6, 65, 6]]);
         let empty = Scene::new(&w);
         let eye = |c: [i32; 3]| Eye::Foot(c).point(&w);
         match nav::area_click(&w, &walk, region, [x, 64, z]) {
@@ -247,6 +267,6 @@ fn an_area_click_agrees_with_the_click_question() {
             }
         }
     }
-    assert!(found > 0, "{found} found, {none} none");
+    assert!(found > 0 && none > 0, "{found} found, {none} none");
     eprintln!("click agreement (area): {CASES} areas, {found} with a click, {none} with none");
 }
