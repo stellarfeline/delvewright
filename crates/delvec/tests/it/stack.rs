@@ -115,14 +115,18 @@ fn stack_bearing_defs() -> Vec<String> {
     ) {
         match v {
             serde_json::Value::Object(m) => {
-                if let Some(tag) = m
-                    .get("properties")
-                    .and_then(|p| p.get("type"))
-                    .and_then(|t| t.get("const"))
-                    .and_then(|c| c.as_str())
-                    && holds(v, keys)
-                {
-                    out.insert(format!("verb {tag}"));
+                // A verb is tagged `type`; a play's step is tagged `do`
+                // (spec-0147 §2.1) and carries its `yields` inline.
+                for (key, word) in [("type", "verb"), ("do", "step")] {
+                    if let Some(tag) = m
+                        .get("properties")
+                        .and_then(|p| p.get(key))
+                        .and_then(|t| t.get("const"))
+                        .and_then(|c| c.as_str())
+                        && holds(v, keys)
+                    {
+                        out.insert(format!("{word} {tag}"));
+                    }
                 }
                 m.values().for_each(|x| verb_arms(x, keys, out));
             }
@@ -146,8 +150,11 @@ fn stack_bearing_defs() -> Vec<String> {
 }
 
 /// **The sites are the schema's**: every definition that carries the stack is
-/// one of the five this file proves, and each of the five is carried — a sixth
-/// is a test this file owes.
+/// one this file proves or names, and each is carried — another is a test this
+/// file owes. A play step's `yields` (spec-0147 §3.2) emits nothing, so it has
+/// no rendering to prove here: it is judged by the stack's checks, which
+/// `play_documents` asserts reach it (`DW0143` at `…/yields/item`); the four
+/// acts that may state it are its arms here.
 #[test]
 fn the_stack_sites_are_enumerated_from_the_schema() {
     assert_eq!(
@@ -157,11 +164,15 @@ fn the_stack_sites_are_enumerated_from_the_schema() {
             "KitItem",
             "LootItem",
             "MobDrop",
+            "step strike-body",
+            "step use-block",
+            "step use-body",
+            "step use-item",
             "verb give-item"
         ],
         "a stack site was added or lost: give it its test below"
     );
-    assert_eq!(delvewright_dsl::StackSiteKind::ALL.len(), 5);
+    assert_eq!(delvewright_dsl::StackSiteKind::ALL.len(), 6);
 }
 
 /// hello-world with an elite fox set out at the keeper's talk, carrying a

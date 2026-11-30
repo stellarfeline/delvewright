@@ -1,8 +1,9 @@
 //! **The one gate.**
 //!
-//! A *gate* is the campaign's answer to "may this happen yet?". Eight object
-//! classes ask it — an objective, an effect, an environment trigger, a trap, a
-//! dialogue option, a cast placement, a shop offer and a lethal volume. The
+//! A *gate* is the campaign's answer to "may this happen yet?". The object
+//! classes that ask it are [`GateConsumer::ALL`] — an objective, an effect, an
+//! environment trigger, a trap, a dialogue option, a cast placement, a shop
+//! offer, a loop, a lethal volume, a pulse and a play's `given`. The
 //! first six once each carried its own copy of the same two fields,
 //! `requires_flags` and `forbids_flags`, with nothing in the type system saying
 //! they were one thing.
@@ -545,6 +546,16 @@ impl crate::Pulse {
     }
 }
 
+impl crate::Play {
+    /// This play's whole gate, as one value (spec-0147 §1) — the [`Guard`]
+    /// under `given`, or the always-open gate when it declares none.
+    ///
+    /// [`Guard`]: crate::Guard
+    pub fn gate(&self) -> Gate<'_> {
+        self.given.as_ref().map_or(Gate::OPEN, crate::Guard::gate)
+    }
+}
+
 /// The object classes that carry a gate. **A closed set.**
 ///
 /// `ALL` is the enumeration; [`GateConsumer::label`] and every consumer that
@@ -584,12 +595,17 @@ pub enum GateConsumer {
     /// pulse beats. A pulse addresses every player in its place, so its gate is
     /// a party predicate read on `#party`.
     Pulse,
+    /// A stage-5 `plays[]` entry's `given` (spec-0147 §1) — the gate decides
+    /// from which states of the story the play may be performed. Read against
+    /// the party: a play is performed from a state of the story, which is one
+    /// value for the party.
+    Play,
 }
 
 impl GateConsumer {
     /// Every consumer class, in enumeration order (= visit order in
     /// [`for_each_gate`]).
-    pub const ALL: [GateConsumer; 10] = [
+    pub const ALL: [GateConsumer; 11] = [
         GateConsumer::Objective,
         GateConsumer::Effect,
         GateConsumer::Trigger,
@@ -600,6 +616,7 @@ impl GateConsumer {
         GateConsumer::Loop,
         GateConsumer::LethalVolume,
         GateConsumer::Pulse,
+        GateConsumer::Play,
     ];
 
     /// How many consumer classes there are.
@@ -618,6 +635,7 @@ impl GateConsumer {
             GateConsumer::Loop => "loop",
             GateConsumer::LethalVolume => "lethal volume",
             GateConsumer::Pulse => "pulse",
+            GateConsumer::Play => "play",
         }
     }
 
@@ -661,9 +679,30 @@ impl GateConsumer {
             | GateConsumer::Trap
             | GateConsumer::Loop
             | GateConsumer::LethalVolume
-            | GateConsumer::Pulse => Some(false),
+            | GateConsumer::Pulse
+            | GateConsumer::Play => Some(false),
             // Ask the root (and then the seams inside the bundle).
             GateConsumer::Effect => None,
+        }
+    }
+
+    /// **Whether emission writes this consumer's gate into a guard**: every
+    /// class but a play, which is a description and emits no command, no
+    /// function and no entity (spec-0147 §1) — its gate is read by the proofs
+    /// alone.
+    pub fn emitted(self) -> bool {
+        match self {
+            GateConsumer::Play => false,
+            GateConsumer::Objective
+            | GateConsumer::Effect
+            | GateConsumer::Trigger
+            | GateConsumer::Trap
+            | GateConsumer::DialogueOption
+            | GateConsumer::CastPlacement
+            | GateConsumer::ShopOffer
+            | GateConsumer::Loop
+            | GateConsumer::LethalVolume
+            | GateConsumer::Pulse => true,
         }
     }
 
@@ -677,7 +716,8 @@ impl GateConsumer {
             | GateConsumer::ShopOffer
             | GateConsumer::Loop
             | GateConsumer::LethalVolume
-            | GateConsumer::Pulse => "quests",
+            | GateConsumer::Pulse
+            | GateConsumer::Play => "quests",
             // An effect root hangs off the quests stage four times out of five and
             // off dialogue once; the site's own path says which.
             GateConsumer::Effect => "quests",
@@ -743,7 +783,7 @@ impl GateBinding {
 /// [`crate::for_each_campaign_effect`], which inherits the single effect-root
 /// enumeration and descends nesting); every trigger; every trap; every dialogue
 /// option; every cast placement; every shop offer; every loop; every lethal
-/// volume; every pulse.
+/// volume; every pulse; every play's `given`.
 ///
 /// Returns the [`GateBinding`] ledger.
 ///
@@ -766,6 +806,7 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
         (GateConsumer::Loop, 0usize),
         (GateConsumer::LethalVolume, 0usize),
         (GateConsumer::Pulse, 0usize),
+        (GateConsumer::Play, 0usize),
     ];
     debug_assert_eq!(
         sites.map(|(k, _)| k),
@@ -930,6 +971,20 @@ pub fn for_each_gate(c: &Campaign, f: &mut dyn FnMut(&GateSite, Gate<'_>)) -> Ga
         visit(
             GateConsumer::Pulse,
             format!("/content/pulses/{pi}/when"),
+            p.gate(),
+            &mut sites,
+            &mut gated,
+            &mut terms,
+        );
+    }
+
+    // C11 plays (spec-0147 §1), in declaration order. The pointer names the
+    // `given` object, as a pulse's names its `when`.
+    enumerated[slot_of(GateConsumer::Play)] = true;
+    for (pi, p) in c.quests.content.plays.iter().enumerate() {
+        visit(
+            GateConsumer::Play,
+            format!("/content/plays/{pi}/given"),
             p.gate(),
             &mut sites,
             &mut gated,
