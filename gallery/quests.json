@@ -1041,7 +1041,7 @@
           },
           {
             "do": "go",
-            "to": "anchor/long-hall-crate-alongside"
+            "to": "area/long-hall"
           },
           {
             "do": "dismount"
