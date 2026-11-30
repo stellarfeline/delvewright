@@ -25,6 +25,8 @@ use delvewright_dsl::{
 };
 
 use crate::compiler::authored::names::{NameKind, Offers};
+
+pub mod record;
 use crate::compiler::flow::Flow;
 
 delvewright_dsl::dw_code! {
@@ -412,4 +414,140 @@ pub fn judge_performances(
         ));
     }
     (d, count)
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1162` (spec-0147 §11): an act of a play with no stance its click
+    /// holds from, or whose click meets something other than its target
+    /// first.
+    pub const DW_PLAY_CLICK: DwCode = DwCode::new("DW1162", ExitTier::Build);
+}
+
+/// **What a step of a play acts on, resolved in the built world** (spec-0147
+/// §9): a block's cell, a cell of an area's box that takes the click, or a
+/// body by the selector the engine writes it with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Aimed {
+    /// A block.
+    Cell([i32; 3]),
+    /// A box, by its inclusive corners, and the cell of it the act is made
+    /// on.
+    Area {
+        /// The box's low corner.
+        lo: [i32; 3],
+        /// The box's high corner.
+        hi: [i32; 3],
+        /// The cell of it the act lands on.
+        tile: [i32; 3],
+    },
+    /// A body, by its selector.
+    Body(String),
+}
+
+impl Aimed {
+    /// The export's `target` object (spec-0147 §9).
+    pub fn to_json(&self) -> serde_json::Value {
+        match self {
+            Aimed::Cell(c) => serde_json::json!({ "cell": c }),
+            Aimed::Area { lo, hi, tile } => {
+                serde_json::json!({ "area": { "lo": lo, "hi": hi }, "tile": tile })
+            }
+            Aimed::Body(s) => serde_json::json!({ "body": s }),
+        }
+    }
+}
+
+/// **One step of a play, as one performance resolved it** (spec-0147 §5):
+/// where the body stands, what it acts on, the vehicle it is made on, and
+/// the block state of every cell the stance and the target occupy in the
+/// world as it stands at that step.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Resolved {
+    /// The stance, for a kind that stands somewhere.
+    pub stand: Option<[i32; 3]>,
+    /// What the input acts on.
+    pub target: Option<Aimed>,
+    /// The vehicle the step is made on (a `mount` boards it).
+    pub aboard: Option<String>,
+    /// The gathered `collect` whose open window the act passes an answer
+    /// box through (spec-0147 §5.3).
+    pub window: Option<String>,
+    /// The cells the stance and the target occupy, each with its block
+    /// state in the step's world (`air` for none), in cell order.
+    pub cells: BTreeMap<[i32; 3], String>,
+}
+
+/// **One performance of a play, proven** (spec-0147 §5): on which path, in
+/// front of which step, each of its steps resolved, where the party goes on
+/// from, and what the proofs counted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Performance {
+    /// The path's slug: `critical-path` or `world-<k>`.
+    pub path: String,
+    /// The index of the walked step the play is performed in front of — the
+    /// `when` step it is for.
+    pub at: usize,
+    /// The play.
+    pub play: String,
+    /// What waits on it there: `obj/…` or `trigger/…`.
+    pub owed: crate::compiler::flow::Owed,
+    /// Each step, resolved.
+    pub steps: Vec<Resolved>,
+    /// Where the party stands once the play's last step is made.
+    pub transport: [i32; 3],
+    /// Legs proven: the leg into each stance, ridden ones included, and the
+    /// leg out to the step it is for.
+    pub legs: usize,
+    /// Clicks proven: each use and blow on a target, and each boarding.
+    pub clicks: usize,
+    /// Windows opened: acts passed through an answer box aside.
+    pub windows: usize,
+}
+
+/// **The walked step each paid play debt of a path is performed in front
+/// of** (spec-0147 §9): a `when` objective's own `when` step, and the `when`
+/// step of a `when` trigger the path performs — the k-th debt of a trigger at
+/// its k-th `when` step. `Err` names a debt with no such step, which is the
+/// path builder's fault.
+pub fn slots(
+    steps: &[crate::compiler::plan::Step],
+    debts: &crate::compiler::flow::PlayDebts,
+) -> Result<Vec<(usize, crate::compiler::flow::PlayDebt)>, String> {
+    use crate::compiler::flow::Owed;
+    use crate::compiler::plan::{Step, WhenOf};
+    let mut taken: BTreeSet<usize> = BTreeSet::new();
+    let mut out = Vec::new();
+    for d in &debts.paid {
+        let at = steps.iter().enumerate().position(|(i, s)| {
+            !taken.contains(&i)
+                && match (s, &d.owed) {
+                    (
+                        Step::When {
+                            of: WhenOf::Objective(o),
+                            ..
+                        },
+                        Owed::Objective(w),
+                    ) => o == w,
+                    (
+                        Step::When {
+                            of: WhenOf::Trigger(t),
+                            ..
+                        },
+                        Owed::Trigger(w),
+                    ) => t == w,
+                    _ => false,
+                }
+        });
+        let Some(at) = at else {
+            return Err(format!(
+                "play `{}` is performed for {}, and the exported path holds no `when` step for it",
+                d.play,
+                d.owed.words()
+            ));
+        };
+        taken.insert(at);
+        out.push((at, d.clone()));
+    }
+    out.sort_by_key(|(at, _)| *at);
+    Ok(out)
 }

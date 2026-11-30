@@ -56,6 +56,7 @@ mod limit;
 mod movement;
 mod npc;
 mod party;
+pub mod play;
 pub mod race;
 mod respawn;
 mod sea;

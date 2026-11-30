@@ -488,7 +488,7 @@ impl World {
 
     /// [`World::medium_tree_avoiding`] rooted at `root` — the seat, or the
     /// medium cell a rider who stayed aboard is at.
-    fn medium_tree_from(
+    pub(in crate::compiler::nav) fn medium_tree_from(
         &self,
         v: &VehiclePlan,
         root: [i32; 3],

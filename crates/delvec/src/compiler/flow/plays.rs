@@ -110,6 +110,46 @@ pub struct PlayDebts {
     pub unpaid: Vec<(usize, String)>,
 }
 
+/// One item a play's step names, and the supply that answered it
+/// (spec-0147 §5.4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ItemSupply {
+    /// The play's step, from 0.
+    pub step: usize,
+    /// The field the item is written in: `with` or `item`.
+    pub field: &'static str,
+    /// The item, namespaced.
+    pub item: String,
+    /// The kind of supply, as the binding line counts it: `kit`,
+    /// `collect`, `drop`, `give-item` or `yields`.
+    pub source: &'static str,
+    /// The supply, in words: a kit, a `collect`, a wave's drop, a
+    /// `give-item` at its pointer, a `yields` at its step.
+    pub from: String,
+}
+
+/// The items one play a path performs reads, each with its supply.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PlaySupply {
+    /// Index into [`Playthrough::steps`] of the step it is performed in front
+    /// of.
+    pub step: usize,
+    /// The play.
+    pub play: String,
+    /// Every item its steps name that a supply answered, in step order.
+    pub items: Vec<ItemSupply>,
+}
+
+/// What [`Flow::supply`] answers for one path.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Supply {
+    /// Every item presented, or named by a play's step, that nothing on the
+    /// path supplies, as `(step index, sentence)`: `DW0204` on the path.
+    pub debts: Vec<(usize, String)>,
+    /// Per play the path performs, in path order, the items it reads.
+    pub plays: Vec<PlaySupply>,
+}
+
 impl Flow<'_> {
     /// The plays of the campaign whose `then` names `condition`, in `plays[]`
     /// order.
