@@ -1521,7 +1521,6 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
         .conditions
         .iter()
         .map(|d| {
-            let r = t.get(&d.id);
             let clauses: Vec<serde_json::Value> = d
                 .test
                 .iter()
