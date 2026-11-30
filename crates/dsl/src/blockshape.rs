@@ -2004,17 +2004,269 @@ impl SetBy {
     }
 }
 
-fn block_behaviour_rows() -> &'static std::collections::BTreeMap<String, SetBy> {
-    static ROWS: std::sync::OnceLock<std::collections::BTreeMap<String, SetBy>> =
+/// How a value an input set holds (spec-0148 §6.1, the `sets` column).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold {
+    /// It stands until an input sets it again.
+    Stays,
+    /// It holds while the input lasts: a body stays in the cell.
+    While,
+    /// It lapses by itself after this many game ticks.
+    Lapses(u32),
+}
+
+/// The bodies a `touch` counts (spec-0148 §6.1): read from the hook that counts
+/// them, never assumed to be a member's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TouchBy {
+    /// Any entity (`BlockSetType.PressurePlateSensitivity.EVERYTHING`, a weighted
+    /// plate's `Entity` count).
+    Entity,
+    /// A living entity (`PressurePlateSensitivity.MOBS`): a member, a mob.
+    Living,
+    /// An arrow lying in the block's shape (`ButtonBlock.checkPressed` counts
+    /// `AbstractArrow`): a member's body does not press it.
+    Arrow,
+}
+
+/// One property an input sets: the values it can set it to and how each holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Setting {
+    /// The block state property set.
+    pub property: &'static str,
+    /// Every value the input can set it to.
+    pub values: Vec<&'static str>,
+    /// How the value holds.
+    pub hold: Hold,
+    /// For a `touch`, the bodies it counts; `None` for any other input.
+    pub by: Option<TouchBy>,
+}
+
+/// **What one input sets on a block** (spec-0148 §6.1): the `sets` column for
+/// that input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InputSets {
+    /// Not read: the input sets nothing a proof may lean on and may set
+    /// anything (spec-0148 §7.3). The answer for an id no table holds.
+    Unread,
+    /// The input sets nothing of the block: it is not in `set_by`, or its hook
+    /// runs and changes nothing (an iron door's `use`).
+    Nothing,
+    /// The properties it sets.
+    Sets(Vec<Setting>),
+}
+
+/// Where a block carries a fluid (spec-0148 §6.1, `flows`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FlowsIn {
+    /// Every state carries one: water, lava, and the blocks whose cell is water
+    /// by nature.
+    Every,
+    /// The states whose property holds one of the values (`waterlogged=true`).
+    When(&'static str, Vec<&'static str>),
+}
+
+/// **What a block does by itself** (spec-0148 §6.1, the `self` column): with no
+/// signal and no input. Every flag false is `rests`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SelfBehaviour {
+    /// A state carries a fluid, which flows (§6.2).
+    pub flows: Option<FlowsIn>,
+    /// Its class is the game's `Fallable`: it falls into a cell a falling block
+    /// may enter.
+    pub falls: bool,
+    /// The support table gives a state a support, or leaves it unjudged: it
+    /// goes when what it stands on or hangs from goes.
+    pub breaks: bool,
+    /// A tick of it is not read: it is taken to turn into any block within its
+    /// own cell (§6.1).
+    pub unread: bool,
+}
+
+impl SelfBehaviour {
+    /// Whether no measure found the block: it does nothing by itself.
+    #[must_use]
+    pub fn rests(&self) -> bool {
+        *self == SelfBehaviour::default()
+    }
+
+    /// Whether the state named carries a fluid. A state that does not name the
+    /// qualifying property is taken to carry one.
+    #[must_use]
+    pub fn flows_in(&self, name: &str) -> bool {
+        match &self.flows {
+            None => false,
+            Some(FlowsIn::Every) => true,
+            Some(FlowsIn::When(p, vals)) => state_value(name, p).is_none_or(|v| vals.contains(&v)),
+        }
+    }
+}
+
+/// **Whether a reader keeps a state it was given with no signal to hold it**
+/// (spec-0148 §6.1, the `kept` column).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kept {
+    /// The block reads no signal (the redstone table): nothing to keep.
+    NotReader,
+    /// It keeps any state.
+    Keeps,
+    /// It keeps a state whose property holds the value; a state that does not
+    /// may revert to the signal it reads (a door laid with `powered=true` and no
+    /// signal closes at its next neighbour update).
+    KeepsWhen(&'static str, &'static str),
+    /// It reverts to what its signal says.
+    Reverts,
+    /// Not read: it may hold any state of its id. The answer for an id no table
+    /// holds.
+    Unread,
+}
+
+impl Kept {
+    /// Whether a state of the block is kept as written, read by its own
+    /// properties; a state that does not name the property is taken not to be.
+    #[must_use]
+    pub fn keeps(self, name: &str) -> bool {
+        match self {
+            Kept::NotReader | Kept::Keeps => true,
+            Kept::KeepsWhen(p, v) => state_value(name, p) == Some(v),
+            Kept::Reverts | Kept::Unread => false,
+        }
+    }
+}
+
+/// One row of the behaviour table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct BehaviourRow {
+    set_by: SetBy,
+    sets: [InputSets; 4],
+    self_: SelfBehaviour,
+    kept: Kept,
+}
+
+fn parse_sets(cell: &'static str, set_by: SetBy, line: &str) -> [InputSets; 4] {
+    let mut out = [
+        InputSets::Nothing,
+        InputSets::Nothing,
+        InputSets::Nothing,
+        InputSets::Nothing,
+    ];
+    let mut seen = SetBy::NONE;
+    if cell != "-" {
+        for entry in cell.split(';') {
+            let (inp, body) = entry
+                .split_once('=')
+                .unwrap_or_else(|| panic!("behaviour `sets` entry has no input: {line:?}"));
+            let input = PlayerInput::ALL
+                .into_iter()
+                .find(|i| i.name() == inp)
+                .unwrap_or_else(|| panic!("behaviour `sets` input is not one of four: {line:?}"));
+            seen.0 |= input.bit();
+            out[input as usize] = match body {
+                "unread" => InputSets::Unread,
+                "none" => InputSets::Nothing,
+                _ => InputSets::Sets(
+                    body.split('&')
+                        .map(|setting| {
+                            let parts: Vec<&'static str> = setting.split(':').collect();
+                            let (property, values, hold, by) = match parts[..] {
+                                [p, v, h] => (p, v, h, None),
+                                [p, v, h, b] => (p, v, h, Some(b)),
+                                _ => panic!("behaviour setting is not 3 or 4 fields: {line:?}"),
+                            };
+                            let hold = match hold {
+                                "stays" => Hold::Stays,
+                                "while" => Hold::While,
+                                h => Hold::Lapses(
+                                    h.strip_prefix("lapses=")
+                                        .and_then(|t| t.parse().ok())
+                                        .unwrap_or_else(|| {
+                                            panic!("behaviour hold {h:?}: {line:?}")
+                                        }),
+                                ),
+                            };
+                            let by = by.map(|b| match b {
+                                "entity" => TouchBy::Entity,
+                                "living" => TouchBy::Living,
+                                "arrow" => TouchBy::Arrow,
+                                _ => panic!("behaviour touch body {b:?}: {line:?}"),
+                            });
+                            Setting {
+                                property,
+                                values: values.split('|').collect(),
+                                hold,
+                                by,
+                            }
+                        })
+                        .collect(),
+                ),
+            };
+        }
+    }
+    assert_eq!(
+        seen, set_by,
+        "`sets` names the inputs of `set_by`: {line:?}"
+    );
+    out
+}
+
+fn parse_self(cell: &'static str, line: &str) -> SelfBehaviour {
+    let mut out = SelfBehaviour::default();
+    if cell == "rests" {
+        return out;
+    }
+    for token in cell.split(',') {
+        match token {
+            "flows" => out.flows = Some(FlowsIn::Every),
+            "falls" => out.falls = true,
+            "breaks" => out.breaks = true,
+            "unread" => out.unread = true,
+            t => {
+                let q = t
+                    .strip_prefix("flows[")
+                    .and_then(|q| q.strip_suffix(']'))
+                    .unwrap_or_else(|| panic!("behaviour `self` token {t:?}: {line:?}"));
+                let (p, vals) = q
+                    .split_once('=')
+                    .unwrap_or_else(|| panic!("behaviour `flows` qualifier {q:?}: {line:?}"));
+                out.flows = Some(FlowsIn::When(p, vals.split('|').collect()));
+            }
+        }
+    }
+    assert!(
+        !out.rests(),
+        "a `self` cell that is not `rests` says something: {line:?}"
+    );
+    out
+}
+
+fn parse_kept(cell: &'static str, line: &str) -> Kept {
+    match cell {
+        "-" => Kept::NotReader,
+        "keeps" => Kept::Keeps,
+        "reverts" => Kept::Reverts,
+        "unread" => Kept::Unread,
+        k => {
+            let (p, v) = k
+                .strip_prefix("keeps[")
+                .and_then(|q| q.strip_suffix(']'))
+                .and_then(|q| q.split_once('='))
+                .unwrap_or_else(|| panic!("behaviour `kept` {k:?}: {line:?}"));
+            Kept::KeepsWhen(p, v)
+        }
+    }
+}
+
+fn block_behaviour_rows() -> &'static std::collections::BTreeMap<String, BehaviourRow> {
+    static ROWS: std::sync::OnceLock<std::collections::BTreeMap<String, BehaviourRow>> =
         std::sync::OnceLock::new();
     ROWS.get_or_init(|| {
         BLOCK_BEHAVIOUR_TSV
             .lines()
             .filter(|l| !l.starts_with('#'))
             .map(|line| {
-                let cols: Vec<&str> = line.split('\t').collect();
-                let [id, set_by] = cols[..] else {
-                    panic!("block behaviour row is not two columns: {line:?}");
+                let cols: Vec<&'static str> = line.split('\t').collect();
+                let [id, set_by, sets, self_, kept] = cols[..] else {
+                    panic!("block behaviour row is not five columns: {line:?}");
                 };
                 let mut set = SetBy::NONE;
                 if set_by != "-" {
@@ -2028,7 +2280,13 @@ fn block_behaviour_rows() -> &'static std::collections::BTreeMap<String, SetBy> 
                         set.0 |= input.bit();
                     }
                 }
-                (id.to_string(), set)
+                let row = BehaviourRow {
+                    set_by: set,
+                    sets: parse_sets(sets, set, line),
+                    self_: parse_self(self_, line),
+                    kept: parse_kept(kept, line),
+                };
+                (id.to_string(), row)
             })
             .collect()
     })
@@ -2040,8 +2298,42 @@ fn block_behaviour_rows() -> &'static std::collections::BTreeMap<String, SetBy> 
 pub fn block_set_by(name: &str) -> SetBy {
     block_behaviour_rows()
         .get(namespaced_id(name).as_ref())
-        .copied()
-        .unwrap_or(SetBy::ALL)
+        .map_or(SetBy::ALL, |r| r.set_by)
+}
+
+/// **What does this input set on this block?** (spec-0148 §6.1) — the `sets`
+/// column for one input, read by id whatever the state. [`InputSets::Unread`]
+/// for a block the table does not hold.
+pub fn block_sets(name: &str, input: PlayerInput) -> InputSets {
+    block_behaviour_rows()
+        .get(namespaced_id(name).as_ref())
+        .map_or(InputSets::Unread, |r| r.sets[input as usize].clone())
+}
+
+/// **What does this block do by itself?** (spec-0148 §6.1) — the `self`
+/// column, read by id. For a block the table does not hold, every class at
+/// once: it flows in every state, falls, breaks and is unread.
+pub fn block_self(name: &str) -> SelfBehaviour {
+    block_behaviour_rows()
+        .get(namespaced_id(name).as_ref())
+        .map_or(
+            SelfBehaviour {
+                flows: Some(FlowsIn::Every),
+                falls: true,
+                breaks: true,
+                unread: true,
+            },
+            |r| r.self_.clone(),
+        )
+}
+
+/// **Does this reader keep a state it was given with no signal?** (spec-0148
+/// §6.1) — the `kept` column, read by id. [`Kept::Unread`] for a block the
+/// table does not hold.
+pub fn block_kept(name: &str) -> Kept {
+    block_behaviour_rows()
+        .get(namespaced_id(name).as_ref())
+        .map_or(Kept::Unread, |r| r.kept)
 }
 
 /// The number of rows the block behaviour table holds — one per pinned block id.
@@ -2924,7 +3216,19 @@ mod tests {
             assert_eq!(block_set_by(id), SetBy::ALL, "{id}: every input");
             for input in PlayerInput::ALL {
                 assert!(block_set_by(id).contains(input), "{id}: {input:?}");
+                assert_eq!(
+                    block_sets(id, input),
+                    InputSets::Unread,
+                    "{id}: {input:?} unread"
+                );
             }
+            let me = block_self(id);
+            assert_eq!(me.flows, Some(FlowsIn::Every), "{id}: flows in every state");
+            assert!(
+                me.falls && me.breaks && me.unread,
+                "{id}: falls, breaks, unread"
+            );
+            assert_eq!(block_kept(id), Kept::Unread, "{id}: may hold any state");
         }
     }
 
@@ -3052,6 +3356,225 @@ mod tests {
             block_set_by("lever[powered=true]"),
             block_set_by("minecraft:lever")
         );
+    }
+
+    /// **The three columns of spec-0148 §6.1 class every block their measures
+    /// find**: `sets` names exactly the inputs of `set_by`, each read or
+    /// `unread`; `kept` is stated for exactly the readers of the redstone table
+    /// (its measure); every `self` cell parses. The counts per column are
+    /// printed with their denominators.
+    #[test]
+    fn the_behaviour_columns_class_every_block_their_measures_find() {
+        let reg = crate::blocks::BlockRegistry::v1_21_11();
+        let (mut found, mut read, mut unread, mut none) = (0, 0, 0, 0);
+        let mut selfs = std::collections::BTreeMap::<&str, usize>::new();
+        let (mut readers, mut kept_read, mut kept_unread) = (0, 0, 0);
+        for id in reg.ids() {
+            let set_by = block_set_by(id);
+            if !set_by.is_empty() {
+                found += 1;
+                let per: Vec<InputSets> = set_by.inputs().map(|i| block_sets(id, i)).collect();
+                if per.iter().any(|s| *s == InputSets::Unread) {
+                    assert!(
+                        per.iter().all(|s| *s == InputSets::Unread),
+                        "{id}: a class is read whole or not at all"
+                    );
+                    unread += 1;
+                } else {
+                    read += 1;
+                }
+            }
+            for input in PlayerInput::ALL {
+                if !set_by.contains(input) {
+                    assert_eq!(block_sets(id, input), InputSets::Nothing, "{id}: {input:?}");
+                } else if block_sets(id, input) == InputSets::Nothing {
+                    none += 1;
+                }
+            }
+            let me = block_self(id);
+            if me.rests() {
+                *selfs.entry("rests").or_default() += 1;
+            }
+            for (on, name) in [
+                (me.flows.is_some(), "flows"),
+                (me.falls, "falls"),
+                (me.breaks, "breaks"),
+                (me.unread, "unread"),
+            ] {
+                if on {
+                    *selfs.entry(name).or_default() += 1;
+                }
+            }
+            let kept = block_kept(id);
+            assert_eq!(
+                kept != Kept::NotReader,
+                redstone_reader(id),
+                "{id}: `kept` is stated for exactly the readers"
+            );
+            if redstone_reader(id) {
+                readers += 1;
+                if kept == Kept::Unread {
+                    kept_unread += 1;
+                } else {
+                    kept_read += 1;
+                }
+            }
+        }
+        eprintln!(
+            "behaviour columns over {} pinned block id(s): sets {found} found, {read} read \
+             ({none} input(s) set nothing), {unread} unread; self {selfs:?}; kept {readers} \
+             reader(s), {kept_read} read, {kept_unread} unread",
+            reg.len()
+        );
+        assert_eq!(found, read + unread);
+        assert_eq!(readers, kept_read + kept_unread);
+        assert!(
+            read > 0 && kept_read > 0,
+            "the rows spec-0148 §6.1 enters as read are read"
+        );
+    }
+
+    /// **`flows` agrees with the collision model's fluids** (spec-0148 §6.1): every
+    /// id `collision_class` answers `Fluid` for — a free fluid, or a cell that is
+    /// water by nature, a list kept by hand in `is_submerged_by_nature` — flows
+    /// in every state, and no other id does. A waterloggable block flows in its
+    /// `waterlogged=true` states alone.
+    #[test]
+    fn flows_agrees_with_the_collision_models_fluids() {
+        let reg = crate::blocks::BlockRegistry::v1_21_11();
+        let every: Vec<&str> = reg
+            .ids()
+            .filter(|id| block_self(id).flows == Some(FlowsIn::Every))
+            .collect();
+        let fluid: Vec<&str> = reg
+            .ids()
+            .filter(|id| collision_class(id) == Collision::Fluid)
+            .collect();
+        let logged = reg
+            .ids()
+            .filter(|id| matches!(block_self(id).flows, Some(FlowsIn::When(..))))
+            .count();
+        eprintln!(
+            "flows compared: {} flow in every state {every:?}; {} fluids by collision {fluid:?}; \
+             {logged} flow in some states",
+            every.len(),
+            fluid.len()
+        );
+        assert!(!fluid.is_empty());
+        assert_eq!(every, fluid);
+        for id in reg.ids() {
+            if let Some(FlowsIn::When(p, vals)) = block_self(id).flows {
+                assert_eq!((p, vals), ("waterlogged", vec!["true"]), "{id}");
+            }
+        }
+        assert!(block_self("minecraft:oak_slab").flows_in("minecraft:oak_slab[waterlogged=true]"));
+        assert!(
+            !block_self("minecraft:oak_slab").flows_in("minecraft:oak_slab[waterlogged=false]")
+        );
+    }
+
+    /// **`sets` agrees with the doors a hand opens** (spec-0148 §6.1), a list
+    /// made by another method (`doors_by_hand`, from the set types
+    /// `docs/reference/doors-by-hand.md` records): each opened by hand has `use`
+    /// setting `open` to both values, which stays; the iron door and the iron
+    /// trapdoor have no input; each reads a door's state back as kept while it
+    /// is unpowered.
+    #[test]
+    fn sets_agrees_with_the_doors_a_hand_opens() {
+        let doors = doors_by_hand();
+        eprintln!(
+            "doors compared: {} opened by hand, {} held {:?}",
+            doors.passable.len(),
+            doors.held.len(),
+            doors.held
+        );
+        assert!(doors.passable.len() > 40, "doors, trapdoors and gates");
+        for id in &doors.passable {
+            let InputSets::Sets(set) = block_sets(id, PlayerInput::Use) else {
+                panic!("{id}: `use` is read");
+            };
+            let open = set
+                .iter()
+                .find(|s| s.property == "open")
+                .unwrap_or_else(|| panic!("{id}: `use` sets `open`"));
+            let mut vals = open.values.clone();
+            vals.sort_unstable();
+            assert_eq!(vals, ["false", "true"], "{id}");
+            assert_eq!(open.hold, Hold::Stays, "{id}");
+            assert_eq!(block_kept(id), Kept::KeepsWhen("powered", "false"), "{id}");
+        }
+        assert_eq!(doors.held, ["iron_door", "iron_trapdoor"]);
+        for id in &doors.held {
+            assert_eq!(block_sets(id, PlayerInput::Use), InputSets::Nothing, "{id}");
+            for input in PlayerInput::ALL {
+                assert!(
+                    !matches!(block_sets(id, input), InputSets::Sets(_)),
+                    "{id}: no input sets it"
+                );
+            }
+        }
+        assert!(
+            block_kept("minecraft:oak_door").keeps("minecraft:oak_door[open=true,powered=false]")
+        );
+        assert!(
+            !block_kept("minecraft:oak_door").keeps("minecraft:oak_door[open=true,powered=true]")
+        );
+    }
+
+    /// **The lever, the buttons and the plates are read** (spec-0148 §6.1): every
+    /// block a hand presses but the bell, and every block a step fires but the
+    /// tripwire, has its inputs read, with the hold each states.
+    #[test]
+    fn the_lever_the_buttons_and_the_plates_are_read() {
+        let reg = crate::blocks::BlockRegistry::v1_21_11();
+        let pressed: Vec<&str> = reg
+            .ids()
+            .filter(|id| is_hand_pressed(id) && *id != "minecraft:bell")
+            .collect();
+        let stepped: Vec<&str> = crate::stepped_blocks()
+            .into_iter()
+            .filter(|id| *id != "minecraft:tripwire")
+            .collect();
+        eprintln!(
+            "read rows compared: {} pressed by hand, {} stepped",
+            pressed.len(),
+            stepped.len()
+        );
+        assert!(pressed.len() > 10 && stepped.len() > 10);
+        for id in pressed.iter().chain(&stepped) {
+            for input in block_set_by(id).inputs() {
+                assert_ne!(
+                    block_sets(id, input),
+                    InputSets::Unread,
+                    "{id}: {input:?} is read"
+                );
+            }
+        }
+        let lever = block_sets("minecraft:lever", PlayerInput::Use);
+        assert!(
+            matches!(&lever, InputSets::Sets(s) if s[0].property == "powered" && s[0].hold == Hold::Stays)
+        );
+        let stone = block_sets("minecraft:stone_button", PlayerInput::Use);
+        assert!(matches!(&stone, InputSets::Sets(s) if s[0].hold == Hold::Lapses(20)));
+        assert_eq!(
+            block_sets("minecraft:stone_button", PlayerInput::Touch),
+            InputSets::Nothing
+        );
+        let oak = block_sets("minecraft:oak_button", PlayerInput::Use);
+        assert!(matches!(&oak, InputSets::Sets(s) if s[0].hold == Hold::Lapses(30)));
+        let arrow = block_sets("minecraft:oak_button", PlayerInput::Touch);
+        assert!(matches!(&arrow, InputSets::Sets(s) if s[0].by == Some(TouchBy::Arrow)));
+        for (id, by) in [
+            ("minecraft:oak_pressure_plate", TouchBy::Entity),
+            ("minecraft:stone_pressure_plate", TouchBy::Living),
+            ("minecraft:light_weighted_pressure_plate", TouchBy::Entity),
+        ] {
+            let plate = block_sets(id, PlayerInput::Touch);
+            assert!(
+                matches!(&plate, InputSets::Sets(s) if s[0].hold == Hold::While && s[0].by == Some(by)),
+                "{id}: {plate:?}"
+            );
+        }
     }
 
     /// **`set_by` agrees with the blocks a hand presses** (spec-0146 §6), a list
