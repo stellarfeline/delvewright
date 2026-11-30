@@ -531,7 +531,7 @@ fn the_window_belongs_to_the_box() {
     // The collect is open where the play is performed: its step comes after
     // the `when` step the play is for.
     let steps = open.path["steps"].as_array().unwrap();
-    let at = |pred: &dyn Fn(&Value) -> bool| steps.iter().position(|s| pred(s));
+    let at = |pred: &dyn Fn(&Value) -> bool| steps.iter().position(pred);
     let play = at(&|s| s["action"] == "play").expect("a play step");
     let scoop = at(&|s| s["objective"] == "obj/scoop").expect("the scoop's step");
     assert!(
@@ -546,6 +546,9 @@ fn the_window_belongs_to_the_box() {
         .unwrap();
     println!("{line}");
     assert!(line.contains("1 window(s) opened"), "{line}");
+    // The `when` step the play is for stands nowhere, so the leg out is
+    // walked on to the scoop's step: the stance's leg and that one.
+    assert!(line.contains("2 leg(s) proven"), "{line}");
     let perf = &open.plays["plays"][0]["performances"][0];
     assert_eq!(perf["steps"][0]["window"], "obj/scoop", "{perf:#}");
 

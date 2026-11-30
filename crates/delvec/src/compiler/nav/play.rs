@@ -111,7 +111,10 @@ pub fn prove_plays(
                 by_link: false,
                 by_loop: false,
             });
-        let into = positions.iter().find(|p| p.src_step == *at).copied();
+        // Where the party goes on to from the play: the step it is for, or,
+        // where that step stands nowhere (a `when` with no place), the next
+        // step that stands somewhere.
+        let into = positions.iter().find(|p| p.src_step >= *at).copied();
         let mut prover = Prover {
             plan,
             world,
@@ -179,6 +182,18 @@ impl Prover<'_> {
 
     /// Judge the walked leg `from → to` by the route proof's own judge.
     fn walk(&self, over: &World, from: Body, to: [i32; 3], words: &str) -> Result<(), Failure> {
+        self.walk_into(over, from, to, self.at, words)
+    }
+
+    /// Judge the walked leg `from → to`, `to` the position of step `to_step`.
+    fn walk_into(
+        &self,
+        over: &World,
+        from: Body,
+        to: [i32; 3],
+        to_step: usize,
+        words: &str,
+    ) -> Result<(), Failure> {
         let a = VisitedPos {
             pos: from.cell,
             transport_before: false,
@@ -189,7 +204,7 @@ impl Prover<'_> {
         };
         let b = VisitedPos {
             pos: to,
-            src_step: self.at,
+            src_step: to_step,
             ..a
         };
         judge_leg(over, &[a, b], self.path.region_events, self.path.ancestor).map_err(|f| Failure {
@@ -400,15 +415,21 @@ impl Prover<'_> {
         if let Some(next) = into.filter(|p| !p.transport_before)
             && body.aboard.is_none()
         {
-            self.walk(
+            self.walk_into(
                 self.world,
                 body,
                 next.pos,
+                next.src_step,
                 &format!(
-                    "the leg out of play `{}`, performed on `{}`, to {}",
+                    "the leg out of play `{}`, performed on `{}`, to {}{}",
                     self.play.id,
                     self.path.slug,
-                    self.owed.words()
+                    self.owed.words(),
+                    if next.src_step == self.at {
+                        ""
+                    } else {
+                        ", which stands nowhere, and on to the next step that stands somewhere"
+                    }
                 ),
             )?;
             perf.legs += 1;
