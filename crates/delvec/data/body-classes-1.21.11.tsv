@@ -1,0 +1,186 @@
+# What a body of every entity type of Minecraft Java 1.21.11 does.
+#
+# MEASURED and READ, not written (spec-0148 §8.1), one row per entity type:
+#   solid           yes: another body cannot pass through it and can stand on it. Measure: a
+#                   class of the type below Entity declares Entity.canBeCollidedWith(Entity).
+#   moves           still, falls (gravity and pushes alone) or self. Measure: assignable to Mob
+#                   or Projectile is self.
+#   harms           no, fights or strikes. Measure: assignable to Enemy, or a default supplier
+#                   carrying attack_damage, is fights; assignable to Projectile is strikes.
+#   changes_blocks  no, ruled (only under a world rule the engine holds off) or yes[:<blocks>:<box>].
+#                   Measure: the type's own classes call LevelWriter.setBlock / removeBlock /
+#                   destroyBlock, Level.setBlockAndUpdate or Level.explode.
+#   runs_commands   no or yes. Measure: the type's own classes call BaseCommandBlock or BaseSpawner.
+#   unread          the columns no reading classes, each at its most adverse value; `-` for none.
+# A column's measure answers it, or the dumper's declared reading for the type does (each
+# entry with its read site). The type's class is its registration's factory in
+# EntityType.<clinit>; the registry's ids are the running game's.
+#   server jar sha256 f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726
+#   server mappings sha1 5621e9253f05fd57872bbe7f8ddf5f9a7d525955
+# Regenerate with tools/maintenance/dump-body-classes.py; --check diffs against this file.
+#
+# 157 entity types; 71 rows with an unread column.
+# solid: measure flags 22, 22 read, 0 unread; values no 135, yes 22.
+# moves: measure flags 49, 33 read, 16 unread; values falls 4, self 146, still 7.
+# harms: measure flags 79, 41 read, 38 unread; values fights 59, no 40, strikes 58.
+# changes_blocks: measure flags 115, 73 read, 42 unread; values no 42, ruled 70, yes 45.
+# runs_commands: measure flags 2, 2 read, 0 unread; values no 155, yes 2.
+#
+# type<TAB>solid<TAB>moves<TAB>harms<TAB>changes_blocks<TAB>runs_commands<TAB>unread
+minecraft:acacia_boat	yes	self	no	no	no	-
+minecraft:acacia_chest_boat	yes	self	no	yes	no	changes_blocks
+minecraft:allay	no	self	fights	ruled	no	-
+minecraft:area_effect_cloud	no	self	strikes	no	no	moves,harms
+minecraft:armadillo	no	self	strikes	ruled	no	harms
+minecraft:armor_stand	no	falls	no	ruled	no	-
+minecraft:arrow	no	self	strikes	no	no	-
+minecraft:axolotl	no	self	fights	ruled	no	-
+minecraft:bamboo_chest_raft	yes	self	no	yes	no	changes_blocks
+minecraft:bamboo_raft	yes	self	no	no	no	-
+minecraft:bat	no	self	no	ruled	no	-
+minecraft:bee	no	self	fights	yes	no	changes_blocks
+minecraft:birch_boat	yes	self	no	no	no	-
+minecraft:birch_chest_boat	yes	self	no	yes	no	changes_blocks
+minecraft:blaze	no	self	fights	ruled	no	-
+minecraft:block_display	no	still	no	no	no	-
+minecraft:bogged	no	self	fights	ruled	no	-
+minecraft:breeze	no	self	fights	ruled	no	-
+minecraft:breeze_wind_charge	no	self	strikes	yes	no	changes_blocks
+minecraft:camel	no	self	strikes	ruled	no	harms
+minecraft:camel_husk	no	self	strikes	ruled	no	harms
+minecraft:cat	no	self	fights	ruled	no	-
+minecraft:cave_spider	no	self	fights	ruled	no	-
+minecraft:cherry_boat	yes	self	no	no	no	-
+minecraft:cherry_chest_boat	yes	self	no	yes	no	changes_blocks
+minecraft:chest_minecart	no	self	strikes	yes	no	moves,harms,changes_blocks
+minecraft:chicken	no	self	no	ruled	no	-
+minecraft:cod	no	self	no	ruled	no	-
+minecraft:command_block_minecart	no	self	strikes	no	yes	moves,harms
+minecraft:copper_golem	no	self	strikes	yes	no	harms,changes_blocks
+minecraft:cow	no	self	strikes	ruled	no	harms
+minecraft:creaking	no	self	fights	ruled	no	-
+minecraft:creeper	no	self	fights	yes	no	changes_blocks
+minecraft:dark_oak_boat	yes	self	no	no	no	-
+minecraft:dark_oak_chest_boat	yes	self	no	yes	no	changes_blocks
+minecraft:dolphin	no	self	fights	ruled	no	-
+minecraft:donkey	no	self	no	ruled	no	-
+minecraft:dragon_fireball	no	self	strikes	no	no	-
+minecraft:drowned	no	self	fights	ruled	no	-
+minecraft:egg	no	self	strikes	no	no	-
+minecraft:elder_guardian	no	self	fights	ruled	no	-
+minecraft:end_crystal	no	self	strikes	yes	no	moves,harms,changes_blocks
+minecraft:ender_dragon	no	self	fights	yes	no	changes_blocks
+minecraft:ender_pearl	no	self	strikes	no	no	-
+minecraft:enderman	no	self	fights	yes	no	changes_blocks
+minecraft:endermite	no	self	fights	ruled	no	-
+minecraft:evoker	no	self	fights	yes	no	changes_blocks
+minecraft:evoker_fangs	no	self	strikes	no	no	moves,harms
+minecraft:experience_bottle	no	self	strikes	no	no	-
+minecraft:experience_orb	no	self	strikes	no	no	moves,harms
+minecraft:eye_of_ender	no	self	strikes	no	no	moves,harms
+minecraft:falling_block	no	falls	strikes	yes:carried:column	no	-
+minecraft:fireball	no	self	strikes	yes	no	changes_blocks
+minecraft:firework_rocket	no	self	strikes	no	no	-
+minecraft:fishing_bobber	no	self	strikes	no	no	-
+minecraft:fox	no	self	fights	yes	no	changes_blocks
+minecraft:frog	no	self	fights	yes	no	changes_blocks
+minecraft:furnace_minecart	no	self	strikes	no	no	moves,harms
+minecraft:ghast	no	self	fights	ruled	no	-
+minecraft:giant	no	self	fights	ruled	no	-
+minecraft:glow_item_frame	no	still	no	no	no	-
+minecraft:glow_squid	no	self	strikes	ruled	no	harms
+minecraft:goat	no	self	fights	ruled	no	-
+minecraft:guardian	no	self	fights	ruled	no	-
+minecraft:happy_ghast	yes	self	strikes	ruled	no	harms
+minecraft:hoglin	no	self	fights	ruled	no	-
+minecraft:hopper_minecart	no	self	strikes	no	no	moves,harms
+minecraft:horse	no	self	no	ruled	no	-
+minecraft:husk	no	self	fights	ruled	no	-
+minecraft:illusioner	no	self	fights	yes	no	changes_blocks
+minecraft:interaction	no	still	no	no	no	-
+minecraft:iron_golem	no	self	fights	ruled	no	-
+minecraft:item	no	falls	no	no	no	-
+minecraft:item_display	no	still	no	no	no	-
+minecraft:item_frame	no	still	no	no	no	-
+minecraft:jungle_boat	yes	self	no	no	no	-
+minecraft:jungle_chest_boat	yes	self	no	yes	no	changes_blocks
+minecraft:leash_knot	no	self	strikes	no	no	moves,harms
+minecraft:lightning_bolt	no	self	strikes	yes	no	moves,harms,changes_blocks
+minecraft:lingering_potion	no	self	strikes	yes	no	changes_blocks
+minecraft:llama	no	self	strikes	ruled	no	harms
+minecraft:llama_spit	no	self	strikes	no	no	-
+minecraft:magma_cube	no	self	fights	ruled	no	-
+minecraft:mangrove_boat	yes	self	no	no	no	-
+minecraft:mangrove_chest_boat	yes	self	no	yes	no	changes_blocks
+minecraft:mannequin	no	falls	no	ruled	no	-
+minecraft:marker	no	still	no	no	no	-
+minecraft:minecart	no	self	no	no	no	-
+minecraft:mooshroom	no	self	strikes	ruled	no	harms
+minecraft:mule	no	self	strikes	ruled	no	harms
+minecraft:nautilus	no	self	fights	ruled	no	-
+minecraft:oak_boat	yes	self	no	no	no	-
+minecraft:oak_chest_boat	yes	self	no	yes	no	changes_blocks
+minecraft:ocelot	no	self	fights	ruled	no	-
+minecraft:ominous_item_spawner	no	self	strikes	no	no	moves,harms
+minecraft:painting	no	self	strikes	no	no	moves,harms
+minecraft:pale_oak_boat	yes	self	no	no	no	-
+minecraft:pale_oak_chest_boat	yes	self	no	yes	no	changes_blocks
+minecraft:panda	no	self	fights	ruled	no	-
+minecraft:parched	no	self	fights	ruled	no	-
+minecraft:parrot	no	self	fights	ruled	no	-
+minecraft:phantom	no	self	fights	ruled	no	-
+minecraft:pig	no	self	no	ruled	no	-
+minecraft:piglin	no	self	fights	yes	no	changes_blocks
+minecraft:piglin_brute	no	self	fights	yes	no	changes_blocks
+minecraft:pillager	no	self	fights	yes	no	changes_blocks
+minecraft:player	no	self	fights	yes	no	changes_blocks
+minecraft:polar_bear	no	self	fights	ruled	no	-
+minecraft:pufferfish	no	self	strikes	ruled	no	harms
+minecraft:rabbit	no	self	fights	yes	no	changes_blocks
+minecraft:ravager	no	self	fights	yes	no	changes_blocks
+minecraft:salmon	no	self	no	ruled	no	-
+minecraft:sheep	no	self	strikes	yes	no	harms,changes_blocks
+minecraft:shulker	yes	self	fights	ruled	no	-
+minecraft:shulker_bullet	no	self	strikes	no	no	-
+minecraft:silverfish	no	self	fights	yes	no	changes_blocks
+minecraft:skeleton	no	self	fights	ruled	no	-
+minecraft:skeleton_horse	no	self	strikes	ruled	no	harms
+minecraft:slime	no	self	fights	ruled	no	-
+minecraft:small_fireball	no	self	strikes	yes	no	changes_blocks
+minecraft:sniffer	no	self	strikes	ruled	no	harms
+minecraft:snow_golem	no	self	strikes	yes	no	harms,changes_blocks
+minecraft:snowball	no	self	strikes	no	no	-
+minecraft:spawner_minecart	no	self	strikes	no	yes	moves,harms
+minecraft:spectral_arrow	no	self	strikes	no	no	-
+minecraft:spider	no	self	fights	ruled	no	-
+minecraft:splash_potion	no	self	strikes	yes	no	changes_blocks
+minecraft:spruce_boat	yes	self	no	no	no	-
+minecraft:spruce_chest_boat	yes	self	no	yes	no	changes_blocks
+minecraft:squid	no	self	strikes	ruled	no	harms
+minecraft:stray	no	self	fights	ruled	no	-
+minecraft:strider	no	self	strikes	ruled	no	harms
+minecraft:tadpole	no	self	strikes	ruled	no	harms
+minecraft:text_display	no	still	no	no	no	-
+minecraft:tnt	no	self	strikes	yes	no	moves,harms,changes_blocks
+minecraft:tnt_minecart	no	self	strikes	yes	no	moves,harms,changes_blocks
+minecraft:trader_llama	no	self	strikes	ruled	no	harms
+minecraft:trident	no	self	strikes	no	no	-
+minecraft:tropical_fish	no	self	strikes	ruled	no	harms
+minecraft:turtle	no	self	strikes	yes	no	harms,changes_blocks
+minecraft:vex	no	self	fights	ruled	no	-
+minecraft:villager	no	self	no	yes:doors_by_hand|beds:frame+48	no	-
+minecraft:vindicator	no	self	fights	yes:doors_by_hand:frame+1	no	-
+minecraft:wandering_trader	no	self	strikes	ruled	no	harms
+minecraft:warden	no	self	fights	ruled	no	-
+minecraft:wind_charge	no	self	strikes	yes	no	changes_blocks
+minecraft:witch	no	self	fights	ruled	no	-
+minecraft:wither	no	self	fights	yes	no	changes_blocks
+minecraft:wither_skeleton	no	self	fights	ruled	no	-
+minecraft:wither_skull	no	self	strikes	yes	no	changes_blocks
+minecraft:wolf	no	self	fights	ruled	no	-
+minecraft:zoglin	no	self	fights	ruled	no	-
+minecraft:zombie	no	self	fights	ruled	no	-
+minecraft:zombie_horse	no	self	no	ruled	no	-
+minecraft:zombie_nautilus	no	self	fights	ruled	no	-
+minecraft:zombie_villager	no	self	fights	ruled	no	-
+minecraft:zombified_piglin	no	self	fights	ruled	no	-
