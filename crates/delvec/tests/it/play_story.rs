@@ -199,7 +199,7 @@ fn a_yields_is_a_supply() {
                 "anchor": "anchor/exit", "requires_item": "minecraft:heart_of_the_sea",
                 "title": "Offer the heart",
                 "hint": "At the door.",
-                "happening": {"text": "the party completes obj/offer", "verb": "gives"},
+                "happening": {"text": "the party completes obj/offer", "verb": "gains"},
             }));
     };
     let bare = play("play/run-the-laps", after_talk());

@@ -309,8 +309,14 @@ pub fn judge_performances(
     }
     let mut performed: BTreeMap<&str, usize> = BTreeMap::new();
     let mut count = 0;
+    // A story world whose path is the critical path's owes the same debt at
+    // the same step: one cause, named once, on the first path that owes it.
+    let mut named: BTreeSet<(&str, &str)> = BTreeSet::new();
     for (words, debts, steps) in &paths {
         for (i, why) in &debts.unpaid {
+            if !named.insert((steps[*i].as_str(), why.as_str())) {
+                continue;
+            }
             d.push(Diagnostic::error(
                 crate::compiler::flow::DW_PATH_INCOHERENT,
                 STAGE,

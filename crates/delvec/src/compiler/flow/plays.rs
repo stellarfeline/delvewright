@@ -78,7 +78,7 @@ impl Owed {
     pub fn words(&self) -> String {
         match self {
             Owed::Objective(o) => format!("`when` objective `{o}`"),
-            Owed::Trigger(t) => format!("`when` trigger `{t}`, which the path performs there"),
+            Owed::Trigger(t) => format!("`when` trigger `{t}`"),
         }
     }
 }
