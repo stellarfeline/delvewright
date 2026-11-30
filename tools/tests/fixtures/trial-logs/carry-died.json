@@ -108,7 +108,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-died.log",
+ "log": "carry-died.out",
  "log_sha256": "41fda729e62cfe4cda6ded4d77206c9eb3df354342a94a50a179b079a2020027",
  "perturbation": "`await delay 120t` and `kill @s` are inserted as a step before the pour (a body cannot be hurt in its first ticks)",
  "shows": {

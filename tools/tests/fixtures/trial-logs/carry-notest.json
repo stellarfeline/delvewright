@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-notest.log",
+ "log": "carry-notest.out",
  "log_sha256": "bdf1e2446b34adfb83745a65b41748f91ccb7184727f662829c21442fdb06209",
  "perturbation": "the test file is named `Carry.mcfunction`, a name no resource location can hold, so the server loads no test from it",
  "shows": {

@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-given.log",
+ "log": "carry-given.out",
  "log_sha256": "db7baf4ad9218da61054a4a869cce8b2e9534313ccca00752cb84cfe692c2300",
  "perturbation": "phase 5's given assertion asks `#given dw.trial matches 2`",
  "shows": {

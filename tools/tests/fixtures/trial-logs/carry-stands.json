@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-stands.log",
+ "log": "carry-stands.out",
  "log_sha256": "2ba4d906c9d1179f4f90117212f26188b1691fdc995f14fe84167c02c714fd4f",
  "perturbation": "phase 5's stands assertion asks for `minecraft:oak_planks` under the stand",
  "shows": {

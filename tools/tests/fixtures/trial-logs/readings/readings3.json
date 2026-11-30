@@ -10,7 +10,7 @@
   "server_jar_sha256": "f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726",
   "toolserver_image": "ghcr.io/stellarfeline/delvewright-toolserver@sha256:31ed5d5a5c50158470bfee8c7197a75e6f586a25c950bf25b69b533f88e0ba0b"
  },
- "log": "readings3.log",
+ "log": "readings3.out",
  "log_sha256": "37df941785dfb66baa64f7ed75cd2abd5e0b1ecc320076f603030247fa667c36",
  "tests": {
   "u2c_await_after_failure": "# @dummy\n# @skyaccess true\n# @timeout 60\n# @optional\n\nfill ~-5 ~-1 ~-5 ~5 ~-1 ~5 minecraft:stone\nfill ~-5 ~ ~-5 ~5 ~4 ~5 minecraft:air\ntp @s ~0.5 ~ ~0.5 0 0\nassert score #u2c_never_c dw.trial matches 1\nexecute store result score #u2c_t0 dw.trial run time query gametime\nawait score #u2c_never_d dw.trial matches 1\nsay R u2c.line_after_a_timed_out_await_ran\n",

@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-refused.log",
+ "log": "carry-refused.out",
  "log_sha256": "41bdcabf83fde8af2d2aa49aeeb129a551205c8aa26e646a1c112ceaf0822825",
  "perturbation": "the pack also ships `dwtrial:broken`, a function holding an unknown command",
  "shows": {

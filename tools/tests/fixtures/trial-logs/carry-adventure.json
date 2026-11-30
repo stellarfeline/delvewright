@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-adventure.log",
+ "log": "carry-adventure.out",
  "log_sha256": "a0a4655060e20d163a8a5923ed38653fd7283c5abd9f13f7dc22300c07b8d2ad",
  "perturbation": "none: the body is put in adventure and asserted there, as every trial does",
  "shows": {

@@ -10,7 +10,7 @@
   "server_jar_sha256": "f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726",
   "toolserver_image": "ghcr.io/stellarfeline/delvewright-toolserver@sha256:31ed5d5a5c50158470bfee8c7197a75e6f586a25c950bf25b69b533f88e0ba0b"
  },
- "log": "readings5.log",
+ "log": "readings5.out",
  "log_sha256": "bae3af7d3b24bb5a5c74d9fb905e37b2f9c5288670d53976902eb0bc361b96ad",
  "tests": {
   "u8h_wind_wall": "# @dummy\n# @skyaccess true\n# @timeout 300\n\nawait delay 3t\nexecute store success score #J dw.trial if entity @s[tag=dw_joined]\nfunction dwtrial:p {k:\"u8h.joined_before_floor\",h:\"#J\"}\nfill ~-5 ~-1 ~-5 ~5 ~-1 ~5 minecraft:stone\nfill ~-5 ~ ~-5 ~5 ~4 ~5 minecraft:air\ntp @s ~0.5 ~ ~0.5 0 0\ngamemode adventure @s\nfill ~-1 ~ ~4 ~1 ~3 ~4 minecraft:stone\nsetblock ~ ~1 ~3 minecraft:lever[face=wall,facing=north]\nsetblock ~2 ~1 ~3 minecraft:lever[face=wall,facing=north]\nitem replace entity @s weapon.mainhand with minecraft:wind_charge 4\ntp @s ~0.5 ~ ~0.5\nrotate @s facing ~0.5 ~1.5 ~3.8\nexecute store success score #u8h_use dw.trial run dummy @s use item\nawait delay 1t\nexecute store result score #u8h_n1 dw.trial if entity @e[type=minecraft:wind_charge,distance=..8]\nawait delay 20t\nexecute store success score #u8h_l0 dw.trial if block ~ ~1 ~3 minecraft:lever[powered=true]\nexecute store success score #u8h_l2 dw.trial if block ~2 ~1 ~3 minecraft:lever[powered=true]\nfunction dwtrial:p {k:\"u8h.use_item_success\",h:\"#u8h_use\"}\nfunction dwtrial:p {k:\"u8h.charges_near_1t\",h:\"#u8h_n1\"}\nfunction dwtrial:p {k:\"u8h.lever_aimed_at_powered_21t\",h:\"#u8h_l0\"}\nfunction dwtrial:p {k:\"u8h.lever_beside_powered_21t\",h:\"#u8h_l2\"}\nsay R u8h.end\n",

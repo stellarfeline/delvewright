@@ -96,7 +96,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-survival.log",
+ "log": "carry-survival.out",
  "log_sha256": "5ebaaa3c99967d703038889c76e966cd80e2f947a910d3f586da877f7016cdc6",
  "perturbation": "the body is left in survival: phase 3's `gamemode adventure @s` and phase 5's mode assertion are absent",
  "shows": {

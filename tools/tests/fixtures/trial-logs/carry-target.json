@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-target.log",
+ "log": "carry-target.out",
  "log_sha256": "9a50952f31cc56fdb901a5afb1b34710d1232cba711d3870db75fd090ed14455",
  "perturbation": "step 2's target assertion asks for water at `~2 ~-1 ~4`, outside the pond",
  "shows": {

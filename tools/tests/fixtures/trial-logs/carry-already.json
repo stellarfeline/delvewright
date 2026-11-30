@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-already.log",
+ "log": "carry-already.out",
  "log_sha256": "269abddcc6dcf167bc84e5b95466c5941370d46b2ce6de572204995302ea8476",
  "perturbation": "establish summons an axolotl into the pond, so `then` holds before the first step",
  "shows": {

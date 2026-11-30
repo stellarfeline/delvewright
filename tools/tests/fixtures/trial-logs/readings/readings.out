@@ -1,0 +1,382 @@
+==> packtest: project 'dw-ti-readings', build tree './delve-output-gallery', trial pack 'trials/readings' alone over 'datapack'
+==> bootstrap cache already warm at <engine>/validation/server-cache (no fetch: 1.21.11, sha256 verified)
+fresh-volumes: project 'dw-ti-readings' verified clean (containers + volumes + networks + images: 0 examined, 0 removed, 0 B of image size, 0 kept). Build cache is content-addressed and global — no project owns one, so none is pruned.
+==> packtest: seeding the server bootstrap into 'dw-ti-readings' world volume
+ Network dw-ti-readings_default  Creating
+ Network dw-ti-readings_default  Created
+ Volume dw-ti-readings_trial-data  Creating
+ Volume dw-ti-readings_trial-data  Created
+seeded 13 bootstrap files into /data
+==> packtest: heap ceiling 5G; bounded at 1380s, the build's budget: 900s start-up + 9600 tick(s) the 12 test(s) declare at 20/s; an OutOfMemoryError ends the run at once
+ Container dw-ti-readings-trial-1  Creating
+ Container dw-ti-readings-trial-1  Created
+Attaching to trial-1
+trial-1  | [init] The campaign requires its resource pack (require-resource-pack=true)
+trial-1  | [init] Java heap: MEMORY= INIT_MEMORY= MAX_MEMORY=5G (the build states heap-max=5G)
+trial-1  | [init] Running as uid=1000 gid=1000 with /data as 'drwxr-xr-x 4 1000 1000 4096 Nov 30 17:41 /data'
+trial-1  | [init] Image info: buildtime=2026-07-29T13:06:58.110Z,version=java21,revision=162bd9b5f19a0de2870407a4406506aeb0fe5a99
+trial-1  | [init] Resolving type given FABRIC
+trial-1  | [39m[mc-image-helper] 17:43:19.079 INFO  : Fabric launcher for minecraft 1.21.11 loader 0.19.3 is already available
+trial-1  | [0;39m[init] Copying datapack from /packs/datapack
+trial-1  | [init] Copying datapack from /packs/trial
+trial-1  | [39m[mc-image-helper] 17:43:20.256 INFO  : Copying new file from /opt/delvewright/mods/fabric-api.jar to /data/mods/fabric-api.jar
+trial-1  | [0;39m[39m[mc-image-helper] 17:43:20.261 INFO  : Copying new file from /opt/delvewright/mods/packtest.jar to /data/mods/packtest.jar
+trial-1  | [0;39m[init] Copying any mods from /mods to /data/mods
+trial-1  | [init] Copying any configs from /config to /data/config
+trial-1  | [init] Creating server properties in /data/server.properties
+trial-1  | [init] Disabling whitelist functionality
+trial-1  | [init] Setting mode
+trial-1  | [39m[mc-image-helper] 17:43:22.538 INFO  : Created/updated 20 properties in /data/server.properties
+trial-1  | [0;39m[init] Setting initial memory to 1G and max to 5G
+trial-1  | [init] Starting the Minecraft server...
+trial-1  | Unpacking 1.21.11/server-1.21.11.jar (versions:1.21.11) to versions/1.21.11/server-1.21.11.jar
+trial-1  | Unpacking at/yawk/lz4/lz4-java/1.8.1/lz4-java-1.8.1.jar (libraries:at.yawk.lz4:lz4-java:1.8.1) to libraries/at/yawk/lz4/lz4-java/1.8.1/lz4-java-1.8.1.jar
+trial-1  | Unpacking com/azure/azure-json/1.4.0/azure-json-1.4.0.jar (libraries:com.azure:azure-json:1.4.0) to libraries/com/azure/azure-json/1.4.0/azure-json-1.4.0.jar
+trial-1  | Unpacking com/github/oshi/oshi-core/6.9.0/oshi-core-6.9.0.jar (libraries:com.github.oshi:oshi-core:6.9.0) to libraries/com/github/oshi/oshi-core/6.9.0/oshi-core-6.9.0.jar
+trial-1  | Unpacking com/google/code/gson/gson/2.13.2/gson-2.13.2.jar (libraries:com.google.code.gson:gson:2.13.2) to libraries/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar
+trial-1  | Unpacking com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar (libraries:com.google.guava:failureaccess:1.0.3) to libraries/com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar
+trial-1  | Unpacking com/google/guava/guava/33.5.0-jre/guava-33.5.0-jre.jar (libraries:com.google.guava:guava:33.5.0-jre) to libraries/com/google/guava/guava/33.5.0-jre/guava-33.5.0-jre.jar
+trial-1  | Unpacking com/microsoft/azure/msal4j/1.23.1/msal4j-1.23.1.jar (libraries:com.microsoft.azure:msal4j:1.23.1) to libraries/com/microsoft/azure/msal4j/1.23.1/msal4j-1.23.1.jar
+trial-1  | Unpacking com/mojang/authlib/7.0.61/authlib-7.0.61.jar (libraries:com.mojang:authlib:7.0.61) to libraries/com/mojang/authlib/7.0.61/authlib-7.0.61.jar
+trial-1  | Unpacking com/mojang/brigadier/1.3.10/brigadier-1.3.10.jar (libraries:com.mojang:brigadier:1.3.10) to libraries/com/mojang/brigadier/1.3.10/brigadier-1.3.10.jar
+trial-1  | Unpacking com/mojang/datafixerupper/9.0.19/datafixerupper-9.0.19.jar (libraries:com.mojang:datafixerupper:9.0.19) to libraries/com/mojang/datafixerupper/9.0.19/datafixerupper-9.0.19.jar
+trial-1  | Unpacking com/mojang/jtracy/1.0.37/jtracy-1.0.37.jar (libraries:com.mojang:jtracy:1.0.37) to libraries/com/mojang/jtracy/1.0.37/jtracy-1.0.37.jar
+trial-1  | Unpacking com/mojang/logging/1.6.11/logging-1.6.11.jar (libraries:com.mojang:logging:1.6.11) to libraries/com/mojang/logging/1.6.11/logging-1.6.11.jar
+trial-1  | Unpacking commons-io/commons-io/2.20.0/commons-io-2.20.0.jar (libraries:commons-io:commons-io:2.20.0) to libraries/commons-io/commons-io/2.20.0/commons-io-2.20.0.jar
+trial-1  | Unpacking io/netty/netty-buffer/4.2.7.Final/netty-buffer-4.2.7.Final.jar (libraries:io.netty:netty-buffer:4.2.7.Final) to libraries/io/netty/netty-buffer/4.2.7.Final/netty-buffer-4.2.7.Final.jar
+trial-1  | Unpacking io/netty/netty-codec-base/4.2.7.Final/netty-codec-base-4.2.7.Final.jar (libraries:io.netty:netty-codec-base:4.2.7.Final) to libraries/io/netty/netty-codec-base/4.2.7.Final/netty-codec-base-4.2.7.Final.jar
+trial-1  | Unpacking io/netty/netty-codec-compression/4.2.7.Final/netty-codec-compression-4.2.7.Final.jar (libraries:io.netty:netty-codec-compression:4.2.7.Final) to libraries/io/netty/netty-codec-compression/4.2.7.Final/netty-codec-compression-4.2.7.Final.jar
+trial-1  | Unpacking io/netty/netty-codec-http/4.2.7.Final/netty-codec-http-4.2.7.Final.jar (libraries:io.netty:netty-codec-http:4.2.7.Final) to libraries/io/netty/netty-codec-http/4.2.7.Final/netty-codec-http-4.2.7.Final.jar
+trial-1  | Unpacking io/netty/netty-common/4.2.7.Final/netty-common-4.2.7.Final.jar (libraries:io.netty:netty-common:4.2.7.Final) to libraries/io/netty/netty-common/4.2.7.Final/netty-common-4.2.7.Final.jar
+trial-1  | Unpacking io/netty/netty-handler/4.2.7.Final/netty-handler-4.2.7.Final.jar (libraries:io.netty:netty-handler:4.2.7.Final) to libraries/io/netty/netty-handler/4.2.7.Final/netty-handler-4.2.7.Final.jar
+trial-1  | Unpacking io/netty/netty-resolver/4.2.7.Final/netty-resolver-4.2.7.Final.jar (libraries:io.netty:netty-resolver:4.2.7.Final) to libraries/io/netty/netty-resolver/4.2.7.Final/netty-resolver-4.2.7.Final.jar
+trial-1  | Unpacking io/netty/netty-transport/4.2.7.Final/netty-transport-4.2.7.Final.jar (libraries:io.netty:netty-transport:4.2.7.Final) to libraries/io/netty/netty-transport/4.2.7.Final/netty-transport-4.2.7.Final.jar
+trial-1  | Unpacking io/netty/netty-transport-classes-epoll/4.2.7.Final/netty-transport-classes-epoll-4.2.7.Final.jar (libraries:io.netty:netty-transport-classes-epoll:4.2.7.Final) to libraries/io/netty/netty-transport-classes-epoll/4.2.7.Final/netty-transport-classes-epoll-4.2.7.Final.jar
+trial-1  | Unpacking io/netty/netty-transport-classes-kqueue/4.2.7.Final/netty-transport-classes-kqueue-4.2.7.Final.jar (libraries:io.netty:netty-transport-classes-kqueue:4.2.7.Final) to libraries/io/netty/netty-transport-classes-kqueue/4.2.7.Final/netty-transport-classes-kqueue-4.2.7.Final.jar
+trial-1  | Unpacking io/netty/netty-transport-native-epoll/4.2.7.Final/netty-transport-native-epoll-4.2.7.Final-linux-x86_64.jar (libraries:io.netty:netty-transport-native-epoll:4.2.7.Final:linux-x86_64) to libraries/io/netty/netty-transport-native-epoll/4.2.7.Final/netty-transport-native-epoll-4.2.7.Final-linux-x86_64.jar
+trial-1  | Unpacking io/netty/netty-transport-native-epoll/4.2.7.Final/netty-transport-native-epoll-4.2.7.Final-linux-aarch_64.jar (libraries:io.netty:netty-transport-native-epoll:4.2.7.Final:linux-aarch_64) to libraries/io/netty/netty-transport-native-epoll/4.2.7.Final/netty-transport-native-epoll-4.2.7.Final-linux-aarch_64.jar
+trial-1  | Unpacking io/netty/netty-transport-native-kqueue/4.2.7.Final/netty-transport-native-kqueue-4.2.7.Final-osx-x86_64.jar (libraries:io.netty:netty-transport-native-kqueue:4.2.7.Final:osx-x86_64) to libraries/io/netty/netty-transport-native-kqueue/4.2.7.Final/netty-transport-native-kqueue-4.2.7.Final-osx-x86_64.jar
+trial-1  | Unpacking io/netty/netty-transport-native-kqueue/4.2.7.Final/netty-transport-native-kqueue-4.2.7.Final-osx-aarch_64.jar (libraries:io.netty:netty-transport-native-kqueue:4.2.7.Final:osx-aarch_64) to libraries/io/netty/netty-transport-native-kqueue/4.2.7.Final/netty-transport-native-kqueue-4.2.7.Final-osx-aarch_64.jar
+trial-1  | Unpacking io/netty/netty-transport-native-unix-common/4.2.7.Final/netty-transport-native-unix-common-4.2.7.Final.jar (libraries:io.netty:netty-transport-native-unix-common:4.2.7.Final) to libraries/io/netty/netty-transport-native-unix-common/4.2.7.Final/netty-transport-native-unix-common-4.2.7.Final.jar
+trial-1  | Unpacking it/unimi/dsi/fastutil/8.5.18/fastutil-8.5.18.jar (libraries:it.unimi.dsi:fastutil:8.5.18) to libraries/it/unimi/dsi/fastutil/8.5.18/fastutil-8.5.18.jar
+trial-1  | Unpacking net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar (libraries:net.java.dev.jna:jna:5.17.0) to libraries/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar
+trial-1  | Unpacking net/java/dev/jna/jna-platform/5.17.0/jna-platform-5.17.0.jar (libraries:net.java.dev.jna:jna-platform:5.17.0) to libraries/net/java/dev/jna/jna-platform/5.17.0/jna-platform-5.17.0.jar
+trial-1  | Unpacking net/sf/jopt-simple/jopt-simple/5.0.4/jopt-simple-5.0.4.jar (libraries:net.sf.jopt-simple:jopt-simple:5.0.4) to libraries/net/sf/jopt-simple/jopt-simple/5.0.4/jopt-simple-5.0.4.jar
+trial-1  | Unpacking org/apache/commons/commons-lang3/3.19.0/commons-lang3-3.19.0.jar (libraries:org.apache.commons:commons-lang3:3.19.0) to libraries/org/apache/commons/commons-lang3/3.19.0/commons-lang3-3.19.0.jar
+trial-1  | Unpacking org/apache/logging/log4j/log4j-api/2.25.2/log4j-api-2.25.2.jar (libraries:org.apache.logging.log4j:log4j-api:2.25.2) to libraries/org/apache/logging/log4j/log4j-api/2.25.2/log4j-api-2.25.2.jar
+trial-1  | Unpacking org/apache/logging/log4j/log4j-core/2.25.2/log4j-core-2.25.2.jar (libraries:org.apache.logging.log4j:log4j-core:2.25.2) to libraries/org/apache/logging/log4j/log4j-core/2.25.2/log4j-core-2.25.2.jar
+trial-1  | Unpacking org/apache/logging/log4j/log4j-slf4j2-impl/2.25.2/log4j-slf4j2-impl-2.25.2.jar (libraries:org.apache.logging.log4j:log4j-slf4j2-impl:2.25.2) to libraries/org/apache/logging/log4j/log4j-slf4j2-impl/2.25.2/log4j-slf4j2-impl-2.25.2.jar
+trial-1  | Unpacking org/joml/joml/1.10.8/joml-1.10.8.jar (libraries:org.joml:joml:1.10.8) to libraries/org/joml/joml/1.10.8/joml-1.10.8.jar
+trial-1  | Unpacking org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar (libraries:org.jspecify:jspecify:1.0.0) to libraries/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar
+trial-1  | Unpacking org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar (libraries:org.slf4j:slf4j-api:2.0.17) to libraries/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar
+trial-1  | Starting net.fabricmc.loader.impl.game.minecraft.BundlerClassPathCapture
+trial-1  | [17:43:26] [main/INFO]: Loading Minecraft 1.21.11 with Fabric Loader 0.19.3
+trial-1  | [17:43:26] [main/INFO]: Fabric is preparing JARs on first launch, this may take a few seconds...
+trial-1  | [17:43:26] [main/INFO]: Loading 42 mods:
+trial-1  | 	- fabric-api 0.141.6+1.21.11
+trial-1  | 	   |-- fabric-api-base 1.0.5+4ebb5c083e
+trial-1  | 	   |-- fabric-api-lookup-api-v1 1.6.114+20dc27073e
+trial-1  | 	   |-- fabric-biome-api-v1 17.1.1+4fc5413f3e
+trial-1  | 	   |-- fabric-block-api-v1 1.1.10+4ebb5c083e
+trial-1  | 	   |-- fabric-block-view-api-v2 1.0.39+4ebb5c083e
+trial-1  | 	   |-- fabric-command-api-v2 2.4.7+6b42a6003e
+trial-1  | 	   |-- fabric-content-registries-v0 10.2.14+4fc5413f3e
+trial-1  | 	   |-- fabric-convention-tags-v1 2.1.55+7f945d5b3e
+trial-1  | 	   |-- fabric-convention-tags-v2 2.17.3+8ef948ba3e
+trial-1  | 	   |-- fabric-crash-report-info-v1 0.3.23+4ebb5c083e
+trial-1  | 	   |-- fabric-data-attachment-api-v1 1.8.48+eed0806f3e
+trial-1  | 	   |-- fabric-data-generation-api-v1 23.5.0+88d7da613e
+trial-1  | 	   |-- fabric-dimensions-v1 4.0.28+4fc5413f3e
+trial-1  | 	   |-- fabric-entity-events-v1 3.1.1+1d0ab4303e
+trial-1  | 	   |-- fabric-events-interaction-v0 4.1.1+3b89ecf63e
+trial-1  | 	   |-- fabric-game-rule-api-v1 2.0.3+4fc5413f3e
+trial-1  | 	   |-- fabric-item-api-v1 11.6.0+67f17bb43e
+trial-1  | 	   |-- fabric-item-group-api-v1 4.2.36+4fc5413f3e
+trial-1  | 	   |-- fabric-key-binding-api-v1 1.1.7+4fc5413f3e
+trial-1  | 	   |-- fabric-lifecycle-events-v1 2.6.15+4ebb5c083e
+trial-1  | 	   |-- fabric-loot-api-v2 3.0.73+3f89f5a53e
+trial-1  | 	   |-- fabric-loot-api-v3 2.0.20+78c8b4663e
+trial-1  | 	   |-- fabric-message-api-v1 6.1.12+4ebb5c083e
+trial-1  | 	   |-- fabric-model-loading-api-v1 6.0.15+4fc5413f3e
+trial-1  | 	   |-- fabric-networking-api-v1 5.1.6+6b6d71a53e
+trial-1  | 	   |-- fabric-object-builder-api-v1 21.1.40+4fc5413f3e
+trial-1  | 	   |-- fabric-particles-v1 4.2.12+4fc5413f3e
+trial-1  | 	   |-- fabric-recipe-api-v1 8.2.4+4ebb5c083e
+trial-1  | 	   |-- fabric-registry-sync-v0 6.2.6+1718722b3e
+trial-1  | 	   |-- fabric-renderer-api-v1 8.0.3+f4ffd2e53e
+trial-1  | 	   |-- fabric-renderer-indigo 5.0.3+f4ffd2e53e
+trial-1  | 	   |-- fabric-rendering-fluids-v1 3.1.43+4ebb5c083e
+trial-1  | 	   |-- fabric-rendering-v1 16.2.10+0290ad933e
+trial-1  | 	   |-- fabric-resource-conditions-api-v1 5.0.35+4fc5413f3e
+trial-1  | 	   |-- fabric-resource-loader-v0 3.3.4+4fc5413f3e
+trial-1  | 	   |-- fabric-resource-loader-v1 1.0.10+78c8b4663e
+trial-1  | 	   |-- fabric-screen-api-v1 3.1.7+4ebb5c083e
+trial-1  | 	   |-- fabric-screen-handler-api-v1 1.3.162+4fc5413f3e
+trial-1  | 	   |-- fabric-serialization-api-v1 1.0.5+4ebb5c083e
+trial-1  | 	   |-- fabric-sound-api-v1 1.0.51+4fc5413f3e
+trial-1  | 	   |-- fabric-tag-api-v1 1.3.0+88d7da613e
+trial-1  | 	   |-- fabric-transfer-api-v1 6.0.25+4fc5413f3e
+trial-1  | 	   \-- fabric-transitive-access-wideners-v1 7.1.0+014c8cec3e
+trial-1  | 	- fabricloader 0.19.3
+trial-1  | 	   \-- mixinextras 0.5.4
+trial-1  | 	- java 21
+trial-1  | 	- minecraft 1.21.11
+trial-1  | 	- packtest 2.4.0
+trial-1  | [17:43:26] [main/INFO]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/data/libraries/net/fabricmc/sponge-mixin/0.17.3+mixin.0.8.7/sponge-mixin-0.17.3+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+trial-1  | [17:43:26] [main/INFO]: Compatibility level set to JAVA_21
+trial-1  | [17:43:26] [main/INFO]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.4).
+trial-1  | [17:43:30] [main/INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+trial-1  | [17:43:31] [main/INFO]: Loaded 1470 recipes
+trial-1  | [17:43:31] [main/INFO]: Loaded 1669 advancements
+trial-1  | [17:43:31] [ForkJoinPool.commonPool-worker-6/INFO]: Loaded 12 tests
+trial-1  | [17:43:31] [main/INFO]: Applied 0 biome modifications to 0 of 70 new biomes in 988.3 μs
+trial-1  | [17:43:31] [Server thread/INFO]: Selecting global world spawn...
+trial-1  | [17:43:31] [Server thread/INFO]: Loading 0 persistent chunks...
+trial-1  | [17:43:31] [Server thread/INFO]: Preparing spawn area: 100%
+trial-1  | [17:43:31] [Server thread/INFO]: Time elapsed: 375 ms
+trial-1  | [17:43:31] [Server thread/INFO]: Started game test server
+trial-1  | [17:43:32] [Server thread/INFO]: 13 tests are now running at position 7025765, -59, 5512321!
+trial-1  | [17:43:32] [Server thread/INFO]: Running test environment 'minecraft:default' batch 0 (13 tests)...
+trial-1  | [17:43:32] [Server thread/INFO]: Dummy565[local] logged in with entity id 35 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:32] [Server thread/INFO]: Dummy565 joined the game
+trial-1  | [17:43:32] [Server thread/INFO]: [Not Secure] [Dummy565] R u2.store_success_of_erroring_selectslot_preset7=0
+trial-1  | [17:43:32] [Server thread/INFO]: [Not Secure] [Dummy565] R u2.store_success_of_erroring_use_item_preset7=0
+trial-1  | [17:43:32] [Server thread/INFO]: [Not Secure] [Dummy565] R u2.store_result_of_erroring_use_item_preset7=0
+trial-1  | [17:43:32] [Server thread/INFO]: [Not Secure] [Dummy565] R u2.store_success_of_taken_use_item_preset7=1
+trial-1  | [17:43:32] [Server thread/INFO]: [Not Secure] [Dummy565] R u2.line_after_plain_erroring_line_ran
+trial-1  | [17:43:32] [Server thread/INFO]: Dummy565 lost connection: Test succeeded
+trial-1  | [17:43:32] [Server thread/INFO]: Dummy565 left the game
+trial-1  | [17:43:32] [Server thread/INFO]: Dummy745[local] logged in with entity id 37 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:32] [Server thread/INFO]: Dummy745 joined the game
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy556[local] logged in with entity id 40 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy556 joined the game
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy732[local] logged in with entity id 41 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy732 joined the game
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy732] R u9.origin_x=7025789
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy732] R u9.origin_y=-58
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy732] R u9.origin_z=5512322
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy732] R u9.border_size=59999968
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy732] R u9.air_below_origin=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy732] R u9.barrier_above_origin=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy732] R u9.end
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy732 lost connection: Test succeeded
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy732 left the game
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy996[local] logged in with entity id 42 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy996 joined the game
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy161[local] logged in with entity id 44 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy161 joined the game
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy118[local] logged in with entity id 46 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy118 joined the game
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy761[local] logged in with entity id 48 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy761 joined the game
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy761] R u2.line_before_failing_assert_ran
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy761] R u2.line_after_failing_assert_ran
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy143[local] logged in with entity id 49 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy143 joined the game
+trial-1  | [17:43:33] [Server thread/WARN]: [0;33m(optional) dwtrial:u2_assert_ends failed on line 10! Expected #u2_never to have a score on dw.trial on tick 0[0m
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy425[local] logged in with entity id 52 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy425 joined the game
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.spawned_survival=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.spawned_adventure=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.origin_x=7025795
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.origin_y=-58
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.origin_z=5512322
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.line_a_gametime=6
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.line_b_gametime=6
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy193[local] logged in with entity id 53 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy193 joined the game
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy488[local] logged in with entity id 54 at (0.0, 0.0, 0.0)
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy488 joined the game
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.load_gametime=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.first_tick_function_gametime=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.first_line_gametime=6
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.placed_at_first_line=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.placed_is_1_at_first_line=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.origin_x=7025807
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.origin_y=-58
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.origin_z=5512322
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.await_placed_passed_gametime=6
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.placed_reached_1_gametime_tick_fn=3
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy488] R u7.end
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy488 lost connection: Test succeeded
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy488 left the game
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.after_await_delay_5t_gametime=11
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy996] R u4.boat.mount_use_entity_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy996] R u4.boat.riding_same_tick=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy996] R u4.boat.riding_2t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy996] R u4.boat.sneak_true_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy996] R u4.boat.riding_after_sneak_same_tick=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy996] R u4.boat.riding_after_sneak_1t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy996] R u4.boat.riding_after_sneak_5t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy996] R u4.boat.end
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy161] R u4.horse.mount_use_entity_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy161] R u4.horse.riding_same_tick=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy161] R u4.horse.riding_2t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy161] R u4.horse.sneak_true_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy161] R u4.horse.riding_after_sneak_same_tick=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy161] R u4.horse.riding_after_sneak_1t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy161] R u4.horse.riding_after_sneak_5t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy161] R u4.horse.end
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy161 lost connection: Test succeeded
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy161 left the game
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy118] R u4.pig.mount_use_entity_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy118] R u4.pig.riding_same_tick=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy118] R u4.pig.riding_2t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy118] R u4.pig.sneak_true_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy118] R u4.pig.riding_after_sneak_same_tick=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy118] R u4.pig.riding_after_sneak_1t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy118] R u4.pig.riding_after_sneak_5t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy118] R u4.pig.end
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy118 lost connection: Test succeeded
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy118 left the game
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.await_start_gametime=11
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.await_passed_gametime=18
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.selectslot3_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.selected_slot_after=2
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.drop_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.drop_item_entities=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.drop_left_in_hand=2
+trial-1  | [17:43:33] [Server thread/INFO]: [++__+__++++x_]
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.drop_all_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.drop_all_left_in_hand=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.strict_copy_equal_same_tick=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.plain_copy_equal_same_tick=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.strict_copy_equal_20t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.plain_copy_equal_20t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.source_sand_still_floating_20t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.strict_sand_still_floating_20t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.plain_sand_still_floating_20t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.strict_water_below_still_air_20t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.plain_water_below_still_air_20t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.strict_lamp_still_unlit_20t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.plain_lamp_still_unlit_20t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.strict_half_door_still_there_20t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.plain_half_door_still_there_20t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.strict_water_flowed_below_20t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.plain_water_flowed_below_20t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy745] R u5.end
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.sneak_true_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.sneaking_same_tick=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.sneaking_after_2t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.sneak_false_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.sneaking_after_false_2t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy143] R u8.use_item_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy143] R u8.wind_charges_flying=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy143] R u8.lever_aimed_at_powered_20t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy143] R u8.lever_beside_it_powered_20t=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy143] R u8.end
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.plate_powered_same_tick=0
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.plate_powered_1t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.plate_powered_5t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.plate_powered_20t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.jump_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.jump_y_before_milli=-58000
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.jump_y_after_3t_milli=-56999
+trial-1  | [17:43:33] [Server thread/INFO]: [+++_+__++++x+]
+trial-1  | [17:43:33] [Server thread/INFO]: Dummy556 has made the advancement [Monster Hunter]
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.tripwire_powered_1t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.tripwire_powered_5t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.tripwire_powered_20t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.redstone_ore_lit_1t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.redstone_ore_lit_5t=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.use_block_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.use_block_lever_powered=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.use_item_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.use_item_snowballs_flying=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.use_item_snowballs_left=3
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.use_entity_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.use_entity_milk_in_hand=1
+trial-1  | [17:43:33] [Server thread/INFO]: [+++_+__++++x+]
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.attack_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.attack_pig_health_x100_of_1000=900
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.mine_success=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] R u1.mine_block_gone=1
+trial-1  | [17:43:33] [Server thread/INFO]: [Not Secure] [Dummy425] dwtrial chat probe
+trial-1  | [17:43:33] [Server thread/INFO]: [+++_+__++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++_+__++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++_+__++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy556] R u6.same_tick.success=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy556] R u6.same_tick.husk_health_x100_of_10000=9905
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy556] R u6.next_tick.success=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy556] R u6.next_tick.husk_health_x100_of_10000=9885
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy556] R u6.after_40t.success=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy556] R u6.after_40t.husk_health_x100_of_10000=9409
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy556] R u6.end
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++__++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.on_ground_same_tick_as_tp=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.jump_same_tick_as_tp=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.on_ground_1t_after_tp=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.jump_1t_after_tp=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.on_ground_5t_after_tp=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.jump_5t_after_tp=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.on_ground_tp_into_air=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.jump_tp_into_air=1
+trial-1  | [17:43:34] [Server thread/INFO]: [Not Secure] [Dummy193] R u3.end
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:34] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++_+++++x+]
+trial-1  | [17:43:35] [Server thread/ERROR]: [0;31mdwtrial:u1_forms failed on line 115! Expected dwtrial chat probe in chat, but got no messages on tick 902[0m
+trial-1  | [17:43:35] [Server thread/INFO]: [+++++X+++++x+]
+trial-1  | [17:43:35] [Server thread/INFO]: ========= 13 GAME TESTS COMPLETE IN 3.053 s ======================
+trial-1  | [17:43:35] [Server thread/INFO]: 1 required tests failed :(
+trial-1  | [17:43:35] [Server thread/INFO]:    - dwtrial:u1_forms: Expected dwtrial chat probe in chat, but got no messages on tick 902
+trial-1  | [17:43:35] [Server thread/INFO]: 1 optional tests failed
+trial-1  | [17:43:35] [Server thread/INFO]:    - dwtrial:u2_assert_ends: Expected #u2_never to have a score on dw.trial on tick 0
+trial-1  | [17:43:35] [Server thread/INFO]: ====================================================
+trial-1  | [17:43:35] [Server thread/INFO]: Stopping server
+trial-1  | [17:43:35] [Server thread/INFO]: Saving players
+trial-1  | [17:43:35] [Server thread/INFO]: Saving worlds
+trial-1  | [17:43:35] [Server thread/INFO]: Saving chunks for level 'ServerLevel[Test Level]'/minecraft:overworld
+trial-1  | [17:43:39] [Server thread/INFO]: Saving chunks for level 'ServerLevel[Test Level]'/minecraft:the_end
+trial-1  | [17:43:39] [Server thread/INFO]: Saving chunks for level 'ServerLevel[Test Level]'/minecraft:the_nether
+trial-1  | [17:43:39] [Server thread/INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+trial-1  | [17:43:39] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+trial-1  | [17:43:39] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+trial-1  | [17:43:39] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+trial-1  | [17:43:39] [Server thread/INFO]: Game test server shutting down
+trial-1  | 2026-11-30T17:43:40.058Z	WARN	mc-server-runner	Minecraft server failed. Inspect logs above for errors that indicate cause. DO NOT report this line as an error.	{"exitCode": 1}
+trial-1  | 2026-11-30T17:43:40.058Z	INFO	mc-server-runner	Done
+[Ktrial-1 exited with code 1
+[31m[1mAborting on container exit...[0m
+ Container dw-ti-readings-trial-1  Stopping
+ Container dw-ti-readings-trial-1  Stopped
+
+load check: bound to 1435 shipped resource(s) of 16 kind(s) in datapack trials/readings (advancement 85, dialog 20, enchantment 1, function 1173, item_modifier 110, loot_table 6, predicate 5, structure 7, tags/block 1, tags/enchantment 1, tags/entity_type 2, tags/function 5, tags/item 1, tags/worldgen 1, test 12, worldgen 5); the server reported 1669 advancement(s) loaded and 12 of the 12 shipped test(s)
+==> packtest: tearing down project 'dw-ti-readings'
+fresh-volumes: project 'dw-ti-readings' verified clean (containers + volumes + networks + images: 0 examined, 0 removed, 0 B of image size, 0 kept). Build cache is content-addressed and global — no project owns one, so none is pruned.
+::error:: PackTest FAILED in project 'dw-ti-readings' over './delve-output-gallery' (exit 1 = failed tests)

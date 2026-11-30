@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-watch.log",
+ "log": "carry-watch.out",
  "log_sha256": "9542134756ec020584d6723dda130c1db04dc72be7c587c12b0391594d8d092d",
  "perturbation": "a lever is laid in the box by establish and a step uses it, a cell no entry names",
  "shows": {

@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-nostart.log",
+ "log": "carry-nostart.out",
  "log_sha256": "91e9ea12cd1d4163c2e61de9b5e81b3861f25e2d0c0cdea543de47ae89484df9",
  "perturbation": "the heap ceiling of a copy of the build tree lowered to 192M (server/resources.properties heap-max), below the 1G initial heap the image sets, so the JVM refuses to start; the pack is carry-adventure",
  "shows": {

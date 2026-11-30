@@ -10,7 +10,7 @@
   "server_jar_sha256": "f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726",
   "toolserver_image": "ghcr.io/stellarfeline/delvewright-toolserver@sha256:31ed5d5a5c50158470bfee8c7197a75e6f586a25c950bf25b69b533f88e0ba0b"
  },
- "log": "readings2.log",
+ "log": "readings2.out",
  "log_sha256": "69711f6c72fbada13e8413ccc0f68f83e9b7b6979059082c1ede194819af582c",
  "tests": {
   "u2b_fail_cmd": "# @dummy\n# @skyaccess true\n# @timeout 100\n# @optional\n\nfill ~-5 ~-1 ~-5 ~5 ~-1 ~5 minecraft:stone\nfill ~-5 ~ ~-5 ~5 ~4 ~5 minecraft:air\ntp @s ~0.5 ~ ~0.5 0 0\nexecute unless block ~ ~-1 ~ minecraft:oak_planks run fail \"u2b: the fail command's message\"\nsay R u2b.line_after_fail_ran\n",

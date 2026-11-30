@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-slot.log",
+ "log": "carry-slot.out",
  "log_sha256": "cd729857db086377c07841a656212227bded35cc95a4d22c05523019105319d6",
  "perturbation": "step 2's hold looks for `minecraft:tropical_fish_bucket`, a stack no slot holds",
  "shows": {

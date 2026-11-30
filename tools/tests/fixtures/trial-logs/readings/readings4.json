@@ -10,7 +10,7 @@
   "server_jar_sha256": "f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726",
   "toolserver_image": "ghcr.io/stellarfeline/delvewright-toolserver@sha256:31ed5d5a5c50158470bfee8c7197a75e6f586a25c950bf25b69b533f88e0ba0b"
  },
- "log": "readings4.log",
+ "log": "readings4.out",
  "log_sha256": "9e42c495cb93e577153ad738585e305dc75a6f7beb6adb1bab7858942c951c5c",
  "tests": {
   "u1b_drop": "# @dummy\n# @skyaccess true\n# @timeout 200\n\nfill ~-5 ~-1 ~-5 ~5 ~-1 ~5 minecraft:stone\nfill ~-5 ~ ~-5 ~5 ~4 ~5 minecraft:air\ntp @s ~0.5 ~ ~0.5 0 0\nitem replace entity @s weapon.mainhand with minecraft:stick 4\ntp @s ~0.5 ~ ~0.5 0 0\nawait delay 2t\nexecute store result score #u1b_before dw.trial if entity @e[type=minecraft:item]\nexecute store success score #u1b_drop dw.trial run dummy @s drop\nexecute store result score #u1b_same dw.trial if entity @e[type=minecraft:item]\nawait delay 5t\nexecute store result score #u1b_5t dw.trial if entity @e[type=minecraft:item]\nexecute store result score #u1b_left dw.trial if items entity @s weapon.mainhand minecraft:stick\nexecute store result score #u1b_inv dw.trial if items entity @s container.* minecraft:stick\nfunction dwtrial:p {k:\"u1b.items_in_world_before\",h:\"#u1b_before\"}\nfunction dwtrial:p {k:\"u1b.drop_success\",h:\"#u1b_drop\"}\nfunction dwtrial:p {k:\"u1b.items_in_world_same_tick\",h:\"#u1b_same\"}\nfunction dwtrial:p {k:\"u1b.items_in_world_5t\",h:\"#u1b_5t\"}\nfunction dwtrial:p {k:\"u1b.sticks_in_hand\",h:\"#u1b_left\"}\nfunction dwtrial:p {k:\"u1b.sticks_in_inventory\",h:\"#u1b_inv\"}\nsay R u1b.end\n",

@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-mode.log",
+ "log": "carry-mode.out",
  "log_sha256": "d3b3261f0d4959eee9b964ec1040c8dd8ca634f668117c3f2420ef511ff74d56",
  "perturbation": "phase 3's `gamemode adventure @s` removed; the mode assertion stands",
  "shows": {

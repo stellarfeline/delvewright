@@ -96,7 +96,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-yield.log",
+ "log": "carry-yield.out",
  "log_sha256": "585e8d0883ef5e1eb55fd9b5326c71c053e64f40252b40398432c90731eb6924",
  "perturbation": "the yield assertion asks for `minecraft:water_bucket`",
  "shows": {

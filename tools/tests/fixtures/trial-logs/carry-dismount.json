@@ -122,7 +122,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-dismount.log",
+ "log": "carry-dismount.out",
  "log_sha256": "f734379bff42cbbb49b9f85a55357a3510127451b50a839b5d040f96e7274ea8",
  "perturbation": "a boat is mounted before the pour and its dismount's sneak is left out, then the body is asserted on foot",
  "shows": {

@@ -108,7 +108,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-hang.log",
+ "log": "carry-hang.out",
  "log_sha256": "fa0638e5a93e4287ac4c214bf68fca837642a42940aced1a0690875c95f03c40",
  "perturbation": "`@timeout 72000` and phase 1 awaits `#never dw.trial`, which nothing sets; the run is given an explicit --timeout",
  "shows": {

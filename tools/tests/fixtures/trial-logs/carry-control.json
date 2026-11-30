@@ -102,7 +102,7 @@
    "phase": "10 watch"
   }
  ],
- "log": "carry-control.log",
+ "log": "carry-control.out",
  "log_sha256": "535adbe943e12b68495a1ab639ca62718057e0d297d797d2cf0dfe78ea9d3981",
  "perturbation": "establish schedules `dwtrial:drift` 12 ticks on, which lays stone at the stand's head cell inside the box",
  "shows": {
