@@ -675,6 +675,92 @@ The pinned protocol table (`minecraft-data` 3.112.0, `pc/1.21.11/protocol.json`)
 
 The ordinals agree with the `mouse` switch of the protocol table (`2` selects the point, `0` and `2` the hand), which is the second reading the table gives of the same enum. The five constants a step uses are the ones above; the others are named and used by no step. The harness executes none of them before the bot performs plays.
 
+## Record: the inputs of the pinned game, each packet classed (spec-0147 §2.2)
+
+**Read site**: `minecraft-data` 3.112.0 as `harness/package-lock.json` pins it, `pc/1.21.11/protocol.json`, `play.toServer`: the packets a 1.21.11 client sends in the play state. `crates/dsl/data/serverbound-play-packets-1.21.11.json` is that list, written by `tools/maintenance/extract-serverbound-play-packets.py` (two methods: the varint id mapper and the codec's params switch, which must name the same packets), and `crates/dsl/tests/it/play_inputs.rs` holds it to the table below in both directions. The test prints the packets classed of the packets enumerated.
+
+A step of a play is one input a player's client sends (`dsl::play::STEP_KINDS`). Every packet is classed once:
+
+| Class | What its packets are | In the alphabet as |
+|---|---|---|
+| `moving` | where the body is and which way it looks | `go`, `look`, `sneak`, `jump`, `dismount`; sprinting is how fast a `go` is made and is no step |
+| `acting` | what the player does to the world with a hand | `use-item`, `use-block`, `strike-block`, `use-body`, `strike-body`, `mount`, `hold`, `drop` |
+| `screen` | a click, a choice or a typed value in a container, trade, crafting, enchanting, beacon, book, sign or recipe screen | nothing: a screen is a second alphabet whose answer is Holdings |
+| `words` | a typed line, a command, a dialog's button | nothing: talk is the engine's own surface |
+| `tool` | picking a block, and the tools of creative mode, an operator and a spectator | nothing: a delve's player is none of them |
+| `session` | the connection's own traffic: acknowledgements, keep-alives, settings, resource packs | nothing: no content reads them |
+
+The third column of a row names the kinds of the alphabet the packet carries, or says nothing and why. `wait` is the one kind with no packet: the game runs. A `use-item` held for ticks releases the use with `block_dig`; `strike-block` is `block_dig` 0, `drop` is 3 or 4, the release is 5 (the record on the values above).
+
+| Packet | Class | In the alphabet as |
+|---|---|---|
+| `abilities` | moving | nothing: a delve's player has no flight to toggle |
+| `entity_action` | moving | nothing: sprinting is how fast a go is made |
+| `flying` | moving | `go` |
+| `look` | moving | `look` |
+| `player_input` | moving | `go`, `sneak`, `jump`, `dismount` |
+| `position_look` | moving | `go` |
+| `position` | moving | `go` |
+| `steer_boat` | moving | `go` |
+| `teleport_confirm` | moving | nothing: the answer to a teleport the server sent |
+| `vehicle_move` | moving | `go` |
+| `arm_animation` | acting | `strike-block`, `strike-body` |
+| `block_dig` | acting | `strike-block`, `drop`, `use-item` |
+| `block_place` | acting | `use-block` |
+| `held_item_slot` | acting | `hold` |
+| `use_entity` | acting | `use-body`, `strike-body`, `mount` |
+| `use_item` | acting | `use-item` |
+| `advancement_tab` | screen | nothing |
+| `close_window` | screen | nothing |
+| `craft_recipe_request` | screen | nothing |
+| `displayed_recipe` | screen | nothing |
+| `edit_book` | screen | nothing |
+| `enchant_item` | screen | nothing |
+| `name_item` | screen | nothing |
+| `recipe_book` | screen | nothing |
+| `select_bundle_item` | screen | nothing |
+| `select_trade` | screen | nothing |
+| `set_beacon_effect` | screen | nothing |
+| `set_slot_state` | screen | nothing |
+| `update_sign` | screen | nothing |
+| `window_click` | screen | nothing |
+| `chat_command_signed` | words | nothing |
+| `chat_command` | words | nothing |
+| `chat_message` | words | nothing |
+| `chat_session_update` | words | nothing |
+| `custom_click_action` | words | nothing |
+| `message_acknowledgement` | words | nothing |
+| `tab_complete` | words | nothing |
+| `change_gamemode` | tool | nothing |
+| `debug_subscription_request` | tool | nothing |
+| `generate_structure` | tool | nothing |
+| `lock_difficulty` | tool | nothing |
+| `pick_item_from_block` | tool | nothing |
+| `pick_item_from_entity` | tool | nothing |
+| `query_block_nbt` | tool | nothing |
+| `query_entity_nbt` | tool | nothing |
+| `set_creative_slot` | tool | nothing |
+| `set_difficulty` | tool | nothing |
+| `set_test_block` | tool | nothing |
+| `spectate` | tool | nothing |
+| `test_instance_block_action` | tool | nothing |
+| `update_command_block_minecart` | tool | nothing |
+| `update_command_block` | tool | nothing |
+| `update_jigsaw_block` | tool | nothing |
+| `update_structure_block` | tool | nothing |
+| `chunk_batch_received` | session | nothing |
+| `client_command` | session | nothing |
+| `configuration_acknowledged` | session | nothing |
+| `cookie_response` | session | nothing |
+| `custom_payload` | session | nothing |
+| `keep_alive` | session | nothing |
+| `ping_request` | session | nothing |
+| `player_loaded` | session | nothing |
+| `pong` | session | nothing |
+| `resource_pack_receive` | session | nothing |
+| `settings` | session | nothing |
+| `tick_end` | session | nothing |
+
 ## Record: what a click reaches (spec-0147 U3)
 
 **Read site**: the pinned client jar (sha256 `1473c9489ac50fda3c435049a76a70d61a10b8610db27f5ba9d8756b686cd3bd`) named through the pinned client mappings (sha1 `031a68bebf55d824f66d6573d8c752f0e1bf232a`), and the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`) named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants`.
