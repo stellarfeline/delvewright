@@ -1818,8 +1818,8 @@ impl<'a> Flow<'a> {
                     format!(
                         "step {} (`{}`) presents `{raw}` (its `requires_item`), and nothing \
                          earlier on the path puts one in the party's hands — no `collect` of it, \
-                         no `kill` whose wave drops it, no `give-item` the path fires, and not \
-                         every class's kit; a `loot` fill is no supply, since no step of the path \
+                         no `kill` whose wave drops it, no `give-item` the path fires, no `yields` \
+                         of a play it performs, and not every class's kit; a `loot` fill is no supply, since no step of the path \
                          takes from it",
                         i + 1,
                         step.objective

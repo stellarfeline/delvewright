@@ -238,13 +238,14 @@ fn a_yields_is_a_supply() {
     );
     let d = analysed(&early);
     let hit = with_code(&d, "DW0204");
-    assert_eq!(hit.len(), 1, "{d:#?}");
+    // The critical path, and the story world that walks it, each owe it.
+    assert!(!hit.is_empty(), "{d:#?}");
     println!("yielded too late: {}", hit[0].2);
-    assert!(
-        hit[0].2.contains("minecraft:heart_of_the_sea"),
-        "{}",
-        hit[0].2
-    );
+    for (_, at, m) in &hit {
+        assert_eq!(at, "/content/quests/0/objectives/2");
+        assert!(m.contains("minecraft:heart_of_the_sea"), "{m}");
+        assert!(m.contains("`yields` of a play"), "{m}");
+    }
 
     let green = story(
         "perform-green",
