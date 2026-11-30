@@ -434,3 +434,40 @@ fn a_gate_on_a_stated_condition_is_still_dw1157() {
         hit[0].2
     );
 }
+
+/// **The completability messages name the play** (spec-0147 §11, the widened
+/// `DW0203`): a flag only a `when` trigger over a stated condition sets, whose
+/// only play is performed from a flag the exit's own completion sets, is set
+/// in no world; the refusal names the trigger, its condition, the play and
+/// what its `given` requires.
+#[test]
+fn a_deadlock_for_want_of_a_play_names_it() {
+    let dir = story(
+        "deadlock-named",
+        json!([play(
+            "play/run-the-laps",
+            json!({"requires_flags": ["flag/late"]})
+        )]),
+        &["reach", "talk"],
+        |q| {
+            trigger_opens_exit(q);
+            q["content"]["quests"][0]["on_objective_complete"]["obj/exit"] = json!([{
+                "type": "set-flag", "flag": "flag/late",
+                "happening": {"text": "the door is passed", "verb": "learns"},
+            }]);
+        },
+    );
+    let d = analysed(&dir);
+    let hit = with_code(&d, "DW0203");
+    assert!(!hit.is_empty(), "{d:#?}");
+    let m = &hit[0].2;
+    println!("{m}");
+    for want in [
+        "trigger/raced",
+        "condition/raced",
+        "play/run-the-laps",
+        "requires `flag/late`",
+    ] {
+        assert!(m.contains(want), "{want} not in {m}");
+    }
+}
