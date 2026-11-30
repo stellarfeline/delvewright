@@ -203,8 +203,14 @@ impl Prover<'_> {
         start: VisitedPos,
         into: Option<VisitedPos>,
     ) -> Result<Performance, Failure> {
+        // Where the party stands when it performs the play: the cell the
+        // path's last leg ends on — beside a body it talked to, never in the
+        // body's own cell, as the route proof snaps that leg's end.
         let mut body = Body {
-            cell: start.pos,
+            cell: self
+                .world
+                .snap_endpoint(start.pos, start.talk_to)
+                .unwrap_or(start.pos),
             from_step: start.src_step,
             aboard: None,
         };
