@@ -178,13 +178,7 @@ impl Prover<'_> {
     }
 
     /// Judge the walked leg `from → to` by the route proof's own judge.
-    fn walk(
-        &self,
-        over: &World,
-        from: Body,
-        to: [i32; 3],
-        words: &str,
-    ) -> Result<(), Failure> {
+    fn walk(&self, over: &World, from: Body, to: [i32; 3], words: &str) -> Result<(), Failure> {
         let a = VisitedPos {
             pos: from.cell,
             transport_before: false,
@@ -198,15 +192,17 @@ impl Prover<'_> {
             src_step: self.at,
             ..a
         };
-        judge_leg(over, &[a, b], self.path.region_events, self.path.ancestor).map_err(|f| {
-            Failure {
-                code: f.code,
-                message: format!("{words}: the leg to its stance at {to:?} — {}", f.message),
-            }
+        judge_leg(over, &[a, b], self.path.region_events, self.path.ancestor).map_err(|f| Failure {
+            code: f.code,
+            message: format!("{words}: the leg to its stance at {to:?} — {}", f.message),
         })
     }
 
-    fn perform(&mut self, start: VisitedPos, into: Option<VisitedPos>) -> Result<Performance, Failure> {
+    fn perform(
+        &mut self,
+        start: VisitedPos,
+        into: Option<VisitedPos>,
+    ) -> Result<Performance, Failure> {
         let mut body = Body {
             cell: start.pos,
             from_step: start.src_step,
@@ -284,7 +280,12 @@ impl Prover<'_> {
                     };
                     let v = &self.plan.vehicles[vi];
                     let board = self.boarding(leg, v, body.cell, &words)?;
-                    self.walk(&self.world.with_sealed(&v.body_cells()), body, board, &words)?;
+                    self.walk(
+                        &self.world.with_sealed(&v.body_cells()),
+                        body,
+                        board,
+                        &words,
+                    )?;
                     perf.legs += 1;
                     perf.clicks += 1;
                     r.stand = Some(board);
@@ -440,7 +441,11 @@ impl Prover<'_> {
         }
         let (lo, hi) = self.place(to, words)?;
         let reached = leg.walk_region(&[from]);
-        let centre = [(lo[0] + hi[0]).div_euclid(2), lo[1], (lo[2] + hi[2]).div_euclid(2)];
+        let centre = [
+            (lo[0] + hi[0]).div_euclid(2),
+            lo[1],
+            (lo[2] + hi[2]).div_euclid(2),
+        ];
         cells_of(lo, hi)
             .filter(|c| leg.is_standable(*c) && reached.contains(c))
             .min_by_key(|c| (dist2(*c, centre), *c))
@@ -471,7 +476,11 @@ impl Prover<'_> {
             Some(p) => (p, p),
             None => self.place(to, words)?,
         };
-        let centre = [(lo[0] + hi[0]).div_euclid(2), lo[1], (lo[2] + hi[2]).div_euclid(2)];
+        let centre = [
+            (lo[0] + hi[0]).div_euclid(2),
+            lo[1],
+            (lo[2] + hi[2]).div_euclid(2),
+        ];
         tree.keys()
             .filter(|c| (0..3).all(|i| lo[i] <= c[i] && c[i] <= hi[i]))
             .min_by_key(|c| (dist2(**c, centre), **c))
@@ -571,7 +580,11 @@ impl Prover<'_> {
         let solid: Vec<[i32; 3]> = cells_of(lo, hi).filter(|c| leg.solid_at(*c)).collect();
         // A use or a blow lands on a block of the box: the one nearest the
         // box's centre column at its floor (ties by cell).
-        let centre = [(lo[0] + hi[0]).div_euclid(2), lo[1], (lo[2] + hi[2]).div_euclid(2)];
+        let centre = [
+            (lo[0] + hi[0]).div_euclid(2),
+            lo[1],
+            (lo[2] + hi[2]).div_euclid(2),
+        ];
         match solid.into_iter().min_by_key(|c| (dist2(*c, centre), *c)) {
             Some(tile) => Ok((Target::block(tile), Aimed::Area { lo, hi, tile })),
             None => Err(Failure {
@@ -607,7 +620,9 @@ impl Prover<'_> {
         let (wd, h) = w
             .mobs
             .first()
-            .map(|m| crate::compiler::nav::entity_dims(&delvewright_dsl::namespaced_entity(&m.entity)))
+            .map(|m| {
+                crate::compiler::nav::entity_dims(&delvewright_dsl::namespaced_entity(&m.entity))
+            })
             .unwrap_or((0.6, 1.8));
         let [x, y, z] = cell.map(f64::from);
         Some(BodyBox {
@@ -633,7 +648,8 @@ impl Prover<'_> {
         };
         let mut scene = Scene::new(leg);
         for t in self.standing {
-            let aside = matches!((&t.thing, &window), (Thing::Box { tag, .. }, Some((_, a))) if tag == a);
+            let aside =
+                matches!((&t.thing, &window), (Thing::Box { tag, .. }, Some((_, a))) if tag == a);
             if !aside {
                 scene.stand(t.thing.clone(), t.bx);
             }

@@ -171,10 +171,11 @@ pub struct Built {
 impl Built {
     /// The counts of `perfs` and `supplies` over `c`.
     pub fn of(c: &Campaign, perfs: &[Performance], supplies: &[(String, PlaySupply)]) -> Built {
-        let mut items: BTreeMap<&'static str, usize> = ["kit", "collect", "drop", "give-item", "yields"]
-            .into_iter()
-            .map(|k| (k, 0))
-            .collect();
+        let mut items: BTreeMap<&'static str, usize> =
+            ["kit", "collect", "drop", "give-item", "yields"]
+                .into_iter()
+                .map(|k| (k, 0))
+                .collect();
         for (_, s) in supplies {
             for i in &s.items {
                 *items.entry(i.source).or_default() += 1;
@@ -183,7 +184,11 @@ impl Built {
         Built {
             binding: Binding::of(c),
             performances: perfs.len(),
-            paths: perfs.iter().map(|p| p.path.as_str()).collect::<BTreeSet<_>>().len(),
+            paths: perfs
+                .iter()
+                .map(|p| p.path.as_str())
+                .collect::<BTreeSet<_>>()
+                .len(),
             legs: perfs.iter().map(|p| p.legs).sum(),
             clicks: perfs.iter().map(|p| p.clicks).sum(),
             items,
@@ -229,15 +234,18 @@ pub fn premises_line(stated: usize) -> String {
     if stated == 0 {
         "premises: 0 stated".to_string()
     } else {
-        format!(
-            "premises: {stated} stated, 0 tried, {stated} untried — staging refuses this build"
-        )
+        format!("premises: {stated} stated, 0 tried, {stated} untried — staging refuses this build")
     }
 }
 
 /// One performance's row in the record.
 fn performance_json(c: &Campaign, p: &Performance, supply: Option<&PlaySupply>) -> Value {
-    let play = c.quests.content.plays.iter().find(|x| x.id.as_str() == p.play);
+    let play = c
+        .quests
+        .content
+        .plays
+        .iter()
+        .find(|x| x.id.as_str() == p.play);
     json!({
         "path": p.path,
         "position": p.at,

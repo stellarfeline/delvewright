@@ -1,0 +1,446 @@
+//! **A play proven and exported** (spec-0147 round 6): each performance of a
+//! play is proven over the world where the path performs it — every leg by
+//! the route proof (`DW0311` and its family), every act's stance and click
+//! (`DW1162`), every item in supply (`DW0204`) — and the build names the
+//! premise by its hash, writes `validation/plays.json`, prints the binding
+//! and `premises:` lines, and writes the `play` step of the exported path at
+//! format 21 in front of the `when` step it is for.
+//!
+//! Every campaign is the hello-world fixture (via `cond_campaign`): the
+//! keeper's room, its barred door the keeper's word opens, the exit past it.
+//! The exit is a `when` objective on an opaque condition a play states. Each
+//! proof is shown red on its own perturbation and green on the repair; the
+//! premise hash is shown to move on each of its four members and on nothing
+//! else.
+
+use crate::conditions::cond_campaign;
+use crate::content_copy::{build, diags, run};
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+
+/// The condition the play states: opaque, since the engine cannot read the
+/// campaign's own score.
+fn raced(clause: &str) -> Value {
+    json!([{"id": "condition/raced", "subject": "party", "test": [clause]}])
+}
+
+/// The clause [`raced`] holds by default.
+const CLAUSE: &str = "if score #laps own.race matches 3..";
+
+/// The green play: walk to the latch, look at the keeper, take the blade,
+/// strike the floor of the keep with it, wait.
+fn the_play() -> Value {
+    json!({
+        "id": "play/run-the-laps",
+        "given": {"requires_flags": ["flag/talked"]},
+        "steps": [
+            {"do": "go", "to": "anchor/latch"},
+            {"do": "look", "at": "npc/keeper"},
+            {"do": "hold", "item": "minecraft:iron_sword"},
+            {"do": "strike-block", "at": "area/keep", "with": "minecraft:iron_sword"},
+            {"do": "wait", "ticks": 10},
+        ],
+        "then": {"condition": "condition/raced"},
+        "within": 20,
+    })
+}
+
+/// The hello-world campaign whose exit waits on `condition/raced` (`clause`)
+/// that `play` states, with `edit` applied to the quests document.
+fn campaign(name: &str, play: Value, clause: &str, edit: impl FnOnce(&mut Value)) -> PathBuf {
+    let dir = cond_campaign(&format!("proof-{name}"), raced(clause), |q| {
+        q["content"]["plays"] = json!([play]);
+        q["content"]["quests"][0]["objectives"][1] = json!({
+            "type": "when", "id": "obj/exit", "after": ["obj/talk"],
+            "condition": "condition/raced",
+            "title": "Go through the door",
+            "hint": "Past the keeper, through the door he opens.",
+            "happening": {"text": "the party completes obj/exit", "verb": "arrives"},
+        });
+        edit(q);
+    });
+    let path = dir.join("quest-plan.json");
+    let mut p: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    p["content"]["quests"][0]["activity"] = json!(["talk"]);
+    std::fs::write(&path, serde_json::to_vec_pretty(&p).unwrap()).unwrap();
+    dir
+}
+
+/// What one build left: its exit status, its printed text, its diagnostics,
+/// and the two records the round writes.
+struct Built {
+    ok: bool,
+    text: String,
+    diags: Vec<(String, String, String)>,
+    plays: Value,
+    path: Value,
+    manifest: Value,
+}
+
+/// Build `dir` into a tree of its own.
+fn built(dir: &Path) -> Built {
+    let out = dir.with_extension("out");
+    let _ = std::fs::remove_dir_all(&out);
+    let o = build(dir, &out);
+    let read = |rel: &str| -> Value {
+        std::fs::read(out.join(rel))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or(Value::Null)
+    };
+    Built {
+        ok: o.status.success(),
+        text: String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr),
+        diags: diags(&o),
+        plays: read("validation/plays.json"),
+        path: read("critical-path.json"),
+        manifest: read("manifest.json"),
+    }
+}
+
+/// The one diagnostic with `code`, or a panic naming everything printed.
+fn the(b: &Built, code: &str) -> (String, String, String) {
+    let hit: Vec<_> = b
+        .diags
+        .iter()
+        .filter(|(c, _, _)| c == code)
+        .cloned()
+        .collect();
+    assert_eq!(hit.len(), 1, "want one {code}: {:#?}\n{}", b.diags, b.text);
+    hit[0].clone()
+}
+
+/// The premise hash of the campaign's one play.
+fn premise(b: &Built) -> String {
+    b.plays["plays"][0]["premise"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no premise: {}\n{}", b.plays, b.text))
+        .to_string()
+}
+
+/// A green build: the record, the lines and the exported step.
+fn green(name: &str, play: Value, clause: &str, edit: impl FnOnce(&mut Value)) -> Built {
+    let b = built(&campaign(name, play, clause, edit));
+    assert!(b.ok, "the green build refused: {:#?}\n{}", b.diags, b.text);
+    b
+}
+
+/// **The proofs hold on the green campaign** and the build writes what it
+/// owes: one premise, one performance with a stance and a target per step
+/// that stands, the binding line and the `premises:` line, and the `play`
+/// step in front of the `when` step it is for, at format 21.
+#[test]
+fn a_play_is_proven_where_it_is_performed() {
+    let b = green("green", the_play(), CLAUSE, |_| {});
+    let line = b
+        .text
+        .lines()
+        .find(|l| l.contains("play binding:") && l.contains("performed at"));
+    let line = line.unwrap_or_else(|| panic!("no build binding line:\n{}", b.text));
+    println!("{line}");
+    assert!(
+        line.contains("performed at 1 site(s) on 1 path(s)"),
+        "{line}"
+    );
+    assert!(line.contains("0 window(s) opened"), "{line}");
+    let premises = b
+        .text
+        .lines()
+        .find(|l| l.starts_with("premises:") || l.contains(" premises: "));
+    let premises = premises.unwrap_or_else(|| panic!("no premises line:\n{}", b.text));
+    println!("{premises}");
+    assert!(premises.contains("1 stated, 0 tried, 1 untried — staging refuses this build"));
+
+    // The record (spec-0147 §8): the layout the staging gate reads.
+    let p = &b.plays;
+    assert_eq!(p["stated"], 1);
+    assert_eq!(p["tried"], 0);
+    assert_eq!(p["untried"], 1);
+    let row = &p["plays"][0];
+    assert_eq!(row["id"], "play/run-the-laps");
+    let hash = row["premise"].as_str().unwrap();
+    assert!(hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()));
+    assert_eq!(row["rests_on"], json!(["obj/exit"]));
+    let perfs = row["performances"].as_array().unwrap();
+    assert_eq!(perfs.len(), 1, "{row:#}");
+    let perf = &perfs[0];
+    assert_eq!(perf["path"], "critical-path");
+    let steps = perf["steps"].as_array().unwrap();
+    for (j, s) in steps.iter().enumerate() {
+        let stands = !matches!(s["do"].as_str(), Some("hold" | "wait"));
+        assert_eq!(!s["stand"].is_null(), stands, "step {j}: {s}");
+        if matches!(s["do"].as_str(), Some("look" | "strike-block")) {
+            assert!(!s["target"].is_null(), "step {j}: {s}");
+        }
+    }
+    let items = perf["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "the hold and the with: {items:#?}");
+    assert!(items.iter().all(|i| i["source"] == "kit"), "{items:#?}");
+    println!("performance: {perf:#}");
+
+    // The export (spec-0147 §9): format 21, the `play` step in front of the
+    // `when` step it is for, its premise the record's.
+    assert_eq!(b.path["format_version"], 21);
+    let steps = b.path["steps"].as_array().unwrap();
+    let at = steps
+        .iter()
+        .position(|s| s["action"] == "play")
+        .unwrap_or_else(|| panic!("no play step: {:#}", b.path));
+    let s = &steps[at];
+    assert_eq!(steps[at + 1]["action"], "when");
+    assert_eq!(steps[at + 1]["objective"], "obj/exit");
+    assert_eq!(s["premise"], hash);
+    assert_eq!(s["for"], json!({"objective": "obj/exit"}));
+    assert_eq!(s["grant"]["function"], "hello-world:complete_o_exit");
+    assert_eq!(s["given"][0]["objective"], "dw.f_talked");
+    assert!(s.get("play_slot").is_none(), "{s}");
+    assert!(s["pursuers"].is_array(), "{s}");
+    let kinds: Vec<&str> = s["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["do"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["go", "look", "hold", "strike-block", "wait"]);
+    println!("exported: {s:#}");
+
+    // The manifest lists the five codes, so the gate owes the record.
+    let codes = b.manifest.to_string();
+    for c in ["DW1159", "DW1160", "DW1161", "DW1162", "DW1163"] {
+        assert!(codes.contains(c), "the manifest lists {c}");
+    }
+
+    // The exported step is what the harness reads (round 3's parser): the
+    // committed fixture is this build's, byte for byte.
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../harness/test/fixtures/critical-path-format-21-built.json");
+    let want = serde_json::to_string_pretty(&b.path).unwrap() + "\n";
+    if std::env::var_os("DELVEC_BLESS").is_some() {
+        std::fs::write(&fixture, &want).unwrap();
+    }
+    let have = std::fs::read_to_string(&fixture).unwrap_or_default();
+    assert!(
+        have == want,
+        "harness/test/fixtures/critical-path-format-21-built.json is not this build's path; \
+         rebuild it with DELVEC_BLESS=1"
+    );
+}
+
+/// **The build is deterministic in the premise**: two builds of one campaign
+/// write one record, byte for byte.
+#[test]
+fn two_builds_name_one_premise() {
+    let a = green("twice-a", the_play(), CLAUSE, |_| {});
+    let b = green("twice-b", the_play(), CLAUSE, |_| {});
+    assert_eq!(a.plays, b.plays);
+    println!("premise: {}", premise(&a));
+}
+
+/// **A wall across a leg is the route family's code** naming the play and the
+/// step: with the door the keeper's word opens left shut, a `go` past it is
+/// `DW0311`; the same play going to the latch builds.
+#[test]
+fn a_wall_across_a_leg_is_refused() {
+    let shut = |q: &mut Value| {
+        q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|e| e["type"] != "open-gate");
+    };
+    let mut p = the_play();
+    p["steps"][0] = json!({"do": "go", "to": "anchor/far-knock"});
+    let red = built(&campaign("wall-red", p, CLAUSE, shut));
+    assert!(!red.ok, "a leg through the bars built:\n{}", red.text);
+    let (_, _, m) = the(&red, "DW0311");
+    println!("red: {m}");
+    assert!(
+        m.contains("step 0 (`go`) of play `play/run-the-laps`"),
+        "{m}"
+    );
+    green("wall-green", the_play(), CLAUSE, shut);
+}
+
+/// **A box in front of the target is `DW1162`** naming the box: a blow on
+/// the keeper's body meets the dialogue box that encloses it, from every
+/// stance; the blow on the floor builds.
+#[test]
+fn a_box_in_front_of_the_target_is_refused() {
+    let mut p = the_play();
+    p["steps"][3] =
+        json!({"do": "strike-body", "body": "npc/keeper", "with": "minecraft:iron_sword"});
+    let red = built(&campaign("box-red", p, CLAUSE, |_| {}));
+    assert!(
+        !red.ok,
+        "a blow the dialogue box takes built:\n{}",
+        red.text
+    );
+    let (_, _, m) = the(&red, "DW1162");
+    println!("red: {m}");
+    assert!(
+        m.contains("step 3 (`strike-body`) of play `play/run-the-laps`"),
+        "{m}"
+    );
+    assert!(m.contains("dw_npc_keeper"), "the box is named: {m}");
+    assert!(m.contains("nearest stance tried"), "{m}");
+    green("box-green", the_play(), CLAUSE, |_| {});
+}
+
+/// **An item nothing supplies is `DW0204`** naming the step and the item, at
+/// the analysis: a `hold` of a stack no kit, no collect and no give hands
+/// the party; the blade every class carries is in supply.
+#[test]
+fn an_item_nothing_supplies_is_refused() {
+    let mut p = the_play();
+    p["steps"][2] = json!({"do": "hold", "item": "minecraft:diamond"});
+    let dir = campaign("item-red", p, CLAUSE, |_| {});
+    let d = diags(&run("analyze", &dir, &[]));
+    let hit: Vec<_> = d.iter().filter(|(c, _, _)| c == "DW0204").collect();
+    assert_eq!(hit.len(), 1, "{d:#?}");
+    println!("red: {}", hit[0].2);
+    assert!(
+        hit[0]
+            .2
+            .contains("step 2 (`hold`) names `minecraft:diamond` in `item`"),
+        "{}",
+        hit[0].2
+    );
+    let green_dir = campaign("item-green", the_play(), CLAUSE, |_| {});
+    let d = diags(&run("analyze", &green_dir, &[]));
+    assert!(d.is_empty(), "{d:#?}");
+}
+
+/// **A `given` the path satisfies only after the step is `DW0204`** naming
+/// the term: a flag the exit's own completion sets; the keeper's word, set
+/// before it, holds.
+#[test]
+fn a_given_satisfied_only_after_the_step_is_refused() {
+    let late = |q: &mut Value| {
+        q["content"]["quests"][0]["on_objective_complete"]["obj/exit"] = json!([
+            {"type": "set-flag", "flag": "flag/out",
+             "happening": {"text": "the party is out", "verb": "learns"}}
+        ]);
+    };
+    let mut p = the_play();
+    p["given"] = json!({"requires_flags": ["flag/out"]});
+    let dir = campaign("given-red", p, CLAUSE, late);
+    let d = diags(&run("analyze", &dir, &[]));
+    let hit: Vec<_> = d.iter().filter(|(c, _, _)| c == "DW0204").collect();
+    assert!(!hit.is_empty(), "{d:#?}");
+    println!("red: {}", hit[0].2);
+    assert!(
+        hit[0].2.contains("flag/out"),
+        "the term is named: {}",
+        hit[0].2
+    );
+    let dir = campaign("given-green", the_play(), CLAUSE, late);
+    let d = diags(&run("analyze", &dir, &[]));
+    assert!(d.is_empty(), "{d:#?}");
+}
+
+/// **The premise hash moves on each of its four members and on nothing
+/// else** (spec-0147 §7, acceptance 8): a word of the play, a clause of its
+/// condition, a byte of a content file, a block in its first stance's cell
+/// each move it; a flag no play reads moves none.
+#[test]
+fn the_premise_moves_on_its_members_only() {
+    let base = premise(&green("hash-base", the_play(), CLAUSE, |_| {}));
+    let mut members: Vec<(&str, String)> = Vec::new();
+
+    let mut p = the_play();
+    p["within"] = json!(21);
+    members.push((
+        "a word of the play (`within`)",
+        premise(&green("hash-play", p, CLAUSE, |_| {})),
+    ));
+
+    members.push((
+        "a clause of its condition",
+        premise(&green(
+            "hash-cond",
+            the_play(),
+            "if score #laps own.race matches 4..",
+            |_| {},
+        )),
+    ));
+
+    let dir = campaign("hash-content", the_play(), CLAUSE, |_| {});
+    let f = dir.join("content/function/lap.mcfunction");
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(&f, b"scoreboard objectives add own.race dummy\n").unwrap();
+    let with_file = built(&dir);
+    assert!(with_file.ok, "{:#?}\n{}", with_file.diags, with_file.text);
+    std::fs::write(&f, b"scoreboard objectives add own.race dummy \"Laps\"\n").unwrap();
+    let changed = built(&dir);
+    assert!(changed.ok, "{:#?}\n{}", changed.diags, changed.text);
+    assert_ne!(premise(&with_file), base, "a content file is a member");
+    members.push(("a byte of a content file", premise(&changed)));
+    let content_base = premise(&with_file);
+
+    let carpet = |q: &mut Value| {
+        q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "type": "fill-region",
+                "region": {"anchor": "anchor/latch", "extent": [0, 0, 0]},
+                "block": "minecraft:white_carpet",
+                "happening": {"text": "a rug is laid by the latch", "verb": "changes"}
+            }));
+    };
+    members.push((
+        "a block in its first stance's cell",
+        premise(&green("hash-block", the_play(), CLAUSE, carpet)),
+    ));
+
+    for (what, h) in &members {
+        let against = if what.contains("content") {
+            &content_base
+        } else {
+            &base
+        };
+        println!("{what}: {against} -> {h}");
+        assert_ne!(h, against, "{what} moves the premise");
+    }
+    let unread = |q: &mut Value| {
+        q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type": "set-flag", "flag": "flag/unread",
+                         "happening": {"text": "nobody reads this", "verb": "learns"}}));
+    };
+    let elsewhere = premise(&green("hash-unread", the_play(), CLAUSE, unread));
+    println!("a flag no play reads: {base} -> {elsewhere}");
+    assert_eq!(elsewhere, base, "a flag no play reads moves no premise");
+}
+
+/// **No play, no premise** (spec-0147 §6, §8): the hello-world campaign
+/// prints both lines with zeroes and writes the record with no row; its
+/// critical path is format 21 with no `play` step.
+#[test]
+fn a_campaign_with_no_play_states_zero() {
+    let dir = crate::content_copy::campaign("proof-none", &[]);
+    let b = built(&dir);
+    assert!(b.ok, "{:#?}\n{}", b.diags, b.text);
+    assert_eq!(
+        b.plays,
+        json!({
+            "stated": 0, "tried": 0, "untried": 0,
+            "counts": {"performances": 0, "paths": 0, "legs": 0, "clicks": 0,
+                       "items": {"collect": 0, "drop": 0, "give-item": 0, "kit": 0, "yields": 0},
+                       "windows": 0, "granted": 0},
+            "plays": []
+        })
+    );
+    assert!(b.text.contains("premises: 0 stated"), "{}", b.text);
+    let line = b
+        .text
+        .lines()
+        .find(|l| l.contains("play binding:") && l.contains("performed at"))
+        .unwrap();
+    println!("{line}");
+    assert!(line.contains("0 play(s)") && line.contains("performed at 0 site(s) on 0 path(s)"));
+    assert_eq!(b.path["format_version"], 21);
+    assert!(!b.path.to_string().contains("\"play\""));
+}

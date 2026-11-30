@@ -2279,8 +2279,7 @@ fn emit_all(
             .map(|v| record::content_member(&v))
             .unwrap_or_else(|| record::content_member(&Value::Null));
         let built = record::Built::of(plan.campaign, &plays, &play_supplies);
-        let (doc, hashes) =
-            record::ledger(plan.campaign, &built, &plays, &play_supplies, &content);
+        let (doc, hashes) = record::ledger(plan.campaign, &built, &plays, &play_supplies, &content);
         put_json(&mut out, record::LEDGER, &doc);
         // Every path written: the critical path, and each story world's under
         // the name `branch::world_file` gives it. A file holding a slot no
@@ -2297,7 +2296,8 @@ fn emit_all(
             .iter()
             .filter(|(k, b)| {
                 k.ends_with(".json")
-                    && b.windows(record::SLOT.len()).any(|w| w == record::SLOT.as_bytes())
+                    && b.windows(record::SLOT.len())
+                        .any(|w| w == record::SLOT.as_bytes())
             })
             .map(|(k, _)| (k.clone(), None))
             .collect();
@@ -2342,7 +2342,10 @@ fn emit_all(
             put_json(&mut out, &file, &path);
         }
         crate::note!("{}", built.line());
-        crate::note!("{}", record::premises_line(doc["stated"].as_u64().unwrap_or(0) as usize));
+        crate::note!(
+            "{}",
+            record::premises_line(doc["stated"].as_u64().unwrap_or(0) as usize)
+        );
     }
 
     // ---- manifest (hashes of inputs + all other outputs) ----

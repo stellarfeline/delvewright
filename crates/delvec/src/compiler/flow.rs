@@ -1806,11 +1806,20 @@ impl<'a> Flow<'a> {
         for (i, step) in p.steps.iter().enumerate() {
             for d in debts.iter().filter(|d| d.step == i) {
                 for (item, at) in trigger_gives.get(&d.trigger).into_iter().flatten() {
-                    hold(&mut held, item.clone(), ("give-item", format!("`give-item` at `{at}`")));
+                    hold(
+                        &mut held,
+                        item.clone(),
+                        ("give-item", format!("`give-item` at `{at}`")),
+                    );
                 }
             }
             for d in plays.iter().filter(|d| d.step == i) {
-                let Some(play) = c.quests.content.plays.iter().find(|x| x.id.as_str() == d.play)
+                let Some(play) = c
+                    .quests
+                    .content
+                    .plays
+                    .iter()
+                    .find(|x| x.id.as_str() == d.play)
                 else {
                     continue;
                 };
@@ -1826,7 +1835,10 @@ impl<'a> Flow<'a> {
                         let item = ns_item(raw);
                         let from = held.get(&item).cloned().or_else(|| {
                             yielded.get(&item).map(|k| {
-                                ("yields", format!("`yields` of step {k} of play `{}`", play.id))
+                                (
+                                    "yields",
+                                    format!("`yields` of step {k} of play `{}`", play.id),
+                                )
                             })
                         });
                         match from {
@@ -1864,7 +1876,10 @@ impl<'a> Flow<'a> {
                         hold(
                             &mut held,
                             ns_item(&y.item),
-                            ("yields", format!("`yields` of step {j} of play `{}`", play.id)),
+                            (
+                                "yields",
+                                format!("`yields` of step {j} of play `{}`", play.id),
+                            ),
                         );
                     }
                 }
@@ -1877,7 +1892,11 @@ impl<'a> Flow<'a> {
             for (_, fired) in &j.deeds {
                 for f in fired {
                     if let Some(item) = gives.get(f) {
-                        hold(&mut held, item.clone(), ("give-item", format!("`give-item` at `{f}`")));
+                        hold(
+                            &mut held,
+                            item.clone(),
+                            ("give-item", format!("`give-item` at `{f}`")),
+                        );
                     }
                 }
             }
@@ -1930,7 +1949,11 @@ impl<'a> Flow<'a> {
             }
             for f in &j.fired {
                 if let Some(item) = gives.get(f) {
-                    hold(&mut held, item.clone(), ("give-item", format!("`give-item` at `{f}`")));
+                    hold(
+                        &mut held,
+                        item.clone(),
+                        ("give-item", format!("`give-item` at `{f}`")),
+                    );
                 }
             }
             match obj {
@@ -1938,7 +1961,10 @@ impl<'a> Flow<'a> {
                     hold(
                         &mut held,
                         ns_item(item),
-                        ("collect", format!("`collect` objective `{}`", step.objective)),
+                        (
+                            "collect",
+                            format!("`collect` objective `{}`", step.objective),
+                        ),
                     );
                 }
                 Some(Objective::Kill { wave, .. }) => {
@@ -1949,7 +1975,10 @@ impl<'a> Flow<'a> {
                                 item,
                                 (
                                     "drop",
-                                    format!("the drop of wave `{wave}` (`kill` `{}`)", step.objective),
+                                    format!(
+                                        "the drop of wave `{wave}` (`kill` `{}`)",
+                                        step.objective
+                                    ),
                                 ),
                             );
                         }
