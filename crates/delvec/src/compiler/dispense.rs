@@ -291,6 +291,7 @@ mod tests {
             requires_flags: Vec::new(),
             forbids_flags: Vec::new(),
             requires_state: Vec::new(),
+            unleaned: Vec::new(),
         }
     }
 
