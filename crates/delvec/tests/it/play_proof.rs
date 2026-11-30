@@ -407,7 +407,7 @@ fn the_premise_moves_on_its_members_only() {
                 "type": "fill-region",
                 "region": {"anchor": "anchor/latch", "extent": [0, 0, 0]},
                 "block": "minecraft:white_carpet",
-                "happening": {"text": "a rug is laid by the latch", "verb": "changes"}
+                "happening": {"text": "a rug is laid by the latch", "verb": "gains"}
             }));
     };
     members.push((
