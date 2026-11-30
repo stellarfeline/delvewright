@@ -155,7 +155,7 @@ struct Arm {
 }
 
 /// **Each arm at its pointer, silent on the repaired document** (acceptance
-/// 3): four arms of `DW1159`, eight of `DW1160`, each named.
+/// 3): four arms of `DW1159`, nine of `DW1160`, each named.
 #[test]
 fn each_arm_of_dw1159_and_dw1160_is_raised_at_its_pointer() {
     let mut dup = primary();
@@ -273,6 +273,19 @@ fn each_arm_of_dw1159_and_dw1160_is_raised_at_its_pointer() {
                 json!([{"do": "sneak", "held": true}, {"do": "sneak", "held": false}])
             )]),
         },
+        Arm {
+            name: "dw1160-a-use-that-places-a-block",
+            code: "DW1160",
+            at: "/content/plays/0/steps/1",
+            bad: json!([with_step(
+                1,
+                json!({"do": "use-body", "body": "npc/keeper", "with": "minecraft:lily_pad"})
+            )]),
+            good: json!([with_step(
+                1,
+                json!({"do": "use-body", "body": "npc/keeper", "with": "minecraft:paper"})
+            )]),
+        },
     ];
     let mut counted: std::collections::BTreeMap<&str, usize> = Default::default();
     for arm in arms {
@@ -297,7 +310,7 @@ fn each_arm_of_dw1159_and_dw1160_is_raised_at_its_pointer() {
     }
     println!("arms bound: {counted:?}");
     assert_eq!(counted.get("DW1159"), Some(&4));
-    assert_eq!(counted.get("DW1160"), Some(&8));
+    assert_eq!(counted.get("DW1160"), Some(&9));
 }
 
 /// **The widened codes** (acceptance 3, spec-0147 §11): `DW0112` for a
@@ -474,4 +487,47 @@ fn a_yield_is_read_stated_or_applied() {
         println!("{name}: {line}");
         assert!(line.contains(want), "{name}: {line}");
     }
+}
+
+/// **The ninth arm in each form a use takes** (spec-0147 §2.2): a use in the
+/// air of the item, and a use on a block or a body with it in hand, are each
+/// refused at their step for both items the pinned jar's table holds; a
+/// strike with it makes no use and is silent.
+#[test]
+fn a_use_holding_a_block_placing_item_is_refused_in_every_form() {
+    let mut forms = 0;
+    for item in ["minecraft:lily_pad", "minecraft:frogspawn"] {
+        for (name, step) in [
+            ("use-item", json!({"do": "use-item", "item": item})),
+            (
+                "use-block",
+                json!({"do": "use-block", "at": "area/keep", "with": item}),
+            ),
+            (
+                "use-body",
+                json!({"do": "use-body", "body": "npc/keeper", "with": item}),
+            ),
+        ] {
+            let tag = format!("{name}-{}", item.trim_start_matches("minecraft:"));
+            let got = raised(&tag, json!([with_step(1, step)]));
+            assert!(
+                got.iter()
+                    .any(|(c, p, _)| c == "DW1160" && p == "/content/plays/0/steps/1"),
+                "{tag}: DW1160 not raised at the step: {got:#?}"
+            );
+            forms += 1;
+        }
+    }
+    println!("forms refused: {forms}");
+    let strike = raised(
+        "strike-lily-pad",
+        json!([with_step(
+            1,
+            json!({"do": "strike-body", "body": "npc/keeper", "with": "minecraft:lily_pad"})
+        )]),
+    );
+    assert!(
+        !strike.iter().any(|(c, _, _)| c == "DW1160"),
+        "a strike makes no use: {strike:#?}"
+    );
 }
