@@ -106,7 +106,9 @@
 use delvewright_dsl::Verb;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+mod plays;
 mod story;
+pub use plays::{ItemSupply, Owed, PlayDebt, PlayDebts, PlaySupply, Supply};
 pub use story::{
     BranchSearch, Elective, SearchedBranch, StoryModel, StoryRun, StoryWorld, Target, WorldOrigin,
 };
@@ -154,6 +156,12 @@ struct GatedFlag {
     /// shop offer, an `on_kill`. `None` for a quest bundle's producer, which
     /// a story world performs or skips with its quest.
     act: Option<String>,
+    /// The play whose `then` this row is, when it is one (spec-0147 §4.2):
+    /// the term a step that waits on a stated condition reads
+    /// ([`delvewright_dsl::stated_term`]), credited wherever the play's
+    /// `given` lets it be performed — by every stance, the guaranteed one
+    /// included, since a path performs the play where it is owed.
+    play: Option<String>,
     /// Credited only in a story world that performs its act (spec-0108 §4.1):
     /// an `on_kill` producer, which today's model never credits (no kill is
     /// forced) and a story world credits exactly when it performs the kill.
@@ -267,6 +275,15 @@ pub enum Blocked {
     Option(String),
     /// This entry deed due in front of it cannot be performed.
     Deed(String),
+    /// It waits on this stated condition (spec-0147 §4.2), and no play that
+    /// names it can be performed here: `why` names each play and the first
+    /// term of its `given` that does not hold.
+    Unplayed {
+        /// The stated condition.
+        condition: String,
+        /// Each play that names it, with the term of its `given` that fails.
+        why: String,
+    },
 }
 
 impl Blocked {
@@ -303,6 +320,12 @@ impl Blocked {
             Blocked::Deed(act) => format!(
                 "the entry deed `{act}` its world performs in front of it cannot be performed \
                  here: the act's own gate is shut"
+            ),
+            Blocked::Unplayed { condition, why } => format!(
+                "it waits on `{condition}`, a condition only a play states, and no play that \
+                 names it can be performed here: {why}. A path performs a play in front of the \
+                 step that waits on its condition, where the play's `given` holds — make it hold \
+                 there, or move the step behind what sets it"
             ),
         }
     }
@@ -712,11 +735,15 @@ impl Walk<'_, '_> {
         let stance = match &self.performed {
             None => default_credit(g),
             // A consequence (spec-0145 §5.3) is performed by nobody: it fires
-            // by itself wherever its gate holds.
-            Some(done) => g
-                .trigger
-                .as_ref()
-                .is_some_and(|t| done.contains(t) || self.flow.consequences.contains(t)),
+            // by itself wherever its gate holds. A play's term (spec-0147
+            // §4.2) is paid where a step waits on it, by the play the path
+            // performs there.
+            Some(done) => {
+                g.play.is_some()
+                    || g.trigger
+                        .as_ref()
+                        .is_some_and(|t| done.contains(t) || self.flow.consequences.contains(t))
+            }
         };
         match &self.story {
             None => stance,
@@ -1416,6 +1443,7 @@ impl<'a> Flow<'a> {
                 trigger: None,
                 act: p.act,
                 story_only: p.story_only,
+                play: None,
             };
             match p.site {
                 delvewright_dsl::producers::ProducerSite::ObjectiveComplete {
@@ -1438,6 +1466,11 @@ impl<'a> Flow<'a> {
                 }
             }
         }
+        // spec-0147 §4.2: a play is one more payer of what a step reads — the
+        // term a step that waits on a stated condition reads, credited where
+        // the play's `given`, read to act, lets it be performed. It sets no
+        // flag of the story; its term is no effect's.
+        ambient.extend(plays::rows(c));
 
         // A declared fork's flags are read by the branch proofs, whatever else
         // reads them: a group that sets one is a choice every proof must see.
@@ -1703,18 +1736,33 @@ impl<'a> Flow<'a> {
     /// path takes whose wave drops it ([`delvewright_dsl::wave_drop_items`]),
     /// a `give-item` the walk of `p` fires (an objective's or a quest's bundle,
     /// an entry deed — a purchase, an elective trigger), or a `give-item` of a
-    /// trigger the path performs to pay a flag ([`Self::trigger_debts`]). A
-    /// `loot` container is no supply: no step of any path opens one. The
+    /// trigger the path performs to pay a flag ([`Self::trigger_debts`]), or
+    /// a `yields` of a play the path performs ([`Self::play_debts`],
+    /// spec-0147 §4.2). A `loot` container is no supply: no step of any path opens one. The
     /// direction is generous: a gated `give-item` of a performed trigger
     /// counts, and an item presented once stays held.
     ///
     /// Each entry is `(step index, sentence)`; empty when every presented
     /// item has a supply on the path. `DW0204` on the path that carries one.
     pub fn item_debts(&self, p: &Playthrough) -> Vec<(usize, String)> {
+        self.supply(p).debts
+    }
+
+    /// **The supply walk of `p`** (spec-0147 §5.4): [`Self::item_debts`]'s
+    /// walk, with what answered each item. Beside the debts of the steps the
+    /// path presents an item at, every play the path performs
+    /// ([`Self::play_debts`]) reads the supply in front of the step it is
+    /// performed for: each item a step of the play names (`with`, and the
+    /// `item` of a `hold`, a `use-item` and a `drop`) is in the party's hands
+    /// there, or is a `yields` of an earlier step of the same play — else a
+    /// debt naming the play, the step and the item. Each answered item is
+    /// recorded with the supply that answered it: a kit, a `collect`, a
+    /// wave's drop, a `give-item` at its pointer, a `yields` at its step.
+    pub fn supply(&self, p: &Playthrough) -> Supply {
         use delvewright_dsl::{EffectSite, ns_item};
         let c = self.c;
         let mut gives: BTreeMap<String, String> = BTreeMap::new();
-        let mut trigger_gives: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut trigger_gives: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
         delvewright_dsl::for_each_campaign_effect(c, &mut |path, site, eff| {
             let Some(item) = eff.give_item() else { return };
             gives.insert(path.to_string(), ns_item(item));
@@ -1722,11 +1770,13 @@ impl<'a> Flow<'a> {
                 trigger_gives
                     .entry(trigger.clone())
                     .or_default()
-                    .insert(ns_item(item));
+                    .entry(ns_item(item))
+                    .or_insert_with(|| path.to_string());
             }
         });
         let classes = &c.classes.content.classes;
-        let mut held: BTreeSet<String> = classes
+        // Each item the party holds, with the first supply that put it there.
+        let mut held: BTreeMap<String, (&'static str, String)> = classes
             .first()
             .map(|first| {
                 first
@@ -1738,15 +1788,101 @@ impl<'a> Flow<'a> {
                             .iter()
                             .all(|cl| cl.kit.iter().any(|k| ns_item(&k.item) == *it))
                     })
+                    .map(|it| (it, ("kit", "every class's kit".to_string())))
                     .collect()
             })
             .unwrap_or_default();
+        let hold = |held: &mut BTreeMap<String, (&'static str, String)>,
+                    item: String,
+                    from: (&'static str, String)| {
+            held.entry(item).or_insert(from);
+        };
         let debts = self.trigger_debts(p);
+        // spec-0147 §4.2: a play the path performs is a supply of every stack
+        // its steps yield, in front of the step it is performed for.
+        let plays = self.play_debts(p).paid;
         let mut w = self.walk_for(p);
-        let mut out: Vec<(usize, String)> = Vec::new();
+        let mut out = Supply::default();
         for (i, step) in p.steps.iter().enumerate() {
             for d in debts.iter().filter(|d| d.step == i) {
-                held.extend(trigger_gives.get(&d.trigger).into_iter().flatten().cloned());
+                for (item, at) in trigger_gives.get(&d.trigger).into_iter().flatten() {
+                    hold(
+                        &mut held,
+                        item.clone(),
+                        ("give-item", format!("`give-item` at `{at}`")),
+                    );
+                }
+            }
+            for d in plays.iter().filter(|d| d.step == i) {
+                let Some(play) = c
+                    .quests
+                    .content
+                    .plays
+                    .iter()
+                    .find(|x| x.id.as_str() == d.play)
+                else {
+                    continue;
+                };
+                let mut row = PlaySupply {
+                    step: i,
+                    play: d.play.clone(),
+                    items: Vec::new(),
+                };
+                // What the play's own earlier steps have yielded.
+                let mut yielded: BTreeMap<String, usize> = BTreeMap::new();
+                for (j, s) in play.steps.iter().enumerate() {
+                    for (field, raw) in s.items() {
+                        let item = ns_item(raw);
+                        let from = held.get(&item).cloned().or_else(|| {
+                            yielded.get(&item).map(|k| {
+                                (
+                                    "yields",
+                                    format!("`yields` of step {k} of play `{}`", play.id),
+                                )
+                            })
+                        });
+                        match from {
+                            Some((source, from)) => row.items.push(ItemSupply {
+                                step: j,
+                                field,
+                                item,
+                                source,
+                                from,
+                            }),
+                            None => out.debts.push((
+                                i,
+                                format!(
+                                    "in front of step {} (`{}`), the path performs play `{}`, \
+                                     whose step {j} (`{}`) names `{raw}` in `{field}`, and \
+                                     nothing earlier on the path puts one in the party's hands — \
+                                     no `collect` of it, no `kill` whose wave drops it, no \
+                                     `give-item` the path fires, no `yields` of an earlier step \
+                                     of the play, and not every class's kit",
+                                    i + 1,
+                                    step.objective,
+                                    play.id,
+                                    s.kind.tag()
+                                ),
+                            )),
+                        }
+                    }
+                    if let Some(y) = &s.yields {
+                        yielded.entry(ns_item(&y.item)).or_insert(j);
+                    }
+                }
+                out.plays.push(row);
+                for (j, s) in play.steps.iter().enumerate() {
+                    if let Some(y) = &s.yields {
+                        hold(
+                            &mut held,
+                            ns_item(&y.item),
+                            (
+                                "yields",
+                                format!("`yields` of step {j} of play `{}`", play.id),
+                            ),
+                        );
+                    }
+                }
             }
             // An objective the story settles (failed, or lapsed by its clock)
             // is never presented: the party performs nothing at it.
@@ -1754,7 +1890,15 @@ impl<'a> Flow<'a> {
                 w.st.failed.contains(&step.objective) || w.st.expired.contains(&step.objective);
             let j = w.take(step);
             for (_, fired) in &j.deeds {
-                held.extend(fired.iter().filter_map(|f| gives.get(f)).cloned());
+                for f in fired {
+                    if let Some(item) = gives.get(f) {
+                        hold(
+                            &mut held,
+                            item.clone(),
+                            ("give-item", format!("`give-item` at `{f}`")),
+                        );
+                    }
+                }
             }
             let obj = self.objective(&step.objective);
             if let Some(Objective::Interact {
@@ -1762,15 +1906,15 @@ impl<'a> Flow<'a> {
                 ..
             }) = obj
                 && !settled
-                && !held.contains(&ns_item(raw))
+                && !held.contains_key(&ns_item(raw))
             {
-                out.push((
+                out.debts.push((
                     i,
                     format!(
                         "step {} (`{}`) presents `{raw}` (its `requires_item`), and nothing \
                          earlier on the path puts one in the party's hands — no `collect` of it, \
-                         no `kill` whose wave drops it, no `give-item` the path fires, and not \
-                         every class's kit; a `loot` fill is no supply, since no step of the path \
+                         no `kill` whose wave drops it, no `give-item` the path fires, no `yields` \
+                         of a play it performs, and not every class's kit; a `loot` fill is no supply, since no step of the path \
                          takes from it",
                         i + 1,
                         step.objective
@@ -1785,10 +1929,10 @@ impl<'a> Flow<'a> {
             {
                 let cond = o.when_condition().map(|c| c.as_str()).unwrap_or("");
                 for item in crate::compiler::condition::when_items(c, o) {
-                    if held.contains(&ns_item(&item)) {
+                    if held.contains_key(&ns_item(&item)) {
                         continue;
                     }
-                    out.push((
+                    out.debts.push((
                         i,
                         format!(
                             "step {} (`{}`) waits on `{cond}`, which holds only while a member \
@@ -1803,14 +1947,41 @@ impl<'a> Flow<'a> {
                     ));
                 }
             }
-            held.extend(j.fired.iter().filter_map(|f| gives.get(f)).cloned());
+            for f in &j.fired {
+                if let Some(item) = gives.get(f) {
+                    hold(
+                        &mut held,
+                        item.clone(),
+                        ("give-item", format!("`give-item` at `{f}`")),
+                    );
+                }
+            }
             match obj {
                 Some(Objective::Collect { item, .. }) => {
-                    held.insert(ns_item(item));
+                    hold(
+                        &mut held,
+                        ns_item(item),
+                        (
+                            "collect",
+                            format!("`collect` objective `{}`", step.objective),
+                        ),
+                    );
                 }
                 Some(Objective::Kill { wave, .. }) => {
                     if let Some(wv) = c.quests.content.waves.iter().find(|x| x.id == *wave) {
-                        held.extend(delvewright_dsl::wave_drop_items(wv));
+                        for item in delvewright_dsl::wave_drop_items(wv) {
+                            hold(
+                                &mut held,
+                                item,
+                                (
+                                    "drop",
+                                    format!(
+                                        "the drop of wave `{wave}` (`kill` `{}`)",
+                                        step.objective
+                                    ),
+                                ),
+                            );
+                        }
                     }
                 }
                 _ => {}
@@ -1950,6 +2121,17 @@ impl<'a> Flow<'a> {
             .iter()
             .filter(|_| gated)
         {
+            // spec-0147 §4.2: the term of a stated condition is paid by the
+            // first play performable here, judged on its whole `given`.
+            if let Some(condition) = delvewright_dsl::stated_condition(f.as_str()) {
+                if let Err(why) = self.play_paying(condition, st8) {
+                    return Some(Blocked::Unplayed {
+                        condition: condition.to_string(),
+                        why,
+                    });
+                }
+                continue;
+            }
             if !st8.flags.contains(f.as_str()) {
                 return Some(Blocked::Requires(f.as_str().to_string()));
             }
@@ -2008,6 +2190,15 @@ impl<'a> Flow<'a> {
                     .iter()
                     .map(|f| f.as_str().to_string()),
             );
+            // spec-0147 §4.2: a step that waits on a stated condition is
+            // legal where a play that names it can be performed, so every
+            // flag those plays' `given` reads can move it.
+            if let Some(cid) = o.when_condition() {
+                let (requires, forbids, data) = self.play_reads(cid.as_str());
+                r.requires.extend(requires);
+                r.forbids.extend(forbids);
+                r.data.extend(data);
+            }
             if let Objective::TalkTo { npc, .. } = o {
                 if let Some(t) = self.trees.iter().find(|t| t.npc == npc.as_str()) {
                     for opt in &t.options {
@@ -3818,9 +4009,14 @@ fn collect_undated_spawns(effs: &[QuestEffect], all: bool, out: &mut BTreeSet<St
 /// roots alike.
 pub fn gate_flags(c: &Campaign) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
+    // A step that waits on a stated condition reads the play's term
+    // ([`delvewright_dsl::stated_term`]) beside its flags: a term no effect
+    // sets and no emitted line reads, so it is no flag of the story.
     let eat = |fs: &[delvewright_dsl::FlagId], out: &mut BTreeSet<String>| {
         for f in fs {
-            out.insert(f.as_str().to_string());
+            if delvewright_dsl::stated_condition(f.as_str()).is_none() {
+                out.insert(f.as_str().to_string());
+            }
         }
     };
     for q in &c.quests.content.quests {

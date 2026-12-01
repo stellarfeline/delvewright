@@ -35,6 +35,7 @@
 //! - [`chain`]: a tick's command chain stays under the game's limit, and one-shot work is split across ticks (`DW0984`).
 //! - [`claims`]: a prefab document says nothing its own bytes deny — every byte-asserting key of the document, one rule (`DW0888`).
 //! - [`clearance`]: the body-vs-block proof — no body occupies the same space as block geometry (`DW0450`/`DW0451`).
+//! - [`click`]: what a click meets first — a use or a blow aimed from an eye at a block, an area, a body or a box the engine stands, answered by one question every consumer asks (spec-0147 §5.3).
 //! - [`clickbox`]: the one rule every compiler-placed click box is built by — each face near the block grid pushed one margin past it — and its proof over the shipped bytes that a box is strictly nearer than any block it stands in (`DW1013`).
 //! - [`clock`]: the clock binding line — every time value the campaign states, as the clock it resolves to (spec-0081 §5.5).
 //! - [`clue`]: a step's stated clue is presented before the step on the main line (`DW1137`, `DW1136`; spec-0143).
@@ -94,6 +95,7 @@
 //! - [`owncells`]: a generated PackTest template lays down every world container it reads before it reads it.
 //! - [`placed`]: the placements ledger — every block, container item and body the datapack places outside the templates, and every removal, one record each, the command written from the record (spec-0112 §4).
 //! - [`plan`]: resolve a validated campaign into the placement + naming model emission reads.
+//! - [`play`]: a play as the compiler reads it — its names resolved, the binding line that needs no world, `DW1161` and the `DW0204` a trigger no play pays, and the record `validation/plays.json` (spec-0147).
 //! - [`plot`]: a plot is built as it was planned — its parts bound, judged (`DW1074`) and measured into `validation/plot-program.json` (spec-0125).
 //! - [`png`]: the deterministic hand-rolled PNG writer.
 //! - [`pool`]: a pool draw that seats the same anchored prefab twice (`DW0498`).
@@ -173,6 +175,7 @@ pub mod cellset;
 pub mod chain;
 pub mod claims;
 pub mod clearance;
+pub mod click;
 pub mod clickbox;
 pub mod clock;
 pub mod clue;
@@ -233,6 +236,7 @@ pub mod onkill;
 pub mod owncells;
 pub mod placed;
 pub mod plan;
+pub mod play;
 pub mod plot;
 pub mod png;
 pub mod pool;

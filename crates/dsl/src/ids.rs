@@ -144,6 +144,10 @@ prefixed_id!(
     /// gates read by id.
     ConditionId, "condition");
 prefixed_id!(
+    /// Play id: `play/<kebab>` (stage-5 `plays` section, spec-0147). Unique
+    /// within the stage-5 play namespace; it names the premise a play states.
+    PlayId, "play");
+prefixed_id!(
     /// Trap id: `trap/<kebab>` (stage-5 `traps` section, DSL v0.6, spec-0011).
     /// Unique within the stage-5 traps namespace.
     TrapId, "trap");

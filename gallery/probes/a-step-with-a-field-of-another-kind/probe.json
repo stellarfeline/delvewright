@@ -1,0 +1,13 @@
+{
+  "code": "DW1160",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/plays/0/steps/3/with",
+      "value": "minecraft:iron_sword"
+    }
+  ],
+  "units": [],
+  "why": "The ride across the yard given a held item. `with` is the field of an act, and a `go` takes `to` alone; refused at the step, naming the kind and what it takes. It declares no unit."
+}

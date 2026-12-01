@@ -38,6 +38,8 @@ mod mode;
 mod nested_anchor_refs;
 mod npc_lifecycle_shared;
 mod on_kill;
+mod play_inputs;
+mod play_schema;
 mod press_answers;
 mod race;
 mod riders;

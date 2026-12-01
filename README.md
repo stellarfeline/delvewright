@@ -42,7 +42,7 @@ flowchart TD
 
 The whole line, box by box, with every tool it runs: [how it works, end to end](docs/how-it-works.md).
 
-The agent writes documents, never commands: every line of the datapack comes from the compiler, and nobody edits its output. The documents are the artifact of record — the same documents and the same seed rebuild the same bytes. [What each check printed for the castle above](#why-you-can-trust-it).
+The agent writes the campaign: its documents, and files in the game's own form for anything the campaign keeps to itself. The compiler checks both and writes the rest of the datapack, and nobody edits its output. The campaign is the artifact of record — the same campaign and the same seed rebuild the same bytes. [What each check printed for the castle above](#why-you-can-trust-it).
 
 ## Why you can trust it
 

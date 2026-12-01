@@ -1,6 +1,7 @@
 //! **The item stack** — the one shape every site that puts an item somewhere
 //! writes (spec-0134 §5): a class kit entry, a `loot` fill, a `give-item`, a
-//! worn piece of `equipment` and a body's declared `drops`. A capability of a
+//! worn piece of `equipment`, a body's declared `drops` and a play step's
+//! `yields` (spec-0147 §3.2). A capability of a
 //! stack (a display name, enchantments, a potion's contents, a rocket's stars)
 //! belongs to the stack, so it is declared here once and every site carries it;
 //! a site adds only what is its own (a kit's `carrier` and `flask`, a fill's
@@ -258,16 +259,20 @@ pub enum StackSiteKind {
     Equipment,
     /// A body's declared quest-item drop.
     Drop,
+    /// An act's `yields` in a play's step (spec-0147 §3.2): the stack the
+    /// author states the act leaves in the party's hands.
+    Yield,
 }
 
 impl StackSiteKind {
     /// Every site kind, in the order [`for_each_stack`] visits them.
-    pub const ALL: [StackSiteKind; 5] = [
+    pub const ALL: [StackSiteKind; 6] = [
         StackSiteKind::Kit,
         StackSiteKind::Loot,
         StackSiteKind::Give,
         StackSiteKind::Equipment,
         StackSiteKind::Drop,
+        StackSiteKind::Yield,
     ];
 
     /// The words a diagnostic names the site by.
@@ -278,6 +283,7 @@ impl StackSiteKind {
             StackSiteKind::Give => "`give-item` item",
             StackSiteKind::Equipment => "equipment",
             StackSiteKind::Drop => "drop",
+            StackSiteKind::Yield => "yielded stack",
         }
     }
 }
@@ -312,7 +318,8 @@ impl StackAt<'_> {
 
 /// **Every item stack the campaign writes**, at every site: class kits, `loot`
 /// fills, `give-item` at every effect root and nesting depth, the worn pieces of
-/// wave mobs and actors, and their declared quest-item drops. A taken
+/// wave mobs and actors, their declared quest-item drops, and the `yields` of
+/// every play's steps. A taken
 /// `give-item` (`from`) is not a stack of its own — it is the actor's worn
 /// piece, visited there.
 pub fn for_each_stack<'a>(c: &'a Campaign, f: &mut dyn FnMut(StackAt<'a>)) {
@@ -426,6 +433,20 @@ pub fn for_each_stack<'a>(c: &'a Campaign, f: &mut dyn FnMut(StackAt<'a>)) {
     }
     for (i, a) in q.actors.iter().enumerate() {
         dropped(format!("/content/actors/{i}/drops"), &a.drops, f);
+    }
+    // spec-0147 §3.2: a step's `yields` is a stack like any other.
+    for (i, p) in q.plays.iter().enumerate() {
+        for (j, s) in p.steps.iter().enumerate() {
+            if let Some(y) = &s.yields {
+                f(StackAt {
+                    kind: StackSiteKind::Yield,
+                    stage: "quests",
+                    path: format!("/content/plays/{i}/steps/{j}/yields"),
+                    bare: false,
+                    stack: Cow::Borrowed(y),
+                });
+            }
+        }
     }
 }
 

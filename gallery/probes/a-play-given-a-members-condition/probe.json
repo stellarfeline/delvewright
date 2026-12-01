@@ -1,0 +1,13 @@
+{
+  "code": "DW0503",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/plays/0/given/requires_conditions/-",
+      "value": "condition/seal-raised-in-the-hall"
+    }
+  ],
+  "units": [],
+  "why": "The blade's play gated on a member's condition. A play's `given` is read against the party; refused at the term. It declares no unit."
+}

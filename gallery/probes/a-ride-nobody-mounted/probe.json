@@ -1,0 +1,16 @@
+{
+  "code": "DW1160",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/0/steps/2",
+      "value": {
+        "do": "wait",
+        "ticks": 5
+      }
+    }
+  ],
+  "units": [],
+  "why": "The blade's play with its boarding of the skiff made a wait, so the `dismount` after it leaves a seat nobody took. Refused at the dismount. It declares no unit."
+}

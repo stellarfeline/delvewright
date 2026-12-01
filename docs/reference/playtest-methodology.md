@@ -132,7 +132,7 @@ taking is given back with instant health, rounded UP to vanilla's units
 whole of what a refund can hide — and named in `staged_removals`. Route falls and lethal volumes are
 mechanism, not bodies: nothing they take is refunded, and they still kill the bot.
 
-A **story body** is never struck by the harness. The compiler states, in `critical-path.json`'s `story_bodies` (format 14), every body whose death the story reads — a wave's or an actor's `on_kill`, a census that counts it, every actor — as the selector the census itself counts by. A body that hits the bot is asked of the server by UUID against those selectors before any blow; a story body is left standing, its own blows are refunded as above (named `left standing as a story body`), and the log says so; a single blow of 20 or more from one still kills. A body of the wave the `kill` step under way fights is that step's to strike: that death is the act the path performs there.
+A **story body** is never struck by the harness. The compiler states, in `critical-path.json`'s `story_bodies` (format 14), every body whose death the story reads — a wave's or an actor's `on_kill`, a census that counts it, every actor but one the campaign unleashes without `outrun` — as the selector the census itself counts by. An unleashed actor that is not `outrun` is a fight the player wins (spec-0132 §5.1): left standing, an ambusher hunts the bot for the rest of the run and every later leg is walked beside a body the path never fights, so its death is story only through its `on_kill` or a census. A body that hits the bot is asked of the server by UUID against those selectors before any blow; a story body is left standing, its own blows are refunded as above (named `left standing as a story body`), and the log says so; a single blow of 20 or more from one still kills. A body of the wave the `kill` step under way fights is that step's to strike: that death is the act the path performs there.
 
 A body the server has already announced dead is not standing and is never struck: what hit the bot is a shot it loosed as it fell, and `/damage` on a dying body is refused (`Target is invulnerable to the given damage type`). Its blow is still refunded. A blow refused because the body died between the hit and the blow is named in `staged_removals` as `the body died before the blow landed`.
 
@@ -528,7 +528,10 @@ workaround. The mistake was staging builds for the owner while those rows were
 still open — which is how she saw the same defect twice and, in round 16, said so.
 
 **Obligation.** Triage every finding as *content* / *capability gap* on the day it
-is reported. A capability gap is a **staging blocker**: either the engine work
+is reported. A thing the documents have no field for is content, written as the
+campaign's own (`docs/reference/authored-content.md`); a capability gap is only
+what the campaign cannot hold — content the engine refuses, or a fix that rests
+on something the engine does not prove. A capability gap is a **staging blocker**: either the engine work
 lands before the next playtest, or the round summary tells the owner, per item,
 that it is still open and not to test it. The full findings ledger is audited from
 round 1 — never from the last round — before any build is staged.

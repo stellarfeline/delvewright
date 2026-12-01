@@ -1,0 +1,13 @@
+{
+  "code": "DW1159",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/0/id",
+      "value": "play/Land_The_Spark"
+    }
+  ],
+  "units": [],
+  "why": "The blade's play named outside `play/<kebab>`; refused at its id. It declares no unit."
+}
