@@ -99,8 +99,11 @@ def test_the_same_build_with_no_premise_is_admitted_and_the_token_counts_zero(ga
     assert token["proven"]["premises"] == {
         "stated": 0,
         "tried": 0,
+        "red": 0,
         "untried": 0,
         "plays_sha256": hashlib.sha256((tree / "validation" / "plays.json").read_bytes()).hexdigest(),
+        "plan_sha256": None,
+        "ledger_sha256": None,
     }
     assert token["overridden"] is False
 

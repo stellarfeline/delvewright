@@ -268,7 +268,12 @@ mod tests {
         }
         walk(&root, &mut files);
         files.sort();
-        let names = ["process::Command", "process::Stdio", "process::Child"];
+        let names = [
+            "process::Command",
+            "process::Stdio",
+            "process::Child",
+            "process::{",
+        ];
         let mut starts: Vec<String> = Vec::new();
         for f in &files {
             let text = std::fs::read_to_string(f).unwrap();

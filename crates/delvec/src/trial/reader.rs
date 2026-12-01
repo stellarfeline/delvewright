@@ -258,12 +258,8 @@ impl Observed {
         };
         Observed {
             minecraft: word_after("Loading Minecraft "),
-            packtest: log.lines().find_map(|l| {
-                let t = l.trim_start_matches(|c: char| c.is_whitespace() || c == '-');
-                t.strip_prefix("packtest ")
-                    .map(|v| v.trim().to_string())
-                    .filter(|_| l.trim_start().starts_with('-'))
-            }),
+            // The mod list row, behind compose's `trial-1  | ` prefix.
+            packtest: word_after("- packtest "),
             toolserver_image: word_after("instrument: toolserver_image="),
             server_jar_sha256: word_after("server_jar_sha256="),
         }
@@ -355,7 +351,7 @@ mod tests {
 
     #[test]
     fn the_instrument_line_is_read() {
-        let log = "Loading Minecraft 1.21.11 with Fabric Loader 0.19.3\n\t- packtest 2.4.0\n==> packtest: instrument: toolserver_image=sha256:ab server_jar_sha256=cd\n";
+        let log = "Loading Minecraft 1.21.11 with Fabric Loader 0.19.3\ntrial-1  | \t- packtest 2.4.0\n==> packtest: instrument: toolserver_image=sha256:ab server_jar_sha256=cd\n";
         let o = Observed::of(log);
         assert_eq!(o.minecraft.as_deref(), Some("1.21.11"));
         assert_eq!(o.packtest.as_deref(), Some("2.4.0"));
