@@ -568,10 +568,9 @@ fn the_exit_table_end_to_end() {
             "play",
             "premise",
             "sha256",
-            "step",
             "verdict"
         ],
-        "a row carries no clock and no host"
+        "a row carries no clock and no host (the recorded line 44 names no step)"
     );
     // A second run with nothing changed starts no server and is still red.
     let o = run(&replay("carry-adventure"), "1", &[]);
