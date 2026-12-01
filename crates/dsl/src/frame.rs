@@ -1,8 +1,9 @@
 //! Stage 5 — frames (spec-0148 §5.2): how far a campaign function's writes
 //! reach where the engine cannot read them exactly.
 //!
-//! A frame belongs to one function under `content/function/` and states, per
-//! fact, the places its computed writes land in and what they may lay there.
+//! A frame belongs to one function under `content/function/` and states the
+//! places its computed writes land in — of blocks and of bodies alike — and
+//! the blocks they may lay there.
 //! Inside it every proof assumes the worst for the claim in hand, on both
 //! sides: a way through it may be shut, a wall of it may be open, and every
 //! block it lays may stand in every cell of it. A frame is the author's word;

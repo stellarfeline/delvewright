@@ -223,6 +223,14 @@ fn a_frame_that_lays_a_lever_beside_a_reader_is_dw1047() {
 #[test]
 fn a_macro_block_in_a_frame_needs_lays() {
     let dir = prefabs_with("frames-lays", &[("anchor/shelf", [1, 4, 1])]);
+    let prefabs = PrefabRegistry::load_dir(&dir).unwrap();
+    let content_codes = |c: &delvewright_dsl::Campaign, body: &str| -> Vec<String> {
+        content::check(c, &prefabs, &content::from_inputs(&f_inputs(body)))
+            .0
+            .into_iter()
+            .map(|d| d.code.to_string())
+            .collect()
+    };
     let body = "$setblock {{pos:anchor/shelf}} $(block)\n";
     let bare = parse_hw(&quests_doc(
         TALK,

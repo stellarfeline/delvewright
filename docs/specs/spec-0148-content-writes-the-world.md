@@ -72,7 +72,7 @@ A write has a date only through the story. The engine already dates every effect
 | the same line under a root the party can skip — a trap's payload, an elective trigger, a shop offer, a death bundle, a `when` trigger over an opaque condition — or under an envelope gate no proof leans on | **bounded by what it writes** | nothing that needs it to act; it is taken to have fired wherever that is worse (§5.3) |
 | an uncertain line, whatever reaches it: behind a condition the engine does not read, after a `return`, in a function called conditionally, scheduled, tagged, rewarded by an advancement or run by an enchantment | **bounded by what it writes** | the same |
 | a function that schedules itself, so that it runs every tick or on a cadence | every line of it is uncertain | the same; a write it makes is taken to be possible from world load on |
-| a computed target | **bounded by a declared frame** (§5.2), for Space; `DW1149` for the other three facts | nothing; inside the frame the worst is assumed on both sides |
+| a computed target | **bounded by a declared frame** (§5.2), for Space and for a body made (a striking one inside a volume the content deals, §10); `DW1149` for every other write of the three facts | nothing; inside the frame the worst is assumed on both sides |
 | a function nothing reaches | counted and printed as unreached; its lines are still held to the forms | nothing |
 
 ### 3.1 Where the line against plays falls
@@ -148,10 +148,10 @@ Each is `DW1149`, naming the form that would be read and the story's own surface
 
 ### 5.2 A frame the author declares **[authored, under ADR-0041 §4.3]**
 
-Where a function writes blocks at a target computed at run time, its author says how far that goes, in one object of the stage-5 document beside `conditions[]`:
+Where a function writes at a target computed at run time, its author says how far that goes, in one object of the stage-5 document beside `conditions[]`:
 
 ```
-frames[] { function: "<path>", space: { within: [ <place>, … ], lays: [ "<block>", … ] }, note? }
+frames[] { function: "<path>", within: [ <place>, … ], lays?: [ "<block>", … ], note? }
 ```
 
 - `function` is the path of a file under `content/function/`, as `run` names one; a path nothing holds is `DW1148`. One entry per function; a second is `DW1172`.
@@ -159,7 +159,7 @@ frames[] { function: "<path>", space: { within: [ <place>, … ], lays: [ "<bloc
 - `lays` is the blocks the function's computed writes may lay, each a block of the pinned registry (`DW1172` otherwise). It is taken together with every literal block of those lines, so it is needed only where a line's block is itself not literal; such a line with no `lays` is `DW1149`.
 - The frame covers the function's own Space clauses in a read form whose target is computed or whose block is not literal, and no other: a clause that can be read is read, and a function it calls has its own frame. A frame on a function with no such clause is `DW1173`: a declared thing that binds nothing. A `clone` whose source is computed stays `DW1149` inside a frame: what it copies is whatever stands there, a block carrying a block entity's data among it, and a frame bounds where blocks land, not what a copy carries.
 - The places resolve at the build through the one resolution a `PlaceRef` takes (`Plan::zone_box`, `horizon::place_bounds`); a place naming neither or both of `region` and `place` is `DW0929`, an anchor no piece provides `DW0142`, an unknown place `DW0112`, as for a pulse.
-- A frame is keyed by fact (`space`) so that a second fact is a second key of one object and never a second object; this step defines one.
+- A frame is a region of the world, not a field of one fact: every write of the function whose place is computed lands inside `within` — a block laid or cleared (Space) and a body made (Bodies, a striking body of Harm among them, §8.4, §10). Only Space needs more than the region, the blocks of `lays`; Holdings has no place to bound. So no fact takes a key of its own, and a second fact never takes a second field. (Corrected from a `space` key: the region was the same for every fact, and a key per fact would have repeated it.)
 - `note` is the author's own, read by nothing.
 
 ### 5.3 The worst case, on both sides **[authored]**
@@ -292,7 +292,7 @@ A write whose selector may reach a body the engine owns, otherwise than by its n
 
 Such a body is never something a claim needs: no objective names it and no census counts it (spec-0145 §4.4). It is read only for what it can spoil, by its row.
 
-- **Where it may be** is its frame: for `still`, the cell it is put in; for `falls`, the column beneath that; for `self`, every cell the nav model's own walk of a free body reaches from there (`World::mob_moves`), and everywhere for a type the model does not walk. A body put at a computed position is `DW1149`, as §3 states for a computed target of any fact but Space (round 6 settled the two sentences on §3's).
+- **Where it may be** is its frame: for `still`, the cell it is put in; for `falls`, the column beneath that; for `self`, every cell the nav model's own walk of a free body reaches from there (`World::mob_moves`), and everywhere for a type the model does not walk. A body made at a computed position is bounded by its function's frame: it may be made in any cell of it, and is read from every one (round 8); with no frame it is `DW1149`.
 - **Its row holds while the content leaves it alone.** A born tag whose bodies some line writes by any `change-own` clause but `kill` and a named or offset `teleport` loses every narrowing: those bodies take their type's own row and may be anywhere.
 - **`solid: yes`**: its frame is read as a Space frame laying a full collider (§5.3) — a way may be blocked, and a step may be offered.
 - **`harms: fights`**: an aggro source at the place it is put, read by `DW0478` beside a wave's seats (`nav::aggro_sources`). Whether the fight is fair is the designer's.
