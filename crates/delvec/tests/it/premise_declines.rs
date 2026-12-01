@@ -232,11 +232,15 @@ fn the_graph_declines_are_enumerated() {
         // walks to the step, in that leg's gate state, or from the same walk
         // from the start where that leg gives none. And a block a `when` step
         // sets (spec-0148 §7.2): the stance the bot is walked to and acts
-        // from. The three read one walk from the start (`start_walk`).
+        // from. Four reads: the one walk from the start (`start_walk`); the
+        // walk from every cell the path stands the party in and the walk of
+        // the leg into the step, the two domains one act at a block (a shot
+        // trigger's, a block a `when` step sets) is chosen in
+        // (`ActDomain`); and the walk of the leg into a `when` step's box.
         (
             "compiler/nav/shot.rs",
             ".walk_region(",
-            2,
+            4,
             Question::BotRoute,
         ),
         (

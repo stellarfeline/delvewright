@@ -16,7 +16,7 @@
 //! keeper's room, its door opened when the keeper is spoken to, and a `when`
 //! objective between the talk and the exit.
 
-use crate::content_space::{message, parse_hw, prefabs_with, try_build, verdict};
+use crate::content_space::{RUN, inputs, message, parse_hw, prefabs_with, try_build, verdict};
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -378,4 +378,212 @@ fn a_frame_of_any_origin_and_any_date_over_an_entrys_cell_makes_it_opaque() {
             .unwrap();
         assert_eq!(why(&off), None, "{origin:?} one cell off");
     }
+}
+
+/// `hello-world` with no `when` objective: the keeper's door is opened by
+/// `trigger/w`, a `when` trigger on `condition/c` (whose clauses are `test`)
+/// gated on the flag the talk sets, so the exit is reached only once the
+/// party performs it after the talk (spec-0148 §7.2: a `when` trigger over
+/// entry atoms is an act the party performs); `talk` is the rest of the
+/// talk's bundle.
+fn trigger_campaign(test: &[&str], talk: &str) -> delvewright_dsl::Campaign {
+    trigger_campaign_doing(test, talk, OPEN)
+}
+
+/// [`trigger_campaign`] with `trigger/w`'s bundle `effects`.
+fn trigger_campaign_doing(test: &[&str], talk: &str, effects: &str) -> delvewright_dsl::Campaign {
+    let test: Vec<String> = test.iter().map(|t| format!("{t:?}")).collect();
+    let mut c = parse_hw(&format!(
+        r#"{{
+  "dsl_version": "{DSL_VERSION}",
+  "campaign_id": "hello-world",
+  "stage": "quests",
+  "content": {{
+    "quests": [
+      {{
+        "id": "quest/open-the-door",
+        "trigger": {{ "type": "campaign-start" }},
+        "objectives": [
+          {{ "type": "talk-to", "id": "obj/talk", "npc": "npc/keeper" }},
+          {{ "type": "reach-anchor", "id": "obj/exit", "anchor": "anchor/exit",
+             "radius": 2, "after": ["obj/talk"] }}
+        ],
+        "on_objective_complete": {{ "obj/talk": [
+          {{ "type": "set-flag", "flag": "flag/talked" }}, {talk} ] }},
+        "on_complete": [ {{ "type": "campaign-complete" }} ]
+      }}
+    ],
+    "triggers": [
+      {{ "id": "trigger/w", "on": {{ "on": "when", "condition": "condition/c" }},
+         "requires_flags": ["flag/talked"], "effects": [ {effects} ] }}
+    ],
+    "conditions": [ {{ "id": "condition/c", "subject": "party", "test": [{}] }} ]
+  }}
+}}"#,
+        test.join(", ")
+    ));
+    delvec::compiler::condition::install(&mut c);
+    c
+}
+
+/// The talk's bundle: a word, no door.
+const SAID: &str = r#"{ "type": "narrate", "style": "chat", "text": "Find the way in." }"#;
+
+/// The talk's bundle with a bow and arrows handed and no door.
+fn armed_only() -> String {
+    format!(
+        r#"{SAID}, {{ "type": "give-item", "item": "minecraft:bow", "count": 1 }},
+           {{ "type": "give-item", "item": "minecraft:arrow", "count": 16 }}"#
+    )
+}
+
+/// The exported `when` step that performs `trigger/w`, and the index of the
+/// exit's step after it.
+fn trigger_step(path: &serde_json::Value) -> serde_json::Value {
+    let steps = path["steps"].as_array().unwrap();
+    let w = steps
+        .iter()
+        .position(|s| s["action"] == "when" && s["trigger"] == "trigger/w")
+        .unwrap_or_else(|| panic!("the path performs no `when` trigger: {path:#}"));
+    let exit = steps
+        .iter()
+        .position(|s| s["objective"] == "obj/exit")
+        .unwrap_or_else(|| panic!("no exit step: {path:#}"));
+    assert!(
+        w < exit,
+        "the trigger is performed before the door it opens is walked: {path:#}"
+    );
+    steps[w].clone()
+}
+
+/// spec-0148 §7.2: **a `when` trigger over entry atoms is performed by the
+/// path** — the step carries each block to set with its stance (a use's and
+/// a shot's) or its place (a touch's), and the door the trigger opens is
+/// walked after it. Each attainment is refused as an objective's is: a lever
+/// nobody can reach is `DW0426`, a plate nobody stands on `DW0850`, a target
+/// with no bow in supply `DW1090`.
+#[test]
+fn a_when_trigger_over_entry_atoms_is_performed_and_refused_as_an_objective_is() {
+    // The lever: thrown by hand from a stance.
+    let green = library("trigger-lever", lever);
+    let r = build(&green, &trigger_campaign(&[THROWN], SAID));
+    let path = json(&r, "critical-path.json");
+    let w = trigger_step(&path);
+    println!("the lever's trigger step: {w:#}");
+    let sets = w["sets"].as_array().unwrap();
+    assert_eq!(sets.len(), 1);
+    assert_eq!(sets[0]["input"], "use");
+    assert_eq!(sets[0]["cell"], serde_json::json!([2, 65, 5]));
+    assert!(sets[0]["stand"].is_array(), "a use names its stand");
+    let red = library("trigger-lever-walled", |s| {
+        lever(s);
+        for x in 1..=3 {
+            for y in 1..=3 {
+                for z in 4..=6 {
+                    if [x, y, z] != LEVER {
+                        s.set_cell([x, y, z], PaletteEntry::simple("minecraft:glass"), None);
+                    }
+                }
+            }
+        }
+    });
+    let (code, m) = message(build(&red, &trigger_campaign(&[THROWN], SAID)));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW0426");
+    assert!(m.contains("trigger/w") && m.contains("lever-a"), "{m}");
+
+    // The plate: stood on, the step's place its cell.
+    let green = library("trigger-plate", |s| plate(s, PLATE));
+    let r = build(&green, &trigger_campaign(&[PRESSED], SAID));
+    let w = trigger_step(&json(&r, "critical-path.json"));
+    println!("the plate's trigger step: {w:#}");
+    assert_eq!(w["sets"][0]["input"], "touch");
+    assert_eq!(w["place"]["lo"], serde_json::json!([2, 65, 2]));
+    assert_eq!(w["stand"], serde_json::json!([2, 65, 2]));
+    let red = library("trigger-plate-covered", |s| {
+        plate(s, PLATE);
+        s.set_cell([2, 2, 2], PaletteEntry::simple("minecraft:stone"), None);
+    });
+    let (code, m) = message(build(&red, &trigger_campaign(&[PRESSED], SAID)));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW0850");
+
+    // The target: shot from a stance, with a bow and arrows in supply.
+    let dir = library("trigger-target", target);
+    let r = build(&dir, &trigger_campaign(&[HIT], &armed_only()));
+    let w = trigger_step(&json(&r, "critical-path.json"));
+    println!("the target's trigger step: {w:#}");
+    assert_eq!(w["sets"][0]["input"], "shot");
+    assert!(w["sets"][0]["stand"].is_array());
+    let (code, m) = message(build(&dir, &trigger_campaign(&[HIT], SAID)));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW1090");
+    assert!(m.contains("trigger/w"), "{m}");
+
+    // Two plates for one body: the path's own step cannot be built, and the
+    // plan is refused as for an objective — never a trigger skipped.
+    let dir = library("trigger-two-plates", |s| {
+        plate(s, PLATE);
+        plate(s, PLATE_B);
+    });
+    let prefabs = delvec::compiler::registry::PrefabRegistry::load_dir(&dir).unwrap();
+    let c = trigger_campaign(&[PRESSED, PRESSED_B], SAID);
+    let Err(e) = delvec::compiler::plan::Plan::build(&c, &prefabs) else {
+        panic!("two plates for one body planned");
+    };
+    println!("{}: {}", e.failure.code, e.failure.message);
+    assert_eq!(e.failure.code.to_string(), "DW0850");
+    assert!(
+        e.failure.message.contains("trigger/w"),
+        "{}",
+        e.failure.message
+    );
+}
+
+/// spec-0148 §7.2 with §4.2: **a `when` trigger whose bundle opens the way by
+/// the campaign's own line is performed** — the line is read only at the
+/// build, and the path performs the trigger because its `run` reaches a line
+/// that writes the world's blocks. The door is opened by
+/// `fill {{box:anchor/door}} minecraft:air` in the function the trigger runs,
+/// once the lever is thrown; the step carries the lever's row, and the
+/// region model dates the fill at the trigger's step. With the line deleted
+/// the trigger opens nothing and the exit is refused (`DW0317`).
+#[test]
+fn a_when_trigger_that_opens_the_way_by_a_content_line_is_performed() {
+    let dir = library("trigger-run", lever);
+    let body = "fill {{box:anchor/door}} minecraft:air\n";
+    let campaign = |body: &str| {
+        let mut c = trigger_campaign_doing(&[THROWN], SAID, RUN);
+        delvec::compiler::authored::content::install_reads(
+            &mut c,
+            &delvec::compiler::authored::content::from_inputs(&inputs(body)),
+        );
+        c
+    };
+    let r = try_build(&campaign(body), &dir, &inputs(body));
+    let path = json(&r, "critical-path.json");
+    let w = trigger_step(&path);
+    println!("the trigger step: {w:#}");
+    assert_eq!(w["sets"][0]["input"], "use");
+    assert!(w["sets"][0]["stand"].is_array(), "a use names its stand");
+    // The datapack announces the trigger's firing, the line the step passes on.
+    let out = r.as_ref().unwrap();
+    let fired = out
+        .iter()
+        .filter(|(k, _)| k.ends_with(".mcfunction"))
+        .filter(|(_, v)| {
+            let t = String::from_utf8_lossy(v);
+            t.contains("[dw:complete hello-world trigger/w]")
+        })
+        .count();
+    println!("functions announcing `trigger/w`: {fired}");
+    assert!(fired > 0, "no fired marker for the performed trigger");
+    // The line deleted: nothing opens the door.
+    let (code, m) = message(try_build(
+        &campaign("say nothing\n"),
+        &dir,
+        &inputs("say nothing\n"),
+    ));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW0317");
 }

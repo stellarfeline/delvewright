@@ -185,6 +185,13 @@ pub struct Campaign {
     /// fired anywhere the party can stand and at any time, and no claim leans
     /// on one.
     pub bounded_effects: Vec<BoundedEffect>,
+    /// The functions whose `run`, run exactly once from its bundle, reaches a
+    /// line of the campaign's own functions that writes the world's blocks
+    /// (spec-0148 §4.2), as the compiler's reading of `content/` found them,
+    /// or empty when nothing has read it. Which cells such a line writes is
+    /// read at the build; the path reads only that a trigger whose bundle
+    /// runs one may open a way, as an `open-gate` may.
+    pub space_runs: std::collections::BTreeSet<String>,
 }
 
 /// **An undated line's story effect** (spec-0148 §8.3): the effect the line
@@ -386,6 +393,7 @@ pub fn parse_campaign(raw: &RawCampaign) -> Result<Campaign, Vec<Diagnostic>> {
                 condition_reading: None,
                 made_bodies: Vec::new(),
                 bounded_effects: Vec::new(),
+                space_runs: std::collections::BTreeSet::new(),
             };
             // spec-0016 §3: expand the `ambush` sugar into real environment
             // triggers, ONCE, at the DSL boundary. Every downstream consumer —

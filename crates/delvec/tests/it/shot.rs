@@ -499,3 +499,78 @@ fn the_take_of_rides_and_links_fixes_a_shots_stance() {
         plan.act_stances.get()
     );
 }
+
+/// spec-0148 §7.2, as a `shot` trigger's stance is chosen: **a target in a
+/// half of the room the party is carried to is loosed at from there.** A
+/// stone wall across the room at `z = 7`, past the keeper's door, seals the
+/// exit's end from where the party begins; the keeper's talk carries the
+/// party through it (`teleport` to three cells west of the exit), and the
+/// exit owes the flag the hit
+/// pays. The stance is chosen on the leg into the shot — from the landing —
+/// so the build is green and the step is loosed from a cell of the far half;
+/// before, it was chosen only in the walk from where the party begins, which
+/// never reaches the far end, and the build was `DW1091`. With the carry
+/// removed the stance is still chosen where the path stands the party (the
+/// exit, in the far end), and the build is refused for the leg no walk
+/// makes.
+#[test]
+fn a_shot_where_the_party_is_carried_is_loosed_from_the_leg_into_it() {
+    let carried = |carry: bool| {
+        docs(|_, q| {
+            let t = &mut q["content"]["triggers"][0];
+            t["requires_flags"] = json!(["flag/talked"]);
+            t["effects"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"type": "set-flag", "flag": "flag/hit"}));
+            let quest = &mut q["content"]["quests"][0];
+            let mut talk = vec![json!({"type": "set-flag", "flag": "flag/talked"})];
+            if carry {
+                talk.push(json!({"type": "teleport", "from": "party",
+                                 "to": {"anchor": "anchor/exit", "offset": [-3, 0, 0]}}));
+            }
+            quest["on_objective_complete"]["obj/talk"] = json!(talk);
+            let exit = quest["objectives"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|o| o["id"] == "obj/exit")
+                .unwrap();
+            exit["requires_flags"] = json!(["flag/hit"]);
+            // Its cube kept inside the far end, off the wall.
+            exit["radius"] = json!(1);
+        })
+    };
+    let wall: Vec<(i32, i32, i32)> = (1..=9)
+        .flat_map(|x| (1..=4).map(move |y| (x, y, 7)))
+        .collect();
+    let (c, q) = carried(true);
+    let out = build(&c, &q, &wall).unwrap_or_else(|e| panic!("{e:?}"));
+    let cp = json_at(&out, "critical-path.json");
+    let shot = cp["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["action"] == "trigger" && s["trigger"] == "trigger/hit-the-mark")
+        .unwrap_or_else(|| panic!("the shot is on the path: {cp:#}"))
+        .clone();
+    println!("the shot: {shot}");
+    let stand = shot["stand"].as_array().expect("loosed from a stance");
+    let z = stand[2].as_i64().unwrap();
+    assert!(
+        z >= 8,
+        "loosed from the far end, where the party is: {shot}"
+    );
+    let (c, q) = carried(false);
+    match build(&c, &q, &wall) {
+        Err(BuildFailure::Diagnostic { code, message }) => {
+            println!("{code}: {message}");
+            assert_ne!(
+                code.to_string(),
+                "DW1091",
+                "chosen where the path stands the party"
+            );
+        }
+        other => panic!("with no carry: {:?}", other.map(|_| "a tree")),
+    }
+}
