@@ -609,6 +609,14 @@
           "if block {{pos:anchor/works-lever-b}} minecraft:lever[powered=true]",
           "unless block {{pos:anchor/works-lever-c}} minecraft:lever[powered=true]"
         ]
+      },
+      {
+        "id": "condition/works-target-hit",
+        "note": "The works' target holds the signal of an arrow in its centre: the block's own state, set by a member's shot (spec-0148 §7).",
+        "subject": "party",
+        "test": [
+          "if block {{pos:anchor/works-target}} minecraft:target[power=15]"
+        ]
       }
     ],
     "containers": {
@@ -5133,6 +5141,20 @@
           {
             "after": [
               "obj/enter-the-works"
+            ],
+            "condition": "condition/works-target-hit",
+            "happening": {
+              "text": "an arrow strikes the works' target dead centre",
+              "verb": "learns"
+            },
+            "hint": "A target is set in the vault wall beside its barred door; put an arrow in its centre.",
+            "id": "obj/hit-the-target",
+            "title": "Hit the target",
+            "type": "when"
+          },
+          {
+            "after": [
+              "obj/hit-the-target"
             ],
             "condition": "condition/works-plate-pressed",
             "happening": {
