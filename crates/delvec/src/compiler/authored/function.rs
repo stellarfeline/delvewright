@@ -557,7 +557,12 @@ mod tests {
         );
         assert_eq!(codes("tp @s 0 64 0"), ["DW1149"], "bodies");
         assert_eq!(codes("give @s minecraft:stick"), ["DW1149"], "holdings");
-        assert_eq!(codes("kill @e[type=minecraft:zombie]"), ["DW1149"], "harm");
+        assert_eq!(codes("kill @a"), ["DW1149"], "harm");
+        assert_eq!(
+            codes("kill @e[type=minecraft:zombie]"),
+            ["DW1150"],
+            "harm of a body the engine may own"
+        );
         assert_eq!(codes("weather rain"), ["DW1150"], "engine");
         assert_eq!(codes("reload"), ["DW1151"], "server");
         assert_eq!(codes("stop"), ["DW1147"], "above the level");

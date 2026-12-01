@@ -37,14 +37,14 @@ use super::reading::{Target, TargetKind, WriteReading};
 use super::selector::{Engine, reach, snbt_entries};
 use crate::compiler::bodyclass::{ChangesBlocks, Harms, body_class};
 
-delvewright_dsl::dw_code! {
-    /// `DW0731` (spec-0148 §12, its authored arm): an authored write that
-    /// makes a body that runs commands (a command block or spawner minecart),
-    /// or a falling block that lays a command block or a structure block, or
-    /// carries a block entity's data — the code-injection vectors the
-    /// admission audit refuses in a piece.
-    pub const DW_AUTHORED_FORBIDDEN: DwCode = DwCode::new("DW0731", ExitTier::Build);
-}
+/// `DW0731` (spec-0148 §12, its authored arm): an authored write that makes
+/// a body that runs commands (a command block or spawner minecart), or a
+/// falling block that lays a command block or a structure block, or carries
+/// a block entity's data — the code-injection vectors the admission audit
+/// refuses in a piece. The one code the audit declares
+/// ([`crate::admit::diag::DW_FORBIDDEN`]), tiered for the build.
+pub const DW_AUTHORED_FORBIDDEN: DwCode =
+    DwCode::new(crate::admit::diag::DW_FORBIDDEN, ExitTier::Build);
 
 /// What a clause of this fact writes, in words.
 pub const WRITES: &str = "moves, makes or changes a body (Bodies)";
@@ -106,6 +106,13 @@ pub(super) fn judge(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Optio
     let executor = cx.scope.executor(cx.at);
     let reached = reach(who, &executor, &cx.scope.born);
     let place = r.targets.iter().find(|t| !is_who(t));
+    if place.is_some_and(|t| t.kind == TargetKind::Literal) {
+        return Some(not_read(
+            said,
+            "its place is written as numbers, and a coordinate is the compiler's: name the \
+             place `{{pos:…}}`, or offset from one under `execute positioned {{pos:…}} run`",
+        ));
+    }
     match &reached.engine {
         Engine::Named(id) => {
             let put = row.forms.contains(&Form::PutBody) && cx.scope.one_body.contains(id);
@@ -328,6 +335,32 @@ pub(super) fn read_as(r: &WriteReading<'_>, cx: &Cx<'_>) -> Option<delvewright_d
         return None;
     };
     serde_json::from_value(doc).ok()
+}
+
+/// **Where a `make` puts its body** (spec-0148 §8.3): its type and its
+/// place as a mark, where the clause is a `make` at a named or offset place
+/// of a literal type that is no lightning strike; `None` otherwise.
+pub(super) fn made(r: &WriteReading<'_>) -> Option<(String, delvewright_dsl::Mark)> {
+    if !r.row?.forms.contains(&Form::Make) {
+        return None;
+    }
+    let v = r.values.iter().find(|v| v.arg == "entity")?;
+    if !v.literal {
+        return None;
+    }
+    let ty = super::function::location(v.tokens.first()?);
+    if ty == BOLT {
+        return None;
+    }
+    let t = r.targets.first()?;
+    let (anchor, offset) = match (&t.name, t.kind) {
+        (Some((super::names::NameKind::Pos, id)), TargetKind::Named) => (id.clone(), [0; 3]),
+        (_, TargetKind::Offset) => (r.positioned.clone()?, t.offset?),
+        _ => return None,
+    };
+    let mark =
+        serde_json::from_value(serde_json::json!({"anchor": anchor, "offset": offset})).ok()?;
+    Some((ty, mark))
 }
 
 /// Every body a `make` brings into the world: the type, and each passenger

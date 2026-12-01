@@ -886,6 +886,19 @@ pub fn judge_line(c: &Campaign, content: &Content, line: &str) -> Vec<super::fun
 /// chain of calls. Names stand as their shapes, from the campaign alone
 /// ([`names::stand_in_of`]), as a line read before any coordinate exists.
 pub fn reads(c: &Campaign, content: &Content) -> BTreeMap<String, Vec<QuestEffect>> {
+    read_all(c, content).0
+}
+
+/// [`reads`], and every body a clean `make` of a line something runs brings
+/// into the world (spec-0148 §8.4): a `make` taken to fire wherever that is
+/// worse, so its date is not asked.
+fn read_all(
+    c: &Campaign,
+    content: &Content,
+) -> (
+    BTreeMap<String, Vec<QuestEffect>>,
+    Vec<delvewright_dsl::MadeBody>,
+) {
     let (files, _) = readable(content);
     let own = own_of(&files);
     let ns = crate::compiler::plan::namespace_of(c);
@@ -916,6 +929,7 @@ pub fn reads(c: &Campaign, content: &Content) -> BTreeMap<String, Vec<QuestEffec
     };
     // Each function's read effects, in line order.
     let mut own_reads: BTreeMap<&str, Vec<QuestEffect>> = BTreeMap::new();
+    let mut made = Vec::new();
     for f in &program.functions {
         for (n, line) in &f.lines {
             let at = Some((f.path.as_str(), *n));
@@ -935,6 +949,24 @@ pub fn reads(c: &Campaign, content: &Content) -> BTreeMap<String, Vec<QuestEffec
                 line,
             };
             for r in super::reading::read_parse(parse, line, super::forms::FormTable::pinned()) {
+                if !matches!(scope.when(at), super::certainty::When::Unreached)
+                    && let Some((entity, mark)) = super::bodies::made(&r)
+                {
+                    for (ty, _) in super::bodies::bodies_made(
+                        &entity,
+                        r.values
+                            .iter()
+                            .find(|v| v.arg == "nbt")
+                            .map(|v| v.tokens.join(" "))
+                            .as_deref(),
+                    ) {
+                        made.push(delvewright_dsl::MadeBody {
+                            entity: ty,
+                            at: mark.clone(),
+                            line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
+                        });
+                    }
+                }
                 if let Some(e) = super::bodies::read_as(&r, &cx) {
                     own_reads.entry(f.path.as_str()).or_default().push(e);
                 }
@@ -965,7 +997,7 @@ pub fn reads(c: &Campaign, content: &Content) -> BTreeMap<String, Vec<QuestEffec
             out.entry(door.function.clone()).or_insert(effects);
         }
     }
-    out
+    (out, made)
 }
 
 /// `reached`, in the order a walk of bare calls from `root` meets them.
@@ -1006,7 +1038,8 @@ fn order_of_calls<'p>(
 /// as ([`reads`]), so every proof that walks nested effects reads them at
 /// the run's own place. The loader calls it.
 pub fn install_reads(c: &mut Campaign, content: &Content) {
-    let reads = reads(c, content);
+    let (reads, made) = read_all(c, content);
+    c.made_bodies = made;
     if reads.is_empty() {
         return;
     }

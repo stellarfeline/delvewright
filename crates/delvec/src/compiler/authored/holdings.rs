@@ -28,50 +28,52 @@ use crate::compiler::authored::certainty::Who;
 /// What a clause of this fact writes, in words.
 pub const WRITES: &str = "changes what a player holds (Holdings)";
 
-/// An item stack token read: its id and its components, each `(key, value)`.
+/// An item stack token read: its id and its components, each `(key, value)`,
+/// split at the top level of the `[k=v,…]` list.
 pub fn stack_of(token: &str) -> (String, Vec<(String, String)>) {
     let Some(open) = token.find('[') else {
         return (location(token), Vec::new());
     };
     let id = location(&token[..open]);
-    let body = token[open..].trim();
-    // `[k=v,…]` read as a compound `{k:v,…}`: the same top-level split.
-    let inner = body
+    let inner = token[open..]
+        .trim()
         .strip_prefix('[')
         .and_then(|b| b.strip_suffix(']'))
         .unwrap_or("");
-    let as_compound = format!("{{{}}}", eq_to_colon(inner));
-    let comps = snbt_entries(&as_compound).unwrap_or_default();
-    (id, comps)
-}
-
-/// Each top-level `key=value` of a component list as `key:value`.
-fn eq_to_colon(inner: &str) -> String {
-    let mut out = String::with_capacity(inner.len());
-    let (mut depth, mut quote, mut at_key) = (0i32, None::<char>, true);
-    for ch in inner.chars() {
+    let mut out = Vec::new();
+    let (mut depth, mut quote, mut start) = (0i32, None::<char>, 0usize);
+    let mut eq: Option<usize> = None;
+    let mut push = |part: &str, eq: Option<usize>| {
+        if let Some(e) = eq {
+            out.push((
+                part[..e].trim().to_string(),
+                part[e + 1..].trim().to_string(),
+            ));
+        } else if !part.trim().is_empty() {
+            out.push((part.trim().to_string(), String::new()));
+        }
+    };
+    for (i, ch) in inner.char_indices() {
         if let Some(q) = quote {
             if ch == q {
                 quote = None;
             }
-            out.push(ch);
             continue;
         }
         match ch {
             '"' | '\'' => quote = Some(ch),
             '{' | '[' => depth += 1,
             '}' | ']' => depth -= 1,
-            ',' if depth == 0 => at_key = true,
-            '=' if depth == 0 && at_key => {
-                at_key = false;
-                out.push(':');
-                continue;
+            '=' if depth == 0 && eq.is_none() => eq = Some(i - start),
+            ',' if depth == 0 => {
+                push(&inner[start..i], eq.take());
+                start = i + 1;
             }
             _ => {}
         }
-        out.push(ch);
     }
-    out
+    push(&inner[start..], eq);
+    (id, out)
 }
 
 /// **Judge one write clause of the fact**: the refusal it meets, or `None`

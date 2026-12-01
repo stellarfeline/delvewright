@@ -842,6 +842,32 @@ A lethal volume the content deals (`dealt_by: content`) keeps the tag `dw_caught
 
 The spec stated the second half as "never caught by the selector"; the reading is narrower and stronger: the selector catches no member the engine puts in spectator, and a spectator the selector did catch would take no harm a content line may deal.
 
+## Record: what a `summon`'s data does, and what three authored lines are read as (spec-0148 U7, §11)
+
+A `make` (`summon <type> <pos> [<data>]`) is read for five top-level keys of its data, and three authored forms are read as the story's own verbs (`hand` as `give-item`, `affect-party` as `give-effect`, `strike-here` as `lightning`). The statements about the pinned game those readings rest on.
+
+**Read site**: the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants` from a JDK 21.
+
+| Statement | Read at |
+|---|---|
+| `Tags` gives the body its tags | `Entity.load(ValueInput)` reads `Tags` with a string-set codec into `Entity.tags` |
+| `NoGravity` turns gravity off | `Entity.load(ValueInput)` reads the boolean `NoGravity` (default `false`) into `Entity.setNoGravity` |
+| `NoAI` turns a mob's mind off | `Mob.readAdditionalSaveData(ValueInput)` reads the boolean `NoAI` into `Mob.setNoAi`; the engine reads a mob so made as `falls` (the column beneath the place), which holds every place a body with no mind can come to |
+| each of `Passengers` is made at the same place, riding the body | `EntityType.loadEntityRecursive` reads the list `Passengers`, loads each entry by the same method and calls `Entity.startRiding(vehicle, true, false)` on it |
+| a falling block's `BlockState` is the block it lays, and `TileEntityData` the block entity's data it carries | `FallingBlockEntity.readAdditionalSaveData(ValueInput)` reads `BlockState` into its block state and `TileEntityData` into its block-entity compound |
+| a `summon` makes the body from its data with the `id` set to the type | `SummonCommand.createEntity` copies the data, puts the type's id under `id`, and calls `EntityType.loadEntityRecursive` |
+| an integer position a name writes into `summon` or `execute positioned` is the cell's centre on X and Z, its floor on Y | both arguments are `Vec3Argument.vec3()` (`centerCorrect` true); `WorldCoordinates.parseDouble` passes `centerCorrect` for X and Z and `false` for Y; `WorldCoordinate.parseDouble` adds `0.5` to an absolute coordinate written with no `.` when asked. So `summon minecraft:lightning_bolt {{pos:a}}` lands where the `lightning` effect's `summon` (`emit::lightning`, at `nav::cell_center`) does |
+| `effect give <targets> <effect> <seconds>` gives amplifier 0 and shows particles; `… <amplifier>` shows particles; `… <hideParticles>` hides them when `true` | the executors of `EffectCommands.register` call `giveEffect(…, seconds, 0, true)`, `(…, seconds, amplifier, true)` and `(…, seconds, amplifier, !hideParticles)`: the `give-effect` effect's own defaults (amplifier absent = 0, `hide_particles` absent = `false`) |
+
+**The verb and the line, compared** (spec-0148 §11). A form is entered only where the story's verb emits no line the authored clause lacks that a proof rests on:
+
+| Form | The verb's lines | The authored line | Entered |
+|---|---|---|---|
+| `hand` | `give-item` to the party: `function <ns>:grant_<i>` — the `give` and a count that makes an absent member owed their stack on return (`emit::grant`); otherwise `give @a <stack> <count>` | `give @a <stack> [<count>]` | yes: no proof reads the grant's count (`emit::grant` alone writes and reads it); a story item's stack is read bare, a component on it is `DW1149` |
+| `affect-party` | `effect give <who> <effect> <seconds> <amplifier> <hide>` (`emit::effect::effect_give_command`) | `effect give @a <effect> <seconds> [<amplifier>] [<hideParticles>]` | yes: the same command, the defaults read above |
+| `strike-here` | `summon minecraft:lightning_bolt <x+0.5> <y> <z+0.5>` (`emit::lightning`) | `summon minecraft:lightning_bolt {{pos:…}}`, or offset under `execute positioned` | yes: the same cell, read above |
+| `put-party` | a call of the party carry: each member seated on a cell of their own, a member watching a cutscene kept under the camera with the destination as their seat (`emit::teleport`) | `teleport @a {{pos:…}}` | no: the reach and cutscene proofs rest on the seating and the keep, and the line has neither; `DW1149` |
+
 ## Record: what the values of `block_dig`'s `status` and `use_entity`'s `mouse` mean (spec-0147 U1)
 
 The pinned protocol table (`minecraft-data` 3.112.0, `pc/1.21.11/protocol.json`) names the fields and types the values and not what they mean: `block_dig.status` is a `varint`, `use_entity.mouse` a `varint` whose value `2` selects the three position floats and `0` or `2` the `hand`. The values are the ordinals of two enums the server reads with `FriendlyByteBuf.readEnum` and a client writes with `writeEnum`, which is a varint of `Enum.ordinal`.
