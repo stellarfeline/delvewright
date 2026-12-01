@@ -45,6 +45,17 @@ The build stops before a server boots; `check-written-world.py`'s item-entity co
 
 ## Run and stage
 
+**A trial is red or not judged** (`delvec trial`, exit 2 or 3). By symptom:
+
+| Code | Symptom | Repair |
+|---|---|---|
+| `DW1164` | `delvec validate` refuses a play step: a `use-item` held `for` ticks, or a `jump` in the saddle | grant the step (with its `yields`), have the content answer an input a trial can make, or rest the claim on a condition the engine derives |
+| `DW1168` | the outcome or a stated `yields` did not follow; a mount or dismount did not take; a named stack was in no slot; the body died | make the content answer the input the row names, restate the steps as a player makes them, raise `within`, or grant what takes skill, luck or a creature's choice |
+| `DW1169` | a cell near the play changed that no input sets | move what the play does away from the world, or make the change the story's own effect |
+| `DW1170` | the condition already held before the first step | tighten the condition or the `given` until the play is what makes it true |
+| `DW1177` | not judged: the state the build proved was not on the server (a `given` term, an item, the body's mode, a target, a cell moving by itself) | the engine's: report it with the row; do not edit the play to get round it |
+| `DW1178` | not judged: the trial did not run as planned (no load, a refused resource, a hang, another instrument, a tree that does not hash to its plan) | rebuild the tree, check Docker and `EULA=TRUE`; a refused resource is your content's, named in the load check |
+
 **A bot step times out with "objective … did not complete".** Read the rest of that line before touching the campaign. The bot reports the server's own answer to the `/trigger` it sent: *the server ANSWERED …* means the trigger reached the delve and a datapack guard consumed it — a re-used world whose scoreboard already carries the objective does exactly this, so run `fresh-volumes.sh --project <id>` and re-run before believing the content is at fault. *The server never answered …* means the command never got there and the failure is the harness's, not the delve's.
 
 **`failed to read dockerfile: open Dockerfile.delve`.** The build tree is outside the engine's `validation/`, on the one path that resolves the Dockerfile against the tree: a bare `docker compose` on the `play` or `playtest` profile with no `DELVE_DOCKERFILE` exported. `packtest-run.sh`, `bot-run.sh` and `branch-runs.sh` pass an absolute path and never raise it. Source `.out/env.sh`, which exports `DELVE_OUTPUT` and `DELVE_DOCKERFILE` together — see step 8.

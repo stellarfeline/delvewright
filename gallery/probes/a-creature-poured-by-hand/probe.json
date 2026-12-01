@@ -2,15 +2,20 @@
   "code": "DW1168",
   "patch": [
     {
+      "doc": "content/predicate/count/afloat.json",
+      "op": "add",
+      "value": "{\n  \"condition\": \"minecraft:location_check\",\n  \"predicate\": {\n    \"fluid\": {\n      \"fluids\": \"#minecraft:water\"\n    }\n  }\n}\n"
+    },
+    {
       "doc": "quests.json",
       "op": "add",
       "path": "/content/conditions/-",
       "value": {
-        "id": "condition/creature-in-the-long-hall",
-        "note": "An axolotl is somewhere in the long hall.",
+        "id": "condition/creature-afloat",
+        "note": "An axolotl is in water.",
         "subject": "party",
         "test": [
-          "if entity @e[type=minecraft:axolotl,{{within:area/long-hall}}]"
+          "if entity @e[type=minecraft:axolotl,predicate={{own:count/afloat}}]"
         ]
       }
     },
@@ -31,13 +36,13 @@
         },
         {
           "do": "go",
-          "note": "Down to the basin's slip.",
-          "to": "anchor/long-hall-slip"
+          "note": "Back to the mouth of the bay.",
+          "to": "anchor/east-bay"
         },
         {
           "do": "use-item",
           "item": "minecraft:axolotl_bucket",
-          "note": "The creature poured out by hand."
+          "note": "The creature poured out by hand, bucket water and all."
         }
       ]
     },
@@ -45,13 +50,13 @@
       "doc": "quests.json",
       "op": "replace",
       "path": "/content/plays/1/then/condition",
-      "value": "condition/creature-in-the-long-hall"
+      "value": "condition/creature-afloat"
     },
     {
       "doc": "quests.json",
       "op": "replace",
       "path": "/content/triggers/26/on/condition",
-      "value": "condition/creature-in-the-long-hall"
+      "value": "condition/creature-afloat"
     }
   ],
   "trial": {
@@ -59,5 +64,5 @@
     "step": 2
   },
   "units": [],
-  "why": "The pond carry: the count's play made to scoop the bay's axolotl, carry it to the long hall's basin and pour it out, awaiting the creature in the long hall. A player in adventure mode pours no bucket that carries no `can_place_on`, so the trial is red at the pour, the game not taking the input."
+  "why": "The pond carry: the count's play made to scoop the bay's axolotl, walk back to the mouth of the bay and pour it out, awaiting a creature afloat — a bucket pours its own water. A player in adventure mode pours no bucket that carries no `can_place_on`, so the trial is red at the pour, the game not taking the input."
 }

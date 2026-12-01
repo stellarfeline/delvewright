@@ -118,7 +118,8 @@ def build(delvec: Path, campaign: Path, out: Path, prefabs: Path, label: str) ->
         text=True,
     )
     if r.returncode != 0:
-        sys.stderr.write(r.stderr[-4000:])
+        errors = [ln for ln in r.stderr.splitlines() if re.match(r"(DW\d+ \[error\]|error|internal error)", ln)]
+        sys.stderr.write("\n".join(errors[:20] or r.stderr.splitlines()[-20:]) + "\n")
         die(f"{label}: `delvec build` exited {r.returncode}")
     for line in r.stderr.splitlines():
         if line.startswith("trial packs:"):

@@ -125,7 +125,7 @@ It is not optional and not skippable by going around it: `owner-play.yaml` is th
 
 **A class this build cannot exercise is not in the red list at all.** A row whose class measured zero across the whole declared design is `INAPPLICABLE`, and is printed in its own section. Those rows still go into the report, by class; they do not refuse the build. A row in the RED list is worth stopping for.
 
-**A build that holds a play is refused until a trial has held its premise.** The gate reads the build's `validation/plays.json` and refuses one reason per untried premise (`premise untried: <play> (premise <hash>) rests on …`), whatever the bot's run says; no trial exists yet, so a campaign with a play is looked at under `--stage-anyway`, which prints each premise it overrode on its own `OVERRODE` line, and is not released. Say so in the report.
+**A build that holds a play is admitted only when every premise is tried.** Each premise is in one of three states, read from the build's trial plan and the campaign's `.out/trial-ledger.json` (pass `--campaign`): **tried** (a green trial at what the build holds now) is admitted; **red** is refused naming the play, the code and the step; **untried** is refused (`premise untried: <play> (premise <hash>) rests on …`), whatever the bot's run says. Run the trials (step 10, *Trials*) before the gate. `--stage-anyway` overrides both, printing each premise on its own `OVERRODE` line; a red premise is repaired in the campaign, never by the override. Say in the report which premises were overridden.
 
 To go in anyway on a build the gate refuses, for any reason (red rows, missing proofs, a stand-in):
 

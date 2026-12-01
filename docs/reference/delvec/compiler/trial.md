@@ -10,25 +10,25 @@ A trial (spec-0149) is one run of one play on the pinned game, by one PackTest t
 
 | Code | Meaning |
 |------|---------|
-| `DW1164` | **A performed step no trial can perform** (spec-0149 §4), validation tier, over every performed step of every play, at `/content/plays/<i>/steps/<j>`: a `use-item` held `for` ticks (no command releases a held use), or a `jump` between a `mount` and its `dismount` (the test body's jump is its own, never the vehicle's). The message names the arm and the remedies: grant the step where its kind may be granted, have the content answer an input a trial can make, or rest the claim on a condition the engine derives. `compiler::trial::check` raises it from `delvec validate`. Each arm is an open capability gap, a row of `docs/playtest-findings.json`. Asserted by `crates/delvec/tests/it/trial_pack.rs`. |
+| `DW1164` | **A performed step no trial can perform** (spec-0149 §4), validation tier, over every performed step of every play, at `/content/plays/<i>/steps/<j>`: a `use-item` held `for` ticks (no command releases a held use), or a `jump` between a `mount` and its `dismount` (the test body's jump is its own, never the vehicle's). The message names the arm and the remedies: grant the step where its kind may be granted, have the content answer an input a trial can make, or rest the claim on a condition the engine derives. `compiler::trial::check` raises it from `delvec validate`. Each arm is an open capability gap, a row of `docs/playtest-findings.json`. Asserted by `crates/delvec/tests/it/trial_pack.rs`. Proven live by the gallery probes `a-bow-held-and-loosed` and `a-jump-in-the-saddle`. |
 
 ### DW1168 — the play did not do what it states (`compiler::trial`; error; exit 2)
 
 | Code | Meaning |
 |------|---------|
-| `DW1168` | **The play did not do on the pinned game what it states** (spec-0149 §13), a verdict of `delvec trial` over the one play tried: `then` not held within `within` + 1 ticks of the last step (with the first input the game did not take, where one was not), a stated `yields` not held in its window, a stack a step names in no slot, a `mount` that did not seat the body or a `dismount` that did not unseat it, or the body died. The line table of `validation/trial-plan.json` maps each such line to this code, its arm and its step. Asserted by `crates/delvec/tests/it/trial_pack.rs`. |
+| `DW1168` | **The play did not do on the pinned game what it states** (spec-0149 §13), a verdict of `delvec trial` over the one play tried: `then` not held within `within` + 1 ticks of the last step (with the first input the game did not take, where one was not), a stated `yields` not held in its window, a stack a step names in no slot, a `mount` that did not seat the body or a `dismount` that did not unseat it, or the body died. The line table of `validation/trial-plan.json` maps each such line to this code, its arm and its step. Asserted by `crates/delvec/tests/it/trial_pack.rs`. Proven live by the gallery's trial probes `a-creature-poured-by-hand` (the pour not taken) and `a-yield-the-game-does-not-give` (the yield arm), judged by the `gallery trials` job. |
 
 ### DW1169 — a watched cell changed (`compiler::trial`; error; exit 2)
 
 | Code | Meaning |
 |------|---------|
-| `DW1169` | **A watched cell changed that no input sets and no write of the engine reaches** (spec-0149 §5), a verdict of `delvec trial` over every compared cell of the one play tried: after the outcome held, a cell of a step's watched box (its stance and target grown by two) differs from its strict copy, less an entry's own, the engine's own and a block entity's. One line a cell, so the failing line names the cell. Asserted by `crates/delvec/tests/it/trial_pack.rs`. |
+| `DW1169` | **A watched cell changed that no input sets and no write of the engine reaches** (spec-0149 §5), a verdict of `delvec trial` over every compared cell of the one play tried: after the outcome held, a cell of a step's watched box (its stance and target grown by two) differs from its strict copy, less an entry's own, the engine's own and a block entity's. One line a cell, so the failing line names the cell. Asserted by `crates/delvec/tests/it/trial_pack.rs`. Proven live by the gallery's trial probe `a-slip-dropped-on-a-plate-nobody-named`. |
 
 ### DW1170 — the condition already held (`compiler::trial`; error; exit 2)
 
 | Code | Meaning |
 |------|---------|
-| `DW1170` | **The `then` condition held before the first step** (spec-0149 §3, phase 6), a verdict of `delvec trial` over the one play tried: the play is not what brings it about. Asserted by `crates/delvec/tests/it/trial_pack.rs`. |
+| `DW1170` | **The `then` condition held before the first step** (spec-0149 §3, phase 6), a verdict of `delvec trial` over the one play tried: the play is not what brings it about. Asserted by `crates/delvec/tests/it/trial_pack.rs`. Proven live by the gallery's trial probe `a-play-toward-what-already-holds`. |
 
 ### DW1177 — the state the build proved was not established (`compiler::trial`; error; exit 3)
 
