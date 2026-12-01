@@ -446,6 +446,9 @@ pub struct RegionEvents {
     /// ([`PathFiring::armed`]). Empty for a path the region model was handed
     /// without a replay.
     pub armed: Vec<BTreeSet<String>>,
+    /// Every opening an authored line would make that no proof leans on
+    /// (spec-0148 §3.1), kept so a refusal can name the line and its remedy.
+    pub unleaned: Vec<UnleanedOpening>,
 }
 
 impl RegionEvents {
@@ -637,12 +640,145 @@ pub fn edit_events(
     out
 }
 
+/// **A `run` firing** (spec-0148 §3): the effect, the function it names, and
+/// how the path fires it — dated by the region model's own rule, its writes
+/// added once the content's account is read ([`authored_events`]).
+#[derive(Clone, Debug)]
+pub struct RunFiring {
+    /// The effect's pointer.
+    pub at: String,
+    /// The function it names, under `content/function/`.
+    pub function: String,
+    /// The critical-path step it fires at.
+    pub fire_step: usize,
+    /// Whether the party is certain to cause it.
+    pub forced: bool,
+    /// Whether a trigger fires it.
+    pub by_trigger: bool,
+    /// Whether the `run` itself runs exactly once where it fires: no
+    /// `audience` and no `in`, or addressed to the party (spec-0148 §2.2).
+    pub certain: bool,
+    /// The beat it hangs off, in words, for when it is unforced.
+    pub blame: String,
+}
+
+/// The remedy for a write of the campaign's own a proof would need and does
+/// not lean on (spec-0148 §3.1), in words.
+pub const REMEDY: &str = "Date the write: make the line certain — a plain line, with no \
+                          `execute` and no `return` before it, in a function a `run` with no \
+                          `audience` runs from a task's completion or a consequence the party \
+                          cannot skip — or move its condition to the event's gate (the `run` \
+                          effect's `when`)";
+
+/// An opening no proof leans on, kept to be named: the region, and the
+/// authored line that would open it with why it is not leaned on.
+pub type UnleanedOpening = (([i32; 3], [i32; 3]), String);
+
+/// **What the campaign's own lines write, as dated runtime writes**
+/// (spec-0148 §3, §4.2): for every `run` firing, every read write of Space its
+/// function reaches ([`crate::compiler::authored::space::Account::under_run`]),
+/// each decomposed onto the regions it covers whole and registered under the
+/// rule every runtime write takes ([`dated_writes`]): a certain line under a
+/// forced root at the root's step; the same line where the root, the `run` or
+/// the form is not exact, unforced at the root's step; an uncertain line,
+/// unforced from world load on. A write no `run` reaches, in a function an
+/// advancement or an enchantment enters, is unforced from world load on.
+///
+/// Returns the events and every opening the rule drops (an unforced write
+/// may make a region impassable, never passable), each with the line, so a
+/// proof that misses it can say what would have opened it.
+pub(crate) fn authored_events(
+    firings: &[RunFiring],
+    account: &crate::compiler::authored::space::Account,
+    regions: &[([i32; 3], [i32; 3])],
+) -> (Vec<RegionEvent>, Vec<UnleanedOpening>) {
+    use crate::compiler::authored::space::{Dated, decompose};
+    let mut out = Vec::new();
+    let mut dropped = Vec::new();
+    let mut add = |w: &crate::compiler::authored::space::SpaceWrite,
+                   step: usize,
+                   forced: bool,
+                   by_trigger: bool,
+                   why: String| {
+        let writes = decompose(&w.writes, regions);
+        if !forced {
+            for (region, write, _) in &writes {
+                if !write.closes() {
+                    dropped.push((
+                        *region,
+                        format!("the content line {} ({why}). {REMEDY}", w.words()),
+                    ));
+                }
+            }
+        }
+        let blame = format!("the content line {}, {why}. {REMEDY}", w.words());
+        out.extend(dated_writes(writes, step, forced, by_trigger, &|| {
+            blame.clone()
+        }));
+    };
+    for f in firings {
+        for (w, dated) in account.under_run(&f.function, &f.at, f.certain) {
+            match dated {
+                Dated::Certain => add(
+                    w,
+                    f.fire_step,
+                    f.forced,
+                    f.by_trigger,
+                    format!("reached from {}", f.blame),
+                ),
+                Dated::AtRoot => add(
+                    w,
+                    f.fire_step,
+                    false,
+                    false,
+                    if f.certain && w.sure {
+                        format!("reached from {}", f.blame)
+                    } else if w.sure {
+                        format!(
+                            "run by the `run` at `{}`, which runs once for each one it \
+                             addresses and may run for none",
+                            f.at
+                        )
+                    } else {
+                        format!("a `{}`, which may keep what a cell held", w.form.word())
+                    },
+                ),
+                Dated::Uncertain => add(
+                    w,
+                    0,
+                    false,
+                    false,
+                    format!(
+                        "an uncertain line under the `run` at `{}`: {}",
+                        f.at,
+                        account
+                            .certainty
+                            .why_uncertain(&w.function, w.line)
+                            .unwrap_or_else(|| "it is not reached certainly".to_string())
+                    ),
+                ),
+            }
+        }
+    }
+    for w in account.loose() {
+        add(
+            w,
+            0,
+            false,
+            false,
+            "in a function no `run` reaches, entered by an advancement or an enchantment"
+                .to_string(),
+        );
+    }
+    (out, dropped)
+}
+
 pub(in crate::compiler::plan) fn collect_region_events(
     campaign: &Campaign,
     anchors: &BTreeMap<(String, String), ResolvedAnchor>,
     path: &PathFiring,
     ways: &crate::compiler::ways::WayStaging,
-    edit_firings: &mut Vec<EditFiring>,
+    (edit_firings, run_firings): (&mut Vec<EditFiring>, &mut Vec<RunFiring>),
 ) -> Vec<RegionEvent> {
     // spec-0051 §8.6: a bundle rooted in an OPTIONAL quest is one the party
     // may never fire. The exported path plays the finale's closure alone, so
@@ -749,6 +885,22 @@ pub(in crate::compiler::plan) fn collect_region_events(
                 forced,
                 by_trigger,
                 blame: if forced { String::new() } else { blame() },
+            });
+            return;
+        }
+        // spec-0148 §4.2: a `run` is the sixth spelling of a write. What its
+        // function writes is read from the campaign's content at the build;
+        // its firing is dated here, by the same rule as every write, and its
+        // writes are added once the content is read ([`authored_events`]).
+        if let Verb::Run { function, .. } = &e.verb {
+            run_firings.push(RunFiring {
+                at: site.path.clone(),
+                function: function.clone(),
+                fire_step,
+                forced,
+                by_trigger,
+                certain: crate::compiler::authored::space::run_is_certain(e),
+                blame: blame(),
             });
             return;
         }
@@ -975,6 +1127,7 @@ pub(crate) fn region_events_of(
         },
         keep_out: path.keep_out.clone(),
         armed: path.armed.clone(),
+        unleaned: Vec::new(),
     }
 }
 

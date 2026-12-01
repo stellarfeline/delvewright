@@ -46,7 +46,8 @@ A name is read everywhere in a file, quoted strings included, so `{{` cannot sta
 | does not parse, or needs a level above a function's (`op`, `stop`, `ban`, …), a macro line included | `DW1147` | write a command the game parses at `function-permission-level=2` |
 | names an id no pinned registry holds, or one in the campaign's namespace it does not ship | `DW1148` | name a registered id, or ship the file |
 | calls a function that is not the campaign's own | `DW1148` | call `{{own:<path>}}` of a file under `content/function/` (`#` before a tag) |
-| writes blocks (`setblock`, `fill`, `clone`) | `DW1149` | remove the line; the story's documents say it |
+| writes blocks at a coordinate written as numbers | `DW1171` | name the target: `{{pos:…}}`, `{{box:…}}`, or `~x ~y ~z` under `execute positioned {{pos:…}} run` |
+| writes blocks in a form the engine does not read (below) | `DW1149` | write blocks in a form that is read |
 | makes a body (`summon <type> {{pos:…}} [<data>]`, or offset under `execute positioned {{pos:…}} run`) | read; `DW1149` at a computed or numeric place, of a body whose row is solid or changes blocks; `DW0731` of a body that runs commands | name the place; make a body that stays out of the way |
 | writes the content's own bodies (`kill`, `damage`, `effect`, `attribute`, `ride`, `rotate`, `data`, `item`, `teleport` of a selector carrying a tag only content's own `summon`s give) | read | — |
 | writes a body the engine owns, otherwise than by name, or any way but `put-body` | `DW1150` | select only the bodies the content made, by the tag they are born with |
@@ -77,6 +78,24 @@ Admitted enchantment effects: the components `ammo_use`, `armor_effectiveness`, 
 **Calling a function from the story.** `{"type": "run", "function": "<path>"}` in any effect bundle calls the file `content/function/<path>.mcfunction` (the path, with no extension and no namespace) where it stands in the bundle, in the same tick. With no `audience` and no `in` it is one call and the function is promised no executor and no position; with an `audience` (`party`, `actor`, a wave's or an actor's bodies) or an `in` it runs once as each one addressed, at its place. A path the campaign ships nothing at is `DW1148`; `repeat` on it is `DW1102` (a function that wants a cadence schedules itself); a function that calls itself with no count that bounds it is `DW0984`. Take the path from the `{{own:<path>}}` rows of `delvec names`.
 
 At the build, a file whose shipped path the engine also writes, and a store a line of the engine's own names, are `DW1150`: rename the file or the store. A function nothing calls is counted and shipped.
+
+### Writing blocks
+
+A function may lay and clear blocks, and the engine proves every claim again on the world the line leaves: a way it opens is open after it, a floor it lays is stood on, a block it lays is judged by the signal rule beside every block of the world.
+
+**The forms read.** `setblock <pos> <block>` (bare, `replace`, `strict`; `keep` may leave what the cell held), `fill <box> <block>` (bare, `replace`, `strict`; `hollow` lays the faces and clears the inside; `outline` lays the faces; `keep` and `replace <filter>` may leave what a cell held), and `clone <box> <pos>` in one dimension (its copy is what the source holds; `masked` and `filtered` may leave what a cell held; `move` clears the source). The target is a name — `{{pos:…}}`, `{{box:…}}`, two `{{pos:…}}` for a box's corners — or `~x ~y ~z` with whole numbers on a line `execute positioned {{pos:<anchor>}} run …`. The block is a literal state (`minecraft:oak_door[open=true]`) with no data.
+
+**What the story leans on.** A write is dated by the `run` that reaches it, and leaned on only where it is certain:
+
+- the line is the write alone, or the write after `execute positioned {{pos:…}} run`, with no `return` on an earlier line, and it is no macro line;
+- its function is the one a `run` with no `audience` and no `in` (or `audience: party`) names, or one such a function calls with a plain `function {{own:…}}` line;
+- the `run` stands in a bundle the party cannot skip: an objective's or a quest's completion on its path, a consequence it is forced through.
+
+Such a write is the story's: everything after its step stands on it. Every other write — behind a guard, after a `return`, in a function a schedule, a tag, an advancement or an enchantment calls, in a trap's payload or a shop's offer — is taken to have happened or not, whichever is worse for the claim in hand: it may wall a way, it never opens one, and it is never floor. A way, a floor or a door the story needs and only such a line provides is refused by the code that names the claim (`DW0317`, `DW0546`, `DW0311`), with the line: date the write, by making the line certain or by moving its condition to the `run` effect's `when`.
+
+**What stays refused.** `destroy` (it drops what it breaks as items), a block with data (`minecraft:chest{…}`: a container's contents are a `loot[]` fill, a sign's text a `signs[]` entry), a target computed when the line runs, a macro block, a clone across dimensions, `place` and `fillbiome` are `DW1149`; a command block or a structure block is `DW0731`, as in a piece. At the build: a `fill` or a `clone` of more than 32,768 cells is `DW1176` (split it); a write over a block the engine places and keeps — a trap's hardware, a timed gate, a bonfire's rest object, a press block — is `DW1150`; a `clone` whose source may hold a block that carries data is `DW1149`.
+
+The build holds every column a line writes loaded for the session, and prints the `world-write binding:` line and `validation/world-writes.json`: every write clause, read, bounded or unreached, with the reason and the root it is dated at.
 
 ## Conditions: how content reaches the story
 
@@ -789,6 +808,27 @@ A read `changes_blocks` entry names in the dumper every block-write site of the 
 ## Record: the form of a write clause (spec-0148 §2.1)
 
 `crates/delvec/data/write-forms-1.21.11.tsv` names, for a clause end of the four facts (`space`, `bodies`, `holdings`, `harm` in the command write table), the forms a clause ending there may take and the arguments that decide its target; every other argument the clause passes is its value. Its rows are paths of the vendored tree (`commands-1.21.11.json`), read structurally: what each form writes in the game is owed by the round that enters it (spec-0148 U3, U7). `compiler::authored::forms`' test `the_form_table_is_held_to_the_pinned_tree` prints the clause ends of the four facts, the number a row reads by fact, and the number left unread, and `the_clause_ends_of_the_facts_are_the_trees` counts the first a second way, off the raw tree and the write table's text. A row names more than one form where the target decides among them (a `teleport` of one engine body by its name, of the party, or of the content's own bodies); `tp` is a `redirect`, which writes nothing itself while the `teleport` clause it redirects to is read in its place. A position the clause does not name is the source's (`~`), and a body it does not name is the executor (`@s`).
+
+## Record: what `setblock`, `fill` and `clone` write (spec-0148 U3)
+
+`compiler::authored::space` reads each form of §4.1 as the cells it writes and the block it lays there. Each statement it rests on, as the pinned game holds it.
+
+**Read site** (U3): the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants`.
+
+| What the game does | Read site |
+|---|---|
+| every position argument of the three commands is read as loaded: a corner, a source or a destination in a chunk that is not loaded refuses the whole command, before any write | `SetBlockCommand` and `FillCommand` take each position through `BlockPosArgument.getLoadedBlockPos`, which throws `ERROR_NOT_LOADED` unless `ServerLevel.hasChunkAt` and `ERROR_OUT_OF_WORLD` unless `isInWorldBounds`; `CloneCommands.clone` asks `hasChunksAt` of the source box and the destination box and throws `BlockPosArgument.ERROR_NOT_LOADED` |
+| `setblock` with `replace`, bare or `strict`, places the block; `strict` places it with no neighbour update | `SetBlockCommand.setBlock`: `BlockInput.place(level, pos, 2 | (strict ? 816 : 256))`, then `updateNeighboursOnBlockSet` unless strict |
+| `setblock … keep` places only where the cell is empty, and otherwise fails, leaving the cell | the `keep` node's predicate is `LevelReader.isEmptyBlock` of the `BlockInWorld`; `setBlock` throws `ERROR_FAILED` when the predicate does not hold |
+| `setblock … destroy` destroys the cell's block with its drops first | `SetBlockCommand.setBlock` for `Mode.DESTROY`: `ServerLevel.destroyBlock(pos, true)` |
+| a `fill` or a `clone` whose box holds more cells than `max_block_modifications` is refused whole, before any write | `FillCommand.fillBlocks` and `CloneCommands.clone` compare the box's spans' product with `GameRules.MAX_BLOCK_MODIFICATIONS` and throw `ERROR_AREA_TOO_LARGE` |
+| `fill` bare, `replace` or `strict` writes every cell of the box; `keep` and `replace <filter>` write only the cells the predicate admits | `FillCommand.fillBlocks` iterates `BlockPos.betweenClosed` of the box and skips a cell the predicate (`isEmptyBlock` for `keep`, the `block_predicate` for a filter) does not admit |
+| `fill … outline` writes the cells on the box's faces and leaves the inside; `hollow` writes the faces and the inside as `HOLLOW_CORE`, air | `FillCommand$Mode`: `OUTLINE`'s filter returns the block on a face cell and `null` (untouched) inside; `HOLLOW`'s returns the block on a face and `FillCommand.HOLLOW_CORE`, a `BlockInput` of `Blocks.AIR`, inside |
+| `fill … destroy` destroys each cell's block with its drops first | `FillCommand$Mode.DESTROY`'s affector is `ServerLevel.destroyBlock(pos, true)` |
+| `clone` copies each source cell's block, and its block entity's data with its components | `CloneCommands.clone` reads `getBlockEntity`, saves it with `BlockEntity.saveCustomOnly` and its `components()` into `CloneBlockEntityInfo`, and loads both at the destination |
+| `clone … move` clears the source | `CloneCommands.clone` for `Mode.MOVE` writes `Blocks.BARRIER` then `Blocks.AIR` over each source cell |
+
+So `destroy` is a write of Holdings whose stacks are the game's own loot, and a clone of a block entity carries data the engine does not read; both stay refused. A box past `max_block_modifications`, which a delve leaves at its default of 32,768, writes nothing (`DW1176`), and a write into a chunk nothing loads writes nothing (the build holds every written column loaded).
 
 ## Record: when an authored line runs, and as whom (spec-0148 U5, U6)
 

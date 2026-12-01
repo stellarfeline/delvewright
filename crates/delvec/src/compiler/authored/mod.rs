@@ -23,6 +23,7 @@ pub mod forms;
 pub mod function;
 pub mod harm;
 pub mod holdings;
+pub mod ledger;
 pub mod names;
 pub mod reading;
 pub mod resources;
@@ -78,6 +79,8 @@ pub fn code_of(id: &str) -> Option<DwCode> {
         harm::DW_HAZARD_NOTHING_HARMS,
         harm::DW_HARM_OUTSIDE_HAZARD,
         bodies::DW_AUTHORED_FORBIDDEN,
+        space::DW_WRITE_AT_A_NUMBER,
+        space::DW_WRITE_TOO_LARGE,
     ]
     .into_iter()
     .find(|c| c.id() == id)

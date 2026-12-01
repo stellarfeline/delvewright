@@ -394,6 +394,15 @@ pub(super) fn emit_functions(
             cell[0], cell[2], cell[0], cell[2],
         ));
     }
+    // spec-0148 §4.1: the columns every block a campaign's own line writes,
+    // held for the session like a strike's chunk — a `setblock` or a `fill`
+    // into a chunk nothing loads writes nothing. Empty for a campaign whose
+    // content writes no block → setup byte-identical.
+    for (min, max) in plan.authored.bounds() {
+        setup.extend(crate::compiler::commands::forceload_add_lines(
+            min[0], min[2], max[0], max[2],
+        ));
+    }
     // **The ground goes down before any template** — each area's own mass (a
     // derived blockout's region writes, spec-0049 §5), in the order the
     // compile-time model applies it (`crate::compiler::assembled::placed_blocks`):

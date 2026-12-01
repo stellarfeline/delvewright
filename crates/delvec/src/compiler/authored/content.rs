@@ -658,93 +658,6 @@ fn judge_file(
     }
 }
 
-/// Each function file's lines, its names placed, by its path: what
-/// [`program_of`] reads.
-type FunctionLines<'t> = Vec<(String, Vec<(usize, &'t str, Vec<names::Placed>)>)>;
-
-/// The lines of every function file of `files`, from its replaced text in
-/// `named` (in the same order).
-fn function_lines<'t>(
-    files: &[Shipped],
-    named: &'t [(String, BTreeSet<usize>, Vec<names::Placed>)],
-) -> FunctionLines<'t> {
-    files
-        .iter()
-        .zip(named)
-        .filter(|(f, _)| f.kind.dir == "function")
-        .map(|(f, (text, _, placed))| (f.path.clone(), placed_lines(text, placed)))
-        .collect()
-}
-
-/// **Everything a campaign's functions are entered by** (spec-0148 §2.2):
-/// the functions, the function tags, every `run` effect with whom it
-/// addresses, every advancement's reward and every enchantment's
-/// `run_function`.
-fn program_of<'t>(
-    c: &Campaign,
-    ns: &str,
-    files: &[Shipped],
-    lines: &'t FunctionLines<'t>,
-) -> super::certainty::Program<'t> {
-    use super::certainty::{Function, Program};
-    let mut p = Program {
-        ns: ns.to_string(),
-        functions: lines
-            .iter()
-            .map(|(path, ls)| Function {
-                path: path.clone(),
-                lines: ls
-                    .iter()
-                    .map(|(n, text, names)| {
-                        (
-                            *n,
-                            super::reading::Line {
-                                text,
-                                names: names.as_slice(),
-                            },
-                        )
-                    })
-                    .collect(),
-            })
-            .collect(),
-        runs: super::scope::run_doors(c),
-        ..Program::default()
-    };
-    for f in files.iter().filter(|f| f.kind.json) {
-        let Ok(v) = serde_json::from_str::<Value>(&f.text) else {
-            continue;
-        };
-        match f.kind.dir {
-            "tags/function" => {
-                p.tags.insert(f.path.clone(), super::scope::tag_values(&v));
-            }
-            "advancement" => {
-                if let Some(id) = super::scope::reward_of(&v) {
-                    p.rewards.push((
-                        f.rel.clone(),
-                        names::replace(&id, |n| format!("{ns}:{}", n.id)).0,
-                    ));
-                }
-            }
-            "enchantment" => {
-                for id in super::scope::enchantment_runs(&v) {
-                    p.enchantments.push((
-                        f.rel.clone(),
-                        names::replace(&id, |n| format!("{ns}:{}", n.id)).0,
-                    ));
-                }
-            }
-            _ => {}
-        }
-    }
-    for vals in p.tags.values_mut() {
-        for v in vals.iter_mut() {
-            *v = names::replace(v, |n| format!("{ns}:{}", n.id)).0;
-        }
-    }
-    p
-}
-
 /// **Every `run` effect of a campaign** (spec-0144 §9): at every effect root
 /// [`for_each_effect_root`] enumerates and at any nesting depth, with the
 /// stage and the JSON pointer of the effect and the function it names.
@@ -831,8 +744,8 @@ pub fn check(
             |l, col| format!("{}:{l}:{col}", f.rel),
         ));
     }
-    let lines = function_lines(&files, &named);
-    let program = program_of(c, &ns, &files, &lines);
+    let expanded = Expanded::of(&files, &named);
+    let program = expanded.program(c, &ns);
     let scope = super::scope::Scope::of(c, &program, None);
     let judge = Judge {
         ns: &ns,
@@ -854,6 +767,134 @@ pub fn check(
     judge_runs(c, &own, &mut b, &mut diags);
     diags.extend(super::harm::nothing_harms(c, &dealt, false));
     (diags, b)
+}
+
+/// One authored function as the build reads it (spec-0148 §2): every line
+/// with its names expanded in the built world and where each expansion lies.
+#[derive(Clone, Debug)]
+pub struct ExpandedFunction {
+    /// The campaign-relative file.
+    pub rel: String,
+    /// The path under `content/function/`, with no extension.
+    pub path: String,
+    /// Every line, 1-based, expanded, with its names.
+    pub lines: Vec<(usize, String, Vec<names::Placed>)>,
+    /// Every line as written, in order.
+    pub raw_lines: Vec<String>,
+}
+
+/// **Everything a campaign's functions are entered by, expanded** in the
+/// built world: the functions, the function tags' values, and the
+/// advancements' and enchantments' calls ([`super::resources::calls`]). What
+/// the account of authored writes reads (`super::space::Account::read`).
+#[derive(Clone, Debug, Default)]
+pub struct Expanded {
+    /// Every function, in path order.
+    pub functions: Vec<ExpandedFunction>,
+    /// Every function tag, by its path, with its values as written.
+    pub tags: BTreeMap<String, Vec<String>>,
+    /// Every advancement's reward, as `(file, function id)`.
+    pub rewards: Vec<(String, String)>,
+    /// Every enchantment's `run_function`, as `(file, function id)`.
+    pub enchantments: Vec<(String, String)>,
+}
+
+/// **Read `content`'s functions and their doors at the build**, each name
+/// replaced by its expansion in `plan`'s world. A name that does not resolve
+/// is left as written: its refusal is the judgement's.
+pub fn expanded_functions(plan: &Plan, content: &Content) -> Expanded {
+    let (files, _) = readable(content);
+    let named: Vec<_> = files
+        .iter()
+        .map(|f| {
+            named_text(
+                f,
+                |k, id| names::expand(plan, k, id),
+                &mut BTreeMap::new(),
+                &mut Vec::new(),
+                |_, _| String::new(),
+            )
+        })
+        .collect();
+    Expanded::of(&files, &named)
+}
+
+impl Expanded {
+    /// **The functions and their doors of `files`**, each read from its text
+    /// with its names replaced (`named`, in the same order): the one reading
+    /// every consumer of a campaign's functions takes, at validate (names as
+    /// stand-ins of their shapes) and at the build (names expanded).
+    fn of(files: &[Shipped], named: &[(String, BTreeSet<usize>, Vec<names::Placed>)]) -> Expanded {
+        let mut out = Expanded::default();
+        for (f, (text, _, placed)) in files.iter().zip(named) {
+            match f.kind.dir {
+                "function" => out.functions.push(ExpandedFunction {
+                    rel: f.rel.clone(),
+                    path: f.path.clone(),
+                    lines: placed_lines(text, placed)
+                        .into_iter()
+                        .map(|(n, l, p)| (n, l.to_string(), p))
+                        .collect(),
+                    raw_lines: f.text.lines().map(str::to_string).collect(),
+                }),
+                kind @ ("tags/function" | "advancement" | "enchantment") => {
+                    let Ok(v) = serde_json::from_str::<Value>(text) else {
+                        continue;
+                    };
+                    let calls = super::resources::calls(kind, &v);
+                    match kind {
+                        "tags/function" => {
+                            out.tags.insert(f.path.clone(), calls);
+                        }
+                        "advancement" => out
+                            .rewards
+                            .extend(calls.into_iter().map(|c| (f.rel.clone(), c))),
+                        _ => out
+                            .enchantments
+                            .extend(calls.into_iter().map(|c| (f.rel.clone(), c))),
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// **Everything the campaign's functions are entered by** (spec-0148
+    /// §2.2): the one [`super::certainty::Program`] every reading of when a
+    /// line runs is taken over — the Space account's (`super::space`) and
+    /// the three facts' scope (`super::scope`) alike — its `run` doors from
+    /// [`super::certainty::run_doors`].
+    pub fn program(&self, c: &Campaign, ns: &str) -> super::certainty::Program<'_> {
+        use super::certainty::{Function, Program};
+        Program {
+            ns: ns.to_string(),
+            functions: self
+                .functions
+                .iter()
+                .map(|f| Function {
+                    path: f.path.clone(),
+                    lines: f
+                        .lines
+                        .iter()
+                        .map(|(n, t, names)| {
+                            (
+                                *n,
+                                super::reading::Line {
+                                    text: t,
+                                    names: names.as_slice(),
+                                },
+                            )
+                        })
+                        .collect(),
+                })
+                .collect(),
+            tags: self.tags.clone(),
+            runs: super::certainty::run_doors(c),
+            rewards: self.rewards.clone(),
+            enchantments: self.enchantments.clone(),
+        }
+    }
 }
 
 /// **One line judged as a function line of `c`'s content** (spec-0144 §5),
@@ -920,8 +961,8 @@ fn read_all(
             )
         })
         .collect();
-    let lines = function_lines(&files, &named);
-    let program = program_of(c, &ns, &files, &lines);
+    let expanded = Expanded::of(&files, &named);
+    let program = expanded.program(c, &ns);
     let scope = super::scope::Scope::of(c, &program, None);
     let judge = Judge {
         ns: &ns,
@@ -930,7 +971,7 @@ fn read_all(
         scope: Some(&scope),
     };
     // Each function's read effects, in line order.
-    let mut own_reads: BTreeMap<&str, Vec<QuestEffect>> = BTreeMap::new();
+    let mut own_reads: BTreeMap<&str, Vec<(usize, QuestEffect)>> = BTreeMap::new();
     let mut made = Vec::new();
     for f in &program.functions {
         for (n, line) in &f.lines {
@@ -960,10 +1001,18 @@ fn read_all(
                 let redirect = r
                     .row
                     .is_some_and(|row| row.forms == [super::forms::Form::Redirect]);
-                if let Some(n) = fact
+                if let Some(count) = fact
                     && !redirect
                 {
-                    *n += 1;
+                    *count += 1;
+                    counts.clauses.push(FactClause {
+                        file: format!("{DIR}/function/{}.mcfunction", f.path),
+                        function: f.path.clone(),
+                        line: *n,
+                        fact: r.class,
+                        form: super::bodies::form_of(&r, &cx),
+                        target: r.target_kind().map_or("-", |k| k.word()),
+                    });
                     if super::bodies::dated(&cx) {
                         counts.dated += 1;
                     } else {
@@ -990,7 +1039,7 @@ fn read_all(
                 }
                 if let Some(e) = super::bodies::read_as(&r, &cx) {
                     counts.carried += 1;
-                    own_reads.entry(f.path.as_str()).or_default().push(e);
+                    own_reads.entry(f.path.as_str()).or_default().push((*n, e));
                 }
             }
         }
@@ -999,6 +1048,12 @@ fn read_all(
     // order the calls are written.
     let mut out = BTreeMap::new();
     for door in &program.runs {
+        if !matches!(
+            door.audience,
+            super::certainty::RunAudience::Bundle | super::certainty::RunAudience::Party
+        ) {
+            continue;
+        }
         let reached: Vec<&str> = program
             .functions
             .iter()
@@ -1013,7 +1068,14 @@ fn read_all(
             .collect();
         let mut effects = Vec::new();
         for path in order_of_calls(&program, &door.function, &reached) {
-            effects.extend(own_reads.get(path).into_iter().flatten().cloned());
+            effects.extend(
+                own_reads
+                    .get(path)
+                    .into_iter()
+                    .flatten()
+                    .filter(|(n, _)| scope.certainty.dated_under(path, *n, &door.at))
+                    .map(|(_, e)| e.clone()),
+            );
         }
         if !effects.is_empty() {
             out.entry(door.function.clone()).or_insert(effects);
@@ -1029,6 +1091,12 @@ fn read_all(
         }
         if class.harms == Harms::Fights {
             counts.made_fights += 1;
+        }
+        if class.harms == Harms::Strikes {
+            counts.made_strikes += 1;
+        }
+        if class.solid {
+            counts.made_solid += 1;
         }
     }
     counts.hazards = c
@@ -1046,8 +1114,11 @@ fn read_all(
 /// `validation/world-writes.json` this round answers, zeroes included. Every
 /// count is of a clause judged clean; a refused clause is a diagnostic, not a
 /// row.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ThreeFacts {
+    /// Every clause of the three facts judged clean, in file and line order:
+    /// a row of `validation/world-writes.json` each (`super::ledger`).
+    pub clauses: Vec<FactClause>,
     /// Clauses of bodies read or bounded.
     pub bodies: usize,
     /// Clauses of holdings read or bounded.
@@ -1069,6 +1140,11 @@ pub struct ThreeFacts {
     pub made_self: usize,
     /// Bodies made whose row `fights`.
     pub made_fights: usize,
+    /// Bodies made whose row `strikes`.
+    pub made_strikes: usize,
+    /// Bodies made whose row is solid (none in this step: a solid `make` is
+    /// refused until its frame enters the account).
+    pub made_solid: usize,
     /// Lethal volumes the content deals.
     pub hazards: usize,
 }
@@ -1086,10 +1162,30 @@ impl ThreeFacts {
                 "falls": self.made_falls,
                 "self": self.made_self,
                 "fights": self.made_fights,
+                "strikes": self.made_strikes,
+                "solid": self.made_solid,
             },
             "hazards_dealt_by_content": self.hazards,
         })
     }
+}
+
+/// One clause of bodies, holdings or harm a campaign's function holds that
+/// is read or bounded (judged clean).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FactClause {
+    /// The campaign-relative file.
+    pub file: String,
+    /// The function, its path under `content/function/`.
+    pub function: String,
+    /// The 1-based line.
+    pub line: usize,
+    /// Its fact.
+    pub fact: super::WriteClass,
+    /// The form it is read in ([`super::bodies::form_of`]).
+    pub form: &'static str,
+    /// Its target's kind.
+    pub target: &'static str,
 }
 
 /// **The counts of the three facts a campaign's content writes** ([`ThreeFacts`]),
@@ -1143,7 +1239,7 @@ pub fn install_reads(c: &mut Campaign, content: &Content) {
     }
     fn descend(eff: &mut QuestEffect, reads: &BTreeMap<String, Vec<QuestEffect>>) {
         let certain = matches!(
-            super::scope::audience_of(eff),
+            super::certainty::run_audience(eff),
             super::certainty::RunAudience::Bundle | super::certainty::RunAudience::Party
         );
         if let Verb::Run { function, read } = &mut eff.verb {
@@ -1234,8 +1330,8 @@ pub fn ship(
         ));
         name_diags.push(diags);
     }
-    let lines = function_lines(&files, &named);
-    let program = program_of(plan.campaign, &ns, &files, &lines);
+    let expanded = Expanded::of(&files, &named);
+    let program = expanded.program(plan.campaign, &ns);
     let scope = super::scope::Scope::of(plan.campaign, &program, Some(plan));
     let judge = Judge {
         ns: &ns,

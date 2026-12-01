@@ -280,9 +280,55 @@ fn the_verb_and_the_line_agree() {
             &[("content/function/dated.mcfunction", &format!("{line}\n"))],
         ));
         assert_eq!(a, b, "`{name}`: the verb and the line `{line}`");
+        let rows = if a.0 {
+            ledgers_agree(
+                &format!("{name}-verb"),
+                &format!("{name}-line"),
+            )
+        } else {
+            0
+        };
         println!(
-            "{name}: verb and line agree, success {} with codes {:?}",
+            "{name}: verb and line agree, success {} with codes {:?}; {rows} ledger(s) equal",
             a.0, a.1
         );
     }
+}
+
+/// The ledgers a build writes that are the content's own, and so differ
+/// between the verb and the line by what the line is: `content.json` (the
+/// files shipped), `world-writes.json` (a row per authored clause).
+const CONTENT_OWN: [&str; 2] = ["validation/content.json", "validation/world-writes.json"];
+
+/// **Every ledger but the content's own is equal** (spec-0148 §11) between
+/// the build of the verb and the build of the line, a pointer at the run's
+/// read (`…/<i>/read/0`) read as the verb's own (`…/<i>`), since the read
+/// stands where the verb would. Returns the ledgers compared.
+fn ledgers_agree(verb: &str, line: &str) -> usize {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("content-reads");
+    let read = |name: &str| -> BTreeMap<String, String> {
+        let out = root.join(name).join("out").join("validation");
+        let mut m = BTreeMap::new();
+        for e in std::fs::read_dir(&out).unwrap() {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "json") {
+                let rel = format!("validation/{}", p.file_name().unwrap().to_string_lossy());
+                if CONTENT_OWN.contains(&rel.as_str()) {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&p).unwrap().replace("/read/0", "");
+                m.insert(rel, text);
+            }
+        }
+        m
+    };
+    let (a, b) = (read(verb), read(line));
+    assert_eq!(
+        a.keys().collect::<Vec<_>>(),
+        b.keys().collect::<Vec<_>>(),
+        "the same ledgers"
+    );
+    let differ: Vec<&String> = a.keys().filter(|k| a[*k] != b[*k]).collect();
+    assert!(differ.is_empty(), "`{verb}` and `{line}`: ledgers that differ: {differ:?}");
+    a.len()
 }

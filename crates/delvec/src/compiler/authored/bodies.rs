@@ -30,7 +30,6 @@
 use delvewright_dsl::{DwCode, ExitTier};
 
 use super::WriteClass;
-use super::certainty::When;
 use super::forms::{Form, TargetArg};
 use super::function::{Cx, Finding, Said, reaches_proofs};
 use super::reading::{Target, TargetKind, WriteReading};
@@ -82,13 +81,7 @@ pub(super) fn placed(t: Option<&Target>) -> bool {
 /// Whether the line is dated: a certain line in a function reached certainly
 /// from a `run`, and run no other way.
 pub(super) fn dated(cx: &Cx<'_>) -> bool {
-    matches!(
-        cx.scope.when(cx.at),
-        When::Certain {
-            possibly: false,
-            ..
-        }
-    )
+    cx.at.is_some_and(|(f, n)| cx.scope.certainty.dated(f, n))
 }
 
 /// **Judge one write clause of the fact**: the refusal it meets, or `None`
@@ -372,6 +365,51 @@ pub(super) fn made(r: &WriteReading<'_>) -> Option<(String, delvewright_dsl::Mar
     let mark =
         serde_json::from_value(serde_json::json!({"anchor": anchor, "offset": offset})).ok()?;
     Some((ty, mark))
+}
+
+/// **The form a clause judged clean is read in** (spec-0148 §8.3, §9, §10),
+/// where its row names more than one: what the ledger's row says.
+pub(super) fn form_of(r: &WriteReading<'_>, cx: &Cx<'_>) -> &'static str {
+    let Some(row) = r.row else {
+        return "-";
+    };
+    if row.forms.contains(&Form::Make) {
+        let ty = r
+            .values
+            .iter()
+            .find(|v| v.arg == "entity")
+            .and_then(|v| v.tokens.first())
+            .map(|t| super::function::location(t))
+            .unwrap_or_default();
+        let data = r.values.iter().any(|v| v.arg == "nbt");
+        return if ty == BOLT && !data {
+            Form::StrikeHere.word()
+        } else if body_class(&ty).harms == Harms::Strikes {
+            Form::Strike.word()
+        } else {
+            Form::Make.word()
+        };
+    }
+    if row.forms.contains(&Form::Hurt)
+        && r.targets.first().is_some_and(|t| t.tokens == ["@s"])
+        && super::harm::caught_as(cx.parse, r.clause, cx.line).is_some()
+    {
+        return Form::Hurt.word();
+    }
+    let who = r.targets.iter().find(|t| is_who(t));
+    let players = who.is_some_and(|w| {
+        let reached = reach(w, &cx.scope.executor(cx.at), &cx.scope.born);
+        reached.party && reached.players_only
+    });
+    for f in [Form::AffectParty, Form::TurnParty, Form::Hand, Form::Take] {
+        if row.forms.contains(&f) && players {
+            return f.word();
+        }
+    }
+    if row.forms.contains(&Form::PutBody) && who.is_some_and(|w| w.kind == TargetKind::Named) {
+        return Form::PutBody.word();
+    }
+    Form::ChangeOwn.word()
 }
 
 /// Every body a `make` brings into the world: the type, and each passenger

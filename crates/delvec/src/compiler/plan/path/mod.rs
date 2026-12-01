@@ -863,16 +863,29 @@ impl<'a> Plan<'a> {
         cp: &CriticalPath,
     ) -> (RegionEvents, BTreeMap<usize, BTreeSet<usize>>) {
         let mut firings = Vec::new();
+        let mut runs = Vec::new();
         let mut region_events = collect_region_events(
             self.campaign,
             &self.anchors,
             &cp.firing,
             &self.ways,
-            &mut firings,
+            (&mut firings, &mut runs),
         );
         // spec-0134 §6: a by-effect batch's cells, dated at this branch's own
         // `apply-edits` firings.
         region_events.extend(edit_events(&firings, &self.edit_writes));
+        // spec-0148 §4.2: what the content writes, dated at this branch's own
+        // `run` firings.
+        let (authored, unleaned) = if self.authored.is_empty() {
+            (Vec::new(), Vec::new())
+        } else {
+            authored_events(
+                &runs,
+                &self.authored,
+                &crate::compiler::authored::space::known_regions(self),
+            )
+        };
+        region_events.extend(authored);
         region_events.extend(self.shortcuts.iter().map(|sc| {
             RegionEvent::forced(sc.gate_region, RegionWrite::of_block(&sc.gate_block), 0)
         }));
@@ -887,13 +900,12 @@ impl<'a> Plan<'a> {
             &ride_steps(&cp.steps),
             cp.steps.len(),
         );
-        (
-            with_loop_exercises(
-                region_events_of(self.campaign, region_events, &cp.firing, &self.npcs),
-                &cp.loops,
-            ),
-            ancestors,
-        )
+        let mut events = with_loop_exercises(
+            region_events_of(self.campaign, region_events, &cp.firing, &self.npcs),
+            &cp.loops,
+        );
+        events.unleaned = unleaned;
+        (events, ancestors)
     }
 
     /// Whether a gate firing at critical-path step `g` is guaranteed to have fired

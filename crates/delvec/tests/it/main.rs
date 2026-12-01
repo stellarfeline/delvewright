@@ -73,6 +73,7 @@ mod content_gallery;
 mod content_hazard;
 mod content_kinds;
 mod content_reads;
+mod content_space;
 mod continuity;
 mod crosshair;
 mod cutscene_rejoin;

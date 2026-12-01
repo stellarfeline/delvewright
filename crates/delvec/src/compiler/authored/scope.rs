@@ -12,10 +12,10 @@
 
 use std::collections::BTreeSet;
 
-use delvewright_dsl::{Campaign, DealtBy, EffectAudience, QuestEffect, Verb};
+use delvewright_dsl::{Campaign, DealtBy};
 use serde_json::Value;
 
-use super::certainty::{Certainty, Program, RunAudience, RunDoor, When, Who, certainty};
+use super::certainty::{Certainty, Program, When, Who, certainty};
 use super::names::NameKind;
 use super::selector::born_tags;
 use crate::compiler::commands::CommandTree;
@@ -146,94 +146,4 @@ fn items_in(v: &Value, out: &mut BTreeSet<String>) {
         Value::Array(a) => a.iter().for_each(|x| items_in(x, out)),
         _ => {}
     }
-}
-
-/// **Every `run` effect of a campaign, with whom it addresses** (spec-0148
-/// §2.2): at every effect root and any nesting depth, by the effect's pointer.
-pub fn run_doors(c: &Campaign) -> Vec<RunDoor> {
-    fn descend(path: String, eff: &QuestEffect, out: &mut Vec<RunDoor>) {
-        if let Verb::Run { function, .. } = &eff.verb {
-            out.push(RunDoor {
-                at: path.clone(),
-                function: function.clone(),
-                audience: audience_of(eff),
-            });
-        }
-        for (pseg, _key, list) in eff.nested_effect_lists_labeled() {
-            for (j, inner) in list.iter().enumerate() {
-                descend(format!("{path}/{pseg}/{j}"), inner, out);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    delvewright_dsl::for_each_effect_root(c, &mut |site, effs| {
-        for (i, eff) in effs.iter().enumerate() {
-            descend(format!("{}:{}/{i}", site.stage, site.path), eff, &mut out);
-        }
-    });
-    out
-}
-
-/// Whom a `run` effect addresses (spec-0144 §9).
-pub fn audience_of(eff: &QuestEffect) -> RunAudience {
-    match (&eff.audience, &eff.within) {
-        (None, None) => RunAudience::Bundle,
-        (Some(EffectAudience::Party), None) => RunAudience::Party,
-        (Some(EffectAudience::Wave(w)), _) => RunAudience::Bodies(vec![w.as_str().to_string()]),
-        (Some(EffectAudience::Body(a)), _) => RunAudience::Bodies(vec![a.as_str().to_string()]),
-        (Some(EffectAudience::Npc(n)), _) => RunAudience::Bodies(vec![n.as_str().to_string()]),
-        (Some(EffectAudience::Bodies(keys)), _) => RunAudience::Bodies(
-            keys.iter()
-                .map(|k| match k {
-                    delvewright_dsl::BodyKey::Npc(n) => n.npc.as_str().to_string(),
-                    delvewright_dsl::BodyKey::Actor(a) => a.actor.as_str().to_string(),
-                })
-                .collect(),
-        ),
-        _ => RunAudience::Players,
-    }
-}
-
-/// The function an advancement's reward runs, as written.
-pub fn reward_of(v: &Value) -> Option<String> {
-    v.get("rewards")?
-        .get("function")?
-        .as_str()
-        .map(str::to_string)
-}
-
-/// Every function an enchantment's `run_function` effects name, as written.
-pub fn enchantment_runs(v: &Value) -> Vec<String> {
-    fn walk(v: &Value, out: &mut Vec<String>) {
-        match v {
-            Value::Object(o) => {
-                let ty = o.get("type").and_then(Value::as_str);
-                if matches!(ty, Some("minecraft:run_function" | "run_function"))
-                    && let Some(f) = o.get("function").and_then(Value::as_str)
-                {
-                    out.push(f.to_string());
-                }
-                o.values().for_each(|x| walk(x, out));
-            }
-            Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    walk(v, &mut out);
-    out
-}
-
-/// The values of a function tag, as written.
-pub fn tag_values(v: &Value) -> Vec<String> {
-    v.get("values")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|x| match x {
-            Value::String(s) => Some(s.clone()),
-            Value::Object(o) => o.get("id").and_then(Value::as_str).map(str::to_string),
-            _ => None,
-        })
-        .collect()
 }
