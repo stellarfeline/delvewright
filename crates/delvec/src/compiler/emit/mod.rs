@@ -1799,8 +1799,8 @@ fn emit_all(
         let reads = crate::compiler::authored::content::score_reads(
             &crate::compiler::authored::content::from_inputs(input_bytes),
         );
-        let mut b = crate::compiler::condition::binding(plan.campaign, &reads)
-            .with_entries(&entry_judged);
+        let mut b =
+            crate::compiler::condition::binding(plan.campaign, &reads).with_entries(&entry_judged);
         b.skipped = Some(
             skipped
                 .into_iter()

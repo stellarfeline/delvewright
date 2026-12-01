@@ -867,7 +867,9 @@ pub(crate) fn run_names(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> 
     // from the piece's structure, for the entry clauses a `pos` row offers.
     let mut at_anchor: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for pid in delvec::compiler::authored::names::campaign_prefabs(&campaign, &prefabs) {
-        let Some(meta) = prefabs.get(&pid) else { continue };
+        let Some(meta) = prefabs.get(&pid) else {
+            continue;
+        };
         let Some(file) = meta.structure.as_ref().map(|s| s.file.clone()) else {
             continue;
         };
@@ -910,7 +912,9 @@ pub(crate) fn run_names(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> 
                 if !e.is_empty() {
                     v["entries"] = serde_json::Value::Array(
                         e.into_iter()
-                            .map(|(clause, how)| serde_json::json!({ "clause": clause, "how": how }))
+                            .map(
+                                |(clause, how)| serde_json::json!({ "clause": clause, "how": how }),
+                            )
                             .collect(),
                     );
                 }

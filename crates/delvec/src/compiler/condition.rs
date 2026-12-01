@@ -757,7 +757,13 @@ fn entry_form(clause: &Clause, polarity: Polarity, names: &dyn Names) -> Form {
     let value = match polarity {
         Polarity::If => asked,
         Polarity::Unless => match values {
-            [a, b] => if *a == asked { b.clone() } else { a.clone() },
+            [a, b] => {
+                if *a == asked {
+                    b.clone()
+                } else {
+                    a.clone()
+                }
+            }
             _ => {
                 return opaque(
                     "an `unless` of a property with more than two values is any of several",
@@ -2937,12 +2943,37 @@ mod tests {
     fn a_lever_a_plate_and_a_target_are_entry_atoms() {
         use delvewright_dsl::blockshape::{Hold, PlayerInput as I};
         let cases: [(&str, &str, &str, Vec<(I, Hold)>); 5] = [
-            ("if block 0 0 0 minecraft:lever[powered=true]", "powered", "true", vec![(I::Use, Hold::Stays)]),
-            ("unless block 0 0 0 minecraft:lever[powered=true]", "powered", "false", vec![(I::Use, Hold::Stays)]),
-            ("if block 0 0 0 minecraft:stone_pressure_plate[powered=true]", "powered", "true", vec![(I::Touch, Hold::While)]),
-            ("if block 0 0 0 minecraft:target[power=15]", "power", "15", vec![(I::Shot, Hold::Lapses(8))]),
+            (
+                "if block 0 0 0 minecraft:lever[powered=true]",
+                "powered",
+                "true",
+                vec![(I::Use, Hold::Stays)],
+            ),
+            (
+                "unless block 0 0 0 minecraft:lever[powered=true]",
+                "powered",
+                "false",
+                vec![(I::Use, Hold::Stays)],
+            ),
+            (
+                "if block 0 0 0 minecraft:stone_pressure_plate[powered=true]",
+                "powered",
+                "true",
+                vec![(I::Touch, Hold::While)],
+            ),
+            (
+                "if block 0 0 0 minecraft:target[power=15]",
+                "power",
+                "15",
+                vec![(I::Shot, Hold::Lapses(8))],
+            ),
             // A stone button is set by a hand, and its value lapses.
-            ("if block 0 0 0 stone_button[powered=true]", "powered", "true", vec![(I::Use, Hold::Lapses(20))]),
+            (
+                "if block 0 0 0 stone_button[powered=true]",
+                "powered",
+                "true",
+                vec![(I::Use, Hold::Lapses(20))],
+            ),
         ];
         for (clause, property, value, by) in cases {
             let Form::Entry(e) = entry(clause) else {
@@ -2950,7 +2981,11 @@ mod tests {
             };
             println!("{clause}: {e:?}");
             assert_eq!(e.anchor, "lever-a", "{clause}");
-            assert_eq!((e.property.as_str(), e.value.as_str()), (property, value), "{clause}");
+            assert_eq!(
+                (e.property.as_str(), e.value.as_str()),
+                (property, value),
+                "{clause}"
+            );
             assert_eq!(e.attained_by, by, "{clause}");
         }
         // An unpressed button is no act's value: it holds as assembled.
@@ -2966,13 +3001,34 @@ mod tests {
     #[test]
     fn a_block_clause_the_engine_cannot_lean_on_is_opaque_with_its_reason() {
         let cases = [
-            ("if block 0 0 0 minecraft:iron_door[open=true]", "no input of a member sets"),
-            ("if block 0 0 0 minecraft:lever[powered=true,face=wall]", "exactly one property"),
-            ("unless block 0 0 0 minecraft:target[power=15]", "more than two values"),
-            ("if block 0 0 0 minecraft:candle[lit=true]", "does not read what an input sets"),
-            ("if block 0 0 0 #minecraft:buttons[powered=true]", "exactly one property"),
-            ("if block 1 2 3 minecraft:lever[powered=true]", "one `{{pos:…}}` name"),
-            ("if block 0 0 0 minecraft:lever[open=true]", "no such property"),
+            (
+                "if block 0 0 0 minecraft:iron_door[open=true]",
+                "no input of a member sets",
+            ),
+            (
+                "if block 0 0 0 minecraft:lever[powered=true,face=wall]",
+                "exactly one property",
+            ),
+            (
+                "unless block 0 0 0 minecraft:target[power=15]",
+                "more than two values",
+            ),
+            (
+                "if block 0 0 0 minecraft:candle[lit=true]",
+                "does not read what an input sets",
+            ),
+            (
+                "if block 0 0 0 #minecraft:buttons[powered=true]",
+                "exactly one property",
+            ),
+            (
+                "if block 1 2 3 minecraft:lever[powered=true]",
+                "one `{{pos:…}}` name",
+            ),
+            (
+                "if block 0 0 0 minecraft:lever[open=true]",
+                "no such property",
+            ),
         ];
         for (clause, want) in cases {
             let f = entry(clause);

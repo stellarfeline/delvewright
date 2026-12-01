@@ -163,8 +163,7 @@ pub fn counts(plan: &Plan, judged: &[Judged]) -> Counts {
     }
     for r in Conditions::of(plan.campaign).iter() {
         for (text, a) in &r.clauses {
-            if matches!(a, ClauseAtom::Opaque { .. } | ClauseAtom::Refused)
-                && is_block_clause(text)
+            if matches!(a, ClauseAtom::Opaque { .. } | ClauseAtom::Refused) && is_block_clause(text)
             {
                 c.opaque += 1;
             }
@@ -297,11 +296,8 @@ pub fn check(plan: &Plan, world: &World, judged: &[Judged]) -> Result<Binding, F
                     Some(at)
                 }
                 PlayerInput::Shot => {
-                    let held = |items: &[&str]| {
-                        plan.movement
-                            .first_held(items)
-                            .is_some_and(|s| s <= step)
-                    };
+                    let held =
+                        |items: &[&str]| plan.movement.first_held(items).is_some_and(|s| s <= step);
                     if !(held(crate::compiler::nav::LAUNCHERS)
                         && held(crate::compiler::nav::ARROWS))
                     {
@@ -353,7 +349,8 @@ pub fn check(plan: &Plan, world: &World, judged: &[Judged]) -> Result<Binding, F
                     }
                 },
             };
-            b.rows.push((of.id().to_string(), e.input.name(), e.cell, at));
+            b.rows
+                .push((of.id().to_string(), e.input.name(), e.cell, at));
         }
     }
     Ok(b)
@@ -375,8 +372,12 @@ mod tests {
 
     #[test]
     fn a_block_clause_is_told_by_its_words() {
-        assert!(is_block_clause("if block {{pos:a}} minecraft:lever[powered=true]"));
-        assert!(is_block_clause("unless block {{pos:a}} minecraft:lever[powered=true]"));
+        assert!(is_block_clause(
+            "if block {{pos:a}} minecraft:lever[powered=true]"
+        ));
+        assert!(is_block_clause(
+            "unless block {{pos:a}} minecraft:lever[powered=true]"
+        ));
         assert!(!is_block_clause("if blocks 0 0 0 1 1 1 2 2 2 all"));
         assert!(!is_block_clause("if score {{score:flag/a}} matches 1"));
     }

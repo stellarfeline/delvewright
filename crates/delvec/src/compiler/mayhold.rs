@@ -74,9 +74,11 @@ pub fn writers_of(plan: &Plan, c: [i32; 3]) -> Vec<String> {
     each_write(plan, &mut |region, block, label| {
         let (a, b) = region;
         if (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i])) {
+            let words = label();
             out.insert(match block {
-                Some(b) => format!("{} (laying `{b}`)", label()),
-                None => format!("{} (clearing it)", label()),
+                Some(b) if !words.contains("laying `") => format!("{words} (laying `{b}`)"),
+                Some(_) => words,
+                None => format!("{words} (clearing it)"),
             });
         }
     });
