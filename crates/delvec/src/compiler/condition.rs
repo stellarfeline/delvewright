@@ -813,6 +813,53 @@ fn entry_form(clause: &Clause, polarity: Polarity, names: &dyn Names) -> Form {
     })
 }
 
+/// **Every entry clause over the block `state` at the point `anchor`**
+/// (spec-0148 §13, `delvec names`): each property and value of the block's
+/// id, written as `if block {{pos:<anchor>}} <id>[<property>=<value>]` and
+/// read by the one reading ([`read_clause`]), kept where it is an entry atom
+/// an act attains — in property and value order.
+pub fn entry_clauses(anchor: &str, state: &str) -> Vec<(String, delvewright_dsl::EntryAtom)> {
+    struct One<'a>(&'a str);
+    impl Names for One<'_> {
+        fn story(&self, _: &str, _: &str) -> Option<String> {
+            None
+        }
+        fn place(&self, _: &str) -> Option<String> {
+            None
+        }
+        fn pos(&self, tokens: &str) -> Option<String> {
+            (tokens == "0 0 0").then(|| self.0.to_string())
+        }
+    }
+    let id = state.split_once('[').map_or(state, |(id, _)| id);
+    let Some(props) = delvewright_dsl::blocks::BlockRegistry::v1_21_11().properties(id) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (p, values) in props {
+        for v in values {
+            let Ok(r) = read_clause(
+                CommandTree::pinned(),
+                AtomTable::pinned(),
+                &format!("if block 0 0 0 {id}[{p}={v}]"),
+                Subject::Party,
+                &One(anchor),
+            ) else {
+                continue;
+            };
+            if let Ok(Atom {
+                form: Form::Entry(e),
+                ..
+            }) = r.atom
+                && !e.attained_by.is_empty()
+            {
+                out.push((format!("if block {{{{pos:{anchor}}}}} {id}[{p}={v}]"), e));
+            }
+        }
+    }
+    out
+}
+
 /// A block predicate of one bare id and exactly one property
 /// (`lever[powered=true]`), namespaced: `(id, property, value)`.
 fn one_property(token: &str) -> Option<(String, String, String)> {
