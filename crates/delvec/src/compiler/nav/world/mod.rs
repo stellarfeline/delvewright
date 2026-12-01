@@ -1582,12 +1582,9 @@ impl World {
     /// against a cell the model floods does not remove the water, it lets the water
     /// back in, so a cleared cell the model already knows is wet stays impassable.
     ///
-    /// The one case this does not model is a clear that *opens* a dry region into
-    /// adjacent water — the model would call the new cells dry and the server would
-    /// flood them. Re-deriving the flood needs the block map, which this collision
-    /// view does not carry; until it does, that campaign's route proof is optimistic
-    /// and the limitation is stated here and in `docs/reference/compiler.md` rather
-    /// than left to be discovered.
+    /// A clear that *opens* a dry region into adjacent water floods it through a
+    /// frame the closure derives over the block map (`mayhold::close`,
+    /// spec-0148 §6.2), which reaches here as a flood, not through this method.
     pub(in crate::compiler::nav) fn with_cleared(&self, extra: &BTreeSet<[i32; 3]>) -> World {
         let mut w = World {
             piece: self.piece,
@@ -1716,7 +1713,11 @@ impl World {
         // over open air runs down and is no pool a body swims (spec-0134 §10).
         let held = |c: &[i32; 3]| {
             let below = [c[0], c[1] - 1, c[2]];
-            extra.contains(&below) || self.solid.contains(&below) || self.is_water(below)
+            // Water a fill may never lay, or that may have run off (`unswum`:
+            // an unforced fill, a frame of a fluid's flow), holds nothing up.
+            (extra.contains(&below) && !unswum.contains(&below))
+                || self.solid.contains(&below)
+                || self.is_water(below)
         };
         let unheld: Vec<[i32; 3]> = extra.iter().filter(|c| !held(c)).copied().collect();
         for c in extra {

@@ -50,7 +50,7 @@ fn what_a_when_trigger_writes_is_a_world_the_signal_rule_judges() {
     let c = common::campaign_at(&dir);
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(&c, &prefabs).expect("plan builds");
-    let writes = signal::model_writes(&plan, &[], &[]);
+    let writes = signal::model_writes(&plan, &interned(BTreeMap::new()), &[], &[]);
     // The trigger's own write, by its pointer; the region model may date the
     // same block to a step of the path as well, which is a second write of it.
     let w = writes

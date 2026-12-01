@@ -64,13 +64,9 @@ pub enum RegionWrite {
     /// never standable — is precisely the set that already says otherwise, so this
     /// is a classification the model was missing, not a capability.
     ///
-    /// **What it does not model**: the fluid's spread beyond the written region.
-    /// Vanilla flows a source outward at world-tick; this marks the written cells
-    /// and no more, so the model can under-mark the wet set exactly as
-    /// [`crate::compiler::nav::World::with_cleared`] documents for a clear that opens a dry
-    /// region into adjacent water. Both are the same missing input — a runtime
-    /// block map to re-derive the flood from — and both are stated in
-    /// `docs/reference/compiler.md` rather than left to be discovered.
+    /// This marks the written cells; the fluid's spread beyond them, and the
+    /// water a clear lets in, are frames the closure of what a cell may hold
+    /// derives (`mayhold::close`, [`derived_frames`], spec-0148 §6.2).
     Flood,
     /// Every cell becomes empty: `clear-region`, whose emitted
     /// `fill … minecraft:air` carries no `replace` filter and so removes whatever
@@ -474,6 +470,20 @@ pub struct Frame {
     pub blocks: Vec<String>,
     /// The frame in words, naming what bounds it and the lines it covers.
     pub label: String,
+    /// What bounds it: the author's declaration, or what a block does by
+    /// itself (spec-0148 §5.1, §6.2).
+    pub origin: FrameOrigin,
+}
+
+/// **What bounds a frame** (spec-0148 §5.1, §5.2): one kind of frame, two
+/// origins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FrameOrigin {
+    /// A `frames[]` entry of the campaign's own.
+    Declared,
+    /// What a block does by itself, derived by the engine
+    /// (`mayhold::close`).
+    Derived(crate::compiler::mayhold::Behaviour),
 }
 
 impl Frame {
@@ -812,6 +822,47 @@ pub(crate) fn authored_events(
         );
     }
     (out, dropped)
+}
+
+/// **The frames the engine derives** (spec-0148 §5.1, §6.2): one frame per
+/// cell of `closure` — a cell a fluid may flow into, a falling block or a
+/// member's placing may lay a block in, or a floor block may leave empty
+/// where no write empties it too — each read by every proof as any frame is
+/// (`RegionEvents::frames`). A reader's other state is no frame: it changes
+/// no cell's passage, and the account of what a cell may hold carries it.
+pub(crate) fn derived_frames(closure: &crate::compiler::mayhold::Closure) -> Vec<Frame> {
+    use crate::compiler::mayhold::Behaviour;
+    use delvewright_dsl::blockshape::{Collision, collision_class};
+    let mut out = Vec::new();
+    for d in &closure.derived {
+        if d.behaviour == Behaviour::Kept {
+            continue;
+        }
+        let block = match d.leaves.as_deref() {
+            None => d.write.block.clone(),
+            Some(left) => {
+                // Only footing is at stake: a cell a block leaves empty is
+                // more open, and one a write empties as well is the region
+                // model's own.
+                if d.emptied
+                    || !matches!(
+                        collision_class(left),
+                        Collision::FullCube | Collision::PartialFloor(_) | Collision::Tips
+                    )
+                {
+                    continue;
+                }
+                left.to_string()
+            }
+        };
+        out.push(Frame {
+            region: d.write.region,
+            blocks: vec![block],
+            label: format!("{} (spec-0148 §6.2)", d.write.label),
+            origin: FrameOrigin::Derived(d.behaviour),
+        });
+    }
+    out
 }
 
 pub(in crate::compiler::plan) fn collect_region_events(

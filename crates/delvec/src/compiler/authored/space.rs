@@ -350,6 +350,7 @@ impl Account {
                     region: *b,
                     blocks: f.blocks.clone(),
                     label: f.words(),
+                    origin: crate::compiler::plan::FrameOrigin::Declared,
                 });
             }
         }

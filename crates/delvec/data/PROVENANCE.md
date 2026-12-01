@@ -404,7 +404,8 @@ not third-party reconstructions.
   `unread` where a tick is not read, `rests` where no measure finds the block;
   `kept`, for each reader of the redstone table, whether a state given with no
   signal is kept (`KEPT`: `keeps[powered=false]` for the doors, trapdoors and
-  gates).
+  gates; `reverts[power=0]` for dust and `reverts[powered=false]` for a repeater
+  and a comparator, the state each returns to with no signal).
   **Why it exists**: an entry is a block whose own state a player's input sets
   (ADR-0041 §4.3, spec-0146 §6), and a write is bounded by what the block it lays
   does by itself (spec-0148 §6.2). Consumed by
@@ -1016,7 +1017,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `occlusion-1.21.11.tsv` | `a867d92c5144be884c17c4627735e691fb395b6ab5f0c302cd99e188447c3cc7` |
 | `light-block-1.21.11.tsv` | `78125571c524732059d502b5144307d34dcb62a15c897f3e943f2793a19f4de9` |
 | `redstone-1.21.11.tsv` | `89d9aec6b59532b8bdd52ee80fc701b359aee938e4779422528e16c54427df12` |
-| `block-behaviour-1.21.11.tsv` | `3ddd7af008320c8c41217c6e0ec30c82d8f865cf377088ce30800fa4d2c9adeb` |
+| `block-behaviour-1.21.11.tsv` | `4a425397d72b8724c6fc39c3ea730d523a935e6f51e5f8cdf7c93495c164cac2` |
 | `dispenser-acts-1.21.11.tsv` | `b07dde05f2682edbba2c8b650d7033df6b753c91ef786a87673a635fe7f73d77` |
 | `block-entities-1.21.11.tsv` | `0c302bdc0e3830886accc0c7f1305e65cceae0faf7b936050e1db635ddab2ca0` |
 | `support-1.21.11.tsv` | `c70c0fab67a9c236b7df85f7107a667f4c56f9142f3c1300f7ead807ca45cd4b` |
