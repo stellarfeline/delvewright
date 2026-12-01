@@ -810,8 +810,8 @@ pub(crate) fn authored_events(
 /// never floors one — and the write a proof that needs closure reads,
 /// forced from world load on. A cell a fluid may flow into floods; a cell a
 /// falling block or a member's placing may lay a block in holds it; a cell a
-/// block may leave empty is a wall that is no floor where the block it leaves
-/// is one, and open to the closure.
+/// floor block may leave empty is no footing (an unforced fill), and open to
+/// the closure.
 pub(crate) fn frame_events(
     closure: &crate::compiler::mayhold::Closure,
 ) -> (Vec<RegionEvent>, Vec<RegionEvent>) {
@@ -837,8 +837,18 @@ pub(crate) fn frame_events(
                 let Some(left) = d.leaves.as_deref() else {
                     continue;
                 };
-                let write = RegionWrite::of_block(left);
-                if write.closes() {
+                // Only footing is at stake: the block is the model's where it
+                // stands, and a cell it leaves empty is more open. A block that
+                // is no floor (a door, a fence) adds nothing to passage.
+                use delvewright_dsl::blockshape::{Collision, collision_class};
+                // A cell a write empties as well is the region model's own
+                // to open or keep.
+                if !d.emptied
+                    && matches!(
+                        collision_class(left),
+                        Collision::FullCube | Collision::PartialFloor(_) | Collision::Tips
+                    )
+                {
                     let mut e =
                         RegionEvent::unforced(region, RegionWrite::Fill, 0, blame).laying(left);
                     e.frame = true;

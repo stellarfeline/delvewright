@@ -1713,7 +1713,11 @@ impl World {
         // over open air runs down and is no pool a body swims (spec-0134 §10).
         let held = |c: &[i32; 3]| {
             let below = [c[0], c[1] - 1, c[2]];
-            extra.contains(&below) || self.solid.contains(&below) || self.is_water(below)
+            // Water a fill may never lay, or that may have run off (`unswum`:
+            // an unforced fill, a frame of a fluid's flow), holds nothing up.
+            (extra.contains(&below) && !unswum.contains(&below))
+                || self.solid.contains(&below)
+                || self.is_water(below)
         };
         let unheld: Vec<[i32; 3]> = extra.iter().filter(|c| !held(c)).copied().collect();
         for c in extra {

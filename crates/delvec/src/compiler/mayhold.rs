@@ -274,6 +274,9 @@ pub struct Derived {
     pub write: Write,
     /// For a cell left empty (`write.block` air), the block that leaves it.
     pub leaves: Option<String>,
+    /// For a cell left empty, whether a write the world receives empties it
+    /// too: the block that leaves it is then not always there to stand on.
+    pub emptied: bool,
 }
 
 /// **What the world's blocks do by themselves, closed over** (spec-0148
@@ -420,6 +423,18 @@ pub(crate) fn close_without(
         kept(blocks, &all, &mut rest);
     }
     derived.extend(rest);
+    let derived: BTreeSet<Derived> = derived
+        .into_iter()
+        .map(|mut d| {
+            if d.leaves.is_some() {
+                let c = d.write.region.0;
+                d.emptied = writes
+                    .iter()
+                    .any(|w| delvewright_dsl::blockshape::is_air(&w.block) && w.contains(c));
+            }
+            d
+        })
+        .collect();
     let mut unread: BTreeSet<[i32; 3]> = BTreeSet::new();
     let mut by_state: std::collections::HashMap<(usize, usize), bool> =
         std::collections::HashMap::new();
@@ -563,6 +578,7 @@ fn flows(placed: &Placed, writes: &[Write], out: &mut Vec<Derived>) {
                 format!("`{fluid}` that may flow here once the world's writes are laid"),
             ),
             leaves: None,
+            emptied: false,
         });
     }
 }
@@ -615,6 +631,7 @@ fn falls(
                 behaviour: Behaviour::Falls,
                 write: one(to, &b, format!("`{b}` that may fall here from {}", at(c))),
                 leaves: None,
+                emptied: false,
             });
             y -= 1;
         }
@@ -622,6 +639,7 @@ fn falls(
             behaviour: Behaviour::Falls,
             write: one(c, AIR, format!("nothing: `{b}` may fall from here")),
             leaves: Some(b),
+            emptied: false,
         });
     }
 }
@@ -670,6 +688,7 @@ fn breaks(may: &MayHold<'_>, writes: &[Write], out: &mut Vec<Derived>) {
                         format!("nothing: `{b}` may break here when its support goes"),
                     ),
                     leaves: Some(b.to_string()),
+                    emptied: false,
                 });
             }
         }
@@ -738,6 +757,7 @@ fn member_places(
                     format!("`{item}` a member may place on the water below from a held `{item}`"),
                 ),
                 leaves: None,
+                emptied: false,
             });
         }
     }
@@ -839,6 +859,7 @@ fn kept(blocks: &BlockMap, writes: &[Write], out: &mut Vec<Derived>) {
                     ),
                 ),
                 leaves: None,
+                emptied: false,
             });
         }
     };
