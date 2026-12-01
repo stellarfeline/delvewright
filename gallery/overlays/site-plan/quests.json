@@ -129,6 +129,10 @@
           {
             "function": "dais/drift",
             "type": "run"
+          },
+          {
+            "function": "dais/offer",
+            "type": "run"
           }
         ],
         "trigger": {

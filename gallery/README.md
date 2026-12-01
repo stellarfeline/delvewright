@@ -1096,6 +1096,8 @@ Past the vault, through a doorway in the works' far wall and two steps up, is a 
 
 **A frame over a whole place.** In the `site-plan` overlay, `dais/drift` sets a cobweb at the feet of whoever stands on the dais, a place computed when it runs, and `frames[0]` declares that it lands anywhere in `node/dais` — a whole place, by its id, which nobody walks.
 
+**A lily pad a member may hold.** In the same overlay, `dais/offer` hands a lily pad behind a test the engine does not read. A member holding one may set it on any water, so the engine derives the cell over every water cell as one a pad may stand in, from world load on: a wall to a walk and never floor (the build's `placed by a member` count). The party swims nowhere there, so the overlay builds. The same line in the primary is refused: the hall's pool is swum on the first leg, and a swimmer cannot surface under a pad (`probes/a-lily-pad-the-works-may-hand`, `DW0311`, naming the cell).
+
 ## Why the jobs gate
 
 The gallery's five jobs — pieces, coverage, views, baseline, bot — are each a required status check. `tools/ci/check-required-contexts.py`
