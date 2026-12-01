@@ -872,6 +872,16 @@ pub fn member_placed_blocks(c: &delvewright_dsl::Campaign) -> Vec<String> {
             out.insert(item);
         }
     });
+    // spec-0148 §9: a stack a `hand` of the content's own may put in a
+    // member's hands where no proof leans on it — possibly held.
+    for b in &c.bounded_effects {
+        if let Some(item) = b.effect.give_item() {
+            let item = namespaced(item);
+            if delvewright_dsl::play::item_use_places_block(&item) {
+                out.insert(item);
+            }
+        }
+    }
     out.into_iter().collect()
 }
 

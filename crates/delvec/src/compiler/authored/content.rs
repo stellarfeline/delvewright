@@ -1065,6 +1065,16 @@ fn read_all(
                         effect: e,
                         line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
                     });
+                } else if !matches!(scope.when(at), super::certainty::When::Unreached)
+                    && let Some(e) = super::bodies::possibly_handed(&r)
+                {
+                    // spec-0148 §9: a `hand` no proof leans on — the stack is
+                    // possibly held, which is the worst to a proof that needs
+                    // closure (a lily pad a member may place, §5.1).
+                    bounded.push(delvewright_dsl::BoundedEffect {
+                        effect: e,
+                        line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
+                    });
                 }
             }
         }

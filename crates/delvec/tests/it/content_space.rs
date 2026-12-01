@@ -623,3 +623,28 @@ fn an_undated_effect_or_strike_is_bounded_and_judged_where_it_can_hurt() {
     assert!(msg.contains(&format!("{FILE}:1")), "{msg}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// --- an uncertain hand -----------------------------------------------------------
+
+/// **An uncertain `hand` reaches the blocks a member may place** (spec-0148
+/// §5.1, §9): a lily pad the content may hand, behind a guard, is a block a
+/// member may place on water — a derived frame — although no proof leans on
+/// the stack being held. The same stack never handed is not.
+#[test]
+fn a_lily_pad_an_uncertain_hand_may_give_is_one_a_member_may_place() {
+    let base = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    let placed = |body: &str| {
+        let mut c = base.clone();
+        content::install_reads(&mut c, &content::from_inputs(&inputs(body)));
+        delvec::compiler::mayhold::member_placed_blocks(&c)
+    };
+    assert!(placed("say nothing\n").is_empty());
+    assert_eq!(
+        placed("execute if entity @a run give @a minecraft:lily_pad\n"),
+        ["minecraft:lily_pad"]
+    );
+    assert_eq!(
+        placed("give @a minecraft:frogspawn 2\n"),
+        ["minecraft:frogspawn"]
+    );
+}

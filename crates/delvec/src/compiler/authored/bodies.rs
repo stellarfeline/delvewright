@@ -267,6 +267,23 @@ pub(super) fn read_as(r: &WriteReading<'_>, cx: &Cx<'_>) -> Option<delvewright_d
     read_effect(r, cx)
 }
 
+/// **The stack a `hand` judged clean may put in a member's hands**, as a
+/// `give-item` of it, whatever its date and whomever it addresses
+/// (spec-0148 §9): the bounded reading of a `hand` [`read_as`] does not read,
+/// which no claim leans on and which the account of what a member may hold
+/// takes as possibly held. `None` for any other clause.
+pub(super) fn possibly_handed(r: &WriteReading<'_>) -> Option<delvewright_dsl::QuestEffect> {
+    if !r.row?.forms.contains(&Form::Hand) {
+        return None;
+    }
+    let v = r.values.iter().find(|v| v.arg == "item")?;
+    if !v.literal {
+        return None;
+    }
+    let (item, _) = super::holdings::stack_of(v.tokens.first()?);
+    serde_json::from_value(serde_json::json!({"type": "give-item", "item": item, "count": 1})).ok()
+}
+
 /// **The story effect a clause judged clean stands for, dated or not**: what
 /// [`read_as`] reads a dated line as. For an undated `strike-here` or
 /// `affect-party` it is the bounded reading (spec-0148 §8.3), never installed
