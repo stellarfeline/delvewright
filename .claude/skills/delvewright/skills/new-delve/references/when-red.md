@@ -50,7 +50,7 @@ The build stops before a server boots; `check-written-world.py`'s item-entity co
 | Code | Symptom | Repair |
 |---|---|---|
 | `DW1164` | `delvec validate` refuses a play step: a `use-item` held `for` ticks, or a `jump` in the saddle | grant the step (with its `yields`), have the content answer an input a trial can make, or rest the claim on a condition the engine derives |
-| `DW1168` | the outcome or a stated `yields` did not follow; a mount or dismount did not take; a named stack was in no slot; the body died | make the content answer the input the row names, restate the steps as a player makes them, raise `within`, or grant what takes skill, luck or a creature's choice |
+| `DW1168` | the outcome or a stated `yields` did not follow; a mount or dismount did not take; a named stack was in no slot; the body died | make the content answer the input the outcome rests on (the row names the step the window followed; an input the game did not take is said beside it, and is not always the cause), restate the steps as a player makes them, raise `within`, or grant what takes skill, luck or a creature's choice |
 | `DW1169` | a cell near the play changed that no input sets | move what the play does away from the world, or make the change the story's own effect |
 | `DW1170` | the condition already held before the first step | tighten the condition or the `given` until the play is what makes it true |
 | `DW1177` | not judged: the state the build proved was not on the server (a `given` term, an item, the body's mode, a target, a cell moving by itself) | the engine's: report it with the row; do not edit the play to get round it |
