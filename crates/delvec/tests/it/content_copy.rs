@@ -64,7 +64,10 @@ pub(crate) fn content_codes(dir: &Path) -> Vec<(String, String, String)> {
     let o = run("validate", dir, &[]);
     diags(&o)
         .into_iter()
-        .filter(|(c, _, _)| ("DW1145"..="DW1152").contains(&c.as_str()))
+        .filter(|(c, _, _)| {
+            ("DW1145"..="DW1152").contains(&c.as_str())
+                || ("DW1171"..="DW1176").contains(&c.as_str())
+        })
         .collect()
 }
 

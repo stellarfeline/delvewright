@@ -329,33 +329,69 @@ fn the_vault_is_shut_before_its_line_and_open_after() {
 
 // --- a bridge an uncertain line lays -------------------------------------------
 
-/// **A step only an uncertain line lays is no footing** (spec-0148 §3.1): the
-/// last objective is reached by standing on a plank laid in `anchor/exit`'s
-/// cell. Laid by a plain line at the talk it builds and the exported route
-/// stands on it; laid by the same line behind a guard it is refused, and the
-/// message names the line and the remedy.
+/// The stage-7 edit that takes the doorway's floor out of the built world:
+/// `[4,64,6]..[5,64,6]` becomes oak fence, which a body neither passes
+/// through nor stands on, so the only route needs floor laid at run time.
+fn fence_the_doorway() -> String {
+    serde_json::json!({
+        "dsl_version": DSL_VERSION,
+        "campaign_id": "hello-world",
+        "stage": "world-edits",
+        "content": { "batches": [ {
+            "id": "batch/fence-the-doorway",
+            "area": "area/keep",
+            "note": "the built world has no floor in the doorway, only a rail",
+            "edits": [
+                { "verb": "select", "name": "region/doorway-floor", "shape": {
+                    "kind": "box",
+                    "frame": { "kind": "anchor-relative", "anchor": "anchor/doorstep" },
+                    "min": [0, 0, 0], "max": [1, 0, 0] } },
+                { "verb": "fill", "region": "region/doorway-floor", "recipe": {
+                    "blocks": [ { "block": "minecraft:oak_fence", "weight": 1.0 } ] } }
+            ]
+        } ] }
+    })
+    .to_string()
+}
+
+/// **A floor only an uncertain line lays is no footing** (spec-0148 §3.1):
+/// the doorway's floor is fenced in the built world and laid as planks at the
+/// keeper's talk. Laid by a plain line it builds, as the engine's
+/// `fill-region` there does; laid by the same line behind a guard it is
+/// refused, and the message names the line and the remedy.
 #[test]
-fn a_step_only_an_uncertain_line_lays_is_refused_with_its_remedy() {
-    let dir = prefabs_with("bridge", &[("anchor/perch", [5, 2, 8])]);
-    let c = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/perch", ""));
-    let plain = "setblock {{pos:anchor/exit}} minecraft:oak_planks\n";
-    let out = try_build(&c, &dir, &inputs(plain)).expect("a plank laid by a plain line is footing");
-    let functions: String = out
-        .iter()
-        .filter(|(p, _)| p.ends_with("open.mcfunction"))
-        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
-        .collect();
-    assert!(
-        functions.contains("setblock 5 65 8 minecraft:oak_planks"),
-        "{functions}"
-    );
-    let guarded = "execute if entity @a run setblock {{pos:anchor/exit}} minecraft:oak_planks\n";
-    let (code, msg) = message(try_build(&c, &dir, &inputs(guarded)));
-    assert!(
-        ["DW0546", "DW0311"].contains(&code.as_str()),
-        "{code}: {msg}"
-    );
-    assert!(msg.contains(FILE) && msg.contains("line 1"), "{msg}");
+fn a_floor_only_an_uncertain_line_lays_is_refused_with_its_remedy() {
+    let dir = prefabs_with("bridge", &[("anchor/doorstep", [4, 0, 6])]);
+    let edited = |talk: &str| {
+        let mut raw = RawCampaign {
+            world: hw("world.json"),
+            npcs: hw("npcs.json"),
+            classes: hw("classes.json"),
+            quest_plan: hw("quest-plan.json"),
+            quests: quests_doc(talk, "anchor/exit", ""),
+            dialogue: hw("dialogue.json"),
+            world_edits: None,
+            geometry_brief: None,
+            layout_graph: None,
+            site_plan: None,
+            detail_plan: None,
+            design: None,
+        };
+        raw.world_edits = Some(fence_the_doorway());
+        parse_campaign(&raw).expect("campaign parses")
+    };
+    let verb = r#"{ "type": "fill-region", "region": { "anchor": "anchor/doorstep", "extent": [1, 0, 0] }, "block": "minecraft:oak_planks" }"#;
+    let by_verb = edited(&format!("{OPEN}, {verb}"));
+    assert_eq!(verdict(&try_build(&by_verb, &dir, &BTreeMap::new())), "ok");
+    let c = edited(&format!("{OPEN}, {RUN}"));
+    let plain =
+        "execute positioned {{pos:anchor/doorstep}} run fill ~-1 ~ ~ ~1 ~ ~ minecraft:oak_planks\n";
+    try_build(&c, &dir, &inputs(plain)).expect("a floor laid by a plain line is footing");
+    // A `return` before it may end the function: the line is uncertain.
+    let guarded = format!("execute unless entity @a run return 0\n{plain}");
+    let (code, msg) = message(try_build(&c, &dir, &inputs(&guarded)));
+    assert_eq!(code, "DW0546", "{msg}");
+    assert!(msg.contains(FILE) && msg.contains("line 2"), "{msg}");
     assert!(msg.contains("Date the write"), "{msg}");
     eprintln!("{code}: {msg}");
     let _ = std::fs::remove_dir_all(&dir);
