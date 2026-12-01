@@ -326,29 +326,64 @@ fn centre(c: [i32; 3]) -> String {
     )
 }
 
+/// The eye of a body standing on `stance`, in thousandths: the cell's
+/// centre, 1.62 above its floor.
+pub fn eye_of(stance: [i32; 3]) -> [i64; 3] {
+    [
+        i64::from(stance[0]) * 1000 + 500,
+        i64::from(stance[1]) * 1000 + 1620,
+        i64::from(stance[2]) * 1000 + 500,
+    ]
+}
+
 /// **The point and the face a `use block` is made at** (spec-0149 §4): the
-/// point the proven click is aimed at, moved into the target cell by the
-/// least that makes `BlockPos.containing` answer that cell, and the face of
-/// the cell nearest it. With no aim, the centre of the cell's top face.
-pub fn use_block_at(cell: [i32; 3], aim: Option<[i64; 3]>) -> (String, &'static str) {
+/// ray from `eye` through the point the proven click is aimed at enters the
+/// target cell through one face; the point is where it enters, moved into
+/// the cell by a thousandth of a block on every axis (the least that makes
+/// `BlockPos.containing` answer that cell), and the face is that face. With
+/// no aim, the ray is aimed at the cell's centre; with no eye outside the
+/// cell, the centre of the cell's top face.
+pub fn use_block_at(
+    cell: [i32; 3],
+    eye: Option<[i64; 3]>,
+    aim: Option<[i64; 3]>,
+) -> (String, &'static str) {
     let lo = cell.map(|v| i64::from(v) * 1000);
-    let p = match aim {
-        Some(a) => [0, 1, 2].map(|i| a[i].clamp(lo[i] + 1, lo[i] + 999)),
-        None => [lo[0] + 500, lo[1] + 999, lo[2] + 500],
+    let fallback = ([lo[0] + 500, lo[1] + 999, lo[2] + 500], "up");
+    let aim = aim.unwrap_or([lo[0] + 500, lo[1] + 500, lo[2] + 500]);
+    let (p, face) = match eye {
+        Some(e) if (0..3).any(|i| e[i] < lo[i] || e[i] > lo[i] + 1000) => {
+            // The slab method: the face entered is the axis whose entry is
+            // latest along the ray.
+            let names = [("west", "east"), ("down", "up"), ("north", "south")];
+            let mut best: Option<(f64, usize, bool)> = None;
+            for i in 0..3 {
+                let d = (aim[i] - e[i]) as f64;
+                if e[i] < lo[i] && d > 0.0 {
+                    let t = (lo[i] - e[i]) as f64 / d;
+                    if best.is_none_or(|(b, _, _)| t > b) {
+                        best = Some((t, i, false));
+                    }
+                } else if e[i] > lo[i] + 1000 && d < 0.0 {
+                    let t = (lo[i] + 1000 - e[i]) as f64 / d;
+                    if best.is_none_or(|(b, _, _)| t > b) {
+                        best = Some((t, i, true));
+                    }
+                }
+            }
+            match best {
+                Some((t, i, high)) => {
+                    let at = [0, 1, 2].map(|k| {
+                        let v = e[k] as f64 + (aim[k] - e[k]) as f64 * t;
+                        (v.round() as i64).clamp(lo[k] + 1, lo[k] + 999)
+                    });
+                    (at, if high { names[i].1 } else { names[i].0 })
+                }
+                None => fallback,
+            }
+        }
+        _ => fallback,
     };
-    // The face whose plane the point lies nearest.
-    let faces = [
-        (p[1] - lo[1], "down"),
-        (lo[1] + 1000 - p[1], "up"),
-        (p[2] - lo[2], "north"),
-        (lo[2] + 1000 - p[2], "south"),
-        (p[0] - lo[0], "west"),
-        (lo[0] + 1000 - p[0], "east"),
-    ];
-    let face = faces
-        .iter()
-        .min_by_key(|(d, _)| *d)
-        .map_or("up", |(_, f)| *f);
     (
         format!("{} {} {}", milli(p[0]), milli(p[1]), milli(p[2])),
         face,
@@ -1013,9 +1048,18 @@ fn pack(
         .filter(|(slug, s)| *slug == perf.path && s.play == play.id.as_str())
         .flat_map(|(_, s)| &s.items)
         .collect();
+    // A stack a step of the play yields is never handed: the game gives it,
+    // or the grant does.
+    let yielded_here: BTreeSet<String> = play
+        .steps
+        .iter()
+        .filter_map(|s| s.yields.as_ref())
+        .map(|y| delvewright_dsl::ns_item(&y.item))
+        .collect();
     let handed: BTreeSet<&str> = supplies
         .iter()
         .filter(|i| matches!(i.source, "collect" | "drop"))
+        .filter(|i| !yielded_here.contains(&i.item))
         .map(|i| i.item.as_str())
         .collect();
     for item in &handed {
@@ -1155,9 +1199,13 @@ fn pack(
             Some(*cell),
         );
     }
-    // 8. The steps.
+    // 8. The steps. The body is stood where the play starts: the first
+    // stance a step of it stands on.
     let dw1168 = DW_TRIAL_OUTCOME.id();
     let mut inputs: Vec<usize> = Vec::new();
+    if let Some(first) = perf.steps.iter().find_map(|r| r.stand) {
+        t.guarded(&format!("tp @s {}", foot(first)));
+    }
     for (j, ((s, r), form)) in play.steps.iter().zip(&perf.steps).zip(&forms).enumerate() {
         t.raw("await delay 1t".to_string());
         let stance = r.stand;
@@ -1167,6 +1215,16 @@ fn pack(
         };
         let at_stance =
             |st: Option<[i32; 3]>| st.map_or(String::new(), |c| format!("positioned {} ", foot(c)));
+        // An act carries its own leg (spec-0147 §2.1): on foot, the body is
+        // stood on the act's stance before it, as the route proof walked it
+        // there. From the seat it acts where the vehicle carried it.
+        if form.performed()
+            && s.kind.carries_a_leg()
+            && !mounted[j]
+            && let Some(st) = stance
+        {
+            t.guarded(&format!("tp @s {}", foot(st)));
+        }
         // The target, present.
         if form.performed() || *form == Form::Rotate {
             match (&r.target, &tgt_sel) {
@@ -1277,7 +1335,7 @@ fn pack(
             }
             Form::UseBlock => {
                 let cell = r.target.as_ref().and_then(aimed_cell).unwrap_or_default();
-                let (point, face) = use_block_at(cell, r.aim);
+                let (point, face) = use_block_at(cell, stance.map(eye_of), r.aim);
                 t.guarded(&format!("rotate @s facing {point}"));
                 input(&mut t, format!("dummy @s use block {point} {face}"));
                 inputs.push(j);
@@ -1751,13 +1809,23 @@ mod tests {
     fn a_use_block_is_made_inside_the_cell_on_the_face_it_was_aimed_at() {
         // Aimed at the top face of cell (10, 64, -3): the point is pulled a
         // thousandth inside the cell, and the face is `up`.
-        let (p, face) = use_block_at([10, 64, -3], Some([10_500, 65_000, -2_500]));
+        // From above, aimed at the middle of the top face: the ray enters
+        // through `up`, a thousandth inside the cell.
+        let (p, face) = use_block_at(
+            [10, 64, -3],
+            Some([10_500, 66_620, -2_500]),
+            Some([10_500, 65_000, -2_500]),
+        );
         assert_eq!(p, "10.5 64.999 -2.5");
         assert_eq!(face, "up");
-        let (p, face) = use_block_at([10, 64, -3], Some([10_000, 64_500, -2_500]));
+        // From the west at eye height, aimed at the cell's centre.
+        let (p, face) = use_block_at([10, 64, -3], Some([8_500, 64_500, -2_500]), None);
         assert_eq!(p, "10.001 64.5 -2.5");
         assert_eq!(face, "west");
-        let (_, face) = use_block_at([0, 0, 0], None);
+        // From below, a canopy over the head.
+        let (_, face) = use_block_at([0, 70, 0], Some(eye_of([0, 67, 0])), None);
+        assert_eq!(face, "down");
+        let (_, face) = use_block_at([0, 0, 0], None, None);
         assert_eq!(face, "up");
     }
 
