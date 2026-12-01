@@ -1,0 +1,15 @@
+{
+  "criteria": {
+    "scooped": {
+      "conditions": {
+        "item": {
+          "items": "minecraft:axolotl_bucket"
+        }
+      },
+      "trigger": "minecraft:filled_bucket"
+    }
+  },
+  "rewards": {
+    "function": "gallery:count/mark"
+  }
+}

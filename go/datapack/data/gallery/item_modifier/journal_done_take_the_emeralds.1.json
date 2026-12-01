@@ -1,0 +1,15 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "fallback": "We read the label under the case before we took a single stone.",
+          "translate": "delve.gallery.fx.trig.read-the-label.1.outcome"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "actions": [
+    {
+      "action": {
+        "command": "/trigger dw.dlg_warden set 1",
+        "type": "minecraft:run_command"
+      },
+      "label": {
+        "fallback": "Understood.",
+        "translate": "delve.gallery.dlg.warden.warden-root.opt.0.label"
+      }
+    }
+  ],
+  "after_action": "close",
+  "body": [
+    {
+      "contents": {
+        "fallback": "\"The wall is the exhibit,\" he says. \"Not what is behind it.\"",
+        "translate": "delve.gallery.dlg.warden.warden-root.text"
+      },
+      "type": "minecraft:plain_message"
+    }
+  ],
+  "can_close_with_escape": true,
+  "columns": 1,
+  "title": {
+    "fallback": "The Warden",
+    "translate": "delve.gallery.npc.warden.name"
+  },
+  "type": "minecraft:multi_action"
+}

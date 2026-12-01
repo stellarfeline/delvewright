@@ -1,0 +1,16 @@
+{
+  "by_model": {
+    "drowned_outer_layer": 1,
+    "player": 1,
+    "player_slim": 1
+  },
+  "declared": 3,
+  "examined": 3,
+  "instrument_revision": "01a5a49b1dc711b30f5bfc1d31a6f26cc54ce5b2",
+  "refused": 0,
+  "rows_declared": 1,
+  "rows_judged": 1,
+  "skins_declared": 2,
+  "skins_judged": 2,
+  "table": "model-parts-1.21.11.json"
+}

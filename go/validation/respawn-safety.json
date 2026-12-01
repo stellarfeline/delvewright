@@ -1,0 +1,334 @@
+{
+  "code": "DW0478",
+  "credits": 7,
+  "examined": 7,
+  "hostiles": [
+    "wave/muster",
+    "wave/lane",
+    "wave/edge",
+    "wave/yard-hen",
+    "wave/loft-bat",
+    "actor/hall-moth",
+    "actor/rafter-spider",
+    "actor/sergeant",
+    "actor/standard-bearer",
+    "actor/the-sleeper"
+  ],
+  "pairs": 48,
+  "reason": null,
+  "rest_points": [
+    {
+      "anchor": "anchor/hearth",
+      "compared_against": [
+        "wave/muster",
+        "wave/lane",
+        "wave/edge",
+        "wave/yard-hen",
+        "wave/loft-bat",
+        "actor/hall-moth",
+        "actor/rafter-spider",
+        "actor/sergeant",
+        "actor/standard-bearer",
+        "actor/the-sleeper"
+      ],
+      "credited": [],
+      "fire_step": 15,
+      "kind": "bonfire",
+      "not_compared": [],
+      "pos": [
+        6,
+        67,
+        8
+      ],
+      "reign_end": null
+    },
+    {
+      "anchor": "anchor/hearth",
+      "compared_against": [
+        "wave/muster",
+        "wave/edge",
+        "wave/yard-hen",
+        "actor/sergeant",
+        "actor/standard-bearer",
+        "actor/the-sleeper"
+      ],
+      "credited": [],
+      "fire_step": 43,
+      "kind": "set-checkpoint",
+      "not_compared": [
+        {
+          "id": "wave/lane",
+          "kind": "onset",
+          "reason": "`wave/lane` is first staged at critical-path step 57, and this `set-checkpoint` stops governing at step 45 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "wave/loft-bat",
+          "kind": "onset",
+          "reason": "`wave/loft-bat` is first staged at critical-path step 50, and this `set-checkpoint` stops governing at step 45 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "actor/hall-moth",
+          "kind": "onset",
+          "reason": "`actor/hall-moth` is first staged at critical-path step 45, and this `set-checkpoint` stops governing at step 45 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "actor/rafter-spider",
+          "kind": "puppet",
+          "reason": "`actor/rafter-spider` is staged at critical-path step 0 as a `NoAI` puppet — the emitted body carries `NoAI:1b`, and vanilla gives a `NoAI` mob no target acquisition at all. Nothing can unleash it before step 49, so it perceives nothing until then, and this `set-checkpoint` stops governing at step 45 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        }
+      ],
+      "pos": [
+        6,
+        67,
+        8
+      ],
+      "reign_end": 45
+    },
+    {
+      "anchor": "anchor/muster",
+      "compared_against": [
+        "wave/muster",
+        "wave/edge",
+        "wave/yard-hen",
+        "wave/loft-bat",
+        "actor/hall-moth",
+        "actor/rafter-spider",
+        "actor/sergeant",
+        "actor/standard-bearer",
+        "actor/the-sleeper"
+      ],
+      "credited": [
+        {
+          "id": "actor/hall-moth",
+          "kind": "dominated",
+          "post_reset_state": "measured at the force's stationary cells; nearest [21, 67, 25]",
+          "reason": "the campaign's own forced critical path already meets `actor/hall-moth` inside this seat's reign: reaching critical-path step 49 walks the party across [21, 67, 25], 5.00 blocks from that force's stationary cells, while the seat stands 10.44 blocks from them. The retry delivers an encounter the path already delivers no-more-gently — same body, no closer, and no fresher (the meeting is at or after the force's own perception onset, step 45). A dominated respawn can only be a soft-lock if that forced beat is unwinnable, which is the campaign being uncompletable — refused by the machine playthrough on evidence no defect can supply (spec-0023)"
+        },
+        {
+          "id": "actor/rafter-spider",
+          "kind": "dominated",
+          "post_reset_state": "measured at the force's stationary cells; nearest [21, 67, 27]",
+          "reason": "the campaign's own forced critical path already meets `actor/rafter-spider` inside this seat's reign: reaching critical-path step 49 walks the party across [21, 67, 27], 0.00 blocks from that force's stationary cells, while the seat stands 10.00 blocks from them. The retry delivers an encounter the path already delivers no-more-gently — same body, no closer, and no fresher (the meeting is at or after the force's own perception onset, step 49). A dominated respawn can only be a soft-lock if that forced beat is unwinnable, which is the campaign being uncompletable — refused by the machine playthrough on evidence no defect can supply (spec-0023)"
+        },
+        {
+          "id": "actor/sergeant",
+          "kind": "dominated",
+          "post_reset_state": "measured at the force's stationary cells; nearest [15, 67, 19]",
+          "reason": "the campaign's own forced critical path already meets `actor/sergeant` inside this seat's reign: reaching critical-path step 46 walks the party across [15, 67, 19], 1.00 blocks from that force's stationary cells, while the seat stands 1.00 blocks from them. The retry delivers an encounter the path already delivers no-more-gently — same body, no closer, and no fresher (the meeting is at or after the force's own perception onset, step 0). A dominated respawn can only be a soft-lock if that forced beat is unwinnable, which is the campaign being uncompletable — refused by the machine playthrough on evidence no defect can supply (spec-0023)"
+        },
+        {
+          "id": "actor/standard-bearer",
+          "kind": "dominated",
+          "post_reset_state": "measured at the force's stationary cells; nearest [15, 67, 21]",
+          "reason": "the campaign's own forced critical path already meets `actor/standard-bearer` inside this seat's reign: reaching critical-path step 47 walks the party across [15, 67, 21], 3.00 blocks from that force's stationary cells, while the seat stands 5.00 blocks from them. The retry delivers an encounter the path already delivers no-more-gently — same body, no closer, and no fresher (the meeting is at or after the force's own perception onset, step 2). A dominated respawn can only be a soft-lock if that forced beat is unwinnable, which is the campaign being uncompletable — refused by the machine playthrough on evidence no defect can supply (spec-0023)"
+        },
+        {
+          "id": "wave/edge",
+          "kind": "dominated",
+          "post_reset_state": "measured at the force's stationary cells; nearest [11, 67, 25]",
+          "reason": "the campaign's own forced critical path already meets `wave/edge` inside this seat's reign: reaching critical-path step 55 walks the party across [11, 67, 25], 5.00 blocks from that force's stationary cells, while the seat stands 10.05 blocks from them. The retry delivers an encounter the path already delivers no-more-gently — same body, no closer, and no fresher (the meeting is at or after the force's own perception onset, step 0). A dominated respawn can only be a soft-lock if that forced beat is unwinnable, which is the campaign being uncompletable — refused by the machine playthrough on evidence no defect can supply (spec-0023)"
+        },
+        {
+          "id": "wave/muster",
+          "kind": "dominated",
+          "post_reset_state": "measured at the force's stationary cells; nearest [15, 67, 19]",
+          "reason": "the campaign's own forced critical path already meets `wave/muster` inside this seat's reign: reaching critical-path step 46 walks the party across [15, 67, 19], 0.00 blocks from that force's stationary cells, while the seat stands 0.00 blocks from them. The retry delivers an encounter the path already delivers no-more-gently — same body, no closer, and no fresher (the meeting is at or after the force's own perception onset, step 44). A dominated respawn can only be a soft-lock if that forced beat is unwinnable, which is the campaign being uncompletable — refused by the machine playthrough on evidence no defect can supply (spec-0023)"
+        }
+      ],
+      "fire_step": 45,
+      "kind": "set-checkpoint",
+      "not_compared": [
+        {
+          "id": "wave/lane",
+          "kind": "onset",
+          "reason": "`wave/lane` is first staged at critical-path step 57, and this `set-checkpoint` stops governing at step 57 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        }
+      ],
+      "pos": [
+        15,
+        67,
+        19
+      ],
+      "reign_end": 57
+    },
+    {
+      "anchor": "anchor/lectern",
+      "compared_against": [
+        "wave/muster",
+        "wave/lane",
+        "wave/edge",
+        "wave/yard-hen",
+        "wave/loft-bat",
+        "actor/hall-moth",
+        "actor/rafter-spider",
+        "actor/sergeant",
+        "actor/standard-bearer",
+        "actor/the-sleeper"
+      ],
+      "credited": [],
+      "fire_step": 57,
+      "kind": "set-checkpoint",
+      "not_compared": [],
+      "pos": [
+        10,
+        67,
+        5
+      ],
+      "reign_end": null
+    },
+    {
+      "anchor": "anchor/long-hall-porch",
+      "compared_against": [
+        "wave/edge",
+        "wave/yard-hen",
+        "actor/sergeant",
+        "actor/standard-bearer",
+        "actor/the-sleeper"
+      ],
+      "credited": [
+        {
+          "id": "actor/the-sleeper",
+          "kind": "dominated",
+          "post_reset_state": "measured at the force's stationary cells; nearest [517, 65, 4]",
+          "reason": "the campaign's own forced critical path already meets `actor/the-sleeper` inside this seat's reign: reaching critical-path step 17 walks the party across [517, 65, 4], 2.00 blocks from that force's stationary cells, while the seat stands 2.00 blocks from them. The retry delivers an encounter the path already delivers no-more-gently — same body, no closer, and no fresher (the meeting is at or after the force's own perception onset, step 0). A dominated respawn can only be a soft-lock if that forced beat is unwinnable, which is the campaign being uncompletable — refused by the machine playthrough on evidence no defect can supply (spec-0023)"
+        }
+      ],
+      "fire_step": 16,
+      "kind": "set-checkpoint",
+      "not_compared": [
+        {
+          "id": "wave/muster",
+          "kind": "onset",
+          "reason": "`wave/muster` is first staged at critical-path step 44, and this `set-checkpoint` stops governing at step 43 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "wave/lane",
+          "kind": "onset",
+          "reason": "`wave/lane` is first staged at critical-path step 57, and this `set-checkpoint` stops governing at step 43 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "wave/loft-bat",
+          "kind": "onset",
+          "reason": "`wave/loft-bat` is first staged at critical-path step 50, and this `set-checkpoint` stops governing at step 43 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "actor/hall-moth",
+          "kind": "onset",
+          "reason": "`actor/hall-moth` is first staged at critical-path step 45, and this `set-checkpoint` stops governing at step 43 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "actor/rafter-spider",
+          "kind": "puppet",
+          "reason": "`actor/rafter-spider` is staged at critical-path step 0 as a `NoAI` puppet — the emitted body carries `NoAI:1b`, and vanilla gives a `NoAI` mob no target acquisition at all. Nothing can unleash it before step 49, so it perceives nothing until then, and this `set-checkpoint` stops governing at step 43 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        }
+      ],
+      "pos": [
+        517,
+        65,
+        4
+      ],
+      "reign_end": 43
+    },
+    {
+      "anchor": "anchor/hearth",
+      "compared_against": [
+        "wave/edge",
+        "actor/sergeant",
+        "actor/standard-bearer",
+        "actor/the-sleeper"
+      ],
+      "credited": [],
+      "fire_step": 2,
+      "kind": "set-checkpoint",
+      "not_compared": [
+        {
+          "id": "wave/muster",
+          "kind": "onset",
+          "reason": "`wave/muster` is first staged at critical-path step 44, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "wave/lane",
+          "kind": "onset",
+          "reason": "`wave/lane` is first staged at critical-path step 57, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "wave/yard-hen",
+          "kind": "onset",
+          "reason": "`wave/yard-hen` is first staged at critical-path step 18, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "wave/loft-bat",
+          "kind": "onset",
+          "reason": "`wave/loft-bat` is first staged at critical-path step 50, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "actor/hall-moth",
+          "kind": "onset",
+          "reason": "`actor/hall-moth` is first staged at critical-path step 45, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "actor/rafter-spider",
+          "kind": "puppet",
+          "reason": "`actor/rafter-spider` is staged at critical-path step 0 as a `NoAI` puppet — the emitted body carries `NoAI:1b`, and vanilla gives a `NoAI` mob no target acquisition at all. Nothing can unleash it before step 49, so it perceives nothing until then, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        }
+      ],
+      "pos": [
+        6,
+        67,
+        8
+      ],
+      "reign_end": 16
+    },
+    {
+      "anchor": "anchor/hearth",
+      "compared_against": [
+        "wave/edge",
+        "actor/sergeant",
+        "actor/standard-bearer",
+        "actor/the-sleeper"
+      ],
+      "credited": [],
+      "fire_step": 2,
+      "kind": "set-checkpoint",
+      "not_compared": [
+        {
+          "id": "wave/muster",
+          "kind": "onset",
+          "reason": "`wave/muster` is first staged at critical-path step 44, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "wave/lane",
+          "kind": "onset",
+          "reason": "`wave/lane` is first staged at critical-path step 57, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "wave/yard-hen",
+          "kind": "onset",
+          "reason": "`wave/yard-hen` is first staged at critical-path step 18, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "wave/loft-bat",
+          "kind": "onset",
+          "reason": "`wave/loft-bat` is first staged at critical-path step 50, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "actor/hall-moth",
+          "kind": "onset",
+          "reason": "`actor/hall-moth` is first staged at critical-path step 45, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        },
+        {
+          "id": "actor/rafter-spider",
+          "kind": "puppet",
+          "reason": "`actor/rafter-spider` is staged at critical-path step 0 as a `NoAI` puppet — the emitted body carries `NoAI:1b`, and vanilla gives a `NoAI` mob no target acquisition at all. Nothing can unleash it before step 49, so it perceives nothing until then, and this `set-checkpoint` stops governing at step 16 — a later `set-checkpoint` has replaced it before the force can reach the reign, so no death can ever deliver the party here while it is in the world"
+        }
+      ],
+      "pos": [
+        6,
+        67,
+        8
+      ],
+      "reign_end": 16
+    }
+  ],
+  "unbound": false
+}

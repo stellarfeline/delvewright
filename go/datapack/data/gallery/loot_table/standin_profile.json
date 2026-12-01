@@ -1,0 +1,19 @@
+{
+  "pools": [
+    {
+      "entries": [
+        {
+          "functions": [
+            {
+              "entity": "this",
+              "function": "minecraft:fill_player_head"
+            }
+          ],
+          "name": "minecraft:player_head",
+          "type": "minecraft:item"
+        }
+      ],
+      "rolls": 1
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "answers": 31,
+  "forms": {
+    "boxed: acts on its own": 7,
+    "boxed: struck": 1,
+    "boxed: unobservable": 5,
+    "pressed on its own": 10
+  },
+  "gates": 2,
+  "knockers": 0,
+  "own_answers": 2,
+  "pressables": 23,
+  "reconciled": 3,
+  "shared_boxes": 1,
+  "sharing_presses": 2
+}

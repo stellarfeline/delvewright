@@ -1,0 +1,31 @@
+{
+  "actions": [
+    {
+      "action": {
+        "command": "/trigger dw.dlg_marshal set 1",
+        "type": "minecraft:run_command"
+      },
+      "label": {
+        "fallback": "Stand aside, then.",
+        "translate": "delve.gallery.dlg.marshal.marshal-root.opt.0.label"
+      }
+    }
+  ],
+  "after_action": "close",
+  "body": [
+    {
+      "contents": {
+        "fallback": "\"Form up or stand aside. The muster does not wait on readers.\"",
+        "translate": "delve.gallery.dlg.marshal.marshal-root.text"
+      },
+      "type": "minecraft:plain_message"
+    }
+  ],
+  "can_close_with_escape": true,
+  "columns": 1,
+  "title": {
+    "fallback": "The Marshal",
+    "translate": "delve.gallery.npc.marshal.name"
+  },
+  "type": "minecraft:multi_action"
+}

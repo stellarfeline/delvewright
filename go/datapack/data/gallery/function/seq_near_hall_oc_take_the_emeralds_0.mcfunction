@@ -1,0 +1,7 @@
+function gallery:seq_near_hall_oc_take_the_emeralds_0_0
+schedule function gallery:seq_near_hall_oc_take_the_emeralds_0_1 10t
+schedule function gallery:seq_near_hall_oc_take_the_emeralds_0_2 20t
+schedule function gallery:seq_near_hall_oc_take_the_emeralds_0_3 30t
+schedule function gallery:seq_near_hall_oc_take_the_emeralds_0_4 40t
+schedule function gallery:seq_near_hall_oc_take_the_emeralds_0_5 45t
+schedule function gallery:seq_near_hall_oc_take_the_emeralds_0_6 50t

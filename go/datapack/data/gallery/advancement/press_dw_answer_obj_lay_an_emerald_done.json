@@ -1,0 +1,38 @@
+{
+  "criteria": {
+    "interact": {
+      "conditions": {
+        "location": [
+          {
+            "condition": "minecraft:location_check",
+            "predicate": {
+              "block": {
+                "blocks": [
+                  "minecraft:bell"
+                ]
+              },
+              "position": {
+                "x": {
+                  "max": 21,
+                  "min": 20
+                },
+                "y": {
+                  "max": 68,
+                  "min": 67
+                },
+                "z": {
+                  "max": 10,
+                  "min": 9
+                }
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:default_block_use"
+    }
+  },
+  "rewards": {
+    "function": "gallery:press_dw_answer_obj_lay_an_emerald_done"
+  }
+}

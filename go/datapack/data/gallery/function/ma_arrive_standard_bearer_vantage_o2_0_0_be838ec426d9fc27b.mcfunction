@@ -1,0 +1,1 @@
+execute if score #party dw.f_hall_open matches 1 unless score #party dw.f_hall_sealed matches 1 if score #party dw.s_labels_read matches ..9 run title @a title {"fallback":"THE FAR HALL","font":"delve:art","translate":"delve.gallery.fx.far-hall.oc.clear-the-muster.3.arrive.0.narrate"}

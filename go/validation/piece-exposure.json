@@ -1,0 +1,14 @@
+{
+  "boundary_cells": 8248,
+  "examined": 5,
+  "exposed_cells": 8051,
+  "faces_bound": 0,
+  "faces_declared": 6,
+  "horizon": "void",
+  "horizon_base": "void",
+  "judged_cells": 0,
+  "party_air_cells": 8964,
+  "party_air_cut_off": false,
+  "placed": 5,
+  "sides_seen": 0
+}

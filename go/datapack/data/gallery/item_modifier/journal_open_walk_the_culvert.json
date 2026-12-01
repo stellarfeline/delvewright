@@ -1,0 +1,31 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Walk the culvert",
+          "translate": "delve.gallery.obj.long-hall.walk-the-culvert.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "The trough has drained, and the low culvert beside it is clear.",
+          "translate": "delve.gallery.obj.long-hall.walk-the-culvert.hint"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

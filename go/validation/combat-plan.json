@@ -1,0 +1,160 @@
+{
+  "campaign_id": "gallery",
+  "difficulty": "normal",
+  "encounters": [
+    {
+      "census": {
+        "brand": "gallery:wave_brand_yard_hen",
+        "census": "gallery:wave_census_yard_hen",
+        "unbrand": "gallery:wave_unbrand_yard_hen"
+      },
+      "checkpoint": [
+        517,
+        65,
+        4
+      ],
+      "count": 1,
+      "muster": {
+        "bodies": 1,
+        "checked": 1,
+        "chip": "gallery:wave_chip_yard_hen",
+        "party_size": null,
+        "probe": "gallery:wave_muster_yard_hen",
+        "profiles": [
+          {
+            "armor_at_least": 0.0,
+            "armor_toughness_at_least": 0.0,
+            "attack_damage": null,
+            "count": 1,
+            "follow_range": null,
+            "label": "1 × minecraft:chicken (stack 0)",
+            "mask": 0,
+            "max_health": null,
+            "movement_speed": null,
+            "per_player": 0,
+            "type": 0
+          }
+        ],
+        "scale": 1000,
+        "strike": "gallery:wave_strike_yard_hen",
+        "types": [
+          {
+            "dropped_facts": [],
+            "entity": "minecraft:chicken",
+            "facts": [],
+            "reads_attack_damage": false,
+            "reads_follow_range": false
+          }
+        ],
+        "unread": -1
+      },
+      "objective": "obj/catch-the-hen",
+      "pos": [
+        514,
+        65,
+        138
+      ],
+      "respawns_on_rest": false,
+      "step": 22,
+      "tier": "elite",
+      "wave": "wave/yard-hen"
+    },
+    {
+      "census": {
+        "brand": "gallery:wave_brand_muster",
+        "census": "gallery:wave_census_muster",
+        "unbrand": "gallery:wave_unbrand_muster"
+      },
+      "checkpoint": [
+        6,
+        67,
+        8
+      ],
+      "count": 3,
+      "muster": {
+        "bodies": 3,
+        "checked": 9,
+        "chip": "gallery:wave_chip_muster",
+        "party_size": "#pn_muster",
+        "probe": "gallery:wave_muster_muster",
+        "profiles": [
+          {
+            "armor_at_least": 0.0,
+            "armor_toughness_at_least": 0.0,
+            "attack_damage": 2.0,
+            "count": 2,
+            "follow_range": 10.0,
+            "label": "2 (+1 per further player) × minecraft:zombie (stack 0)",
+            "mask": 1,
+            "max_health": 12.0,
+            "movement_speed": 0.23,
+            "per_player": 1,
+            "type": 0
+          },
+          {
+            "armor_at_least": 0.0,
+            "armor_toughness_at_least": 0.0,
+            "attack_damage": null,
+            "count": 1,
+            "follow_range": null,
+            "label": "1 × minecraft:vindicator (stack 1)",
+            "mask": 3,
+            "max_health": null,
+            "movement_speed": null,
+            "per_player": 0,
+            "type": 1
+          }
+        ],
+        "scale": 1000,
+        "strike": "gallery:wave_strike_muster",
+        "types": [
+          {
+            "dropped_facts": [],
+            "entity": "minecraft:zombie",
+            "facts": [
+              "equipment.mainhand=minecraft:wooden_sword"
+            ],
+            "reads_attack_damage": true,
+            "reads_follow_range": true
+          },
+          {
+            "dropped_facts": [],
+            "entity": "minecraft:vindicator",
+            "facts": [
+              "name=#0",
+              "equipment.mainhand=minecraft:iron_axe"
+            ],
+            "reads_attack_damage": false,
+            "reads_follow_range": false
+          }
+        ],
+        "unread": -1
+      },
+      "objective": "obj/clear-the-muster",
+      "pos": [
+        15,
+        67,
+        19
+      ],
+      "respawns_on_rest": true,
+      "step": 49,
+      "tier": "elite",
+      "wave": "wave/muster"
+    }
+  ],
+  "fights": {
+    "actors": [
+      "actor/hall-moth",
+      "actor/rafter-spider",
+      "actor/the-sleeper"
+    ],
+    "total": 5,
+    "unbound": false,
+    "waves": [
+      "wave/yard-hen",
+      "wave/muster"
+    ]
+  },
+  "run_backs": [],
+  "version": "0.93.0"
+}

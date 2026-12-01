@@ -1,0 +1,2 @@
+scoreboard players set @s dw.dmask 0
+execute if score #party dw.f_read_the_label matches 1 unless score #party dw.f_skipped_the_label matches 1 if score #party dw.s_labels_read matches 1.. if score @s dw.s_tokens matches 0.. if score @s dw.s_relics matches 0.. if score @s dw.s_toll matches 0.. if score @s dw.s_keepsake matches 0.. if score #party dw.s_labels_read matches ..9 run scoreboard players add @s dw.dmask 1

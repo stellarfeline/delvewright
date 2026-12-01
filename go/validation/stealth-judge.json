@@ -1,0 +1,23 @@
+{
+  "allowed_arguments": [
+    "dx",
+    "dy",
+    "dz",
+    "x",
+    "y",
+    "z"
+  ],
+  "arguments": [
+    "dx",
+    "dy",
+    "dz",
+    "x",
+    "y",
+    "z"
+  ],
+  "beats": 1,
+  "examined": 1,
+  "judges": 1,
+  "offenders": [],
+  "verdict": "pass"
+}

@@ -1,0 +1,24 @@
+{
+  "criteria": {
+    "granted": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "fallback": "Every case in the hall has been read.",
+      "translate": "delve.gallery.world.outro"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "id": "minecraft:iron_door"
+    },
+    "show_toast": true,
+    "title": {
+      "fallback": "The Gallery",
+      "translate": "delve.gallery.world.title"
+    }
+  }
+}

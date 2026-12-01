@@ -1,0 +1,49 @@
+{
+  "actions": [
+    {
+      "action": {
+        "command": "/trigger dw.class set 1",
+        "type": "minecraft:run_command"
+      },
+      "label": {
+        "fallback": "Wanderer",
+        "translate": "delve.gallery.class.wanderer.name"
+      },
+      "tooltip": {
+        "fallback": "Carries the blade, the boots and the bread.",
+        "translate": "delve.gallery.class.wanderer.blurb"
+      }
+    },
+    {
+      "action": {
+        "command": "/trigger dw.class set 2",
+        "type": "minecraft:run_command"
+      },
+      "label": {
+        "fallback": "Warder",
+        "translate": "delve.gallery.class.warder.name"
+      },
+      "tooltip": {
+        "fallback": "Trades reach for a shield.",
+        "translate": "delve.gallery.class.warder.blurb"
+      }
+    }
+  ],
+  "after_action": "close",
+  "body": [
+    {
+      "contents": {
+        "fallback": "Pick the kit you will carry.",
+        "translate": "delve.gallery.delvewright.ui.class.body"
+      },
+      "type": "minecraft:plain_message"
+    }
+  ],
+  "can_close_with_escape": false,
+  "columns": 1,
+  "title": {
+    "fallback": "Choose your class",
+    "translate": "delve.gallery.delvewright.ui.class.title"
+  },
+  "type": "minecraft:multi_action"
+}

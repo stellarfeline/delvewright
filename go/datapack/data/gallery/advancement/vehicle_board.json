@@ -1,0 +1,10 @@
+{
+  "criteria": {
+    "board": {
+      "trigger": "minecraft:started_riding"
+    }
+  },
+  "rewards": {
+    "function": "gallery:vehicle_board"
+  }
+}

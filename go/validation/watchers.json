@@ -1,0 +1,208 @@
+{
+  "binding": {
+    "by_default": 3,
+    "declared": 3,
+    "drawable": 6,
+    "population": 1900,
+    "refused": 0,
+    "undrawn_defaults": 0,
+    "unobservable": 0,
+    "watchers": 6
+  },
+  "watchers": [
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 162,
+      "feet": [
+        10.5,
+        67.0,
+        5.5
+      ],
+      "home_yaw": -180.0,
+      "id": "npc/curator",
+      "selector": "tag=dw_npc_curator,tag=dw_npc",
+      "stands": [
+        [
+          10.5,
+          67.0,
+          5.5
+        ],
+        [
+          15.5,
+          67.0,
+          9.5
+        ]
+      ],
+      "tag": "dw_npc_curator",
+      "test_cell": [
+        10,
+        67,
+        6
+      ],
+      "test_yaw": 0.0,
+      "who": "nearest",
+      "within": 8
+    },
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 162,
+      "feet": [
+        20.5,
+        67.0,
+        5.5
+      ],
+      "home_yaw": -180.0,
+      "id": "npc/warden",
+      "selector": "tag=dw_npc_warden,tag=dw_npc",
+      "stands": [
+        [
+          20.5,
+          67.0,
+          5.5
+        ],
+        [
+          25.5,
+          67.0,
+          3.5
+        ]
+      ],
+      "tag": "dw_npc_warden",
+      "test_cell": [
+        20,
+        67,
+        6
+      ],
+      "test_yaw": 0.0,
+      "who": "nearest",
+      "within": 8
+    },
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 181,
+      "feet": [
+        23.5,
+        67.0,
+        9.5
+      ],
+      "home_yaw": 90.0,
+      "id": "npc/factor",
+      "selector": "tag=dw_npc_factor,tag=dw_npc",
+      "stands": [
+        [
+          23.5,
+          67.0,
+          9.5
+        ]
+      ],
+      "tag": "dw_npc_factor",
+      "test_cell": [
+        24,
+        70,
+        9
+      ],
+      "test_yaw": -90.0,
+      "who": "nearest",
+      "within": 8
+    },
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 41,
+      "feet": [
+        16.5,
+        67.0,
+        19.5
+      ],
+      "home_yaw": 0.0,
+      "id": "npc/marshal",
+      "selector": "tag=dw_npc_marshal,tag=dw_npc",
+      "stands": [
+        [
+          16.5,
+          67.0,
+          19.5
+        ],
+        [
+          25.5,
+          67.0,
+          3.5
+        ]
+      ],
+      "tag": "dw_npc_marshal",
+      "test_cell": [
+        16,
+        67,
+        16
+      ],
+      "test_yaw": -180.0,
+      "who": "nearest",
+      "within": 4
+    },
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 100,
+      "feet": [
+        521.5,
+        65.0,
+        161.5
+      ],
+      "home_yaw": 90.0,
+      "id": "npc/groom",
+      "selector": "tag=dw_npc_groom,tag=dw_npc",
+      "stands": [
+        [
+          521.5,
+          65.0,
+          161.5
+        ]
+      ],
+      "tag": "dw_npc_groom",
+      "test_cell": [
+        521,
+        65,
+        153
+      ],
+      "test_yaw": -180.0,
+      "who": "nearest",
+      "within": 8
+    },
+    {
+      "class": "actor",
+      "class_tag": "dw_class_warder",
+      "drawable_cells": 108,
+      "feet": [
+        15.5,
+        67.0,
+        24.5
+      ],
+      "home_yaw": 0.0,
+      "id": "actor/standard-bearer",
+      "selector": "tag=dw_pup_standard_bearer",
+      "stands": [
+        [
+          15.5,
+          67.0,
+          24.5
+        ],
+        [
+          17.5,
+          67.0,
+          27.5
+        ]
+      ],
+      "tag": "dw_pup_standard_bearer",
+      "test_cell": [
+        15,
+        67,
+        18
+      ],
+      "test_yaw": -180.0,
+      "who": "class/warder",
+      "within": 6
+    }
+  ]
+}

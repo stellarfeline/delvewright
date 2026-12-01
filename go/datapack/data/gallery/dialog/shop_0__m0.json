@@ -1,0 +1,40 @@
+{
+  "actions": [
+    {
+      "action": {
+        "command": "/trigger dw.shop set 1",
+        "type": "minecraft:run_command"
+      },
+      "label": {
+        "fallback": "A case key, four tokens",
+        "translate": "delve.gallery.shop.counter.offer.0.label"
+      },
+      "tooltip": {
+        "fallback": "The Factor keeps one spare, and will not be talked down.",
+        "translate": "delve.gallery.shop.counter.offer.0.tooltip"
+      }
+    },
+    {
+      "action": {
+        "command": "/trigger dw.shop set 3",
+        "type": "minecraft:run_command"
+      },
+      "label": {
+        "fallback": "A keen blade and a mended page",
+        "translate": "delve.gallery.shop.counter.offer.2.label"
+      },
+      "tooltip": {
+        "fallback": "The Factor sells what the case holds: an edge that stays sharp, and a page an anvil can read.",
+        "translate": "delve.gallery.shop.counter.offer.2.tooltip"
+      }
+    }
+  ],
+  "after_action": "close",
+  "can_close_with_escape": true,
+  "columns": 1,
+  "title": {
+    "fallback": "The Factor's Counter",
+    "translate": "delve.gallery.shop.counter.title"
+  },
+  "type": "minecraft:multi_action"
+}

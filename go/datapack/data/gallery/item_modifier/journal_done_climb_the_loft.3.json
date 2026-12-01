@@ -1,0 +1,15 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "fallback": "We brought down the bat that kept the loft's lamps, and the mezzanine stayed dark to us.",
+          "translate": "delve.gallery.wave.loft-bat.on_kill.0.outcome"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

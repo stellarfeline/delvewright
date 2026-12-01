@@ -1,0 +1,2 @@
+advancement revoke @s only gallery:press_dw_answer_actor_bay_axolotl_struck
+function gallery:trig_dw_answer_actor_bay_axolotl_struck

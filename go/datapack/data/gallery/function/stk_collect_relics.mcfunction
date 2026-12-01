@@ -1,0 +1,1 @@
+execute if score @s dw.kl0_relics matches 1 if score @s dw.kx0_relics = #stk_x dw.sys if score @s dw.ky0_relics = #stk_y dw.sys if score @s dw.kz0_relics = #stk_z dw.sys run return run function gallery:stk_take_relics_0

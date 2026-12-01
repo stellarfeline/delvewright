@@ -1,0 +1,20 @@
+{
+  "criteria": {
+    "got": {
+      "conditions": {
+        "items": [
+          {
+            "count": {
+              "min": 2
+            },
+            "items": "minecraft:salmon"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "rewards": {
+    "function": "gallery:c_reward_fish_off_the_slip"
+  }
+}

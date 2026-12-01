@@ -1,0 +1,1 @@
+execute if score #party dw.f_hall_open matches 1 unless score #party dw.f_hall_sealed matches 1 if score #party dw.s_labels_read matches ..9 run title @a actionbar {"fallback":"The case closes behind them.","translate":"delve.gallery.fx.near-hall.oc.take-the-emeralds.1.seq.0.0.narrate"}

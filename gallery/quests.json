@@ -656,15 +656,6 @@
             }
           }
         ]
-      },
-      {
-        "function": "annex/drift",
-        "note": "The annex is a place nobody must walk: the frame is the whole place, by its id.",
-        "within": [
-          {
-            "place": "area/annex"
-          }
-        ]
       }
     ],
     "guidance": {
@@ -1858,10 +1849,6 @@
               "actor": "actor/hall-usher"
             },
             "function": "count/bow",
-            "type": "run"
-          },
-          {
-            "function": "annex/drift",
             "type": "run"
           }
         ],
@@ -5421,10 +5408,6 @@
             {
               "function": "cistern/flood",
               "type": "run"
-            },
-            {
-              "function": "cistern/tide",
-              "type": "run"
             }
           ],
           "obj/enter-the-vault": [
@@ -5434,6 +5417,10 @@
             },
             {
               "function": "works/close",
+              "type": "run"
+            },
+            {
+              "function": "cistern/tide",
               "type": "run"
             }
           ],

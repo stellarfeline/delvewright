@@ -1,0 +1,18 @@
+{
+  "allowed": [
+    {
+      "count": 10,
+      "reason": "`wave_strike_*` / `wave_chip_*` are the bot ladder's staging, run by rcon and by no campaign machinery; `by @p` only names the attacker a kill is credited to",
+      "site": "ladder staged blow"
+    },
+    {
+      "count": 3,
+      "reason": "a boxed `effect give` / `effect clear` (an area's `night-vision` mitigation, an authored `give-effect`) only changes what a body sees or feels and asks nothing of a watcher; a status effect is not inherently harm",
+      "site": "status effect"
+    }
+  ],
+  "exclude_observation_tag": 288,
+  "functions_read": 1217,
+  "positional_player_selectors": 301,
+  "unguarded": 0
+}

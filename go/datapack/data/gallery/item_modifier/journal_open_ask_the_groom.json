@@ -1,0 +1,31 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Ask the groom",
+          "translate": "delve.gallery.obj.long-hall.ask-the-groom.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "The groom is at the far end of the yard, past the stable; the mare will take you down it.",
+          "translate": "delve.gallery.obj.long-hall.ask-the-groom.hint"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

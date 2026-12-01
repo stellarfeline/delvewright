@@ -1,0 +1,36 @@
+{
+  "criteria": {
+    "act": {
+      "conditions": {
+        "projectile": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "location": {
+                "position": {
+                  "x": {
+                    "max": 13.5,
+                    "min": 11.5
+                  },
+                  "y": {
+                    "max": 68.5,
+                    "min": 66.5
+                  },
+                  "z": {
+                    "max": 10.5,
+                    "min": 8.5
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:target_hit"
+    }
+  },
+  "rewards": {
+    "function": "gallery:press_hit_the_mark"
+  }
+}

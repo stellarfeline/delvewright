@@ -5,6 +5,7 @@
     "Fill::solid.block"
   ],
   "content_drops": [
+    "function/cistern",
     "function/hazard",
     "function/works"
   ],

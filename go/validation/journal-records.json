@@ -1,0 +1,1245 @@
+{
+  "counts": {
+    "objectives": 7,
+    "rows": 168,
+    "rows_null": 0,
+    "sites": 8
+  },
+  "mainline": "world/1",
+  "objectives": [
+    {
+      "announced": true,
+      "done": "dw.o_hear_the_curator",
+      "expired": null,
+      "objective": "obj/hear-the-curator",
+      "outcomes": [
+        {
+          "held": "#jr_hear_the_curator.2",
+          "key": "delve.gallery.dlg.curator.curator-root.opt.1.fx.7.outcome",
+          "ordinal": 2,
+          "site": "dialogue#/content/dialogues/0/nodes/0/options/1/effects/7"
+        },
+        {
+          "held": "#jr_hear_the_curator.1",
+          "key": "delve.gallery.fx.near-hall.oc.press-the-case.5.outcome",
+          "ordinal": 1,
+          "site": "quests#/content/quests/0/on_objective_complete/obj/press-the-case/5"
+        },
+        {
+          "held": "#jr_hear_the_curator.3",
+          "key": "delve.gallery.dlg.curator.curator-root.opt.2.fx.7.outcome",
+          "ordinal": 3,
+          "site": "dialogue#/content/dialogues/0/nodes/0/options/2/effects/7"
+        }
+      ],
+      "record_key": "delve.gallery.obj.near-hall.hear-the-curator.record",
+      "title_key": "delve.gallery.obj.near-hall.hear-the-curator.title"
+    },
+    {
+      "announced": true,
+      "done": "dw.o_press_the_case",
+      "expired": null,
+      "objective": "obj/press-the-case",
+      "outcomes": [
+        {
+          "held": "#jr_press_the_case.1",
+          "key": "delve.gallery.fx.near-hall.oc.press-the-case.4.outcome",
+          "ordinal": 1,
+          "site": "quests#/content/quests/0/on_objective_complete/obj/press-the-case/4"
+        }
+      ],
+      "record_key": "delve.gallery.obj.near-hall.press-the-case.record",
+      "title_key": "delve.gallery.obj.near-hall.press-the-case.title"
+    },
+    {
+      "announced": true,
+      "done": "dw.o_take_the_emeralds",
+      "expired": null,
+      "objective": "obj/take-the-emeralds",
+      "outcomes": [
+        {
+          "held": "#jr_take_the_emeralds.1",
+          "key": "delve.gallery.fx.trig.read-the-label.1.outcome",
+          "ordinal": 1,
+          "site": "quests#/content/triggers/0/effects/1"
+        }
+      ],
+      "record_key": "delve.gallery.obj.near-hall.take-the-emeralds.record",
+      "title_key": "delve.gallery.obj.near-hall.take-the-emeralds.title"
+    },
+    {
+      "announced": true,
+      "done": "dw.o_raise_the_seal",
+      "expired": null,
+      "objective": "obj/raise-the-seal",
+      "outcomes": [],
+      "record_key": "delve.gallery.obj.near-hall.raise-the-seal.record",
+      "title_key": "delve.gallery.obj.near-hall.raise-the-seal.title"
+    },
+    {
+      "announced": true,
+      "done": "dw.o_clear_the_muster",
+      "expired": null,
+      "objective": "obj/clear-the-muster",
+      "outcomes": [],
+      "record_key": "delve.gallery.obj.far-hall.clear-the-muster.record",
+      "title_key": "delve.gallery.obj.far-hall.clear-the-muster.title"
+    },
+    {
+      "announced": true,
+      "done": "dw.o_climb_the_loft",
+      "expired": "dw.x_climb_the_loft",
+      "objective": "obj/climb-the-loft",
+      "outcomes": [
+        {
+          "held": "#jr_climb_the_loft.1",
+          "key": "delve.gallery.fx.far-hall.oc.climb-the-loft.0.outcome",
+          "ordinal": 1,
+          "site": "quests#/content/quests/1/on_objective_complete/obj/climb-the-loft/0"
+        },
+        {
+          "held": "#jr_climb_the_loft.2",
+          "key": "delve.gallery.fx.far-hall.ox.climb-the-loft.3.outcome",
+          "ordinal": 2,
+          "site": "quests#/content/quests/1/objectives/3/limit/on_expire/3"
+        },
+        {
+          "held": "#jr_climb_the_loft.3",
+          "key": "delve.gallery.wave.loft-bat.on_kill.0.outcome",
+          "ordinal": 3,
+          "site": "quests#/content/waves/4/on_kill/effects/0"
+        }
+      ],
+      "record_key": "delve.gallery.obj.far-hall.climb-the-loft.record",
+      "title_key": "delve.gallery.obj.far-hall.climb-the-loft.title"
+    },
+    {
+      "announced": false,
+      "done": "dw.o_reach_the_end",
+      "expired": null,
+      "objective": "obj/reach-the-end",
+      "outcomes": [],
+      "record_key": "delve.gallery.obj.far-hall.reach-the-end.record",
+      "title_key": "delve.gallery.obj.far-hall.reach-the-end.title"
+    }
+  ],
+  "party": "#party",
+  "worlds": [
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/0"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/1"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/2"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "expired",
+          "written": [
+            2
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/3"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "failed",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/4"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "expired",
+          "written": [
+            2
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/5"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/6"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "expired",
+          "written": [
+            2
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/7"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/8"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "expired",
+          "written": [
+            2
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/9"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/10"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            2,
+            1
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "expired",
+          "written": [
+            2
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/11"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/12"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/13"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/14"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "expired",
+          "written": [
+            2
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/15"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "failed",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/16"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "expired",
+          "written": [
+            2
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/17"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/18"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "expired",
+          "written": [
+            2
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/19"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/20"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "expired",
+          "written": [
+            2
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/21"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/22"
+    },
+    {
+      "finished": [
+        {
+          "objective": "obj/hear-the-curator",
+          "settles": "done",
+          "written": [
+            3
+          ]
+        },
+        {
+          "objective": "obj/press-the-case",
+          "settles": "done",
+          "written": [
+            1
+          ]
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "settles": "done",
+          "written": []
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "settles": "expired",
+          "written": [
+            2
+          ]
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "settles": "done",
+          "written": []
+        }
+      ],
+      "world": "world/23"
+    }
+  ]
+}

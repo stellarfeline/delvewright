@@ -1,0 +1,23 @@
+{
+  "criteria": {
+    "got": {
+      "conditions": {
+        "items": [
+          {
+            "count": {
+              "min": 1
+            },
+            "items": "minecraft:paper",
+            "predicates": {
+              "minecraft:custom_data": "{dw_collect:\"obj/take-the-seal\"}"
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "rewards": {
+    "function": "gallery:c_reward_take_the_seal"
+  }
+}

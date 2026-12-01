@@ -1,0 +1,35 @@
+{
+  "actions": [
+    {
+      "action": {
+        "command": "/trigger dw.dlg_marshal set 2",
+        "type": "minecraft:run_command"
+      },
+      "label": {
+        "fallback": "It said who the hall is for.",
+        "translate": "delve.gallery.dlg.marshal.marshal-read.opt.0.label"
+      },
+      "tooltip": {
+        "fallback": "Repeat the label, word for word, to a Marshal who did not read it.",
+        "translate": "delve.gallery.dlg.marshal.marshal-read.opt.0.tooltip"
+      }
+    }
+  ],
+  "after_action": "close",
+  "body": [
+    {
+      "contents": {
+        "fallback": "\"You stopped at the lectern. Say what it said, and say it in front of the muster, before you take the Long Hall.\"",
+        "translate": "delve.gallery.dlg.marshal.marshal-read.text"
+      },
+      "type": "minecraft:plain_message"
+    }
+  ],
+  "can_close_with_escape": true,
+  "columns": 1,
+  "title": {
+    "fallback": "The Marshal",
+    "translate": "delve.gallery.npc.marshal.name"
+  },
+  "type": "minecraft:multi_action"
+}

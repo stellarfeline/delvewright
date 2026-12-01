@@ -1,0 +1,32 @@
+{
+  "binding": {
+    "delivered": 4,
+    "domain_cells": 415,
+    "plant": 1,
+    "scatter": 1,
+    "short": 0,
+    "verbs": 2
+  },
+  "verbs": [
+    {
+      "batch": "batch/rough-the-lane",
+      "declared": null,
+      "delivered": 3,
+      "domain": 406,
+      "edit": 9,
+      "short": false,
+      "usable": 263,
+      "verb": "scatter"
+    },
+    {
+      "batch": "batch/rough-the-lane",
+      "declared": 1,
+      "delivered": 1,
+      "domain": 9,
+      "edit": 15,
+      "short": false,
+      "usable": 7,
+      "verb": "plant"
+    }
+  ]
+}

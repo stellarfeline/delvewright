@@ -1,0 +1,2 @@
+execute unless entity @e[tag=dw_holder_map_frame] run summon minecraft:glow_item_frame 17.5 68.5 29.5 {Facing:2b,Pos:[17.5d,68.5d,29.5d],block_pos:[I;17,68,29],Fixed:0b,Invulnerable:0b,ItemDropChance:1.0f,Tags:["dw_fixture","dw_holder","dw_holder_map_frame"]}
+item replace entity @e[tag=dw_holder_map_frame,limit=1] contents with minecraft:map[custom_name={"fallback":"Reliquary Chart","italic":false,"translate":"delve.gallery.loot.map-frame.item.0.name"}] 1

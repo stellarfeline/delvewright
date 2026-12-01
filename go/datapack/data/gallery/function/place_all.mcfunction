@@ -1,0 +1,9 @@
+place template gallery:gallery-hall 0 64 0
+place template gallery:gallery-annex-entry 256 64 0
+place template gallery:gallery-annex-cell-b 256 64 7
+place template gallery:gallery-annex-cell-b 256 64 14
+place template gallery:gallery-long-hall.x0y0z0 512 64 0
+place template gallery:gallery-long-hall.x0y0z1 512 64 48
+place template gallery:gallery-long-hall.x0y0z2 512 64 96
+place template gallery:gallery-long-hall.x0y0z3 512 64 144
+place template gallery:gallery-long-hall.x0y0z4 512 64 192

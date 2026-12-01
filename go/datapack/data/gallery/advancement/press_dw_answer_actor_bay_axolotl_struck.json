@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "interact": {
+      "conditions": {
+        "entity": {
+          "nbt": "{Tags:[\"dw_trig_dw_answer_actor_bay_axolotl_struck\"]}",
+          "type": "minecraft:interaction"
+        }
+      },
+      "trigger": "minecraft:player_hurt_entity"
+    }
+  },
+  "rewards": {
+    "function": "gallery:press_dw_answer_actor_bay_axolotl_struck"
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "acts": {
+    "give": 2,
+    "kill": 2,
+    "present": 3,
+    "reach": 22,
+    "take": 13,
+    "talk": 3,
+    "use": 6
+  },
+  "declared": {
+    "code": "DW1079",
+    "examined": 4,
+    "judged": 4,
+    "lines": 4,
+    "refused": 0,
+    "undeclared": [
+      {
+        "acts": [
+          "talk",
+          "kill",
+          "take",
+          "use",
+          "present",
+          "give"
+        ],
+        "quest": "quest/long-hall"
+      }
+    ]
+  },
+  "examined": 4,
+  "lines": [
+    {
+      "acts": {
+        "give": 1,
+        "present": 2,
+        "reach": 2,
+        "take": 5,
+        "talk": 1,
+        "use": 2
+      },
+      "mandatory": true,
+      "minutes": 24,
+      "objectives": 8,
+      "quest": "quest/near-hall",
+      "talk_or_reach_only": false
+    },
+    {
+      "acts": {
+        "kill": 1,
+        "reach": 7,
+        "take": 1,
+        "talk": 1
+      },
+      "mandatory": true,
+      "minutes": 9,
+      "objectives": 11,
+      "quest": "quest/far-hall",
+      "talk_or_reach_only": false
+    },
+    {
+      "acts": {
+        "reach": 5,
+        "take": 3,
+        "use": 2
+      },
+      "mandatory": false,
+      "minutes": 16,
+      "objectives": 8,
+      "quest": "quest/the-reliquary",
+      "talk_or_reach_only": false
+    },
+    {
+      "acts": {
+        "give": 1,
+        "kill": 1,
+        "present": 1,
+        "reach": 8,
+        "take": 4,
+        "talk": 1,
+        "use": 2
+      },
+      "mandatory": true,
+      "minutes": 25,
+      "objectives": 19,
+      "quest": "quest/long-hall",
+      "talk_or_reach_only": false
+    }
+  ],
+  "mandatory_minutes": 58,
+  "minutes": 74,
+  "objectives": 46,
+  "rates": {
+    "give": 2,
+    "kill": 3,
+    "present": 2,
+    "reach": 0,
+    "take": 4,
+    "talk": 2,
+    "use": 2
+  },
+  "target_minutes": 5,
+  "unexpanded": []
+}

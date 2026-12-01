@@ -1,0 +1,39 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Throw the sluice lever",
+          "translate": "delve.gallery.obj.long-hall.row-the-basin.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "The lever is set in the wall past the basin; the boat is moored on it.",
+          "translate": "delve.gallery.obj.long-hall.row-the-basin.hint"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "color": "dark_aqua",
+          "fallback": "◆ You are following this.",
+          "translate": "delve.gallery.delvewright.ui.journal.following"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

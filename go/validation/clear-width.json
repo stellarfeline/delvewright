@@ -1,0 +1,172 @@
+{
+  "boxes": 0,
+  "codes": [
+    "DW1057",
+    "DW1065"
+  ],
+  "contacts": 0,
+  "contract_edges": 2,
+  "examined": 2,
+  "line": "clear width (DW1057): 2 way(s) of 0 traversal seam(s), 0 box(es) and 2 contract edge(s) — 0 portal(s), 0 stair run(s), 0 contact(s), 0 way place(s), 0 open side(s), 2 piece way(s); 36 column(s) at 6 station(s) judged over 11 state(s); 2 way(s) whole, 0 narrowed; 0 plane column(s) left to DW0836; 0 stair run(s) undeclared by their piece",
+  "open_sides": 0,
+  "piece_ways": 2,
+  "plane_columns_left_to_dw0836": 0,
+  "portals": 0,
+  "records": [
+    {
+      "kind": "piece-way",
+      "states": 9,
+      "stations": [
+        {
+          "clear": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "columns": 10,
+          "states": [
+            "as built",
+            "once `anchor/gate-main` opens",
+            "while `anchor/gate-main` is shut",
+            "while timed gate `timed-gate/mid-door` is open",
+            "while timed gate `timed-gate/mid-door` is closed",
+            "while timed gate `timed-gate/inner-door` is open",
+            "while timed gate `timed-gate/inner-door` is closed",
+            "while timed gate `timed-gate/side-door` is open",
+            "while timed gate `timed-gate/side-door` is closed"
+          ],
+          "station": "the approach in `near-hall`",
+          "taken": [],
+          "verdict": "whole"
+        },
+        {
+          "clear": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "columns": 10,
+          "states": [
+            "as built",
+            "once `anchor/gate-main` opens",
+            "while `anchor/gate-main` is shut",
+            "while timed gate `timed-gate/mid-door` is open",
+            "while timed gate `timed-gate/mid-door` is closed",
+            "while timed gate `timed-gate/inner-door` is open",
+            "while timed gate `timed-gate/inner-door` is closed",
+            "while timed gate `timed-gate/side-door` is open",
+            "while timed gate `timed-gate/side-door` is closed"
+          ],
+          "station": "the way's region at z 15",
+          "taken": [],
+          "verdict": "whole"
+        },
+        {
+          "clear": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "columns": 10,
+          "states": [
+            "as built",
+            "once `anchor/gate-main` opens",
+            "while `anchor/gate-main` is shut",
+            "while timed gate `timed-gate/mid-door` is open",
+            "while timed gate `timed-gate/mid-door` is closed",
+            "while timed gate `timed-gate/inner-door` is open",
+            "while timed gate `timed-gate/inner-door` is closed",
+            "while timed gate `timed-gate/side-door` is open",
+            "while timed gate `timed-gate/side-door` is closed"
+          ],
+          "station": "the approach in `far-hall`",
+          "taken": [],
+          "verdict": "whole"
+        }
+      ],
+      "verdict": "whole",
+      "way": "prefab/gallery-hall near-hall--barred--far-hall",
+      "width": 10
+    },
+    {
+      "kind": "piece-way",
+      "states": 3,
+      "stations": [
+        {
+          "clear": [
+            2,
+            2,
+            2
+          ],
+          "columns": 2,
+          "states": [
+            "as built",
+            "after `open-way` at `/content/quests/1/on_objective_complete/obj/take-the-bone/0`",
+            "after `open-way` at `/content/quests/1/on_objective_complete/obj/take-the-bone/0`"
+          ],
+          "station": "the way's region at z 21",
+          "taken": [],
+          "verdict": "whole"
+        },
+        {
+          "clear": [
+            2,
+            2,
+            2
+          ],
+          "columns": 2,
+          "states": [
+            "as built",
+            "after `open-way` at `/content/quests/1/on_objective_complete/obj/take-the-bone/0`",
+            "after `open-way` at `/content/quests/1/on_objective_complete/obj/take-the-bone/0`"
+          ],
+          "station": "the way's region at z 22",
+          "taken": [],
+          "verdict": "whole"
+        },
+        {
+          "clear": [
+            2,
+            2,
+            2
+          ],
+          "columns": 2,
+          "states": [
+            "as built",
+            "after `open-way` at `/content/quests/1/on_objective_complete/obj/take-the-bone/0`",
+            "after `open-way` at `/content/quests/1/on_objective_complete/obj/take-the-bone/0`"
+          ],
+          "station": "the approach in `far-hall`",
+          "taken": [],
+          "verdict": "whole"
+        }
+      ],
+      "verdict": "whole",
+      "way": "prefab/gallery-hall far-hall--stair--loft",
+      "width": 2
+    }
+  ],
+  "stair_runs_undeclared": 0,
+  "states": 11,
+  "traversal_seams": 0,
+  "way_places": 0,
+  "ways": 2
+}

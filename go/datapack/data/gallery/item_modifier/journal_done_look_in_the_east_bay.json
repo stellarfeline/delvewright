@@ -1,0 +1,24 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "Done",
+          "translate": "delve.gallery.delvewright.ui.journal.done"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "Look into one side bay",
+          "strikethrough": true,
+          "translate": "delve.gallery.obj.the-reliquary.look-in-the-east-bay.title"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

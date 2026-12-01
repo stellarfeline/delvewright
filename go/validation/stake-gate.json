@@ -1,0 +1,15 @@
+{
+  "death_regions": {
+    "lethal": 4,
+    "total": 21
+  },
+  "distinct_anchors": 32,
+  "marker_leaving_stakes": 4,
+  "quest_state_configurations": 52,
+  "respawn_seats": 8,
+  "rows_proved": 168,
+  "runtime_mutable_cells_excluded": 530,
+  "stakes_declared": 4,
+  "stranded_cells": 0,
+  "unbound": false
+}

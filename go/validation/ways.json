@@ -1,0 +1,29 @@
+{
+  "elements_examined": 27,
+  "never_opened": 0,
+  "open_way_effects": 1,
+  "opened": 1,
+  "pieces": 5,
+  "pieces_with_ways": 1,
+  "staged": 1,
+  "unforced_only": 0,
+  "ways": [
+    {
+      "area": "area/hall",
+      "block": "minecraft:stone_bricks",
+      "cells": 4,
+      "opened_by": [
+        {
+          "fire_step": 46,
+          "forced": true,
+          "path": "/content/quests/1/on_objective_complete/obj/take-the-bone/0",
+          "stage": "quests"
+        }
+      ],
+      "opens": "laid",
+      "piece": "prefab/gallery-hall",
+      "placement": 0,
+      "way": "broken-flight"
+    }
+  ]
+}

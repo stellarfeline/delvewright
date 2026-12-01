@@ -1,0 +1,31 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Collect the bay's axolotl in a bucket",
+          "translate": "delve.gallery.obj.the-reliquary.scoop-the-axolotl.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "The axolotl on the side bay's floor goes into a bucket of water.",
+          "translate": "delve.gallery.obj.the-reliquary.scoop-the-axolotl.hint"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

@@ -1,0 +1,2771 @@
+{
+  "by_firing": {
+    "setup": 103,
+    "step": 51,
+    "unforced": 25
+  },
+  "by_object": {
+    "block": 65,
+    "data": 1,
+    "entity": 73,
+    "item": 10,
+    "removed": 30
+  },
+  "rows": [
+    {
+      "command": "kill @e[tag=dw_i_lift_the_lid]",
+      "fired": {
+        "unforced": "the activation of `obj/lift-the-lid`, which the critical path never reaches"
+      },
+      "function": "activate_o_lift_the_lid",
+      "object": {
+        "removed": "dw_i_lift_the_lid"
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_i_open_the_bay_door]",
+      "fired": {
+        "unforced": "the activation of `obj/open-the-bay-door`, which the critical path never reaches"
+      },
+      "function": "activate_o_open_the_bay_door",
+      "object": {
+        "removed": "dw_i_open_the_bay_door"
+      }
+    },
+    {
+      "command": "item replace block 521 66 147 container.0 with minecraft:cod[custom_name={\"fallback\":\"Salted Cod\",\"italic\":false,\"translate\":\"delve.gallery.obj.long-hall.open-the-crate.item_name\"},custom_data={dw_collect:\"obj/open-the-crate\"}] 1",
+      "fired": {
+        "id": "obj/row-the-basin",
+        "step": 26
+      },
+      "function": "activate_o_open_the_crate",
+      "object": {
+        "cell": [
+          521,
+          66,
+          147
+        ],
+        "item": "minecraft:cod[custom_name={\"fallback\":\"Salted Cod\",\"italic\":false,\"translate\":\"delve.gallery.obj.long-hall.open-the-crate.item_name\"},custom_data={dw_collect:\"obj/open-the-crate\"}] 1",
+        "slot": "container.0"
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_i_row_the_basin]",
+      "fired": {
+        "id": "obj/lay-the-toll",
+        "step": 24
+      },
+      "function": "activate_o_row_the_basin",
+      "object": {
+        "removed": "dw_i_row_the_basin"
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_abody_bay_axolotl]",
+      "fired": {
+        "unforced": "the activation of `obj/scoop-the-axolotl`, which the critical path never reaches"
+      },
+      "function": "activate_o_scoop_the_axolotl",
+      "object": {
+        "removed": "dw_abody_bay_axolotl"
+      }
+    },
+    {
+      "command": "item replace block 16 67 9 container.11 with minecraft:emerald[custom_name={\"fallback\":\"Hall Emerald\",\"italic\":false,\"translate\":\"delve.gallery.obj.near-hall.take-the-emeralds.item_name\"},custom_data={dw_collect:\"obj/take-the-emeralds\"}] 4",
+      "fired": {
+        "id": "obj/press-the-case",
+        "step": 6
+      },
+      "function": "activate_o_take_the_emeralds",
+      "object": {
+        "cell": [
+          16,
+          67,
+          9
+        ],
+        "item": "minecraft:emerald[custom_name={\"fallback\":\"Hall Emerald\",\"italic\":false,\"translate\":\"delve.gallery.obj.near-hall.take-the-emeralds.item_name\"},custom_data={dw_collect:\"obj/take-the-emeralds\"}] 4",
+        "slot": "container.11"
+      }
+    },
+    {
+      "command": "item replace block 16 67 9 container.12 with minecraft:emerald[custom_name={\"fallback\":\"Hall Emerald\",\"italic\":false,\"translate\":\"delve.gallery.obj.near-hall.take-the-emeralds.item_name\"},custom_data={dw_collect:\"obj/take-the-emeralds\"}] 4",
+      "fired": {
+        "id": "obj/press-the-case",
+        "step": 6
+      },
+      "function": "activate_o_take_the_emeralds",
+      "object": {
+        "cell": [
+          16,
+          67,
+          9
+        ],
+        "item": "minecraft:emerald[custom_name={\"fallback\":\"Hall Emerald\",\"italic\":false,\"translate\":\"delve.gallery.obj.near-hall.take-the-emeralds.item_name\"},custom_data={dw_collect:\"obj/take-the-emeralds\"}] 4",
+        "slot": "container.12"
+      }
+    },
+    {
+      "command": "item replace block 16 67 9 container.13 with minecraft:emerald[custom_name={\"fallback\":\"Hall Emerald\",\"italic\":false,\"translate\":\"delve.gallery.obj.near-hall.take-the-emeralds.item_name\"},custom_data={dw_collect:\"obj/take-the-emeralds\"}] 4",
+      "fired": {
+        "id": "obj/press-the-case",
+        "step": 6
+      },
+      "function": "activate_o_take_the_emeralds",
+      "object": {
+        "cell": [
+          16,
+          67,
+          9
+        ],
+        "item": "minecraft:emerald[custom_name={\"fallback\":\"Hall Emerald\",\"italic\":false,\"translate\":\"delve.gallery.obj.near-hall.take-the-emeralds.item_name\"},custom_data={dw_collect:\"obj/take-the-emeralds\"}] 4",
+        "slot": "container.13"
+      }
+    },
+    {
+      "command": "item replace block 16 67 9 container.14 with minecraft:emerald[custom_name={\"fallback\":\"Hall Emerald\",\"italic\":false,\"translate\":\"delve.gallery.obj.near-hall.take-the-emeralds.item_name\"},custom_data={dw_collect:\"obj/take-the-emeralds\"}] 4",
+      "fired": {
+        "id": "obj/press-the-case",
+        "step": 6
+      },
+      "function": "activate_o_take_the_emeralds",
+      "object": {
+        "cell": [
+          16,
+          67,
+          9
+        ],
+        "item": "minecraft:emerald[custom_name={\"fallback\":\"Hall Emerald\",\"italic\":false,\"translate\":\"delve.gallery.obj.near-hall.take-the-emeralds.item_name\"},custom_data={dw_collect:\"obj/take-the-emeralds\"}] 4",
+        "slot": "container.14"
+      }
+    },
+    {
+      "command": "item replace block 16 67 9 container.15 with minecraft:emerald[custom_name={\"fallback\":\"Hall Emerald\",\"italic\":false,\"translate\":\"delve.gallery.obj.near-hall.take-the-emeralds.item_name\"},custom_data={dw_collect:\"obj/take-the-emeralds\"}] 4",
+      "fired": {
+        "id": "obj/press-the-case",
+        "step": 6
+      },
+      "function": "activate_o_take_the_emeralds",
+      "object": {
+        "cell": [
+          16,
+          67,
+          9
+        ],
+        "item": "minecraft:emerald[custom_name={\"fallback\":\"Hall Emerald\",\"italic\":false,\"translate\":\"delve.gallery.obj.near-hall.take-the-emeralds.item_name\"},custom_data={dw_collect:\"obj/take-the-emeralds\"}] 4",
+        "slot": "container.15"
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 517.5 65.99 140.5 {width:1.02f,height:1.02f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_area\",\"dw_i_lay_the_toll\",\"dw_trig_dw_answer_obj_lay_the_toll_not_yet\",\"dw_trig_dw_answer_obj_lay_the_toll_missing_item\",\"dw_trig_dw_answer_obj_lay_the_toll_done\"]}",
+      "fired": "setup",
+      "function": "area_obj_lay_the_toll",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "517.5",
+          "65.99",
+          "140.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_area",
+          "dw_i_lay_the_toll",
+          "dw_trig_dw_answer_obj_lay_the_toll_not_yet",
+          "dw_trig_dw_answer_obj_lay_the_toll_missing_item",
+          "dw_trig_dw_answer_obj_lay_the_toll_done"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 518.5 65.99 140.5 {width:1.02f,height:1.02f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_area\",\"dw_i_lay_the_toll\",\"dw_trig_dw_answer_obj_lay_the_toll_not_yet\",\"dw_trig_dw_answer_obj_lay_the_toll_missing_item\",\"dw_trig_dw_answer_obj_lay_the_toll_done\"]}",
+      "fired": "setup",
+      "function": "area_obj_lay_the_toll",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "518.5",
+          "65.99",
+          "140.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_area",
+          "dw_i_lay_the_toll",
+          "dw_trig_dw_answer_obj_lay_the_toll_not_yet",
+          "dw_trig_dw_answer_obj_lay_the_toll_missing_item",
+          "dw_trig_dw_answer_obj_lay_the_toll_done"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 519.5 65.99 140.5 {width:1.02f,height:1.02f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_area\",\"dw_i_lay_the_toll\",\"dw_trig_dw_answer_obj_lay_the_toll_not_yet\",\"dw_trig_dw_answer_obj_lay_the_toll_missing_item\",\"dw_trig_dw_answer_obj_lay_the_toll_done\"]}",
+      "fired": "setup",
+      "function": "area_obj_lay_the_toll",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "519.5",
+          "65.99",
+          "140.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_area",
+          "dw_i_lay_the_toll",
+          "dw_trig_dw_answer_obj_lay_the_toll_not_yet",
+          "dw_trig_dw_answer_obj_lay_the_toll_missing_item",
+          "dw_trig_dw_answer_obj_lay_the_toll_done"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 520.5 65.99 140.5 {width:1.02f,height:1.02f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_area\",\"dw_i_lay_the_toll\",\"dw_trig_dw_answer_obj_lay_the_toll_not_yet\",\"dw_trig_dw_answer_obj_lay_the_toll_missing_item\",\"dw_trig_dw_answer_obj_lay_the_toll_done\"]}",
+      "fired": "setup",
+      "function": "area_obj_lay_the_toll",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "520.5",
+          "65.99",
+          "140.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_area",
+          "dw_i_lay_the_toll",
+          "dw_trig_dw_answer_obj_lay_the_toll_not_yet",
+          "dw_trig_dw_answer_obj_lay_the_toll_missing_item",
+          "dw_trig_dw_answer_obj_lay_the_toll_done"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 521.5 65.99 140.5 {width:1.02f,height:1.02f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_area\",\"dw_i_lay_the_toll\",\"dw_trig_dw_answer_obj_lay_the_toll_not_yet\",\"dw_trig_dw_answer_obj_lay_the_toll_missing_item\",\"dw_trig_dw_answer_obj_lay_the_toll_done\"]}",
+      "fired": "setup",
+      "function": "area_obj_lay_the_toll",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "521.5",
+          "65.99",
+          "140.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_area",
+          "dw_i_lay_the_toll",
+          "dw_trig_dw_answer_obj_lay_the_toll_not_yet",
+          "dw_trig_dw_answer_obj_lay_the_toll_missing_item",
+          "dw_trig_dw_answer_obj_lay_the_toll_done"
+        ]
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_asm_arm]",
+      "fired": {
+        "id": "obj/clear-the-muster",
+        "step": 45
+      },
+      "function": "asm_despawn_arm",
+      "object": {
+        "removed": "dw_asm_arm"
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_asm_sentinel]",
+      "fired": {
+        "id": "obj/clear-the-muster",
+        "step": 45
+      },
+      "function": "asm_despawn_sentinel",
+      "object": {
+        "removed": "dw_asm_sentinel"
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_asm_arm]",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_arm",
+      "object": {
+        "removed": "dw_asm_arm"
+      }
+    },
+    {
+      "command": "summon minecraft:item_display 2.5 67 12.5 {Tags:[\"dw_fixture\",\"dw_asm_arm\",\"dw_asm_arm_root\"],view_range:1.04f}",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_arm",
+      "object": {
+        "entity": "minecraft:item_display",
+        "pos": [
+          "2.5",
+          "67",
+          "12.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_asm_arm",
+          "dw_asm_arm_root"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:block_display 2.5 67 12.5 {Tags:[\"dw_fixture\",\"dw_asm_arm\",\"dw_asm_arm_part\",\"dw_asm_arm_p0\"],block_state:{Name:\"minecraft:polished_deepslate\"},interpolation_duration:10,transformation:{translation:[-0.4000f,0.0000f,0.4000f],left_rotation:[0.0000f,0.7071f,0.0000f,0.7071f],scale:[0.8000f,1.6000f,0.8000f],right_rotation:[0.0000f,0.0000f,0.0000f,1.0000f]},view_range:1.04f}",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_arm",
+      "object": {
+        "entity": "minecraft:block_display",
+        "pos": [
+          "2.5",
+          "67",
+          "12.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_asm_arm",
+          "dw_asm_arm_part",
+          "dw_asm_arm_p0"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:block_display 2.5 67 12.5 {Tags:[\"dw_fixture\",\"dw_asm_arm\",\"dw_asm_arm_part\",\"dw_asm_arm_p1\"],block_state:{Name:\"minecraft:polished_blackstone\"},interpolation_duration:10,transformation:{translation:[-0.2500f,1.6000f,0.2500f],left_rotation:[0.0000f,0.7071f,0.0000f,0.7071f],scale:[0.5000f,2.5000f,0.5000f],right_rotation:[0.0000f,0.0000f,0.0000f,1.0000f]},view_range:1.04f}",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_arm",
+      "object": {
+        "entity": "minecraft:block_display",
+        "pos": [
+          "2.5",
+          "67",
+          "12.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_asm_arm",
+          "dw_asm_arm_part",
+          "dw_asm_arm_p1"
+        ]
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_asm_sentinel]",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_sentinel",
+      "object": {
+        "removed": "dw_asm_sentinel"
+      }
+    },
+    {
+      "command": "summon minecraft:item_display 23.5 67 12.5 {Tags:[\"dw_fixture\",\"dw_asm_sentinel\",\"dw_asm_sentinel_root\"],view_range:3.00f}",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_sentinel",
+      "object": {
+        "entity": "minecraft:item_display",
+        "pos": [
+          "23.5",
+          "67",
+          "12.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_asm_sentinel",
+          "dw_asm_sentinel_root"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:block_display 23.5 67 12.5 {Tags:[\"dw_fixture\",\"dw_asm_sentinel\",\"dw_asm_sentinel_part\",\"dw_asm_sentinel_p0\"],block_state:{Name:\"minecraft:polished_deepslate\"},interpolation_duration:10,transformation:{translation:[0.5000f,0.0000f,-0.5000f],left_rotation:[0.0000f,-0.7071f,0.0000f,0.7071f],scale:[1.0000f,1.0000f,1.0000f],right_rotation:[0.0000f,0.0000f,0.0000f,1.0000f]},view_range:3.00f}",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_sentinel",
+      "object": {
+        "entity": "minecraft:block_display",
+        "pos": [
+          "23.5",
+          "67",
+          "12.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_asm_sentinel",
+          "dw_asm_sentinel_part",
+          "dw_asm_sentinel_p0"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:block_display 23.5 67 12.5 {Tags:[\"dw_fixture\",\"dw_asm_sentinel\",\"dw_asm_sentinel_part\",\"dw_asm_sentinel_p1\"],block_state:{Name:\"minecraft:deepslate_tiles\"},interpolation_duration:10,transformation:{translation:[0.4500f,1.0000f,-0.4500f],left_rotation:[0.0000f,-0.7071f,0.0000f,0.7071f],scale:[0.9000f,1.0000f,0.9000f],right_rotation:[0.0000f,0.0000f,0.0000f,1.0000f]},view_range:3.00f}",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_sentinel",
+      "object": {
+        "entity": "minecraft:block_display",
+        "pos": [
+          "23.5",
+          "67",
+          "12.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_asm_sentinel",
+          "dw_asm_sentinel_part",
+          "dw_asm_sentinel_p1"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:block_display 23.5 67 12.5 {Tags:[\"dw_fixture\",\"dw_asm_sentinel\",\"dw_asm_sentinel_part\",\"dw_asm_sentinel_p2\"],block_state:{Name:\"minecraft:chiseled_deepslate\"},interpolation_duration:10,transformation:{translation:[0.3000f,2.0000f,-0.3000f],left_rotation:[0.0000f,-0.7071f,0.0000f,0.7071f],scale:[0.6000f,0.6000f,0.6000f],right_rotation:[0.0000f,0.0000f,0.0000f,1.0000f]},view_range:3.00f}",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_sentinel",
+      "object": {
+        "entity": "minecraft:block_display",
+        "pos": [
+          "23.5",
+          "67",
+          "12.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_asm_sentinel",
+          "dw_asm_sentinel_part",
+          "dw_asm_sentinel_p2"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:block_display 23.5 67 12.5 {Tags:[\"dw_fixture\",\"dw_asm_sentinel\",\"dw_asm_sentinel_part\",\"dw_asm_sentinel_p3\"],block_state:{Name:\"minecraft:polished_blackstone\"},interpolation_duration:10,transformation:{translation:[0.1500f,0.2000f,0.5500f],left_rotation:[0.0000f,-0.7071f,0.0000f,0.7071f],scale:[0.3000f,1.4000f,0.3000f],right_rotation:[0.0000f,0.0000f,0.0000f,1.0000f]},view_range:3.00f}",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_sentinel",
+      "object": {
+        "entity": "minecraft:block_display",
+        "pos": [
+          "23.5",
+          "67",
+          "12.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_asm_sentinel",
+          "dw_asm_sentinel_part",
+          "dw_asm_sentinel_p3"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 23.5 67.99 12.5 {width:1.5f,height:2.51f,response:1b,Tags:[\"dw_fixture\",\"dw_asm_sentinel\",\"dw_asm_sentinel_hit\"]}",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "asm_summon_sentinel",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "23.5",
+          "67.99",
+          "12.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_asm_sentinel",
+          "dw_asm_sentinel_hit"
+        ]
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_actor_rafter_spider]",
+      "fired": {
+        "id": "obj/clear-the-muster",
+        "step": 45
+      },
+      "function": "complete_o_clear_the_muster",
+      "object": {
+        "removed": "dw_actor_rafter_spider"
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 29.5 66.99 22.5 {width:0.895f,height:0.895f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_i_lift_the_lid\",\"dw_trig_dw_answer_obj_lift_the_lid_not_yet\",\"dw_trig_dw_answer_obj_lift_the_lid_done\"]}",
+      "fired": {
+        "unforced": "the completion of `obj/lift-the-lid`, which the critical path does not force"
+      },
+      "function": "complete_o_lift_the_lid",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "29.5",
+          "66.99",
+          "22.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_i_lift_the_lid",
+          "dw_trig_dw_answer_obj_lift_the_lid_not_yet",
+          "dw_trig_dw_answer_obj_lift_the_lid_done"
+        ]
+      }
+    },
+    {
+      "command": "setblock 15 67 9 minecraft:sea_lantern",
+      "fired": {
+        "id": "obj/press-the-case",
+        "step": 6
+      },
+      "function": "complete_o_press_the_case",
+      "object": {
+        "block": "minecraft:sea_lantern",
+        "cell": [
+          15,
+          67,
+          9
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_actor_the_sleeper] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": {
+        "id": "obj/reach-the-hall-end",
+        "step": 18
+      },
+      "function": "complete_o_reach_the_hall_end",
+      "object": {
+        "removed": "dw_actor_the_sleeper"
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 521.8125 65.24 150.5 {width:0.395f,height:0.52f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_i_row_the_basin\",\"dw_trig_dw_answer_obj_row_the_basin_not_yet\",\"dw_trig_dw_answer_obj_row_the_basin_done\"]}",
+      "fired": {
+        "id": "obj/row-the-basin",
+        "step": 26
+      },
+      "function": "complete_o_row_the_basin",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "521.8125",
+          "65.24",
+          "150.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_i_row_the_basin",
+          "dw_trig_dw_answer_obj_row_the_basin_not_yet",
+          "dw_trig_dw_answer_obj_row_the_basin_done"
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_race_pig] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": {
+        "id": "obj/row-the-basin",
+        "step": 26
+      },
+      "function": "complete_o_row_the_basin",
+      "object": {
+        "removed": "dw_vehicle_race_pig"
+      }
+    },
+    {
+      "command": "summon minecraft:interaction ~ ~ ~ {width:1.0f,height:2.0f,response:1b,Invulnerable:1b,Tags:[\"dw_borne\",\"dw_actor_bay_axolotl\",\"dw_abody_bay_axolotl\",\"dw_trig_dw_answer_actor_bay_axolotl_struck\",\"dw_trig_dw_answer_actor_bay_axolotl_touched\"]}",
+      "fired": {
+        "unforced": "the completion of `obj/scoop-the-axolotl`, which the critical path does not force"
+      },
+      "function": "complete_o_scoop_the_axolotl",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "~",
+          "~",
+          "~"
+        ],
+        "tags": []
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_gate_gate_main]",
+      "fired": {
+        "id": "obj/raise-the-seal",
+        "step": 15
+      },
+      "function": "complete_q_near_hall",
+      "object": {
+        "removed": "dw_gate_gate_main"
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_npc_factor] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": {
+        "id": "obj/clear-the-muster",
+        "step": 45
+      },
+      "function": "despawn_npc_factor",
+      "object": {
+        "removed": "dw_npc_factor"
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_npc_marshal] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": {
+        "id": "obj/clear-the-muster",
+        "step": 45
+      },
+      "function": "despawn_npc_marshal",
+      "object": {
+        "removed": "dw_npc_marshal"
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_npc_warden] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": {
+        "id": "obj/raise-the-seal",
+        "step": 15
+      },
+      "function": "despawn_npc_warden",
+      "object": {
+        "removed": "dw_npc_warden"
+      }
+    },
+    {
+      "command": "summon minecraft:item_frame 10.5 68.5 1.5 {Facing:3b,Pos:[10.5d,68.5d,1.5d],block_pos:[I;10,68,1],Fixed:1b,Invulnerable:1b,ItemDropChance:1.0f,Tags:[\"dw_fixture\",\"dw_holder\",\"dw_holder_at_10_68_1\"]}",
+      "fired": "setup",
+      "function": "holder_at_10_68_1",
+      "object": {
+        "entity": "minecraft:item_frame",
+        "pos": [
+          "10.5",
+          "68.5",
+          "1.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_holder",
+          "dw_holder_at_10_68_1"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:glow_item_frame 17.5 68.5 29.5 {Facing:2b,Pos:[17.5d,68.5d,29.5d],block_pos:[I;17,68,29],Fixed:0b,Invulnerable:0b,ItemDropChance:1.0f,Tags:[\"dw_fixture\",\"dw_holder\",\"dw_holder_map_frame\"]}",
+      "fired": "setup",
+      "function": "holder_map_frame",
+      "object": {
+        "entity": "minecraft:glow_item_frame",
+        "pos": [
+          "17.5",
+          "68.5",
+          "29.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_holder",
+          "dw_holder_map_frame"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:item_frame 12.5 68.5 1.5 {Facing:3b,Pos:[12.5d,68.5d,1.5d],block_pos:[I;12,68,1],Fixed:1b,Invulnerable:1b,ItemDropChance:1.0f,Tags:[\"dw_fixture\",\"dw_holder\",\"dw_holder_seal_frame\"]}",
+      "fired": "setup",
+      "function": "holder_seal_frame",
+      "object": {
+        "entity": "minecraft:item_frame",
+        "pos": [
+          "12.5",
+          "68.5",
+          "1.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_holder",
+          "dw_holder_seal_frame"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:item_frame 14.5 68.5 1.5 {Facing:3b,Pos:[14.5d,68.5d,1.5d],block_pos:[I;14,68,1],Fixed:1b,Invulnerable:1b,ItemDropChance:1.0f,Tags:[\"dw_fixture\",\"dw_holder\",\"dw_holder_second_seal_frame\"]}",
+      "fired": "setup",
+      "function": "holder_second_seal_frame",
+      "object": {
+        "entity": "minecraft:item_frame",
+        "pos": [
+          "14.5",
+          "68.5",
+          "1.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_holder",
+          "dw_holder_second_seal_frame"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:armor_stand 18.5 67.0 28.5 {Rotation:[180.0f,0.0f],ShowArms:1b,Marker:0b,Invulnerable:1b,DisabledSlots:4140544,Tags:[\"dw_fixture\",\"dw_holder\",\"dw_holder_sword_stand\"]}",
+      "fired": "setup",
+      "function": "holder_sword_stand",
+      "object": {
+        "entity": "minecraft:armor_stand",
+        "pos": [
+          "18.5",
+          "67.0",
+          "28.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_holder",
+          "dw_holder_sword_stand"
+        ]
+      }
+    },
+    {
+      "command": "setblock 29 76 23 minecraft:lantern[hanging=true]",
+      "fired": {
+        "unforced": "a loop's crossing, which fires as the party crosses it"
+      },
+      "function": "loop_long_gallery_cross",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          29,
+          76,
+          23
+        ]
+      }
+    },
+    {
+      "command": "setblock 29 76 17 minecraft:lantern[hanging=true]",
+      "fired": {
+        "unforced": "a loop's crossing, which fires as the party crosses it"
+      },
+      "function": "loop_long_gallery_cross",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          29,
+          76,
+          17
+        ]
+      }
+    },
+    {
+      "command": "setblock 29 76 11 minecraft:lantern[hanging=true]",
+      "fired": {
+        "unforced": "a loop's crossing, which fires as the party crosses it"
+      },
+      "function": "loop_long_gallery_cross",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          29,
+          76,
+          11
+        ]
+      }
+    },
+    {
+      "command": "setblock 29 76 5 minecraft:lantern[hanging=true]",
+      "fired": {
+        "unforced": "a loop's crossing, which fires as the party crosses it"
+      },
+      "function": "loop_long_gallery_cross",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          29,
+          76,
+          5
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 4.5 66.99 15.5 {width:1.02f,height:1.02f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_gate_gate_main\",\"dw_trig_main_gate_answers\"]}",
+      "fired": {
+        "unforced": "the answer box of gate `gate_main`, armed when a beat seals it"
+      },
+      "function": "seal_arm_gate_main",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "4.5",
+          "66.99",
+          "15.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_gate_gate_main",
+          "dw_trig_main_gate_answers"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 14.5 66.99 15.5 {width:1.02f,height:1.02f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_gate_shortcut_door\",\"dw_trig_shortcut_door_barred\",\"dw_trig_dw_answer_sc_side_door_not_yet\"]}",
+      "fired": "setup",
+      "function": "seal_arm_shortcut_door",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "14.5",
+          "66.99",
+          "15.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_gate_shortcut_door",
+          "dw_trig_shortcut_door_barred",
+          "dw_trig_dw_answer_sc_side_door_not_yet"
+        ]
+      }
+    },
+    {
+      "command": "setblock 10 69 14 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          10,
+          69,
+          14
+        ]
+      }
+    },
+    {
+      "command": "setblock 11 71 13 minecraft:lantern[hanging=false]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=false]",
+        "cell": [
+          11,
+          71,
+          13
+        ]
+      }
+    },
+    {
+      "command": "setblock 1 72 14 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          1,
+          72,
+          14
+        ]
+      }
+    },
+    {
+      "command": "setblock 1 72 16 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          1,
+          72,
+          16
+        ]
+      }
+    },
+    {
+      "command": "setblock 18 72 6 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          18,
+          72,
+          6
+        ]
+      }
+    },
+    {
+      "command": "setblock 20 69 14 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          20,
+          69,
+          14
+        ]
+      }
+    },
+    {
+      "command": "setblock 18 72 12 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          18,
+          72,
+          12
+        ]
+      }
+    },
+    {
+      "command": "setblock 3 69 26 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          3,
+          69,
+          26
+        ]
+      }
+    },
+    {
+      "command": "setblock 3 69 27 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          3,
+          69,
+          27
+        ]
+      }
+    },
+    {
+      "command": "setblock 2 69 26 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          2,
+          69,
+          26
+        ]
+      }
+    },
+    {
+      "command": "setblock 6 72 24 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          6,
+          72,
+          24
+        ]
+      }
+    },
+    {
+      "command": "setblock 12 72 24 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          12,
+          72,
+          24
+        ]
+      }
+    },
+    {
+      "command": "setblock 17 67 20 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          17,
+          67,
+          20
+        ]
+      }
+    },
+    {
+      "command": "setblock 6 72 1 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          6,
+          72,
+          1
+        ]
+      }
+    },
+    {
+      "command": "setblock 12 72 1 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          12,
+          72,
+          1
+        ]
+      }
+    },
+    {
+      "command": "setblock 18 72 1 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          18,
+          72,
+          1
+        ]
+      }
+    },
+    {
+      "command": "setblock 25 69 14 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          25,
+          69,
+          14
+        ]
+      }
+    },
+    {
+      "command": "setblock 22 72 14 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          22,
+          72,
+          14
+        ]
+      }
+    },
+    {
+      "command": "setblock 5 72 18 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          5,
+          72,
+          18
+        ]
+      }
+    },
+    {
+      "command": "setblock 1 69 26 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          1,
+          69,
+          26
+        ]
+      }
+    },
+    {
+      "command": "setblock 1 69 27 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          1,
+          69,
+          27
+        ]
+      }
+    },
+    {
+      "command": "setblock 1 69 28 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          1,
+          69,
+          28
+        ]
+      }
+    },
+    {
+      "command": "setblock 2 69 28 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          2,
+          69,
+          28
+        ]
+      }
+    },
+    {
+      "command": "setblock 3 69 28 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          3,
+          69,
+          28
+        ]
+      }
+    },
+    {
+      "command": "setblock 1 72 24 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          1,
+          72,
+          24
+        ]
+      }
+    },
+    {
+      "command": "setblock 21 72 24 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          21,
+          72,
+          24
+        ]
+      }
+    },
+    {
+      "command": "setblock 3 69 29 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          3,
+          69,
+          29
+        ]
+      }
+    },
+    {
+      "command": "setblock 6 72 29 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          6,
+          72,
+          29
+        ]
+      }
+    },
+    {
+      "command": "setblock 12 72 29 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          12,
+          72,
+          29
+        ]
+      }
+    },
+    {
+      "command": "setblock 18 72 29 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          18,
+          72,
+          29
+        ]
+      }
+    },
+    {
+      "command": "setblock 24 72 29 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          24,
+          72,
+          29
+        ]
+      }
+    },
+    {
+      "command": "setblock 12 72 5 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          12,
+          72,
+          5
+        ]
+      }
+    },
+    {
+      "command": "setblock 4 72 13 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          4,
+          72,
+          13
+        ]
+      }
+    },
+    {
+      "command": "setblock 8 71 14 minecraft:lantern[hanging=false]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=false]",
+        "cell": [
+          8,
+          71,
+          14
+        ]
+      }
+    },
+    {
+      "command": "setblock 16 72 14 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          16,
+          72,
+          14
+        ]
+      }
+    },
+    {
+      "command": "setblock 29 72 14 minecraft:lantern[hanging=true]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=true]",
+        "cell": [
+          29,
+          72,
+          14
+        ]
+      }
+    },
+    {
+      "command": "setblock 29 68 25 minecraft:lantern[hanging=false]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lantern[hanging=false]",
+        "cell": [
+          29,
+          68,
+          25
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:mannequin 10.5 67.0 5.5 {profile:{texture:\"delvewright:npc/gallery/curator\",model:\"slim\"},hidden_layers:[\"cape\"],immovable:1b,pose:\"standing\",Invulnerable:1b,Silent:1b,Rotation:[180f,0f],description:{fallback:\"The Curator\",translate:\"delve.gallery.npc.curator.name\"},Tags:[\"dw_npc\",\"dw_npc_curator\",\"dw_watch\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:mannequin",
+        "pos": [
+          "10.5",
+          "67.0",
+          "5.5"
+        ],
+        "tags": [
+          "dw_npc",
+          "dw_npc_curator",
+          "dw_watch"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 10.5 67.0 5.5 {width:1.0f,height:2.0f,response:1b,Invulnerable:1b,Tags:[\"dw_borne\",\"dw_npc_curator\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "10.5",
+          "67.0",
+          "5.5"
+        ],
+        "tags": [
+          "dw_borne",
+          "dw_npc_curator"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:villager 20.5 67.0 5.5 {NoAI:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Rotation:[180f,0f],Tags:[\"dw_npc\",\"dw_npc_warden\",\"dw_watch\"],CustomName:{fallback:\"The Warden\",translate:\"delve.gallery.npc.warden.name\"},CustomNameVisible:1b,VillagerData:{profession:\"minecraft:none\",type:\"minecraft:plains\",level:1}}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:villager",
+        "pos": [
+          "20.5",
+          "67.0",
+          "5.5"
+        ],
+        "tags": [
+          "dw_npc",
+          "dw_npc_warden",
+          "dw_watch"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 20.5 67.0 5.5 {width:1.0f,height:2.0f,response:1b,Invulnerable:1b,Tags:[\"dw_borne\",\"dw_npc_warden\",\"dw_trig_skip_the_label\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "20.5",
+          "67.0",
+          "5.5"
+        ],
+        "tags": [
+          "dw_borne",
+          "dw_npc_warden",
+          "dw_trig_skip_the_label"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:villager 23.5 67.0 9.5 {NoAI:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Rotation:[90f,0f],Tags:[\"dw_npc\",\"dw_npc_factor\",\"dw_watch\"],CustomName:{fallback:\"The Factor\",translate:\"delve.gallery.npc.factor.name\"},CustomNameVisible:1b,VillagerData:{profession:\"minecraft:cartographer\",type:\"minecraft:savanna\",level:1}}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:villager",
+        "pos": [
+          "23.5",
+          "67.0",
+          "9.5"
+        ],
+        "tags": [
+          "dw_npc",
+          "dw_npc_factor",
+          "dw_watch"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 23.5 67.0 9.5 {width:1.0f,height:2.0f,response:1b,Invulnerable:1b,Tags:[\"dw_borne\",\"dw_npc_factor\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "23.5",
+          "67.0",
+          "9.5"
+        ],
+        "tags": [
+          "dw_borne",
+          "dw_npc_factor"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:husk 13.5 67.0 1.5 {NoAI:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Rotation:[0f,0f],Tags:[\"dw_npc\",\"dw_npc_copyist\"],CustomName:{fallback:\"The Copyist\",translate:\"delve.gallery.npc.copyist.name\"},CustomNameVisible:1b}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:husk",
+        "pos": [
+          "13.5",
+          "67.0",
+          "1.5"
+        ],
+        "tags": [
+          "dw_npc",
+          "dw_npc_copyist"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 13.5 67.0 1.5 {width:1.0f,height:2.0f,response:1b,Invulnerable:1b,Tags:[\"dw_borne\",\"dw_npc_copyist\",\"dw_trig_dw_answer_npc_copyist_struck\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "13.5",
+          "67.0",
+          "1.5"
+        ],
+        "tags": [
+          "dw_borne",
+          "dw_npc_copyist",
+          "dw_trig_dw_answer_npc_copyist_struck"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:cat 521.5 65.0 161.5 {NoAI:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Rotation:[90f,0f],Tags:[\"dw_npc\",\"dw_npc_groom\",\"dw_watch\"],CustomName:{fallback:\"The Groom\",translate:\"delve.gallery.npc.groom.name\"},CustomNameVisible:1b,CollarColor:11b,variant:\"minecraft:tabby\"}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:cat",
+        "pos": [
+          "521.5",
+          "65.0",
+          "161.5"
+        ],
+        "tags": [
+          "dw_npc",
+          "dw_npc_groom",
+          "dw_watch"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 521.5 65.0 161.5 {width:1.0f,height:2.0f,response:1b,Invulnerable:1b,Tags:[\"dw_borne\",\"dw_npc_groom\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "521.5",
+          "65.0",
+          "161.5"
+        ],
+        "tags": [
+          "dw_borne",
+          "dw_npc_groom"
+        ]
+      }
+    },
+    {
+      "command": "setblock 12 67 9 minecraft:target",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:target",
+        "cell": [
+          12,
+          67,
+          9
+        ]
+      }
+    },
+    {
+      "command": "setblock 15 67 9 minecraft:stone_button[face=floor,facing=north]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:stone_button[face=floor,facing=north]",
+        "cell": [
+          15,
+          67,
+          9
+        ]
+      }
+    },
+    {
+      "command": "setblock 20 67 9 minecraft:bell[attachment=floor,facing=south]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:bell[attachment=floor,facing=south]",
+        "cell": [
+          20,
+          67,
+          9
+        ]
+      }
+    },
+    {
+      "command": "setblock 27 67 26 minecraft:spruce_door[facing=north,half=lower,hinge=left,open=false]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:spruce_door[facing=north,half=lower,hinge=left,open=false]",
+        "cell": [
+          27,
+          67,
+          26
+        ]
+      }
+    },
+    {
+      "command": "setblock 27 68 26 minecraft:spruce_door[facing=north,half=upper,hinge=left,open=false]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:spruce_door[facing=north,half=upper,hinge=left,open=false]",
+        "cell": [
+          27,
+          68,
+          26
+        ]
+      }
+    },
+    {
+      "command": "setblock 29 67 22 minecraft:chest[facing=west]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:chest[facing=west]",
+        "cell": [
+          29,
+          67,
+          22
+        ]
+      }
+    },
+    {
+      "command": "setblock 521 65 150 minecraft:lever[face=wall,facing=west,powered=false]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lever[face=wall,facing=west,powered=false]",
+        "cell": [
+          521,
+          65,
+          150
+        ]
+      }
+    },
+    {
+      "command": "setblock 14 67 9 minecraft:stone_button[face=floor,facing=north]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:stone_button[face=floor,facing=north]",
+        "cell": [
+          14,
+          67,
+          9
+        ]
+      }
+    },
+    {
+      "command": "setblock 7 67 9 minecraft:smooth_stone_slab[type=bottom]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:smooth_stone_slab[type=bottom]",
+        "cell": [
+          7,
+          67,
+          9
+        ]
+      }
+    },
+    {
+      "command": "setblock 13 69 21 minecraft:lever[face=floor,facing=north]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lever[face=floor,facing=north]",
+        "cell": [
+          13,
+          69,
+          21
+        ]
+      }
+    },
+    {
+      "command": "setblock 2 68 29 minecraft:lever[face=floor,facing=north]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lever[face=floor,facing=north]",
+        "cell": [
+          2,
+          68,
+          29
+        ]
+      }
+    },
+    {
+      "command": "setblock 23 67 1 minecraft:oak_button[face=floor,facing=south]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:oak_button[face=floor,facing=south]",
+        "cell": [
+          23,
+          67,
+          1
+        ]
+      }
+    },
+    {
+      "command": "setblock 21 67 1 minecraft:stone_button[face=floor,facing=south]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:stone_button[face=floor,facing=south]",
+        "cell": [
+          21,
+          67,
+          1
+        ]
+      }
+    },
+    {
+      "command": "setblock 19 67 1 minecraft:lever[face=floor,facing=south]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lever[face=floor,facing=south]",
+        "cell": [
+          19,
+          67,
+          1
+        ]
+      }
+    },
+    {
+      "command": "setblock 17 67 1 minecraft:lever[face=floor,facing=north,powered=false]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lever[face=floor,facing=north,powered=false]",
+        "cell": [
+          17,
+          67,
+          1
+        ]
+      }
+    },
+    {
+      "command": "setblock 5 67 26 minecraft:oak_button[face=floor,facing=west]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:oak_button[face=floor,facing=west]",
+        "cell": [
+          5,
+          67,
+          26
+        ]
+      }
+    },
+    {
+      "command": "setblock 14 67 27 minecraft:stone_button[face=floor,facing=north]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:stone_button[face=floor,facing=north]",
+        "cell": [
+          14,
+          67,
+          27
+        ]
+      }
+    },
+    {
+      "command": "setblock 5 67 9 minecraft:campfire[facing=north,lit=true,signal_fire=false,waterlogged=false]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:campfire[facing=north,lit=true,signal_fire=false,waterlogged=false]",
+        "cell": [
+          5,
+          67,
+          9
+        ]
+      }
+    },
+    {
+      "command": "setblock 26 67 9 minecraft:oak_button[face=floor,facing=north]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:oak_button[face=floor,facing=north]",
+        "cell": [
+          26,
+          67,
+          9
+        ]
+      }
+    },
+    {
+      "command": "setblock 13 67 27 minecraft:lever[face=floor,facing=north,powered=false]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:lever[face=floor,facing=north,powered=false]",
+        "cell": [
+          13,
+          67,
+          27
+        ]
+      }
+    },
+    {
+      "command": "setblock 12 67 27 minecraft:stone_button[face=floor,facing=north]",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "block": "minecraft:stone_button[face=floor,facing=north]",
+        "cell": [
+          12,
+          67,
+          27
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 27.5 66.99 26.5 {width:1.02f,height:2.02f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_i_open_the_bay_door\",\"dw_trig_dw_answer_obj_open_the_bay_door_not_yet\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "27.5",
+          "66.99",
+          "26.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_i_open_the_bay_door",
+          "dw_trig_dw_answer_obj_open_the_bay_door_not_yet"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 29.5 66.99 22.5 {width:0.895f,height:0.895f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_i_lift_the_lid\",\"dw_trig_dw_answer_obj_lift_the_lid_not_yet\",\"dw_trig_dw_answer_obj_lift_the_lid_done\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "29.5",
+          "66.99",
+          "22.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_i_lift_the_lid",
+          "dw_trig_dw_answer_obj_lift_the_lid_not_yet",
+          "dw_trig_dw_answer_obj_lift_the_lid_done"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 521.8125 65.24 150.5 {width:0.395f,height:0.52f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_i_row_the_basin\",\"dw_trig_dw_answer_obj_row_the_basin_not_yet\",\"dw_trig_dw_answer_obj_row_the_basin_done\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "521.8125",
+          "65.24",
+          "150.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_i_row_the_basin",
+          "dw_trig_dw_answer_obj_row_the_basin_not_yet",
+          "dw_trig_dw_answer_obj_row_the_basin_done"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 7.5 66.99 9.5 {width:1.02f,height:0.52f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_trig_strike_the_hearth\",\"dw_trig_warm_at_the_hearth\",\"dw_trig_dw_answer_trig_strike_the_hearth_not_yet\",\"dw_trig_dw_answer_trig_strike_the_hearth_done\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "7.5",
+          "66.99",
+          "9.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_trig_strike_the_hearth",
+          "dw_trig_warm_at_the_hearth",
+          "dw_trig_dw_answer_trig_strike_the_hearth_not_yet",
+          "dw_trig_dw_answer_trig_strike_the_hearth_done"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 13.5 68.99 21.5 {width:0.52f,height:0.395f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_trig_ferry_tiller\",\"dw_trig_dw_answer_trig_ferry_tiller_not_yet\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "13.5",
+          "68.99",
+          "21.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_trig_ferry_tiller",
+          "dw_trig_dw_answer_trig_ferry_tiller_not_yet"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 2.5 67.99 29.5 {width:0.52f,height:0.395f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_trig_cabin_tiller\",\"dw_trig_dw_answer_trig_cabin_tiller_not_yet\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "2.5",
+          "67.99",
+          "29.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_trig_cabin_tiller",
+          "dw_trig_dw_answer_trig_cabin_tiller_not_yet"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 17.5 66.99 1.5 {width:0.52f,height:0.395f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_trig_pull_the_sluice\",\"dw_trig_dw_answer_trig_pull_the_sluice_not_yet\",\"dw_trig_dw_answer_trig_pull_the_sluice_done\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "17.5",
+          "66.99",
+          "1.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_trig_pull_the_sluice",
+          "dw_trig_dw_answer_trig_pull_the_sluice_not_yet",
+          "dw_trig_dw_answer_trig_pull_the_sluice_done"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 5.5 66.99 9.5 {width:1.02f,height:0.4575f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_bonfire_0\",\"dw_trig_dw_answer_bf_0_not_yet\"]}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "5.5",
+          "66.99",
+          "9.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_bonfire_0",
+          "dw_trig_dw_answer_bf_0_not_yet"
+        ]
+      }
+    },
+    {
+      "command": "item replace block 15 67 30 container.0 with minecraft:arrow 1",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "cell": [
+          15,
+          67,
+          30
+        ],
+        "item": "minecraft:arrow 1",
+        "slot": "container.0"
+      }
+    },
+    {
+      "command": "item replace block 16 67 27 container.0 with minecraft:iron_pickaxe[custom_name={\"fallback\":\"Case Key\",\"italic\":false,\"translate\":\"delve.gallery.loot.pedestal-case.item.0.name\"},enchantments={\"minecraft:unbreaking\":2},rarity=\"rare\"] 1",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "cell": [
+          16,
+          67,
+          27
+        ],
+        "item": "minecraft:iron_pickaxe[custom_name={\"fallback\":\"Case Key\",\"italic\":false,\"translate\":\"delve.gallery.loot.pedestal-case.item.0.name\"},enchantments={\"minecraft:unbreaking\":2},rarity=\"rare\"] 1",
+        "slot": "container.0"
+      }
+    },
+    {
+      "command": "item replace block 16 67 27 container.1 with minecraft:emerald 4",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "cell": [
+          16,
+          67,
+          27
+        ],
+        "item": "minecraft:emerald 4",
+        "slot": "container.1"
+      }
+    },
+    {
+      "command": "item replace block 28 74 5 container.0 with minecraft:glass_bottle 1",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "cell": [
+          28,
+          74,
+          5
+        ],
+        "item": "minecraft:glass_bottle 1",
+        "slot": "container.0"
+      }
+    },
+    {
+      "command": "data merge block 12 72 9 {front_text:{color:\"black\",has_glowing_text:0b,messages:[{fallback:\"The Gallery\",translate:\"delve.gallery.sign.hall.front.0\"},\"\",\"\",\"\"]},back_text:{color:\"black\",has_glowing_text:0b,messages:[{fallback:\"Way to the\",translate:\"delve.gallery.sign.hall.back.0\"},{fallback:\"far hall\",translate:\"delve.gallery.sign.hall.back.1\"},\"\",\"\"]}}",
+      "fired": "setup",
+      "function": "setup_finish",
+      "object": {
+        "cell": [
+          12,
+          72,
+          9
+        ],
+        "data": "{front_text:{color:\"black\",has_glowing_text:0b,messages:[{fallback:\"The Gallery\",translate:\"delve.gallery.sign.hall.front.0\"},\"\",\"\",\"\"]},back_text:{color:\"black\",has_glowing_text:0b,messages:[{fallback:\"Way to the\",translate:\"delve.gallery.sign.hall.back.0\"},{fallback:\"far hall\",translate:\"delve.gallery.sign.hall.back.1\"},\"\",\"\"]}}"
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_gate_shortcut_door]",
+      "fired": {
+        "unforced": "a shortcut's opening, which fires only if the party opens it from its far side"
+      },
+      "function": "shortcut_open_side_door",
+      "object": {
+        "removed": "dw_gate_shortcut_door"
+      }
+    },
+    {
+      "command": "summon minecraft:frog 517.5 66.0 146.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:1b,DeathLootTable:\"minecraft:empty\",Rotation:[270f,0f],Tags:[\"dw_actor\",\"dw_actor_basin_frog\",\"dw_pup_basin_frog\"]}",
+      "fired": {
+        "id": "obj/row-the-basin",
+        "step": 26
+      },
+      "function": "spawn_actor_basin_frog",
+      "object": {
+        "entity": "minecraft:frog",
+        "pos": [
+          "517.5",
+          "66.0",
+          "146.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_basin_frog",
+          "dw_pup_basin_frog"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:axolotl 25.5 67.0 24.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:1b,DeathLootTable:\"minecraft:empty\",Rotation:[90f,0f],Tags:[\"dw_actor\",\"dw_actor_bay_axolotl\",\"dw_pup_bay_axolotl\"]}",
+      "fired": {
+        "unforced": "the `spawn-actor` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/1`"
+      },
+      "function": "spawn_actor_bay_axolotl",
+      "object": {
+        "entity": "minecraft:axolotl",
+        "pos": [
+          "25.5",
+          "67.0",
+          "24.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_bay_axolotl",
+          "dw_pup_bay_axolotl"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction ~ ~ ~ {width:1.0f,height:2.0f,response:1b,Invulnerable:1b,Tags:[\"dw_borne\",\"dw_actor_bay_axolotl\",\"dw_abody_bay_axolotl\",\"dw_trig_dw_answer_actor_bay_axolotl_struck\",\"dw_trig_dw_answer_actor_bay_axolotl_touched\"]}",
+      "fired": {
+        "unforced": "the `spawn-actor` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/1`"
+      },
+      "function": "spawn_actor_bay_axolotl",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "~",
+          "~",
+          "~"
+        ],
+        "tags": []
+      }
+    },
+    {
+      "command": "summon minecraft:horse 259.5 67.0 3.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:1b,DeathLootTable:\"minecraft:empty\",Rotation:[180f,0f],Tags:[\"dw_actor\",\"dw_actor_destrier\",\"dw_pup_destrier\"],equipment:{body:{id:\"minecraft:iron_horse_armor\",count:1},saddle:{id:\"minecraft:saddle\",count:1}},drop_chances:{body:2.0f,saddle:2.0f},Variant:772}",
+      "fired": {
+        "id": "obj/take-the-emeralds",
+        "step": 7
+      },
+      "function": "spawn_actor_destrier",
+      "object": {
+        "entity": "minecraft:horse",
+        "pos": [
+          "259.5",
+          "67.0",
+          "3.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_destrier",
+          "dw_pup_destrier"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:bat 25.5 67.0 22.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:0b,DeathLootTable:\"gallery:dw_drop/actor_hall_moth\",Rotation:[90f,0f],Tags:[\"dw_actor\",\"dw_actor_hall_moth\",\"dw_pup_hall_moth\"],CustomName:{fallback:\"The Hall Moth\",translate:\"delve.gallery.actor.hall-moth.name\"},CustomNameVisible:1b,attributes:[{id:\"minecraft:knockback_resistance\",base:1.0}]}",
+      "fired": {
+        "id": "obj/clear-the-muster",
+        "step": 45
+      },
+      "function": "spawn_actor_hall_moth",
+      "object": {
+        "entity": "minecraft:bat",
+        "pos": [
+          "25.5",
+          "67.0",
+          "22.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_hall_moth",
+          "dw_pup_hall_moth"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:villager 17.5 67.0 5.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:1b,DeathLootTable:\"minecraft:empty\",Rotation:[0f,0f],Tags:[\"dw_actor\",\"dw_actor_hall_page\",\"dw_pup_hall_page\"],equipment:{mainhand:{id:\"minecraft:paper\",count:1,components:{\"minecraft:custom_name\":{\"fallback\":\"The Page's Pass\",\"italic\":false,\"translate\":\"delve.gallery.actor.hall-page.equipment.main_hand.name\"}}}},drop_chances:{mainhand:0.0f}}",
+      "fired": {
+        "id": "obj/take-the-emeralds",
+        "step": 7
+      },
+      "function": "spawn_actor_hall_page",
+      "object": {
+        "entity": "minecraft:villager",
+        "pos": [
+          "17.5",
+          "67.0",
+          "5.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_hall_page",
+          "dw_pup_hall_page"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction ~ ~ ~ {width:1.0f,height:2.0f,response:1b,Invulnerable:1b,Tags:[\"dw_borne\",\"dw_actor_hall_page\",\"dw_abody_hall_page\",\"dw_trig_cuff_the_page\",\"dw_trig_ask_the_page\"]}",
+      "fired": {
+        "id": "obj/take-the-emeralds",
+        "step": 7
+      },
+      "function": "spawn_actor_hall_page",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "~",
+          "~",
+          "~"
+        ],
+        "tags": []
+      }
+    },
+    {
+      "command": "summon minecraft:zombie 15.5 67.0 5.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:1b,DeathLootTable:\"minecraft:empty\",Rotation:[0f,0f],Tags:[\"dw_actor\",\"dw_actor_hall_sentry\",\"dw_pup_hall_sentry\"],equipment:{head:{id:\"minecraft:iron_helmet\",count:1},chest:{id:\"minecraft:iron_chestplate\",count:1}},drop_chances:{head:0.0f,chest:0.0f}}",
+      "fired": {
+        "id": "obj/take-the-emeralds",
+        "step": 7
+      },
+      "function": "spawn_actor_hall_sentry",
+      "object": {
+        "entity": "minecraft:zombie",
+        "pos": [
+          "15.5",
+          "67.0",
+          "5.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_hall_sentry",
+          "dw_pup_hall_sentry"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction ~ ~ ~ {width:1.0f,height:2.0f,response:1b,Invulnerable:1b,Tags:[\"dw_borne\",\"dw_actor_hall_sentry\",\"dw_abody_hall_sentry\",\"dw_trig_dw_answer_actor_hall_sentry_struck\",\"dw_trig_dw_answer_actor_hall_sentry_touched\"]}",
+      "fired": {
+        "id": "obj/take-the-emeralds",
+        "step": 7
+      },
+      "function": "spawn_actor_hall_sentry",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "~",
+          "~",
+          "~"
+        ],
+        "tags": []
+      }
+    },
+    {
+      "command": "summon minecraft:villager 13.5 67.0 5.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:1b,DeathLootTable:\"minecraft:empty\",Rotation:[0f,0f],Tags:[\"dw_actor\",\"dw_actor_hall_usher\",\"dw_pup_hall_usher\"]}",
+      "fired": {
+        "id": "obj/take-the-emeralds",
+        "step": 7
+      },
+      "function": "spawn_actor_hall_usher",
+      "object": {
+        "entity": "minecraft:villager",
+        "pos": [
+          "13.5",
+          "67.0",
+          "5.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_hall_usher",
+          "dw_pup_hall_usher"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:cave_spider 21.5 67.0 27.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:0b,DeathLootTable:\"minecraft:empty\",Rotation:[270f,0f],Tags:[\"dw_actor\",\"dw_actor_rafter_spider\",\"dw_pup_rafter_spider\"],CustomName:{fallback:\"The Rafter Spider\",translate:\"delve.gallery.actor.rafter-spider.name\"},CustomNameVisible:1b,attributes:[{id:\"minecraft:knockback_resistance\",base:1.0}]}",
+      "fired": {
+        "id": "obj/answer-the-marshal",
+        "step": 44
+      },
+      "function": "spawn_actor_rafter_spider",
+      "object": {
+        "entity": "minecraft:cave_spider",
+        "pos": [
+          "21.5",
+          "67.0",
+          "27.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_rafter_spider",
+          "dw_pup_rafter_spider"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:cave_spider 21.5 67.0 27.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:0b,DeathLootTable:\"minecraft:empty\",Rotation:[270f,0f],Tags:[\"dw_actor\",\"dw_actor_rafter_spider\",\"dw_pup_rafter_spider\"],CustomName:{fallback:\"The Rafter Spider\",translate:\"delve.gallery.actor.rafter-spider.name\"},CustomNameVisible:1b,attributes:[{id:\"minecraft:knockback_resistance\",base:1.0}]}",
+      "fired": {
+        "unforced": "the `spawn-actor` at `/content/triggers/27/effects/1`"
+      },
+      "function": "spawn_actor_rafter_spider",
+      "object": {
+        "entity": "minecraft:cave_spider",
+        "pos": [
+          "21.5",
+          "67.0",
+          "27.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_rafter_spider",
+          "dw_pup_rafter_spider"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:zombie 16.5 67.0 19.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:0b,DeathLootTable:\"gallery:dw_drop/actor_sergeant\",Rotation:[180f,0f],Tags:[\"dw_actor\",\"dw_actor_sergeant\",\"dw_pup_sergeant\"],CustomName:{fallback:\"The Sergeant\",translate:\"delve.gallery.actor.sergeant.name\"},CustomNameVisible:1b,attributes:[{id:\"minecraft:knockback_resistance\",base:1.0},{id:\"minecraft:max_health\",base:20.0},{id:\"minecraft:attack_damage\",base:3.0},{id:\"minecraft:movement_speed\",base:0.25},{id:\"minecraft:follow_range\",base:12.0}],equipment:{mainhand:{id:\"minecraft:iron_sword\",count:1},offhand:{id:\"minecraft:shield\",count:1},head:{id:\"minecraft:iron_helmet\",count:1},chest:{id:\"minecraft:iron_chestplate\",count:1,components:{\"minecraft:enchantments\":{\"minecraft:protection\":1}}},legs:{id:\"minecraft:leather_leggings\",count:1},feet:{id:\"minecraft:leather_boots\",count:1}},drop_chances:{mainhand:2.0f,offhand:2.0f,head:2.0f,chest:2.0f,legs:2.0f,feet:2.0f}}",
+      "fired": {
+        "unforced": "a `spawn-actor` no quest effect fires (a dialogue option's)"
+      },
+      "function": "spawn_actor_sergeant",
+      "object": {
+        "entity": "minecraft:zombie",
+        "pos": [
+          "16.5",
+          "67.0",
+          "19.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_sergeant",
+          "dw_pup_sergeant"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:mannequin 15.5 67.0 24.5 {profile:{texture:\"delvewright:npc/gallery/bearer\",model:\"wide\"},hidden_layers:[\"hat\",\"jacket\",\"left_sleeve\",\"right_sleeve\",\"left_pants_leg\",\"right_pants_leg\"],immovable:1b,pose:\"standing\",Invulnerable:0b,Silent:1b,Rotation:[0f,0f],description:{fallback:\"The Standard Bearer\",translate:\"delve.gallery.actor.standard-bearer.name\"},Tags:[\"dw_actor\",\"dw_actor_standard_bearer\",\"dw_pup_standard_bearer\",\"dw_watch\"],attributes:[{id:\"minecraft:knockback_resistance\",base:1.0},{id:\"minecraft:max_health\",base:24.0},{id:\"minecraft:movement_speed\",base:0.23},{id:\"minecraft:follow_range\",base:10.0}],equipment:{mainhand:{id:\"minecraft:white_banner\",count:1},offhand:{id:\"minecraft:firework_rocket\",count:2,components:{\"minecraft:custom_name\":{\"fallback\":\"Signal Rocket\",\"italic\":false,\"translate\":\"delve.gallery.actor.standard-bearer.equipment.off_hand.name\"},\"minecraft:fireworks\":{flight_duration:2b,explosions:[{shape:\"star\",colors:[I;14696512]}]}}},head:{id:\"minecraft:chainmail_helmet\",count:1},chest:{id:\"minecraft:chainmail_chestplate\",count:1,components:{\"minecraft:enchantments\":{\"minecraft:protection\":1}}}}}",
+      "fired": {
+        "id": "obj/hear-the-curator",
+        "step": 2
+      },
+      "function": "spawn_actor_standard_bearer",
+      "object": {
+        "entity": "minecraft:mannequin",
+        "pos": [
+          "15.5",
+          "67.0",
+          "24.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_standard_bearer",
+          "dw_pup_standard_bearer",
+          "dw_watch"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:warden 517.5 65.0 2.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:1b,DeathLootTable:\"minecraft:empty\",Rotation:[0f,0f],Tags:[\"dw_actor\",\"dw_actor_the_sleeper\",\"dw_pup_the_sleeper\"]}",
+      "fired": {
+        "unforced": "a `spawn-actor` no quest effect fires (a dialogue option's)"
+      },
+      "function": "spawn_actor_the_sleeper",
+      "object": {
+        "entity": "minecraft:warden",
+        "pos": [
+          "517.5",
+          "65.0",
+          "2.5"
+        ],
+        "tags": [
+          "dw_actor",
+          "dw_actor_the_sleeper",
+          "dw_pup_the_sleeper"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:villager 16.5 67.0 19.5 {NoAI:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Rotation:[0f,0f],Tags:[\"dw_npc\",\"dw_npc_marshal\",\"dw_watch\"],CustomName:{fallback:\"The Marshal\",translate:\"delve.gallery.npc.marshal.name\"},CustomNameVisible:1b,VillagerData:{profession:\"minecraft:none\",type:\"minecraft:plains\",level:1}}",
+      "fired": {
+        "id": "obj/raise-the-seal",
+        "step": 15
+      },
+      "function": "spawn_npc_marshal",
+      "object": {
+        "entity": "minecraft:villager",
+        "pos": [
+          "16.5",
+          "67.0",
+          "19.5"
+        ],
+        "tags": [
+          "dw_npc",
+          "dw_npc_marshal",
+          "dw_watch"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 16.5 67.0 19.5 {width:1.0f,height:2.0f,response:1b,Invulnerable:1b,Tags:[\"dw_borne\",\"dw_npc_marshal\"]}",
+      "fired": {
+        "id": "obj/raise-the-seal",
+        "step": 15
+      },
+      "function": "spawn_npc_marshal",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "16.5",
+          "67.0",
+          "19.5"
+        ],
+        "tags": [
+          "dw_borne",
+          "dw_npc_marshal"
+        ]
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_trig_ferry_tiller]",
+      "fired": {
+        "unforced": "a press's click box the tick returns while the press is not open"
+      },
+      "function": "tick",
+      "object": {
+        "removed": "dw_trig_ferry_tiller"
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 13.5 68.99 21.5 {width:0.52f,height:0.395f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_trig_ferry_tiller\",\"dw_trig_dw_answer_trig_ferry_tiller_not_yet\"]}",
+      "fired": {
+        "unforced": "a press's click box the tick returns while the press is not open"
+      },
+      "function": "tick",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "13.5",
+          "68.99",
+          "21.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_trig_ferry_tiller",
+          "dw_trig_dw_answer_trig_ferry_tiller_not_yet"
+        ]
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_trig_cabin_tiller]",
+      "fired": {
+        "unforced": "a press's click box the tick returns while the press is not open"
+      },
+      "function": "tick",
+      "object": {
+        "removed": "dw_trig_cabin_tiller"
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 2.5 67.99 29.5 {width:0.52f,height:0.395f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_trig_cabin_tiller\",\"dw_trig_dw_answer_trig_cabin_tiller_not_yet\"]}",
+      "fired": {
+        "unforced": "a press's click box the tick returns while the press is not open"
+      },
+      "function": "tick",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "2.5",
+          "67.99",
+          "29.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_trig_cabin_tiller",
+          "dw_trig_dw_answer_trig_cabin_tiller_not_yet"
+        ]
+      }
+    },
+    {
+      "command": "kill @e[tag=dw_trig_pull_the_sluice]",
+      "fired": {
+        "unforced": "a press's click box the tick returns while the press is not open"
+      },
+      "function": "tick",
+      "object": {
+        "removed": "dw_trig_pull_the_sluice"
+      }
+    },
+    {
+      "command": "summon minecraft:interaction 17.5 66.99 1.5 {width:0.52f,height:0.395f,response:1b,Invulnerable:1b,Tags:[\"dw_fixture\",\"dw_trig_pull_the_sluice\",\"dw_trig_dw_answer_trig_pull_the_sluice_not_yet\",\"dw_trig_dw_answer_trig_pull_the_sluice_done\"]}",
+      "fired": {
+        "unforced": "a press's click box the tick returns while the press is not open"
+      },
+      "function": "tick",
+      "object": {
+        "entity": "minecraft:interaction",
+        "pos": [
+          "17.5",
+          "66.99",
+          "1.5"
+        ],
+        "tags": [
+          "dw_fixture",
+          "dw_trig_pull_the_sluice",
+          "dw_trig_dw_answer_trig_pull_the_sluice_not_yet",
+          "dw_trig_dw_answer_trig_pull_the_sluice_done"
+        ]
+      }
+    },
+    {
+      "command": "summon minecraft:arrow 15.500000 67.600000 29.800000 {Motion:[0.000000d,0.000000d,-1.100000d],pickup:0b,crit:0b,item:{id:\"minecraft:arrow\",count:1}}",
+      "fired": {
+        "unforced": "a trap's state or payload, which fires when a player springs it"
+      },
+      "function": "trap_dispense_plate",
+      "object": {
+        "entity": "minecraft:arrow",
+        "pos": [
+          "15.500000",
+          "67.600000",
+          "29.800000"
+        ],
+        "tags": []
+      }
+    },
+    {
+      "command": "setblock 5 67 22 minecraft:air",
+      "fired": {
+        "unforced": "a trap's state or payload, which fires when a player springs it"
+      },
+      "function": "trap_gate_off_wire",
+      "object": {
+        "block": "minecraft:air",
+        "cell": [
+          5,
+          67,
+          22
+        ]
+      }
+    },
+    {
+      "command": "setblock 5 67 22 minecraft:tripwire[attached=true]",
+      "fired": {
+        "unforced": "a trap's state or payload, which fires when a player springs it"
+      },
+      "function": "trap_gate_on_wire",
+      "object": {
+        "block": "minecraft:tripwire[attached=true]",
+        "cell": [
+          5,
+          67,
+          22
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_hall_cart] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": {
+        "id": "obj/arrive-at-the-porch",
+        "step": 16
+      },
+      "function": "vehicle_seat_hall_cart",
+      "object": {
+        "removed": "dw_vehicle_hall_cart"
+      }
+    },
+    {
+      "command": "summon minecraft:minecart 514.5 65.0 150.5 {Invulnerable:1b,Rotation:[0f,0f],Tags:[\"dw_vehicle\",\"dw_vehicle_hall_cart\"]}",
+      "fired": {
+        "id": "obj/arrive-at-the-porch",
+        "step": 16
+      },
+      "function": "vehicle_seat_hall_cart",
+      "object": {
+        "entity": "minecraft:minecart",
+        "pos": [
+          "514.5",
+          "65.0",
+          "150.5"
+        ],
+        "tags": [
+          "dw_vehicle",
+          "dw_vehicle_hall_cart"
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_piglets_b0] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": {
+        "id": "obj/arrive-at-the-porch",
+        "step": 16
+      },
+      "function": "vehicle_seat_piglets_b0",
+      "object": {
+        "removed": "dw_vehicle_piglets_b0"
+      }
+    },
+    {
+      "command": "summon minecraft:pig 521.5 65.0 136.5 {Invulnerable:1b,PersistenceRequired:1b,Silent:1b,NoAI:1b,Rotation:[0f,0f],Tags:[\"dw_vehicle\",\"dw_vehicle_piglets\",\"dw_vehicle_piglets_b0\"],equipment:{saddle:{id:\"minecraft:saddle\",count:1}},drop_chances:{saddle:0.0f}}",
+      "fired": {
+        "id": "obj/arrive-at-the-porch",
+        "step": 16
+      },
+      "function": "vehicle_seat_piglets_b0",
+      "object": {
+        "entity": "minecraft:pig",
+        "pos": [
+          "521.5",
+          "65.0",
+          "136.5"
+        ],
+        "tags": [
+          "dw_vehicle",
+          "dw_vehicle_piglets",
+          "dw_vehicle_piglets_b0"
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_piglets_b1] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": {
+        "id": "obj/arrive-at-the-porch",
+        "step": 16
+      },
+      "function": "vehicle_seat_piglets_b1",
+      "object": {
+        "removed": "dw_vehicle_piglets_b1"
+      }
+    },
+    {
+      "command": "summon minecraft:pig 521.5 65.0 137.5 {Invulnerable:1b,PersistenceRequired:1b,Silent:1b,NoAI:1b,Rotation:[0f,0f],Tags:[\"dw_vehicle\",\"dw_vehicle_piglets\",\"dw_vehicle_piglets_b1\"],equipment:{saddle:{id:\"minecraft:saddle\",count:1}},drop_chances:{saddle:0.0f}}",
+      "fired": {
+        "id": "obj/arrive-at-the-porch",
+        "step": 16
+      },
+      "function": "vehicle_seat_piglets_b1",
+      "object": {
+        "entity": "minecraft:pig",
+        "pos": [
+          "521.5",
+          "65.0",
+          "137.5"
+        ],
+        "tags": [
+          "dw_vehicle",
+          "dw_vehicle_piglets",
+          "dw_vehicle_piglets_b1"
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_piglets_b2] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": {
+        "id": "obj/arrive-at-the-porch",
+        "step": 16
+      },
+      "function": "vehicle_seat_piglets_b2",
+      "object": {
+        "removed": "dw_vehicle_piglets_b2"
+      }
+    },
+    {
+      "command": "summon minecraft:pig 521.5 65.0 138.5 {Invulnerable:1b,PersistenceRequired:1b,Silent:1b,NoAI:1b,Rotation:[0f,0f],Tags:[\"dw_vehicle\",\"dw_vehicle_piglets\",\"dw_vehicle_piglets_b2\"],equipment:{saddle:{id:\"minecraft:saddle\",count:1}},drop_chances:{saddle:0.0f}}",
+      "fired": {
+        "id": "obj/arrive-at-the-porch",
+        "step": 16
+      },
+      "function": "vehicle_seat_piglets_b2",
+      "object": {
+        "entity": "minecraft:pig",
+        "pos": [
+          "521.5",
+          "65.0",
+          "138.5"
+        ],
+        "tags": [
+          "dw_vehicle",
+          "dw_vehicle_piglets",
+          "dw_vehicle_piglets_b2"
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_piglets_b3] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": {
+        "id": "obj/arrive-at-the-porch",
+        "step": 16
+      },
+      "function": "vehicle_seat_piglets_b3",
+      "object": {
+        "removed": "dw_vehicle_piglets_b3"
+      }
+    },
+    {
+      "command": "summon minecraft:pig 521.5 65.0 139.5 {Invulnerable:1b,PersistenceRequired:1b,Silent:1b,NoAI:1b,Rotation:[0f,0f],Tags:[\"dw_vehicle\",\"dw_vehicle_piglets\",\"dw_vehicle_piglets_b3\"],equipment:{saddle:{id:\"minecraft:saddle\",count:1}},drop_chances:{saddle:0.0f}}",
+      "fired": {
+        "id": "obj/arrive-at-the-porch",
+        "step": 16
+      },
+      "function": "vehicle_seat_piglets_b3",
+      "object": {
+        "entity": "minecraft:pig",
+        "pos": [
+          "521.5",
+          "65.0",
+          "139.5"
+        ],
+        "tags": [
+          "dw_vehicle",
+          "dw_vehicle_piglets",
+          "dw_vehicle_piglets_b3"
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_piglets] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": "setup",
+      "function": "vehicle_seat_piglets_party",
+      "object": {
+        "removed": "dw_vehicle_piglets"
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_race_pig] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": "setup",
+      "function": "vehicle_seat_race_pig",
+      "object": {
+        "removed": "dw_vehicle_race_pig"
+      }
+    },
+    {
+      "command": "summon minecraft:pig 519.5 65.0 134.5 {Invulnerable:1b,PersistenceRequired:1b,Silent:1b,NoAI:1b,Rotation:[90f,0f],Tags:[\"dw_vehicle\",\"dw_vehicle_race_pig\"],CustomName:{fallback:\"Clover\",translate:\"delve.gallery.vehicle.race-pig.name\"},CustomNameVisible:1b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}},drop_chances:{saddle:0.0f},attributes:[{id:\"minecraft:movement_speed\",base:0.25}]}",
+      "fired": "setup",
+      "function": "vehicle_seat_race_pig",
+      "object": {
+        "entity": "minecraft:pig",
+        "pos": [
+          "519.5",
+          "65.0",
+          "134.5"
+        ],
+        "tags": [
+          "dw_vehicle",
+          "dw_vehicle_race_pig"
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_usher_pig] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": "setup",
+      "function": "vehicle_seat_usher_pig",
+      "object": {
+        "removed": "dw_vehicle_usher_pig"
+      }
+    },
+    {
+      "command": "summon minecraft:pig 13.5 67.0 5.5 {Invulnerable:1b,PersistenceRequired:1b,Silent:1b,NoAI:1b,Rotation:[0f,0f],Tags:[\"dw_vehicle\",\"dw_vehicle_usher_pig\"],equipment:{saddle:{id:\"minecraft:saddle\",count:1}},drop_chances:{saddle:0.0f},attributes:[{id:\"minecraft:movement_speed\",base:0.2}]}",
+      "fired": "setup",
+      "function": "vehicle_seat_usher_pig",
+      "object": {
+        "entity": "minecraft:pig",
+        "pos": [
+          "13.5",
+          "67.0",
+          "5.5"
+        ],
+        "tags": [
+          "dw_vehicle",
+          "dw_vehicle_usher_pig"
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_yard_jenny] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": "setup",
+      "function": "vehicle_seat_yard_jenny",
+      "object": {
+        "removed": "dw_vehicle_yard_jenny"
+      }
+    },
+    {
+      "command": "summon minecraft:donkey 514.5 65.0 131.5 {Invulnerable:1b,PersistenceRequired:1b,Silent:1b,NoAI:1b,Tame:1b,Rotation:[0f,0f],Tags:[\"dw_vehicle\",\"dw_vehicle_yard_jenny\"],CustomName:{fallback:\"Jenny\",translate:\"delve.gallery.vehicle.yard-jenny.name\"},CustomNameVisible:1b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}},drop_chances:{saddle:0.0f}}",
+      "fired": "setup",
+      "function": "vehicle_seat_yard_jenny",
+      "object": {
+        "entity": "minecraft:donkey",
+        "pos": [
+          "514.5",
+          "65.0",
+          "131.5"
+        ],
+        "tags": [
+          "dw_vehicle",
+          "dw_vehicle_yard_jenny"
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_yard_mare] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": "setup",
+      "function": "vehicle_seat_yard_mare",
+      "object": {
+        "removed": "dw_vehicle_yard_mare"
+      }
+    },
+    {
+      "command": "summon minecraft:horse 519.5 65.0 154.5 {Invulnerable:1b,PersistenceRequired:1b,Silent:1b,NoAI:1b,Tame:1b,Rotation:[0f,0f],Tags:[\"dw_vehicle\",\"dw_vehicle_yard_mare\"],CustomName:{fallback:\"Bramble\",translate:\"delve.gallery.vehicle.yard-mare.name\"},CustomNameVisible:1b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}},drop_chances:{saddle:0.0f},Variant:258}",
+      "fired": "setup",
+      "function": "vehicle_seat_yard_mare",
+      "object": {
+        "entity": "minecraft:horse",
+        "pos": [
+          "519.5",
+          "65.0",
+          "154.5"
+        ],
+        "tags": [
+          "dw_vehicle",
+          "dw_vehicle_yard_mare"
+        ]
+      }
+    },
+    {
+      "command": "execute as @e[tag=dw_vehicle_yard_skiff] run data merge entity @s {Tags:[\"dw_unseen\"],NoGravity:1b,NoAI:1b,Silent:1b}",
+      "fired": "setup",
+      "function": "vehicle_seat_yard_skiff",
+      "object": {
+        "removed": "dw_vehicle_yard_skiff"
+      }
+    },
+    {
+      "command": "summon minecraft:oak_boat 519.5 65.52326049804688 142.5 {Invulnerable:1b,Rotation:[0f,0f],Tags:[\"dw_vehicle\",\"dw_vehicle_yard_skiff\"],CustomName:{fallback:\"The Gull\",translate:\"delve.gallery.vehicle.yard-skiff.name\"},CustomNameVisible:1b}",
+      "fired": "setup",
+      "function": "vehicle_seat_yard_skiff",
+      "object": {
+        "entity": "minecraft:oak_boat",
+        "pos": [
+          "519.5",
+          "65.52326049804688",
+          "142.5"
+        ],
+        "tags": [
+          "dw_vehicle",
+          "dw_vehicle_yard_skiff"
+        ]
+      }
+    }
+  ]
+}

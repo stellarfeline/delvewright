@@ -1,0 +1,7821 @@
+{
+  "counts": {
+    "clicks": 205,
+    "granted": 5,
+    "items": {
+      "collect": 16,
+      "drop": 0,
+      "give-item": 16,
+      "kit": 230,
+      "yields": 0
+    },
+    "legs": 253,
+    "paths": 25,
+    "performances": 41,
+    "windows": 16
+  },
+  "plays": [
+    {
+      "id": "play/land-the-spark",
+      "performances": [
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "critical-path",
+          "position": 34,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-0",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-1",
+          "position": 34,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-2",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-3",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-4",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-5",
+          "position": 34,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-6",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-7",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-8",
+          "position": 34,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-9",
+          "position": 34,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-10",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-11",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-12",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-13",
+          "position": 34,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-14",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-15",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-16",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-17",
+          "position": 34,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-18",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-19",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-20",
+          "position": 34,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-21",
+          "position": 34,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-22",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "objective": "obj/land-the-spark"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 0
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 1
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:carrot_on_a_stick",
+              "source": "kit",
+              "step": 6
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 9
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 10
+            }
+          ],
+          "legs": 5,
+          "path": "world-23",
+          "position": 35,
+          "steps": [
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                514,
+                65,
+                141
+              ],
+              "target": {
+                "body": "@e[tag=dw_wave_yard_hen]"
+              }
+            },
+            {
+              "do": "mount",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": {
+                "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+              }
+            },
+            {
+              "do": "go",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "hold",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "cell": [
+                  517,
+                  66,
+                  142
+                ]
+              }
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                519,
+                65,
+                145
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+              }
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "dismount",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "go",
+              "stand": [
+                517,
+                66,
+                142
+              ],
+              "target": null
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            517,
+            66,
+            142
+          ],
+          "windows": 0
+        }
+      ],
+      "premise": "a7e28411df4388104da89c2b714b279517afe9347add9f99b6ee50218299d55c",
+      "rests_on": [
+        "obj/land-the-spark"
+      ],
+      "sha256": "1dddcf3fa64cefb920a693f864f68e4cb81f88326c4f2a02501bf8af0dc1f9ca",
+      "steps": [
+        {
+          "do": "hold",
+          "granted": false
+        },
+        {
+          "do": "strike-body",
+          "granted": false
+        },
+        {
+          "do": "mount",
+          "granted": false
+        },
+        {
+          "do": "go",
+          "granted": false
+        },
+        {
+          "do": "look",
+          "granted": false
+        },
+        {
+          "do": "hold",
+          "granted": false
+        },
+        {
+          "do": "use-item",
+          "granted": false
+        },
+        {
+          "do": "use-block",
+          "granted": false
+        },
+        {
+          "do": "use-body",
+          "granted": false
+        },
+        {
+          "do": "strike-body",
+          "granted": false
+        },
+        {
+          "do": "drop",
+          "granted": false
+        },
+        {
+          "do": "wait",
+          "granted": false
+        },
+        {
+          "do": "dismount",
+          "granted": false
+        },
+        {
+          "do": "go",
+          "granted": false
+        },
+        {
+          "do": "wait",
+          "granted": false
+        }
+      ]
+    },
+    {
+      "id": "play/keep-the-count",
+      "performances": [
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-0",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-2",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-3",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-4",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-8",
+          "position": 44,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-9",
+          "position": 44,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-10",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-11",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-12",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-14",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-15",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-16",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-20",
+          "position": 44,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-21",
+          "position": 44,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-22",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        },
+        {
+          "clicks": 5,
+          "for": {
+            "trigger": "trigger/the-count-reaches-three"
+          },
+          "items": [
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 2
+            },
+            {
+              "field": "item",
+              "from": "every class's kit",
+              "item": "minecraft:bow",
+              "source": "kit",
+              "step": 3
+            },
+            {
+              "field": "with",
+              "from": "`give-item` at `/content/quests/2/on_objective_complete/obj/look-in-the-east-bay/2`",
+              "item": "minecraft:water_bucket",
+              "source": "give-item",
+              "step": 4
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 5
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:arrow",
+              "source": "kit",
+              "step": 7
+            },
+            {
+              "field": "item",
+              "from": "`collect` objective `obj/take-the-seal`",
+              "item": "minecraft:paper",
+              "source": "collect",
+              "step": 11
+            },
+            {
+              "field": "with",
+              "from": "every class's kit",
+              "item": "minecraft:iron_sword",
+              "source": "kit",
+              "step": 12
+            }
+          ],
+          "legs": 8,
+          "path": "world-23",
+          "position": 45,
+          "steps": [
+            {
+              "do": "go",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": null
+            },
+            {
+              "do": "look",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-item",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                25,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+              },
+              "window": "obj/scoop-the-axolotl"
+            },
+            {
+              "do": "use-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "use-block",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "cell": [
+                  25,
+                  71,
+                  22
+                ]
+              }
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "jump",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "sneak",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "drop",
+              "stand": null,
+              "target": null
+            },
+            {
+              "do": "strike-body",
+              "stand": [
+                24,
+                67,
+                22
+              ],
+              "target": {
+                "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+              }
+            },
+            {
+              "do": "wait",
+              "stand": null,
+              "target": null
+            }
+          ],
+          "transport": [
+            24,
+            67,
+            22
+          ],
+          "windows": 1
+        }
+      ],
+      "premise": "d8c5f2705af93e3fdfb03b4318ecbc3cc35e3fa3e0afe150c3a0db47e942a98b",
+      "rests_on": [
+        "trigger/the-count-reaches-three"
+      ],
+      "sha256": "22eb7ca95c00e06d7aaebd8c82a3ac51afc5866d03ee777165fea1db0ed94516",
+      "steps": [
+        {
+          "do": "go",
+          "granted": true
+        },
+        {
+          "do": "look",
+          "granted": false
+        },
+        {
+          "do": "use-item",
+          "granted": false
+        },
+        {
+          "do": "use-item",
+          "granted": true,
+          "yields": "applied"
+        },
+        {
+          "do": "use-body",
+          "granted": false,
+          "yields": "read"
+        },
+        {
+          "do": "use-body",
+          "granted": true,
+          "yields": "applied"
+        },
+        {
+          "do": "use-block",
+          "granted": false
+        },
+        {
+          "do": "use-block",
+          "granted": true,
+          "yields": "applied"
+        },
+        {
+          "do": "sneak",
+          "granted": false
+        },
+        {
+          "do": "jump",
+          "granted": false
+        },
+        {
+          "do": "sneak",
+          "granted": false
+        },
+        {
+          "do": "drop",
+          "granted": false
+        },
+        {
+          "do": "strike-body",
+          "granted": true,
+          "yields": "applied"
+        },
+        {
+          "do": "wait",
+          "granted": false
+        }
+      ]
+    }
+  ],
+  "stated": 2
+}

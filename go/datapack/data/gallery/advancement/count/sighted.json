@@ -1,0 +1,15 @@
+{
+  "criteria": {
+    "sighted": {
+      "conditions": {
+        "item": {
+          "items": "minecraft:bow"
+        }
+      },
+      "trigger": "minecraft:using_item"
+    }
+  },
+  "rewards": {
+    "function": "gallery:count/mark"
+  }
+}

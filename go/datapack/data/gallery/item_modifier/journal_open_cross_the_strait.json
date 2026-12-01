@@ -1,0 +1,31 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Cross to the ferry cabin",
+          "translate": "delve.gallery.obj.far-hall.cross-the-strait.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "Cross on the ferry to the cabin on the far shore.",
+          "translate": "delve.gallery.obj.far-hall.cross-the-strait.hint"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

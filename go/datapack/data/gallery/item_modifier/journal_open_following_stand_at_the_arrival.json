@@ -1,0 +1,39 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Look back from the entry",
+          "translate": "delve.gallery.obj.the-reliquary.stand-at-the-arrival.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "Back at the near hall's entry, where the party came in.",
+          "translate": "delve.gallery.obj.the-reliquary.stand-at-the-arrival.hint"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "color": "dark_aqua",
+          "fallback": "◆ You are following this.",
+          "translate": "delve.gallery.delvewright.ui.journal.following"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

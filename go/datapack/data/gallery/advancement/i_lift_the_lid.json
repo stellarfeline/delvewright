@@ -1,0 +1,38 @@
+{
+  "criteria": {
+    "interact": {
+      "conditions": {
+        "location": [
+          {
+            "condition": "minecraft:location_check",
+            "predicate": {
+              "block": {
+                "blocks": [
+                  "minecraft:chest"
+                ]
+              },
+              "position": {
+                "x": {
+                  "max": 30,
+                  "min": 29
+                },
+                "y": {
+                  "max": 68,
+                  "min": 67
+                },
+                "z": {
+                  "max": 23,
+                  "min": 22
+                }
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:default_block_use"
+    }
+  },
+  "rewards": {
+    "function": "gallery:i_reward_lift_the_lid"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "criteria": {
+    "use": {
+      "conditions": {
+        "item": {
+          "items": "minecraft:compass",
+          "predicates": {
+            "minecraft:custom_data": "{dw_compass:1b}"
+          }
+        }
+      },
+      "trigger": "minecraft:using_item"
+    }
+  },
+  "rewards": {
+    "function": "gallery:compass_used"
+  }
+}

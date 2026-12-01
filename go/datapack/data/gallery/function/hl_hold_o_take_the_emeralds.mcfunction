@@ -1,0 +1,2 @@
+execute unless block 16 67 9 minecraft:chest[facing=north] run kill @e[tag=dw_hl_o_take_the_emeralds.0]
+execute if block 16 67 9 minecraft:chest[facing=north] unless entity @e[tag=dw_hl_o_take_the_emeralds.0] run summon minecraft:item_display 16.5 67.5 9.5 {Glowing:1b,Tags:["dw_fixture","dw_hl","dw_hl_o_take_the_emeralds","dw_hl_o_take_the_emeralds.0"],item:{id:"minecraft:chest",count:1},item_display:"none",transformation:{left_rotation:[0f,1f,0f,0f],right_rotation:[0f,0f,0f,1f],scale:[1.002f,1.002f,1.002f],translation:[0f,0f,0f]},glow_color_override:16755200}

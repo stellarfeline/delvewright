@@ -1,0 +1,22 @@
+{
+  "area": 5,
+  "assembly": 1,
+  "borne": 10,
+  "borne_by": {
+    "NPC dialogue hitbox(es)": 6,
+    "actor answer box(es)": 4
+  },
+  "code": "DW1013",
+  "judged": 15,
+  "margin": 0.01,
+  "min_protrusion": 0.001,
+  "placed": {
+    "dw_bonfire": 1,
+    "dw_gate": 2,
+    "dw_i": 5,
+    "dw_trig": 7
+  },
+  "runtime": 1,
+  "summons": 32,
+  "two_cell": 1
+}

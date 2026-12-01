@@ -3,6 +3,7 @@
     "HorizonBase::valley"
   ],
   "content_drops": [
+    "function/cistern",
     "function/hazard",
     "function/works"
   ],

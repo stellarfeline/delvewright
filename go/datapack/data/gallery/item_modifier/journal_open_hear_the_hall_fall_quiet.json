@@ -1,0 +1,31 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Hear the hall fall quiet",
+          "translate": "delve.gallery.obj.far-hall.hear-the-hall-fall-quiet.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "The muster is down.",
+          "translate": "delve.gallery.obj.far-hall.hear-the-hall-fall-quiet.hint"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

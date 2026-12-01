@@ -1,0 +1,33 @@
+{
+  "declared": 2,
+  "posts_examined": 122,
+  "reach": {
+    "above": 9,
+    "below": 3,
+    "horizontal": 3
+  },
+  "refused": 0,
+  "strikes": [
+    {
+      "cell": [
+        514,
+        65,
+        186
+      ],
+      "mark": "anchor/works-rod",
+      "path": "/content/quests/3/on_objective_complete/obj/enter-the-works/1/read/2",
+      "struck": "minecraft:deepslate_bricks"
+    },
+    {
+      "cell": [
+        514,
+        65,
+        186
+      ],
+      "mark": "anchor/works-rod",
+      "path": "content/function/works/supply.mcfunction:11",
+      "struck": "minecraft:deepslate_bricks"
+    }
+  ],
+  "struck_blocks_read": 2
+}

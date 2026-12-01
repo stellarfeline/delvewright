@@ -1,0 +1,31 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "Done",
+          "translate": "delve.gallery.delvewright.ui.journal.done"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "Talk to the Curator",
+          "strikethrough": true,
+          "translate": "delve.gallery.obj.near-hall.hear-the-curator.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "The Curator keeps the cases of the near hall, and would not open the way on for anyone who had not heard her out.",
+          "translate": "delve.gallery.obj.near-hall.hear-the-curator.record"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

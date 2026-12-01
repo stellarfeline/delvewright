@@ -1,0 +1,1 @@
+execute if score #party dw.f_hall_open matches 1 unless score #party dw.f_hall_sealed matches 1 if score #party dw.s_labels_read matches ..9 run tellraw @a {"fallback":"\"Read the far side too,\" she says.","translate":"delve.gallery.fx.near-hall.oc.reach-the-counter.0.arrive.0.narrate"}

@@ -1,0 +1,4 @@
+scoreboard players set #cad_near_hall_oc_hear_the_curator_1_0 dw.sys 4
+function gallery:cad_near_hall_oc_hear_the_curator_1_0
+scoreboard players set #cad_near_hall_oc_hear_the_curator_1_1 dw.sys 4
+schedule function gallery:cad_near_hall_oc_hear_the_curator_1_1 3t

@@ -1,0 +1,1202 @@
+{
+  "by_block": {
+    "minecraft:armor_stand": 1,
+    "minecraft:barrel": 2,
+    "minecraft:brewing_stand": 2,
+    "minecraft:chest": 4,
+    "minecraft:dispenser": 1,
+    "minecraft:glow_item_frame": 1,
+    "minecraft:item_frame": 3,
+    "minecraft:trapped_chest": 1
+  },
+  "by_kind": {
+    "armor-stand": 1,
+    "container": 10,
+    "glow-item-frame": 1,
+    "item-frame": 3
+  },
+  "by_place": {
+    "area/annex": 1,
+    "area/hall": 13,
+    "area/long-hall": 1
+  },
+  "cells": 10,
+  "census_input_sha256": "2724761a52281b13aef136c66625d78236ed61be723c272786c92333d17f0174",
+  "collect": 4,
+  "decoration": 1,
+  "device": 3,
+  "empty": 1,
+  "exempt": 7,
+  "holders": 15,
+  "loot": 5,
+  "mixed_places": [],
+  "notice": {
+    "sound": "minecraft:block.chest.close",
+    "style": "chat",
+    "text": "The long hall was emptied long ago, and the chest in its end room holds nothing. What this hall keeps, it keeps for you."
+  },
+  "rows": [
+    {
+      "block": "minecraft:barrel",
+      "cell": [
+        2,
+        67,
+        29
+      ],
+      "claims": [
+        {
+          "id": "loot/ferryman-stores",
+          "kind": "loot"
+        }
+      ],
+      "exempt": false,
+      "frozen": false,
+      "kind": "container",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": true,
+          "slot": "container.0"
+        },
+        {
+          "filled": true,
+          "slot": "container.1"
+        },
+        {
+          "filled": true,
+          "slot": "container.2"
+        },
+        {
+          "filled": false,
+          "slot": "container.3"
+        },
+        {
+          "filled": false,
+          "slot": "container.4"
+        },
+        {
+          "filled": false,
+          "slot": "container.5"
+        },
+        {
+          "filled": false,
+          "slot": "container.6"
+        },
+        {
+          "filled": false,
+          "slot": "container.7"
+        },
+        {
+          "filled": false,
+          "slot": "container.8"
+        },
+        {
+          "filled": false,
+          "slot": "container.9"
+        },
+        {
+          "filled": false,
+          "slot": "container.10"
+        },
+        {
+          "filled": false,
+          "slot": "container.11"
+        },
+        {
+          "filled": false,
+          "slot": "container.12"
+        },
+        {
+          "filled": false,
+          "slot": "container.13"
+        },
+        {
+          "filled": false,
+          "slot": "container.14"
+        },
+        {
+          "filled": false,
+          "slot": "container.15"
+        },
+        {
+          "filled": false,
+          "slot": "container.16"
+        },
+        {
+          "filled": false,
+          "slot": "container.17"
+        },
+        {
+          "filled": false,
+          "slot": "container.18"
+        },
+        {
+          "filled": false,
+          "slot": "container.19"
+        },
+        {
+          "filled": false,
+          "slot": "container.20"
+        },
+        {
+          "filled": false,
+          "slot": "container.21"
+        },
+        {
+          "filled": false,
+          "slot": "container.22"
+        },
+        {
+          "filled": false,
+          "slot": "container.23"
+        },
+        {
+          "filled": false,
+          "slot": "container.24"
+        },
+        {
+          "filled": false,
+          "slot": "container.25"
+        },
+        {
+          "filled": false,
+          "slot": "container.26"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:item_frame",
+      "cell": [
+        10,
+        68,
+        1
+      ],
+      "claims": [],
+      "exempt": true,
+      "frozen": true,
+      "kind": "item-frame",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": false,
+          "slot": "contents"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:item_frame",
+      "cell": [
+        12,
+        68,
+        1
+      ],
+      "claims": [
+        {
+          "id": "obj/take-the-seal",
+          "kind": "collect"
+        }
+      ],
+      "exempt": true,
+      "frozen": false,
+      "kind": "item-frame",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": true,
+          "slot": "contents"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:item_frame",
+      "cell": [
+        14,
+        68,
+        1
+      ],
+      "claims": [
+        {
+          "id": "obj/take-the-second-seal",
+          "kind": "collect"
+        }
+      ],
+      "exempt": true,
+      "frozen": false,
+      "kind": "item-frame",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": true,
+          "slot": "contents"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:dispenser",
+      "cell": [
+        15,
+        67,
+        30
+      ],
+      "claims": [
+        {
+          "id": "trap/plate",
+          "kind": "device"
+        }
+      ],
+      "exempt": false,
+      "frozen": false,
+      "kind": "container",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": false,
+          "slot": "container.0"
+        },
+        {
+          "filled": false,
+          "slot": "container.1"
+        },
+        {
+          "filled": false,
+          "slot": "container.2"
+        },
+        {
+          "filled": false,
+          "slot": "container.3"
+        },
+        {
+          "filled": false,
+          "slot": "container.4"
+        },
+        {
+          "filled": false,
+          "slot": "container.5"
+        },
+        {
+          "filled": false,
+          "slot": "container.6"
+        },
+        {
+          "filled": false,
+          "slot": "container.7"
+        },
+        {
+          "filled": false,
+          "slot": "container.8"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:chest",
+      "cell": [
+        16,
+        67,
+        9
+      ],
+      "claims": [
+        {
+          "id": "obj/take-the-emeralds",
+          "kind": "collect"
+        }
+      ],
+      "exempt": false,
+      "frozen": false,
+      "kind": "container",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": false,
+          "slot": "container.0"
+        },
+        {
+          "filled": false,
+          "slot": "container.1"
+        },
+        {
+          "filled": false,
+          "slot": "container.2"
+        },
+        {
+          "filled": false,
+          "slot": "container.3"
+        },
+        {
+          "filled": false,
+          "slot": "container.4"
+        },
+        {
+          "filled": false,
+          "slot": "container.5"
+        },
+        {
+          "filled": false,
+          "slot": "container.6"
+        },
+        {
+          "filled": false,
+          "slot": "container.7"
+        },
+        {
+          "filled": false,
+          "slot": "container.8"
+        },
+        {
+          "filled": false,
+          "slot": "container.9"
+        },
+        {
+          "filled": false,
+          "slot": "container.10"
+        },
+        {
+          "filled": true,
+          "slot": "container.11"
+        },
+        {
+          "filled": true,
+          "slot": "container.12"
+        },
+        {
+          "filled": true,
+          "slot": "container.13"
+        },
+        {
+          "filled": true,
+          "slot": "container.14"
+        },
+        {
+          "filled": true,
+          "slot": "container.15"
+        },
+        {
+          "filled": false,
+          "slot": "container.16"
+        },
+        {
+          "filled": false,
+          "slot": "container.17"
+        },
+        {
+          "filled": false,
+          "slot": "container.18"
+        },
+        {
+          "filled": false,
+          "slot": "container.19"
+        },
+        {
+          "filled": false,
+          "slot": "container.20"
+        },
+        {
+          "filled": false,
+          "slot": "container.21"
+        },
+        {
+          "filled": false,
+          "slot": "container.22"
+        },
+        {
+          "filled": false,
+          "slot": "container.23"
+        },
+        {
+          "filled": false,
+          "slot": "container.24"
+        },
+        {
+          "filled": false,
+          "slot": "container.25"
+        },
+        {
+          "filled": false,
+          "slot": "container.26"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:chest",
+      "cell": [
+        16,
+        67,
+        27
+      ],
+      "claims": [
+        {
+          "id": "loot/pedestal-case",
+          "kind": "loot"
+        }
+      ],
+      "exempt": false,
+      "frozen": false,
+      "kind": "container",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": true,
+          "slot": "container.0"
+        },
+        {
+          "filled": true,
+          "slot": "container.1"
+        },
+        {
+          "filled": false,
+          "slot": "container.2"
+        },
+        {
+          "filled": false,
+          "slot": "container.3"
+        },
+        {
+          "filled": false,
+          "slot": "container.4"
+        },
+        {
+          "filled": false,
+          "slot": "container.5"
+        },
+        {
+          "filled": false,
+          "slot": "container.6"
+        },
+        {
+          "filled": false,
+          "slot": "container.7"
+        },
+        {
+          "filled": false,
+          "slot": "container.8"
+        },
+        {
+          "filled": false,
+          "slot": "container.9"
+        },
+        {
+          "filled": false,
+          "slot": "container.10"
+        },
+        {
+          "filled": false,
+          "slot": "container.11"
+        },
+        {
+          "filled": false,
+          "slot": "container.12"
+        },
+        {
+          "filled": false,
+          "slot": "container.13"
+        },
+        {
+          "filled": false,
+          "slot": "container.14"
+        },
+        {
+          "filled": false,
+          "slot": "container.15"
+        },
+        {
+          "filled": false,
+          "slot": "container.16"
+        },
+        {
+          "filled": false,
+          "slot": "container.17"
+        },
+        {
+          "filled": false,
+          "slot": "container.18"
+        },
+        {
+          "filled": false,
+          "slot": "container.19"
+        },
+        {
+          "filled": false,
+          "slot": "container.20"
+        },
+        {
+          "filled": false,
+          "slot": "container.21"
+        },
+        {
+          "filled": false,
+          "slot": "container.22"
+        },
+        {
+          "filled": false,
+          "slot": "container.23"
+        },
+        {
+          "filled": false,
+          "slot": "container.24"
+        },
+        {
+          "filled": false,
+          "slot": "container.25"
+        },
+        {
+          "filled": false,
+          "slot": "container.26"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:glow_item_frame",
+      "cell": [
+        17,
+        68,
+        29
+      ],
+      "claims": [
+        {
+          "id": "loot/map-frame",
+          "kind": "loot"
+        }
+      ],
+      "exempt": true,
+      "frozen": false,
+      "kind": "glow-item-frame",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": true,
+          "slot": "contents"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:armor_stand",
+      "cell": [
+        18,
+        67,
+        28
+      ],
+      "claims": [
+        {
+          "id": "loot/sword-stand",
+          "kind": "loot"
+        }
+      ],
+      "exempt": true,
+      "frozen": false,
+      "kind": "armor-stand",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": true,
+          "slot": "armor.head"
+        },
+        {
+          "filled": false,
+          "slot": "armor.chest"
+        },
+        {
+          "filled": false,
+          "slot": "armor.legs"
+        },
+        {
+          "filled": false,
+          "slot": "armor.feet"
+        },
+        {
+          "filled": true,
+          "slot": "weapon.mainhand"
+        },
+        {
+          "filled": false,
+          "slot": "weapon.offhand"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:brewing_stand",
+      "cell": [
+        27,
+        74,
+        5
+      ],
+      "claims": [],
+      "exempt": true,
+      "frozen": false,
+      "kind": "container",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": false,
+          "slot": "container.0"
+        },
+        {
+          "filled": false,
+          "slot": "container.1"
+        },
+        {
+          "filled": false,
+          "slot": "container.2"
+        },
+        {
+          "filled": false,
+          "slot": "container.3"
+        },
+        {
+          "filled": false,
+          "slot": "container.4"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:brewing_stand",
+      "cell": [
+        28,
+        74,
+        5
+      ],
+      "claims": [
+        {
+          "id": "loot/gallery-end-stores",
+          "kind": "loot"
+        }
+      ],
+      "exempt": true,
+      "frozen": false,
+      "kind": "container",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": true,
+          "slot": "container.0"
+        },
+        {
+          "filled": false,
+          "slot": "container.1"
+        },
+        {
+          "filled": false,
+          "slot": "container.2"
+        },
+        {
+          "filled": false,
+          "slot": "container.3"
+        },
+        {
+          "filled": false,
+          "slot": "container.4"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:trapped_chest",
+      "cell": [
+        29,
+        67,
+        17
+      ],
+      "claims": [
+        {
+          "id": "trap/chest",
+          "kind": "device"
+        }
+      ],
+      "exempt": false,
+      "frozen": false,
+      "kind": "container",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": false,
+          "slot": "container.0"
+        },
+        {
+          "filled": false,
+          "slot": "container.1"
+        },
+        {
+          "filled": false,
+          "slot": "container.2"
+        },
+        {
+          "filled": false,
+          "slot": "container.3"
+        },
+        {
+          "filled": false,
+          "slot": "container.4"
+        },
+        {
+          "filled": false,
+          "slot": "container.5"
+        },
+        {
+          "filled": false,
+          "slot": "container.6"
+        },
+        {
+          "filled": false,
+          "slot": "container.7"
+        },
+        {
+          "filled": false,
+          "slot": "container.8"
+        },
+        {
+          "filled": false,
+          "slot": "container.9"
+        },
+        {
+          "filled": false,
+          "slot": "container.10"
+        },
+        {
+          "filled": false,
+          "slot": "container.11"
+        },
+        {
+          "filled": false,
+          "slot": "container.12"
+        },
+        {
+          "filled": false,
+          "slot": "container.13"
+        },
+        {
+          "filled": false,
+          "slot": "container.14"
+        },
+        {
+          "filled": false,
+          "slot": "container.15"
+        },
+        {
+          "filled": false,
+          "slot": "container.16"
+        },
+        {
+          "filled": false,
+          "slot": "container.17"
+        },
+        {
+          "filled": false,
+          "slot": "container.18"
+        },
+        {
+          "filled": false,
+          "slot": "container.19"
+        },
+        {
+          "filled": false,
+          "slot": "container.20"
+        },
+        {
+          "filled": false,
+          "slot": "container.21"
+        },
+        {
+          "filled": false,
+          "slot": "container.22"
+        },
+        {
+          "filled": false,
+          "slot": "container.23"
+        },
+        {
+          "filled": false,
+          "slot": "container.24"
+        },
+        {
+          "filled": false,
+          "slot": "container.25"
+        },
+        {
+          "filled": false,
+          "slot": "container.26"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:chest",
+      "cell": [
+        29,
+        67,
+        22
+      ],
+      "claims": [
+        {
+          "id": "obj/lift-the-lid",
+          "kind": "device"
+        }
+      ],
+      "exempt": false,
+      "frozen": false,
+      "kind": "container",
+      "place": "area/hall",
+      "slots": [
+        {
+          "filled": false,
+          "slot": "container.0"
+        },
+        {
+          "filled": false,
+          "slot": "container.1"
+        },
+        {
+          "filled": false,
+          "slot": "container.2"
+        },
+        {
+          "filled": false,
+          "slot": "container.3"
+        },
+        {
+          "filled": false,
+          "slot": "container.4"
+        },
+        {
+          "filled": false,
+          "slot": "container.5"
+        },
+        {
+          "filled": false,
+          "slot": "container.6"
+        },
+        {
+          "filled": false,
+          "slot": "container.7"
+        },
+        {
+          "filled": false,
+          "slot": "container.8"
+        },
+        {
+          "filled": false,
+          "slot": "container.9"
+        },
+        {
+          "filled": false,
+          "slot": "container.10"
+        },
+        {
+          "filled": false,
+          "slot": "container.11"
+        },
+        {
+          "filled": false,
+          "slot": "container.12"
+        },
+        {
+          "filled": false,
+          "slot": "container.13"
+        },
+        {
+          "filled": false,
+          "slot": "container.14"
+        },
+        {
+          "filled": false,
+          "slot": "container.15"
+        },
+        {
+          "filled": false,
+          "slot": "container.16"
+        },
+        {
+          "filled": false,
+          "slot": "container.17"
+        },
+        {
+          "filled": false,
+          "slot": "container.18"
+        },
+        {
+          "filled": false,
+          "slot": "container.19"
+        },
+        {
+          "filled": false,
+          "slot": "container.20"
+        },
+        {
+          "filled": false,
+          "slot": "container.21"
+        },
+        {
+          "filled": false,
+          "slot": "container.22"
+        },
+        {
+          "filled": false,
+          "slot": "container.23"
+        },
+        {
+          "filled": false,
+          "slot": "container.24"
+        },
+        {
+          "filled": false,
+          "slot": "container.25"
+        },
+        {
+          "filled": false,
+          "slot": "container.26"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:chest",
+      "cell": [
+        257,
+        67,
+        1
+      ],
+      "claims": [],
+      "exempt": false,
+      "frozen": false,
+      "kind": "container",
+      "place": "area/annex",
+      "slots": [
+        {
+          "filled": false,
+          "slot": "container.0"
+        },
+        {
+          "filled": false,
+          "slot": "container.1"
+        },
+        {
+          "filled": false,
+          "slot": "container.2"
+        },
+        {
+          "filled": false,
+          "slot": "container.3"
+        },
+        {
+          "filled": false,
+          "slot": "container.4"
+        },
+        {
+          "filled": false,
+          "slot": "container.5"
+        },
+        {
+          "filled": false,
+          "slot": "container.6"
+        },
+        {
+          "filled": false,
+          "slot": "container.7"
+        },
+        {
+          "filled": false,
+          "slot": "container.8"
+        },
+        {
+          "filled": false,
+          "slot": "container.9"
+        },
+        {
+          "filled": false,
+          "slot": "container.10"
+        },
+        {
+          "filled": false,
+          "slot": "container.11"
+        },
+        {
+          "filled": false,
+          "slot": "container.12"
+        },
+        {
+          "filled": false,
+          "slot": "container.13"
+        },
+        {
+          "filled": false,
+          "slot": "container.14"
+        },
+        {
+          "filled": false,
+          "slot": "container.15"
+        },
+        {
+          "filled": false,
+          "slot": "container.16"
+        },
+        {
+          "filled": false,
+          "slot": "container.17"
+        },
+        {
+          "filled": false,
+          "slot": "container.18"
+        },
+        {
+          "filled": false,
+          "slot": "container.19"
+        },
+        {
+          "filled": false,
+          "slot": "container.20"
+        },
+        {
+          "filled": false,
+          "slot": "container.21"
+        },
+        {
+          "filled": false,
+          "slot": "container.22"
+        },
+        {
+          "filled": false,
+          "slot": "container.23"
+        },
+        {
+          "filled": false,
+          "slot": "container.24"
+        },
+        {
+          "filled": false,
+          "slot": "container.25"
+        },
+        {
+          "filled": false,
+          "slot": "container.26"
+        }
+      ]
+    },
+    {
+      "block": "minecraft:barrel",
+      "cell": [
+        521,
+        66,
+        147
+      ],
+      "claims": [
+        {
+          "id": "obj/open-the-crate",
+          "kind": "collect"
+        }
+      ],
+      "exempt": false,
+      "frozen": false,
+      "kind": "container",
+      "place": "area/long-hall",
+      "slots": [
+        {
+          "filled": true,
+          "slot": "container.0"
+        },
+        {
+          "filled": false,
+          "slot": "container.1"
+        },
+        {
+          "filled": false,
+          "slot": "container.2"
+        },
+        {
+          "filled": false,
+          "slot": "container.3"
+        },
+        {
+          "filled": false,
+          "slot": "container.4"
+        },
+        {
+          "filled": false,
+          "slot": "container.5"
+        },
+        {
+          "filled": false,
+          "slot": "container.6"
+        },
+        {
+          "filled": false,
+          "slot": "container.7"
+        },
+        {
+          "filled": false,
+          "slot": "container.8"
+        },
+        {
+          "filled": false,
+          "slot": "container.9"
+        },
+        {
+          "filled": false,
+          "slot": "container.10"
+        },
+        {
+          "filled": false,
+          "slot": "container.11"
+        },
+        {
+          "filled": false,
+          "slot": "container.12"
+        },
+        {
+          "filled": false,
+          "slot": "container.13"
+        },
+        {
+          "filled": false,
+          "slot": "container.14"
+        },
+        {
+          "filled": false,
+          "slot": "container.15"
+        },
+        {
+          "filled": false,
+          "slot": "container.16"
+        },
+        {
+          "filled": false,
+          "slot": "container.17"
+        },
+        {
+          "filled": false,
+          "slot": "container.18"
+        },
+        {
+          "filled": false,
+          "slot": "container.19"
+        },
+        {
+          "filled": false,
+          "slot": "container.20"
+        },
+        {
+          "filled": false,
+          "slot": "container.21"
+        },
+        {
+          "filled": false,
+          "slot": "container.22"
+        },
+        {
+          "filled": false,
+          "slot": "container.23"
+        },
+        {
+          "filled": false,
+          "slot": "container.24"
+        },
+        {
+          "filled": false,
+          "slot": "container.25"
+        },
+        {
+          "filled": false,
+          "slot": "container.26"
+        }
+      ]
+    }
+  ],
+  "stance": {
+    "unreachable": 0,
+    "unsupported": 0
+  },
+  "stand_ins": []
+}

@@ -1,0 +1,37 @@
+{
+  "declared": {
+    "advisories_waived": 2,
+    "bodies": 3,
+    "by_class": {
+      "aquatic": 0,
+      "climber": 1,
+      "flier": 1,
+      "ground": 1
+    },
+    "code": "DW0454",
+    "exercised": 3
+  },
+  "legs": 5,
+  "legs_by_class": {
+    "aquatic": 0,
+    "climber": 1,
+    "flier": 1,
+    "ground": 3
+  },
+  "route_cells": 121,
+  "rules": {
+    "gate_use": {
+      "cells": 121,
+      "code": "DW0452"
+    },
+    "jump_reach": {
+      "bound": false,
+      "reason": "per-entity JUMP_STRENGTH is server-code attribute data, not registry data the compiler reads; every rise is measured against the PLAYER's apex (nav::MAX_JUMP_RISE_16) for every body"
+    },
+    "surmount": {
+      "code": "DW0453",
+      "rises": 1
+    }
+  },
+  "unbound": false
+}

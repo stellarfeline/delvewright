@@ -1,0 +1,62 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "replace_all",
+  "pages": [
+    {
+      "extra": [
+        {
+          "bold": true,
+          "fallback": "Reading the compass",
+          "translate": "delve.gallery.delvewright.ui.journal.compass.heading"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "Its needle points to the task you follow.",
+          "translate": "delve.gallery.delvewright.ui.journal.compass.follows"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "fallback": "Use (%s) the compass to choose which open task it follows.",
+          "translate": "delve.gallery.delvewright.ui.journal.compass.switch",
+          "with": [
+            {
+              "keybind": "key.use"
+            }
+          ]
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "fallback": "A spinning needle means nothing is open.",
+          "translate": "delve.gallery.delvewright.ui.journal.compass.spin"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "fallback": "The open tasks are on the pages that follow.",
+          "translate": "delve.gallery.delvewright.ui.journal.compass.pages"
+        }
+      ],
+      "text": ""
+    },
+    {
+      "fallback": "Things in this hall answer to a hand: stand close and %1$s on a case, a lever, a valve.",
+      "translate": "delve.gallery.guidance.manual.pages.0",
+      "with": [
+        {
+          "keybind": "key.use"
+        }
+      ]
+    },
+    {
+      "fallback": "The Curator keeps the cases. Ask before you touch the glass, and do not keep what you take.",
+      "translate": "delve.gallery.guidance.manual.pages.1"
+    }
+  ]
+}

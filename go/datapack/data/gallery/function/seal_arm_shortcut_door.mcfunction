@@ -1,0 +1,1 @@
+summon minecraft:interaction 14.5 66.99 15.5 {width:1.02f,height:1.02f,response:1b,Invulnerable:1b,Tags:["dw_fixture","dw_gate_shortcut_door","dw_trig_shortcut_door_barred","dw_trig_dw_answer_sc_side_door_not_yet"]}

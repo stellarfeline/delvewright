@@ -1,0 +1,39 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Lift the reliquary lid",
+          "translate": "delve.gallery.obj.the-reliquary.lift-the-lid.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "The reliquary chest sits against the far hall's wall, by the bay door.",
+          "translate": "delve.gallery.obj.the-reliquary.lift-the-lid.hint"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "color": "dark_aqua",
+          "fallback": "◆ You are following this.",
+          "translate": "delve.gallery.delvewright.ui.journal.following"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

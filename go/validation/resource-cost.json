@@ -1,0 +1,81 @@
+{
+  "adr": "ADR-0037 §3",
+  "computed_never_measured": true,
+  "horizon": "void",
+  "judged_columns": null,
+  "reach_window": {
+    "cells": 4143104,
+    "chunk_side": 32,
+    "chunks": [
+      17,
+      7
+    ],
+    "dims": [
+      544,
+      34,
+      224
+    ],
+    "max": [
+      535,
+      95,
+      215
+    ],
+    "min": [
+      -8,
+      62,
+      -8
+    ]
+  },
+  "region": null,
+  "rest_census": {
+    "chunk_edges_at_most": 401012,
+    "chunk_nodes_at_most": 1916,
+    "columns": 121856,
+    "edges_at_most": 792501,
+    "launch_reach_columns": 5,
+    "standing_candidates": 4777,
+    "states_at_most": 4815,
+    "water_candidates": 38
+  },
+  "scratch_bytes": {
+    "arrays_at_most": 575,
+    "bank_cap": 6010046220,
+    "judge_stores": 4,
+    "judged_bytes": 0,
+    "judged_sections": 0,
+    "reach_graph": 13512347160,
+    "reach_graph_covered_by_slack": [
+      "the premise variants' and counterfactuals' worlds (every term)",
+      "a second closure over one configuration (the lists)",
+      "a node's second table entry under other launch quadrants (the tables)"
+    ],
+    "reach_graph_per_configuration": {
+      "bank_file_cap": 100167437,
+      "node_tables": 16621527,
+      "one_closures_lists": 83545910,
+      "snapshot_pages": 24870912,
+      "total": 225205786
+    },
+    "region_bytes": 8192,
+    "region_sections": 8,
+    "store_bytes": 80128,
+    "store_sections": 19,
+    "stores": 4710400,
+    "written_sections": 19
+  },
+  "summaries_at_most": {
+    "configurations": 60,
+    "edges_per_node": 5432,
+    "face_labels": 14592,
+    "portal_edges": 28740,
+    "portal_face_cells": 232832,
+    "reached_bitmap_bytes": 1035776
+  },
+  "working_set_bytes": {
+    "lists_buffered_pushes": 1179648,
+    "lists_largest_chunk_at_most": 8142864,
+    "snapshot_pages": 7569408,
+    "stores_ring": 221184,
+    "total_before_any_walk": 8970240
+  }
+}

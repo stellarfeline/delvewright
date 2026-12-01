@@ -1,0 +1,11 @@
+{
+  "allocated": false,
+  "by_contract": 1,
+  "by_socket": 3,
+  "examined": 2,
+  "faces_bound": 4,
+  "faces_declared": 5,
+  "judged": 2,
+  "placed": 5,
+  "touching": 3
+}

@@ -1,0 +1,513 @@
+{
+  "campaign_functions": 1217,
+  "declared_ids": 232,
+  "examined": 254,
+  "families": 136,
+  "invoked": 442,
+  "multi_object_families": 82,
+  "unwatched": [
+    {
+      "family": "c_reward_",
+      "function": "c_reward_fish_off_the_slip",
+      "id": "fish_off_the_slip",
+      "watched_siblings": [
+        "take_the_bone",
+        "take_the_emeralds",
+        "take_the_seal",
+        "take_the_second_seal"
+      ]
+    },
+    {
+      "family": "c_reward_",
+      "function": "c_reward_open_the_crate",
+      "id": "open_the_crate",
+      "watched_siblings": [
+        "take_the_bone",
+        "take_the_emeralds",
+        "take_the_seal",
+        "take_the_second_seal"
+      ]
+    },
+    {
+      "family": "c_reward_",
+      "function": "c_reward_ride_clover",
+      "id": "ride_clover",
+      "watched_siblings": [
+        "take_the_bone",
+        "take_the_emeralds",
+        "take_the_seal",
+        "take_the_second_seal"
+      ]
+    },
+    {
+      "family": "c_reward_",
+      "function": "c_reward_scoop_the_axolotl",
+      "id": "scoop_the_axolotl",
+      "watched_siblings": [
+        "take_the_bone",
+        "take_the_emeralds",
+        "take_the_seal",
+        "take_the_second_seal"
+      ]
+    },
+    {
+      "family": "complete_o_",
+      "function": "complete_o_stand_at_the_vantage",
+      "id": "stand_at_the_vantage",
+      "watched_siblings": [
+        "answer_the_marshal",
+        "arrive_at_the_porch",
+        "ask_the_groom",
+        "back_in_the_hall",
+        "board_the_ferry",
+        "catch_the_hen",
+        "clear_the_muster",
+        "climb_onto_the_cabin",
+        "climb_the_loft",
+        "climb_to_the_ledge",
+        "cross_the_strait",
+        "enter_the_cistern",
+        "enter_the_vault",
+        "enter_the_works",
+        "fish_off_the_slip",
+        "hear_the_curator",
+        "hear_the_hall_fall_quiet",
+        "hit_the_target",
+        "land_the_spark",
+        "lay_an_emerald",
+        "lay_the_toll",
+        "lift_the_lid",
+        "look_in_the_east_bay",
+        "look_in_the_west_bay",
+        "look_into_the_well",
+        "open_the_bay_door",
+        "open_the_crate",
+        "press_the_case",
+        "raise_the_seal",
+        "reach_the_counter",
+        "reach_the_end",
+        "reach_the_hall_end",
+        "ride_clover",
+        "ride_the_line",
+        "row_the_basin",
+        "scoop_the_axolotl",
+        "stand_at_the_arrival",
+        "stand_on_the_plate",
+        "take_the_bone",
+        "take_the_emeralds",
+        "take_the_seal",
+        "take_the_second_seal",
+        "throw_the_levers",
+        "walk_the_culvert",
+        "walk_the_long_gallery"
+      ]
+    },
+    {
+      "family": "complete_q_",
+      "function": "complete_q_long_hall",
+      "id": "long_hall",
+      "watched_siblings": [
+        "far_hall"
+      ]
+    },
+    {
+      "family": "complete_q_",
+      "function": "complete_q_near_hall",
+      "id": "near_hall",
+      "watched_siblings": [
+        "far_hall"
+      ]
+    },
+    {
+      "family": "complete_q_",
+      "function": "complete_q_the_reliquary",
+      "id": "the_reliquary",
+      "watched_siblings": [
+        "far_hall"
+      ]
+    },
+    {
+      "family": "spawn_",
+      "function": "spawn_muster",
+      "id": "muster",
+      "watched_siblings": [
+        "edge",
+        "lane",
+        "loft_bat",
+        "yard_hen"
+      ]
+    },
+    {
+      "family": "st_show_",
+      "function": "st_show_keepsake",
+      "id": "keepsake",
+      "watched_siblings": [
+        "bounty"
+      ]
+    },
+    {
+      "family": "st_show_",
+      "function": "st_show_labels_read",
+      "id": "labels_read",
+      "watched_siblings": [
+        "bounty"
+      ]
+    },
+    {
+      "family": "st_show_",
+      "function": "st_show_relics",
+      "id": "relics",
+      "watched_siblings": [
+        "bounty"
+      ]
+    },
+    {
+      "family": "st_show_",
+      "function": "st_show_tokens",
+      "id": "tokens",
+      "watched_siblings": [
+        "bounty"
+      ]
+    },
+    {
+      "family": "st_show_",
+      "function": "st_show_toll",
+      "id": "toll",
+      "watched_siblings": [
+        "bounty"
+      ]
+    },
+    {
+      "family": "trap_fire_",
+      "function": "trap_fire_chest",
+      "id": "chest",
+      "watched_siblings": [
+        "plate"
+      ]
+    },
+    {
+      "family": "trap_fire_",
+      "function": "trap_fire_wire",
+      "id": "wire",
+      "watched_siblings": [
+        "plate"
+      ]
+    },
+    {
+      "family": "vehicle_seat_",
+      "function": "vehicle_seat_piglets",
+      "id": "piglets",
+      "watched_siblings": [
+        "hall_cart",
+        "race_pig",
+        "usher_pig",
+        "yard_jenny",
+        "yard_mare",
+        "yard_skiff"
+      ]
+    }
+  ],
+  "unwatched_families": 41,
+  "unwatched_family_members": {
+    "actor_restand_": [
+      "hall_moth",
+      "rafter_spider",
+      "the_sleeper"
+    ],
+    "announce_o_": [
+      "answer_the_marshal",
+      "ask_the_groom",
+      "back_in_the_hall",
+      "board_the_ferry",
+      "catch_the_hen",
+      "clear_the_muster",
+      "climb_onto_the_cabin",
+      "climb_the_loft",
+      "climb_to_the_ledge",
+      "cross_the_strait",
+      "enter_the_cistern",
+      "enter_the_vault",
+      "enter_the_works",
+      "fish_off_the_slip",
+      "hear_the_curator",
+      "hear_the_hall_fall_quiet",
+      "hit_the_target",
+      "land_the_spark",
+      "lay_an_emerald",
+      "lay_the_toll",
+      "lift_the_lid",
+      "look_in_the_east_bay",
+      "look_in_the_west_bay",
+      "look_into_the_well",
+      "open_the_bay_door",
+      "open_the_crate",
+      "press_the_case",
+      "raise_the_seal",
+      "reach_the_counter",
+      "reach_the_hall_end",
+      "ride_clover",
+      "row_the_basin",
+      "scoop_the_axolotl",
+      "stand_at_the_arrival",
+      "stand_at_the_vantage",
+      "stand_on_the_plate",
+      "take_the_bone",
+      "take_the_emeralds",
+      "take_the_seal",
+      "take_the_second_seal",
+      "throw_the_levers",
+      "walk_the_culvert",
+      "walk_the_long_gallery"
+    ],
+    "asm_adv_": [
+      "arm",
+      "sentinel"
+    ],
+    "asm_apply_": [
+      "arm",
+      "sentinel"
+    ],
+    "asm_begin_": [
+      "arm",
+      "sentinel"
+    ],
+    "asm_hold_": [
+      "arm",
+      "sentinel"
+    ],
+    "asm_rest_": [
+      "arm",
+      "sentinel"
+    ],
+    "asm_resume_": [
+      "arm",
+      "sentinel"
+    ],
+    "asm_summon_": [
+      "arm",
+      "sentinel"
+    ],
+    "asm_swing_": [
+      "arm",
+      "sentinel"
+    ],
+    "check_q_": [
+      "far_hall",
+      "long_hall",
+      "near_hall",
+      "the_reliquary"
+    ],
+    "compass_aim_body_": [
+      "answer_the_marshal",
+      "ask_the_groom",
+      "hear_the_curator"
+    ],
+    "compass_aim_course_": [
+      "ask_the_groom",
+      "catch_the_hen",
+      "ride_clover",
+      "row_the_basin"
+    ],
+    "compass_aim_wave_": [
+      "catch_the_hen",
+      "clear_the_muster"
+    ],
+    "compass_line_": [
+      "answer_the_marshal",
+      "ask_the_groom",
+      "back_in_the_hall",
+      "board_the_ferry",
+      "catch_the_hen",
+      "clear_the_muster",
+      "climb_onto_the_cabin",
+      "climb_the_loft",
+      "climb_to_the_ledge",
+      "cross_the_strait",
+      "enter_the_cistern",
+      "enter_the_vault",
+      "enter_the_works",
+      "fish_off_the_slip",
+      "hear_the_curator",
+      "hear_the_hall_fall_quiet",
+      "hit_the_target",
+      "land_the_spark",
+      "lay_an_emerald",
+      "lay_the_toll",
+      "lift_the_lid",
+      "look_in_the_east_bay",
+      "look_in_the_west_bay",
+      "open_the_bay_door",
+      "open_the_crate",
+      "press_the_case",
+      "raise_the_seal",
+      "reach_the_counter",
+      "reach_the_hall_end",
+      "ride_clover",
+      "row_the_basin",
+      "scoop_the_axolotl",
+      "stand_at_the_arrival",
+      "stand_at_the_vantage",
+      "stand_on_the_plate",
+      "take_the_bone",
+      "take_the_emeralds",
+      "take_the_seal",
+      "take_the_second_seal",
+      "throw_the_levers",
+      "walk_the_culvert",
+      "walk_the_long_gallery"
+    ],
+    "cross_": [
+      "hall",
+      "long_hall"
+    ],
+    "hb_acc_wave_": [
+      "edge",
+      "lane",
+      "muster"
+    ],
+    "hb_macc_wave_": [
+      "edge",
+      "lane",
+      "muster"
+    ],
+    "hb_max_wave_": [
+      "edge",
+      "lane",
+      "muster"
+    ],
+    "hl_hold_o_": [
+      "press_the_case",
+      "take_the_emeralds"
+    ],
+    "hl_hold_t_": [
+      "ferry_tiller",
+      "valve_first"
+    ],
+    "hl_on_o_": [
+      "clear_the_muster",
+      "hear_the_curator",
+      "press_the_case",
+      "take_the_emeralds",
+      "take_the_seal",
+      "take_the_second_seal"
+    ],
+    "hl_on_t_": [
+      "ferry_tiller",
+      "valve_first"
+    ],
+    "i_reward_": [
+      "lay_an_emerald",
+      "lay_the_toll",
+      "lift_the_lid",
+      "open_the_bay_door",
+      "press_the_case",
+      "row_the_basin"
+    ],
+    "loop_": [
+      "long_gallery",
+      "the_hall_that_runs_on"
+    ],
+    "pst_obj_": [
+      "lay_an_emerald",
+      "lay_the_toll",
+      "lift_the_lid",
+      "open_the_bay_door",
+      "press_the_case",
+      "row_the_basin"
+    ],
+    "pst_trig_": [
+      "ask_the_page",
+      "cabin_tiller",
+      "ferry_tiller",
+      "knock_the_bay",
+      "pull_the_sluice",
+      "read_the_label",
+      "skip_the_label",
+      "strike_the_hearth",
+      "strike_the_sentinel"
+    ],
+    "settle_lapsed_o_": [
+      "stand_at_the_arrival",
+      "stand_at_the_vantage"
+    ],
+    "show_curator_": [
+      "curator_root",
+      "curator_what"
+    ],
+    "show_marshal_": [
+      "marshal_read",
+      "marshal_skipped"
+    ],
+    "stk_collect_": [
+      "keepsake",
+      "relics",
+      "tokens",
+      "toll"
+    ],
+    "stk_evict_": [
+      "keepsake",
+      "relics",
+      "tokens",
+      "toll"
+    ],
+    "stk_here_": [
+      "keepsake",
+      "relics",
+      "tokens",
+      "toll"
+    ],
+    "stk_pool_": [
+      "keepsake",
+      "tokens",
+      "toll"
+    ],
+    "stk_route_": [
+      "keepsake",
+      "relics",
+      "tokens",
+      "toll"
+    ],
+    "wave_census_one_": [
+      "edge",
+      "lane",
+      "loft_bat",
+      "muster",
+      "yard_hen"
+    ],
+    "wave_chip_": [
+      "edge",
+      "lane",
+      "loft_bat",
+      "muster",
+      "yard_hen"
+    ],
+    "wave_muster_": [
+      "edge",
+      "lane",
+      "loft_bat",
+      "muster",
+      "yard_hen"
+    ],
+    "wave_reseat_": [
+      "lane",
+      "muster",
+      "yard_hen"
+    ],
+    "wave_strike_": [
+      "edge",
+      "lane",
+      "loft_bat",
+      "muster",
+      "yard_hen"
+    ],
+    "when_": [
+      "the_count_reaches_three",
+      "the_gull_casts_off",
+      "the_hall_stands_open",
+      "the_muster_forms"
+    ]
+  },
+  "unwatched_family_objects": 215,
+  "unwatched_objects": 17,
+  "watched_objects": 237
+}

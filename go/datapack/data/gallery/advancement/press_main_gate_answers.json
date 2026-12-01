@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "interact": {
+      "conditions": {
+        "entity": {
+          "nbt": "{Tags:[\"dw_trig_main_gate_answers\"]}",
+          "type": "minecraft:interaction"
+        }
+      },
+      "trigger": "minecraft:player_interacted_with_entity"
+    }
+  },
+  "rewards": {
+    "function": "gallery:press_main_gate_answers"
+  }
+}

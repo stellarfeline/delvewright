@@ -1,0 +1,39 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Swim to the ledge",
+          "translate": "delve.gallery.obj.long-hall.climb-to-the-ledge.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "The water has risen to the foot of the ledge across the pit.",
+          "translate": "delve.gallery.obj.long-hall.climb-to-the-ledge.hint"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "color": "dark_aqua",
+          "fallback": "◆ You are following this.",
+          "translate": "delve.gallery.delvewright.ui.journal.following"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

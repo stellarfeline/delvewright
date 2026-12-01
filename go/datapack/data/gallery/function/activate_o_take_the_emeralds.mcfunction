@@ -1,0 +1,6 @@
+scoreboard players set #act_take_the_emeralds dw.sys 1
+item replace block 16 67 9 container.11 with minecraft:emerald[custom_name={"fallback":"Hall Emerald","italic":false,"translate":"delve.gallery.obj.near-hall.take-the-emeralds.item_name"},custom_data={dw_collect:"obj/take-the-emeralds"}] 4
+item replace block 16 67 9 container.12 with minecraft:emerald[custom_name={"fallback":"Hall Emerald","italic":false,"translate":"delve.gallery.obj.near-hall.take-the-emeralds.item_name"},custom_data={dw_collect:"obj/take-the-emeralds"}] 4
+item replace block 16 67 9 container.13 with minecraft:emerald[custom_name={"fallback":"Hall Emerald","italic":false,"translate":"delve.gallery.obj.near-hall.take-the-emeralds.item_name"},custom_data={dw_collect:"obj/take-the-emeralds"}] 4
+item replace block 16 67 9 container.14 with minecraft:emerald[custom_name={"fallback":"Hall Emerald","italic":false,"translate":"delve.gallery.obj.near-hall.take-the-emeralds.item_name"},custom_data={dw_collect:"obj/take-the-emeralds"}] 4
+item replace block 16 67 9 container.15 with minecraft:emerald[custom_name={"fallback":"Hall Emerald","italic":false,"translate":"delve.gallery.obj.near-hall.take-the-emeralds.item_name"},custom_data={dw_collect:"obj/take-the-emeralds"}] 4

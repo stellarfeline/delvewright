@@ -71,6 +71,7 @@
     "Part.use",
     "PartKind::ground",
     "PartKind::structure",
+    "PlaceRef.place",
     "PlaceReference.shows",
     "PlaceReference.terms",
     "PlaceReference.url",
@@ -144,6 +145,7 @@
     "WorldBox.min"
   ],
   "content_drops": [
+    "function/cistern",
     "function/hazard",
     "function/works"
   ],

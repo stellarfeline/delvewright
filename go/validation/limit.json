@@ -1,0 +1,19 @@
+{
+  "expiry_worlds": 10,
+  "limits": [
+    {
+      "from": "activation",
+      "objective": "obj/climb-the-loft",
+      "ticks": 700,
+      "walk_blocks": 51,
+      "walk_from": [
+        28,
+        74,
+        6
+      ],
+      "walk_ticks": 204
+    }
+  ],
+  "unproven": [],
+  "wait_ticks": 7000
+}

@@ -1,0 +1,914 @@
+{
+  "bodies": [
+    {
+      "anchor": "anchor/pedestal",
+      "answers": [
+        "not_yet",
+        "missing_item",
+        "done"
+      ],
+      "block": "minecraft:stone_button[face=floor,facing=north]",
+      "box_tag": "dw_i_press_the_case",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        15,
+        67,
+        9
+      ],
+      "form": "pressed on its own",
+      "owner": "obj-press-the-case",
+      "release": false,
+      "what": "`interact` objective `obj/press-the-case`"
+    },
+    {
+      "anchor": "anchor/tray",
+      "answers": [
+        "not_yet",
+        "missing_item",
+        "done"
+      ],
+      "block": "minecraft:bell[attachment=floor,facing=south]",
+      "box_tag": "dw_i_lay_an_emerald",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        20,
+        67,
+        9
+      ],
+      "form": "pressed on its own",
+      "owner": "obj-lay-an-emerald",
+      "release": false,
+      "what": "`interact` objective `obj/lay-an-emerald`"
+    },
+    {
+      "anchor": "anchor/bay-door",
+      "answers": [
+        "not_yet"
+      ],
+      "block": "minecraft:spruce_door[facing=north,half=lower,hinge=left,open=false]",
+      "box": {
+        "at": "27.5 66.99 26.5",
+        "height": "2.02",
+        "nbt": "width:1.02f,height:2.02f",
+        "width": "1.02"
+      },
+      "box_tag": "dw_i_open_the_bay_door",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": true
+      },
+      "cell": [
+        27,
+        67,
+        26
+      ],
+      "form": "boxed: acts on its own",
+      "owner": "obj-open-the-bay-door",
+      "release": true,
+      "what": "`interact` objective `obj/open-the-bay-door`"
+    },
+    {
+      "anchor": "anchor/reliquary-chest",
+      "answers": [
+        "not_yet",
+        "done"
+      ],
+      "block": "minecraft:chest[facing=west]",
+      "box": {
+        "at": "29.5 66.99 22.5",
+        "height": "0.895",
+        "nbt": "width:0.895f,height:0.895f",
+        "width": "0.895"
+      },
+      "box_tag": "dw_i_lift_the_lid",
+      "boxed_in": {
+        "open": false,
+        "settled": true,
+        "shut": true
+      },
+      "cell": [
+        29,
+        67,
+        22
+      ],
+      "form": "boxed: acts on its own",
+      "owner": "obj-lift-the-lid",
+      "release": false,
+      "what": "`interact` objective `obj/lift-the-lid`"
+    },
+    {
+      "anchor": "anchor/long-hall-near-rim",
+      "answers": [
+        "not_yet",
+        "missing_item",
+        "done"
+      ],
+      "area": {
+        "region": [
+          [
+            517,
+            66,
+            140
+          ],
+          [
+            521,
+            66,
+            140
+          ]
+        ],
+        "tiles": [
+          {
+            "at": "517.5 65.99 140.5",
+            "nbt": "width:1.02f,height:1.02f"
+          },
+          {
+            "at": "518.5 65.99 140.5",
+            "nbt": "width:1.02f,height:1.02f"
+          },
+          {
+            "at": "519.5 65.99 140.5",
+            "nbt": "width:1.02f,height:1.02f"
+          },
+          {
+            "at": "520.5 65.99 140.5",
+            "nbt": "width:1.02f,height:1.02f"
+          },
+          {
+            "at": "521.5 65.99 140.5",
+            "nbt": "width:1.02f,height:1.02f"
+          }
+        ]
+      },
+      "block": "",
+      "box_tag": "dw_i_lay_the_toll",
+      "boxed_in": {
+        "open": true,
+        "settled": true,
+        "shut": true
+      },
+      "cell": [
+        519,
+        66,
+        140
+      ],
+      "form": "boxed: unobservable",
+      "owner": "obj-lay-the-toll",
+      "release": false,
+      "what": "`interact` objective `obj/lay-the-toll`"
+    },
+    {
+      "anchor": "anchor/long-hall-far-bank",
+      "answers": [
+        "not_yet",
+        "done"
+      ],
+      "block": "minecraft:lever[face=wall,facing=west,powered=false]",
+      "box": {
+        "at": "521.8125 65.24 150.5",
+        "height": "0.52",
+        "nbt": "width:0.395f,height:0.52f",
+        "width": "0.395"
+      },
+      "box_tag": "dw_i_row_the_basin",
+      "boxed_in": {
+        "open": false,
+        "settled": true,
+        "shut": true
+      },
+      "cell": [
+        521,
+        65,
+        150
+      ],
+      "form": "boxed: acts on its own",
+      "owner": "obj-row-the-basin",
+      "release": false,
+      "what": "`interact` objective `obj/row-the-basin`"
+    },
+    {
+      "anchor": "anchor/label",
+      "answers": [
+        "not_yet"
+      ],
+      "block": "minecraft:stone_button[face=floor,facing=north]",
+      "box_tag": "dw_trig_read_the_label",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        14,
+        67,
+        9
+      ],
+      "form": "pressed on its own",
+      "owner": "trig-read-the-label",
+      "release": false,
+      "what": "trigger `trigger/read-the-label`"
+    },
+    {
+      "anchor": "anchor/hearth-stone",
+      "answers": [
+        "not_yet",
+        "done"
+      ],
+      "block": "minecraft:smooth_stone_slab[type=bottom]",
+      "box": {
+        "at": "7.5 66.99 9.5",
+        "height": "0.52",
+        "nbt": "width:1.02f,height:0.52f",
+        "width": "1.02"
+      },
+      "box_tag": "dw_trig_strike_the_hearth",
+      "boxed_in": {
+        "open": true,
+        "settled": true,
+        "shut": true
+      },
+      "cell": [
+        7,
+        67,
+        9
+      ],
+      "form": "boxed: struck",
+      "owner": "trig-strike-the-hearth",
+      "release": false,
+      "what": "trigger `trigger/strike-the-hearth`"
+    },
+    {
+      "anchor": "anchor/shortcut-door-leaf",
+      "answers": [],
+      "block": "minecraft:iron_bars",
+      "box": {
+        "at": "14.5 66.99 15.5",
+        "height": "1.02",
+        "nbt": "width:1.02f,height:1.02f",
+        "width": "1.02"
+      },
+      "box_tag": "dw_gate_shortcut_door",
+      "boxed_in": {
+        "open": true,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        14,
+        67,
+        15
+      ],
+      "form": "boxed: unobservable",
+      "owner": "gate-shortcut-door-barred",
+      "release": false,
+      "what": "`anchor/shortcut-door`'s own answer `trigger/shortcut-door-barred`"
+    },
+    {
+      "anchor": "anchor/ferry-tiller",
+      "answers": [
+        "not_yet"
+      ],
+      "block": "minecraft:lever[face=floor,facing=north]",
+      "box": {
+        "at": "13.5 68.99 21.5",
+        "height": "0.395",
+        "nbt": "width:0.52f,height:0.395f",
+        "width": "0.52"
+      },
+      "box_tag": "dw_trig_ferry_tiller",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": true
+      },
+      "cell": [
+        13,
+        69,
+        21
+      ],
+      "form": "boxed: acts on its own",
+      "owner": "trig-ferry-tiller",
+      "release": false,
+      "what": "trigger `trigger/ferry-tiller`"
+    },
+    {
+      "anchor": "anchor/cabin-chest",
+      "answers": [
+        "not_yet"
+      ],
+      "block": "minecraft:lever[face=floor,facing=north]",
+      "box": {
+        "at": "2.5 67.99 29.5",
+        "height": "0.395",
+        "nbt": "width:0.52f,height:0.395f",
+        "width": "0.52"
+      },
+      "box_tag": "dw_trig_cabin_tiller",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": true
+      },
+      "cell": [
+        2,
+        68,
+        29
+      ],
+      "form": "boxed: acts on its own",
+      "owner": "trig-cabin-tiller",
+      "release": false,
+      "what": "trigger `trigger/cabin-tiller`"
+    },
+    {
+      "anchor": "anchor/valve-third",
+      "answers": [],
+      "block": "minecraft:oak_button[face=floor,facing=south]",
+      "box_tag": "dw_trig_valve_third",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        23,
+        67,
+        1
+      ],
+      "form": "pressed on its own",
+      "owner": "trig-valve-third",
+      "release": false,
+      "what": "trigger `trigger/valve-third`"
+    },
+    {
+      "anchor": "anchor/valve-second",
+      "answers": [],
+      "block": "minecraft:stone_button[face=floor,facing=south]",
+      "box_tag": "dw_trig_valve_second",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        21,
+        67,
+        1
+      ],
+      "form": "pressed on its own",
+      "owner": "trig-valve-second",
+      "release": false,
+      "what": "trigger `trigger/valve-second`"
+    },
+    {
+      "anchor": "anchor/valve-first",
+      "answers": [],
+      "block": "minecraft:lever[face=floor,facing=south]",
+      "box_tag": "dw_trig_valve_first",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        19,
+        67,
+        1
+      ],
+      "form": "pressed on its own",
+      "owner": "trig-valve-first",
+      "release": false,
+      "what": "trigger `trigger/valve-first`"
+    },
+    {
+      "anchor": "anchor/gate-main-leaf",
+      "answers": [],
+      "block": "minecraft:iron_bars",
+      "box": {
+        "at": "4.5 66.99 15.5",
+        "height": "1.02",
+        "nbt": "width:1.02f,height:1.02f",
+        "width": "1.02"
+      },
+      "box_tag": "dw_gate_gate_main",
+      "boxed_in": {
+        "open": true,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        4,
+        67,
+        15
+      ],
+      "form": "boxed: unobservable",
+      "owner": "gate-main-gate-answers",
+      "release": false,
+      "what": "`anchor/gate-main`'s own answer `trigger/main-gate-answers`"
+    },
+    {
+      "anchor": "anchor/sluice-lever",
+      "answers": [
+        "not_yet",
+        "done"
+      ],
+      "block": "minecraft:lever[face=floor,facing=north,powered=false]",
+      "box": {
+        "at": "17.5 66.99 1.5",
+        "height": "0.395",
+        "nbt": "width:0.52f,height:0.395f",
+        "width": "0.52"
+      },
+      "box_tag": "dw_trig_pull_the_sluice",
+      "boxed_in": {
+        "open": false,
+        "settled": true,
+        "shut": true
+      },
+      "cell": [
+        17,
+        67,
+        1
+      ],
+      "form": "boxed: acts on its own",
+      "owner": "trig-pull-the-sluice",
+      "release": false,
+      "what": "trigger `trigger/pull-the-sluice`"
+    },
+    {
+      "anchor": "anchor/bay-knock",
+      "answers": [
+        "not_yet",
+        "done"
+      ],
+      "block": "minecraft:oak_button[face=floor,facing=west]",
+      "box_tag": "dw_trig_knock_the_bay",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        5,
+        67,
+        26
+      ],
+      "form": "pressed on its own",
+      "owner": "trig-knock-the-bay",
+      "release": false,
+      "what": "trigger `trigger/knock-the-bay`"
+    },
+    {
+      "anchor": "anchor/hearth-stone",
+      "answers": [],
+      "block": "minecraft:smooth_stone_slab[type=bottom]",
+      "box": {
+        "at": "7.5 66.99 9.5",
+        "height": "0.52",
+        "nbt": "width:1.02f,height:0.52f",
+        "width": "1.02"
+      },
+      "box_tag": "dw_trig_warm_at_the_hearth",
+      "boxed_in": {
+        "open": true,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        7,
+        67,
+        9
+      ],
+      "form": "boxed: unobservable",
+      "owner": "trig-warm-at-the-hearth",
+      "release": false,
+      "what": "trigger `trigger/warm-at-the-hearth`"
+    },
+    {
+      "anchor": "anchor/side-lever",
+      "answers": [
+        "not_yet",
+        "done"
+      ],
+      "block": "minecraft:stone_button[face=floor,facing=north]",
+      "box_tag": "dw_sc_side_door",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        14,
+        67,
+        27
+      ],
+      "form": "pressed on its own",
+      "owner": "sc-side-door",
+      "release": false,
+      "what": "shortcut `shortcut/side-door`'s unlock"
+    },
+    {
+      "anchor": "anchor/hearth",
+      "answers": [
+        "not_yet"
+      ],
+      "block": "minecraft:campfire[facing=north,lit=true,signal_fire=false,waterlogged=false]",
+      "box": {
+        "at": "5.5 66.99 9.5",
+        "height": "0.4575",
+        "nbt": "width:1.02f,height:0.4575f",
+        "width": "1.02"
+      },
+      "box_tag": "dw_bonfire_0",
+      "boxed_in": {
+        "open": true,
+        "settled": false,
+        "shut": true
+      },
+      "cell": [
+        5,
+        67,
+        9
+      ],
+      "form": "boxed: unobservable",
+      "owner": "bf-0",
+      "release": false,
+      "what": "bonfire #0"
+    },
+    {
+      "anchor": "anchor/counter",
+      "answers": [],
+      "block": "minecraft:oak_button[face=floor,facing=north]",
+      "box_tag": "dw_shop_0",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        26,
+        67,
+        9
+      ],
+      "form": "pressed on its own",
+      "owner": "shop-0",
+      "release": false,
+      "what": "shop #0"
+    },
+    {
+      "anchor": "anchor/plate-lever",
+      "answers": [],
+      "block": "minecraft:lever[face=floor,facing=north,powered=false]",
+      "box": {
+        "at": "13.5 66.99 27.5",
+        "height": "0.395",
+        "nbt": "width:0.52f,height:0.395f",
+        "width": "0.52"
+      },
+      "box_tag": "dw_trapdis_plate",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        13,
+        67,
+        27
+      ],
+      "form": "boxed: acts on its own",
+      "owner": "trapdis-plate",
+      "release": true,
+      "what": "trap `trap/plate`'s disarm"
+    },
+    {
+      "anchor": "anchor/clock-lever",
+      "answers": [
+        "done"
+      ],
+      "block": "minecraft:stone_button[face=floor,facing=north]",
+      "box_tag": "dw_tgdis_inner_door",
+      "boxed_in": {
+        "open": false,
+        "settled": false,
+        "shut": false
+      },
+      "cell": [
+        12,
+        67,
+        27
+      ],
+      "form": "pressed on its own",
+      "owner": "tgdis-inner-door",
+      "release": false,
+      "what": "timed gate `timed-gate/inner-door`'s disarm"
+    }
+  ],
+  "code": "DW0426",
+  "examined": 49,
+  "pressables": 23,
+  "presses": [
+    {
+      "anchor": "anchor/label",
+      "body": "the block `minecraft:stone_button[face=floor,facing=north]` at [14, 67, 9], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/read-the-label"
+    },
+    {
+      "anchor": "anchor/hearth-stone",
+      "body": "rides the click box (`dw_trig_strike_the_hearth`)",
+      "click": "strike",
+      "trigger": "trigger/strike-the-hearth"
+    },
+    {
+      "anchor": "-",
+      "body": "rides the NPC's dialogue hitbox",
+      "click": "strike-npc",
+      "trigger": "trigger/skip-the-label"
+    },
+    {
+      "anchor": "anchor/shortcut-door-leaf",
+      "body": "rides the gate's own box (`dw_gate_shortcut_door`)",
+      "click": "use",
+      "trigger": "trigger/shortcut-door-barred"
+    },
+    {
+      "anchor": "anchor/ferry-tiller",
+      "body": "the block `minecraft:lever[face=floor,facing=north]` at [13, 69, 21], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/ferry-tiller"
+    },
+    {
+      "anchor": "anchor/plinth",
+      "body": "rides assembly `assembly/sentinel`'s hitbox, 1.5 x 2.5 standing on [23, 68, 12]",
+      "click": "strike-assembly",
+      "trigger": "trigger/strike-the-sentinel"
+    },
+    {
+      "anchor": "anchor/cabin-chest",
+      "body": "the block `minecraft:lever[face=floor,facing=north]` at [2, 68, 29], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/cabin-tiller"
+    },
+    {
+      "anchor": "anchor/valve-third",
+      "body": "the block `minecraft:oak_button[face=floor,facing=south]` at [23, 67, 1], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/valve-third"
+    },
+    {
+      "anchor": "anchor/valve-second",
+      "body": "the block `minecraft:stone_button[face=floor,facing=south]` at [21, 67, 1], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/valve-second"
+    },
+    {
+      "anchor": "anchor/valve-first",
+      "body": "the block `minecraft:lever[face=floor,facing=south]` at [19, 67, 1], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/valve-first"
+    },
+    {
+      "anchor": "anchor/gate-main-leaf",
+      "body": "rides the gate's own box (`dw_gate_gate_main`)",
+      "click": "use",
+      "trigger": "trigger/main-gate-answers"
+    },
+    {
+      "anchor": "anchor/sluice-lever",
+      "body": "the block `minecraft:lever[face=floor,facing=north,powered=false]` at [17, 67, 1], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/pull-the-sluice"
+    },
+    {
+      "anchor": "anchor/bay-knock",
+      "body": "the block `minecraft:oak_button[face=floor,facing=west]` at [5, 67, 26], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/knock-the-bay"
+    },
+    {
+      "anchor": "anchor/hearth-stone",
+      "body": "rides the click box (`dw_trig_warm_at_the_hearth`)",
+      "click": "use",
+      "trigger": "trigger/warm-at-the-hearth"
+    },
+    {
+      "anchor": "anchor/pedestal",
+      "body": "the block `minecraft:stone_button[face=floor,facing=north]` at [15, 67, 9], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-press-the-case-not-yet"
+    },
+    {
+      "anchor": "anchor/pedestal",
+      "body": "the block `minecraft:stone_button[face=floor,facing=north]` at [15, 67, 9], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-press-the-case-missing-item"
+    },
+    {
+      "anchor": "anchor/pedestal",
+      "body": "the block `minecraft:stone_button[face=floor,facing=north]` at [15, 67, 9], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-press-the-case-done"
+    },
+    {
+      "anchor": "anchor/tray",
+      "body": "the block `minecraft:bell[attachment=floor,facing=south]` at [20, 67, 9], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-lay-an-emerald-not-yet"
+    },
+    {
+      "anchor": "anchor/tray",
+      "body": "the block `minecraft:bell[attachment=floor,facing=south]` at [20, 67, 9], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-lay-an-emerald-missing-item"
+    },
+    {
+      "anchor": "anchor/tray",
+      "body": "the block `minecraft:bell[attachment=floor,facing=south]` at [20, 67, 9], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-lay-an-emerald-done"
+    },
+    {
+      "anchor": "anchor/bay-door",
+      "body": "rides the click box (`dw_i_open_the_bay_door`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-open-the-bay-door-not-yet"
+    },
+    {
+      "anchor": "anchor/reliquary-chest",
+      "body": "rides the click box (`dw_i_lift_the_lid`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-lift-the-lid-not-yet"
+    },
+    {
+      "anchor": "anchor/reliquary-chest",
+      "body": "rides the click box (`dw_i_lift_the_lid`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-lift-the-lid-done"
+    },
+    {
+      "anchor": "anchor/long-hall-near-rim",
+      "body": "rides the click box (`dw_i_lay_the_toll`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-lay-the-toll-not-yet"
+    },
+    {
+      "anchor": "anchor/long-hall-near-rim",
+      "body": "rides the click box (`dw_i_lay_the_toll`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-lay-the-toll-missing-item"
+    },
+    {
+      "anchor": "anchor/long-hall-near-rim",
+      "body": "rides the click box (`dw_i_lay_the_toll`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-lay-the-toll-done"
+    },
+    {
+      "anchor": "anchor/long-hall-far-bank",
+      "body": "rides the click box (`dw_i_row_the_basin`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-row-the-basin-not-yet"
+    },
+    {
+      "anchor": "anchor/long-hall-far-bank",
+      "body": "rides the click box (`dw_i_row_the_basin`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-obj-row-the-basin-done"
+    },
+    {
+      "anchor": "anchor/label",
+      "body": "the block `minecraft:stone_button[face=floor,facing=north]` at [14, 67, 9], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-trig-read-the-label-not-yet"
+    },
+    {
+      "anchor": "anchor/hearth-stone",
+      "body": "rides the click box (`dw_trig_strike_the_hearth`)",
+      "click": "strike",
+      "trigger": "trigger/dw-answer-trig-strike-the-hearth-not-yet"
+    },
+    {
+      "anchor": "anchor/hearth-stone",
+      "body": "rides the click box (`dw_trig_strike_the_hearth`)",
+      "click": "strike",
+      "trigger": "trigger/dw-answer-trig-strike-the-hearth-done"
+    },
+    {
+      "anchor": "anchor/ferry-tiller",
+      "body": "rides the click box (`dw_trig_ferry_tiller`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-trig-ferry-tiller-not-yet"
+    },
+    {
+      "anchor": "anchor/cabin-chest",
+      "body": "rides the click box (`dw_trig_cabin_tiller`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-trig-cabin-tiller-not-yet"
+    },
+    {
+      "anchor": "anchor/sluice-lever",
+      "body": "rides the click box (`dw_trig_pull_the_sluice`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-trig-pull-the-sluice-not-yet"
+    },
+    {
+      "anchor": "anchor/sluice-lever",
+      "body": "rides the click box (`dw_trig_pull_the_sluice`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-trig-pull-the-sluice-done"
+    },
+    {
+      "anchor": "anchor/bay-knock",
+      "body": "the block `minecraft:oak_button[face=floor,facing=west]` at [5, 67, 26], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-trig-knock-the-bay-not-yet"
+    },
+    {
+      "anchor": "anchor/bay-knock",
+      "body": "the block `minecraft:oak_button[face=floor,facing=west]` at [5, 67, 26], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-trig-knock-the-bay-done"
+    },
+    {
+      "anchor": "anchor/shortcut-door-leaf",
+      "body": "rides the shortcut door (`dw_gate_shortcut_door`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-sc-side-door-not-yet"
+    },
+    {
+      "anchor": "anchor/side-lever",
+      "body": "the block `minecraft:stone_button[face=floor,facing=north]` at [14, 67, 27], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-sc-side-door-done"
+    },
+    {
+      "anchor": "anchor/hearth",
+      "body": "rides the click box (`dw_bonfire_0`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-bf-0-not-yet"
+    },
+    {
+      "anchor": "anchor/clock-lever",
+      "body": "the block `minecraft:stone_button[face=floor,facing=north]` at [12, 67, 27], whose own press vanilla reports",
+      "click": "use",
+      "trigger": "trigger/dw-answer-tgdis-inner-door-done"
+    },
+    {
+      "anchor": "-",
+      "body": "rides the NPC's dialogue hitbox",
+      "click": "strike-npc",
+      "trigger": "trigger/dw-answer-trig-skip-the-label-not-yet"
+    },
+    {
+      "anchor": "-",
+      "body": "rides the NPC's dialogue hitbox",
+      "click": "strike-npc",
+      "trigger": "trigger/dw-answer-trig-skip-the-label-done"
+    },
+    {
+      "anchor": "anchor/plinth",
+      "body": "rides assembly `assembly/sentinel`'s hitbox, 1.5 x 2.5 standing on [23, 68, 12]",
+      "click": "strike-assembly",
+      "trigger": "trigger/dw-answer-trig-strike-the-sentinel-not-yet"
+    },
+    {
+      "anchor": "npc/copyist",
+      "body": "rides the NPC's dialogue hitbox (`dw_npc_copyist`)",
+      "click": "strike-npc",
+      "trigger": "trigger/dw-answer-npc-copyist-struck"
+    },
+    {
+      "anchor": "actor/hall-sentry",
+      "body": "rides the actor's answer box (`dw_abody_hall_sentry`)",
+      "click": "strike",
+      "trigger": "trigger/dw-answer-actor-hall-sentry-struck"
+    },
+    {
+      "anchor": "actor/hall-sentry",
+      "body": "rides the actor's answer box (`dw_abody_hall_sentry`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-actor-hall-sentry-touched"
+    },
+    {
+      "anchor": "actor/bay-axolotl",
+      "body": "rides the actor's answer box (`dw_abody_bay_axolotl`)",
+      "click": "strike",
+      "trigger": "trigger/dw-answer-actor-bay-axolotl-struck"
+    },
+    {
+      "anchor": "actor/bay-axolotl",
+      "body": "rides the actor's answer box (`dw_abody_bay_axolotl`)",
+      "click": "use",
+      "trigger": "trigger/dw-answer-actor-bay-axolotl-touched"
+    }
+  ],
+  "unbound": false
+}

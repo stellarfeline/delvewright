@@ -1,0 +1,35 @@
+{
+  "actions": [
+    {
+      "action": {
+        "command": "/trigger dw.dlg_curator set 1",
+        "type": "minecraft:run_command"
+      },
+      "label": {
+        "fallback": "What is this place?",
+        "translate": "delve.gallery.dlg.curator.curator-root.opt.0.label"
+      },
+      "tooltip": {
+        "fallback": "The short version.",
+        "translate": "delve.gallery.dlg.curator.curator-root.opt.0.tooltip"
+      }
+    }
+  ],
+  "after_action": "close",
+  "body": [
+    {
+      "contents": {
+        "fallback": "The catalogue is open at the first page. \"You are early,\" she says. \"Nothing here is finished, which is the point of it. The Long Hall is the corridor past the arch, where the far views are kept.\"",
+        "translate": "delve.gallery.dlg.curator.curator-root.text"
+      },
+      "type": "minecraft:plain_message"
+    }
+  ],
+  "can_close_with_escape": true,
+  "columns": 1,
+  "title": {
+    "fallback": "The Curator",
+    "translate": "delve.gallery.npc.curator.name"
+  },
+  "type": "minecraft:multi_action"
+}

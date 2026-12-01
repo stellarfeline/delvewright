@@ -1,0 +1,39 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Reach the light",
+          "translate": "delve.gallery.obj.long-hall.reach-the-hall-end.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "Run the long hall to its far end.",
+          "translate": "delve.gallery.obj.long-hall.reach-the-hall-end.hint"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "color": "dark_aqua",
+          "fallback": "◆ You are following this.",
+          "translate": "delve.gallery.delvewright.ui.journal.following"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

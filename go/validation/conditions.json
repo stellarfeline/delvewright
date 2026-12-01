@@ -1,0 +1,413 @@
+{
+  "at_worst": 1,
+  "atom_table": {
+    "clause_ends": 21,
+    "read": 4
+  },
+  "atoms": {
+    "entry": 5,
+    "holding": 1,
+    "opaque": 2,
+    "place": 1,
+    "story": 7
+  },
+  "conditions": 13,
+  "gate_sites": {
+    "of": 13,
+    "with_a_term": [
+      "cast placement",
+      "dialogue option",
+      "loop",
+      "objective collect",
+      "objective interact",
+      "objective kill",
+      "objective reach-anchor",
+      "objective talk-to",
+      "objective when",
+      "shop offer",
+      "trap",
+      "trigger",
+      "when"
+    ]
+  },
+  "gate_terms": 18,
+  "leaned": 17,
+  "party": 12,
+  "player": 1,
+  "reads_by_name": 1,
+  "rows": [
+    {
+      "clauses": [
+        {
+          "clause": "if score {{score:state/muster-mustered}} matches 1..",
+          "reading": "story",
+          "row": "score target targetObjective matches range"
+        }
+      ],
+      "id": "condition/muster-mustered",
+      "read_by": [
+        {
+          "consumer": "when trigger (act)",
+          "leans": true,
+          "site": "/content/triggers/18/on/condition"
+        }
+      ],
+      "sha256": "430afb29c674b42695ea6d3ca14e8daf041aef0f49e7c48090efa039194bd0e4",
+      "standing": "story-only",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if score {{score:state/aboard-the-gull}} matches 1..",
+          "reading": "story",
+          "row": "score target targetObjective matches range"
+        }
+      ],
+      "id": "condition/aboard-the-gull",
+      "read_by": [
+        {
+          "consumer": "when trigger (act)",
+          "leans": true,
+          "site": "/content/triggers/23/on/condition"
+        }
+      ],
+      "sha256": "877656a19b5e2a18d1b8b412c7cf27b595e1b32e0b79197e10004b8f19535a1b",
+      "standing": "story-only",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "unless score {{score:flag/hall-sealed}} matches 1",
+          "reading": "story",
+          "row": "score target targetObjective matches range"
+        }
+      ],
+      "id": "condition/hall-unsealed",
+      "read_by": [
+        {
+          "consumer": "objective",
+          "leans": true,
+          "site": "/content/quests/0/objectives/0/requires_conditions/0"
+        },
+        {
+          "consumer": "objective",
+          "leans": true,
+          "site": "/content/quests/0/objectives/1/requires_conditions/0"
+        },
+        {
+          "consumer": "objective",
+          "leans": true,
+          "site": "/content/quests/0/objectives/2/requires_conditions/0"
+        },
+        {
+          "consumer": "objective",
+          "leans": true,
+          "site": "/content/quests/0/objectives/3/requires_conditions/0"
+        },
+        {
+          "consumer": "objective",
+          "leans": true,
+          "site": "/content/quests/0/objectives/7/requires_conditions/0"
+        },
+        {
+          "consumer": "trigger",
+          "leans": true,
+          "site": "/content/triggers/0/requires_conditions/0"
+        },
+        {
+          "consumer": "trap",
+          "leans": true,
+          "site": "/content/traps/1/requires_conditions/0"
+        },
+        {
+          "consumer": "cast placement",
+          "leans": true,
+          "site": "/content/quests/1/cast/npc/marshal/0/requires_conditions/0"
+        },
+        {
+          "consumer": "loop",
+          "leans": true,
+          "site": "/content/loops/0/requires_conditions/0"
+        },
+        {
+          "consumer": "play",
+          "leans": true,
+          "site": "/content/plays/0/given/requires_conditions/0"
+        }
+      ],
+      "sha256": "b159aa3ef814d1b0041617c42d1e7333a927bc36c789a53d10845663b94be6ce",
+      "standing": "story-only",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if score {{score:state/labels-read}} matches ..9",
+          "reading": "story",
+          "row": "score target targetObjective matches range"
+        }
+      ],
+      "id": "condition/labels-unread",
+      "read_by": [
+        {
+          "consumer": "objective",
+          "leans": true,
+          "site": "/content/quests/1/objectives/1/requires_conditions/0"
+        },
+        {
+          "consumer": "objective",
+          "leans": true,
+          "site": "/content/quests/1/objectives/10/requires_conditions/0"
+        },
+        {
+          "consumer": "effect",
+          "leans": true,
+          "site": "/content/quests/0/on_complete/3/when/requires_conditions/0"
+        },
+        {
+          "consumer": "dialogue option",
+          "leans": true,
+          "site": "/content/dialogues/0/nodes/0/options/1/requires_conditions/0"
+        },
+        {
+          "consumer": "shop offer",
+          "leans": true,
+          "site": "/content/shops/0/offers/1/requires_conditions/0"
+        }
+      ],
+      "sha256": "4082b0956effaba8e3ce5e41ea14601aac6a071c9b7edacea098c5598b1d735f",
+      "standing": "story-only",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if score {{score:flag/lid-fell}} matches 1",
+          "reading": "story",
+          "row": "score target targetObjective matches range"
+        }
+      ],
+      "id": "condition/lid-fell",
+      "read_by": [
+        {
+          "consumer": "lethal volume",
+          "leans": true,
+          "site": "/content/lethal_volumes/2/when/requires_conditions/0"
+        },
+        {
+          "consumer": "pulse",
+          "leans": true,
+          "site": "/content/pulses/0/when/requires_conditions/0"
+        }
+      ],
+      "sha256": "8b740458b8ca3a1c58bbfc617b136a91e573026e8a76eac9cffd70636ad13177",
+      "standing": "story-only",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if score {{score:flag/hall-open}} matches 1",
+          "reading": "story",
+          "row": "score target targetObjective matches range"
+        }
+      ],
+      "id": "condition/hall-opened",
+      "read_by": [
+        {
+          "consumer": "when trigger (consequence)",
+          "leans": true,
+          "site": "/content/triggers/25/on/condition"
+        }
+      ],
+      "sha256": "fbe49925db036e08bd0b63223ffc9ad0bc652056ec674e8210f396687e27624e",
+      "standing": "story-only",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if score {{score:flag/muster-cleared}} matches 1",
+          "reading": "story",
+          "row": "score target targetObjective matches range"
+        }
+      ],
+      "id": "condition/muster-cleared",
+      "read_by": [
+        {
+          "consumer": "when objective",
+          "leans": true,
+          "site": "/content/quests/1/objectives/10/condition"
+        }
+      ],
+      "sha256": "f3c7bc94eb86fc5fbdcaa91a56c5507571b2f6bd686b6a95119636bc07cefbdb",
+      "standing": "story-only",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if entity @s[{{within:area/hall}}]",
+          "reading": "place",
+          "row": "entity entities"
+        },
+        {
+          "clause": "if items entity @s weapon.mainhand minecraft:paper",
+          "reading": "holding",
+          "row": "items entity entities slots item_predicate"
+        }
+      ],
+      "id": "condition/seal-raised-in-the-hall",
+      "read_by": [
+        {
+          "consumer": "when objective",
+          "leans": true,
+          "site": "/content/quests/0/objectives/7/condition"
+        }
+      ],
+      "sha256": "f9dad6bfdbced79085c24f1aacfd93f7d2b5114e608041818bb9c5ba8673ce14",
+      "standing": "derived",
+      "subject": "player"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if score #marks gallery.count matches 3..",
+          "reading": "opaque",
+          "row": "score target targetObjective matches range",
+          "why": "the holder and objective are no `{{score:flag/…}}` or `{{score:state/…}}` name"
+        }
+      ],
+      "id": "condition/count-kept",
+      "read_by": [
+        {
+          "consumer": "effect",
+          "leans": false,
+          "site": "/content/triggers/25/effects/1/when/requires_conditions/0"
+        },
+        {
+          "consumer": "when trigger (act)",
+          "leans": true,
+          "site": "/content/triggers/26/on/condition"
+        }
+      ],
+      "sha256": "f8383d6c93de0bdbbae65ee4c780eb9f0fa3c5eaac79f9edeec18421f58e2bfe",
+      "standing": "stated",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if score #strikes gallery.strikes matches 1..",
+          "reading": "opaque",
+          "row": "score target targetObjective matches range",
+          "why": "the holder and objective are no `{{score:flag/…}}` or `{{score:state/…}}` name"
+        }
+      ],
+      "id": "condition/spark-landed",
+      "read_by": [
+        {
+          "consumer": "when objective",
+          "leans": true,
+          "site": "/content/quests/3/objectives/10/condition"
+        }
+      ],
+      "sha256": "37c06e4627459286eaf5d88b2185a7d414a8f18bddba453d0e0dec2d024b065e",
+      "standing": "stated",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if block {{pos:anchor/works-plate}} minecraft:stone_pressure_plate[powered=true]",
+          "reading": "entry",
+          "row": "block pos block"
+        }
+      ],
+      "id": "condition/works-plate-pressed",
+      "read_by": [
+        {
+          "consumer": "when objective",
+          "leans": true,
+          "site": "/content/quests/3/objectives/13/condition"
+        }
+      ],
+      "sha256": "509f5d56bdc5a95901ab536d0c0a1d634c3d5cbc4ccbbd81ccd4b65bd531a154",
+      "standing": "derived",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if block {{pos:anchor/works-lever-a}} minecraft:lever[powered=true]",
+          "reading": "entry",
+          "row": "block pos block"
+        },
+        {
+          "clause": "if block {{pos:anchor/works-lever-b}} minecraft:lever[powered=true]",
+          "reading": "entry",
+          "row": "block pos block"
+        },
+        {
+          "clause": "unless block {{pos:anchor/works-lever-c}} minecraft:lever[powered=true]",
+          "reading": "entry",
+          "row": "block pos block"
+        }
+      ],
+      "id": "condition/works-levers",
+      "read_by": [
+        {
+          "consumer": "when objective",
+          "leans": true,
+          "site": "/content/quests/3/objectives/14/condition"
+        }
+      ],
+      "sha256": "6466aa642cdd51ce4b030472ffe48e4f8d0ec2cb51a02fe8eeeda87671913358",
+      "standing": "derived",
+      "subject": "party"
+    },
+    {
+      "clauses": [
+        {
+          "clause": "if block {{pos:anchor/works-target}} minecraft:target[power=15]",
+          "reading": "entry",
+          "row": "block pos block"
+        }
+      ],
+      "id": "condition/works-target-hit",
+      "read_by": [
+        {
+          "consumer": "when objective",
+          "leans": true,
+          "site": "/content/quests/3/objectives/12/condition"
+        }
+      ],
+      "sha256": "3bc76cccc3bb74a6d3cb30cdf432cc92aa68c5fba84af204dc236e0370ce12e9",
+      "standing": "derived",
+      "subject": "party"
+    }
+  ],
+  "standing": {
+    "derived": 4,
+    "opaque": 0,
+    "stated": 2,
+    "story-only": 7
+  },
+  "templates_skipped": [
+    {
+      "conditions": [
+        "condition/count-kept"
+      ],
+      "template": "when_trigger_the_count_reaches_three"
+    }
+  ],
+  "tick_lines": 26,
+  "when_objectives": 6,
+  "when_triggers": {
+    "act": 3,
+    "consequence": 1,
+    "free": 0
+  }
+}

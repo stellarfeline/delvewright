@@ -1,0 +1,1 @@
+function gallery:spawn_actor_destrier

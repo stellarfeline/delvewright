@@ -1,0 +1,15 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "fallback": "We left the label's words with her, and she nodded as if we had paid.",
+          "translate": "delve.gallery.fx.near-hall.oc.press-the-case.5.outcome"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+execute if score @s dw.kl0_keepsake matches 1 if score @s dw.kx0_keepsake = #stk_x dw.sys if score @s dw.ky0_keepsake = #stk_y dw.sys if score @s dw.kz0_keepsake = #stk_z dw.sys run scoreboard players operation #stk_amt dw.sys += @s dw.kv0_keepsake
+execute if score @s dw.kl0_keepsake matches 1 if score @s dw.kx0_keepsake = #stk_x dw.sys if score @s dw.ky0_keepsake = #stk_y dw.sys if score @s dw.kz0_keepsake = #stk_z dw.sys run scoreboard players set #stk_got dw.sys 1
+execute if score @s dw.kl0_keepsake matches 1 if score @s dw.kx0_keepsake = #stk_x dw.sys if score @s dw.ky0_keepsake = #stk_y dw.sys if score @s dw.kz0_keepsake = #stk_z dw.sys run scoreboard players set @s dw.kv0_keepsake 0
+execute if score @s dw.kl0_keepsake matches 1 if score @s dw.kx0_keepsake = #stk_x dw.sys if score @s dw.ky0_keepsake = #stk_y dw.sys if score @s dw.kz0_keepsake = #stk_z dw.sys run scoreboard players set @s dw.kl0_keepsake 0

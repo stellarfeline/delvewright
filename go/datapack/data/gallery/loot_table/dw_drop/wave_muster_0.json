@@ -1,0 +1,26 @@
+{
+  "pools": [
+    {
+      "entries": [
+        {
+          "functions": [
+            {
+              "components": {
+                "minecraft:custom_name": {
+                  "fallback": "Muster Bone",
+                  "italic": false,
+                  "translate": "delve.gallery.wave.muster.mob.0.drop.0.name"
+                }
+              },
+              "function": "minecraft:set_components"
+            }
+          ],
+          "name": "minecraft:bone",
+          "type": "minecraft:item"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "type": "minecraft:entity"
+}

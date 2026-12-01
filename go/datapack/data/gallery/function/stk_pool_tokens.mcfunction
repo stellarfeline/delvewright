@@ -1,0 +1,8 @@
+execute if score @s dw.kl0_tokens matches 1 if score @s dw.kx0_tokens = #stk_x dw.sys if score @s dw.ky0_tokens = #stk_y dw.sys if score @s dw.kz0_tokens = #stk_z dw.sys run scoreboard players operation #stk_amt dw.sys += @s dw.kv0_tokens
+execute if score @s dw.kl0_tokens matches 1 if score @s dw.kx0_tokens = #stk_x dw.sys if score @s dw.ky0_tokens = #stk_y dw.sys if score @s dw.kz0_tokens = #stk_z dw.sys run scoreboard players set #stk_got dw.sys 1
+execute if score @s dw.kl0_tokens matches 1 if score @s dw.kx0_tokens = #stk_x dw.sys if score @s dw.ky0_tokens = #stk_y dw.sys if score @s dw.kz0_tokens = #stk_z dw.sys run scoreboard players set @s dw.kv0_tokens 0
+execute if score @s dw.kl0_tokens matches 1 if score @s dw.kx0_tokens = #stk_x dw.sys if score @s dw.ky0_tokens = #stk_y dw.sys if score @s dw.kz0_tokens = #stk_z dw.sys run scoreboard players set @s dw.kl0_tokens 0
+execute if score @s dw.kl1_tokens matches 1 if score @s dw.kx1_tokens = #stk_x dw.sys if score @s dw.ky1_tokens = #stk_y dw.sys if score @s dw.kz1_tokens = #stk_z dw.sys run scoreboard players operation #stk_amt dw.sys += @s dw.kv1_tokens
+execute if score @s dw.kl1_tokens matches 1 if score @s dw.kx1_tokens = #stk_x dw.sys if score @s dw.ky1_tokens = #stk_y dw.sys if score @s dw.kz1_tokens = #stk_z dw.sys run scoreboard players set #stk_got dw.sys 1
+execute if score @s dw.kl1_tokens matches 1 if score @s dw.kx1_tokens = #stk_x dw.sys if score @s dw.ky1_tokens = #stk_y dw.sys if score @s dw.kz1_tokens = #stk_z dw.sys run scoreboard players set @s dw.kv1_tokens 0
+execute if score @s dw.kl1_tokens matches 1 if score @s dw.kx1_tokens = #stk_x dw.sys if score @s dw.ky1_tokens = #stk_y dw.sys if score @s dw.kz1_tokens = #stk_z dw.sys run scoreboard players set @s dw.kl1_tokens 0

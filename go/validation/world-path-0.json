@@ -1,0 +1,3254 @@
+{
+  "campaign_id": "gallery",
+  "format_version": 22,
+  "non_combatants": {
+    "ambiguous": [
+      {
+        "kind": "husk",
+        "why": "husk is also a wave mob or an actor in this campaign, so it cannot be excluded from targeting without making that fight unwinnable. The bot may therefore swing at npc/copyist — move the NPC onto a `base_entity` nothing fights, or give it a `skin` (which embodies it as a `minecraft:mannequin`, a kind nothing in this campaign fights). Either move takes its body off `husk`."
+      },
+      {
+        "kind": "villager",
+        "why": "villager is also a wave mob or an actor in this campaign, so it cannot be excluded from targeting without making that fight unwinnable. The bot may therefore swing at npc/factor, npc/marshal, npc/warden — move the NPC onto a `base_entity` nothing fights, or give it a `skin` (which embodies it as a `minecraft:mannequin`, a kind nothing in this campaign fights). Either move takes its body off `villager`."
+      }
+    ],
+    "examined": 6,
+    "kinds": [
+      "cat",
+      "mannequin"
+    ],
+    "unbound": false
+  },
+  "steps": [
+    {
+      "action": "select-class",
+      "class": "class/wanderer",
+      "command": "/trigger dw.class set 1",
+      "pursuers": []
+    },
+    {
+      "action": "trigger",
+      "anchor": "anchor/hearth-stone",
+      "on": "strike",
+      "pos": [
+        7,
+        67,
+        9
+      ],
+      "pursuers": [],
+      "trigger": "trigger/strike-the-hearth"
+    },
+    {
+      "action": "trigger",
+      "anchor": "anchor/mark",
+      "on": "shot",
+      "pos": [
+        12,
+        67,
+        9
+      ],
+      "pursuers": [],
+      "stand": [
+        12,
+        67,
+        5
+      ],
+      "trigger": "trigger/hit-the-mark"
+    },
+    {
+      "action": "talk-to",
+      "command": "/trigger dw.dlg_curator set 2",
+      "npc": "npc/curator",
+      "objective": "obj/hear-the-curator",
+      "pos": [
+        10,
+        67,
+        5
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "trigger",
+      "assembly": "assembly/sentinel",
+      "on": "strike-assembly",
+      "pos": [
+        23,
+        67,
+        12
+      ],
+      "pursuers": [],
+      "trigger": "trigger/strike-the-sentinel"
+    },
+    {
+      "action": "trigger",
+      "assembly": "assembly/sentinel",
+      "on": "strike-assembly",
+      "pos": [
+        23,
+        67,
+        12
+      ],
+      "pursuers": [],
+      "trigger": "trigger/strike-the-sentinel"
+    },
+    {
+      "action": "trigger",
+      "assembly": "assembly/sentinel",
+      "on": "strike-assembly",
+      "pos": [
+        23,
+        67,
+        12
+      ],
+      "pursuers": [],
+      "trigger": "trigger/strike-the-sentinel"
+    },
+    {
+      "action": "interact",
+      "anchor": "anchor/pedestal",
+      "block": "minecraft:stone_button[face=floor,facing=north]",
+      "command": "/trigger dw.i_press_the_case set 1",
+      "objective": "obj/press-the-case",
+      "pos": [
+        15,
+        67,
+        9
+      ],
+      "pursuers": [],
+      "requires_item": "minecraft:iron_pickaxe"
+    },
+    {
+      "action": "collect",
+      "count": 4,
+      "cutscene_seconds": 7,
+      "item": "minecraft:emerald",
+      "objective": "obj/take-the-emeralds",
+      "pos": [
+        16,
+        67,
+        9
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "trigger",
+      "anchor": "anchor/valve-first",
+      "block": "minecraft:lever[face=floor,facing=south]",
+      "on": "use",
+      "pos": [
+        19,
+        67,
+        1
+      ],
+      "pursuers": [],
+      "trigger": "trigger/valve-first"
+    },
+    {
+      "action": "trigger",
+      "anchor": "anchor/valve-second",
+      "block": "minecraft:stone_button[face=floor,facing=south]",
+      "on": "use",
+      "pos": [
+        21,
+        67,
+        1
+      ],
+      "pursuers": [],
+      "trigger": "trigger/valve-second"
+    },
+    {
+      "action": "trigger",
+      "anchor": "anchor/valve-third",
+      "block": "minecraft:oak_button[face=floor,facing=south]",
+      "on": "use",
+      "pos": [
+        23,
+        67,
+        1
+      ],
+      "pursuers": [],
+      "trigger": "trigger/valve-third"
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/stall",
+      "completion": {
+        "hi": [
+          25,
+          69,
+          11
+        ],
+        "kind": "cube",
+        "lo": [
+          21,
+          65,
+          7
+        ]
+      },
+      "objective": "obj/reach-the-counter",
+      "pos": [
+        23,
+        67,
+        9
+      ],
+      "pursuers": [],
+      "radius": 2
+    },
+    {
+      "action": "collect",
+      "count": 1,
+      "holder": {
+        "kind": "item-frame",
+        "slot": "contents",
+        "stance": [
+          11,
+          67,
+          1
+        ]
+      },
+      "item": "minecraft:paper",
+      "objective": "obj/take-the-seal",
+      "pos": [
+        12,
+        68,
+        1
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "collect",
+      "count": 1,
+      "holder": {
+        "kind": "item-frame",
+        "slot": "contents",
+        "stance": [
+          13,
+          67,
+          1
+        ]
+      },
+      "item": "minecraft:paper",
+      "objective": "obj/take-the-second-seal",
+      "pos": [
+        14,
+        68,
+        1
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "interact",
+      "anchor": "anchor/tray",
+      "block": "minecraft:bell[attachment=floor,facing=south]",
+      "command": "/trigger dw.i_lay_an_emerald set 1",
+      "objective": "obj/lay-an-emerald",
+      "pos": [
+        20,
+        67,
+        9
+      ],
+      "pursuers": [],
+      "requires_item": "minecraft:emerald"
+    },
+    {
+      "action": "when",
+      "en_route_cutscene_seconds": 11,
+      "hand": "minecraft:paper",
+      "items": [
+        "minecraft:paper"
+      ],
+      "objective": "obj/raise-the-seal",
+      "place": {
+        "hi": [
+          30,
+          77,
+          30
+        ],
+        "lo": [
+          0,
+          64,
+          0
+        ]
+      },
+      "pos": [
+        15,
+        64,
+        15
+      ],
+      "pursuers": [],
+      "sets": [],
+      "stand": [
+        15,
+        67,
+        14
+      ],
+      "transport": [
+        517,
+        65,
+        4
+      ]
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/long-hall-porch",
+      "completed_on_landing": true,
+      "completion": {
+        "hi": [
+          519,
+          67,
+          6
+        ],
+        "kind": "cube",
+        "lo": [
+          515,
+          63,
+          2
+        ]
+      },
+      "en_route_cutscene_seconds": 11,
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/arrive-at-the-porch",
+      "pos": [
+        517,
+        65,
+        4
+      ],
+      "pursuers": [],
+      "radius": 2
+    },
+    {
+      "action": "loop",
+      "cross": [
+        517,
+        65,
+        74
+      ],
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        },
+        {
+          "hi": [
+            519,
+            67,
+            135
+          ],
+          "lo": [
+            515,
+            63,
+            131
+          ],
+          "objective": "obj/reach-the-hall-end"
+        }
+      ],
+      "loop": "loop/the-hall-that-runs-on",
+      "offset": [
+        0,
+        0,
+        -6
+      ],
+      "pos": [
+        517,
+        65,
+        68
+      ],
+      "pursuers": [
+        {
+          "actor": "actor/the-sleeper",
+          "census": "gallery:actor_census_the_sleeper",
+          "entrance_ticks": 133,
+          "kind": "minecraft:warden"
+        }
+      ],
+      "times": 2,
+      "transport": [
+        517,
+        65,
+        68
+      ]
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/long-hall-end",
+      "completion": {
+        "hi": [
+          519,
+          67,
+          135
+        ],
+        "kind": "cube",
+        "lo": [
+          515,
+          63,
+          131
+        ]
+      },
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/reach-the-hall-end",
+      "pos": [
+        517,
+        65,
+        133
+      ],
+      "pursuers": [],
+      "radius": 2
+    },
+    {
+      "action": "ride",
+      "board": [
+        513,
+        65,
+        131
+      ],
+      "boards": true,
+      "body": [
+        [
+          514,
+          65,
+          131
+        ],
+        [
+          514,
+          66,
+          131
+        ]
+      ],
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "kind": "mount",
+      "leave": [
+        514,
+        65,
+        136
+      ],
+      "medium": [
+        [
+          514,
+          65,
+          131
+        ],
+        [
+          514,
+          65,
+          132
+        ],
+        [
+          514,
+          65,
+          133
+        ],
+        [
+          514,
+          65,
+          134
+        ]
+      ],
+      "pos": [
+        513,
+        65,
+        131
+      ],
+      "pursuers": [],
+      "rate": 4.0,
+      "stays": false,
+      "vehicle": "vehicle/yard-jenny"
+    },
+    {
+      "action": "kill",
+      "count": 1,
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/catch-the-hen",
+      "pos": [
+        514,
+        65,
+        138
+      ],
+      "pursuers": [],
+      "tag": "dw_wave_yard_hen",
+      "wave": "wave/yard-hen"
+    },
+    {
+      "action": "ride",
+      "board": [
+        518,
+        65,
+        134
+      ],
+      "boards": true,
+      "body": [
+        [
+          519,
+          65,
+          134
+        ],
+        [
+          519,
+          66,
+          134
+        ]
+      ],
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "kind": "mount",
+      "leave": [
+        516,
+        65,
+        136
+      ],
+      "medium": [
+        [
+          519,
+          65,
+          134
+        ],
+        [
+          518,
+          65,
+          134
+        ],
+        [
+          517,
+          65,
+          134
+        ],
+        [
+          517,
+          65,
+          135
+        ],
+        [
+          518,
+          65,
+          135
+        ],
+        [
+          518,
+          65,
+          134
+        ],
+        [
+          517,
+          65,
+          134
+        ],
+        [
+          517,
+          65,
+          135
+        ]
+      ],
+      "pos": [
+        518,
+        65,
+        134
+      ],
+      "pursuers": [],
+      "rate": 4.0,
+      "stays": false,
+      "steering_item": "minecraft:carrot_on_a_stick",
+      "vehicle": "vehicle/race-pig"
+    },
+    {
+      "action": "collect",
+      "count": 1,
+      "dropped_by": "wave/yard-hen",
+      "item": "minecraft:feather",
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/ride-clover",
+      "pos": [
+        514,
+        65,
+        138
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "collect",
+      "count": 2,
+      "gathered": true,
+      "item": "minecraft:salmon",
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/fish-off-the-slip",
+      "pos": [
+        517,
+        66,
+        142
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "interact",
+      "anchor": "anchor/long-hall-near-rim",
+      "area": {
+        "aim": [
+          519.5,
+          67.0,
+          140.5
+        ],
+        "cell": [
+          519,
+          66,
+          140
+        ],
+        "tiles": [
+          {
+            "max": [
+              518.01,
+              67.00999999999999,
+              141.01
+            ],
+            "min": [
+              516.99,
+              65.99,
+              139.99
+            ]
+          },
+          {
+            "max": [
+              519.01,
+              67.00999999999999,
+              141.01
+            ],
+            "min": [
+              517.99,
+              65.99,
+              139.99
+            ]
+          },
+          {
+            "max": [
+              520.01,
+              67.00999999999999,
+              141.01
+            ],
+            "min": [
+              518.99,
+              65.99,
+              139.99
+            ]
+          },
+          {
+            "max": [
+              521.01,
+              67.00999999999999,
+              141.01
+            ],
+            "min": [
+              519.99,
+              65.99,
+              139.99
+            ]
+          },
+          {
+            "max": [
+              522.01,
+              67.00999999999999,
+              141.01
+            ],
+            "min": [
+              520.99,
+              65.99,
+              139.99
+            ]
+          }
+        ]
+      },
+      "block": null,
+      "command": "/trigger dw.i_lay_the_toll set 1",
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/lay-the-toll",
+      "pos": [
+        519,
+        66,
+        140
+      ],
+      "pursuers": [],
+      "requires_item": "minecraft:salmon",
+      "stand": [
+        519,
+        65,
+        139
+      ]
+    },
+    {
+      "action": "ride",
+      "board": [
+        517,
+        66,
+        142
+      ],
+      "boards": true,
+      "body": [
+        [
+          519,
+          65,
+          142
+        ],
+        [
+          519,
+          66,
+          142
+        ]
+      ],
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "kind": "boat",
+      "leave": [
+        519,
+        65,
+        146
+      ],
+      "medium": [
+        [
+          519,
+          65,
+          142
+        ],
+        [
+          519,
+          65,
+          143
+        ],
+        [
+          519,
+          65,
+          144
+        ],
+        [
+          519,
+          65,
+          145
+        ],
+        [
+          519,
+          65,
+          146
+        ]
+      ],
+      "pos": [
+        517,
+        66,
+        142
+      ],
+      "pursuers": [],
+      "rate": 5.0,
+      "stays": true,
+      "vehicle": "vehicle/yard-skiff"
+    },
+    {
+      "action": "interact",
+      "anchor": "anchor/long-hall-far-bank",
+      "block": "minecraft:lever[face=wall,facing=west,powered=false]",
+      "command": "/trigger dw.i_row_the_basin set 1",
+      "en_route_cutscene_seconds": 11,
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/row-the-basin",
+      "pos": [
+        521,
+        65,
+        150
+      ],
+      "pursuers": [],
+      "requires_item": null
+    },
+    {
+      "action": "ride",
+      "board": [
+        519,
+        65,
+        146
+      ],
+      "boards": false,
+      "body": [
+        [
+          519,
+          65,
+          142
+        ],
+        [
+          519,
+          66,
+          142
+        ]
+      ],
+      "en_route_cutscene_seconds": 11,
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "kind": "boat",
+      "leave": [
+        519,
+        65,
+        146
+      ],
+      "medium": [
+        [
+          519,
+          65,
+          146
+        ]
+      ],
+      "pos": [
+        519,
+        65,
+        146
+      ],
+      "pursuers": [],
+      "rate": 5.0,
+      "stays": true,
+      "vehicle": "vehicle/yard-skiff"
+    },
+    {
+      "action": "collect",
+      "count": 1,
+      "en_route_cutscene_seconds": 11,
+      "item": "minecraft:cod",
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/open-the-crate",
+      "pos": [
+        521,
+        66,
+        147
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "ride",
+      "board": [
+        519,
+        65,
+        146
+      ],
+      "boards": false,
+      "body": [
+        [
+          519,
+          65,
+          142
+        ],
+        [
+          519,
+          66,
+          142
+        ]
+      ],
+      "en_route_cutscene_seconds": 11,
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "kind": "boat",
+      "leave": [
+        521,
+        66,
+        148
+      ],
+      "medium": [
+        [
+          519,
+          65,
+          146
+        ]
+      ],
+      "pos": [
+        519,
+        65,
+        146
+      ],
+      "pursuers": [],
+      "rate": 5.0,
+      "stays": false,
+      "vehicle": "vehicle/yard-skiff"
+    },
+    {
+      "action": "ride",
+      "board": [
+        518,
+        65,
+        154
+      ],
+      "boards": true,
+      "body": [
+        [
+          519,
+          65,
+          154
+        ],
+        [
+          519,
+          66,
+          154
+        ]
+      ],
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "kind": "mount",
+      "leave": [
+        521,
+        65,
+        159
+      ],
+      "medium": [
+        [
+          519,
+          65,
+          154
+        ],
+        [
+          519,
+          65,
+          155
+        ],
+        [
+          519,
+          65,
+          156
+        ],
+        [
+          519,
+          65,
+          157
+        ]
+      ],
+      "pos": [
+        518,
+        65,
+        154
+      ],
+      "pursuers": [],
+      "rate": 4.0,
+      "stays": false,
+      "vehicle": "vehicle/yard-mare"
+    },
+    {
+      "action": "talk-to",
+      "command": "/trigger dw.dlg_groom set 1",
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "npc": "npc/groom",
+      "objective": "obj/ask-the-groom",
+      "pos": [
+        521,
+        65,
+        161
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "ride",
+      "board": [
+        513,
+        65,
+        150
+      ],
+      "boards": true,
+      "body": [
+        [
+          514,
+          65,
+          150
+        ],
+        [
+          514,
+          66,
+          150
+        ]
+      ],
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        },
+        {
+          "hi": [
+            518,
+            66,
+            162
+          ],
+          "lo": [
+            516,
+            64,
+            160
+          ],
+          "objective": "obj/ride-the-line"
+        }
+      ],
+      "kind": "minecart",
+      "leave": [
+        514,
+        65,
+        160
+      ],
+      "medium": [
+        [
+          514,
+          65,
+          150
+        ],
+        [
+          514,
+          65,
+          151
+        ],
+        [
+          514,
+          65,
+          152
+        ],
+        [
+          514,
+          65,
+          153
+        ],
+        [
+          514,
+          65,
+          154
+        ],
+        [
+          514,
+          65,
+          155
+        ],
+        [
+          514,
+          65,
+          156
+        ],
+        [
+          514,
+          65,
+          157
+        ],
+        [
+          514,
+          65,
+          158
+        ],
+        [
+          514,
+          65,
+          159
+        ],
+        [
+          514,
+          65,
+          160
+        ],
+        [
+          514,
+          65,
+          161
+        ]
+      ],
+      "pos": [
+        513,
+        65,
+        150
+      ],
+      "pursuers": [],
+      "rate": 2.4,
+      "stays": false,
+      "vehicle": "vehicle/hall-cart"
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/long-hall-line-end",
+      "completion": {
+        "hi": [
+          518,
+          66,
+          162
+        ],
+        "kind": "cube",
+        "lo": [
+          516,
+          64,
+          160
+        ]
+      },
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/ride-the-line",
+      "pos": [
+        517,
+        65,
+        161
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "play",
+      "for": {
+        "objective": "obj/land-the-spark"
+      },
+      "given": [
+        {
+          "holder": "#party",
+          "max": 1,
+          "min": 1,
+          "negate": false,
+          "objective": "dw.f_mark_struck"
+        },
+        {
+          "holder": "#party",
+          "max": 1,
+          "min": 1,
+          "negate": true,
+          "objective": "dw.f_hall_sealed"
+        },
+        {
+          "holder": "#party",
+          "max": 9,
+          "min": null,
+          "negate": false,
+          "objective": "dw.s_labels_read"
+        },
+        {
+          "holder": "#party",
+          "max": 1,
+          "min": 1,
+          "negate": true,
+          "objective": "dw.f_hall_sealed"
+        }
+      ],
+      "grant": {
+        "after": [
+          {
+            "holder": "#party",
+            "max": 1,
+            "min": 1,
+            "negate": false,
+            "objective": "dw.o_land_the_spark"
+          }
+        ],
+        "before": [
+          {
+            "holder": "#party",
+            "max": 1,
+            "min": 1,
+            "negate": true,
+            "objective": "dw.o_land_the_spark"
+          }
+        ],
+        "function": "gallery:complete_o_land_the_spark"
+      },
+      "play": "play/land-the-spark",
+      "premise": "a7e28411df4388104da89c2b714b279517afe9347add9f99b6ee50218299d55c",
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "hold",
+          "granted": false,
+          "item": "minecraft:iron_sword"
+        },
+        {
+          "do": "strike-body",
+          "granted": false,
+          "item": "minecraft:iron_sword",
+          "stand": [
+            514,
+            65,
+            141
+          ],
+          "target": {
+            "body": "@e[tag=dw_wave_yard_hen]"
+          }
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "mount",
+          "granted": false,
+          "stand": [
+            517,
+            66,
+            142
+          ],
+          "target": {
+            "body": "@e[tag=dw_vehicle_yard_skiff,limit=1]"
+          }
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "go",
+          "granted": false,
+          "stand": [
+            519,
+            65,
+            145
+          ]
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "look",
+          "granted": false,
+          "stand": [
+            519,
+            65,
+            145
+          ],
+          "target": {
+            "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+          }
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "hold",
+          "granted": false,
+          "item": "minecraft:carrot_on_a_stick"
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "use-item",
+          "granted": false,
+          "item": "minecraft:carrot_on_a_stick"
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "use-block",
+          "granted": false,
+          "stand": [
+            519,
+            65,
+            145
+          ],
+          "target": {
+            "cell": [
+              517,
+              66,
+              142
+            ]
+          }
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "use-body",
+          "granted": false,
+          "stand": [
+            519,
+            65,
+            145
+          ],
+          "target": {
+            "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+          }
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "strike-body",
+          "granted": false,
+          "item": "minecraft:iron_sword",
+          "stand": [
+            519,
+            65,
+            145
+          ],
+          "target": {
+            "body": "@e[tag=dw_actor_basin_frog,limit=1]"
+          }
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "drop",
+          "granted": false,
+          "item": "minecraft:arrow"
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "wait",
+          "for": 5,
+          "granted": false
+        },
+        {
+          "aboard": "vehicle/yard-skiff",
+          "do": "dismount",
+          "granted": false
+        },
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            517,
+            66,
+            142
+          ]
+        },
+        {
+          "do": "wait",
+          "for": 10,
+          "granted": false
+        }
+      ],
+      "then": {
+        "condition": "condition/spark-landed"
+      },
+      "transport": [
+        517,
+        66,
+        142
+      ],
+      "within": 20
+    },
+    {
+      "action": "when",
+      "hand": null,
+      "items": [],
+      "objective": "obj/land-the-spark",
+      "pursuers": [],
+      "sets": []
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/works-entry",
+      "completion": {
+        "hi": [
+          518,
+          66,
+          167
+        ],
+        "kind": "cube",
+        "lo": [
+          516,
+          64,
+          165
+        ]
+      },
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/enter-the-works",
+      "pos": [
+        517,
+        65,
+        166
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "when",
+      "hand": null,
+      "items": [],
+      "objective": "obj/hit-the-target",
+      "pursuers": [],
+      "sets": [
+        {
+          "block": "minecraft:target",
+          "cell": [
+            516,
+            67,
+            181
+          ],
+          "hold": "lapses=8",
+          "input": "shot",
+          "property": "power",
+          "stand": [
+            516,
+            65,
+            177
+          ],
+          "value": "15"
+        }
+      ]
+    },
+    {
+      "action": "when",
+      "hand": null,
+      "items": [],
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/stand-on-the-plate",
+      "place": {
+        "hi": [
+          517,
+          65,
+          175
+        ],
+        "lo": [
+          517,
+          65,
+          175
+        ]
+      },
+      "pos": [
+        517,
+        65,
+        175
+      ],
+      "pursuers": [],
+      "sets": [
+        {
+          "block": "minecraft:stone_pressure_plate",
+          "cell": [
+            517,
+            65,
+            175
+          ],
+          "hold": "while",
+          "input": "touch",
+          "property": "powered",
+          "value": "true"
+        }
+      ],
+      "stand": [
+        517,
+        65,
+        175
+      ]
+    },
+    {
+      "action": "when",
+      "hand": null,
+      "items": [],
+      "objective": "obj/throw-the-levers",
+      "pursuers": [],
+      "sets": [
+        {
+          "block": "minecraft:lever",
+          "cell": [
+            514,
+            65,
+            168
+          ],
+          "hold": "stays",
+          "input": "use",
+          "property": "powered",
+          "stand": [
+            514,
+            65,
+            168
+          ],
+          "value": "true"
+        },
+        {
+          "block": "minecraft:lever",
+          "cell": [
+            514,
+            65,
+            170
+          ],
+          "hold": "stays",
+          "input": "use",
+          "property": "powered",
+          "stand": [
+            514,
+            65,
+            170
+          ],
+          "value": "true"
+        },
+        {
+          "block": "minecraft:lever",
+          "cell": [
+            514,
+            65,
+            172
+          ],
+          "hold": "stays",
+          "input": "use",
+          "property": "powered",
+          "stand": [
+            514,
+            65,
+            172
+          ],
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/works-vault",
+      "completion": {
+        "hi": [
+          518,
+          66,
+          185
+        ],
+        "kind": "cube",
+        "lo": [
+          516,
+          64,
+          183
+        ]
+      },
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/enter-the-vault",
+      "pos": [
+        517,
+        65,
+        184
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/cistern-landing",
+      "completion": {
+        "hi": [
+          518,
+          68,
+          197
+        ],
+        "kind": "cube",
+        "lo": [
+          516,
+          66,
+          195
+        ]
+      },
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/enter-the-cistern",
+      "pos": [
+        517,
+        67,
+        196
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/cistern-ledge",
+      "completion": {
+        "hi": [
+          518,
+          68,
+          205
+        ],
+        "kind": "cube",
+        "lo": [
+          516,
+          66,
+          203
+        ]
+      },
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/climb-to-the-ledge",
+      "pos": [
+        517,
+        67,
+        204
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/cistern-culvert",
+      "completion": {
+        "hi": [
+          514,
+          67,
+          194
+        ],
+        "kind": "cube",
+        "lo": [
+          512,
+          65,
+          192
+        ]
+      },
+      "keep_out": [
+        {
+          "hi": [
+            28,
+            70,
+            25
+          ],
+          "lo": [
+            22,
+            64,
+            19
+          ],
+          "objective": "obj/look-in-the-east-bay"
+        }
+      ],
+      "objective": "obj/walk-the-culvert",
+      "pos": [
+        513,
+        66,
+        193
+      ],
+      "pursuers": [],
+      "radius": 1,
+      "transport": [
+        15,
+        67,
+        2
+      ]
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/east-bay",
+      "completion": {
+        "hi": [
+          28,
+          70,
+          25
+        ],
+        "kind": "cube",
+        "lo": [
+          22,
+          64,
+          19
+        ]
+      },
+      "en_route_cutscene_seconds": 11,
+      "objective": "obj/look-in-the-east-bay",
+      "pos": [
+        25,
+        67,
+        22
+      ],
+      "pursuers": [],
+      "radius": 3
+    },
+    {
+      "action": "rest",
+      "anchor": "anchor/hearth",
+      "bonfire": 0,
+      "command": "/trigger dw.rest set 2",
+      "pos": [
+        5,
+        67,
+        9
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "play",
+      "for": {
+        "trigger": "trigger/the-count-reaches-three"
+      },
+      "given": [],
+      "grant": {
+        "after": [
+          {
+            "holder": "#trig_the_count_reaches_three",
+            "max": 1,
+            "min": 1,
+            "negate": false,
+            "objective": "dw.sys"
+          }
+        ],
+        "before": [
+          {
+            "holder": "#trig_the_count_reaches_three",
+            "max": 1,
+            "min": 1,
+            "negate": true,
+            "objective": "dw.sys"
+          }
+        ],
+        "function": "gallery:when_the_count_reaches_three"
+      },
+      "play": "play/keep-the-count",
+      "premise": "d8c5f2705af93e3fdfb03b4318ecbc3cc35e3fa3e0afe150c3a0db47e942a98b",
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": true,
+          "stand": [
+            25,
+            67,
+            22
+          ]
+        },
+        {
+          "do": "look",
+          "granted": false,
+          "stand": [
+            25,
+            67,
+            22
+          ],
+          "target": {
+            "cell": [
+              25,
+              71,
+              22
+            ]
+          }
+        },
+        {
+          "do": "use-item",
+          "granted": false,
+          "item": "minecraft:bow"
+        },
+        {
+          "do": "use-item",
+          "for": 20,
+          "granted": true,
+          "item": "minecraft:bow",
+          "yields": {
+            "count": 1,
+            "item": "minecraft:paper"
+          }
+        },
+        {
+          "do": "use-body",
+          "granted": false,
+          "item": "minecraft:water_bucket",
+          "stand": [
+            25,
+            67,
+            22
+          ],
+          "target": {
+            "body": "@e[tag=dw_actor_bay_axolotl,limit=1]"
+          },
+          "yields": {
+            "count": 1,
+            "item": "minecraft:axolotl_bucket"
+          }
+        },
+        {
+          "do": "use-body",
+          "granted": true,
+          "item": "minecraft:arrow",
+          "stand": [
+            24,
+            67,
+            22
+          ],
+          "target": {
+            "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+          },
+          "yields": {
+            "count": 1,
+            "item": "minecraft:feather"
+          }
+        },
+        {
+          "do": "use-block",
+          "granted": false,
+          "stand": [
+            24,
+            67,
+            22
+          ],
+          "target": {
+            "cell": [
+              25,
+              71,
+              22
+            ]
+          }
+        },
+        {
+          "do": "use-block",
+          "granted": true,
+          "item": "minecraft:arrow",
+          "stand": [
+            24,
+            67,
+            22
+          ],
+          "target": {
+            "cell": [
+              25,
+              71,
+              22
+            ]
+          },
+          "yields": {
+            "count": 1,
+            "item": "minecraft:flint"
+          }
+        },
+        {
+          "do": "sneak",
+          "granted": false,
+          "held": true
+        },
+        {
+          "do": "jump",
+          "granted": false
+        },
+        {
+          "do": "sneak",
+          "granted": false,
+          "held": false
+        },
+        {
+          "all": true,
+          "do": "drop",
+          "granted": false,
+          "item": "minecraft:paper"
+        },
+        {
+          "do": "strike-body",
+          "granted": true,
+          "item": "minecraft:iron_sword",
+          "stand": [
+            24,
+            67,
+            22
+          ],
+          "target": {
+            "body": "@e[tag=dw_actor_hall_moth,limit=1]"
+          },
+          "yields": {
+            "count": 1,
+            "item": "minecraft:feather"
+          }
+        },
+        {
+          "do": "wait",
+          "for": 20,
+          "granted": false
+        }
+      ],
+      "then": {
+        "condition": "condition/count-kept"
+      },
+      "transport": [
+        24,
+        67,
+        22
+      ],
+      "within": 40
+    },
+    {
+      "action": "when",
+      "hand": null,
+      "items": [],
+      "pursuers": [],
+      "sets": [],
+      "trigger": "trigger/the-count-reaches-three"
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/west-bay",
+      "completion": {
+        "hi": [
+          6,
+          68,
+          23
+        ],
+        "kind": "cube",
+        "lo": [
+          4,
+          66,
+          21
+        ]
+      },
+      "en_route_cutscene_seconds": 11,
+      "keep_out": [
+        {
+          "hi": [
+            17,
+            69,
+            4
+          ],
+          "lo": [
+            13,
+            65,
+            0
+          ],
+          "objective": "obj/back-in-the-hall"
+        }
+      ],
+      "objective": "obj/look-in-the-west-bay",
+      "pos": [
+        5,
+        67,
+        22
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "trigger",
+      "anchor": "anchor/bay-knock",
+      "block": "minecraft:oak_button[face=floor,facing=west]",
+      "keep_out": [
+        {
+          "hi": [
+            17,
+            69,
+            4
+          ],
+          "lo": [
+            13,
+            65,
+            0
+          ],
+          "objective": "obj/back-in-the-hall"
+        },
+        {
+          "hi": [
+            5,
+            70,
+            6
+          ],
+          "lo": [
+            -1,
+            64,
+            0
+          ],
+          "objective": "obj/look-into-the-well"
+        }
+      ],
+      "on": "use",
+      "pos": [
+        5,
+        67,
+        26
+      ],
+      "pursuers": [],
+      "trigger": "trigger/knock-the-bay"
+    },
+    {
+      "action": "trigger",
+      "anchor": "anchor/bay-knock",
+      "block": "minecraft:oak_button[face=floor,facing=west]",
+      "keep_out": [
+        {
+          "hi": [
+            17,
+            69,
+            4
+          ],
+          "lo": [
+            13,
+            65,
+            0
+          ],
+          "objective": "obj/back-in-the-hall"
+        },
+        {
+          "hi": [
+            5,
+            70,
+            6
+          ],
+          "lo": [
+            -1,
+            64,
+            0
+          ],
+          "objective": "obj/look-into-the-well"
+        }
+      ],
+      "on": "use",
+      "pos": [
+        5,
+        67,
+        26
+      ],
+      "pursuers": [],
+      "trigger": "trigger/knock-the-bay"
+    },
+    {
+      "action": "interact",
+      "anchor": "anchor/bay-door",
+      "block": "minecraft:spruce_door[facing=north,half=lower,hinge=left,open=false]",
+      "command": "/trigger dw.i_open_the_bay_door set 1",
+      "keep_out": [
+        {
+          "hi": [
+            17,
+            69,
+            4
+          ],
+          "lo": [
+            13,
+            65,
+            0
+          ],
+          "objective": "obj/back-in-the-hall"
+        },
+        {
+          "hi": [
+            5,
+            70,
+            6
+          ],
+          "lo": [
+            -1,
+            64,
+            0
+          ],
+          "objective": "obj/look-into-the-well"
+        }
+      ],
+      "objective": "obj/open-the-bay-door",
+      "pos": [
+        27,
+        67,
+        26
+      ],
+      "pursuers": [],
+      "requires_item": null
+    },
+    {
+      "action": "collect",
+      "count": 1,
+      "gathered": true,
+      "item": "minecraft:axolotl_bucket",
+      "keep_out": [
+        {
+          "hi": [
+            17,
+            69,
+            4
+          ],
+          "lo": [
+            13,
+            65,
+            0
+          ],
+          "objective": "obj/back-in-the-hall"
+        },
+        {
+          "hi": [
+            5,
+            70,
+            6
+          ],
+          "lo": [
+            -1,
+            64,
+            0
+          ],
+          "objective": "obj/look-into-the-well"
+        },
+        {
+          "hi": [
+            16,
+            68,
+            3
+          ],
+          "lo": [
+            14,
+            66,
+            1
+          ],
+          "objective": "obj/stand-at-the-arrival"
+        }
+      ],
+      "objective": "obj/scoop-the-axolotl",
+      "pos": [
+        25,
+        67,
+        22
+      ],
+      "pursuers": [],
+      "use": {
+        "item": "minecraft:water_bucket",
+        "on": "minecraft:axolotl"
+      }
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/west-pit",
+      "completion": {
+        "hi": [
+          5,
+          70,
+          6
+        ],
+        "kind": "cube",
+        "lo": [
+          -1,
+          64,
+          0
+        ]
+      },
+      "en_route_cutscene_seconds": 11,
+      "keep_out": [
+        {
+          "hi": [
+            17,
+            69,
+            4
+          ],
+          "lo": [
+            13,
+            65,
+            0
+          ],
+          "objective": "obj/back-in-the-hall"
+        },
+        {
+          "hi": [
+            16,
+            68,
+            3
+          ],
+          "lo": [
+            14,
+            66,
+            1
+          ],
+          "objective": "obj/stand-at-the-arrival"
+        }
+      ],
+      "objective": "obj/look-into-the-well",
+      "pos": [
+        2,
+        67,
+        3
+      ],
+      "pursuers": [],
+      "radius": 3
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/arrival",
+      "completion": {
+        "hi": [
+          16,
+          68,
+          3
+        ],
+        "kind": "cube",
+        "lo": [
+          14,
+          66,
+          1
+        ]
+      },
+      "objective": "obj/stand-at-the-arrival",
+      "pos": [
+        15,
+        67,
+        2
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "interact",
+      "anchor": "anchor/reliquary-chest",
+      "block": "minecraft:chest[facing=west]",
+      "command": "/trigger dw.i_lift_the_lid set 1",
+      "en_route_cutscene_seconds": 11,
+      "objective": "obj/lift-the-lid",
+      "pos": [
+        29,
+        67,
+        22
+      ],
+      "pursuers": [],
+      "requires_item": null
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/arrival",
+      "completion": {
+        "hi": [
+          17,
+          69,
+          4
+        ],
+        "kind": "cube",
+        "lo": [
+          13,
+          65,
+          0
+        ]
+      },
+      "en_route_cutscene_seconds": 11,
+      "objective": "obj/back-in-the-hall",
+      "pos": [
+        15,
+        67,
+        2
+      ],
+      "pursuers": [],
+      "radius": 2
+    },
+    {
+      "action": "talk-to",
+      "command": "/trigger dw.dlg_marshal set 2",
+      "en_route_cutscene_seconds": 11,
+      "npc": "npc/marshal",
+      "objective": "obj/answer-the-marshal",
+      "pos": [
+        16,
+        67,
+        19
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "kill",
+      "count": 3,
+      "cutscene_seconds": 20,
+      "en_route_cutscene_seconds": 11,
+      "objective": "obj/clear-the-muster",
+      "pos": [
+        15,
+        67,
+        19
+      ],
+      "pursuers": [],
+      "tag": "dw_wave_muster",
+      "wave": "wave/muster"
+    },
+    {
+      "action": "collect",
+      "count": 1,
+      "dropped_by": "wave/muster",
+      "en_route_cutscene_seconds": 11,
+      "item": "minecraft:bone",
+      "objective": "obj/take-the-bone",
+      "pos": [
+        15,
+        67,
+        19
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "trigger",
+      "anchor": "anchor/flight-head",
+      "en_route_cutscene_seconds": 11,
+      "keep_out": [
+        {
+          "hi": [
+            29,
+            75,
+            7
+          ],
+          "lo": [
+            27,
+            73,
+            5
+          ],
+          "objective": "obj/walk-the-long-gallery"
+        }
+      ],
+      "on": "approach",
+      "pos": [
+        19,
+        70,
+        20
+      ],
+      "pursuers": [],
+      "range": 2,
+      "trigger": "trigger/test-the-treads"
+    },
+    {
+      "action": "when",
+      "hand": null,
+      "items": [],
+      "objective": "obj/hear-the-hall-fall-quiet",
+      "pursuers": [],
+      "sets": []
+    },
+    {
+      "action": "loop",
+      "cross": [
+        28,
+        74,
+        14
+      ],
+      "en_route_cutscene_seconds": 11,
+      "keep_out": [
+        {
+          "hi": [
+            29,
+            75,
+            7
+          ],
+          "lo": [
+            27,
+            73,
+            5
+          ],
+          "objective": "obj/walk-the-long-gallery"
+        }
+      ],
+      "loop": "loop/long-gallery",
+      "offset": [
+        0,
+        0,
+        6
+      ],
+      "pos": [
+        28,
+        74,
+        20
+      ],
+      "pursuers": [],
+      "times": 2,
+      "transport": [
+        28,
+        74,
+        20
+      ]
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/long-gallery-end",
+      "completion": {
+        "hi": [
+          29,
+          75,
+          7
+        ],
+        "kind": "cube",
+        "lo": [
+          27,
+          73,
+          5
+        ]
+      },
+      "objective": "obj/walk-the-long-gallery",
+      "pos": [
+        28,
+        74,
+        6
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/loft",
+      "completion": {
+        "hi": [
+          20,
+          71,
+          19
+        ],
+        "kind": "cube",
+        "lo": [
+          18,
+          69,
+          17
+        ]
+      },
+      "en_route_cutscene_seconds": 11,
+      "objective": "obj/climb-the-loft",
+      "pos": [
+        19,
+        70,
+        18
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/ferry-deck",
+      "completion": {
+        "hi": [
+          10,
+          70,
+          22
+        ],
+        "kind": "cube",
+        "lo": [
+          8,
+          68,
+          20
+        ]
+      },
+      "en_route_cutscene_seconds": 11,
+      "objective": "obj/board-the-ferry",
+      "pos": [
+        9,
+        69,
+        21
+      ],
+      "pursuers": [],
+      "radius": 1,
+      "sneak": true
+    },
+    {
+      "action": "trigger",
+      "anchor": "anchor/ferry-tiller",
+      "block": "minecraft:lever[face=floor,facing=north]",
+      "cutscene_seconds": 5,
+      "en_route_cutscene_seconds": 11,
+      "keep_out": [
+        {
+          "hi": [
+            3,
+            68,
+            29
+          ],
+          "lo": [
+            1,
+            66,
+            27
+          ],
+          "objective": "obj/cross-the-strait"
+        }
+      ],
+      "on": "use",
+      "pos": [
+        13,
+        69,
+        21
+      ],
+      "pursuers": [],
+      "sneak": true,
+      "stand": [
+        10,
+        69,
+        21
+      ],
+      "transport": [
+        2,
+        67,
+        27
+      ],
+      "trigger": "trigger/ferry-tiller"
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/cabin",
+      "completed_on_landing": true,
+      "completion": {
+        "hi": [
+          3,
+          68,
+          29
+        ],
+        "kind": "cube",
+        "lo": [
+          1,
+          66,
+          27
+        ]
+      },
+      "objective": "obj/cross-the-strait",
+      "pos": [
+        2,
+        67,
+        28
+      ],
+      "pursuers": [],
+      "radius": 1,
+      "sneak": true
+    },
+    {
+      "action": "trigger",
+      "anchor": "anchor/cabin-chest",
+      "block": "minecraft:lever[face=floor,facing=north]",
+      "keep_out": [
+        {
+          "hi": [
+            5,
+            72,
+            27
+          ],
+          "lo": [
+            3,
+            70,
+            25
+          ],
+          "objective": "obj/climb-onto-the-cabin"
+        }
+      ],
+      "on": "use",
+      "pos": [
+        2,
+        68,
+        29
+      ],
+      "pursuers": [],
+      "stand": [
+        2,
+        67,
+        28
+      ],
+      "transport": [
+        11,
+        67,
+        25
+      ],
+      "trigger": "trigger/cabin-tiller"
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/cabin-roof",
+      "completion": {
+        "hi": [
+          5,
+          72,
+          27
+        ],
+        "kind": "cube",
+        "lo": [
+          3,
+          70,
+          25
+        ]
+      },
+      "objective": "obj/climb-onto-the-cabin",
+      "pos": [
+        4,
+        71,
+        26
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "reach",
+      "anchor": "anchor/exit",
+      "completion": {
+        "hi": [
+          12,
+          68,
+          26
+        ],
+        "kind": "cube",
+        "lo": [
+          10,
+          66,
+          24
+        ]
+      },
+      "cutscene_seconds": 3,
+      "objective": "obj/reach-the-end",
+      "pos": [
+        11,
+        67,
+        25
+      ],
+      "pursuers": [],
+      "radius": 1
+    },
+    {
+      "action": "assert-complete",
+      "aftermath": [
+        {
+          "observable": {
+            "holder": "#party",
+            "kind": "score",
+            "objective": "dw.f_hall_sealed",
+            "value": 1
+          },
+          "path": "/content/quests/1/on_complete/0",
+          "verb": "set-flag"
+        },
+        {
+          "observable": {
+            "checkpoint": [
+              10,
+              67,
+              5
+            ],
+            "kind": "score"
+          },
+          "path": "/content/quests/1/on_complete/1",
+          "verb": "set-checkpoint"
+        },
+        {
+          "observable": {
+            "kind": "present",
+            "tag": "dw_wave_lane"
+          },
+          "path": "/content/quests/1/on_complete/3",
+          "verb": "spawn-wave"
+        },
+        {
+          "observable": {
+            "from": {
+              "max": [
+                12,
+                68,
+                26
+              ],
+              "min": [
+                10,
+                66,
+                24
+              ]
+            },
+            "kind": "position",
+            "to": [
+              5,
+              67,
+              9
+            ]
+          },
+          "path": "/content/quests/1/on_complete/7/then/0",
+          "verb": "teleport"
+        },
+        {
+          "observable": {
+            "block": "minecraft:moss_carpet",
+            "first": [
+              10,
+              67,
+              24
+            ],
+            "kind": "block",
+            "last": [
+              12,
+              67,
+              26
+            ]
+          },
+          "path": "/content/quests/1/on_complete/7/then/1",
+          "verb": "fill-region"
+        },
+        {
+          "observable": {
+            "daytime": 12782,
+            "kind": "time"
+          },
+          "path": "/content/quests/1/on_complete/7/then/2",
+          "verb": "set-time"
+        }
+      ],
+      "ending_tail_ticks": 42,
+      "pursuers": [],
+      "scoreboard": {
+        "objective": "dw.campaign",
+        "value": 1
+      }
+    }
+  ],
+  "story_bodies": {
+    "bodies": [
+      {
+        "of": "actor/basin-frog",
+        "reads": [
+          "an actor: a member of the cast the campaign places by name"
+        ],
+        "select": "tag=dw_actor_basin_frog,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "actor/bay-axolotl",
+        "reads": [
+          "an actor: a member of the cast the campaign places by name"
+        ],
+        "select": "tag=dw_actor_bay_axolotl,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "actor/destrier",
+        "reads": [
+          "an actor: a member of the cast the campaign places by name"
+        ],
+        "select": "tag=dw_actor_destrier,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "actor/hall-moth",
+        "reads": [
+          "its `on_kill`"
+        ],
+        "select": "tag=dw_actor_hall_moth,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "actor/hall-page",
+        "reads": [
+          "an actor: a member of the cast the campaign places by name"
+        ],
+        "select": "tag=dw_actor_hall_page,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "actor/hall-sentry",
+        "reads": [
+          "an actor: a member of the cast the campaign places by name"
+        ],
+        "select": "tag=dw_actor_hall_sentry,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "actor/hall-usher",
+        "reads": [
+          "an actor: a member of the cast the campaign places by name",
+          "`state/usher-at-the-door` counts it"
+        ],
+        "select": "tag=dw_actor_hall_usher,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "actor/sergeant",
+        "reads": [
+          "an actor: a member of the cast the campaign places by name"
+        ],
+        "select": "tag=dw_actor_sergeant,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "actor/standard-bearer",
+        "reads": [
+          "an actor: a member of the cast the campaign places by name"
+        ],
+        "select": "tag=dw_actor_standard_bearer,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "actor/the-sleeper",
+        "reads": [
+          "an actor: a member of the cast the campaign places by name"
+        ],
+        "select": "tag=dw_actor_the_sleeper,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "npc/copyist",
+        "reads": [
+          "`state/copyist-at-the-desk` counts it"
+        ],
+        "select": "tag=dw_npc_copyist,type=!minecraft:interaction",
+        "waves": []
+      },
+      {
+        "of": "wave/edge",
+        "reads": [
+          "its `on_kill`"
+        ],
+        "select": "tag=dw_wave_edge",
+        "waves": [
+          "wave/edge"
+        ]
+      },
+      {
+        "of": "wave/lane",
+        "reads": [
+          "its `on_kill`"
+        ],
+        "select": "tag=dw_wave_lane",
+        "waves": [
+          "wave/lane"
+        ]
+      },
+      {
+        "of": "wave/loft-bat",
+        "reads": [
+          "its `on_kill`"
+        ],
+        "select": "tag=dw_wave_loft_bat",
+        "waves": [
+          "wave/loft-bat"
+        ]
+      },
+      {
+        "of": "wave/muster",
+        "reads": [
+          "its `on_kill`",
+          "`state/muster-mustered` counts it"
+        ],
+        "select": "tag=dw_wave_muster",
+        "waves": [
+          "wave/muster"
+        ]
+      },
+      {
+        "of": "minecraft:villager",
+        "reads": [
+          "`state/villagers-about` counts it"
+        ],
+        "select": "type=minecraft:villager",
+        "waves": []
+      }
+    ],
+    "examined": 21
+  },
+  "version": "0.93.0",
+  "watchers": [
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 162,
+      "feet": [
+        10.5,
+        67.0,
+        5.5
+      ],
+      "home_yaw": -180.0,
+      "id": "npc/curator",
+      "selector": "tag=dw_npc_curator,tag=dw_npc",
+      "stands": [
+        [
+          10.5,
+          67.0,
+          5.5
+        ],
+        [
+          15.5,
+          67.0,
+          9.5
+        ]
+      ],
+      "tag": "dw_npc_curator",
+      "test_cell": [
+        10,
+        67,
+        6
+      ],
+      "test_yaw": 0.0,
+      "who": "nearest",
+      "within": 8
+    },
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 162,
+      "feet": [
+        20.5,
+        67.0,
+        5.5
+      ],
+      "home_yaw": -180.0,
+      "id": "npc/warden",
+      "selector": "tag=dw_npc_warden,tag=dw_npc",
+      "stands": [
+        [
+          20.5,
+          67.0,
+          5.5
+        ],
+        [
+          25.5,
+          67.0,
+          3.5
+        ]
+      ],
+      "tag": "dw_npc_warden",
+      "test_cell": [
+        20,
+        67,
+        6
+      ],
+      "test_yaw": 0.0,
+      "who": "nearest",
+      "within": 8
+    },
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 181,
+      "feet": [
+        23.5,
+        67.0,
+        9.5
+      ],
+      "home_yaw": 90.0,
+      "id": "npc/factor",
+      "selector": "tag=dw_npc_factor,tag=dw_npc",
+      "stands": [
+        [
+          23.5,
+          67.0,
+          9.5
+        ]
+      ],
+      "tag": "dw_npc_factor",
+      "test_cell": [
+        24,
+        70,
+        9
+      ],
+      "test_yaw": -90.0,
+      "who": "nearest",
+      "within": 8
+    },
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 41,
+      "feet": [
+        16.5,
+        67.0,
+        19.5
+      ],
+      "home_yaw": 0.0,
+      "id": "npc/marshal",
+      "selector": "tag=dw_npc_marshal,tag=dw_npc",
+      "stands": [
+        [
+          16.5,
+          67.0,
+          19.5
+        ],
+        [
+          25.5,
+          67.0,
+          3.5
+        ]
+      ],
+      "tag": "dw_npc_marshal",
+      "test_cell": [
+        16,
+        67,
+        16
+      ],
+      "test_yaw": -180.0,
+      "who": "nearest",
+      "within": 4
+    },
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 100,
+      "feet": [
+        521.5,
+        65.0,
+        161.5
+      ],
+      "home_yaw": 90.0,
+      "id": "npc/groom",
+      "selector": "tag=dw_npc_groom,tag=dw_npc",
+      "stands": [
+        [
+          521.5,
+          65.0,
+          161.5
+        ]
+      ],
+      "tag": "dw_npc_groom",
+      "test_cell": [
+        521,
+        65,
+        153
+      ],
+      "test_yaw": -180.0,
+      "who": "nearest",
+      "within": 8
+    },
+    {
+      "class": "actor",
+      "class_tag": "dw_class_warder",
+      "drawable_cells": 108,
+      "feet": [
+        15.5,
+        67.0,
+        24.5
+      ],
+      "home_yaw": 0.0,
+      "id": "actor/standard-bearer",
+      "selector": "tag=dw_pup_standard_bearer",
+      "stands": [
+        [
+          15.5,
+          67.0,
+          24.5
+        ],
+        [
+          17.5,
+          67.0,
+          27.5
+        ]
+      ],
+      "tag": "dw_pup_standard_bearer",
+      "test_cell": [
+        15,
+        67,
+        18
+      ],
+      "test_yaw": -180.0,
+      "who": "class/warder",
+      "within": 6
+    }
+  ]
+}

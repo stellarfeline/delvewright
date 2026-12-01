@@ -1,0 +1,2 @@
+advancement revoke @s only gallery:press_dw_answer_npc_copyist_struck
+function gallery:trig_dw_answer_npc_copyist_struck

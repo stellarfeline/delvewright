@@ -1,0 +1,31 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "color": "dark_gray",
+          "fallback": "To do",
+          "translate": "delve.gallery.delvewright.ui.journal.open"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "bold": true,
+          "fallback": "Lay a salmon on the rim",
+          "translate": "delve.gallery.obj.long-hall.lay-the-toll.title"
+        },
+        {
+          "text": "\n\n"
+        },
+        {
+          "fallback": "The basin takes a toll before you row: lay a salmon anywhere along its near rim.",
+          "translate": "delve.gallery.obj.long-hall.lay-the-toll.hint"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

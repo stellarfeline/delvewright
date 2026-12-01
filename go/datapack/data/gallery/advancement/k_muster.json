@@ -1,0 +1,15 @@
+{
+  "criteria": {
+    "slain": {
+      "conditions": {
+        "entity": {
+          "nbt": "{Tags:[\"dw_wave_muster\"]}"
+        }
+      },
+      "trigger": "minecraft:player_killed_entity"
+    }
+  },
+  "rewards": {
+    "function": "gallery:k_reward_muster"
+  }
+}

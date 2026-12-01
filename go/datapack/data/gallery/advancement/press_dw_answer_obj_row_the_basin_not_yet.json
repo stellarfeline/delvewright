@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "interact": {
+      "conditions": {
+        "entity": {
+          "nbt": "{Tags:[\"dw_trig_dw_answer_obj_row_the_basin_not_yet\"]}",
+          "type": "minecraft:interaction"
+        }
+      },
+      "trigger": "minecraft:player_interacted_with_entity"
+    }
+  },
+  "rewards": {
+    "function": "gallery:press_dw_answer_obj_row_the_basin_not_yet"
+  }
+}

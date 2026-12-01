@@ -1,0 +1,16 @@
+scoreboard players reset @s dw.class
+scoreboard players reset @s dw.rest
+scoreboard players reset @s dw.dlg_curator
+scoreboard players reset @s dw.dlg_warden
+scoreboard players reset @s dw.dlg_factor
+scoreboard players reset @s dw.dlg_marshal
+scoreboard players reset @s dw.dlg_copyist
+scoreboard players reset @s dw.dlg_groom
+scoreboard players reset @s dw.shop
+scoreboard players reset @s dw.i_press_the_case
+scoreboard players reset @s dw.i_lay_an_emerald
+scoreboard players reset @s dw.i_open_the_bay_door
+scoreboard players reset @s dw.i_lift_the_lid
+scoreboard players reset @s dw.i_lay_the_toll
+scoreboard players reset @s dw.i_row_the_basin
+scoreboard players reset @s dw.cpick

@@ -1,0 +1,38 @@
+{
+  "criteria": {
+    "interact": {
+      "conditions": {
+        "location": [
+          {
+            "condition": "minecraft:location_check",
+            "predicate": {
+              "block": {
+                "blocks": [
+                  "minecraft:lever"
+                ]
+              },
+              "position": {
+                "x": {
+                  "max": 18,
+                  "min": 17
+                },
+                "y": {
+                  "max": 68,
+                  "min": 67
+                },
+                "z": {
+                  "max": 2,
+                  "min": 1
+                }
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:default_block_use"
+    }
+  },
+  "rewards": {
+    "function": "gallery:press_pull_the_sluice"
+  }
+}

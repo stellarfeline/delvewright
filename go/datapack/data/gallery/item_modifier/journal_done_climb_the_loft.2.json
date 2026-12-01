@@ -1,0 +1,15 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "fallback": "We were too slow; the lamps went out before we climbed.",
+          "translate": "delve.gallery.fx.far-hall.ox.climb-the-loft.3.outcome"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

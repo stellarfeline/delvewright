@@ -1,0 +1,38 @@
+{
+  "criteria": {
+    "interact": {
+      "conditions": {
+        "location": [
+          {
+            "condition": "minecraft:location_check",
+            "predicate": {
+              "block": {
+                "blocks": [
+                  "minecraft:stone_button"
+                ]
+              },
+              "position": {
+                "x": {
+                  "max": 15,
+                  "min": 14
+                },
+                "y": {
+                  "max": 68,
+                  "min": 67
+                },
+                "z": {
+                  "max": 10,
+                  "min": 9
+                }
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:default_block_use"
+    }
+  },
+  "rewards": {
+    "function": "gallery:press_read_the_label"
+  }
+}

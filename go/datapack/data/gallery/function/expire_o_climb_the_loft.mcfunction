@@ -1,0 +1,2 @@
+execute unless score #party dw.o_climb_the_loft matches 1 run scoreboard players set #lx_climb_the_loft dw.sys 1
+execute if score #party dw.qa_far_hall matches 1 unless score #party dw.mode matches 1 if score #party dw.o_walk_the_long_gallery matches 1 unless score #party dw.o_climb_the_loft matches 1 unless score #party dw.x_climb_the_loft matches 1 unless score #party dw.of_climb_the_loft matches 1 run function gallery:settle_expired_o_climb_the_loft

@@ -1,0 +1,38 @@
+{
+  "criteria": {
+    "interact": {
+      "conditions": {
+        "location": [
+          {
+            "condition": "minecraft:location_check",
+            "predicate": {
+              "block": {
+                "blocks": [
+                  "minecraft:oak_button"
+                ]
+              },
+              "position": {
+                "x": {
+                  "max": 6,
+                  "min": 5
+                },
+                "y": {
+                  "max": 68,
+                  "min": 67
+                },
+                "z": {
+                  "max": 27,
+                  "min": 26
+                }
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:default_block_use"
+    }
+  },
+  "rewards": {
+    "function": "gallery:press_dw_answer_trig_knock_the_bay_not_yet"
+  }
+}

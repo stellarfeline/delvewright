@@ -1,0 +1,23 @@
+{
+  "criteria": {
+    "got": {
+      "conditions": {
+        "items": [
+          {
+            "count": {
+              "min": 1
+            },
+            "items": "minecraft:cod",
+            "predicates": {
+              "minecraft:custom_data": "{dw_collect:\"obj/open-the-crate\"}"
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "rewards": {
+    "function": "gallery:c_reward_open_the_crate"
+  }
+}

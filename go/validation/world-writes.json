@@ -1,0 +1,531 @@
+{
+  "bodies_made": {
+    "falls": 0,
+    "fights": 0,
+    "made": 3,
+    "self": 2,
+    "solid": 1,
+    "still": 1,
+    "strikes": 1
+  },
+  "bounded": {
+    "by_fact": {
+      "bodies": 3,
+      "harm": 1,
+      "holdings": 0,
+      "space": 5
+    },
+    "frames": 1,
+    "in_frames": 1,
+    "uncertain": 8
+  },
+  "clauses": 29,
+  "dated": {
+    "clauses": 20,
+    "roots": 7
+  },
+  "entries": {
+    "atoms": 5,
+    "opaque": 0,
+    "shot": 1,
+    "touch": 1,
+    "use": 3
+  },
+  "frames": [
+    {
+      "blocks": [
+        "minecraft:cobweb"
+      ],
+      "boxes": [
+        [
+          [
+            519,
+            65,
+            185
+          ],
+          [
+            521,
+            67,
+            187
+          ]
+        ]
+      ],
+      "file": "content/function/works/scatter.mcfunction",
+      "function": "works/scatter",
+      "index": 0,
+      "lines": [
+        2
+      ],
+      "sha256": "9711468e3d7e634300297cff4bee0d2ff078862822998d859b174a27e8d13fd9",
+      "standing": "unproven"
+    }
+  ],
+  "frames_derived": {
+    "break": 1,
+    "fall": 3,
+    "fluid": 9,
+    "placed": 0
+  },
+  "functions": 17,
+  "hazards_dealt_by_content": 2,
+  "line": "world-write binding: 29 write clause(s) in 17 function(s) — 20 read (11 space, 5 bodies, 3 holdings, 1 harm), 9 bounded (8 uncertain, 1 in 1 declared frame(s), all unproven), 0 unreached; dated: 20 at 7 forced root(s); space: 16 event(s) entered, 146 cell(s) laid, 2 of 16 shipped space line(s) covered (14 excluded by reason); frames derived: 9 fluid, 3 fall, 1 break, 0 placed by a member cell(s); entries: 5 atom(s) (3 use, 1 touch, 1 shot), 0 block clause(s) opaque; bodies made: 3 (1 still, 0 falls, 2 self; 1 solid, 0 fights, 1 strikes); hazards dealt by content: 2; tables: forms 187/503 clause ends read, behaviour sets 86/225, self 552/690, kept 57/114, bodies 86/157",
+  "read": {
+    "bodies": 5,
+    "harm": 1,
+    "holdings": 3,
+    "space": 11
+  },
+  "rows": [
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/climb-to-the-ledge/0",
+          "step": 41
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/cistern/drain.mcfunction",
+      "form": "fill",
+      "line": 2,
+      "reason": null,
+      "sha256": "0e919d1961ed4a9353ff84f1b2c534faa7d29d701292d74857f0cedb76baa9df",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-cistern/0",
+          "step": 40
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/cistern/flood.mcfunction",
+      "form": "fill",
+      "line": 2,
+      "reason": null,
+      "sha256": "20f29fc516c82a03873bce3422d3623e5c68e737ec47a0315e5237963af506cc",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-vault/2",
+          "step": 39
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/cistern/tide.mcfunction",
+      "form": "fill",
+      "line": 2,
+      "reason": null,
+      "sha256": "628138f57054dc8f2f9df93da35ecc09ce9d0e763104a346d9ecfc5609042077",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [],
+      "fact": "harm",
+      "file": "content/function/hazard/scorch.mcfunction",
+      "form": "hurt",
+      "line": 2,
+      "reason": "uncertain: the function schedules itself",
+      "sha256": "2bae0b8364fac651707336564a447efeeb607a649d2608c73445d1de0821bbee",
+      "standing": "bounded",
+      "target": "selected"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-vault/1",
+          "step": 39
+        }
+      ],
+      "fact": "harm",
+      "file": "content/function/works/close.mcfunction",
+      "form": "change-own",
+      "line": 2,
+      "reason": null,
+      "sha256": "d4b098a80f05996d6487169ca3478fe45edf3726b5d4724ce5a02f0844f8ba10",
+      "standing": "read",
+      "target": "selected"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-vault/1",
+          "step": 39
+        }
+      ],
+      "fact": "holdings",
+      "file": "content/function/works/close.mcfunction",
+      "form": "take",
+      "line": 3,
+      "reason": null,
+      "sha256": "3981cc1890bcc87104506ff0cde65375de8dbeb1ba6af670855739f0177079ed",
+      "standing": "read",
+      "target": "selected"
+    },
+    {
+      "dated": [],
+      "fact": "bodies",
+      "file": "content/function/works/close.mcfunction",
+      "form": "turn-party",
+      "line": 5,
+      "reason": "uncertain: a clause stands before the write other than `execute positioned {{pos:…}}`",
+      "sha256": "53426193655e9d15548f0b5706d37c81d2f397c72ee2a90fe9e8b44bb6641558",
+      "standing": "bounded",
+      "target": "selected"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/0",
+          "step": 35
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "set",
+      "line": 2,
+      "reason": null,
+      "sha256": "ff0ff2b219a3a77b6896123f06b5f39706d9b0a819db123fb669f93dc8c58fe6",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/0",
+          "step": 35
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "set",
+      "line": 3,
+      "reason": null,
+      "sha256": "19d6add580d0b01e61304cf2e6857cd007de14d114000d3575e14d16c5bfd35a",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "set-kept",
+      "line": 4,
+      "reason": "a `set-kept` may keep what a cell held",
+      "sha256": "2f12093e0a24c2fab45d69203c0ef981a8989e83f67c87831541111e64a11d60",
+      "standing": "bounded",
+      "target": "named"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/0",
+          "step": 35
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "set",
+      "line": 5,
+      "reason": null,
+      "sha256": "8e7955c7dddb5880065256ca2cc31bdb664ba46101835e7860d021936e082699",
+      "standing": "read",
+      "target": "offset"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/0",
+          "step": 35
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "fill",
+      "line": 6,
+      "reason": null,
+      "sha256": "f1e0b8fb257d8ef69f879bf47ba57e1d0bd1462bbc5b6fbf4b89d7177c5eec5a",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "fill-filtered",
+      "line": 7,
+      "reason": "a `fill-filtered` may keep what a cell held",
+      "sha256": "5403cbf2d3cf579ed4b5873d498f6f1153ece6419dae8663d964aeb9bd1d735d",
+      "standing": "bounded",
+      "target": "named"
+    },
+    {
+      "dated": [],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "clone",
+      "line": 8,
+      "reason": "a `clone` may keep what a cell held",
+      "sha256": "3af268d33a6dcd25cb570a0c655d6087c04a221f580e8edd0490d769265595ee",
+      "standing": "bounded",
+      "target": "offset"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/0",
+          "step": 35
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "fill-shell",
+      "line": 9,
+      "reason": null,
+      "sha256": "8e8692820c32eba21a3c74bb92214d6a3e1bb69cb077101baf99e5c8bdce69c7",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/0",
+          "step": 35
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "set",
+      "line": 10,
+      "reason": null,
+      "sha256": "8c0c4022bcaeff7bb1dd787400e79ab29656edaf17064ca48087aaac944206b0",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/0",
+          "step": 35
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "set",
+      "line": 11,
+      "reason": null,
+      "sha256": "00acd18024f493d3a075d1996a221d46751cfba75ed743280d334095bbfb244e",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [],
+      "fact": "space",
+      "file": "content/function/works/dress.mcfunction",
+      "form": "set",
+      "line": 13,
+      "reason": "uncertain: a clause stands before the write other than `execute positioned {{pos:…}}`",
+      "sha256": "34697d6928f5e5b823afb584bf1711b0ecccffedf87d78d95cdacc58e2d9c8f4",
+      "standing": "bounded",
+      "target": "named"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/throw-the-levers/0",
+          "step": 38
+        }
+      ],
+      "fact": "space",
+      "file": "content/function/works/open-vault.mcfunction",
+      "form": "fill",
+      "line": 2,
+      "reason": null,
+      "sha256": "7cac04328ec789afd8cf98e5c5db0fe78f5aa1934c65fe18d7fdf8a0d97cd00e",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [],
+      "fact": "space",
+      "file": "content/function/works/scatter.mcfunction",
+      "form": "set",
+      "line": 2,
+      "reason": "in the frame `frames[0]`, unproven",
+      "sha256": "dbb1e7afbefaa101175adedfb78c53d1aefb7febf47e8308061ac51343d1b9fa",
+      "standing": "bounded",
+      "target": "computed"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/1",
+          "step": 35
+        }
+      ],
+      "fact": "holdings",
+      "file": "content/function/works/supply.mcfunction",
+      "form": "hand",
+      "line": 2,
+      "reason": null,
+      "sha256": "89379bc43d9c620ea8dc207e3c78b22fd87af5064b8e782ab2f029d06a30df53",
+      "standing": "read",
+      "target": "selected"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/1",
+          "step": 35
+        }
+      ],
+      "fact": "holdings",
+      "file": "content/function/works/supply.mcfunction",
+      "form": "hand",
+      "line": 3,
+      "reason": null,
+      "sha256": "9d15e62050f3f1f709146cbe3921b36f39150cc3b1308d5bbfaf12a0da26494a",
+      "standing": "read",
+      "target": "selected"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/1",
+          "step": 35
+        }
+      ],
+      "fact": "bodies",
+      "file": "content/function/works/supply.mcfunction",
+      "form": "affect-party",
+      "line": 4,
+      "reason": null,
+      "sha256": "3112e7e46488e350ec8d3c1056d6de0c1fe38b0f00f238164d1674825984fa6b",
+      "standing": "read",
+      "target": "selected"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/1",
+          "step": 35
+        }
+      ],
+      "fact": "bodies",
+      "file": "content/function/works/supply.mcfunction",
+      "form": "strike-here",
+      "line": 5,
+      "reason": null,
+      "sha256": "621a786b0778b6066ea4737a46a65332aab790eca98c09291a5a1e602e24eedd",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/1",
+          "step": 35
+        }
+      ],
+      "fact": "bodies",
+      "file": "content/function/works/supply.mcfunction",
+      "form": "make",
+      "line": 6,
+      "reason": null,
+      "sha256": "58369bb8335e3a64e93873432cbe8e47f3210cf13e3b3c380f900f524d343145",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/1",
+          "step": 35
+        }
+      ],
+      "fact": "bodies",
+      "file": "content/function/works/supply.mcfunction",
+      "form": "make",
+      "line": 7,
+      "reason": null,
+      "sha256": "d77cec3a800068d3d92751800f684ffad4177e3c4e752c7fce0d720488f3fdf8",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [
+        {
+          "root": "/content/quests/3/on_objective_complete/obj/enter-the-works/1",
+          "step": 35
+        }
+      ],
+      "fact": "bodies",
+      "file": "content/function/works/supply.mcfunction",
+      "form": "strike",
+      "line": 8,
+      "reason": null,
+      "sha256": "e53b57628bb9e917b0c0e72f0c6b11d6136910e8e73db1753cd78bd5181d7d81",
+      "standing": "read",
+      "target": "named"
+    },
+    {
+      "dated": [],
+      "fact": "bodies",
+      "file": "content/function/works/supply.mcfunction",
+      "form": "affect-party",
+      "line": 10,
+      "reason": "uncertain: a clause stands before the write other than `execute positioned {{pos:…}}`",
+      "sha256": "d9ff4faca441ec55ec587eb3867a7a7f88bf404becfe56c4cde9c7bb418122b8",
+      "standing": "bounded",
+      "target": "selected"
+    },
+    {
+      "dated": [],
+      "fact": "bodies",
+      "file": "content/function/works/supply.mcfunction",
+      "form": "strike-here",
+      "line": 11,
+      "reason": "uncertain: a clause stands before the write other than `execute positioned {{pos:…}}`",
+      "sha256": "ca89d04c48676d75b3a1631b1b8bcecc5d2a419259a1c91412b4a2e4e498a518",
+      "standing": "bounded",
+      "target": "named"
+    }
+  ],
+  "space": {
+    "cells": 146,
+    "events": 16,
+    "lines_covered": 2,
+    "lines_excluded": 14,
+    "lines_shipped": 16
+  },
+  "tables": {
+    "behaviour": {
+      "kept": {
+        "read": 57,
+        "readers": 114
+      },
+      "self": {
+        "found": 690,
+        "read": 552
+      },
+      "sets": {
+        "found": 225,
+        "read": 86
+      }
+    },
+    "bodies": {
+      "read": 86,
+      "types": 157
+    },
+    "forms": {
+      "clause_ends": 503,
+      "read": 187
+    }
+  },
+  "unreached": 0
+}

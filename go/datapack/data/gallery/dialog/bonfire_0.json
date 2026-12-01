@@ -1,0 +1,40 @@
+{
+  "actions": [
+    {
+      "action": {
+        "command": "/trigger dw.rest set 2",
+        "type": "minecraft:run_command"
+      },
+      "label": {
+        "fallback": "Rest",
+        "translate": "delve.gallery.fx.near-hall.done.1.rest_label"
+      },
+      "tooltip": {
+        "fallback": "The hearth keeps you, and the hall sets itself back up.",
+        "translate": "delve.gallery.fx.near-hall.done.1.rest_tooltip"
+      }
+    },
+    {
+      "action": {
+        "command": "/trigger dw.rest set 1",
+        "type": "minecraft:run_command"
+      },
+      "label": {
+        "fallback": "Save and quit",
+        "translate": "delve.gallery.fx.near-hall.done.1.save_label"
+      },
+      "tooltip": {
+        "fallback": "The hearth keeps you; nothing in the hall is reset.",
+        "translate": "delve.gallery.fx.near-hall.done.1.save_tooltip"
+      }
+    }
+  ],
+  "after_action": "close",
+  "can_close_with_escape": true,
+  "columns": 1,
+  "title": {
+    "fallback": "Rest at the hearth",
+    "translate": "delve.gallery.fx.near-hall.done.1.rest_prompt"
+  },
+  "type": "minecraft:multi_action"
+}

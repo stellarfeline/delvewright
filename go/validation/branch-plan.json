@@ -1,0 +1,7139 @@
+{
+  "branches": [
+    {
+      "branches": [
+        "branch/counted+branch/read"
+      ],
+      "chronicle": "world-chronicle-0.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ],
+        "unset": [
+          "flag/loft-went-dark",
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/0",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "actor/hall-moth",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane"
+        ],
+        "skips": [
+          "obj/climb-the-loft/expire",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-0.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/uncounted+branch/read"
+      ],
+      "chronicle": "world-chronicle-1.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-forgets"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [],
+      "flags": {
+        "set": [
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/read-the-label"
+        ],
+        "unset": [
+          "flag/count-reached",
+          "flag/loft-went-dark",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/1",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "unset",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "..=0",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [],
+        "skips": [
+          "actor/hall-moth",
+          "obj/climb-the-loft/expire",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-1.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/read"
+      ],
+      "chronicle": "world-chronicle-2.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-vantage",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ],
+        "unset": [
+          "flag/loft-went-dark",
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/2",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "actor/hall-moth",
+          "quest/the-reliquary",
+          "quorum:0:obj/stand-at-the-vantage",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane"
+        ],
+        "skips": [
+          "obj/climb-the-loft/expire",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-2.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/read"
+      ],
+      "chronicle": "world-chronicle-3.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/loft-went-dark",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ],
+        "unset": [
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/3",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "set",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "actor/hall-moth",
+          "obj/climb-the-loft/expire",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane"
+        ],
+        "skips": [
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-3.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/read"
+      ],
+      "chronicle": "world-chronicle-4.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        },
+        {
+          "act": "wave/loft-bat",
+          "before_step": 40
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ],
+        "unset": [
+          "flag/loft-went-dark",
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/4",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "actor/hall-moth",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ],
+        "skips": [
+          "obj/climb-the-loft/expire"
+        ]
+      },
+      "path": "world-path-4.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/uncounted+branch/read"
+      ],
+      "chronicle": "world-chronicle-5.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-forgets"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [],
+      "flags": {
+        "set": [
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/loft-went-dark",
+          "flag/read-the-label"
+        ],
+        "unset": [
+          "flag/count-reached",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/5",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "set",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "unset",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "..=0",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "obj/climb-the-loft/expire"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-5.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/uncounted+branch/read"
+      ],
+      "chronicle": "world-chronicle-6.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/read-the-label"
+        ],
+        "unset": [
+          "flag/count-reached",
+          "flag/loft-went-dark",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/6",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "unset",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "trigger/strike-the-hearth"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "obj/climb-the-loft/expire",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-6.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/uncounted+branch/read"
+      ],
+      "chronicle": "world-chronicle-7.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/loft-went-dark",
+          "flag/read-the-label"
+        ],
+        "unset": [
+          "flag/count-reached",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/7",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "set",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "unset",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "obj/climb-the-loft/expire",
+          "trigger/strike-the-hearth"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-7.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/read"
+      ],
+      "chronicle": "world-chronicle-8.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-forgets"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ],
+        "unset": [
+          "flag/loft-went-dark",
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/8",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "..=0",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "quest/the-reliquary",
+          "trigger/the-count-reaches-three"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "obj/climb-the-loft/expire",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-8.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/read"
+      ],
+      "chronicle": "world-chronicle-9.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-forgets"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/loft-went-dark",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ],
+        "unset": [
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/9",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "set",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "..=0",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "obj/climb-the-loft/expire",
+          "quest/the-reliquary",
+          "trigger/the-count-reaches-three"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-9.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/read"
+      ],
+      "chronicle": "world-chronicle-10.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ],
+        "unset": [
+          "flag/loft-went-dark",
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/10",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "quest/the-reliquary",
+          "trigger/strike-the-hearth",
+          "trigger/the-count-reaches-three"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "obj/climb-the-loft/expire",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/survey-the-hall",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-10.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/read"
+      ],
+      "chronicle": "world-chronicle-11.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 2
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 2",
+          "npc": "npc/curator",
+          "option": 2
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/loft-went-dark",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ],
+        "unset": [
+          "flag/skipped-the-label"
+        ]
+      },
+      "id": "world/11",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "set",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "set",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "obj/climb-the-loft/expire",
+          "quest/the-reliquary",
+          "trigger/strike-the-hearth",
+          "trigger/the-count-reaches-three"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/survey-the-hall",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-11.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/read-the-label"
+          ]
+        ],
+        "index": 0
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-12.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/loft-went-dark",
+          "flag/read-the-label"
+        ]
+      },
+      "id": "world/12",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "actor/hall-moth",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane"
+        ],
+        "skips": [
+          "obj/climb-the-loft/expire",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-12.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/uncounted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-13.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-forgets"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [],
+      "flags": {
+        "set": [
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/count-reached",
+          "flag/loft-went-dark",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ]
+      },
+      "id": "world/13",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "unset",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "..=0",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [],
+        "skips": [
+          "actor/hall-moth",
+          "obj/climb-the-loft/expire",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-13.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-14.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-vantage",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/loft-went-dark",
+          "flag/read-the-label"
+        ]
+      },
+      "id": "world/14",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "actor/hall-moth",
+          "quest/the-reliquary",
+          "quorum:0:obj/stand-at-the-vantage",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane"
+        ],
+        "skips": [
+          "obj/climb-the-loft/expire",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-14.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-15.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/loft-went-dark",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/read-the-label"
+        ]
+      },
+      "id": "world/15",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "set",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "actor/hall-moth",
+          "obj/climb-the-loft/expire",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane"
+        ],
+        "skips": [
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-15.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-16.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        },
+        {
+          "act": "wave/loft-bat",
+          "before_step": 40
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/loft-went-dark",
+          "flag/read-the-label"
+        ]
+      },
+      "id": "world/16",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "actor/hall-moth",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ],
+        "skips": [
+          "obj/climb-the-loft/expire"
+        ]
+      },
+      "path": "world-path-16.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/uncounted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-17.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-forgets"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [],
+      "flags": {
+        "set": [
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/loft-went-dark",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/count-reached",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ]
+      },
+      "id": "world/17",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "set",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "unset",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "..=0",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "obj/climb-the-loft/expire"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-17.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/uncounted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-18.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/count-reached",
+          "flag/loft-went-dark",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ]
+      },
+      "id": "world/18",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "unset",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "trigger/strike-the-hearth"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "obj/climb-the-loft/expire",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-18.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/uncounted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-19.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/loft-went-dark",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/count-reached",
+          "flag/read-the-label",
+          "flag/saw-the-reliquary"
+        ]
+      },
+      "id": "world/19",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "set",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "unset",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "obj/climb-the-loft/expire",
+          "trigger/strike-the-hearth"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "quest/the-reliquary",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/survey-the-hall",
+          "trigger/the-count-reaches-three",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-19.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-20.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-forgets"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/loft-went-dark",
+          "flag/read-the-label"
+        ]
+      },
+      "id": "world/20",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "..=0",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "quest/the-reliquary",
+          "trigger/the-count-reaches-three"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "obj/climb-the-loft/expire",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-20.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-21.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-forgets"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/loft-went-dark",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/read-the-label"
+        ]
+      },
+      "id": "world/21",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "set",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "..=0",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "obj/climb-the-loft/expire",
+          "quest/the-reliquary",
+          "trigger/the-count-reaches-three"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/strike-the-hearth",
+          "trigger/survey-the-hall",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-21.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-22.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/loft-went-dark",
+          "flag/read-the-label"
+        ]
+      },
+      "id": "world/22",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "unset",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "quest/the-reliquary",
+          "trigger/strike-the-hearth",
+          "trigger/the-count-reaches-three"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "obj/climb-the-loft/expire",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/survey-the-hall",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-22.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    },
+    {
+      "branches": [
+        "branch/counted+branch/skipped"
+      ],
+      "chronicle": "world-chronicle-23.md",
+      "critical_path": [
+        {
+          "objective": "obj/hear-the-curator",
+          "quest": "quest/near-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/press-the-case",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-emeralds",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/reach-the-counter",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/take-the-second-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/lay-an-emerald",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/raise-the-seal",
+          "quest": "quest/near-hall"
+        },
+        {
+          "objective": "obj/arrive-at-the-porch",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/reach-the-hall-end",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/catch-the-hen",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ride-clover",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/fish-off-the-slip",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/lay-the-toll",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/row-the-basin",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/open-the-crate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/ask-the-groom",
+          "quest": "quest/long-hall",
+          "talk_option": 1
+        },
+        {
+          "objective": "obj/ride-the-line",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/land-the-spark",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-works",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/hit-the-target",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/stand-on-the-plate",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/throw-the-levers",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-vault",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/enter-the-cistern",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/climb-to-the-ledge",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/walk-the-culvert",
+          "quest": "quest/long-hall"
+        },
+        {
+          "objective": "obj/look-in-the-east-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-in-the-west-bay",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/open-the-bay-door",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/scoop-the-axolotl",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/look-into-the-well",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/stand-at-the-arrival",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/lift-the-lid",
+          "quest": "quest/the-reliquary"
+        },
+        {
+          "objective": "obj/back-in-the-hall",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/answer-the-marshal",
+          "quest": "quest/far-hall",
+          "talk_option": 3
+        },
+        {
+          "objective": "obj/clear-the-muster",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/take-the-bone",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/hear-the-hall-fall-quiet",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/walk-the-long-gallery",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-the-loft",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/board-the-ferry",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/cross-the-strait",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/climb-onto-the-cabin",
+          "quest": "quest/far-hall"
+        },
+        {
+          "objective": "obj/reach-the-end",
+          "quest": "quest/far-hall"
+        }
+      ],
+      "endings": [
+        "ending/the-hall-remembers"
+      ],
+      "entry_choices": [
+        {
+          "command": "/trigger dw.dlg_curator set 3",
+          "npc": "npc/curator",
+          "option": 3
+        }
+      ],
+      "entry_deeds": [
+        {
+          "act": "trigger/strike-the-hearth",
+          "before_step": 0
+        },
+        {
+          "act": "trigger/the-count-reaches-three",
+          "before_step": 28
+        }
+      ],
+      "flags": {
+        "set": [
+          "flag/count-reached",
+          "flag/hall-open",
+          "flag/hall-sealed",
+          "flag/loft-went-dark",
+          "flag/saw-the-reliquary",
+          "flag/skipped-the-label"
+        ],
+        "unset": [
+          "flag/read-the-label"
+        ]
+      },
+      "id": "world/23",
+      "inputs": [
+        {
+          "class": "set",
+          "key": "flag/hall-open"
+        },
+        {
+          "class": "unset",
+          "key": "flag/hall-sealed"
+        },
+        {
+          "class": "set",
+          "key": "flag/loft-went-dark"
+        },
+        {
+          "class": "unset",
+          "key": "flag/read-the-label"
+        },
+        {
+          "class": "set",
+          "key": "flag/saw-the-reliquary"
+        },
+        {
+          "class": "1..",
+          "key": "state/hearth-struck"
+        },
+        {
+          "class": "..=9",
+          "key": "state/labels-read"
+        }
+      ],
+      "participation": {
+        "performs": [
+          "obj/climb-the-loft/expire",
+          "quest/the-reliquary",
+          "trigger/strike-the-hearth",
+          "trigger/the-count-reaches-three"
+        ],
+        "skips": [
+          "actor/hall-moth",
+          "shop/counter/offer-0",
+          "shop/counter/offer-1",
+          "shop/counter/offer-2",
+          "shortcut/side-door",
+          "timed-gate/inner-door/disarm",
+          "trap/chest",
+          "trap/plate",
+          "trap/plate/disarm",
+          "trap/wire",
+          "trigger/ask-the-page",
+          "trigger/cuff-the-page",
+          "trigger/glimpse-the-marshal",
+          "trigger/knock-the-bay",
+          "trigger/main-gate-answers",
+          "trigger/pull-the-sluice",
+          "trigger/reach-the-vantage",
+          "trigger/read-the-label",
+          "trigger/shortcut-door-barred",
+          "trigger/skip-the-label",
+          "trigger/stand-in-the-second-bay",
+          "trigger/step-on-the-plate",
+          "trigger/survey-the-hall",
+          "trigger/the-gull-casts-off",
+          "trigger/the-muster-forms",
+          "trigger/valve-first",
+          "trigger/valve-second",
+          "trigger/warm-at-the-hearth",
+          "trigger/west-bay",
+          "wave/edge",
+          "wave/lane",
+          "wave/loft-bat"
+        ]
+      },
+      "path": "world-path-23.json",
+      "path_reason": null,
+      "reachable": true,
+      "selection": {
+        "alternatives": [
+          [
+            "flag/hall-open",
+            "flag/skipped-the-label"
+          ]
+        ],
+        "index": 1
+      }
+    }
+  ],
+  "branches_unrealized": [],
+  "campaign_id": "gallery",
+  "version": "0.93.0"
+}

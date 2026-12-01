@@ -1,0 +1,15 @@
+{
+  "function": "minecraft:set_written_book_pages",
+  "mode": "append",
+  "pages": [
+    {
+      "extra": [
+        {
+          "fallback": "We pressed the case, and the hall gave up what it kept.",
+          "translate": "delve.gallery.fx.near-hall.oc.press-the-case.4.outcome"
+        }
+      ],
+      "text": ""
+    }
+  ]
+}

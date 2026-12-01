@@ -1,0 +1,1 @@
+execute unless entity @e[tag=dw_actor_basin_frog] run summon minecraft:frog 517.5 66.0 146.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:1b,DeathLootTable:"minecraft:empty",Rotation:[270f,0f],Tags:["dw_actor","dw_actor_basin_frog","dw_pup_basin_frog"]}
