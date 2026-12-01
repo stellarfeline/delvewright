@@ -209,11 +209,6 @@
       },
       {
         "node": "node/long-hall",
-        "objective": "obj/throw-the-levers",
-        "quest": "quest/long-hall"
-      },
-      {
-        "node": "node/long-hall",
         "objective": "obj/hit-the-target",
         "quest": "quest/long-hall"
       },

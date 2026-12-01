@@ -5249,20 +5249,6 @@
             "after": [
               "obj/stand-on-the-plate"
             ],
-            "condition": "condition/works-levers",
-            "happening": {
-              "text": "two of the works' levers are thrown and the third is left alone",
-              "verb": "learns"
-            },
-            "hint": "Two of the three levers by the trough open the vault; the third must stay down.",
-            "id": "obj/throw-the-levers",
-            "title": "Throw two levers",
-            "type": "when"
-          },
-          {
-            "after": [
-              "obj/throw-the-levers"
-            ],
             "anchor": "anchor/works-vault",
             "happening": {
               "text": "the party walks into the vault the levers opened",
@@ -5502,10 +5488,14 @@
               "type": "spawn-actor"
             }
           ],
-          "obj/throw-the-levers": [
+          "obj/stand-on-the-plate": [
             {
-              "function": "works/open-vault",
-              "type": "run"
+              "flag": "flag/works-plate-stood",
+              "happening": {
+                "text": "the works' stone plate has been stood on",
+                "verb": "learns"
+              },
+              "type": "set-flag"
             }
           ]
         },
@@ -7281,6 +7271,23 @@
           "on": "when"
         },
         "once": true
+      },
+      {
+        "effects": [
+          {
+            "function": "works/open-vault",
+            "type": "run"
+          }
+        ],
+        "id": "trigger/works-levers",
+        "on": {
+          "condition": "condition/works-levers",
+          "on": "when"
+        },
+        "once": true,
+        "requires_flags": [
+          "flag/works-plate-stood"
+        ]
       }
     ],
     "vehicles": [
