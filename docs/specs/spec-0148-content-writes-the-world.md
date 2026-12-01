@@ -85,7 +85,7 @@ A change of blocks is never a premise (ADR-0041 §4.3): it is read or bounded, h
 
 A play's premise never stands where this step derives the fact: a condition an entry atom makes derived (§7) is one a play naming it in `then` is refused for (`DW1163`, spec-0147 §3.1), unchanged.
 
-A frame the author declared is the author's word. Nothing in this step proves it; the trial of ADR-0041 step 4 is what fails when a cell changes outside it, and until then the build prints every declared frame as unproven (§13).
+A frame the author declared is the author's word. Nothing in this step proves it, and no trial does: a trial (spec-0149) watches the cells around a play's steps, not a frame, so the release comparison of ADR-0041 §4.9 is what would fail when a cell changes outside it. The build prints every declared frame as unproven (§13), and the staging gate, which refuses a premise untried or red, reads no frame. (Corrected once trials landed: this said the trial of step 4 would hold a frame.)
 
 ### 3.2 What spec-0147 handed this step, and where each goes **[authored; the game read where marked]**
 
@@ -122,6 +122,7 @@ A clause is read in the form its row names when its target is named or offset, i
 - **The dated region model** (`dated_writes`, `RegionEvents`): a certain write under a forced root is a forced event at that step; every other is the unforced event the model already has — a fill assumed to stand from the first step and never credited as footing, an opening never credited.
 - **What a cell may hold** (`Write`, `runtime_writes`, `possible`): every block an authored write may lay, in every cell it may lay it, beside every block the engine's own writes may. This account lives in `compiler::sculk` and is read by the signal rule, the sculk proofs and the light fixtures; it moves, unchanged, to a module of its own, `compiler::mayhold`, since it belongs to the cell and not to one family of blocks.
 - **The validation worlds**: the world written for a story state holds every read write dated at or before it, as it holds the engine's.
+- **A trial** (spec-0149): its establishment completes each step in front of a play by the engine's own completion function, which runs the `run` that reaches an authored write, so the trial's server holds every dated write as a player's does; its watch takes the cells a `run` in the bundle that answers the play can lay — every read write and declared frame of a function the `run` reaches — as the engine's own, as it takes the verb's (`Account::boxes_under_run`). (Added when trials landed beside this step.)
 
 The account is per cell. Where the region model keys a write by the region a verb named, an authored write that covers a gate's or a way's cells is decomposed onto them, so that a `shut` way whose cells an authored `fill` clears is shut before the write's step and open after it.
 
