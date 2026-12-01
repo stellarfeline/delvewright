@@ -43,11 +43,18 @@ pub enum Reading {
     Place,
     /// An item a member holds.
     Holding,
+    /// The state of a block a member acts on (spec-0148 §7.1).
+    Entry,
 }
 
 impl Reading {
     /// Every reading, in the table's order.
-    pub const ALL: [Reading; 3] = [Reading::Story, Reading::Place, Reading::Holding];
+    pub const ALL: [Reading; 4] = [
+        Reading::Story,
+        Reading::Place,
+        Reading::Holding,
+        Reading::Entry,
+    ];
 
     /// The reading's name as the table spells it.
     pub fn word(self) -> &'static str {
@@ -55,6 +62,7 @@ impl Reading {
             Reading::Story => "story",
             Reading::Place => "place",
             Reading::Holding => "holding",
+            Reading::Entry => "entry",
         }
     }
 
@@ -149,7 +157,8 @@ impl AtomTable {
             }
             let reading = Reading::parse(cols[1]).ok_or_else(|| {
                 format!(
-                    "line {line}: no reading `{}`; a row states `story`, `place` or `holding`, \
+                    "line {line}: no reading `{}`; a row states `story`, `place`, `holding` or \
+                     `entry`, \
                      and a clause end no row names is opaque",
                     cols[1]
                 )
@@ -257,6 +266,9 @@ pub trait Names {
     /// The place whose `{{within:…}}` name expands to exactly these selector
     /// arguments, if one does.
     fn place(&self, selector_args: &str) -> Option<String>;
+    /// The point whose `{{pos:…}}` name expands to exactly these coordinate
+    /// tokens (space-joined), if one does.
+    fn pos(&self, tokens: &str) -> Option<String>;
 }
 
 /// An integer range as `matches` takes it: both bounds inclusive, either
@@ -371,6 +383,12 @@ pub enum Form {
         /// The item id, namespaced.
         item: String,
     },
+    /// `if|unless block {{pos:<anchor>}} <id>[<property>=<value>]`: one bare
+    /// block id with exactly one property, no tag and no data, whose
+    /// behaviour row has an input of a member set the property to the value
+    /// the condition needs (spec-0148 §7.1). An `unless` of a property with
+    /// more than two values is opaque.
+    Entry(delvewright_dsl::EntryAtom),
     /// Nothing the engine reads.
     Opaque(Opacity),
 }
@@ -695,7 +713,123 @@ fn form_of(
                 None => opaque("the item predicate is not one bare item id"),
             }
         }
+        Reading::Entry => entry_form(clause, polarity, names),
     }
+}
+
+/// **The form of a `block` clause** (spec-0148 §7.1, §7.2, §7.3): the point
+/// one `{{pos:…}}` name, the block one bare id with exactly one property; and
+/// the table's half of the reading — an input of a member sets the property
+/// to the value the condition needs, every input of the block's `set_by` is
+/// read, and the value is not one only a blow or a burst makes. The cell's
+/// half (the block as assembled, nothing else writing it) is the build's
+/// (`compiler::entry`).
+fn entry_form(clause: &Clause, polarity: Polarity, names: &dyn Names) -> Form {
+    use delvewright_dsl::blockshape::{InputSets, PlayerInput, TouchBy, block_set_by, block_sets};
+    let opaque = |why: &'static str| Form::Opaque(Opacity::Form(why));
+    let Some(pos) = clause.step("pos").map(|s| s.tokens.join(" ")) else {
+        return opaque("the clause end has no position");
+    };
+    let Some(anchor) = names.pos(&pos) else {
+        return opaque("the position is not one `{{pos:…}}` name and nothing else");
+    };
+    let Some(pred) = clause.arg("block") else {
+        return opaque("the clause end has no block");
+    };
+    let Some((block, property, asked)) = one_property(pred) else {
+        return opaque(
+            "the block is not one bare id with exactly one property, no tag and no data \
+             (`minecraft:lever[powered=true]`)",
+        );
+    };
+    let values = delvewright_dsl::blocks::BlockRegistry::v1_21_11().values(&block, &property);
+    if !values.iter().any(|v| *v == asked) {
+        return opaque("the block has no such property, or the property no such value");
+    }
+    let value = match polarity {
+        Polarity::If => asked,
+        Polarity::Unless => match values {
+            [a, b] => if *a == asked { b.clone() } else { a.clone() },
+            _ => {
+                return opaque(
+                    "an `unless` of a property with more than two values is any of several",
+                );
+            }
+        },
+    };
+    // §7.3: a block an input sets in a way the table does not read may be in
+    // any state, so nothing over it is an entry.
+    let set_by = block_set_by(&block);
+    if set_by
+        .inputs()
+        .any(|i| i != PlayerInput::Strike && block_sets(&block, i) == InputSets::Unread)
+    {
+        return opaque(
+            "the behaviour table does not read what an input sets on the block, so its state \
+             may be anything",
+        );
+    }
+    let mut attained_by = Vec::new();
+    let mut sets_property = false;
+    let mut by_no_act = false;
+    for input in set_by.inputs() {
+        let InputSets::Sets(settings) = block_sets(&block, input) else {
+            continue;
+        };
+        for st in settings.iter().filter(|st| st.property == property) {
+            sets_property = true;
+            // §7.2: a blow never reaches a block in adventure mode, a burst
+            // is never an act the path performs, and a touch an arrow alone
+            // counts is no member's body.
+            let performed = match input {
+                PlayerInput::Use | PlayerInput::Shot => true,
+                PlayerInput::Touch => st.by != Some(TouchBy::Arrow),
+                PlayerInput::Strike | PlayerInput::Burst => false,
+            };
+            if st.values.contains(&value.as_str()) {
+                if performed {
+                    attained_by.push((input, st.hold));
+                } else {
+                    by_no_act = true;
+                }
+            }
+        }
+    }
+    if !sets_property {
+        return opaque("no input of a member sets that property of the block");
+    }
+    if attained_by.is_empty() && by_no_act {
+        return opaque(
+            "only a blow, an arrow lying in it or a wind charge's burst sets that value, and \
+             none is an act a member performs in a delve",
+        );
+    }
+    Form::Entry(delvewright_dsl::EntryAtom {
+        anchor,
+        block,
+        property,
+        value,
+        attained_by,
+    })
+}
+
+/// A block predicate of one bare id and exactly one property
+/// (`lever[powered=true]`), namespaced: `(id, property, value)`.
+fn one_property(token: &str) -> Option<(String, String, String)> {
+    let (id, rest) = token.split_once('[')?;
+    let inner = rest.strip_suffix(']')?;
+    if id.starts_with('#') || inner.contains(['[', ']', '{', '}', ',']) {
+        return None;
+    }
+    let (k, v) = inner.split_once('=')?;
+    let (k, v) = (k.trim(), v.trim());
+    let ok = |s: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    };
+    let block = bare_item(id)?;
+    (ok(k) && ok(v)).then(|| (block, k.to_string(), v.to_string()))
 }
 
 fn who_of(kind: &str, subject: Subject) -> Option<Who> {
@@ -805,6 +939,8 @@ struct ClauseNames {
     scores: Vec<(String, String)>,
     /// Each `{{within:…}}` name's id, with its stand-in.
     withins: Vec<(String, String)>,
+    /// Each `{{pos:…}}` name's id, with its stand-in.
+    poss: Vec<(String, String)>,
 }
 
 impl Names for ClauseNames {
@@ -827,6 +963,12 @@ impl Names for ClauseNames {
             _ => None,
         }
     }
+    fn pos(&self, tokens: &str) -> Option<String> {
+        match self.poss.as_slice() {
+            [(id, stand)] if stand == tokens => Some(id.clone()),
+            _ => None,
+        }
+    }
 }
 
 /// One clause of a condition, its names replaced by what they stand as when
@@ -843,6 +985,7 @@ fn clause_line(c: &delvewright_dsl::Campaign, clause: &str) -> Option<(String, C
     let mut cn = ClauseNames {
         scores: Vec::new(),
         withins: Vec::new(),
+        poss: Vec::new(),
     };
     let (text, _) = names::replace(clause, |n| {
         if n.kind == NameKind::Score && n.id.starts_with("condition/") {
@@ -854,6 +997,7 @@ fn clause_line(c: &delvewright_dsl::Campaign, clause: &str) -> Option<(String, C
                 match n.kind {
                     NameKind::Score => cn.scores.push((n.id.clone(), s.clone())),
                     NameKind::Within => cn.withins.push((n.id.clone(), s.clone())),
+                    NameKind::Pos => cn.poss.push((n.id.clone(), s.clone())),
                     _ => {}
                 }
                 s
@@ -911,6 +1055,7 @@ pub fn clause_atom(
                 item,
                 mainhand: slots == Slots::Mainhand,
             },
+            Form::Entry(e) => ClauseAtom::Entry(e),
             Form::Opaque(o) => ClauseAtom::Opaque {
                 why: opacity_words(&o),
             },
@@ -1076,7 +1221,8 @@ impl Binding {
         let n = |m: &BTreeMap<&'static str, usize>, k: &str| m.get(k).copied().unwrap_or(0);
         format!(
             "condition binding: {} condition(s) — {} party, {} player; {} atom(s): {} story, {} \
-             place, {} holding, {} opaque; standing: {} story-only, {} derived, {} opaque, {} \
+             place, {} holding, {} entry, {} opaque; standing: {} story-only, {} derived, {} \
+             opaque, {} \
              stated; {} gate \
              term(s) at {} of {GATE_SITES} gate sites, {} when objective(s), {} when trigger(s) \
              ({} consequence, {} act, {} free), {} read(s) by name from content; leaned on at {} \
@@ -1088,6 +1234,7 @@ impl Binding {
             n(&self.atoms, "story"),
             n(&self.atoms, "place"),
             n(&self.atoms, "holding"),
+            n(&self.atoms, "entry"),
             n(&self.atoms, "opaque"),
             n(&self.standing, "story-only"),
             n(&self.standing, "derived"),
@@ -1115,6 +1262,21 @@ impl Binding {
                 None => String::new(),
             },
         )
+    }
+}
+
+impl Binding {
+    /// **This binding, with the build's judgement of each entry atom**
+    /// (spec-0148 §7.1): an atom the build finds opaque counts as opaque.
+    pub fn with_entries(mut self, judged: &[crate::compiler::entry::Judged]) -> Binding {
+        let failed = judged.iter().filter(|j| j.why.is_some()).count();
+        if failed > 0 {
+            if let Some(n) = self.atoms.get_mut("entry") {
+                *n -= failed;
+            }
+            *self.atoms.entry("opaque").or_default() += failed;
+        }
+        self
     }
 }
 
@@ -1473,7 +1635,11 @@ pub fn check(
 /// reading and the table row that gave it, its standing, every gate site that
 /// reads it with whether that site leans on it, and the SHA-256 of the
 /// canonical form of the row.
-pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
+pub fn ledger(
+    c: &delvewright_dsl::Campaign,
+    b: &Binding,
+    judged: &[crate::compiler::entry::Judged],
+) -> serde_json::Value {
     use serde_json::json;
     let t = delvewright_dsl::Conditions::of(c);
     let mut readers: BTreeMap<String, Vec<serde_json::Value>> = BTreeMap::new();
@@ -1524,7 +1690,8 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
             let clauses: Vec<serde_json::Value> = d
                 .test
                 .iter()
-                .map(|clause| {
+                .enumerate()
+                .map(|(k, clause)| {
                     let row = clause_line(c, clause).and_then(|(line, cn)| {
                         let r = read_clause(
                             CommandTree::pinned(),
@@ -1539,7 +1706,20 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
                         Some(a.end.join(" "))
                     });
                     let atom = clause_atom(c, d.subject, clause);
-                    json!({ "clause": clause, "reading": atom.word(), "row": row })
+                    // spec-0148 §7.1: an entry atom the build finds opaque
+                    // says so, with which of the two conditions failed.
+                    let build = judged
+                        .iter()
+                        .find(|j| j.condition == d.id.as_str() && j.clause == k);
+                    match (&atom, build.and_then(|j| j.why.as_deref())) {
+                        (delvewright_dsl::ClauseAtom::Entry(_), Some(why)) => {
+                            json!({ "clause": clause, "reading": "opaque", "row": row, "why": why })
+                        }
+                        (delvewright_dsl::ClauseAtom::Opaque { why }, _) => {
+                            json!({ "clause": clause, "reading": atom.word(), "row": row, "why": why })
+                        }
+                        _ => json!({ "clause": clause, "reading": atom.word(), "row": row }),
+                    }
                 })
                 .collect();
             let mut row = json!({
@@ -1567,6 +1747,7 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
             "story": n(&b.atoms, "story"),
             "place": n(&b.atoms, "place"),
             "holding": n(&b.atoms, "holding"),
+            "entry": n(&b.atoms, "entry"),
             "opaque": n(&b.atoms, "opaque"),
         },
         "standing": {
@@ -2009,6 +2190,9 @@ mod tests {
         }
         fn place(&self, args: &str) -> Option<String> {
             (args == WITHIN).then(|| "area/pen".to_string())
+        }
+        fn pos(&self, tokens: &str) -> Option<String> {
+            (tokens == "0 0 0").then(|| "lever-a".to_string())
         }
     }
 

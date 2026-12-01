@@ -53,62 +53,85 @@ impl Write {
 /// rule here reads, so they are not carried.
 pub fn runtime_writes(plan: &Plan) -> Vec<Write> {
     let mut out: BTreeSet<Write> = BTreeSet::new();
+    each_write(plan, &mut |region, block, label| {
+        if let Some(block) = block {
+            out.insert(Write {
+                region,
+                block: block.to_string(),
+                label: label(),
+            });
+        }
+    });
+    out.into_iter().collect()
+}
+
+/// **Every runtime write that may reach `c`, a clear included** (spec-0148
+/// §7.1): each in words, sorted and deduplicated. What an entry atom asks of
+/// the account: a cell anything may write is no cell a condition can read a
+/// member's act off.
+pub fn writers_of(plan: &Plan, c: [i32; 3]) -> Vec<String> {
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    each_write(plan, &mut |region, block, label| {
+        let (a, b) = region;
+        if (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i])) {
+            out.insert(match block {
+                Some(b) => format!("{} (laying `{b}`)", label()),
+                None => format!("{} (clearing it)", label()),
+            });
+        }
+    });
+    out.into_iter().collect()
+}
+
+/// The one enumeration of the account's sources: every runtime write, with
+/// its box, the block it lays (`None` for a clear) and its words, made only
+/// when asked.
+fn each_write(
+    plan: &Plan,
+    f: &mut dyn FnMut(([i32; 3], [i32; 3]), Option<&str>, &dyn Fn() -> String),
+) {
     crate::compiler::plan::for_each_gate_effect(plan.campaign, &mut |site, e| {
         for (region, _, block) in crate::compiler::plan::effect_writes(e, &plan.anchors, &plan.ways)
         {
-            if let Some(block) = block {
-                out.insert(Write {
-                    region,
-                    block,
-                    label: format!("`{}` at `{}`", e.verb.tag(), site.path),
-                });
-            }
+            f(region, block.as_deref(), &|| {
+                format!("`{}` at `{}`", e.verb.tag(), site.path)
+            });
         }
     });
     for ev in plan.region_events.iter() {
-        if let Some(b) = ev.block() {
-            out.insert(Write {
-                region: ev.region,
-                block: b.to_string(),
-                label: format!(
-                    "a runtime write laying `{b}` at critical-path step {}",
-                    ev.fire_step
-                ),
-            });
-        }
+        f(ev.region, ev.block(), &|| match ev.block() {
+            Some(b) => format!(
+                "a runtime write laying `{b}` at critical-path step {}",
+                ev.fire_step
+            ),
+            None => format!("a runtime write at critical-path step {}", ev.fire_step),
+        });
     }
     // spec-0148 §4.2: every block a campaign's own line may lay, read or
     // bounded, whatever its certainty — a write that may never fire may still
     // have fired.
     for w in &plan.authored.writes {
         for (region, _, block) in &w.writes {
-            if let Some(block) = block {
-                out.insert(Write {
-                    region: *region,
-                    block: block.clone(),
-                    label: format!("the content line {}", w.words()),
-                });
-            }
-        }
-    }
-    // spec-0148 §5: every block a frame may lay, in every cell of it.
-    for f in &plan.region_events.frames {
-        for block in &f.blocks {
-            out.insert(Write {
-                region: f.region,
-                block: block.clone(),
-                label: f.label.clone(),
+            f(*region, block.as_deref(), &|| {
+                format!("the content line {}", w.words())
             });
         }
     }
+    // spec-0148 §5: every block a frame may lay, in every cell of it; a frame
+    // that lays none may still clear.
+    for fr in &plan.region_events.frames {
+        if fr.blocks.is_empty() {
+            f(fr.region, None, &|| fr.label.clone());
+        }
+        for block in &fr.blocks {
+            f(fr.region, Some(block), &|| fr.label.clone());
+        }
+    }
     for g in &plan.timed_gates {
-        out.insert(Write {
-            region: g.gate_region,
-            block: g.gate_block.clone(),
-            label: format!("timed gate `{}` closed", g.id),
+        f(g.gate_region, Some(&g.gate_block), &|| {
+            format!("timed gate `{}` closed", g.id)
         });
     }
-    out.into_iter().collect()
 }
 
 /// Every block a cell may hold: the as-placed one (air when the map holds

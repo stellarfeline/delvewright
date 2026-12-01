@@ -9,7 +9,10 @@ behaviour classes of ADR-0041 §4.3. Four columns:
 - `set_by` — the inputs of a player that may set a block of this id, drawn from
   `use` (`BlockBehaviour.useWithoutItem`, `BlockBehaviour.useItemOn`), `touch`
   (`BlockBehaviour.entityInside`, `Block.stepOn`, `Block.fallOn`), `strike`
-  (`BlockBehaviour.attack`) and `shot` (`BlockBehaviour.onProjectileHit`); `-`
+  (`BlockBehaviour.attack`), `shot` (`BlockBehaviour.onProjectileHit`) and `burst`
+  (`BlockBehaviour.onExplosionHit`, which a wind charge's burst reaches with
+  `Explosion.canTriggerBlocks()` true: `WindCharge.explode` and
+  `BreezeWindCharge.explode` pass `Level.ExplosionInteraction.TRIGGER`); `-`
   for none. An input is in the set when one of its hooks, as the block's class
   or an ancestor below `BlockBehaviour` declares it, reaches a call that sets a
   block (`LevelWriter.setBlock`, `removeBlock`, `destroyBlock` or
@@ -108,6 +111,7 @@ INPUTS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     ("touch", ((dr.CLASS_BEHAVIOUR, "entityInside"), (CLASS_BLOCK, "stepOn"), (CLASS_BLOCK, "fallOn"))),
     ("strike", ((dr.CLASS_BEHAVIOUR, "attack"),)),
     ("shot", ((dr.CLASS_BEHAVIOUR, "onProjectileHit"),)),
+    ("burst", ((dr.CLASS_BEHAVIOUR, "onExplosionHit"),)),
 )
 SETTERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (CLASS_LEVEL_WRITER, ("setBlock", "removeBlock", "destroyBlock")),
@@ -148,14 +152,15 @@ POWER = tuple(str(i) for i in range(1, 16))
 def _by_hand(probe: str) -> Reading:
     def read(p: dict[str, str]) -> dict[str, str | list[Setting]]:
         if p[probe] == "true":
-            return {"use": [("open", BOOL, "stays", None)]}
-        return {"use": "none"}
+            return {"use": [("open", BOOL, "stays", None)], "burst": [("open", BOOL, "stays", None)]}
+        return {"use": "none", "burst": "none"}
 
     return read
 
 
 def _button(p: dict[str, str]) -> dict[str, str | list[Setting]]:
-    out: dict[str, str | list[Setting]] = {"use": [("powered", ("true",), f"lapses={p['button_ticks']}", None)]}
+    pressed: list[Setting] = [("powered", ("true",), f"lapses={p['button_ticks']}", None)]
+    out: dict[str, str | list[Setting]] = {"use": pressed, "burst": pressed}
     out["touch"] = [("powered", ("true",), "while", "arrow")] if p["button_arrows"] == "true" else "none"
     return out
 
@@ -167,9 +172,10 @@ def _plate(p: dict[str, str]) -> dict[str, str | list[Setting]]:
 
 SETS: dict[str, tuple[Reading, str]] = {
     B + "LeverBlock": (
-        lambda p: {"use": [("powered", BOOL, "stays", None)]},
+        lambda p: {"use": [("powered", BOOL, "stays", None)], "burst": [("powered", BOOL, "stays", None)]},
         "useWithoutItem calls pull, which cycles POWERED and calls Level.setBlock(pos, state, 3);"
-        " nothing schedules it back",
+        " nothing schedules it back. onExplosionHit calls pull when Explosion.canTriggerBlocks(),"
+        " then BlockBehaviour.onExplosionHit, which removes nothing under TRIGGER_BLOCK",
     ),
     B + "ButtonBlock": (
         _button,
@@ -177,7 +183,8 @@ SETS: dict[str, tuple[Reading, str]] = {
         " Level.setBlock, scheduleTick(ticksToStayPressed); tick calls checkPressed, which sets"
         " POWERED to whether an AbstractArrow lies in the shape when"
         " type.canButtonBeActivatedByArrows(), else false. entityInside returns unless"
-        " canButtonBeActivatedByArrows() and not POWERED, then checkPressed",
+        " canButtonBeActivatedByArrows() and not POWERED, then checkPressed. onExplosionHit calls"
+        " press when Explosion.canTriggerBlocks() and not POWERED",
     ),
     B + "PressurePlateBlock": (
         _plate,
@@ -195,26 +202,41 @@ SETS: dict[str, tuple[Reading, str]] = {
     B + "DoorBlock": (
         _by_hand("door_by_hand"),
         "useWithoutItem returns PASS unless type.canOpenByHand(), else cycles OPEN and calls"
-        " Level.setBlock(pos, state, 10); nothing schedules it back (docs/reference/doors-by-hand.md)",
+        " Level.setBlock(pos, state, 10); nothing schedules it back (docs/reference/doors-by-hand.md)."
+        " onExplosionHit calls setOpen(!OPEN) when Explosion.canTriggerBlocks(), HALF is LOWER,"
+        " type.canOpenByHand() and not POWERED",
     ),
     B + "TrapDoorBlock": (
         _by_hand("trapdoor_by_hand"),
         "useWithoutItem returns PASS unless type.canOpenByHand(), else toggle: cycles OPEN and"
-        " calls Level.setBlock(pos, state, 2)",
+        " calls Level.setBlock(pos, state, 2). onExplosionHit calls toggle when"
+        " Explosion.canTriggerBlocks(), type.canOpenByHand() and not POWERED",
     ),
     B + "FenceGateBlock": (
-        lambda p: {"use": [("open", BOOL, "stays", None), ("facing", HORIZONTAL, "stays", None)]},
+        lambda p: {
+            "use": [("open", BOOL, "stays", None), ("facing", HORIZONTAL, "stays", None)],
+            "burst": [("open", BOOL, "stays", None)],
+        },
         "useWithoutItem consults no set type: open, it sets OPEN false; shut, it sets OPEN true and,"
         " when the player faces the gate's FACING's opposite, FACING to the player's facing; then"
-        " Level.setBlock(pos, state, 10)",
+        " Level.setBlock(pos, state, 10). onExplosionHit, when Explosion.canTriggerBlocks() and not"
+        " POWERED, sets OPEN to its negation and calls Level.setBlockAndUpdate; FACING is untouched",
     ),
     B + "WeatheringCopperDoorBlock": (
         _by_hand("door_by_hand"),
-        "declares no use hook: DoorBlock.useWithoutItem, as for DoorBlock",
+        "declares no use or explosion hook: DoorBlock's, as for DoorBlock",
     ),
     B + "WeatheringCopperTrapDoorBlock": (
         _by_hand("trapdoor_by_hand"),
-        "declares no use hook: TrapDoorBlock.useWithoutItem, as for TrapDoorBlock",
+        "declares no use or explosion hook: TrapDoorBlock's, as for TrapDoorBlock",
+    ),
+    B + "TargetBlock": (
+        lambda p: {"shot": [("power", POWER, "lapses=8", None)]},
+        "onProjectileHit calls updateRedstoneOutput: getRedstoneStrength is"
+        " max(1, ceil(15 * clamp((0.5 - the hit's greatest axis distance from the face centre) / 0.5,"
+        " 0, 1))), so 1 to 15; unless a tick is scheduled, setOutputPower sets OUTPUT_POWER and"
+        " scheduleTick(20 for an AbstractArrow, 8 for any other projectile); tick sets OUTPUT_POWER"
+        " to 0. The hold is the shorter",
     ),
 }
 
@@ -259,7 +281,6 @@ SETS_UNREAD: set[str] = {
     B + "RespawnAnchorBlock",
     B + "SculkShriekerBlock",
     B + "SweetBerryBushBlock",
-    B + "TargetBlock",
     B + "TntBlock",
     B + "TorchflowerCropBlock",
     B + "TripWireBlock",
@@ -872,7 +893,8 @@ def generate(work: pathlib.Path) -> tuple[str, str]:
         "#   set_by  the inputs of a player that may set a block of this id: `use`",
         "#           (BlockBehaviour.useWithoutItem, useItemOn), `touch` (BlockBehaviour.entityInside,",
         "#           Block.stepOn, Block.fallOn), `strike` (BlockBehaviour.attack), `shot`",
-        "#           (BlockBehaviour.onProjectileHit); `-` for none. An input is in the set when",
+        "#           (BlockBehaviour.onProjectileHit), `burst` (BlockBehaviour.onExplosionHit, under a",
+        "#           wind charge's burst); `-` for none. An input is in the set when",
         "#           one of its hooks, as the block's class or an ancestor below BlockBehaviour",
         "#           declares it, reaches LevelWriter.setBlock / removeBlock / destroyBlock or",
         "#           Level.setBlockAndUpdate on a receiver assignable to LevelWriter, through",

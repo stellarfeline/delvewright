@@ -4,7 +4,8 @@
 #   set_by  the inputs of a player that may set a block of this id: `use`
 #           (BlockBehaviour.useWithoutItem, useItemOn), `touch` (BlockBehaviour.entityInside,
 #           Block.stepOn, Block.fallOn), `strike` (BlockBehaviour.attack), `shot`
-#           (BlockBehaviour.onProjectileHit); `-` for none. An input is in the set when
+#           (BlockBehaviour.onProjectileHit), `burst` (BlockBehaviour.onExplosionHit, under a
+#           wind charge's burst); `-` for none. An input is in the set when
 #           one of its hooks, as the block's class or an ancestor below BlockBehaviour
 #           declares it, reaches LevelWriter.setBlock / removeBlock / destroyBlock or
 #           Level.setBlockAndUpdate on a receiver assignable to LevelWriter, through
@@ -27,19 +28,19 @@
 #   server mappings sha1 5621e9253f05fd57872bbe7f8ddf5f9a7d525955
 # Regenerate with tools/maintenance/dump-block-behaviour.py; --check diffs against this file.
 #
-# 1166 blocks; 225 set by an input of a player; use 186, touch 49, strike 3, shot 42;
+# 1166 blocks; 225 set by an input of a player; use 186, touch 49, strike 3, shot 42, burst 103;
 # 235 methods over 418 classes set a block.
-# sets: 225 blocks found, 85 read, 140 unread; 9 classes read, 46 unread.
+# sets: 225 blocks found, 86 read, 139 unread; 10 classes read, 45 unread.
 # self: the measures found flows 417, falls 26, breaks 336, random 107, scheduled 59; 61 tick methods, 1 read; 138 rows unread;
 #       rows by class: breaks 336, falls 26, flows 417, rests 476, unread 138.
 # kept: 114 readers found, 54 read, 60 unread; 5 classes read, 32 unread.
 # Ticks a block schedules whose chain declares no tick method, each its fluid's (`flows`): lava.tick, water.tick.
 #
 # block<TAB>set_by<TAB>sets<TAB>self<TAB>kept
-minecraft:acacia_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:acacia_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:acacia_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:acacia_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:acacia_fence	-	-	flows[waterlogged=true]	-
-minecraft:acacia_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:acacia_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:acacia_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:acacia_leaves	-	-	flows[waterlogged=true],unread	-
 minecraft:acacia_log	-	-	rests	-
@@ -50,7 +51,7 @@ minecraft:acacia_shelf	-	-	flows[waterlogged=true]	unread
 minecraft:acacia_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:acacia_slab	-	-	flows[waterlogged=true]	-
 minecraft:acacia_stairs	-	-	flows[waterlogged=true]	-
-minecraft:acacia_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:acacia_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:acacia_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:acacia_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:acacia_wood	-	-	rests	-
@@ -72,10 +73,10 @@ minecraft:azalea_leaves	-	-	flows[waterlogged=true],unread	-
 minecraft:azure_bluet	-	-	breaks	-
 minecraft:bamboo	-	-	breaks,unread	-
 minecraft:bamboo_block	-	-	rests	-
-minecraft:bamboo_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:bamboo_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:bamboo_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:bamboo_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:bamboo_fence	-	-	flows[waterlogged=true]	-
-minecraft:bamboo_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:bamboo_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:bamboo_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:bamboo_mosaic	-	-	rests	-
 minecraft:bamboo_mosaic_slab	-	-	flows[waterlogged=true]	-
@@ -87,7 +88,7 @@ minecraft:bamboo_shelf	-	-	flows[waterlogged=true]	unread
 minecraft:bamboo_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:bamboo_slab	-	-	flows[waterlogged=true]	-
 minecraft:bamboo_stairs	-	-	flows[waterlogged=true]	-
-minecraft:bamboo_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:bamboo_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:bamboo_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:bamboo_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:barrel	-	-	rests	-
@@ -101,10 +102,10 @@ minecraft:beetroots	touch	touch=unread	breaks,unread	-
 minecraft:bell	-	-	breaks	unread
 minecraft:big_dripleaf	touch,shot	touch=unread;shot=unread	flows[waterlogged=true],breaks	unread
 minecraft:big_dripleaf_stem	-	-	flows[waterlogged=true],breaks	-
-minecraft:birch_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:birch_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:birch_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:birch_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:birch_fence	-	-	flows[waterlogged=true]	-
-minecraft:birch_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:birch_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:birch_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:birch_leaves	-	-	flows[waterlogged=true],unread	-
 minecraft:birch_log	-	-	rests	-
@@ -115,14 +116,14 @@ minecraft:birch_shelf	-	-	flows[waterlogged=true]	unread
 minecraft:birch_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:birch_slab	-	-	flows[waterlogged=true]	-
 minecraft:birch_stairs	-	-	flows[waterlogged=true]	-
-minecraft:birch_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:birch_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:birch_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:birch_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:birch_wood	-	-	rests	-
 minecraft:black_banner	-	-	breaks	-
 minecraft:black_bed	use	use=unread	rests	-
-minecraft:black_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:black_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:black_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:black_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:black_carpet	-	-	breaks	-
 minecraft:black_concrete	-	-	rests	-
 minecraft:black_concrete_powder	-	-	falls	-
@@ -140,8 +141,8 @@ minecraft:blackstone_wall	-	-	flows[waterlogged=true]	-
 minecraft:blast_furnace	-	-	rests	-
 minecraft:blue_banner	-	-	breaks	-
 minecraft:blue_bed	use	use=unread	rests	-
-minecraft:blue_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:blue_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:blue_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:blue_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:blue_carpet	-	-	breaks	-
 minecraft:blue_concrete	-	-	rests	-
 minecraft:blue_concrete_powder	-	-	falls	-
@@ -167,8 +168,8 @@ minecraft:brick_wall	-	-	flows[waterlogged=true]	-
 minecraft:bricks	-	-	rests	-
 minecraft:brown_banner	-	-	breaks	-
 minecraft:brown_bed	use	use=unread	rests	-
-minecraft:brown_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:brown_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:brown_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:brown_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:brown_carpet	-	-	breaks	-
 minecraft:brown_concrete	-	-	rests	-
 minecraft:brown_concrete_powder	-	-	falls	-
@@ -194,8 +195,8 @@ minecraft:cake	use	use=unread	breaks	-
 minecraft:calcite	-	-	rests	-
 minecraft:calibrated_sculk_sensor	-	-	flows[waterlogged=true]	unread
 minecraft:campfire	shot	shot=unread	flows[waterlogged=true]	-
-minecraft:candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:carrots	touch	touch=unread	breaks,unread	-
 minecraft:cartography_table	-	-	rests	-
 minecraft:carved_pumpkin	-	-	rests	-
@@ -204,10 +205,10 @@ minecraft:cave_air	-	-	rests	-
 minecraft:cave_vines	-	-	breaks,unread	-
 minecraft:cave_vines_plant	-	-	breaks	-
 minecraft:chain_command_block	-	-	rests	unread
-minecraft:cherry_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:cherry_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:cherry_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:cherry_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:cherry_fence	-	-	flows[waterlogged=true]	-
-minecraft:cherry_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:cherry_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:cherry_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:cherry_leaves	-	-	flows[waterlogged=true],unread	-
 minecraft:cherry_log	-	-	rests	-
@@ -218,7 +219,7 @@ minecraft:cherry_shelf	-	-	flows[waterlogged=true]	unread
 minecraft:cherry_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:cherry_slab	-	-	flows[waterlogged=true]	-
 minecraft:cherry_stairs	-	-	flows[waterlogged=true]	-
-minecraft:cherry_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:cherry_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:cherry_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:cherry_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:cherry_wood	-	-	rests	-
@@ -262,13 +263,13 @@ minecraft:copper_block	-	-	unread	-
 minecraft:copper_bulb	-	-	unread	unread
 minecraft:copper_chain	-	-	flows[waterlogged=true],unread	-
 minecraft:copper_chest	-	-	flows[waterlogged=true],unread	-
-minecraft:copper_door	use	use=open:true|false:stays	breaks,unread	keeps[powered=false]
+minecraft:copper_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks,unread	keeps[powered=false]
 minecraft:copper_golem_statue	use	use=unread	flows[waterlogged=true],unread	-
 minecraft:copper_grate	-	-	flows[waterlogged=true],unread	-
 minecraft:copper_lantern	-	-	flows[waterlogged=true],breaks,unread	-
 minecraft:copper_ore	-	-	rests	-
 minecraft:copper_torch	-	-	breaks	-
-minecraft:copper_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true],unread	keeps[powered=false]
+minecraft:copper_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true],unread	keeps[powered=false]
 minecraft:copper_wall_torch	-	-	breaks	-
 minecraft:cornflower	-	-	breaks	-
 minecraft:cracked_deepslate_bricks	-	-	rests	-
@@ -281,10 +282,10 @@ minecraft:crafting_table	-	-	rests	-
 minecraft:creaking_heart	-	-	rests	-
 minecraft:creeper_head	-	-	rests	unread
 minecraft:creeper_wall_head	-	-	rests	unread
-minecraft:crimson_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:crimson_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:crimson_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:crimson_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:crimson_fence	-	-	flows[waterlogged=true]	-
-minecraft:crimson_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:crimson_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:crimson_fungus	-	-	breaks	-
 minecraft:crimson_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:crimson_hyphae	-	-	rests	-
@@ -297,7 +298,7 @@ minecraft:crimson_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:crimson_slab	-	-	flows[waterlogged=true]	-
 minecraft:crimson_stairs	-	-	flows[waterlogged=true]	-
 minecraft:crimson_stem	-	-	rests	-
-minecraft:crimson_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:crimson_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:crimson_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:crimson_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:crying_obsidian	-	-	rests	-
@@ -310,8 +311,8 @@ minecraft:cut_sandstone	-	-	rests	-
 minecraft:cut_sandstone_slab	-	-	flows[waterlogged=true]	-
 minecraft:cyan_banner	-	-	breaks	-
 minecraft:cyan_bed	use	use=unread	rests	-
-minecraft:cyan_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:cyan_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:cyan_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:cyan_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:cyan_carpet	-	-	breaks	-
 minecraft:cyan_concrete	-	-	rests	-
 minecraft:cyan_concrete_powder	-	-	falls	-
@@ -324,10 +325,10 @@ minecraft:cyan_wall_banner	-	-	breaks	-
 minecraft:cyan_wool	-	-	rests	-
 minecraft:damaged_anvil	-	-	falls	-
 minecraft:dandelion	-	-	breaks	-
-minecraft:dark_oak_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:dark_oak_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:dark_oak_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:dark_oak_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:dark_oak_fence	-	-	flows[waterlogged=true]	-
-minecraft:dark_oak_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:dark_oak_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:dark_oak_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:dark_oak_leaves	-	-	flows[waterlogged=true],unread	-
 minecraft:dark_oak_log	-	-	rests	-
@@ -338,7 +339,7 @@ minecraft:dark_oak_shelf	-	-	flows[waterlogged=true]	unread
 minecraft:dark_oak_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:dark_oak_slab	-	-	flows[waterlogged=true]	-
 minecraft:dark_oak_stairs	-	-	flows[waterlogged=true]	-
-minecraft:dark_oak_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:dark_oak_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:dark_oak_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:dark_oak_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:dark_oak_wood	-	-	rests	-
@@ -421,11 +422,11 @@ minecraft:exposed_copper_bars	-	-	flows[waterlogged=true],unread	-
 minecraft:exposed_copper_bulb	-	-	unread	unread
 minecraft:exposed_copper_chain	-	-	flows[waterlogged=true],unread	-
 minecraft:exposed_copper_chest	-	-	flows[waterlogged=true],unread	-
-minecraft:exposed_copper_door	use	use=open:true|false:stays	breaks,unread	keeps[powered=false]
+minecraft:exposed_copper_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks,unread	keeps[powered=false]
 minecraft:exposed_copper_golem_statue	use	use=unread	flows[waterlogged=true],unread	-
 minecraft:exposed_copper_grate	-	-	flows[waterlogged=true],unread	-
 minecraft:exposed_copper_lantern	-	-	flows[waterlogged=true],breaks,unread	-
-minecraft:exposed_copper_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true],unread	keeps[powered=false]
+minecraft:exposed_copper_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true],unread	keeps[powered=false]
 minecraft:exposed_cut_copper	-	-	unread	-
 minecraft:exposed_cut_copper_slab	-	-	flows[waterlogged=true],unread	-
 minecraft:exposed_cut_copper_stairs	-	-	flows[waterlogged=true],unread	-
@@ -460,8 +461,8 @@ minecraft:grass_block	-	-	unread	-
 minecraft:gravel	-	-	falls	-
 minecraft:gray_banner	-	-	breaks	-
 minecraft:gray_bed	use	use=unread	rests	-
-minecraft:gray_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:gray_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:gray_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:gray_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:gray_carpet	-	-	breaks	-
 minecraft:gray_concrete	-	-	rests	-
 minecraft:gray_concrete_powder	-	-	falls	-
@@ -474,8 +475,8 @@ minecraft:gray_wall_banner	-	-	breaks	-
 minecraft:gray_wool	-	-	rests	-
 minecraft:green_banner	-	-	breaks	-
 minecraft:green_bed	use	use=unread	rests	-
-minecraft:green_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:green_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:green_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:green_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:green_carpet	-	-	breaks	-
 minecraft:green_concrete	-	-	rests	-
 minecraft:green_concrete_powder	-	-	falls	-
@@ -509,16 +510,16 @@ minecraft:infested_stone_bricks	-	-	rests	-
 minecraft:iron_bars	-	-	flows[waterlogged=true]	-
 minecraft:iron_block	-	-	rests	-
 minecraft:iron_chain	-	-	flows[waterlogged=true]	-
-minecraft:iron_door	use	use=none	breaks	keeps[powered=false]
+minecraft:iron_door	use,burst	use=none;burst=none	breaks	keeps[powered=false]
 minecraft:iron_ore	-	-	rests	-
-minecraft:iron_trapdoor	use	use=none	flows[waterlogged=true]	keeps[powered=false]
+minecraft:iron_trapdoor	use,burst	use=none;burst=none	flows[waterlogged=true]	keeps[powered=false]
 minecraft:jack_o_lantern	-	-	rests	-
 minecraft:jigsaw	-	-	rests	-
 minecraft:jukebox	-	-	rests	-
-minecraft:jungle_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:jungle_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:jungle_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:jungle_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:jungle_fence	-	-	flows[waterlogged=true]	-
-minecraft:jungle_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:jungle_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:jungle_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:jungle_leaves	-	-	flows[waterlogged=true],unread	-
 minecraft:jungle_log	-	-	rests	-
@@ -529,7 +530,7 @@ minecraft:jungle_shelf	-	-	flows[waterlogged=true]	unread
 minecraft:jungle_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:jungle_slab	-	-	flows[waterlogged=true]	-
 minecraft:jungle_stairs	-	-	flows[waterlogged=true]	-
-minecraft:jungle_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:jungle_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:jungle_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:jungle_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:jungle_wood	-	-	rests	-
@@ -545,12 +546,12 @@ minecraft:lava	-	-	flows,unread	-
 minecraft:lava_cauldron	-	-	rests	-
 minecraft:leaf_litter	-	-	breaks	-
 minecraft:lectern	use	use=unread	rests	-
-minecraft:lever	use	use=powered:true|false:stays	breaks	-
+minecraft:lever	use,burst	use=powered:true|false:stays;burst=powered:true|false:stays	breaks	-
 minecraft:light	use	use=unread	flows[waterlogged=true]	-
 minecraft:light_blue_banner	-	-	breaks	-
 minecraft:light_blue_bed	use	use=unread	rests	-
-minecraft:light_blue_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:light_blue_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:light_blue_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:light_blue_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:light_blue_carpet	-	-	breaks	-
 minecraft:light_blue_concrete	-	-	rests	-
 minecraft:light_blue_concrete_powder	-	-	falls	-
@@ -563,8 +564,8 @@ minecraft:light_blue_wall_banner	-	-	breaks	-
 minecraft:light_blue_wool	-	-	rests	-
 minecraft:light_gray_banner	-	-	breaks	-
 minecraft:light_gray_bed	use	use=unread	rests	-
-minecraft:light_gray_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:light_gray_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:light_gray_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:light_gray_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:light_gray_carpet	-	-	breaks	-
 minecraft:light_gray_concrete	-	-	rests	-
 minecraft:light_gray_concrete_powder	-	-	falls	-
@@ -582,8 +583,8 @@ minecraft:lily_of_the_valley	-	-	breaks	-
 minecraft:lily_pad	touch	touch=unread	breaks	-
 minecraft:lime_banner	-	-	breaks	-
 minecraft:lime_bed	use	use=unread	rests	-
-minecraft:lime_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:lime_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:lime_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:lime_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:lime_carpet	-	-	breaks	-
 minecraft:lime_concrete	-	-	rests	-
 minecraft:lime_concrete_powder	-	-	falls	-
@@ -598,8 +599,8 @@ minecraft:lodestone	-	-	rests	-
 minecraft:loom	-	-	rests	-
 minecraft:magenta_banner	-	-	breaks	-
 minecraft:magenta_bed	use	use=unread	rests	-
-minecraft:magenta_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:magenta_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:magenta_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:magenta_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:magenta_carpet	-	-	breaks	-
 minecraft:magenta_concrete	-	-	rests	-
 minecraft:magenta_concrete_powder	-	-	falls	-
@@ -611,10 +612,10 @@ minecraft:magenta_terracotta	-	-	rests	-
 minecraft:magenta_wall_banner	-	-	breaks	-
 minecraft:magenta_wool	-	-	rests	-
 minecraft:magma_block	-	-	unread	-
-minecraft:mangrove_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:mangrove_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:mangrove_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:mangrove_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:mangrove_fence	-	-	flows[waterlogged=true]	-
-minecraft:mangrove_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:mangrove_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:mangrove_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:mangrove_leaves	-	-	flows[waterlogged=true],unread	-
 minecraft:mangrove_log	-	-	rests	-
@@ -626,7 +627,7 @@ minecraft:mangrove_shelf	-	-	flows[waterlogged=true]	unread
 minecraft:mangrove_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:mangrove_slab	-	-	flows[waterlogged=true]	-
 minecraft:mangrove_stairs	-	-	flows[waterlogged=true]	-
-minecraft:mangrove_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:mangrove_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:mangrove_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:mangrove_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:mangrove_wood	-	-	rests	-
@@ -666,10 +667,10 @@ minecraft:nether_wart_block	-	-	rests	-
 minecraft:netherite_block	-	-	rests	-
 minecraft:netherrack	-	-	rests	-
 minecraft:note_block	use	use=unread	rests	unread
-minecraft:oak_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:oak_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:oak_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:oak_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:oak_fence	-	-	flows[waterlogged=true]	-
-minecraft:oak_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:oak_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:oak_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:oak_leaves	-	-	flows[waterlogged=true],unread	-
 minecraft:oak_log	-	-	rests	-
@@ -680,7 +681,7 @@ minecraft:oak_shelf	-	-	flows[waterlogged=true]	unread
 minecraft:oak_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:oak_slab	-	-	flows[waterlogged=true]	-
 minecraft:oak_stairs	-	-	flows[waterlogged=true]	-
-minecraft:oak_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:oak_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:oak_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:oak_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:oak_wood	-	-	rests	-
@@ -690,8 +691,8 @@ minecraft:ochre_froglight	-	-	rests	-
 minecraft:open_eyeblossom	-	-	breaks,unread	-
 minecraft:orange_banner	-	-	breaks	-
 minecraft:orange_bed	use	use=unread	rests	-
-minecraft:orange_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:orange_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:orange_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:orange_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:orange_carpet	-	-	breaks	-
 minecraft:orange_concrete	-	-	rests	-
 minecraft:orange_concrete_powder	-	-	falls	-
@@ -710,11 +711,11 @@ minecraft:oxidized_copper_bars	-	-	flows[waterlogged=true]	-
 minecraft:oxidized_copper_bulb	-	-	rests	unread
 minecraft:oxidized_copper_chain	-	-	flows[waterlogged=true]	-
 minecraft:oxidized_copper_chest	-	-	flows[waterlogged=true]	-
-minecraft:oxidized_copper_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:oxidized_copper_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:oxidized_copper_golem_statue	use	use=unread	flows[waterlogged=true]	-
 minecraft:oxidized_copper_grate	-	-	flows[waterlogged=true]	-
 minecraft:oxidized_copper_lantern	-	-	flows[waterlogged=true],breaks	-
-minecraft:oxidized_copper_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:oxidized_copper_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:oxidized_cut_copper	-	-	rests	-
 minecraft:oxidized_cut_copper_slab	-	-	flows[waterlogged=true]	-
 minecraft:oxidized_cut_copper_stairs	-	-	flows[waterlogged=true]	-
@@ -724,10 +725,10 @@ minecraft:packed_mud	-	-	rests	-
 minecraft:pale_hanging_moss	-	-	breaks	-
 minecraft:pale_moss_block	-	-	rests	-
 minecraft:pale_moss_carpet	-	-	breaks	-
-minecraft:pale_oak_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:pale_oak_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:pale_oak_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:pale_oak_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:pale_oak_fence	-	-	flows[waterlogged=true]	-
-minecraft:pale_oak_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:pale_oak_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:pale_oak_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:pale_oak_leaves	-	-	flows[waterlogged=true],unread	-
 minecraft:pale_oak_log	-	-	rests	-
@@ -738,7 +739,7 @@ minecraft:pale_oak_shelf	-	-	flows[waterlogged=true]	unread
 minecraft:pale_oak_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:pale_oak_slab	-	-	flows[waterlogged=true]	-
 minecraft:pale_oak_stairs	-	-	flows[waterlogged=true]	-
-minecraft:pale_oak_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:pale_oak_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:pale_oak_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:pale_oak_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:pale_oak_wood	-	-	rests	-
@@ -749,8 +750,8 @@ minecraft:piglin_head	-	-	rests	unread
 minecraft:piglin_wall_head	-	-	rests	unread
 minecraft:pink_banner	-	-	breaks	-
 minecraft:pink_bed	use	use=unread	rests	-
-minecraft:pink_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:pink_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:pink_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:pink_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:pink_carpet	-	-	breaks	-
 minecraft:pink_concrete	-	-	rests	-
 minecraft:pink_concrete_powder	-	-	falls	-
@@ -780,7 +781,7 @@ minecraft:polished_blackstone_brick_slab	-	-	flows[waterlogged=true]	-
 minecraft:polished_blackstone_brick_stairs	-	-	flows[waterlogged=true]	-
 minecraft:polished_blackstone_brick_wall	-	-	flows[waterlogged=true]	-
 minecraft:polished_blackstone_bricks	-	-	rests	-
-minecraft:polished_blackstone_button	use,touch	use=powered:true:lapses=20;touch=none	breaks	-
+minecraft:polished_blackstone_button	use,touch,burst	use=powered:true:lapses=20;touch=none;burst=powered:true:lapses=20	breaks	-
 minecraft:polished_blackstone_pressure_plate	touch	touch=powered:true:while:living	breaks	-
 minecraft:polished_blackstone_slab	-	-	flows[waterlogged=true]	-
 minecraft:polished_blackstone_stairs	-	-	flows[waterlogged=true]	-
@@ -852,8 +853,8 @@ minecraft:pumpkin	use	use=unread	rests	-
 minecraft:pumpkin_stem	-	-	breaks,unread	-
 minecraft:purple_banner	-	-	breaks	-
 minecraft:purple_bed	use	use=unread	rests	-
-minecraft:purple_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:purple_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:purple_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:purple_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:purple_carpet	-	-	breaks	-
 minecraft:purple_concrete	-	-	rests	-
 minecraft:purple_concrete_powder	-	-	falls	-
@@ -879,8 +880,8 @@ minecraft:raw_gold_block	-	-	rests	-
 minecraft:raw_iron_block	-	-	rests	-
 minecraft:red_banner	-	-	breaks	-
 minecraft:red_bed	use	use=unread	rests	-
-minecraft:red_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:red_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:red_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:red_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:red_carpet	-	-	breaks	-
 minecraft:red_concrete	-	-	rests	-
 minecraft:red_concrete_powder	-	-	falls	-
@@ -971,10 +972,10 @@ minecraft:soul_wall_torch	-	-	breaks	-
 minecraft:spawner	-	-	rests	-
 minecraft:sponge	-	-	rests	-
 minecraft:spore_blossom	-	-	breaks	-
-minecraft:spruce_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:spruce_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:spruce_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:spruce_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:spruce_fence	-	-	flows[waterlogged=true]	-
-minecraft:spruce_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:spruce_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:spruce_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:spruce_leaves	-	-	flows[waterlogged=true],unread	-
 minecraft:spruce_log	-	-	rests	-
@@ -985,7 +986,7 @@ minecraft:spruce_shelf	-	-	flows[waterlogged=true]	unread
 minecraft:spruce_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:spruce_slab	-	-	flows[waterlogged=true]	-
 minecraft:spruce_stairs	-	-	flows[waterlogged=true]	-
-minecraft:spruce_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:spruce_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:spruce_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:spruce_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:spruce_wood	-	-	rests	-
@@ -995,7 +996,7 @@ minecraft:stone_brick_slab	-	-	flows[waterlogged=true]	-
 minecraft:stone_brick_stairs	-	-	flows[waterlogged=true]	-
 minecraft:stone_brick_wall	-	-	flows[waterlogged=true]	-
 minecraft:stone_bricks	-	-	rests	-
-minecraft:stone_button	use,touch	use=powered:true:lapses=20;touch=none	breaks	-
+minecraft:stone_button	use,touch,burst	use=powered:true:lapses=20;touch=none;burst=powered:true:lapses=20	breaks	-
 minecraft:stone_pressure_plate	touch	touch=powered:true:while:living	breaks	-
 minecraft:stone_slab	-	-	flows[waterlogged=true]	-
 minecraft:stone_stairs	-	-	flows[waterlogged=true]	-
@@ -1033,7 +1034,7 @@ minecraft:sweet_berry_bush	use	use=unread	breaks,unread	-
 minecraft:tall_dry_grass	-	-	breaks	-
 minecraft:tall_grass	-	-	breaks	-
 minecraft:tall_seagrass	-	-	flows,breaks	-
-minecraft:target	shot	shot=unread	rests	-
+minecraft:target	shot	shot=power:1|2|3|4|5|6|7|8|9|10|11|12|13|14|15:lapses=8	rests	-
 minecraft:terracotta	-	-	rests	-
 minecraft:test_block	-	-	rests	unread
 minecraft:test_instance_block	-	-	rests	-
@@ -1066,10 +1067,10 @@ minecraft:verdant_froglight	-	-	rests	-
 minecraft:vine	-	-	breaks,unread	-
 minecraft:void_air	-	-	rests	-
 minecraft:wall_torch	-	-	breaks	-
-minecraft:warped_button	use,touch	use=powered:true:lapses=30;touch=powered:true:while:arrow	breaks	-
-minecraft:warped_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:warped_button	use,touch,burst	use=powered:true:lapses=30;touch=powered:true:while:arrow;burst=powered:true:lapses=30	breaks	-
+minecraft:warped_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:warped_fence	-	-	flows[waterlogged=true]	-
-minecraft:warped_fence_gate	use	use=open:true|false:stays&facing:north|south|west|east:stays	rests	keeps[powered=false]
+minecraft:warped_fence_gate	use,burst	use=open:true|false:stays&facing:north|south|west|east:stays;burst=open:true|false:stays	rests	keeps[powered=false]
 minecraft:warped_fungus	-	-	breaks	-
 minecraft:warped_hanging_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:warped_hyphae	-	-	rests	-
@@ -1082,7 +1083,7 @@ minecraft:warped_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:warped_slab	-	-	flows[waterlogged=true]	-
 minecraft:warped_stairs	-	-	flows[waterlogged=true]	-
 minecraft:warped_stem	-	-	rests	-
-minecraft:warped_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:warped_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:warped_wall_hanging_sign	-	-	flows[waterlogged=true]	-
 minecraft:warped_wall_sign	-	-	flows[waterlogged=true],breaks	-
 minecraft:warped_wart_block	-	-	rests	-
@@ -1094,11 +1095,11 @@ minecraft:waxed_copper_block	-	-	rests	-
 minecraft:waxed_copper_bulb	-	-	rests	unread
 minecraft:waxed_copper_chain	-	-	flows[waterlogged=true]	-
 minecraft:waxed_copper_chest	-	-	flows[waterlogged=true]	-
-minecraft:waxed_copper_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:waxed_copper_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:waxed_copper_golem_statue	use	use=unread	flows[waterlogged=true]	-
 minecraft:waxed_copper_grate	-	-	flows[waterlogged=true]	-
 minecraft:waxed_copper_lantern	-	-	flows[waterlogged=true],breaks	-
-minecraft:waxed_copper_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:waxed_copper_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:waxed_cut_copper	-	-	rests	-
 minecraft:waxed_cut_copper_slab	-	-	flows[waterlogged=true]	-
 minecraft:waxed_cut_copper_stairs	-	-	flows[waterlogged=true]	-
@@ -1108,11 +1109,11 @@ minecraft:waxed_exposed_copper_bars	-	-	flows[waterlogged=true]	-
 minecraft:waxed_exposed_copper_bulb	-	-	rests	unread
 minecraft:waxed_exposed_copper_chain	-	-	flows[waterlogged=true]	-
 minecraft:waxed_exposed_copper_chest	-	-	flows[waterlogged=true]	-
-minecraft:waxed_exposed_copper_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:waxed_exposed_copper_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:waxed_exposed_copper_golem_statue	use	use=unread	flows[waterlogged=true]	-
 minecraft:waxed_exposed_copper_grate	-	-	flows[waterlogged=true]	-
 minecraft:waxed_exposed_copper_lantern	-	-	flows[waterlogged=true],breaks	-
-minecraft:waxed_exposed_copper_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:waxed_exposed_copper_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:waxed_exposed_cut_copper	-	-	rests	-
 minecraft:waxed_exposed_cut_copper_slab	-	-	flows[waterlogged=true]	-
 minecraft:waxed_exposed_cut_copper_stairs	-	-	flows[waterlogged=true]	-
@@ -1124,11 +1125,11 @@ minecraft:waxed_oxidized_copper_bars	-	-	flows[waterlogged=true]	-
 minecraft:waxed_oxidized_copper_bulb	-	-	rests	unread
 minecraft:waxed_oxidized_copper_chain	-	-	flows[waterlogged=true]	-
 minecraft:waxed_oxidized_copper_chest	-	-	flows[waterlogged=true]	-
-minecraft:waxed_oxidized_copper_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:waxed_oxidized_copper_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:waxed_oxidized_copper_golem_statue	use	use=unread	flows[waterlogged=true]	-
 minecraft:waxed_oxidized_copper_grate	-	-	flows[waterlogged=true]	-
 minecraft:waxed_oxidized_copper_lantern	-	-	flows[waterlogged=true],breaks	-
-minecraft:waxed_oxidized_copper_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:waxed_oxidized_copper_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:waxed_oxidized_cut_copper	-	-	rests	-
 minecraft:waxed_oxidized_cut_copper_slab	-	-	flows[waterlogged=true]	-
 minecraft:waxed_oxidized_cut_copper_stairs	-	-	flows[waterlogged=true]	-
@@ -1139,11 +1140,11 @@ minecraft:waxed_weathered_copper_bars	-	-	flows[waterlogged=true]	-
 minecraft:waxed_weathered_copper_bulb	-	-	rests	unread
 minecraft:waxed_weathered_copper_chain	-	-	flows[waterlogged=true]	-
 minecraft:waxed_weathered_copper_chest	-	-	flows[waterlogged=true]	-
-minecraft:waxed_weathered_copper_door	use	use=open:true|false:stays	breaks	keeps[powered=false]
+minecraft:waxed_weathered_copper_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks	keeps[powered=false]
 minecraft:waxed_weathered_copper_golem_statue	use	use=unread	flows[waterlogged=true]	-
 minecraft:waxed_weathered_copper_grate	-	-	flows[waterlogged=true]	-
 minecraft:waxed_weathered_copper_lantern	-	-	flows[waterlogged=true],breaks	-
-minecraft:waxed_weathered_copper_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
+minecraft:waxed_weathered_copper_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true]	keeps[powered=false]
 minecraft:waxed_weathered_cut_copper	-	-	rests	-
 minecraft:waxed_weathered_cut_copper_slab	-	-	flows[waterlogged=true]	-
 minecraft:waxed_weathered_cut_copper_stairs	-	-	flows[waterlogged=true]	-
@@ -1154,11 +1155,11 @@ minecraft:weathered_copper_bars	-	-	flows[waterlogged=true],unread	-
 minecraft:weathered_copper_bulb	-	-	unread	unread
 minecraft:weathered_copper_chain	-	-	flows[waterlogged=true],unread	-
 minecraft:weathered_copper_chest	-	-	flows[waterlogged=true],unread	-
-minecraft:weathered_copper_door	use	use=open:true|false:stays	breaks,unread	keeps[powered=false]
+minecraft:weathered_copper_door	use,burst	use=open:true|false:stays;burst=open:true|false:stays	breaks,unread	keeps[powered=false]
 minecraft:weathered_copper_golem_statue	use	use=unread	flows[waterlogged=true],unread	-
 minecraft:weathered_copper_grate	-	-	flows[waterlogged=true],unread	-
 minecraft:weathered_copper_lantern	-	-	flows[waterlogged=true],breaks,unread	-
-minecraft:weathered_copper_trapdoor	use	use=open:true|false:stays	flows[waterlogged=true],unread	keeps[powered=false]
+minecraft:weathered_copper_trapdoor	use,burst	use=open:true|false:stays;burst=open:true|false:stays	flows[waterlogged=true],unread	keeps[powered=false]
 minecraft:weathered_cut_copper	-	-	unread	-
 minecraft:weathered_cut_copper_slab	-	-	flows[waterlogged=true],unread	-
 minecraft:weathered_cut_copper_stairs	-	-	flows[waterlogged=true],unread	-
@@ -1169,8 +1170,8 @@ minecraft:wet_sponge	-	-	rests	-
 minecraft:wheat	touch	touch=unread	breaks,unread	-
 minecraft:white_banner	-	-	breaks	-
 minecraft:white_bed	use	use=unread	rests	-
-minecraft:white_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:white_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:white_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:white_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:white_carpet	-	-	breaks	-
 minecraft:white_concrete	-	-	rests	-
 minecraft:white_concrete_powder	-	-	falls	-
@@ -1188,8 +1189,8 @@ minecraft:wither_skeleton_skull	-	-	rests	unread
 minecraft:wither_skeleton_wall_skull	-	-	rests	unread
 minecraft:yellow_banner	-	-	breaks	-
 minecraft:yellow_bed	use	use=unread	rests	-
-minecraft:yellow_candle	use,shot	use=unread;shot=unread	flows[waterlogged=true],breaks	-
-minecraft:yellow_candle_cake	use,shot	use=unread;shot=unread	breaks	-
+minecraft:yellow_candle	use,shot,burst	use=unread;shot=unread;burst=unread	flows[waterlogged=true],breaks	-
+minecraft:yellow_candle_cake	use,shot,burst	use=unread;shot=unread;burst=unread	breaks	-
 minecraft:yellow_carpet	-	-	breaks	-
 minecraft:yellow_concrete	-	-	rests	-
 minecraft:yellow_concrete_powder	-	-	falls	-

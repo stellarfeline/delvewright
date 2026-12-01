@@ -288,6 +288,11 @@ pub enum Step {
         /// The one of them a clause reads in the main hand, where one does:
         /// what the party holds in the hand.
         hand: Option<String>,
+        /// **Each block the party sets for it** (spec-0148 §7.2), in clause
+        /// order: an entry atom whose value an act attains — a use, a shot,
+        /// or a touch the stand's box takes in. An atom that holds as the cell
+        /// is assembled owes no row.
+        sets: Vec<EntrySet>,
     },
     /// Assert a scoreboard objective value.
     AssertComplete {
@@ -296,6 +301,42 @@ pub enum Step {
         /// Expected value.
         value: i32,
     },
+}
+
+/// **One block a `when` step sets** (spec-0148 §7.2): the cell, the block,
+/// the input the party makes there, the property and the value it sets, and
+/// how the value holds. A `use` or a `shot` is made from a stance the build
+/// fixes ([`EntrySet::stance_key`]); a `touch` is made by standing in the
+/// step's place, which the cell's box is part of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntrySet {
+    /// The anchor the clause names.
+    pub anchor: String,
+    /// The block's cell.
+    pub cell: [i32; 3],
+    /// The block id, namespaced.
+    pub block: String,
+    /// The input the party makes.
+    pub input: delvewright_dsl::blockshape::PlayerInput,
+    /// The property set.
+    pub property: String,
+    /// The value it is set to.
+    pub value: String,
+    /// How the value holds.
+    pub hold: delvewright_dsl::blockshape::Hold,
+}
+
+impl EntrySet {
+    /// The key a row's stance is fixed under in [`Plan::act_stances`]: the
+    /// step's own id and the row's index.
+    pub fn stance_key(of: &WhenOf, k: usize) -> String {
+        format!("{}#set-{k}", of.id())
+    }
+
+    /// Whether the value holds only for a stated number of ticks.
+    pub fn lapses(&self) -> bool {
+        matches!(self.hold, delvewright_dsl::blockshape::Hold::Lapses(_))
+    }
 }
 
 /// **What a `when` step waits for** (spec-0145 §5.2, §5.3): one objective
@@ -787,9 +828,16 @@ fn choices_before(
 ///   its steps resolved, and the grant the harness applies whole until it can
 ///   perform one. A format-20 bot would refuse the kind.
 ///
+/// * `22` — a `when` step carries `sets` (spec-0148 §7.2): each block the
+///   party sets for its condition, in order — `{cell, block, input,
+///   property, value, hold, stand?}` — then the cell to stand in. The
+///   harness makes each `use` and `shot` from its `stand` before it goes to
+///   the step's own, and a value that `lapses` from the step's own stand; a
+///   `touch` is the stand. A format-21 bot would refuse the key.
+///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.
-pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 21;
+pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 22;
 
 impl<'a> Plan<'a> {
     /// The EXECUTABLE critical path of one enumerated branch (spec-0025 §3).
@@ -1257,9 +1305,21 @@ fn when_box(
     anchors: &AnchorTable,
     of: &WhenOf,
     places: &[String],
+    plates: &[(String, [i32; 3])],
 ) -> Result<Option<crate::compiler::region_fill::Region>, PlanError> {
     let what = when_words(of);
     let mut acc: Option<crate::compiler::region_fill::Region> = None;
+    // spec-0148 §7.2: a value that holds only while a body stays in the
+    // block's cell is one more box the one body stands in.
+    for (_, c) in plates {
+        acc = Some(match acc {
+            None => (*c, *c),
+            Some((a, b)) => (
+                std::array::from_fn(|i| a[i].max(c[i])),
+                std::array::from_fn(|i| b[i].min(c[i])),
+            ),
+        });
+    }
     for p in places {
         let (lo, hi) = crate::compiler::authored::names::place_box(campaign, areas, anchors, p)
             .map_err(|why| {
@@ -1292,6 +1352,9 @@ fn when_box(
                 places
                     .iter()
                     .map(|p| format!("`{p}`"))
+                    .chain(plates.iter().map(|(a, c)| {
+                        format!("the cell {c:?} of the block at `{a}`, which holds only while a body stays on it")
+                    }))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -1321,7 +1384,13 @@ pub(super) fn when_step(
     condition: &delvewright_dsl::ConditionId,
 ) -> Result<Step, PlanError> {
     let places = crate::compiler::condition::places_of(campaign, Some(condition));
-    let place = when_box(campaign, areas, anchors, &of, &places)?;
+    let sets = entry_sets(campaign, anchors, &of, condition)?;
+    let plates: Vec<(String, [i32; 3])> = sets
+        .iter()
+        .filter(|s| s.input == delvewright_dsl::blockshape::PlayerInput::Touch)
+        .map(|s| (s.anchor.clone(), s.cell))
+        .collect();
+    let place = when_box(campaign, areas, anchors, &of, &places, &plates)?;
     Ok(Step::When {
         of,
         place,
@@ -1336,7 +1405,75 @@ pub(super) fn when_step(
         hand: crate::compiler::condition::hand_items_of(campaign, Some(condition))
             .into_iter()
             .next(),
+        sets,
     })
+}
+
+/// **The blocks a `when` step sets** (spec-0148 §7.2): each entry atom of
+/// `condition` whose value an act attains, with its cell, in clause order.
+/// The momentary rule: a condition's `while` entries and its places share
+/// one body's cell ([`when_box`]), and at most one of its entries `lapses` —
+/// pressed from that cell — so a second is `DW0850`: one body cannot hold
+/// two such values at once.
+fn entry_sets(
+    campaign: &Campaign,
+    anchors: &AnchorTable,
+    of: &WhenOf,
+    condition: &delvewright_dsl::ConditionId,
+) -> Result<Vec<EntrySet>, PlanError> {
+    let Some(read) = delvewright_dsl::Conditions::of(campaign).get(condition) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for e in read.entries() {
+        let Some((input, hold)) = e.act() else {
+            continue;
+        };
+        let cell = anchors
+            .iter()
+            .find_map(|((_, n), r)| match r {
+                ResolvedAnchor::Point { pos, .. } if *n == e.anchor => Some(*pos),
+                _ => None,
+            })
+            .ok_or_else(|| {
+                PlanError::new(
+                    crate::compiler::authored::DW_NAME_UNRESOLVED,
+                    format!(
+                        "{} waits on the block at `{}`, which no placed piece provides as a point",
+                        when_words(of),
+                        e.anchor
+                    ),
+                )
+            })?;
+        out.push(EntrySet {
+            anchor: e.anchor.clone(),
+            cell,
+            block: e.block.clone(),
+            input,
+            property: e.property.clone(),
+            value: e.value.clone(),
+            hold,
+        });
+    }
+    let lapsing: Vec<&EntrySet> = out.iter().filter(|s| s.lapses()).collect();
+    if lapsing.len() > 1 {
+        return Err(PlanError::new(
+            crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
+            format!(
+                "{} needs {} at once, and each holds its value only for a few ticks after it is \
+                 pressed: one body presses one and stands where it is, so the condition never \
+                 holds for one member. Keep one such block in the condition, or use blocks \
+                 that stay set",
+                when_words(of),
+                lapsing
+                    .iter()
+                    .map(|s| format!("`{}` at `{}`", s.block, s.anchor))
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+            ),
+        ));
+    }
+    Ok(out)
 }
 
 #[allow(clippy::too_many_arguments)]

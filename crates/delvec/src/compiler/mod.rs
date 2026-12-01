@@ -199,6 +199,7 @@ pub mod edit;
 pub mod emit;
 pub mod ending;
 pub mod engage;
+pub mod entry;
 pub mod faces;
 pub mod failure;
 pub mod finished;

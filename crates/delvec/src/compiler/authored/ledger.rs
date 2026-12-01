@@ -126,6 +126,9 @@ pub struct Binding {
     /// What the three facts' bodies made count (spec-0148 §8.4), from
     /// [`super::content::three_facts`].
     pub made: super::content::ThreeFacts,
+    /// What the entry atoms bound (spec-0148 §7), from
+    /// [`crate::compiler::entry::counts`].
+    pub entries: crate::compiler::entry::Counts,
 }
 
 impl Binding {
@@ -159,7 +162,7 @@ impl Binding {
              {in_frames} in {} declared frame(s), all unproven), {} unreached; dated: {} at {} \
              forced root(s); space: {} event(s) entered, {} cell(s) laid, {} of {} shipped space \
              line(s) covered ({} excluded by reason); frames derived: 0 fluid, 0 fall, 0 break, 0 placed by a member \
-             cell(s); entries: 0 atom(s) (0 use, 0 touch, 0 shot), 0 block clause(s) opaque; \
+             cell(s); entries: {} atom(s) ({} use, {} touch, {} shot), {} block clause(s) opaque; \
              bodies made: {} ({} still, {} falls, {} self; {} solid, {} fights, {} strikes); \
              hazards dealt by content: {}; tables: forms {}/{} clause ends read, behaviour sets {}/{}, \
              self {}/{}, kept {}/{}, bodies {}/{}",
@@ -178,6 +181,11 @@ impl Binding {
             self.space_lines.0,
             self.space_lines.2,
             self.space_lines.1,
+            self.entries.atoms,
+            self.entries.by_use,
+            self.entries.by_touch,
+            self.entries.by_shot,
+            self.entries.opaque,
             self.made.made_still + self.made.made_falls + self.made.made_self,
             self.made.made_still,
             self.made.made_falls,
@@ -237,7 +245,13 @@ impl Binding {
                 "lines_shipped": self.space_lines.2,
             },
             "frames_derived": { "fluid": 0, "fall": 0, "break": 0, "placed": 0 },
-            "entries": { "atoms": 0, "use": 0, "touch": 0, "shot": 0, "opaque": 0 },
+            "entries": {
+                "atoms": self.entries.atoms,
+                "use": self.entries.by_use,
+                "touch": self.entries.by_touch,
+                "shot": self.entries.by_shot,
+                "opaque": self.entries.opaque,
+            },
             "bodies_made": {
                 "made": self.made.made_still + self.made.made_falls + self.made.made_self,
                 "still": self.made.made_still,
