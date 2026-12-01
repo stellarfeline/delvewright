@@ -380,17 +380,19 @@ not third-party reconstructions.
   `set_by`, the inputs of a player that may set a block of the id — `use`
   (`BlockBehaviour.useWithoutItem`, `useItemOn`), `touch`
   (`BlockBehaviour.entityInside`, `Block.stepOn`, `Block.fallOn`), `strike`
-  (`BlockBehaviour.attack`), `shot` (`BlockBehaviour.onProjectileHit`) — each in
+  (`BlockBehaviour.attack`), `shot` (`BlockBehaviour.onProjectileHit`), `burst`
+  (`BlockBehaviour.onExplosionHit`, under a wind charge's burst) — each in
   the set when one of its hooks, as the block's class or an ancestor below
   `BlockBehaviour` declares it, reaches `LevelWriter.setBlock` / `removeBlock` /
   `destroyBlock` or `Level.setBlockAndUpdate` on a receiver assignable to
   `LevelWriter` through methods of the block's own class set (the one
   `dump-redstone.py` reads), every dispatch target and `invokedynamic` method
-  handle followed (225 blocks: `use` 186, `touch` 49, `strike` 3, `shot` 42);
+  handle followed (225 blocks: `use` 186, `touch` 49, `strike` 3, `shot` 42,
+  `burst` 103);
   `sets`, per input of `set_by`, the property it sets, the values, how each holds
   (`stays`, `while`, `lapses=<ticks>`) and the bodies a `touch` counts — read for
-  the lever, the buttons, the plates and the hand-opened doors, trapdoors and
-  gates (`SETS`), the per-block values those readings need (a button's
+  the lever, the buttons, the plates, the target and the hand-opened doors,
+  trapdoors and gates (`SETS`), the per-block values those readings need (a button's
   `ticksToStayPressed`, a set type's `canOpenByHand`,
   `canButtonBeActivatedByArrows` and `pressurePlateSensitivity`) asked of the
   block's own object by `tools/maintenance/behaviour/BehaviourDump.java`; `self`,
@@ -531,7 +533,7 @@ not third-party reconstructions.
   server jar by `tools/maintenance/read-command-writes.py`, whose record of each
   reading is in `docs/reference/authored-content.md`.
 - **`condition-atoms-1.21.11.tsv`** — authored, not extracted (spec-0145 §4.1): the
-  reading (`story`, `place`, `holding`) of clause ends under `execute if` of
+  reading (`story`, `place`, `holding`, `entry`) of clause ends under `execute if` of
   `commands-1.21.11.json`, read by `compiler::condition`; a clause end no row names is
   opaque. Its unit tests hold it to that tree (every row a clause end the tree holds,
   the clause ends counted as read plus opaque); every row is read against the pinned
@@ -1017,7 +1019,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `occlusion-1.21.11.tsv` | `a867d92c5144be884c17c4627735e691fb395b6ab5f0c302cd99e188447c3cc7` |
 | `light-block-1.21.11.tsv` | `78125571c524732059d502b5144307d34dcb62a15c897f3e943f2793a19f4de9` |
 | `redstone-1.21.11.tsv` | `89d9aec6b59532b8bdd52ee80fc701b359aee938e4779422528e16c54427df12` |
-| `block-behaviour-1.21.11.tsv` | `4a425397d72b8724c6fc39c3ea730d523a935e6f51e5f8cdf7c93495c164cac2` |
+| `block-behaviour-1.21.11.tsv` | `6075f3f27793155c1ec6fa305992038a4356dffb1031a39733fe6d3a1f7b7a4d` |
 | `dispenser-acts-1.21.11.tsv` | `b07dde05f2682edbba2c8b650d7033df6b753c91ef786a87673a635fe7f73d77` |
 | `block-entities-1.21.11.tsv` | `0c302bdc0e3830886accc0c7f1305e65cceae0faf7b936050e1db635ddab2ca0` |
 | `support-1.21.11.tsv` | `c70c0fab67a9c236b7df85f7107a667f4c56f9142f3c1300f7ead807ca45cd4b` |

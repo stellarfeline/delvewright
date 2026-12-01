@@ -1,0 +1,12 @@
+{
+  "code": "DW1150",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# Stone laid over the march's plate.\nsetblock {{pos:anchor/march}} minecraft:stone\n"
+    }
+  ],
+  "units": [],
+  "why": "A function sets stone on the march's plate, a trap's hardware the engine places and keeps. A write over a cell the engine keeps is a write to its own state, refused at the build. It declares no unit."
+}

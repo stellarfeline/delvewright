@@ -24,9 +24,9 @@ import { methods as whenMethods } from "../src/executor/when.ts";
 import { methods as objectiveMethods } from "../src/executor/objective.ts";
 import type { PlayResult } from "../src/play.ts";
 
-// The committed fixture: a format-21 path written from spec-0147 §8 and §9, with
+// The committed fixture: a format-22 path written from spec-0147 §8 and §9, with
 // one play whose steps are one of each of the thirteen inputs.
-const FIXTURE = new URL("./fixtures/critical-path-format-21.json", import.meta.url);
+const FIXTURE = new URL("./fixtures/critical-path-format-22.json", import.meta.url);
 const fixture = (): Record<string, unknown> => JSON.parse(readFileSync(FIXTURE, "utf8"));
 
 function playOf(path: ReturnType<typeof parseCriticalPath>): PlayStep {
@@ -50,7 +50,7 @@ function refusedAt(raw: unknown, pointer: string): void {
   );
 }
 
-test("the format-21 fixture parses: a play step in front of its when step, every field read", () => {
+test("the format-22 fixture parses: a play step in front of its when step, every field read", () => {
   assert.equal(fixture()["format_version"], CRITICAL_PATH_FORMAT_VERSION);
   const path = parseCriticalPath(fixture());
   const actions = path.steps.map((s) => s.action);
@@ -361,13 +361,14 @@ test("the when step on a trigger the grant already fired passes at once on a per
     trigger,
     items: [],
     hand: null,
+    sets: [],
   });
   assert.equal(fake.triggerPerformances.get(trigger), 2);
   assert.equal(fake.grantedArrivals.has(trigger), false, "the grant's arrival is counted once");
   // The same step with no grant before it still owes a fresh arrival and times out.
   const ungranted = { ...fake, markerArrivals: new Map([[trigger, 3]]), grantedArrivals: new Map(), triggerPerformances: new Map([[trigger, 1]]) };
   await assert.rejects(
-    () => whenMethods.when.call({ ...ungranted, waitFor: async () => false } as never, { action: "when", trigger, items: [], hand: null }),
+    () => whenMethods.when.call({ ...ungranted, waitFor: async () => false } as never, { action: "when", trigger, items: [], hand: null, sets: [] }),
     /performance 2 broadcast no fresh marker/,
   );
 });
@@ -458,7 +459,7 @@ test("the run report states plays granted and performed, zero included, and list
 // The path the compiler writes (spec-0147 round 6): `crates/delvec/tests/it/play_proof.rs`
 // holds this fixture to the build's own `critical-path.json`, byte for byte, so the
 // parser here reads a step the compiler wrote, unchanged.
-const BUILT = new URL("./fixtures/critical-path-format-21-built.json", import.meta.url);
+const BUILT = new URL("./fixtures/critical-path-format-22-built.json", import.meta.url);
 
 test("a play step the compiler wrote is read by the parser unchanged", () => {
   const raw = JSON.parse(readFileSync(BUILT, "utf8"));

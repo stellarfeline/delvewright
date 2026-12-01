@@ -191,6 +191,31 @@
         "node": "node/long-hall",
         "objective": "obj/land-the-spark",
         "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/enter-the-works",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/stand-on-the-plate",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/enter-the-vault",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/throw-the-levers",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/hit-the-target",
+        "quest": "quest/long-hall"
       }
     ],
     "critical_path": [

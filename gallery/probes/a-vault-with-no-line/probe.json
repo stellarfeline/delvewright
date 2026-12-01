@@ -1,0 +1,12 @@
+{
+  "code": "DW0317",
+  "patch": [
+    {
+      "doc": "content/function/works/open-vault.mcfunction",
+      "op": "replace",
+      "value": "# The vault stays shut.\nsay the vault stays shut\n"
+    }
+  ],
+  "units": [],
+  "why": "The line that opens the vault is taken out, so the function says nothing. The door the world holds shut is then never opened on the path, and the vault beyond it is refused, naming the door. It declares no unit."
+}

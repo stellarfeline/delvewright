@@ -614,7 +614,7 @@ pub(super) fn critical_path_json(
                 // ride on it as on every gated step. Format 20 (§5.3): it names
                 // exactly one of `objective` and `trigger` — a `when` trigger
                 // the path performs passes on the trigger's own fired marker.
-                Step::When { of, place, pos, items, hand } => {
+                Step::When { of, place, pos, items, hand, sets } => {
                     let mut v = match of {
                         plan::WhenOf::Objective(id) => json!({
                             "action": "when", "objective": id, "items": items, "hand": hand,
@@ -633,6 +633,32 @@ pub(super) fn critical_path_json(
                         obj.insert("pos".to_string(), json!(pos));
                         obj.insert("stand".to_string(), json!(stand));
                         obj.insert("place".to_string(), json!({ "lo": lo, "hi": hi }));
+                    }
+                    // Format 22 (spec-0148 §7.2): each block the party sets
+                    // for the condition, in order, each `use` and `shot` with
+                    // the stance the build fixed for it.
+                    let rows: Vec<Value> = sets
+                        .iter()
+                        .enumerate()
+                        .map(|(k, e)| {
+                            let mut r = json!({
+                                "cell": e.cell, "block": e.block, "input": e.input.name(),
+                                "property": e.property, "value": e.value,
+                                "hold": crate::compiler::entry::hold_word(e.hold),
+                            });
+                            if let (Some(at), Some(o)) = (
+                                plan.act_stances
+                                    .get()
+                                    .and_then(|m| m.get(&plan::EntrySet::stance_key(of, k))),
+                                r.as_object_mut(),
+                            ) {
+                                o.insert("stand".to_string(), json!(at));
+                            }
+                            r
+                        })
+                        .collect();
+                    if let Some(obj) = v.as_object_mut() {
+                        obj.insert("sets".to_string(), Value::Array(rows));
                     }
                     v
                 }

@@ -1519,10 +1519,25 @@ pub fn schema() -> Value {
             })
         })
         .collect();
+    let forms: Vec<Value> = FORMS
+        .iter()
+        .map(|f| {
+            json!({
+                "type": "string",
+                "const": f.word(),
+                "description": format!(
+                    "`{}`: a write clause of {} read in this form (spec-0148 §4, §8–§10).",
+                    f.word(),
+                    f.fact().map_or("no fact", |w| w.word())
+                ),
+            })
+        })
+        .collect();
     json!({
         "title": "Content",
         "description": "A campaign's `content/` directory (spec-0144): the kinds of resource it \
-                        ships and the kinds of name its files write. Bound from a build's \
+                        ships, the kinds of name its files write, the readings of a condition's \
+                        clause and the forms a write clause is read in. Bound from a build's \
                         `validation/content.json`, not from a stage document.",
         SCHEMA_LEDGER_KEY: { "file": LEDGER, "pointer": BINDS_POINTER },
         "type": "object",
@@ -1544,18 +1559,74 @@ pub fn schema() -> Value {
                 "type": "array",
                 "items": { "oneOf": readings },
             },
+            "forms": {
+                "description": "The forms a write clause of a campaign's function is read in \
+                                (spec-0148 §2.1, the write-form table): a clause of Space, \
+                                bodies, holdings or harm, read or bounded.",
+                "type": "array",
+                "items": { "oneOf": forms },
+            },
         },
     })
+}
+
+/// **The forms the `content` export enumerates** (spec-0148 §13): every form
+/// a write clause is read in — every [`Form`](super::forms::Form) but the
+/// redirect, which writes nothing itself (`tp` is read as the `teleport` it
+/// redirects to).
+pub const FORMS: [super::forms::Form; 17] = {
+    use super::forms::Form;
+    [
+        Form::Set,
+        Form::SetKept,
+        Form::Fill,
+        Form::FillShell,
+        Form::FillFiltered,
+        Form::Clone,
+        Form::Make,
+        Form::PutBody,
+        Form::PutParty,
+        Form::StrikeHere,
+        Form::ChangeOwn,
+        Form::AffectParty,
+        Form::TurnParty,
+        Form::Hand,
+        Form::Take,
+        Form::Hurt,
+        Form::Strike,
+    ]
+};
+
+/// Every form ([`FORMS`]) at least one clause of the campaign's content is
+/// read in, read or bounded — the account's writes of Space and the clauses
+/// of the other three facts — in [`FORMS`]'s order.
+fn forms_bound(plan: &Plan, content: &Content) -> Vec<&'static str> {
+    let mut taken: BTreeSet<&str> = plan.authored.writes.iter().map(|w| w.form.word()).collect();
+    taken.extend(
+        three_facts(plan.campaign, content)
+            .clauses
+            .iter()
+            .map(|c| c.form),
+    );
+    FORMS
+        .iter()
+        .map(|f| f.word())
+        .filter(|w| taken.contains(w))
+        .collect()
 }
 
 /// **The readings a condition's clause takes** (spec-0145 §4.1), as the
 /// ledger and the `content` export spell them: each reading a row of the atom
 /// table names ([`crate::compiler::condition::Reading::ALL`]), then `opaque`.
 /// A test holds the first three to the table's own words.
-pub const READINGS: [(&str, &str); 4] = [
+pub const READINGS: [(&str, &str); 5] = [
     ("story", "a flag or a datum of the story, read by its score"),
     ("place", "a member standing in a named box"),
     ("holding", "an item a member holds"),
+    (
+        crate::compiler::condition::Reading::Entry.word(),
+        "the state of a block a member acts on: a lever thrown, a plate stood on, a target hit",
+    ),
     (
         "opaque",
         "a clause no row of the atom table reads, which no proof leans on",
@@ -1653,6 +1724,7 @@ fn ledger(
             .map(|k| k.word())
             .collect::<Vec<_>>(),
         "readings": readings_bound(plan.campaign),
+        "forms": forms_bound(plan, content),
     });
     json!({
         "binds": binds,
@@ -1708,6 +1780,27 @@ mod tests {
             .map(|v| v["const"].as_str().unwrap())
             .collect();
         assert_eq!(consts, want);
+    }
+
+    /// The `content` export's forms are every form of the write-form table
+    /// but the redirect, which writes nothing: a form the table gains is a
+    /// unit the gallery owes.
+    #[test]
+    fn the_forms_are_the_tables_but_the_redirect() {
+        let want: Vec<&str> = super::super::forms::Form::ALL
+            .iter()
+            .filter(|f| f.fact().is_some())
+            .map(|f| f.word())
+            .collect();
+        let export = schema();
+        let consts: Vec<&str> = export["properties"]["forms"]["items"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["const"].as_str().unwrap())
+            .collect();
+        assert_eq!(consts, want);
+        assert_eq!(FORMS.iter().map(|f| f.word()).collect::<Vec<_>>(), want);
     }
 
     #[test]

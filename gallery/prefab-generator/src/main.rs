@@ -5035,8 +5035,20 @@ const LONG_HALL_REAR_Z: i32 = 8;
 /// behind it the yard the vehicles are ridden in (spec-0135 §7).
 const LONG_HALL_ROOM_DEPTH: i32 = 36;
 
-/// Extent: the end room's width, its height, and porch to end room.
-const LONG_HALL_SIZE: [i32; 3] = [11, 7, LONG_HALL_END_Z + LONG_HALL_ROOM_DEPTH + 1];
+/// The works (spec-0148): a room past the yard's far wall where the
+/// campaign's own commands write the world — its far wall is this many
+/// courses past the yard's.
+const LONG_HALL_WORKS_DEPTH: i32 = 24;
+
+/// The yard's far wall, which the works' doorway pierces.
+const LONG_HALL_WORKS_Z: i32 = LONG_HALL_END_Z + LONG_HALL_ROOM_DEPTH;
+
+/// The works' vault wall: the barred doorway through it is the vault's door,
+/// which only a line of the campaign's own content opens.
+const LONG_HALL_VAULT_Z: i32 = LONG_HALL_WORKS_Z + 17;
+
+/// Extent: the end room's width, its height, and porch to the works' far wall.
+const LONG_HALL_SIZE: [i32; 3] = [11, 7, LONG_HALL_WORKS_Z + LONG_HALL_WORKS_DEPTH + 1];
 
 /// The yard's rail line (spec-0135 §7): twelve cells of level plain rail down
 /// the yard's west lane, a stone stop past its far end and one behind its first. The cart rests on
@@ -5234,7 +5246,183 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
                figure the jump moves too far",
         role: None,
     },
+    Anchor {
+        name: "anchor/works-entry",
+        pos: [5, 1, LONG_HALL_WORKS_Z + 2],
+        facing: Some("south"),
+        trigger_block: None,
+        note: "just inside the works, past the fence gate in the yard's far wall: where the \
+               party arrives and the works' own function first runs (spec-0148)",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-gate",
+        pos: [5, 1, LONG_HALL_WORKS_Z],
+        facing: Some("south"),
+        trigger_block: None,
+        note: "the fence gate in the yard's far wall: a hand opens it, and a line of the \
+               campaign's own content lays it open (spec-0148 §6.2, a door laid open)",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-lever-a",
+        pos: [2, 1, LONG_HALL_WORKS_Z + 4],
+        facing: None,
+        trigger_block: None,
+        note: "the first of the works' three floor levers: thrown for the vault",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-lever-b",
+        pos: [2, 1, LONG_HALL_WORKS_Z + 6],
+        facing: None,
+        trigger_block: None,
+        note: "the second of the works' three floor levers: thrown for the vault",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-lever-c",
+        pos: [2, 1, LONG_HALL_WORKS_Z + 8],
+        facing: None,
+        trigger_block: None,
+        note: "the third of the works' three floor levers: left alone for the vault — \
+               nothing joins any lever to the door; a condition reads the three",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-target",
+        pos: [4, 3, LONG_HALL_VAULT_Z],
+        facing: Some("north"),
+        trigger_block: None,
+        note: "the target block set in the vault wall beside its door, facing the works' \
+               length: hit with an arrow from down the room (spec-0148 §7)",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-plate",
+        pos: [5, 1, LONG_HALL_WORKS_Z + 11],
+        facing: None,
+        trigger_block: None,
+        note: "the stone plate in the middle of the works' floor: stood on, and nothing reads \
+               its signal (spec-0148 §7)",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-plate-b",
+        pos: [7, 1, LONG_HALL_WORKS_Z + 11],
+        facing: None,
+        trigger_block: None,
+        note: "a second stone plate two cells east of the first: a probe asks one body to \
+               stand on both",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-urn",
+        pos: [8, 1, LONG_HALL_WORKS_Z + 2],
+        facing: None,
+        trigger_block: None,
+        note: "the works' north-east corner: where a line sets a flower pot, another may keep \
+               it, and an offset line paves the floor under it",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-spring",
+        pos: [2, 1, LONG_HALL_WORKS_Z + 11],
+        facing: None,
+        trigger_block: None,
+        note: "the head of the works' trough against the west wall: a line lays a water \
+               source here and it runs down the trough (spec-0148 §6.2)",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-sand",
+        pos: [8, 3, LONG_HALL_WORKS_Z + 14],
+        facing: None,
+        trigger_block: None,
+        note: "two courses over the works' floor by the east wall: a line lays sand here and \
+               it falls to the floor (spec-0148 §6.2)",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-pen",
+        pos: [9, 1, LONG_HALL_WORKS_Z + 8],
+        facing: None,
+        trigger_block: None,
+        note: "the boat pen against the east wall, walled two high: a boat a line makes here \
+               is solid and stays in its pen, off the way (spec-0148 §8.4)",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-dais-a",
+        pos: [6, 1, LONG_HALL_WORKS_Z + 2],
+        facing: None,
+        trigger_block: None,
+        note: "one corner of the rug by the urn: lines lay it, re-lay it by a filter, and \
+               clone it",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-dais-b",
+        pos: [7, 1, LONG_HALL_WORKS_Z + 3],
+        facing: None,
+        trigger_block: None,
+        note: "the rug's other corner",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-cage-a",
+        pos: [7, 1, LONG_HALL_VAULT_Z + 4],
+        facing: None,
+        trigger_block: None,
+        note: "one corner of the vault's glass case, which a line raises on its faces",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-cage-b",
+        pos: [9, 3, LONG_HALL_VAULT_Z + 6],
+        facing: None,
+        trigger_block: None,
+        note: "the case's other corner",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-moth",
+        pos: [8, 2, LONG_HALL_VAULT_Z + 5],
+        facing: None,
+        trigger_block: None,
+        note: "inside the vault's glass case: a marker a line makes stands here, and a line \
+               sets a block wherever the marker is, inside the frame the campaign declares",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-rod",
+        pos: [2, 1, LONG_HALL_VAULT_Z + 5],
+        facing: None,
+        trigger_block: None,
+        note: "the vault's south-west corner, on bare deepslate: where a line calls down \
+               lightning before anyone stands in the vault",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-vault",
+        pos: [5, 1, LONG_HALL_VAULT_Z + 3],
+        facing: Some("south"),
+        trigger_block: None,
+        note: "the middle of the vault: the objective past the door the works' levers open",
+        role: None,
+    },
 ];
+
+/// The long hall's region anchors: `(name, from, to, block, note)`, inclusive
+/// local corners. A region with a `block` is a gate the world holds shut.
+const LONG_HALL_REGIONS: &[(&str, [i32; 3], [i32; 3], Option<&str>, &str)] = &[(
+    "anchor/works-vault-door",
+    [5, 1, LONG_HALL_VAULT_Z],
+    [5, 2, LONG_HALL_VAULT_Z],
+    Some("minecraft:iron_bars"),
+    "the vault's barred door: no verb of the story opens it — one line of the \
+         campaign's own content, run when the levers read right, fills it with air",
+)];
 
 fn build_long_hall() -> Structure {
     let mut cells: BTreeMap<[i32; 3], &'static str> = BTreeMap::new();
@@ -5324,6 +5512,73 @@ fn build_long_hall() -> Structure {
         [rx, 1, r0 - 1],
         "minecraft:polished_deepslate",
     );
+    // The works (spec-0148): a room past the yard's far wall whose every
+    // changed block is written by the campaign's own commands.
+    let (wz, vz) = (LONG_HALL_WORKS_Z, LONG_HALL_VAULT_Z);
+    let works_end = wz + LONG_HALL_WORKS_DEPTH;
+    fill([0, 0, wz], [10, 6, works_end], "minecraft:deepslate_bricks");
+    fill([1, 1, wz + 1], [9, 5, works_end - 1], "minecraft:air");
+    // The doorway from the yard, a fence gate a hand opens.
+    fill(
+        [5, 1, wz],
+        [5, 1, wz],
+        "minecraft:oak_fence_gate[facing=south,in_wall=false,open=false,powered=false]",
+    );
+    fill([5, 2, wz], [5, 2, wz], "minecraft:air");
+    // Lanterns, as in the end room.
+    let mut z = wz + 3;
+    while z <= works_end - 3 {
+        for x in [2, 8] {
+            if !(x == 8 && z >= vz) {
+                fill([x, 5, z], [x, 5, z], "minecraft:lantern[hanging=true]");
+            }
+        }
+        z += 6;
+    }
+    // Three floor levers, thrown by hand.
+    for dz in [4, 6, 8] {
+        fill(
+            [2, 1, wz + dz],
+            [2, 1, wz + dz],
+            "minecraft:lever[face=floor,facing=east,powered=false]",
+        );
+    }
+    // The target on the east wall, and the two plates.
+    for x in [5, 7] {
+        fill(
+            [x, 1, wz + 11],
+            [x, 1, wz + 11],
+            "minecraft:stone_pressure_plate[powered=false]",
+        );
+    }
+    // The trough against the west wall: three cells long, rimmed.
+    fill(
+        [1, 1, wz + 10],
+        [3, 1, wz + 14],
+        "minecraft:polished_deepslate",
+    );
+    fill([2, 1, wz + 11], [2, 1, wz + 13], "minecraft:air");
+    // The boat pen against the east wall: one cell, walled two high.
+    fill(
+        [8, 1, wz + 7],
+        [9, 2, wz + 9],
+        "minecraft:polished_deepslate",
+    );
+    fill([9, 1, wz + 8], [9, 2, wz + 8], "minecraft:air");
+    // The vault wall and its barred door.
+    fill([1, 1, vz], [9, 5, vz], "minecraft:deepslate_bricks");
+    fill(
+        [5, 1, vz],
+        [5, 2, vz],
+        "minecraft:iron_bars[east=true,north=false,south=false,west=true,waterlogged=false]",
+    );
+    fill(
+        [5, 5, vz + 3],
+        [5, 5, vz + 3],
+        "minecraft:lantern[hanging=true]",
+    );
+    // The target in the vault wall, facing the works' length.
+    fill([4, 3, vz], [4, 3, vz], "minecraft:target[power=0]");
     let mut palette = Palette::new();
     let blocks = cells
         .into_iter()
@@ -5362,6 +5617,9 @@ fn write_long_hall(out: &Path) {
                     | "minecraft:lantern"
                     | "minecraft:soul_lantern"
                     | "minecraft:rail"
+                    | "minecraft:lever"
+                    | "minecraft:stone_pressure_plate"
+                    | "minecraft:oak_fence_gate"
             )
         })
         .map(|(p, _)| *p)
@@ -5372,10 +5630,18 @@ fn write_long_hall(out: &Path) {
         // `holder`), and a boat's alongside names the water it floats on:
         // its own cell is the barrel or the water, and the cell over it clear.
         let holds = cells.get(&[x, y, z]).is_some_and(|(name, _)| {
-            matches!(name.as_str(), "minecraft:barrel" | "minecraft:water")
+            matches!(
+                name.as_str(),
+                "minecraft:barrel" | "minecraft:water" | "minecraft:target"
+            )
         });
+        // A target is set in a wall and is hit, never stood on.
+        let set_in_wall = cells
+            .get(&[x, y, z])
+            .is_some_and(|(name, _)| name == "minecraft:target");
         assert!(
-            (holds || !solid.contains(&[x, y, z])) && !solid.contains(&[x, y + 1, z]),
+            (holds || !solid.contains(&[x, y, z]))
+                && (set_in_wall || !solid.contains(&[x, y + 1, z])),
             "{LONG_HALL_ID}: `{}` at {:?} is not a clear cell",
             a.name,
             a.pos
@@ -5443,6 +5709,18 @@ fn write_long_hall(out: &Path) {
             m.insert("role".into(), serde_json::json!(role));
         }
         anchors.insert(a.name.into(), serde_json::Value::Object(m));
+    }
+    for (name, from, to, block, note) in LONG_HALL_REGIONS {
+        let mut m = serde_json::Map::new();
+        m.insert(
+            "region".into(),
+            serde_json::json!({ "from": from, "to": to }),
+        );
+        if let Some(b) = block {
+            m.insert("block".into(), serde_json::json!(b));
+        }
+        m.insert("note".into(), serde_json::json!(note));
+        anchors.insert((*name).into(), serde_json::Value::Object(m));
     }
     let mut meta = serde_json::json!({
         "prefab_id": format!("prefab/{LONG_HALL_ID}"),

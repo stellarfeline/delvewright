@@ -53,61 +53,36 @@ impl Write {
 /// rule here reads, so they are not carried.
 pub fn runtime_writes(plan: &Plan) -> Vec<Write> {
     let mut out: BTreeSet<Write> = BTreeSet::new();
-    crate::compiler::plan::for_each_gate_effect(plan.campaign, &mut |site, e| {
-        for (region, _, block) in crate::compiler::plan::effect_writes(e, &plan.anchors, &plan.ways)
-        {
-            if let Some(block) = block {
-                out.insert(Write {
-                    region,
-                    block,
-                    label: format!("`{}` at `{}`", e.verb.tag(), site.path),
-                });
-            }
+    each_write(plan, &mut |w| {
+        if let Some(block) = w.block {
+            out.insert(Write {
+                region: w.region,
+                block: block.to_string(),
+                label: (w.label)(),
+            });
         }
     });
-    for ev in plan.region_events.iter() {
-        if let Some(b) = ev.block() {
-            out.insert(Write {
-                region: ev.region,
-                block: b.to_string(),
-                label: format!(
-                    "a runtime write laying `{b}` at critical-path step {}",
-                    ev.fire_step
-                ),
+    out.into_iter().collect()
+}
+
+/// **Every runtime write that may reach `c`, a clear and a derived frame
+/// included** (spec-0148 §7.1): each in words, sorted and deduplicated. What
+/// an entry atom asks of the account: a cell anything may write — the engine,
+/// the content, a declared frame, a fluid that may flow into it, a block that
+/// may fall onto it — is no cell a condition can read a member's act off.
+pub fn writers_of(plan: &Plan, c: [i32; 3]) -> Vec<String> {
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    each_write(plan, &mut |w| {
+        let (a, b) = w.region;
+        if (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i])) {
+            let words = (w.label)();
+            out.insert(match w.block {
+                Some(b) if !words.contains("laying `") => format!("{words} (laying `{b}`)"),
+                Some(_) => words,
+                None => format!("{words} (clearing it)"),
             });
         }
-    }
-    // spec-0148 §4.2: every block a campaign's own line may lay, read or
-    // bounded, whatever its certainty — a write that may never fire may still
-    // have fired.
-    for w in &plan.authored.writes {
-        for (region, _, block) in &w.writes {
-            if let Some(block) = block {
-                out.insert(Write {
-                    region: *region,
-                    block: block.clone(),
-                    label: format!("the content line {}", w.words()),
-                });
-            }
-        }
-    }
-    // spec-0148 §5: every block a frame may lay, in every cell of it.
-    for f in &plan.region_events.frames {
-        for block in &f.blocks {
-            out.insert(Write {
-                region: f.region,
-                block: block.clone(),
-                label: f.label.clone(),
-            });
-        }
-    }
-    for g in &plan.timed_gates {
-        out.insert(Write {
-            region: g.gate_region,
-            block: g.gate_block.clone(),
-            label: format!("timed gate `{}` closed", g.id),
-        });
-    }
+    });
     out.into_iter().collect()
 }
 
@@ -117,43 +92,104 @@ pub fn runtime_writes(plan: &Plan) -> Vec<Write> {
 /// what the closure ([`close`]) reads a cell's block may be gone by.
 pub fn runtime_clears(plan: &Plan) -> Vec<Write> {
     let mut out: BTreeSet<Write> = BTreeSet::new();
+    each_write(plan, &mut |w| {
+        if w.clears {
+            out.insert(Write {
+                region: w.region,
+                block: AIR.to_string(),
+                label: (w.label)(),
+            });
+        }
+    });
+    out.into_iter().collect()
+}
+
+/// One runtime write as [`each_write`] hands it: its box, the block it lays
+/// (`None` where it lays none), whether it empties its box, and its words,
+/// made only when asked.
+struct Seen<'a> {
+    region: ([i32; 3], [i32; 3]),
+    block: Option<&'a str>,
+    clears: bool,
+    label: &'a dyn Fn() -> String,
+}
+
+/// **The one enumeration of the account's sources**: every effect that
+/// writes a box, every write the region model carries (a frame among them,
+/// declared or derived), every line of the content's own, and both phases of
+/// every timed gate. [`runtime_writes`], [`runtime_clears`] and
+/// [`writers_of`] are each a reading of it.
+fn each_write(plan: &Plan, f: &mut dyn FnMut(Seen<'_>)) {
     crate::compiler::plan::for_each_gate_effect(plan.campaign, &mut |site, e| {
         for (region, _, block) in crate::compiler::plan::effect_writes(e, &plan.anchors, &plan.ways)
         {
-            if block.is_none() {
-                out.insert(Write {
-                    region,
-                    block: AIR.to_string(),
-                    label: format!("`{}` at `{}`", e.verb.tag(), site.path),
-                });
-            }
+            f(Seen {
+                region,
+                block: block.as_deref(),
+                clears: block.is_none(),
+                label: &|| format!("`{}` at `{}`", e.verb.tag(), site.path),
+            });
         }
     });
     for ev in plan.region_events.iter() {
         use crate::compiler::plan::RegionWrite;
-        if matches!(ev.write, RegionWrite::Clear | RegionWrite::Unseal) {
-            out.insert(Write {
-                region: ev.region,
-                block: AIR.to_string(),
-                label: format!(
+        f(Seen {
+            region: ev.region,
+            block: ev.block(),
+            clears: matches!(ev.write, RegionWrite::Clear | RegionWrite::Unseal),
+            label: &|| match ev.block() {
+                Some(b) => format!(
+                    "a runtime write laying `{b}` at critical-path step {}",
+                    ev.fire_step
+                ),
+                None => format!(
                     "a runtime write clearing its box at critical-path step {}",
                     ev.fire_step
                 ),
+            },
+        });
+    }
+    // spec-0148 §4.2: every block a campaign's own line may lay, read or
+    // bounded, whatever its certainty — a write that may never fire may still
+    // have fired.
+    for w in &plan.authored.writes {
+        for (region, _, block) in &w.writes {
+            f(Seen {
+                region: *region,
+                block: block.as_deref(),
+                clears: block.is_none(),
+                label: &|| format!("the content line {}", w.words()),
             });
         }
     }
-    for w in &plan.authored.writes {
-        for (region, _, block) in &w.writes {
-            if block.is_none() {
-                out.insert(Write {
-                    region: *region,
-                    block: AIR.to_string(),
-                    label: format!("the content line {}", w.words()),
-                });
-            }
+    // spec-0148 §5: every block a frame may lay, in every cell of it; a frame
+    // that names none still reaches its cells.
+    for fr in &plan.region_events.frames {
+        if fr.blocks.is_empty() {
+            f(Seen {
+                region: fr.region,
+                block: None,
+                clears: false,
+                label: &|| fr.label.clone(),
+            });
+        }
+        for block in &fr.blocks {
+            f(Seen {
+                region: fr.region,
+                block: Some(block),
+                clears: false,
+                label: &|| fr.label.clone(),
+            });
         }
     }
-    out.into_iter().collect()
+    for g in &plan.timed_gates {
+        f(Seen {
+            region: g.gate_region,
+            block: Some(&g.gate_block),
+            clears: false,
+            label: &|| format!("timed gate `{}` closed", g.id),
+        });
+    }
 }
 
 /// **What the world's blocks do by themselves under every runtime write**

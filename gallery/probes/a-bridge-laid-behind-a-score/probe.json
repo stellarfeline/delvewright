@@ -1,0 +1,12 @@
+{
+  "code": "DW0317",
+  "patch": [
+    {
+      "doc": "content/function/works/open-vault.mcfunction",
+      "op": "replace",
+      "value": "# The vault's door, opened by one line once the works' levers read two thrown and one left alone.\nexecute if score #marks gallery.count matches 1.. run fill {{box:anchor/works-vault-door}} minecraft:air\n"
+    }
+  ],
+  "units": [],
+  "why": "The line that opens the vault is put behind a test of the count's own score, which the engine does not read: it may fire or not. The door is then never opened on the path, and the message names the function, the line and both remedies — make the line certain, or move its condition to the `run`'s gate. It declares no unit."
+}

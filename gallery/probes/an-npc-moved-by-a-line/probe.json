@@ -1,0 +1,14 @@
+{
+  "code": "DW1149",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# The groom moved by a line.\nteleport {{body:npc/groom}} {{pos:anchor/works-entry}}\n"
+    }
+  ],
+  "units": [
+    "Content.forms::put-body"
+  ],
+  "why": "A function moves the groom into the works by its name. The account of where an engine body stands takes no post a body reaches with no walked leg yet, so the line is refused and `move-npc` named. It refusal-proves the `put-body` form."
+}

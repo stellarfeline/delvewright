@@ -100,6 +100,7 @@ mod endings;
 mod endless_corridor;
 mod engage;
 mod entry_anchor_role;
+mod entry_atom;
 mod equipment_fit;
 mod equipment_tables;
 mod exported_coordinates;

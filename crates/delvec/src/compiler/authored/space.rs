@@ -681,8 +681,17 @@ fn volume(a: [i32; 3], b: [i32; 3]) -> i64 {
 }
 
 /// What a block leaves, and the block a write lays (`None` for air).
+///
+/// A door, trapdoor or fence gate a hand opens is a block a body passes
+/// through in either state (spec-0148 §4.1, `blockshape::Collision::OpensByHand`):
+/// a line of the content's own that lays one closed leaves a way, since no
+/// machinery of the engine's bars it as it bars a prop the story releases.
 fn laid(block: &str) -> (RegionWrite, Option<String>) {
-    let w = RegionWrite::of_block(block);
+    use delvewright_dsl::blockshape::{Collision, collision_class};
+    let w = match RegionWrite::of_block(block) {
+        RegionWrite::Fill if collision_class(block) == Collision::OpensByHand => RegionWrite::Pass,
+        w => w,
+    };
     (w, (w != RegionWrite::Clear).then(|| block.to_string()))
 }
 
@@ -911,6 +920,20 @@ pub(crate) fn decompose(
 
 #[cfg(test)]
 mod tests {
+
+    /// A door a hand opens, laid closed by a line, is a way; an iron door,
+    /// which no hand opens, is a wall.
+    #[test]
+    fn a_door_a_hand_opens_laid_closed_is_a_way() {
+        let oak = "minecraft:oak_door[facing=north,half=lower,hinge=left,open=false,powered=false]";
+        assert_eq!(laid(oak).0, RegionWrite::Pass);
+        let gate = "minecraft:oak_fence_gate[facing=south,in_wall=false,open=false,powered=false]";
+        assert_eq!(laid(gate).0, RegionWrite::Pass);
+        let iron =
+            "minecraft:iron_door[facing=north,half=lower,hinge=left,open=false,powered=false]";
+        assert_eq!(laid(iron).0, RegionWrite::Fill);
+        assert_eq!(laid("minecraft:stone").0, RegionWrite::Fill);
+    }
     use super::*;
     use crate::compiler::authored::reading::test_expand;
 

@@ -3,6 +3,8 @@
 The reference page for `crates/dsl/src/lethal.rs`: the diagnostics-catalog row of every DW code
 this module declares. The catalog's shared rules are in [`compiler.md` §5](../compiler.md#5-diagnostics-catalog).
 
+**Who deals it.** A `lethal_volumes[]` entry's `dealt_by` (spec-0148 §10, `LethalVolume::dealt_by`, `DealtBy`) is `engine` — the default, never written back: the engine kills whatever enters — or `content`: the volume is the same declared hazard to every proof, the engine emits no kill for it and tags each member it catches, and the content's own line harms them by `{{caught:lethal/<id>}}` ([`authored-content.md`](../authored-content.md), *A hazard the content deals*).
+
 ## Diagnostics
 
 ### DW0890 — the approved hour is the built hour (`compiler::design`; error; exit 1)

@@ -831,6 +831,17 @@ pub(super) fn prove_world(
                             }
                         })?;
                     crate::note!("{}", wb.line());
+                    // spec-0148 §7: a `when` waits only on entry atoms the
+                    // build confirms, and each block it sets is set from a
+                    // stance the party reaches.
+                    let judged = crate::compiler::entry::judge(plan, &assembled.blocks);
+                    let eb = crate::compiler::entry::check(plan, world, &judged).map_err(|f| {
+                        BuildFailure::Diagnostic {
+                            code: f.code,
+                            message: f.message,
+                        }
+                    })?;
+                    crate::note!("{}", eb.line());
                 }
                 // spec-0135 §4: the proofs over the vehicle class, judged before
                 // the route's verdict so a vehicle out of its medium is named
