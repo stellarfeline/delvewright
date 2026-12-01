@@ -24,7 +24,8 @@
 
 use std::collections::BTreeMap;
 
-use delvewright_dsl::{Campaign, Diagnostic, DwCode, ExitTier, Frame};
+use delvewright_dsl::frame::Frame;
+use delvewright_dsl::{Campaign, Diagnostic, DwCode, ExitTier};
 
 use super::WriteClass;
 use super::content::Expanded;

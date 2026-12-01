@@ -137,7 +137,6 @@ pub use envelope::*;
 pub use equipment::*;
 pub use fight::*;
 pub use firework::*;
-pub use frame::{Frame, SpaceFrame};
 pub use gate::*;
 pub use healthbar::*;
 pub use ids::*;
