@@ -1124,4 +1124,31 @@ mod separate_tests {
             .1
             .expect("read open with no floor, the pads are no way round");
     }
+
+    /// **A door laid open is read open by the shut model** (spec-0148 §6.2;
+    /// acceptance 10): a second doorway in the wall (x = 2) is walled as
+    /// built; a forced write lays an oak door there. Laid open — a state no
+    /// signal takes back — it is a block a body passes through, and the shut
+    /// door at x = 6 keeps nothing apart: `DW1011`. Laid shut, it is the wall
+    /// it was, and the door at x = 6 holds.
+    #[test]
+    fn a_door_laid_open_is_a_way_round_a_shut_door_dw1011() {
+        use crate::compiler::plan::{RegionEvent, RegionEvents, RegionWrite};
+        let (_, base) = walled_yards(false);
+        let (_, shut) = walled_yards(true);
+        let gap = ([2, 1, 10], [2, 2, 10]);
+        let laid = |block: &str| {
+            let ev = RegionEvent::forced(gap, RegionWrite::of_block(block), 0).laying(block);
+            let st = shut.region_state_at(&RegionEvents::from(vec![ev]), 1, &|g, s| g < s);
+            judge(&base, &shut.with_region_state(&st.frames_open())).1
+        };
+        assert_eq!(
+            RegionWrite::of_block("minecraft:oak_door[open=true]"),
+            RegionWrite::Pass
+        );
+        let err = laid("minecraft:oak_door[open=true]")
+            .expect_err("a door laid open is a way round the shut door");
+        assert_eq!(err.code.id(), "DW1011");
+        laid("minecraft:stone").expect("a wall laid in the gap holds");
+    }
 }
