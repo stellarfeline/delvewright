@@ -1430,7 +1430,7 @@ test("a staged volume shut at its case is stated, counted apart, and exercises n
   });
   assert.equal(stage.passed, false, "a run that exercised none of its volumes is never a pass");
   assert.ok(
-    stage.findings.some((f) => /was not live at its deathCase/.test(f) && /dw\.f_cold/.test(f)),
+    stage.findings.some((f) => /was not live at its case/.test(f) && /dw\.f_cold/.test(f)),
     JSON.stringify(stage.findings),
   );
 });
