@@ -76,6 +76,18 @@ fn a_computed_write_is_refused_unframed_and_bounded_in_a_frame() {
     ));
     assert!(content_codes(&framed, COMPUTED).is_empty());
     let out = try_build(&framed, &dir, &f_inputs(COMPUTED)).expect("a framed write builds");
+    // The coverage of what ships lists the bounded line with its frame.
+    let signal: serde_json::Value = serde_json::from_slice(&out["validation/signal.json"]).unwrap();
+    let bounded = &signal["emitted"]["bounded"];
+    assert_eq!(bounded.as_array().map(Vec::len), Some(1), "{signal:#}");
+    assert_eq!(bounded[0]["file"], F);
+    assert!(
+        bounded[0]["frame"]
+            .as_str()
+            .unwrap_or("")
+            .contains("`frames[0]`"),
+        "{bounded:#}"
+    );
     let ledger: serde_json::Value =
         serde_json::from_slice(&out["validation/world-writes.json"]).unwrap();
     let line = ledger["line"].as_str().unwrap();

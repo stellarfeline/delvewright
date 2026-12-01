@@ -2332,7 +2332,8 @@ fn emit_all(
                 &relight.placements,
                 &signal_extra,
             ),
-        );
+        )
+        .with_frames(&plan.authored.declared);
         crate::note!("{}", cov.line());
         ledger["emitted"] = cov.to_json();
         put_json(&mut out, "validation/signal.json", &ledger);
