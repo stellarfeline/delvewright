@@ -863,17 +863,62 @@ pub(crate) fn run_names(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> 
     };
     let offers = delvec::compiler::authored::content::offers(&campaign, &prefabs, &loaded.content);
     let rows: Vec<&delvec::compiler::authored::names::Offer> = offers.rows().collect();
+    // spec-0148 §13: the block each piece places at each point anchor, read
+    // from the piece's structure, for the entry clauses a `pos` row offers.
+    let mut at_anchor: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for pid in delvec::compiler::authored::names::campaign_prefabs(&campaign, &prefabs) {
+        let Some(meta) = prefabs.get(&pid) else {
+            continue;
+        };
+        let Some(file) = meta.structure.as_ref().map(|s| s.file.clone()) else {
+            continue;
+        };
+        let Ok(st) = delvec::compiler::view::nbt::parse_structure(&prefabs_dir.join(&file)) else {
+            continue;
+        };
+        for (name, anchor) in &meta.anchors {
+            let Some(pos) = anchor.pos else { continue };
+            if let Some((_, i)) = st.blocks.iter().find(|(c, _)| *c == pos)
+                && let Some(state) = st.palette.get(*i)
+            {
+                let v = at_anchor.entry(name.clone()).or_default();
+                if !v.contains(state) {
+                    v.push(state.clone());
+                }
+            }
+        }
+    }
+    let entries = |o: &delvec::compiler::authored::names::Offer| -> Vec<(String, String)> {
+        if o.kind != delvec::compiler::authored::names::NameKind::Pos {
+            return Vec::new();
+        }
+        at_anchor
+            .get(&o.id)
+            .map(|b| delvec::compiler::authored::names::entry_rows(&o.id, b))
+            .unwrap_or_default()
+    };
     if json {
         let arr: Vec<serde_json::Value> = rows
             .iter()
             .map(|o| {
-                serde_json::json!({
+                let mut v = serde_json::json!({
                     "name": o.text(),
                     "kind": o.kind.word(),
                     "id": o.id,
                     "shape": o.kind.shape(),
                     "declared": o.declared,
-                })
+                });
+                let e = entries(o);
+                if !e.is_empty() {
+                    v["entries"] = serde_json::Value::Array(
+                        e.into_iter()
+                            .map(
+                                |(clause, how)| serde_json::json!({ "clause": clause, "how": how }),
+                            )
+                            .collect(),
+                    );
+                }
+                v
             })
             .collect();
         println!(
@@ -883,6 +928,9 @@ pub(crate) fn run_names(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> 
     } else {
         for o in &rows {
             println!("{}\t{}\t{}", o.text(), o.kind.shape(), o.declared);
+            for (clause, how) in entries(o) {
+                println!("\t{clause}\t{how}");
+            }
         }
     }
     eprintln!("names: {} name(s) offered", rows.len());

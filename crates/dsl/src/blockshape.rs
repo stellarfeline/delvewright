@@ -1948,11 +1948,22 @@ pub enum PlayerInput {
     Strike,
     /// Use the held item, at range: `BlockBehaviour.onProjectileHit`.
     Shot,
+    /// A wind charge's burst: `BlockBehaviour.onExplosionHit`, which a wind
+    /// charge's explosion reaches with `Explosion.canTriggerBlocks()` true
+    /// (spec-0148 §7.3, U9). Never an act the path performs; it may be made
+    /// wherever a wind charge can land.
+    Burst,
 }
 
 impl PlayerInput {
-    /// The four inputs, in the table's order.
-    pub const ALL: [PlayerInput; 4] = [Self::Use, Self::Touch, Self::Strike, Self::Shot];
+    /// The five inputs, in the table's order.
+    pub const ALL: [PlayerInput; 5] = [
+        Self::Use,
+        Self::Touch,
+        Self::Strike,
+        Self::Shot,
+        Self::Burst,
+    ];
 
     /// The input's name in the table's `set_by` column.
     #[must_use]
@@ -1962,6 +1973,7 @@ impl PlayerInput {
             Self::Touch => "touch",
             Self::Strike => "strike",
             Self::Shot => "shot",
+            Self::Burst => "burst",
         }
     }
 
@@ -1982,7 +1994,7 @@ impl SetBy {
     /// No input of a player sets the block by a path through its own classes.
     pub const NONE: SetBy = SetBy(0);
     /// Every input: the most adverse class, for a block no table holds.
-    pub const ALL: SetBy = SetBy(0b1111);
+    pub const ALL: SetBy = SetBy(0b1_1111);
 
     /// Whether `input` may set the block.
     #[must_use]
@@ -2005,7 +2017,7 @@ impl SetBy {
 }
 
 /// How a value an input set holds (spec-0148 §6.1, the `sets` column).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Hold {
     /// It stands until an input sets it again.
     Stays,
@@ -2142,13 +2154,14 @@ impl Kept {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct BehaviourRow {
     set_by: SetBy,
-    sets: [InputSets; 4],
+    sets: [InputSets; 5],
     self_: SelfBehaviour,
     kept: Kept,
 }
 
-fn parse_sets(cell: &'static str, set_by: SetBy, line: &str) -> [InputSets; 4] {
+fn parse_sets(cell: &'static str, set_by: SetBy, line: &str) -> [InputSets; 5] {
     let mut out = [
+        InputSets::Nothing,
         InputSets::Nothing,
         InputSets::Nothing,
         InputSets::Nothing,
@@ -2163,7 +2176,7 @@ fn parse_sets(cell: &'static str, set_by: SetBy, line: &str) -> [InputSets; 4] {
             let input = PlayerInput::ALL
                 .into_iter()
                 .find(|i| i.name() == inp)
-                .unwrap_or_else(|| panic!("behaviour `sets` input is not one of four: {line:?}"));
+                .unwrap_or_else(|| panic!("behaviour `sets` input is not one of five: {line:?}"));
             seen.0 |= input.bit();
             out[input as usize] = match body {
                 "unread" => InputSets::Unread,
@@ -2285,7 +2298,7 @@ fn block_behaviour_rows() -> &'static std::collections::BTreeMap<String, Behavio
                             .into_iter()
                             .find(|i| i.name() == name)
                             .unwrap_or_else(|| {
-                                panic!("block behaviour input is not one of four: {line:?}")
+                                panic!("block behaviour input is not one of five: {line:?}")
                             });
                         set.0 |= input.bit();
                     }

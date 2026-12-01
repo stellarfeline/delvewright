@@ -1574,7 +1574,10 @@ fn when_template(
 /// breaks it** (spec-0145 §5.2, §5.3), for the dummy `sel`: every `story`
 /// term of `terms` driven to a value that holds (`satisfy`) or breaks it; the
 /// items its `holding` atoms read given, the main-hand one put in the hand —
-/// or taken; the dummy put on `stand` — or held east of `place`. The world
+/// or taken; each block its entry atoms read set to the value the condition
+/// needs — or to another (spec-0148 §7), written in place with no update, as
+/// the input the table reads would leave it; the dummy put on `stand` — or
+/// held east of `place`. The world
 /// and the story are driven, never the condition's score: the condition tick
 /// judges it, with no member held in a cutscene (which holds every value
 /// still). Shared by the `when` objective's template, the `when` trigger's and
@@ -1614,6 +1617,26 @@ pub(super) fn condition_drive(
             plan::state_score(cmp.state.as_str()),
             super::super::state::state_drive_value(cmp, satisfy)
         ));
+    }
+    for e in cond.entries() {
+        let Some(at) = crate::compiler::pressable::point_of(plan, &e.anchor) else {
+            continue;
+        };
+        let value = if satisfy {
+            Some(e.value.clone())
+        } else {
+            delvewright_dsl::blocks::BlockRegistry::v1_21_11()
+                .values(&e.block, &e.property)
+                .iter()
+                .find(|v| **v != e.value)
+                .cloned()
+        };
+        if let Some(v) = value {
+            p.push(format!(
+                "setblock {} {} {} {}[{}={v}] strict",
+                at[0], at[1], at[2], e.block, e.property
+            ));
+        }
     }
     if satisfy {
         for item in cond.items() {

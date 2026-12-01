@@ -246,6 +246,66 @@ pub struct Offers {
     engine_volumes: BTreeSet<String>,
 }
 
+/// **Every piece the campaign's areas may place**, sorted: each area's
+/// `prefab` and every member of its `prefab_pool`.
+pub fn campaign_prefabs(c: &Campaign, prefabs: &PrefabRegistry) -> Vec<String> {
+    let mut prefab_ids: Vec<String> = Vec::new();
+    for a in &c.world.content.areas {
+        if let Some(p) = &a.prefab {
+            prefab_ids.push(p.as_str().to_string());
+        }
+        if let Some(pool) = &a.prefab_pool
+            && let Some(members) = prefabs.pool(pool.as_str())
+        {
+            prefab_ids.extend(members.iter().map(|m| m.prefab.clone()));
+        }
+    }
+    prefab_ids.sort();
+    prefab_ids.dedup();
+    prefab_ids
+}
+
+/// **The entry clauses a point anchor offers** (spec-0148 §13): for each
+/// piece that places `anchor` at a cell holding a block a member's act sets,
+/// every clause that reads it as an entry atom, whole and ready to copy, with
+/// the input and the hold in words. `blocks` holds the block each piece's
+/// structure places at the anchor's cell, by piece. A block no act sets
+/// offers none.
+pub fn entry_rows(anchor: &str, blocks: &[String]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for state in blocks {
+        for (clause, e) in crate::compiler::condition::entry_clauses(anchor, state) {
+            let words: Vec<String> = e
+                .attained_by
+                .iter()
+                .map(|(input, hold)| {
+                    let how = match input {
+                        delvewright_dsl::blockshape::PlayerInput::Use => "set by a member's hand",
+                        delvewright_dsl::blockshape::PlayerInput::Touch => {
+                            "set by a body standing on it"
+                        }
+                        _ => "set by a member's arrow",
+                    };
+                    let lasts = match hold {
+                        delvewright_dsl::blockshape::Hold::Stays => "stays".to_string(),
+                        delvewright_dsl::blockshape::Hold::While => {
+                            "holds while the body stays".to_string()
+                        }
+                        delvewright_dsl::blockshape::Hold::Lapses(t) => {
+                            format!("lapses after {t} ticks")
+                        }
+                    };
+                    format!("{how}, {lasts}")
+                })
+                .collect();
+            if !out.iter().any(|(c, _)| *c == clause) {
+                out.push((clause, words.join("; ")));
+            }
+        }
+    }
+    out
+}
+
 /// The shapes an anchor has, by what declares it.
 #[derive(Default)]
 struct Shapes {
@@ -275,19 +335,7 @@ impl Offers {
                 format!("site-plan.json, the anchor `{name}` the placement derives"),
             );
         }
-        let mut prefab_ids: Vec<String> = Vec::new();
-        for a in &c.world.content.areas {
-            if let Some(p) = &a.prefab {
-                prefab_ids.push(p.as_str().to_string());
-            }
-            if let Some(pool) = &a.prefab_pool
-                && let Some(members) = prefabs.pool(pool.as_str())
-            {
-                prefab_ids.extend(members.iter().map(|m| m.prefab.clone()));
-            }
-        }
-        prefab_ids.sort();
-        prefab_ids.dedup();
+        let prefab_ids = campaign_prefabs(c, prefabs);
         for pid in &prefab_ids {
             let Some(meta) = prefabs.get(pid) else {
                 continue;
@@ -794,5 +842,45 @@ mod tests {
             Some("@e[tag=dw_wave_storm_1]")
         );
         assert!(body_of("thing/x").is_none());
+    }
+
+    /// spec-0148 §13: a `pos` row over a lever offers both of its clauses,
+    /// with the input and the hold in words; a plate offers its pressed
+    /// value; an iron door, a candle and stone offer none.
+    #[test]
+    fn a_pos_row_offers_the_entry_clauses_of_its_block() {
+        let lever = entry_rows(
+            "lever-a",
+            &["minecraft:lever[face=wall,facing=north,powered=false]".to_string()],
+        );
+        println!("{lever:#?}");
+        assert_eq!(
+            lever,
+            vec![
+                (
+                    "if block {{pos:lever-a}} minecraft:lever[powered=false]".to_string(),
+                    "set by a member's hand, stays".to_string()
+                ),
+                (
+                    "if block {{pos:lever-a}} minecraft:lever[powered=true]".to_string(),
+                    "set by a member's hand, stays".to_string()
+                ),
+            ]
+        );
+        let plate = entry_rows("plate", &["minecraft:stone_pressure_plate".to_string()]);
+        assert_eq!(
+            plate,
+            vec![(
+                "if block {{pos:plate}} minecraft:stone_pressure_plate[powered=true]".to_string(),
+                "set by a body standing on it, holds while the body stays".to_string()
+            )]
+        );
+        for none in [
+            "minecraft:iron_door[half=lower]",
+            "minecraft:candle[lit=false]",
+            "minecraft:stone",
+        ] {
+            assert_eq!(entry_rows("x", &[none.to_string()]), vec![], "{none}");
+        }
     }
 }

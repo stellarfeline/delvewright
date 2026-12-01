@@ -572,6 +572,9 @@ fn emit_all(
         }
     };
     crate::compiler::notes::mark("closure: done");
+    // spec-0148 §7.1: each entry atom judged against the world as assembled
+    // and the account, once, for the conditions ledger and the binding line.
+    let entry_judged = crate::compiler::entry::judge(plan, &assembled.blocks);
     // Advisory findings the replay raised (`DW0353` gate-region collisions,
     // `DW0354` broken block support) — reported by the caller, never fatal.
     // Advisory findings the PLACEMENT stage raised (`DW0498`: a pool draw that
@@ -1840,7 +1843,8 @@ fn emit_all(
         let reads = crate::compiler::authored::content::score_reads(
             &crate::compiler::authored::content::from_inputs(input_bytes),
         );
-        let mut b = crate::compiler::condition::binding(plan.campaign, &reads);
+        let mut b =
+            crate::compiler::condition::binding(plan.campaign, &reads).with_entries(&entry_judged);
         b.skipped = Some(
             skipped
                 .into_iter()
@@ -1851,7 +1855,7 @@ fn emit_all(
         put_json(
             &mut out,
             crate::compiler::condition::LEDGER,
-            &crate::compiler::condition::ledger(plan.campaign, &b),
+            &crate::compiler::condition::ledger(plan.campaign, &b, &entry_judged),
         );
     }
     // Which files are authored, read once off the ledger `ship` wrote; every
@@ -2348,12 +2352,13 @@ fn emit_all(
             plan.campaign,
             &crate::compiler::authored::content::from_inputs(input_bytes),
         );
-        let b = crate::compiler::authored::ledger::binding(
+        let mut b = crate::compiler::authored::ledger::binding(
             plan,
             &plan.authored,
             coverage.as_ref(),
             &three,
         );
+        b.entries = crate::compiler::entry::counts(plan, &entry_judged);
         crate::note!("{}", b.line());
         put_json(
             &mut out,

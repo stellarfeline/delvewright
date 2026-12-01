@@ -4,7 +4,7 @@
 //! (`DW1162`), every item in supply (`DW0204`) — and the build names the
 //! premise by its hash, writes `validation/plays.json`, prints the binding
 //! and `premises:` lines, and writes the `play` step of the exported path at
-//! format 21 in front of the `when` step it is for.
+//! the current format in front of the `when` step it is for.
 //!
 //! Every campaign is the hello-world fixture (via `cond_campaign`): the
 //! keeper's room, its barred door the keeper's word opens, the exit past it.
@@ -140,7 +140,7 @@ fn green(name: &str, play: Value, clause: &str, edit: impl FnOnce(&mut Value)) -
 /// **The proofs hold on the green campaign** and the build writes what it
 /// owes: one premise, one performance with a stance and a target per step
 /// that stands, the binding line and the `premises:` line, and the `play`
-/// step in front of the `when` step it is for, at format 21.
+/// step in front of the `when` step it is for, at the current format.
 #[test]
 fn a_play_is_proven_where_it_is_performed() {
     let b = green("green", the_play(), CLAUSE, |_| {});
@@ -194,9 +194,12 @@ fn a_play_is_proven_where_it_is_performed() {
     assert!(items.iter().all(|i| i["source"] == "kit"), "{items:#?}");
     println!("performance: {perf:#}");
 
-    // The export (spec-0147 §9): format 21, the `play` step in front of the
+    // The export (spec-0147 §9): the current format, the `play` step in front of the
     // `when` step it is for, its premise the record's.
-    assert_eq!(b.path["format_version"], 21);
+    assert_eq!(
+        b.path["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
+    );
     let steps = b.path["steps"].as_array().unwrap();
     let at = steps
         .iter()
@@ -232,7 +235,7 @@ fn a_play_is_proven_where_it_is_performed() {
     // a site every bump edits by hand (`tools/lib/version_sites.py`), so the
     // fixture holds the echo's name in its place and the echo is asserted here.
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../harness/test/fixtures/critical-path-format-21-built.json");
+        .join("../../harness/test/fixtures/critical-path-format-22-built.json");
     let mut path = b.path.clone();
     assert_eq!(
         path["version"],
@@ -247,7 +250,7 @@ fn a_play_is_proven_where_it_is_performed() {
     let have = std::fs::read_to_string(&fixture).unwrap_or_default();
     assert!(
         have == want,
-        "harness/test/fixtures/critical-path-format-21-built.json is not this build's path; \
+        "harness/test/fixtures/critical-path-format-22-built.json is not this build's path; \
          rebuild it with DELVEC_BLESS=1"
     );
 }
@@ -443,7 +446,7 @@ fn the_premise_moves_on_its_members_only() {
 
 /// **No play, no premise** (spec-0147 §6, §8): the hello-world campaign
 /// prints both lines with zeroes and writes the record with no row; its
-/// critical path is format 21 with no `play` step.
+/// critical path is the current format with no `play` step.
 #[test]
 fn a_campaign_with_no_play_states_zero() {
     let dir = crate::content_copy::campaign("proof-none", &[]);
@@ -467,7 +470,10 @@ fn a_campaign_with_no_play_states_zero() {
         .unwrap();
     println!("{line}");
     assert!(line.contains("0 play(s)") && line.contains("performed at 0 site(s) on 0 path(s)"));
-    assert_eq!(b.path["format_version"], 21);
+    assert_eq!(
+        b.path["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
+    );
     assert!(!b.path.to_string().contains("\"play\""));
 }
 

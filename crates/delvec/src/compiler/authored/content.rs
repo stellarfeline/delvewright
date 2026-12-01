@@ -1552,10 +1552,14 @@ pub fn schema() -> Value {
 /// ledger and the `content` export spell them: each reading a row of the atom
 /// table names ([`crate::compiler::condition::Reading::ALL`]), then `opaque`.
 /// A test holds the first three to the table's own words.
-pub const READINGS: [(&str, &str); 4] = [
+pub const READINGS: [(&str, &str); 5] = [
     ("story", "a flag or a datum of the story, read by its score"),
     ("place", "a member standing in a named box"),
     ("holding", "an item a member holds"),
+    (
+        crate::compiler::condition::Reading::Entry.word(),
+        "the state of a block a member acts on: a lever thrown, a plate stood on, a target hit",
+    ),
     (
         "opaque",
         "a clause no row of the atom table reads, which no proof leans on",
