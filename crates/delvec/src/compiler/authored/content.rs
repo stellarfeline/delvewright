@@ -1792,7 +1792,8 @@ mod tests {
             .filter(|f| f.fact().is_some())
             .map(|f| f.word())
             .collect();
-        let consts: Vec<&str> = schema()["properties"]["forms"]["items"]["oneOf"]
+        let export = schema();
+        let consts: Vec<&str> = export["properties"]["forms"]["items"]["oneOf"]
             .as_array()
             .unwrap()
             .iter()
