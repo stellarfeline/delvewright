@@ -277,17 +277,18 @@ fn the_trials_position_is_the_exported_paths_at_format_22() {
     assert_eq!(path["format_version"], 22);
     let steps = path["steps"].as_array().unwrap();
     for (i, s) in steps.iter().enumerate() {
-        eprintln!("{i}: {} {}", s["type"], s.get("play").unwrap_or(&Value::Null));
+        eprintln!("{i}: {}", s["action"]);
     }
     let row = b.row();
     eprintln!("at {}", row["at"]);
     let plays: Vec<usize> = steps
         .iter()
         .enumerate()
-        .filter(|(_, s)| s["type"] == "play")
+        .filter(|(_, s)| s["action"] == "play")
         .map(|(i, _)| i)
         .collect();
     assert_eq!(plays.len(), 1, "{path:#}");
     assert_eq!(row["at"]["position"], json!(plays[0]), "{}", row["at"]);
-    assert_eq!(steps[plays[0] + 1]["type"], "when", "{path:#}");
+    assert_eq!(steps[plays[0] + 1]["action"], "when", "{path:#}");
+    assert_eq!(steps[plays[0]]["play"], "play/run-the-laps");
 }
