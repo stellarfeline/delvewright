@@ -215,7 +215,7 @@ The author is the agent that wrote the play, and the row speaks in the play's ow
 
 The remedies, in the message of the code:
 
-- `DW1168`, the outcome or a yield did not follow: the content does not answer this input, so repair the content; or the steps are not what a player does, so restate them; or the window is short, so raise `within`, which is the designer's; or the step takes skill, luck or a creature's behaviour, so grant it where it has a result to apply (spec-0147 §2.4); or the mechanism cannot be tried, so rest the claim on a condition the engine derives.
+- `DW1168`, the outcome or a yield did not follow: the content does not answer an input the outcome rests on, so repair the content; or the steps are not what a player does, so restate them; or the window is short, so raise `within`, which is the designer's; or the step takes skill, luck or a creature's behaviour, so grant it where it has a result to apply (spec-0147 §2.4); or the mechanism cannot be tried, so rest the claim on a condition the engine derives.
 - `DW1169`, a watched cell changed: something the play does reaches the world — move it, or make the change the story's own effect, which the engine dates and every later proof reads.
 - `DW1170`, the condition already held: tighten the condition, or the `given`, until the play is what makes it true.
 

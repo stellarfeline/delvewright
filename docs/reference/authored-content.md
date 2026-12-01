@@ -865,7 +865,7 @@ A **trial** runs one play on the pinned game: `delvec build` writes a test from 
 
 | Red | What it means | Repair |
 |---|---|---|
-| `DW1168` | the outcome, or a stated `yields`, did not follow; or a `mount` did not seat the body, a `dismount` did not unseat it, a stack named was in no slot, the body died | make the content answer this input; or restate the steps as a player makes them; or raise `within`; or grant a step that takes skill, luck or a creature's choice; or rest the claim on a condition the engine derives |
+| `DW1168` | the outcome, or a stated `yields`, did not follow; or a `mount` did not seat the body, a `dismount` did not unseat it, a stack named was in no slot, the body died | make the content answer the input the outcome rests on (the row names the step its window followed, and the first input the game did not take only as an observation); or restate the steps as a player makes them; or raise `within`; or grant a step that takes skill, luck or a creature's choice; or rest the claim on a condition the engine derives |
 | `DW1169` | a cell near the play changed that no input sets | move what the play does away from the world, or make the change the story's own effect |
 | `DW1170` | the condition already held before the first step | tighten the condition, or the `given`, until the play is what makes it true |
 

@@ -147,11 +147,11 @@ fn print_row(t: &Trial, o: &Outcome) {
 fn remedy(code: &str) -> &'static str {
     match code {
         "DW1168" => {
-            "the content does not answer this input (repair the content), or the steps are not \
-             what a player does (restate them), or the window is short (raise `within`), or the \
-             step takes skill, luck or a creature's behaviour (grant it where it has a result to \
-             apply), or the mechanism cannot be tried (rest the claim on a condition the engine \
-             derives)"
+            "the content does not answer an input the outcome rests on (repair the content), or the \
+             steps are not what a player does (restate them), or the window is short (raise \
+             `within`), or the step takes skill, luck or a creature's behaviour (grant it where it \
+             has a result to apply), or the mechanism cannot be tried (rest the claim on a \
+             condition the engine derives)"
         }
         "DW1169" => {
             "something the play does reaches the world: move it, or make the change the story's \
