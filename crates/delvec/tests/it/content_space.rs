@@ -28,13 +28,13 @@ use delvec::compiler::plan::{Plan, RegionWrite};
 use delvec::compiler::registry::PrefabRegistry;
 use delvewright_dsl::{Campaign, DSL_VERSION, RawCampaign, parse_campaign};
 
-fn hw(name: &str) -> String {
+pub(crate) fn hw(name: &str) -> String {
     std::fs::read_to_string(common::hello_world_dir().join(name)).unwrap()
 }
 
 /// A private copy of the prefab library with `anchors` added to `hello-room`
 /// (each a local point), under the test's own target directory.
-fn prefabs_with(name: &str, anchors: &[(&str, [i32; 3])]) -> PathBuf {
+pub(crate) fn prefabs_with(name: &str, anchors: &[(&str, [i32; 3])]) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("content-space-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -51,7 +51,7 @@ fn prefabs_with(name: &str, anchors: &[(&str, [i32; 3])]) -> PathBuf {
 
 /// `hello-world`'s `quests` doc: `obj/talk`'s bundle is `talk` (a JSON array
 /// body), `obj/exit` stands at `exit`, and `extra` is spliced into `content`.
-fn quests_doc(talk: &str, exit: &str, extra: &str) -> String {
+pub(crate) fn quests_doc(talk: &str, exit: &str, extra: &str) -> String {
     format!(
         r#"{{
   "dsl_version": "{DSL_VERSION}",
@@ -76,11 +76,11 @@ fn quests_doc(talk: &str, exit: &str, extra: &str) -> String {
     )
 }
 
-const OPEN: &str = r#"{ "type": "open-gate", "anchor": "anchor/door" }"#;
-const RUN: &str = r#"{ "type": "run", "function": "open" }"#;
-const FILE: &str = "content/function/open.mcfunction";
+pub(crate) const OPEN: &str = r#"{ "type": "open-gate", "anchor": "anchor/door" }"#;
+pub(crate) const RUN: &str = r#"{ "type": "run", "function": "open" }"#;
+pub(crate) const FILE: &str = "content/function/open.mcfunction";
 
-fn parse_hw(quests: &str) -> Campaign {
+pub(crate) fn parse_hw(quests: &str) -> Campaign {
     let raw = RawCampaign {
         world: hw("world.json"),
         npcs: hw("npcs.json"),
@@ -99,11 +99,11 @@ fn parse_hw(quests: &str) -> Campaign {
 }
 
 /// The function `open`, holding `body`, as build inputs.
-fn inputs(body: &str) -> BTreeMap<String, Vec<u8>> {
+pub(crate) fn inputs(body: &str) -> BTreeMap<String, Vec<u8>> {
     BTreeMap::from([(FILE.to_string(), body.as_bytes().to_vec())])
 }
 
-fn try_build(
+pub(crate) fn try_build(
     c: &Campaign,
     prefab_dir: &Path,
     inputs: &BTreeMap<String, Vec<u8>>,
@@ -131,7 +131,7 @@ fn try_build(
 }
 
 /// The verdict of a build: `ok`, or the code it is refused with.
-fn verdict(r: &Result<BuildOutput, emit::BuildFailure>) -> String {
+pub(crate) fn verdict(r: &Result<BuildOutput, emit::BuildFailure>) -> String {
     match r {
         Ok(_) => "ok".to_string(),
         Err(emit::BuildFailure::Diagnostic { code, .. }) => code.to_string(),
@@ -139,7 +139,7 @@ fn verdict(r: &Result<BuildOutput, emit::BuildFailure>) -> String {
     }
 }
 
-fn message(r: Result<BuildOutput, emit::BuildFailure>) -> (String, String) {
+pub(crate) fn message(r: Result<BuildOutput, emit::BuildFailure>) -> (String, String) {
     match r {
         Err(emit::BuildFailure::Diagnostic { code, message }) => (code.to_string(), message),
         other => panic!("expected a refusal, got {:?}", other.map(|_| "a tree")),
