@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use delvewright_dsl::{DwCode, ExitTier};
 
-use super::certainty::{Certainty, Function, Program, RunAudience, RunDoor, Way, When};
+use super::certainty::{Certainty, Way, When};
 use super::forms::{Form, FormTable};
 use super::function::{Finding, Said, location, reaches_proofs};
 use super::reading::{Line, TargetKind, WriteReading, read_parse};
@@ -146,8 +146,10 @@ pub(super) fn judge(reading: &WriteReading<'_>, said: &Said<'_>) -> Option<Findi
             });
         }
         if crate::admit::audit::hard_forbidden_block(&block) {
+            // spec-0148 §4.3: the admission audit's refusal, in an authored
+            // write as in a piece (`DW0731`, its one declaration).
             return Some(Finding {
-                code: DW_AUTHORED_WRITE_REACHES_PROOFS,
+                code: super::bodies::DW_AUTHORED_FORBIDDEN,
                 message: format!(
                     "`{line}`: the clause `{path}` lays `{block}`, a block that runs commands \
                      or stamps structures of its own, which no piece and no line of a delve may \
@@ -273,15 +275,15 @@ impl Account {
             .iter()
             .filter(|w| reached.contains(&w.function))
             .map(|w| {
-                let dated = match self.certainty.when(&w.function, w.line) {
-                    When::Certain { runs, .. } if runs.contains(at) => {
-                        if certain && w.sure {
-                            Dated::Certain
-                        } else {
-                            Dated::AtRoot
-                        }
-                    }
-                    _ => Dated::Uncertain,
+                // The one answer to whether the line is dated under this
+                // `run` ([`Certainty::dated_under`]); whether the `run` and
+                // the form are exact is this fact's own.
+                let dated = if !self.certainty.dated_under(&w.function, w.line, at) {
+                    Dated::Uncertain
+                } else if certain && w.sure {
+                    Dated::Certain
+                } else {
+                    Dated::AtRoot
                 };
                 (w, dated)
             })
@@ -340,25 +342,7 @@ impl Account {
             functions: files.functions.len(),
             ..Account::default()
         };
-        let program = Program {
-            ns: plan.namespace.clone(),
-            functions: files
-                .functions
-                .iter()
-                .map(|f| Function {
-                    path: f.path.clone(),
-                    lines: f
-                        .lines
-                        .iter()
-                        .map(|(n, t, names)| (*n, Line { text: t, names }))
-                        .collect(),
-                })
-                .collect(),
-            tags: files.tags.clone(),
-            runs: run_doors(plan),
-            rewards: files.rewards.clone(),
-            enchantments: files.enchantments.clone(),
-        };
+        let program = files.program(plan.campaign, &plan.namespace);
         acc.certainty = super::certainty::certainty(&program, tree);
         // The call graph, read off the ways each function is entered by.
         let mut succ: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -443,44 +427,7 @@ impl Account {
     }
 }
 
-/// Every `run` effect of the campaign, by pointer, with whom it addresses.
-fn run_doors(plan: &Plan) -> Vec<RunDoor> {
-    let mut out = Vec::new();
-    crate::compiler::plan::for_each_gate_effect(plan.campaign, &mut |site, e| {
-        let delvewright_dsl::Verb::Run { function } = &e.verb else {
-            return;
-        };
-        out.push(RunDoor {
-            at: site.path.clone(),
-            function: function.clone(),
-            audience: run_audience(e),
-        });
-    });
-    out
-}
-
-/// Whom a `run` effect addresses (spec-0148 §2.2).
-pub(crate) fn run_audience(e: &delvewright_dsl::QuestEffect) -> RunAudience {
-    use delvewright_dsl::EffectAudience as A;
-    match (&e.audience, &e.within) {
-        (None, None) => RunAudience::Bundle,
-        (Some(A::Party), None) => RunAudience::Party,
-        (None | Some(A::Party | A::Actor), _) => RunAudience::Players,
-        (Some(A::Wave(w)), _) => RunAudience::Bodies(vec![w.as_str().to_string()]),
-        (Some(A::Body(a)), _) => RunAudience::Bodies(vec![a.as_str().to_string()]),
-        (Some(A::Npc(n)), _) => RunAudience::Bodies(vec![n.as_str().to_string()]),
-        (Some(A::Bodies(keys)), _) => {
-            RunAudience::Bodies(keys.iter().map(|k| format!("{k:?}")).collect())
-        }
-    }
-}
-
-/// Whether a `run` is itself certain (spec-0148 §2.2): no `audience` and no
-/// `in`, or addressed to the party. A `run` addressed to players or bodies
-/// runs once for each one there, and may run for none.
-pub fn run_is_certain(e: &delvewright_dsl::QuestEffect) -> bool {
-    matches!(run_audience(e), RunAudience::Bundle | RunAudience::Party)
-}
+pub use super::certainty::{run_audience, run_is_certain};
 
 /// A position target's world point: the three integers its tokens hold once
 /// its name expanded, or the named point moved by its offset.
@@ -806,10 +753,15 @@ mod tests {
             "setblock {{pos:anchor/a}} minecraft:chest{Items:[]}",
             "setblock {{pos:anchor/a}} minecraft:stone destroy",
             "fill {{box:anchor/door}} minecraft:air destroy",
-            "setblock {{pos:anchor/a}} minecraft:command_block",
             "fillbiome {{box:anchor/door}} minecraft:plains",
         ] {
             assert_eq!(judged(refused), ["DW1149"], "{refused}");
+        }
+        for forbidden in [
+            "setblock {{pos:anchor/a}} minecraft:command_block",
+            "fill {{box:anchor/door}} minecraft:structure_block",
+        ] {
+            assert_eq!(judged(forbidden), ["DW0731"], "{forbidden}");
         }
     }
 

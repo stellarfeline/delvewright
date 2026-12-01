@@ -892,7 +892,7 @@ pub(in crate::compiler::plan) fn collect_region_events(
         // function writes is read from the campaign's content at the build;
         // its firing is dated here, by the same rule as every write, and its
         // writes are added once the content is read ([`authored_events`]).
-        if let Verb::Run { function } = &e.verb {
+        if let Verb::Run { function, .. } = &e.verb {
             run_firings.push(RunFiring {
                 at: site.path.clone(),
                 function: function.clone(),

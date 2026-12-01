@@ -33,7 +33,7 @@ A campaign directory may hold `content/` beside its stage documents. A file at `
 | `{{pos:<anchor>}}` | a point anchor | `x y z` |
 | `{{box:<id>}}` | a region anchor, an `area/…`, a `node/…` | `x1 y1 z1 x2 y2 z2`, the low corner then the high (what `fill`, `clone` and `if blocks` take) |
 | `{{within:<id>}}` | the ids `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…`, for inside a selector's brackets |
-| `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies |
+| `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies; an NPC's and an actor's carry `limit=1`, so they stand where a command takes one entity |
 | `{{own:<path>}}` | a path `content/` holds | `<campaign id>:<path>` |
 | `{{score:flag/<id>}}`, `{{score:state/<id>}}`, `{{score:condition/<id>}}` | a flag a campaign sets, a declared datum, a declared condition | a score holder and an objective, two tokens: `if score {{score:flag/gate-open}} matches 1`. Read only: a write through it is `DW1150`. A flag reads 1 once set, and a condition 1 while it holds; test either with `matches 1`, never `matches 0` |
 
@@ -47,7 +47,16 @@ A name is read everywhere in a file, quoted strings included, so `{{` cannot sta
 | names an id no pinned registry holds, or one in the campaign's namespace it does not ship | `DW1148` | name a registered id, or ship the file |
 | calls a function that is not the campaign's own | `DW1148` | call `{{own:<path>}}` of a file under `content/function/` (`#` before a tag) |
 | writes blocks at a coordinate written as numbers | `DW1171` | name the target: `{{pos:…}}`, `{{box:…}}`, or `~x ~y ~z` under `execute positioned {{pos:…}} run` |
-| writes blocks in a form the engine does not read (below), moves or makes a body, changes what a player holds, or harms (`tp`, `summon`, `give`, `kill`, `effect`, …) | `DW1149` | write blocks in a form that is read; for the rest, remove the line and let the story's documents say it |
+| writes blocks in a form the engine does not read (below) | `DW1149` | write blocks in a form that is read |
+| makes a body (`summon <type> {{pos:…}} [<data>]`, or offset under `execute positioned {{pos:…}} run`) | read; `DW1149` at a computed or numeric place, of a body whose row is solid or changes blocks; `DW0731` of a body that runs commands | name the place; make a body that stays out of the way |
+| writes the content's own bodies (`kill`, `damage`, `effect`, `attribute`, `ride`, `rotate`, `data`, `item`, `teleport` of a selector carrying a tag only content's own `summon`s give) | read | — |
+| writes a body the engine owns, otherwise than by name, or any way but `put-body` | `DW1150` | select only the bodies the content made, by the tag they are born with |
+| moves an NPC or an actor by its name (`teleport {{body:…}} {{pos:…}}`) | `DW1149` until the account of where an engine body stands takes it | move it with `move-npc` or `move-actor` |
+| moves the party or a member, or writes a player otherwise (`teleport @a`, `tp @p`, `effect clear @a`, `attribute`, `item … entity @a`) | `DW1149` | the story's own `teleport`, `clear-effect` or `give-item` |
+| gives the party an effect (`effect give @a <effect> <seconds> …`) or strikes lightning (`summon minecraft:lightning_bolt {{pos:…}}`) | read as `give-effect` or `lightning` where the line is dated; `DW1149` where it is not | write it plainly, in a function a task's completion or a consequence runs |
+| hands a stack (`give @a <stack> [<count>]`) | read; an item the story names is read as `give-item` where the line is dated, and `DW1149` where it is not or carries components | hand a story item plainly from a dated line, or with `give-item` |
+| takes a stack (`clear @a <item> [<count>]`) | read for one bare item the story never names; `DW1149` otherwise | take back only what content gave |
+| harms a player | read only as `execute as {{caught:<id>}} run damage @s <amount> [<type>]` for a volume the content deals, or a striking body made inside one; `DW1174` otherwise; `kill` of a player is `DW1149` | declare the volume with `dealt_by: content` and aim at its caught members |
 | sets a rule of the world (`gamerule … <value>`, `difficulty <level>`, `time set`, `weather`, `team` writes, …), or writes a store that is the engine's | `DW1150` | remove it, or name the store as the content's own: a literal name, outside `dw.` (objectives) and `dw_` (tags), in the campaign's namespace (storages, bossbars, advancements, stopwatches) |
 | acts on the server (`reload`, `datapack enable`, …) | `DW1151` | remove the line |
 
@@ -84,7 +93,7 @@ A function may lay and clear blocks, and the engine proves every claim again on 
 
 Such a write is the story's: everything after its step stands on it. Every other write — behind a guard, after a `return`, in a function a schedule, a tag, an advancement or an enchantment calls, in a trap's payload or a shop's offer — is taken to have happened or not, whichever is worse for the claim in hand: it may wall a way, it never opens one, and it is never floor. A way, a floor or a door the story needs and only such a line provides is refused by the code that names the claim (`DW0317`, `DW0546`, `DW0311`), with the line: date the write, by making the line certain or by moving its condition to the `run` effect's `when`.
 
-**What stays refused.** `destroy` (it drops what it breaks as items), a block with data (`minecraft:chest{…}`: a container's contents are a `loot[]` fill, a sign's text a `signs[]` entry), a command block or a structure block, a target computed when the line runs, a macro block, a clone across dimensions, `place` and `fillbiome` are `DW1149`. At the build: a `fill` or a `clone` of more than 32,768 cells is `DW1176` (split it); a write over a block the engine places and keeps — a trap's hardware, a timed gate, a bonfire's rest object, a press block — is `DW1150`; a `clone` whose source may hold a block that carries data is `DW1149`.
+**What stays refused.** `destroy` (it drops what it breaks as items), a block with data (`minecraft:chest{…}`: a container's contents are a `loot[]` fill, a sign's text a `signs[]` entry), a target computed when the line runs, a macro block, a clone across dimensions, `place` and `fillbiome` are `DW1149`; a command block or a structure block is `DW0731`, as in a piece. At the build: a `fill` or a `clone` of more than 32,768 cells is `DW1176` (split it); a write over a block the engine places and keeps — a trap's hardware, a timed gate, a bonfire's rest object, a press block — is `DW1150`; a `clone` whose source may hold a block that carries data is `DW1149`.
 
 The build holds every column a line writes loaded for the session, and prints the `world-write binding:` line and `validation/world-writes.json`: every write clause, read, bounded or unreached, with the reason and the root it is dated at.
 
@@ -881,6 +890,32 @@ A lethal volume the content deals (`dealt_by: content`) keeps the tag `dw_caught
 | and were one caught, no damage type the content may write harms it: a spectator's abilities are invulnerable, and `Player.hurtServer` returns before any damage unless the type is in `#bypasses_invulnerability` | `GameType.updatePlayerAbilities` sets `Abilities.invulnerable` for `SPECTATOR`; `Player.hurtServer` returns `false` when `Abilities.invulnerable` and the source is not `#bypasses_invulnerability`; the tag holds `minecraft:out_of_world` and `minecraft:generic_kill`, neither of which `DamageKind` offers |
 
 The spec stated the second half as "never caught by the selector"; the reading is narrower and stronger: the selector catches no member the engine puts in spectator, and a spectator the selector did catch would take no harm a content line may deal.
+
+## Record: what a `summon`'s data does, and what three authored lines are read as (spec-0148 U7, §11)
+
+A `make` (`summon <type> <pos> [<data>]`) is read for five top-level keys of its data, and three authored forms are read as the story's own verbs (`hand` as `give-item`, `affect-party` as `give-effect`, `strike-here` as `lightning`). The statements about the pinned game those readings rest on.
+
+**Read site**: the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants` from a JDK 21.
+
+| Statement | Read at |
+|---|---|
+| `Tags` gives the body its tags | `Entity.load(ValueInput)` reads `Tags` with a string-set codec into `Entity.tags` |
+| `NoGravity` turns gravity off | `Entity.load(ValueInput)` reads the boolean `NoGravity` (default `false`) into `Entity.setNoGravity` |
+| `NoAI` turns a mob's mind off | `Mob.readAdditionalSaveData(ValueInput)` reads the boolean `NoAI` into `Mob.setNoAi`; the engine reads a mob so made as `falls` (the column beneath the place), which holds every place a body with no mind can come to |
+| each of `Passengers` is made at the same place, riding the body | `EntityType.loadEntityRecursive` reads the list `Passengers`, loads each entry by the same method and calls `Entity.startRiding(vehicle, true, false)` on it |
+| a falling block's `BlockState` is the block it lays, and `TileEntityData` the block entity's data it carries | `FallingBlockEntity.readAdditionalSaveData(ValueInput)` reads `BlockState` into its block state and `TileEntityData` into its block-entity compound |
+| a `summon` makes the body from its data with the `id` set to the type | `SummonCommand.createEntity` copies the data, puts the type's id under `id`, and calls `EntityType.loadEntityRecursive` |
+| an integer position a name writes into `summon` or `execute positioned` is the cell's centre on X and Z, its floor on Y | both arguments are `Vec3Argument.vec3()` (`centerCorrect` true); `WorldCoordinates.parseDouble` passes `centerCorrect` for X and Z and `false` for Y; `WorldCoordinate.parseDouble` adds `0.5` to an absolute coordinate written with no `.` when asked. So `summon minecraft:lightning_bolt {{pos:a}}` lands where the `lightning` effect's `summon` (`emit::lightning`, at `nav::cell_center`) does |
+| `effect give <targets> <effect> <seconds>` gives amplifier 0 and shows particles; `… <amplifier>` shows particles; `… <hideParticles>` hides them when `true` | the executors of `EffectCommands.register` call `giveEffect(…, seconds, 0, true)`, `(…, seconds, amplifier, true)` and `(…, seconds, amplifier, !hideParticles)`: the `give-effect` effect's own defaults (amplifier absent = 0, `hide_particles` absent = `false`) |
+
+**The verb and the line, compared** (spec-0148 §11). A form is entered only where the story's verb emits no line the authored clause lacks that a proof rests on:
+
+| Form | The verb's lines | The authored line | Entered |
+|---|---|---|---|
+| `hand` | `give-item` to the party: `function <ns>:grant_<i>` — the `give` and a count that makes an absent member owed their stack on return (`emit::grant`); otherwise `give @a <stack> <count>` | `give @a <stack> [<count>]` | yes: no proof reads the grant's count (`emit::grant` alone writes and reads it); a story item's stack is read bare, a component on it is `DW1149` |
+| `affect-party` | `effect give <who> <effect> <seconds> <amplifier> <hide>` (`emit::effect::effect_give_command`) | `effect give @a <effect> <seconds> [<amplifier>] [<hideParticles>]` | yes: the same command, the defaults read above |
+| `strike-here` | `summon minecraft:lightning_bolt <x+0.5> <y> <z+0.5>` (`emit::lightning`) | `summon minecraft:lightning_bolt {{pos:…}}`, or offset under `execute positioned` | yes: the same cell, read above |
+| `put-party` | a call of the party carry: each member seated on a cell of their own, a member watching a cutscene kept under the camera with the destination as their seat (`emit::teleport`) | `teleport @a {{pos:…}}` | no: the reach and cutscene proofs rest on the seating and the keep, and the line has neither; `DW1149` |
 
 ## Record: what the values of `block_dig`'s `status` and `use_entity`'s `mouse` mean (spec-0147 U1)
 

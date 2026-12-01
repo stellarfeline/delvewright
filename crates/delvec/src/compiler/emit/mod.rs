@@ -2294,7 +2294,16 @@ fn emit_all(
     // the authored ones; printed and written for every campaign, zeroes
     // included.
     {
-        let b = crate::compiler::authored::ledger::binding(plan, &plan.authored, coverage.as_ref());
+        let three = crate::compiler::authored::content::three_facts(
+            plan.campaign,
+            &crate::compiler::authored::content::from_inputs(input_bytes),
+        );
+        let b = crate::compiler::authored::ledger::binding(
+            plan,
+            &plan.authored,
+            coverage.as_ref(),
+            &three,
+        );
         crate::note!("{}", b.line());
         put_json(
             &mut out,

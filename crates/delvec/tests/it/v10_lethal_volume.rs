@@ -145,9 +145,27 @@ fn try_build(c: &Campaign) -> Result<BuildOutput, emit::BuildFailure> {
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(c, &prefabs).expect("plan builds");
     let s = structures(&plan);
+    // A volume the content deals is refused at the build where nothing harms
+    // in it (`DW1175`): each one here is dealt by the one `hurt` line.
+    let mut inputs = BTreeMap::new();
+    for v in &c.quests.content.lethal_volumes {
+        if v.dealt_by == delvewright_dsl::DealtBy::Content {
+            inputs.insert(
+                format!(
+                    "content/function/deal_{}.mcfunction",
+                    v.id.as_str().replace(['/', '-'], "_")
+                ),
+                format!(
+                    "execute as {{{{caught:{}}}}} run damage @s 4 minecraft:on_fire\n",
+                    v.id.as_str()
+                )
+                .into_bytes(),
+            );
+        }
+    }
     emit::build(
         &plan,
-        &BTreeMap::new(),
+        &inputs,
         &s,
         &CommandTree::v1_21_11(),
         &prefabs,

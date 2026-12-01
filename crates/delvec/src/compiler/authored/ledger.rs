@@ -121,6 +121,9 @@ pub struct Binding {
     pub space_lines: (usize, usize, usize),
     /// Lethal volumes the content deals.
     pub hazards: usize,
+    /// What the three facts' bodies made count (spec-0148 §8.4), from
+    /// [`super::content::three_facts`].
+    pub made: super::content::ThreeFacts,
 }
 
 impl Binding {
@@ -155,8 +158,8 @@ impl Binding {
              forced root(s); space: {} event(s) entered, {} cell(s) laid, {} of {} shipped space \
              line(s) covered ({} excluded by reason); frames derived: 0 fluid, 0 fall, 0 break, 0 placed by a member \
              cell(s); entries: 0 atom(s) (0 use, 0 touch, 0 shot), 0 block clause(s) opaque; \
-             bodies made: 0 (0 still, 0 falls, 0 self; 0 solid, 0 fights, 0 strikes); hazards \
-             dealt by content: {}; tables: forms {}/{} clause ends read, behaviour sets {}/{}, \
+             bodies made: {} ({} still, {} falls, {} self; {} solid, {} fights, {} strikes); \
+             hazards dealt by content: {}; tables: forms {}/{} clause ends read, behaviour sets {}/{}, \
              self {}/{}, kept {}/{}, bodies {}/{}",
             self.rows.len(),
             self.functions,
@@ -173,6 +176,13 @@ impl Binding {
             self.space_lines.0,
             self.space_lines.2,
             self.space_lines.1,
+            self.made.made_still + self.made.made_falls + self.made.made_self,
+            self.made.made_still,
+            self.made.made_falls,
+            self.made.made_self,
+            self.made.made_solid,
+            self.made.made_fights,
+            self.made.made_strikes,
             self.hazards,
             t.forms.0,
             t.forms.1,
@@ -227,8 +237,13 @@ impl Binding {
             "frames_derived": { "fluid": 0, "fall": 0, "break": 0, "placed": 0 },
             "entries": { "atoms": 0, "use": 0, "touch": 0, "shot": 0, "opaque": 0 },
             "bodies_made": {
-                "made": 0, "still": 0, "falls": 0, "self": 0,
-                "solid": 0, "fights": 0, "strikes": 0,
+                "made": self.made.made_still + self.made.made_falls + self.made.made_self,
+                "still": self.made.made_still,
+                "falls": self.made.made_falls,
+                "self": self.made.made_self,
+                "solid": self.made.made_solid,
+                "fights": self.made.made_fights,
+                "strikes": self.made.made_strikes,
             },
             "hazards_dealt_by_content": self.hazards,
             "tables": {
@@ -305,7 +320,12 @@ fn tables() -> Tables {
 /// **The binding of a build** (spec-0148 §13): a row per read write of Space
 /// the account holds, dated by the `run` firings of `plan`'s exported path,
 /// and the counts `coverage` measured of the authored `space` lines.
-pub fn binding(plan: &Plan, account: &Account, coverage: Option<&EmittedCoverage>) -> Binding {
+pub fn binding(
+    plan: &Plan,
+    account: &Account,
+    coverage: Option<&EmittedCoverage>,
+    three: &super::content::ThreeFacts,
+) -> Binding {
     let mut rows = Vec::new();
     for w in &account.writes {
         let mut dated = Vec::new();
@@ -363,6 +383,63 @@ pub fn binding(plan: &Plan, account: &Account, coverage: Option<&EmittedCoverage
             uncertain,
         });
     }
+    // spec-0148 §8–§10: a row per clause of bodies, holdings or harm, dated
+    // by the same `run` firings and the one certainty reading
+    // ([`super::certainty::Certainty::dated_under`]).
+    for c in &three.clauses {
+        let cert = &account.certainty;
+        let unreached = matches!(
+            cert.when(&c.function, c.line),
+            super::certainty::When::Unreached
+        );
+        let mut dated = Vec::new();
+        let mut why: Option<String> = None;
+        for f in &plan.run_firings {
+            if !cert.dated_under(&c.function, c.line, &f.at) {
+                continue;
+            }
+            if f.certain && f.forced {
+                dated.push((f.at.clone(), f.fire_step));
+            } else if why.is_none() {
+                why = Some(if f.certain {
+                    format!("{}, which the party may skip", f.blame)
+                } else {
+                    format!(
+                        "the `run` at `{}` runs once for each one it addresses",
+                        f.at
+                    )
+                });
+            }
+        }
+        let standing = if unreached {
+            Standing::Unreached
+        } else if !dated.is_empty() {
+            Standing::Read
+        } else {
+            Standing::Bounded
+        };
+        rows.push(Row {
+            file: c.file.clone(),
+            line: c.line,
+            fact: c.fact,
+            form: c.form.to_string(),
+            target: c.target.to_string(),
+            standing,
+            reason: match standing {
+                Standing::Read => None,
+                Standing::Unreached => Some("nothing reaches its function".to_string()),
+                Standing::Bounded => Some(why.unwrap_or_else(|| {
+                    format!(
+                        "uncertain: {}",
+                        cert.why_uncertain(&c.function, c.line).unwrap_or_default()
+                    )
+                })),
+            },
+            dated,
+            uncertain: standing == Standing::Bounded,
+        });
+    }
+    rows.sort_by(|a, b| (a.file.as_str(), a.line).cmp(&(b.file.as_str(), b.line)));
     let (events, _) = crate::compiler::plan::authored_events(
         &plan.run_firings,
         account,
@@ -403,5 +480,6 @@ pub fn binding(plan: &Plan, account: &Account, coverage: Option<&EmittedCoverage
             .iter()
             .filter(|v| v.dealt_by == delvewright_dsl::DealtBy::Content)
             .count(),
+        made: three.clone(),
     }
 }

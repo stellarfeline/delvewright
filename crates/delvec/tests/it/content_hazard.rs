@@ -47,8 +47,7 @@ const HURT: &str = "content/function/burn.mcfunction";
 
 /// **`DW1175`, red and green**: a volume the content deals with no line that
 /// harms in it is refused at its `dealt_by`; a `damage` of its caught members
-/// lifts it (the line itself stays `DW1149` until the `hurt` form is read,
-/// spec-0148 round 6); a `summon` of a striking type lifts it too; the same
+/// lifts it, and is itself read as `hurt`; a `summon` of a striking type lifts it too; the same
 /// volume dealt by the engine is never asked.
 #[test]
 fn a_hazard_the_content_deals_that_nothing_harms_in_is_dw1175() {
@@ -73,8 +72,8 @@ fn a_hazard_the_content_deals_that_nothing_harms_in_is_dw1175() {
     let d = diags(&c, &i);
     assert!(!codes(&d).contains(&"DW1175"), "{d:#?}");
     assert!(
-        codes(&d).contains(&"DW1149"),
-        "the hurt line is not read yet: {d:#?}"
+        !codes(&d).contains(&"DW1149"),
+        "the hurt line is read (spec-0148 round 6): {d:#?}"
     );
 
     let (c, i) = campaign(

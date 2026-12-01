@@ -464,6 +464,28 @@ pub fn free_body_reach(
         };
         out.push((key, reach));
     }
+    // spec-0148 §8.4: a body the content makes that moves, from the place it
+    // is made at.
+    for m in &plan.campaign.made_bodies {
+        if crate::compiler::bodyclass::body_class(&m.entity).moves
+            == crate::compiler::bodyclass::Moves::Still
+        {
+            continue;
+        }
+        let key = FreeBodyKey::Made(crate::compiler::plan::made_key(m));
+        let root = plan
+            .point_any(m.at.anchor.as_str())
+            .map(|p| m.at.cell(p))
+            .and_then(|c| opened.snap(c, crate::compiler::nav::SNAP_RADIUS));
+        let reach = match root {
+            Some(r) if bound(&m.entity) => {
+                let fp = crate::compiler::nav::entity_footprint(&m.entity);
+                FreeReach::Cells(closure([r], |c| opened.mob_moves(c, &fp)))
+            }
+            _ => FreeReach::Everywhere,
+        };
+        out.push((key, reach));
+    }
     out
 }
 

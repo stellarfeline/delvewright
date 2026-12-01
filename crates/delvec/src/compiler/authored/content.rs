@@ -604,15 +604,24 @@ fn judge_file(
                 text: line,
                 names: &names,
             };
-            let (findings, Counts { stores, calls }) = judge.written(tree, &written);
+            let at = Some((f.path.as_str(), n));
+            let (findings, Counts { stores, calls }) = judge.written_at(tree, &written, at);
             if let Ok(parses) = tree.parse_line(line) {
+                let empty = super::scope::Scope::default();
+                let scope = judge.scope.unwrap_or(&empty);
                 for parse in &parses {
                     let readings = super::reading::read_parse(
                         parse,
                         &written,
                         super::forms::FormTable::pinned(),
                     );
-                    dealt.add(parse, &readings, &written);
+                    let cx = super::function::Cx {
+                        scope,
+                        at,
+                        parse,
+                        line: &written,
+                    };
+                    dealt.add(parse, &readings, &written, Some(&cx));
                 }
             }
             b.stores += stores;
@@ -659,7 +668,7 @@ pub fn run_effects(c: &Campaign) -> Vec<(&'static str, String, &str)> {
         eff: &'a QuestEffect,
         out: &mut Vec<(&'static str, String, &'a str)>,
     ) {
-        if let Verb::Run { function } = &eff.verb {
+        if let Verb::Run { function, .. } = &eff.verb {
             out.push((stage, path.clone(), function.as_str()));
         }
         for (pseg, _key, list) in eff.nested_effect_lists_labeled() {
@@ -719,29 +728,36 @@ pub fn check(
     let own = own_of(&files);
     let ns = crate::compiler::plan::namespace_of(c);
     let reserved = Reserved::default();
-    let judge = Judge {
-        ns: &ns,
-        own: &own,
-        reserved: &reserved,
-    };
     let tree = CommandTree::pinned();
     let mut b = Binding {
         files: content.files.len() + content.unheld.len(),
         ..Binding::default()
     };
-    let mut dealt = super::harm::Dealt::default();
+    let mut named = Vec::new();
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
-        let (text, refused, placed) = named_text(
+        named.push(named_text(
             f,
             |k, id| offers.resolves(k, id).map(|()| offers.stand_in(k, id)),
             &mut b.names,
             &mut diags,
             |l, col| format!("{}:{l}:{col}", f.rel),
-        );
+        ));
+    }
+    let expanded = Expanded::of(&files, &named);
+    let program = expanded.program(c, &ns);
+    let scope = super::scope::Scope::of(c, &program, None);
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+        scope: Some(&scope),
+    };
+    let mut dealt = super::harm::Dealt::default();
+    for (f, (text, refused, placed)) in files.iter().zip(&named) {
         judge_file(
             f,
-            (&text, &refused, &placed),
+            (text, refused, placed),
             &judge,
             tree,
             (&mut b, &mut dealt),
@@ -749,7 +765,7 @@ pub fn check(
         );
     }
     judge_runs(c, &own, &mut b, &mut diags);
-    diags.extend(super::harm::nothing_harms(c, &dealt));
+    diags.extend(super::harm::nothing_harms(c, &dealt, false));
     (diags, b)
 }
 
@@ -788,48 +804,97 @@ pub struct Expanded {
 /// is left as written: its refusal is the judgement's.
 pub fn expanded_functions(plan: &Plan, content: &Content) -> Expanded {
     let (files, _) = readable(content);
-    let mut out = Expanded::default();
-    for f in &files {
-        let mut seen = BTreeMap::new();
-        let mut diags = Vec::new();
-        let (text, _, placed) = named_text(
-            f,
-            |k, id| names::expand(plan, k, id),
-            &mut seen,
-            &mut diags,
-            |_, _| String::new(),
-        );
-        match f.kind.dir {
-            "function" => out.functions.push(ExpandedFunction {
-                rel: f.rel.clone(),
-                path: f.path.clone(),
-                lines: placed_lines(&text, &placed)
-                    .into_iter()
-                    .map(|(n, l, p)| (n, l.to_string(), p))
-                    .collect(),
-                raw_lines: f.text.lines().map(str::to_string).collect(),
-            }),
-            kind @ ("tags/function" | "advancement" | "enchantment") => {
-                let Ok(v) = serde_json::from_str::<Value>(&text) else {
-                    continue;
-                };
-                let calls = super::resources::calls(kind, &v);
-                match kind {
-                    "tags/function" => {
-                        out.tags.insert(f.path.clone(), calls);
+    let named: Vec<_> = files
+        .iter()
+        .map(|f| {
+            named_text(
+                f,
+                |k, id| names::expand(plan, k, id),
+                &mut BTreeMap::new(),
+                &mut Vec::new(),
+                |_, _| String::new(),
+            )
+        })
+        .collect();
+    Expanded::of(&files, &named)
+}
+
+impl Expanded {
+    /// **The functions and their doors of `files`**, each read from its text
+    /// with its names replaced (`named`, in the same order): the one reading
+    /// every consumer of a campaign's functions takes, at validate (names as
+    /// stand-ins of their shapes) and at the build (names expanded).
+    fn of(files: &[Shipped], named: &[(String, BTreeSet<usize>, Vec<names::Placed>)]) -> Expanded {
+        let mut out = Expanded::default();
+        for (f, (text, _, placed)) in files.iter().zip(named) {
+            match f.kind.dir {
+                "function" => out.functions.push(ExpandedFunction {
+                    rel: f.rel.clone(),
+                    path: f.path.clone(),
+                    lines: placed_lines(text, placed)
+                        .into_iter()
+                        .map(|(n, l, p)| (n, l.to_string(), p))
+                        .collect(),
+                    raw_lines: f.text.lines().map(str::to_string).collect(),
+                }),
+                kind @ ("tags/function" | "advancement" | "enchantment") => {
+                    let Ok(v) = serde_json::from_str::<Value>(text) else {
+                        continue;
+                    };
+                    let calls = super::resources::calls(kind, &v);
+                    match kind {
+                        "tags/function" => {
+                            out.tags.insert(f.path.clone(), calls);
+                        }
+                        "advancement" => out
+                            .rewards
+                            .extend(calls.into_iter().map(|c| (f.rel.clone(), c))),
+                        _ => out
+                            .enchantments
+                            .extend(calls.into_iter().map(|c| (f.rel.clone(), c))),
                     }
-                    "advancement" => out
-                        .rewards
-                        .extend(calls.into_iter().map(|c| (f.rel.clone(), c))),
-                    _ => out
-                        .enchantments
-                        .extend(calls.into_iter().map(|c| (f.rel.clone(), c))),
                 }
+                _ => {}
             }
-            _ => {}
+        }
+        out
+    }
+
+    /// **Everything the campaign's functions are entered by** (spec-0148
+    /// §2.2): the one [`super::certainty::Program`] every reading of when a
+    /// line runs is taken over — the Space account's (`super::space`) and
+    /// the three facts' scope (`super::scope`) alike — its `run` doors from
+    /// [`super::certainty::run_doors`].
+    pub fn program(&self, c: &Campaign, ns: &str) -> super::certainty::Program<'_> {
+        use super::certainty::{Function, Program};
+        Program {
+            ns: ns.to_string(),
+            functions: self
+                .functions
+                .iter()
+                .map(|f| Function {
+                    path: f.path.clone(),
+                    lines: f
+                        .lines
+                        .iter()
+                        .map(|(n, t, names)| {
+                            (
+                                *n,
+                                super::reading::Line {
+                                    text: t,
+                                    names: names.as_slice(),
+                                },
+                            )
+                        })
+                        .collect(),
+                })
+                .collect(),
+            tags: self.tags.clone(),
+            runs: super::certainty::run_doors(c),
+            rewards: self.rewards.clone(),
+            enchantments: self.enchantments.clone(),
         }
     }
-    out
 }
 
 /// **One line judged as a function line of `c`'s content** (spec-0144 §5),
@@ -845,12 +910,355 @@ pub fn judge_line(c: &Campaign, content: &Content, line: &str) -> Vec<super::fun
         ns: &ns,
         own: &own,
         reserved: &reserved,
+        scope: None,
     };
     judge
         .line(CommandTree::pinned(), line)
         .0
         .into_iter()
         .collect()
+}
+
+/// **The story effects each `run` is read as** (spec-0148 §11), by the
+/// function it names: every dated line of every function the `run` reaches
+/// certainly, judged clean, read in the form the judgement admitted — a
+/// `hand` addressed to the whole party as a `give-item`, an `affect-party` as
+/// a `give-effect`, a `strike-here` as a `lightning` — in line order down the
+/// chain of calls. Names stand as their shapes, from the campaign alone
+/// ([`names::stand_in_of`]), as a line read before any coordinate exists.
+pub fn reads(c: &Campaign, content: &Content) -> BTreeMap<String, Vec<QuestEffect>> {
+    read_all(c, content).0
+}
+
+/// [`reads`], and every body a clean `make` of a line something runs brings
+/// into the world (spec-0148 §8.4): a `make` taken to fire wherever that is
+/// worse, so its date is not asked.
+fn read_all(
+    c: &Campaign,
+    content: &Content,
+) -> (
+    BTreeMap<String, Vec<QuestEffect>>,
+    Vec<delvewright_dsl::MadeBody>,
+    ThreeFacts,
+) {
+    let mut counts = ThreeFacts::default();
+    let (files, _) = readable(content);
+    let own = own_of(&files);
+    let ns = crate::compiler::plan::namespace_of(c);
+    let reserved = Reserved::default();
+    let tree = CommandTree::pinned();
+    let mut seen = BTreeMap::new();
+    let mut sink = Vec::new();
+    let named: Vec<_> = files
+        .iter()
+        .map(|f| {
+            named_text(
+                f,
+                |k, id| names::stand_in_of(c, k, id).ok_or_else(String::new),
+                &mut seen,
+                &mut sink,
+                |_, _| String::new(),
+            )
+        })
+        .collect();
+    let expanded = Expanded::of(&files, &named);
+    let program = expanded.program(c, &ns);
+    let scope = super::scope::Scope::of(c, &program, None);
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+        scope: Some(&scope),
+    };
+    // Each function's read effects, in line order.
+    let mut own_reads: BTreeMap<&str, Vec<(usize, QuestEffect)>> = BTreeMap::new();
+    let mut made = Vec::new();
+    for f in &program.functions {
+        for (n, line) in &f.lines {
+            let at = Some((f.path.as_str(), *n));
+            if !judge.written_at(tree, line, at).0.is_empty() {
+                continue;
+            }
+            let Ok(parses) = tree.parse_line(line.text) else {
+                continue;
+            };
+            let Some(parse) = parses.first().filter(|_| parses.len() == 1) else {
+                continue;
+            };
+            let cx = super::function::Cx {
+                scope: &scope,
+                at,
+                parse,
+                line,
+            };
+            for r in super::reading::read_parse(parse, line, super::forms::FormTable::pinned()) {
+                let fact = match r.class {
+                    super::WriteClass::Bodies => Some(&mut counts.bodies),
+                    super::WriteClass::Holdings => Some(&mut counts.holdings),
+                    super::WriteClass::Harm => Some(&mut counts.harm),
+                    _ => None,
+                };
+                let redirect = r
+                    .row
+                    .is_some_and(|row| row.forms == [super::forms::Form::Redirect]);
+                if let Some(count) = fact
+                    && !redirect
+                {
+                    *count += 1;
+                    counts.clauses.push(FactClause {
+                        file: format!("{DIR}/function/{}.mcfunction", f.path),
+                        function: f.path.clone(),
+                        line: *n,
+                        fact: r.class,
+                        form: super::bodies::form_of(&r, &cx),
+                        target: r.target_kind().map_or("-", |k| k.word()),
+                    });
+                    if super::bodies::dated(&cx) {
+                        counts.dated += 1;
+                    } else {
+                        counts.bounded += 1;
+                    }
+                }
+                if !matches!(scope.when(at), super::certainty::When::Unreached)
+                    && let Some((entity, mark)) = super::bodies::made(&r)
+                {
+                    for (ty, _) in super::bodies::bodies_made(
+                        &entity,
+                        r.values
+                            .iter()
+                            .find(|v| v.arg == "nbt")
+                            .map(|v| v.tokens.join(" "))
+                            .as_deref(),
+                    ) {
+                        made.push(delvewright_dsl::MadeBody {
+                            entity: ty,
+                            at: mark.clone(),
+                            line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
+                        });
+                    }
+                }
+                if let Some(e) = super::bodies::read_as(&r, &cx) {
+                    counts.carried += 1;
+                    own_reads.entry(f.path.as_str()).or_default().push((*n, e));
+                }
+            }
+        }
+    }
+    // A run's function and every function reached certainly from it, in the
+    // order the calls are written.
+    let mut out = BTreeMap::new();
+    for door in &program.runs {
+        if !matches!(
+            door.audience,
+            super::certainty::RunAudience::Bundle | super::certainty::RunAudience::Party
+        ) {
+            continue;
+        }
+        let reached: Vec<&str> = program
+            .functions
+            .iter()
+            .filter(|f| {
+                scope
+                    .certainty
+                    .functions
+                    .get(&f.path)
+                    .is_some_and(|st| st.certain_from.contains(&door.at))
+            })
+            .map(|f| f.path.as_str())
+            .collect();
+        let mut effects = Vec::new();
+        for path in order_of_calls(&program, &door.function, &reached) {
+            effects.extend(
+                own_reads
+                    .get(path)
+                    .into_iter()
+                    .flatten()
+                    .filter(|(n, _)| scope.certainty.dated_under(path, *n, &door.at))
+                    .map(|(_, e)| e.clone()),
+            );
+        }
+        if !effects.is_empty() {
+            out.entry(door.function.clone()).or_insert(effects);
+        }
+    }
+    for m in &made {
+        let class = crate::compiler::bodyclass::body_class(&m.entity);
+        use crate::compiler::bodyclass::{Harms, Moves};
+        match class.moves {
+            Moves::Still => counts.made_still += 1,
+            Moves::Falls => counts.made_falls += 1,
+            Moves::Itself => counts.made_self += 1,
+        }
+        if class.harms == Harms::Fights {
+            counts.made_fights += 1;
+        }
+        if class.harms == Harms::Strikes {
+            counts.made_strikes += 1;
+        }
+        if class.solid {
+            counts.made_solid += 1;
+        }
+    }
+    counts.hazards = c
+        .quests
+        .content
+        .lethal_volumes
+        .iter()
+        .filter(|v| v.dealt_by == delvewright_dsl::DealtBy::Content)
+        .count();
+    (out, made, counts)
+}
+
+/// **What the content writes of bodies, holdings and harm, counted**
+/// (spec-0148 §13): the parts of the `world-write binding` line and of
+/// `validation/world-writes.json` this round answers, zeroes included. Every
+/// count is of a clause judged clean; a refused clause is a diagnostic, not a
+/// row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ThreeFacts {
+    /// Every clause of the three facts judged clean, in file and line order:
+    /// a row of `validation/world-writes.json` each (`super::ledger`).
+    pub clauses: Vec<FactClause>,
+    /// Clauses of bodies read or bounded.
+    pub bodies: usize,
+    /// Clauses of holdings read or bounded.
+    pub holdings: usize,
+    /// Clauses of harm read or bounded.
+    pub harm: usize,
+    /// Of those, on a dated line.
+    pub dated: usize,
+    /// Of those, on a line taken to fire or not.
+    pub bounded: usize,
+    /// Story effects carried on a `run` (`give-item`, `give-effect`,
+    /// `lightning`).
+    pub carried: usize,
+    /// Bodies made, by `moves`.
+    pub made_still: usize,
+    /// Bodies made that fall.
+    pub made_falls: usize,
+    /// Bodies made that move by themselves.
+    pub made_self: usize,
+    /// Bodies made whose row `fights`.
+    pub made_fights: usize,
+    /// Bodies made whose row `strikes`.
+    pub made_strikes: usize,
+    /// Bodies made whose row is solid (none in this step: a solid `make` is
+    /// refused until its frame enters the account).
+    pub made_solid: usize,
+    /// Lethal volumes the content deals.
+    pub hazards: usize,
+}
+
+impl ThreeFacts {
+    /// The counts as a JSON object, for a ledger.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "read": {"bodies": self.bodies, "holdings": self.holdings, "harm": self.harm},
+            "dated": self.dated,
+            "bounded": self.bounded,
+            "carried": self.carried,
+            "bodies_made": {
+                "still": self.made_still,
+                "falls": self.made_falls,
+                "self": self.made_self,
+                "fights": self.made_fights,
+                "strikes": self.made_strikes,
+                "solid": self.made_solid,
+            },
+            "hazards_dealt_by_content": self.hazards,
+        })
+    }
+}
+
+/// One clause of bodies, holdings or harm a campaign's function holds that
+/// is read or bounded (judged clean).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FactClause {
+    /// The campaign-relative file.
+    pub file: String,
+    /// The function, its path under `content/function/`.
+    pub function: String,
+    /// The 1-based line.
+    pub line: usize,
+    /// Its fact.
+    pub fact: super::WriteClass,
+    /// The form it is read in ([`super::bodies::form_of`]).
+    pub form: &'static str,
+    /// Its target's kind.
+    pub target: &'static str,
+}
+
+/// **The counts of the three facts a campaign's content writes** ([`ThreeFacts`]),
+/// for the binding line and the ledger of spec-0148 §13.
+pub fn three_facts(c: &Campaign, content: &Content) -> ThreeFacts {
+    read_all(c, content).2
+}
+
+/// `reached`, in the order a walk of bare calls from `root` meets them.
+fn order_of_calls<'p>(
+    p: &'p super::certainty::Program<'_>,
+    root: &str,
+    reached: &[&'p str],
+) -> Vec<&'p str> {
+    let mut out: Vec<&'p str> = Vec::new();
+    let mut stack = vec![root.to_string()];
+    while let Some(f) = stack.pop() {
+        let Some(func) = p.functions.iter().find(|x| x.path == f) else {
+            continue;
+        };
+        if !reached.contains(&func.path.as_str()) || out.contains(&func.path.as_str()) {
+            continue;
+        }
+        out.push(func.path.as_str());
+        let mut calls = Vec::new();
+        for (_, line) in &func.lines {
+            if let Ok(parses) = CommandTree::pinned().parse_line(line.text) {
+                for q in &parses {
+                    for id in q.functions_named() {
+                        if let Some(path) = id.strip_prefix(&format!("{}:", p.ns)) {
+                            calls.push(path.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        stack.extend(calls.into_iter().rev());
+    }
+    out
+}
+
+/// **Install the reads on the campaign** (spec-0148 §11): every `run` whose
+/// audience makes it certain carries the story effects its function is read
+/// as ([`reads`]), so every proof that walks nested effects reads them at
+/// the run's own place. The loader calls it.
+pub fn install_reads(c: &mut Campaign, content: &Content) {
+    let (reads, made, _) = read_all(c, content);
+    c.made_bodies = made;
+    if reads.is_empty() {
+        return;
+    }
+    fn descend(eff: &mut QuestEffect, reads: &BTreeMap<String, Vec<QuestEffect>>) {
+        let certain = matches!(
+            super::certainty::run_audience(eff),
+            super::certainty::RunAudience::Bundle | super::certainty::RunAudience::Party
+        );
+        if let Verb::Run { function, read } = &mut eff.verb {
+            if certain && let Some(r) = reads.get(function.as_str()) {
+                *read = r.clone();
+            }
+            return;
+        }
+        for (_, list) in eff.nested_effect_lists_keyed_mut() {
+            for inner in list.iter_mut() {
+                descend(inner, reads);
+            }
+        }
+    }
+    delvewright_dsl::for_each_effect_root_mut(c, &mut |_, _, _, list| {
+        for eff in list.iter_mut() {
+            descend(eff, &reads);
+        }
+    });
 }
 
 /// **Every id a `{{score:…}}` name in a shipped function reads** (spec-0145
@@ -903,33 +1311,43 @@ pub fn ship(
     let ns = plan.namespace.clone();
     let own = own_of(&files);
     let reserved = crate::compiler::reserved::reserved(out);
-    let judge = Judge {
-        ns: &ns,
-        own: &own,
-        reserved: &reserved,
-    };
     let tree = CommandTree::pinned();
     let mut b = Binding {
         files: content.files.len(),
         ..Binding::default()
     };
-    let mut shipped: Vec<(String, &Shipped, Vec<u8>)> = Vec::new();
+    let mut named = Vec::new();
+    let mut name_diags = Vec::new();
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
         let mut diags = Vec::new();
-        let (text, refused, placed) = named_text(
+        named.push(named_text(
             f,
             |k, id| names::expand(plan, k, id),
             &mut b.names,
             &mut diags,
             |l, col| format!("{}:{l}:{col}", f.rel),
-        );
+        ));
+        name_diags.push(diags);
+    }
+    let expanded = Expanded::of(&files, &named);
+    let program = expanded.program(plan.campaign, &ns);
+    let scope = super::scope::Scope::of(plan.campaign, &program, Some(plan));
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+        scope: Some(&scope),
+    };
+    let mut dealt = super::harm::Dealt::default();
+    let mut shipped: Vec<(String, &Shipped, Vec<u8>)> = Vec::new();
+    for ((f, (text, refused, placed)), mut diags) in files.iter().zip(named).zip(name_diags) {
         judge_file(
             f,
             (&text, &refused, &placed),
             &judge,
             tree,
-            (&mut b, &mut super::harm::Dealt::default()),
+            (&mut b, &mut dealt),
             &mut diags,
         );
         if let Some(d) = diags.into_iter().next() {
@@ -949,6 +1367,15 @@ pub fn ship(
             ));
         }
         shipped.push((at, f, text.into_bytes()));
+    }
+    if let Some(d) = super::harm::nothing_harms(plan.campaign, &dealt, true)
+        .into_iter()
+        .next()
+    {
+        return Err(refusal(
+            super::harm::DW_HAZARD_NOTHING_HARMS,
+            format!("{} (at {})", d.message, d.path),
+        ));
     }
     let mut run_diags = Vec::new();
     judge_runs(plan.campaign, &own, &mut b, &mut run_diags);
