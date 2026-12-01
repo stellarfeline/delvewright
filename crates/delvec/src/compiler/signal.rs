@@ -723,6 +723,10 @@ pub fn at_door_pieces(
 // The model covers what the emitter lays (spec-0146 §4)
 // ---------------------------------------------------------------------------
 
+/// An authored line a frame bounds: its authored file, the line, and the
+/// frame in words where one is declared.
+pub type BoundedLine = (String, String, Option<String>);
+
 /// What [`emitted_coverage`] enumerated over an emitted tree.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EmittedCoverage {
@@ -750,7 +754,7 @@ pub struct EmittedCoverage {
     /// the lines a frame bounds (spec-0148 §4.2) — each as its authored file,
     /// the line, and the frame that bounds it in words, `None` where no frame
     /// is declared for its function ([`EmittedCoverage::with_frames`]).
-    pub bounded: Vec<(String, String, Option<String>)>,
+    pub bounded: Vec<BoundedLine>,
 }
 
 impl EmittedCoverage {
