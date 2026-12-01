@@ -80,7 +80,7 @@ fn target(s: &mut Structure) {
 /// are `test`) between the talk and the exit; `talk` is the talk's bundle.
 fn campaign(test: &[&str], talk: &str) -> delvewright_dsl::Campaign {
     let test: Vec<String> = test.iter().map(|t| format!("{t:?}")).collect();
-    parse_hw(&format!(
+    let mut c = parse_hw(&format!(
         r#"{{
   "dsl_version": "{DSL_VERSION}",
   "campaign_id": "hello-world",
@@ -106,7 +106,9 @@ fn campaign(test: &[&str], talk: &str) -> delvewright_dsl::Campaign {
   }}
 }}"#,
         test.join(", ")
-    ))
+    ));
+    delvec::compiler::condition::install(&mut c);
+    c
 }
 
 const OPEN: &str = r#"{ "type": "open-gate", "anchor": "anchor/door" }"#;
