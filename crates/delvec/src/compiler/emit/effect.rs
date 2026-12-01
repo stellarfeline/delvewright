@@ -544,7 +544,7 @@ fn emit_body_effect(ns: &str, eff: &QuestEffect, sel: &str, body: &mut Vec<Strin
             }
         }
         // spec-0144 §9: the function runs as each body, at its place.
-        Verb::Run { function } => body.push(run_as(ns, sel, function)),
+        Verb::Run { function, .. } => body.push(run_as(ns, sel, function)),
         // Refused at validation (`DW0942`): a body hears, reads and carries nothing.
         _ => {}
     }
@@ -1151,7 +1151,7 @@ pub(super) fn emit_quest_effect(
         }
         // spec-0144 §9: with no `audience` and no `in` the function runs once, in
         // the bundle's own context; with either, once as each player addressed.
-        Verb::Run { function } => {
+        Verb::Run { function, .. } => {
             if eff.audience.is_none() && eff.within.is_none() {
                 body.push(format!("function {ns}:{function}"));
             } else {
@@ -1597,8 +1597,15 @@ pub(super) fn all_campaign_effects(c: &delvewright_dsl::Campaign) -> Vec<&QuestE
 /// `on_arrive`). Completeness matters: e.g. a `sequence` nested in an `on_respawn`
 /// must be reached here so `sequence_fns` generates its `seq_…` function — the
 /// `emit_quest_effect` for the nested effect emits a `function` call to it.
+///
+/// A `run` is not descended: the story effects its function is read as
+/// (spec-0148 §11) are the proofs' reading of the authored lines, and the
+/// authored lines are what ships.
 pub(super) fn push_effect_deep<'a>(e: &'a QuestEffect, out: &mut Vec<&'a QuestEffect>) {
     out.push(e);
+    if matches!(e.verb, Verb::Run { .. }) {
+        return;
+    }
     for list in e.nested_effect_lists() {
         for inner in list {
             push_effect_deep(inner, out);

@@ -7,7 +7,7 @@
 //! | `pos` | a point anchor | `x y z` |
 //! | `box` | a region anchor, an `area/…`, a `node/…` | `x1 y1 z1 x2 y2 z2`, the inclusive low corner then the high |
 //! | `within` | what `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…` ([`box_selector_args`]) |
-//! | `body` | `npc/…`, `actor/…`, `wave/…` | the selector the emitter aims an effect at that body with ([`body_name_selector`]) |
+//! | `body` | `npc/…`, `actor/…`, `wave/…` | the selector the emitter aims an effect at that body with ([`body_name_selector`]), `limit=1` added for a name that stands for one body ([`body_expansion`], spec-0148 §8.2) |
 //! | `own` | a path `content/` holds | `<ns>:<path>` |
 //! | `score` | `flag/…`, `state/…`, `condition/…` | a holder and an objective ([`score_read`]) |
 //! | `caught` | a `lethal/…` volume the content deals | the members it has caught ([`caught_selector`], spec-0148 §10) |
@@ -496,7 +496,7 @@ impl Offers {
             NameKind::Pos => "0 0 0".to_string(),
             NameKind::Box => "0 0 0 0 0 0".to_string(),
             NameKind::Within => box_selector_args([0; 3], [0; 3]),
-            NameKind::Body => body_of(id).map_or_else(String::new, body_name_selector),
+            NameKind::Body => body_of(id).map_or_else(String::new, body_expansion),
             NameKind::Own => format!("{}:{id}", self.ns),
             // The expansion itself: its objective is under the engine's prefix,
             // so a store through it is `DW1150` to the one rule that exists.
@@ -516,7 +516,7 @@ pub fn stand_in_of(c: &Campaign, kind: NameKind, id: &str) -> Option<String> {
         NameKind::Pos => "0 0 0".to_string(),
         NameKind::Box => "0 0 0 0 0 0".to_string(),
         NameKind::Within => box_selector_args([0; 3], [0; 3]),
-        NameKind::Body => body_name_selector(body_of(id)?),
+        NameKind::Body => body_expansion(body_of(id)?),
         NameKind::Own => format!("{}:{id}", crate::compiler::plan::namespace_of(c)),
         NameKind::Score => score_read(c, id)?,
         NameKind::Caught => {
@@ -535,8 +535,26 @@ fn caught_of(id: &str) -> String {
     caught_selector(&crate::compiler::plan::safe_local(id))
 }
 
+/// **What a `body` name expands to** (spec-0148 §8.2): the selector the
+/// engine's own lines address the body by ([`body_name_selector`]), with
+/// `limit=1` added where the name stands for one body — an NPC's or an
+/// actor's — so it parses wherever the pinned tree takes one entity and still
+/// reaches exactly that body. A wave's name stands for many and carries no
+/// `limit`. The emitter's own lines are not changed: the `limit` is the
+/// name's.
+pub(crate) fn body_expansion(body: BodyName<'_>) -> String {
+    let sel = body_name_selector(body);
+    match body {
+        BodyName::Npc(_) | BodyName::Actor(_) => match sel.strip_suffix(']') {
+            Some(head) => format!("{head},limit=1]"),
+            None => format!("{sel}[limit=1]"),
+        },
+        BodyName::Wave(_) => sel,
+    }
+}
+
 /// The body a `body` id names, by its prefix.
-fn body_of(id: &str) -> Option<BodyName<'_>> {
+pub(crate) fn body_of(id: &str) -> Option<BodyName<'_>> {
     if id.starts_with("npc/") {
         Some(BodyName::Npc(id))
     } else if id.starts_with("actor/") {
@@ -592,7 +610,7 @@ pub fn expand(plan: &Plan, kind: NameKind, id: &str) -> Result<String, String> {
         NameKind::Box => boxed().map(|(lo, hi)| format!("{} {}", three(lo), three(hi))),
         NameKind::Within => boxed().map(|(lo, hi)| box_selector_args(lo, hi)),
         NameKind::Body => body_of(id)
-            .map(body_name_selector)
+            .map(body_expansion)
             .ok_or_else(|| format!("`{id}` is no body")),
         NameKind::Own => Ok(format!("{}:{id}", plan.namespace)),
         NameKind::Score => score_read(plan.campaign, id)
@@ -670,10 +688,16 @@ mod tests {
         assert!(scan("say { {not one} }").is_empty());
     }
 
+    /// The emitter's selector of one body with the name's `limit=1` added.
+    fn one_body(sel: &str) -> String {
+        format!("{},limit=1]", sel.strip_suffix(']').unwrap())
+    }
+
     /// **A `body` name agrees with the emitter's own selector for every body
-    /// the gallery declares** (spec-0144 §4, acceptance 3): each actor's and
+    /// the gallery declares** (spec-0144 §4, acceptance 3; spec-0148 §8.2):
     /// each wave's name expands to the selector an effect aimed at it is
-    /// written with, and each NPC's to the highlight's spelling of its body.
+    /// written with, each actor's to the same with `limit=1`, and each NPC's to
+    /// the highlight's spelling of its body with `limit=1`.
     #[test]
     fn every_gallery_body_name_is_the_emitters_selector() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery");
@@ -695,10 +719,8 @@ mod tests {
         for a in &c.quests.content.actors {
             actors += 1;
             let name = offers.stand_in(NameKind::Body, a.id.as_str());
-            assert_eq!(
-                vec![name],
-                emitted(delvewright_dsl::EffectAudience::Body(a.id.clone()))
-            );
+            let emitted = emitted(delvewright_dsl::EffectAudience::Body(a.id.clone()));
+            assert_eq!(vec![one_body(&emitted[0])], vec![name]);
         }
         for w in &c.quests.content.waves {
             waves += 1;
@@ -713,7 +735,7 @@ mod tests {
             assert_eq!(
                 offers.stand_in(NameKind::Body, n.id.as_str()),
                 format!(
-                    "@e[tag=dw_npc_{},type=!minecraft:interaction]",
+                    "@e[tag=dw_npc_{},type=!minecraft:interaction,limit=1]",
                     crate::compiler::plan::safe_local(n.id.as_str())
                 )
             );
@@ -726,6 +748,39 @@ mod tests {
             actors > 0 && waves > 0 && npcs > 0,
             "binds to the gallery's bodies"
         );
+    }
+
+    /// **A one-body name carries `limit=1` and a wave's does not** (spec-0148
+    /// §8.2), so an NPC's and an actor's name parse where the pinned tree takes
+    /// one entity, and a wave's is refused there as many bodies.
+    #[test]
+    fn a_one_body_name_is_limited_to_one() {
+        assert_eq!(
+            body_of("npc/keeper").map(body_expansion).as_deref(),
+            Some("@e[tag=dw_npc_keeper,type=!minecraft:interaction,limit=1]")
+        );
+        assert_eq!(
+            body_of("actor/guard").map(body_expansion).as_deref(),
+            Some("@e[tag=dw_actor_guard,limit=1]")
+        );
+        assert_eq!(
+            body_of("wave/storm-1").map(body_expansion).as_deref(),
+            Some("@e[tag=dw_wave_storm_1]")
+        );
+        let tree = crate::compiler::commands::CommandTree::pinned();
+        for (body, parses) in [
+            ("npc/keeper", true),
+            ("actor/guard", true),
+            ("wave/storm-1", false),
+        ] {
+            let sel = body_of(body).map(body_expansion).unwrap();
+            let line = format!("ride {sel} dismount");
+            assert_eq!(
+                tree.parse_line(&line).is_ok(),
+                parses,
+                "`{line}`: a single-entity argument takes one body's name only"
+            );
+        }
     }
 
     #[test]

@@ -49,6 +49,20 @@ pub enum DamageKind {
 }
 
 impl DamageKind {
+    /// Every damage type a `damage` effect and a lethal volume offer, in
+    /// declaration order: what an authored `hurt` may name (spec-0148 §10).
+    pub const ALL: [DamageKind; 9] = [
+        DamageKind::Generic,
+        DamageKind::Magic,
+        DamageKind::Wither,
+        DamageKind::Fire,
+        DamageKind::Drown,
+        DamageKind::Freeze,
+        DamageKind::Fall,
+        DamageKind::LightningBolt,
+        DamageKind::Explosion,
+    ];
+
     /// The vanilla `minecraft:` damage-type id emitted to `/damage`.
     pub fn id(self) -> &'static str {
         match self {

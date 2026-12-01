@@ -26,6 +26,7 @@ pub mod holdings;
 pub mod names;
 pub mod reading;
 pub mod resources;
+pub mod scope;
 pub mod selector;
 pub mod space;
 
@@ -75,6 +76,8 @@ pub fn code_of(id: &str) -> Option<DwCode> {
         DW_AUTHORED_ENGINE_STATE,
         DW_AUTHORED_SERVER,
         harm::DW_HAZARD_NOTHING_HARMS,
+        harm::DW_HARM_OUTSIDE_HAZARD,
+        bodies::DW_AUTHORED_FORBIDDEN,
     ]
     .into_iter()
     .find(|c| c.id() == id)

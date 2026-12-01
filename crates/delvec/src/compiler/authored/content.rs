@@ -604,15 +604,24 @@ fn judge_file(
                 text: line,
                 names: &names,
             };
-            let (findings, Counts { stores, calls }) = judge.written(tree, &written);
+            let at = Some((f.path.as_str(), n));
+            let (findings, Counts { stores, calls }) = judge.written_at(tree, &written, at);
             if let Ok(parses) = tree.parse_line(line) {
+                let empty = super::scope::Scope::default();
+                let scope = judge.scope.unwrap_or(&empty);
                 for parse in &parses {
                     let readings = super::reading::read_parse(
                         parse,
                         &written,
                         super::forms::FormTable::pinned(),
                     );
-                    dealt.add(parse, &readings, &written);
+                    let cx = super::function::Cx {
+                        scope,
+                        at,
+                        parse,
+                        line: &written,
+                    };
+                    dealt.add(parse, &readings, &written, Some(&cx));
                 }
             }
             b.stores += stores;
@@ -649,6 +658,93 @@ fn judge_file(
     }
 }
 
+/// Each function file's lines, its names placed, by its path: what
+/// [`program_of`] reads.
+type FunctionLines<'t> = Vec<(String, Vec<(usize, &'t str, Vec<names::Placed>)>)>;
+
+/// The lines of every function file of `files`, from its replaced text in
+/// `named` (in the same order).
+fn function_lines<'t>(
+    files: &[Shipped],
+    named: &'t [(String, BTreeSet<usize>, Vec<names::Placed>)],
+) -> FunctionLines<'t> {
+    files
+        .iter()
+        .zip(named)
+        .filter(|(f, _)| f.kind.dir == "function")
+        .map(|(f, (text, _, placed))| (f.path.clone(), placed_lines(text, placed)))
+        .collect()
+}
+
+/// **Everything a campaign's functions are entered by** (spec-0148 §2.2):
+/// the functions, the function tags, every `run` effect with whom it
+/// addresses, every advancement's reward and every enchantment's
+/// `run_function`.
+fn program_of<'t>(
+    c: &Campaign,
+    ns: &str,
+    files: &[Shipped],
+    lines: &'t FunctionLines<'t>,
+) -> super::certainty::Program<'t> {
+    use super::certainty::{Function, Program};
+    let mut p = Program {
+        ns: ns.to_string(),
+        functions: lines
+            .iter()
+            .map(|(path, ls)| Function {
+                path: path.clone(),
+                lines: ls
+                    .iter()
+                    .map(|(n, text, names)| {
+                        (
+                            *n,
+                            super::reading::Line {
+                                text,
+                                names: names.as_slice(),
+                            },
+                        )
+                    })
+                    .collect(),
+            })
+            .collect(),
+        runs: super::scope::run_doors(c),
+        ..Program::default()
+    };
+    for f in files.iter().filter(|f| f.kind.json) {
+        let Ok(v) = serde_json::from_str::<Value>(&f.text) else {
+            continue;
+        };
+        match f.kind.dir {
+            "tags/function" => {
+                p.tags.insert(f.path.clone(), super::scope::tag_values(&v));
+            }
+            "advancement" => {
+                if let Some(id) = super::scope::reward_of(&v) {
+                    p.rewards.push((
+                        f.rel.clone(),
+                        names::replace(&id, |n| format!("{ns}:{}", n.id)).0,
+                    ));
+                }
+            }
+            "enchantment" => {
+                for id in super::scope::enchantment_runs(&v) {
+                    p.enchantments.push((
+                        f.rel.clone(),
+                        names::replace(&id, |n| format!("{ns}:{}", n.id)).0,
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    for vals in p.tags.values_mut() {
+        for v in vals.iter_mut() {
+            *v = names::replace(v, |n| format!("{ns}:{}", n.id)).0;
+        }
+    }
+    p
+}
+
 /// **Every `run` effect of a campaign** (spec-0144 §9): at every effect root
 /// [`for_each_effect_root`] enumerates and at any nesting depth, with the
 /// stage and the JSON pointer of the effect and the function it names.
@@ -659,7 +755,7 @@ pub fn run_effects(c: &Campaign) -> Vec<(&'static str, String, &str)> {
         eff: &'a QuestEffect,
         out: &mut Vec<(&'static str, String, &'a str)>,
     ) {
-        if let Verb::Run { function } = &eff.verb {
+        if let Verb::Run { function, .. } = &eff.verb {
             out.push((stage, path.clone(), function.as_str()));
         }
         for (pseg, _key, list) in eff.nested_effect_lists_labeled() {
@@ -719,29 +815,36 @@ pub fn check(
     let own = own_of(&files);
     let ns = crate::compiler::plan::namespace_of(c);
     let reserved = Reserved::default();
-    let judge = Judge {
-        ns: &ns,
-        own: &own,
-        reserved: &reserved,
-    };
     let tree = CommandTree::pinned();
     let mut b = Binding {
         files: content.files.len() + content.unheld.len(),
         ..Binding::default()
     };
-    let mut dealt = super::harm::Dealt::default();
+    let mut named = Vec::new();
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
-        let (text, refused, placed) = named_text(
+        named.push(named_text(
             f,
             |k, id| offers.resolves(k, id).map(|()| offers.stand_in(k, id)),
             &mut b.names,
             &mut diags,
             |l, col| format!("{}:{l}:{col}", f.rel),
-        );
+        ));
+    }
+    let lines = function_lines(&files, &named);
+    let program = program_of(c, &ns, &files, &lines);
+    let scope = super::scope::Scope::of(c, &program, None);
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+        scope: Some(&scope),
+    };
+    let mut dealt = super::harm::Dealt::default();
+    for (f, (text, refused, placed)) in files.iter().zip(&named) {
         judge_file(
             f,
-            (&text, &refused, &placed),
+            (text, refused, placed),
             &judge,
             tree,
             (&mut b, &mut dealt),
@@ -749,7 +852,7 @@ pub fn check(
         );
     }
     judge_runs(c, &own, &mut b, &mut diags);
-    diags.extend(super::harm::nothing_harms(c, &dealt));
+    diags.extend(super::harm::nothing_harms(c, &dealt, false));
     (diags, b)
 }
 
@@ -766,12 +869,169 @@ pub fn judge_line(c: &Campaign, content: &Content, line: &str) -> Vec<super::fun
         ns: &ns,
         own: &own,
         reserved: &reserved,
+        scope: None,
     };
     judge
         .line(CommandTree::pinned(), line)
         .0
         .into_iter()
         .collect()
+}
+
+/// **The story effects each `run` is read as** (spec-0148 §11), by the
+/// function it names: every dated line of every function the `run` reaches
+/// certainly, judged clean, read in the form the judgement admitted — a
+/// `hand` addressed to the whole party as a `give-item`, an `affect-party` as
+/// a `give-effect`, a `strike-here` as a `lightning` — in line order down the
+/// chain of calls. Names stand as their shapes, from the campaign alone
+/// ([`names::stand_in_of`]), as a line read before any coordinate exists.
+pub fn reads(c: &Campaign, content: &Content) -> BTreeMap<String, Vec<QuestEffect>> {
+    let (files, _) = readable(content);
+    let own = own_of(&files);
+    let ns = crate::compiler::plan::namespace_of(c);
+    let reserved = Reserved::default();
+    let tree = CommandTree::pinned();
+    let mut seen = BTreeMap::new();
+    let mut sink = Vec::new();
+    let named: Vec<_> = files
+        .iter()
+        .map(|f| {
+            named_text(
+                f,
+                |k, id| names::stand_in_of(c, k, id).ok_or_else(String::new),
+                &mut seen,
+                &mut sink,
+                |_, _| String::new(),
+            )
+        })
+        .collect();
+    let lines = function_lines(&files, &named);
+    let program = program_of(c, &ns, &files, &lines);
+    let scope = super::scope::Scope::of(c, &program, None);
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+        scope: Some(&scope),
+    };
+    // Each function's read effects, in line order.
+    let mut own_reads: BTreeMap<&str, Vec<QuestEffect>> = BTreeMap::new();
+    for f in &program.functions {
+        for (n, line) in &f.lines {
+            let at = Some((f.path.as_str(), *n));
+            if !judge.written_at(tree, line, at).0.is_empty() {
+                continue;
+            }
+            let Ok(parses) = tree.parse_line(line.text) else {
+                continue;
+            };
+            let Some(parse) = parses.first().filter(|_| parses.len() == 1) else {
+                continue;
+            };
+            let cx = super::function::Cx {
+                scope: &scope,
+                at,
+                parse,
+                line,
+            };
+            for r in super::reading::read_parse(parse, line, super::forms::FormTable::pinned()) {
+                if let Some(e) = super::bodies::read_as(&r, &cx) {
+                    own_reads.entry(f.path.as_str()).or_default().push(e);
+                }
+            }
+        }
+    }
+    // A run's function and every function reached certainly from it, in the
+    // order the calls are written.
+    let mut out = BTreeMap::new();
+    for door in &program.runs {
+        let reached: Vec<&str> = program
+            .functions
+            .iter()
+            .filter(|f| {
+                scope
+                    .certainty
+                    .functions
+                    .get(&f.path)
+                    .is_some_and(|st| st.certain_from.contains(&door.at))
+            })
+            .map(|f| f.path.as_str())
+            .collect();
+        let mut effects = Vec::new();
+        for path in order_of_calls(&program, &door.function, &reached) {
+            effects.extend(own_reads.get(path).into_iter().flatten().cloned());
+        }
+        if !effects.is_empty() {
+            out.entry(door.function.clone()).or_insert(effects);
+        }
+    }
+    out
+}
+
+/// `reached`, in the order a walk of bare calls from `root` meets them.
+fn order_of_calls<'p>(
+    p: &'p super::certainty::Program<'_>,
+    root: &str,
+    reached: &[&'p str],
+) -> Vec<&'p str> {
+    let mut out: Vec<&'p str> = Vec::new();
+    let mut stack = vec![root.to_string()];
+    while let Some(f) = stack.pop() {
+        let Some(func) = p.functions.iter().find(|x| x.path == f) else {
+            continue;
+        };
+        if !reached.contains(&func.path.as_str()) || out.contains(&func.path.as_str()) {
+            continue;
+        }
+        out.push(func.path.as_str());
+        let mut calls = Vec::new();
+        for (_, line) in &func.lines {
+            if let Ok(parses) = CommandTree::pinned().parse_line(line.text) {
+                for q in &parses {
+                    for id in q.functions_named() {
+                        if let Some(path) = id.strip_prefix(&format!("{}:", p.ns)) {
+                            calls.push(path.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        stack.extend(calls.into_iter().rev());
+    }
+    out
+}
+
+/// **Install the reads on the campaign** (spec-0148 §11): every `run` whose
+/// audience makes it certain carries the story effects its function is read
+/// as ([`reads`]), so every proof that walks nested effects reads them at
+/// the run's own place. The loader calls it.
+pub fn install_reads(c: &mut Campaign, content: &Content) {
+    let reads = reads(c, content);
+    if reads.is_empty() {
+        return;
+    }
+    fn descend(eff: &mut QuestEffect, reads: &BTreeMap<String, Vec<QuestEffect>>) {
+        let certain = matches!(
+            super::scope::audience_of(eff),
+            super::certainty::RunAudience::Bundle | super::certainty::RunAudience::Party
+        );
+        if let Verb::Run { function, read } = &mut eff.verb {
+            if certain && let Some(r) = reads.get(function.as_str()) {
+                *read = r.clone();
+            }
+            return;
+        }
+        for (_, list) in eff.nested_effect_lists_keyed_mut() {
+            for inner in list.iter_mut() {
+                descend(inner, reads);
+            }
+        }
+    }
+    delvewright_dsl::for_each_effect_root_mut(c, &mut |_, _, _, list| {
+        for eff in list.iter_mut() {
+            descend(eff, &reads);
+        }
+    });
 }
 
 /// **Every id a `{{score:…}}` name in a shipped function reads** (spec-0145
@@ -824,33 +1084,43 @@ pub fn ship(
     let ns = plan.namespace.clone();
     let own = own_of(&files);
     let reserved = crate::compiler::reserved::reserved(out);
-    let judge = Judge {
-        ns: &ns,
-        own: &own,
-        reserved: &reserved,
-    };
     let tree = CommandTree::pinned();
     let mut b = Binding {
         files: content.files.len(),
         ..Binding::default()
     };
-    let mut shipped: Vec<(String, &Shipped, Vec<u8>)> = Vec::new();
+    let mut named = Vec::new();
+    let mut name_diags = Vec::new();
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
         let mut diags = Vec::new();
-        let (text, refused, placed) = named_text(
+        named.push(named_text(
             f,
             |k, id| names::expand(plan, k, id),
             &mut b.names,
             &mut diags,
             |l, col| format!("{}:{l}:{col}", f.rel),
-        );
+        ));
+        name_diags.push(diags);
+    }
+    let lines = function_lines(&files, &named);
+    let program = program_of(plan.campaign, &ns, &files, &lines);
+    let scope = super::scope::Scope::of(plan.campaign, &program, Some(plan));
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+        scope: Some(&scope),
+    };
+    let mut dealt = super::harm::Dealt::default();
+    let mut shipped: Vec<(String, &Shipped, Vec<u8>)> = Vec::new();
+    for ((f, (text, refused, placed)), mut diags) in files.iter().zip(named).zip(name_diags) {
         judge_file(
             f,
             (&text, &refused, &placed),
             &judge,
             tree,
-            (&mut b, &mut super::harm::Dealt::default()),
+            (&mut b, &mut dealt),
             &mut diags,
         );
         if let Some(d) = diags.into_iter().next() {
@@ -870,6 +1140,15 @@ pub fn ship(
             ));
         }
         shipped.push((at, f, text.into_bytes()));
+    }
+    if let Some(d) = super::harm::nothing_harms(plan.campaign, &dealt, true)
+        .into_iter()
+        .next()
+    {
+        return Err(refusal(
+            super::harm::DW_HAZARD_NOTHING_HARMS,
+            format!("{} (at {})", d.message, d.path),
+        ));
     }
     let mut run_diags = Vec::new();
     judge_runs(plan.campaign, &own, &mut b, &mut run_diags);

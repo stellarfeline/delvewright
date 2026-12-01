@@ -1,0 +1,254 @@
+//! spec-0148 §11, round 6 — **the story effects an authored line is read as**:
+//! a `run` carries, for every proof that walks nested effects, the `give-item`
+//! a `hand` of the whole party is read as, the `give-effect` an
+//! `affect-party` is, and the `lightning` a `strike-here` is; emission never
+//! walks them (the authored line is what ships); and a campaign whose story
+//! writes the verb and one whose content writes the line get the same
+//! verdict from every proof.
+//!
+//! Every campaign here is the `lethal-volume` fixture, its volume dealt by
+//! the engine, with one more effect on its quest's `on_complete`.
+
+use crate::common;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use delvec::compiler::authored::content;
+use delvec::compiler::commands::CommandTree;
+use delvec::compiler::emit;
+use delvec::compiler::load::load_campaign_dir;
+use delvec::compiler::plan::Plan;
+use delvec::compiler::registry::PrefabRegistry;
+use delvewright_dsl::{Campaign, QuestEffect, Verb, parse_campaign};
+
+const BIN: &str = env!("CARGO_BIN_EXE_delvec");
+
+/// The authored lines, each a form §11 reads as a story effect.
+const LINES: &str = "give @a minecraft:bread 2\n\
+                     effect give @a minecraft:speed 10 1\n\
+                     summon minecraft:lightning_bolt {{pos:anchor/exit}}\n";
+
+/// The story's own verbs the lines are read as.
+fn verbs() -> Vec<serde_json::Value> {
+    vec![
+        serde_json::json!({"type": "give-item", "item": "minecraft:bread", "count": 2}),
+        serde_json::json!({"type": "give-effect", "effect": "minecraft:speed", "seconds": 10, "amplifier": 1}),
+        serde_json::json!({"type": "lightning", "at": {"anchor": "anchor/exit"}}),
+    ]
+}
+
+fn fixture() -> PathBuf {
+    common::compiler_fixtures_dir().join("lethal-volume")
+}
+
+fn run_effect() -> QuestEffect {
+    serde_json::from_value(serde_json::json!({"type": "run", "function": "dated"})).unwrap()
+}
+
+/// The fixture with a `run` of `dated` (holding `lines`) on completion, its
+/// reads installed as the loader installs them.
+fn with_run(lines: &str) -> (Campaign, BTreeMap<String, Vec<u8>>) {
+    let loaded = load_campaign_dir(&fixture()).unwrap();
+    let mut c = parse_campaign(&loaded.raw).expect("fixture parses");
+    c.quests.content.quests[0].on_complete.push(run_effect());
+    let mut inputs = loaded.inputs;
+    inputs.insert(
+        "content/function/dated.mcfunction".to_string(),
+        lines.as_bytes().to_vec(),
+    );
+    content::install_reads(&mut c, &content::from_inputs(&inputs));
+    (c, inputs)
+}
+
+/// The run's reads, as their documents.
+fn reads_of(c: &Campaign) -> Vec<serde_json::Value> {
+    let run = c.quests.content.quests[0].on_complete.last().unwrap();
+    let Verb::Run { read, .. } = &run.verb else {
+        panic!("the last effect is the run");
+    };
+    read.iter()
+        .map(|e| serde_json::to_value(e).unwrap())
+        .collect()
+}
+
+/// **A dated `run` carries what its lines are read as** (spec-0148 §11), in
+/// line order; the same lines behind a guard, or in a run addressed to the
+/// party's bodies one by one, carry nothing.
+#[test]
+fn a_run_carries_what_its_lines_are_read_as() {
+    let (c, _) = with_run(LINES);
+    let got = reads_of(&c);
+    let want: Vec<serde_json::Value> = verbs()
+        .into_iter()
+        .map(|v| serde_json::to_value(serde_json::from_value::<QuestEffect>(v).unwrap()).unwrap())
+        .collect();
+    assert_eq!(got, want, "the reads of a dated run");
+    let guarded: String = LINES
+        .lines()
+        .map(|l| format!("execute if entity @a run {l}\n"))
+        .collect();
+    let (c, _) = with_run(&guarded);
+    assert!(reads_of(&c).is_empty(), "a guarded line is not dated");
+    println!(
+        "a run's reads: {} of {} authored line(s) read as the story's verb",
+        got.len(),
+        LINES.lines().count()
+    );
+}
+
+fn build_tree(c: &Campaign, inputs: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+    let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
+    let plan = Plan::build(c, &prefabs).expect("plan builds");
+    let mut structures: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for area in &plan.areas {
+        for piece in &area.pieces {
+            for t in &piece.templates {
+                let bytes = std::fs::read(common::prefabs_dir().join(&t.structure_file)).unwrap();
+                structures.insert(t.structure_file.clone(), bytes);
+            }
+        }
+    }
+    let mut skins: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for npc in &c.npcs.content.npcs {
+        if let Some(skin) = &npc.skin {
+            let png = std::fs::read(
+                fixture()
+                    .join("skins")
+                    .join(format!("{}.png", skin.texture_id)),
+            )
+            .expect("skin png present");
+            skins.insert(skin.texture_id.clone(), png);
+        }
+    }
+    emit::build(
+        &plan,
+        inputs,
+        &structures,
+        &CommandTree::v1_21_11(),
+        &prefabs,
+        None,
+        &skins,
+    )
+    .expect("emission succeeds")
+    .into_iter()
+    .collect()
+}
+
+/// **Emission does not walk the reads** (spec-0148 §11): the same campaign
+/// built with its run's reads and with them cleared ships the same bytes at
+/// every path outside `validation/`, the proofs' own records.
+#[test]
+fn emission_does_not_walk_the_reads() {
+    let (with, inputs) = with_run(LINES);
+    assert_eq!(reads_of(&with).len(), 3);
+    let mut without = with.clone();
+    if let Verb::Run { read, .. } = &mut without.quests.content.quests[0]
+        .on_complete
+        .last_mut()
+        .unwrap()
+        .verb
+    {
+        read.clear();
+    }
+    let a = build_tree(&with, &inputs);
+    let b = build_tree(&without, &inputs);
+    let shipped = |t: &BTreeMap<String, Vec<u8>>| -> BTreeMap<String, Vec<u8>> {
+        t.iter()
+            .filter(|(p, _)| !p.starts_with("validation/"))
+            .map(|(p, v)| (p.clone(), v.clone()))
+            .collect()
+    };
+    let (sa, sb) = (shipped(&a), shipped(&b));
+    let differ: Vec<&String> = sa
+        .keys()
+        .chain(sb.keys())
+        .filter(|p| sa.get(*p) != sb.get(*p))
+        .collect();
+    assert!(differ.is_empty(), "shipped paths that differ: {differ:?}");
+    println!(
+        "emission over the reads: {} shipped path(s) byte-identical with and without them",
+        sa.len()
+    );
+}
+
+/// A scratch copy of the fixture with `effect` on its quest's `on_complete`
+/// and `files` beside it.
+fn dir_with(name: &str, effect: serde_json::Value, files: &[(&str, &str)]) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("content-reads")
+        .join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    common::copy_dir_all(&fixture(), &dir);
+    let q = dir.join("quests.json");
+    let mut doc: serde_json::Value = serde_json::from_slice(&std::fs::read(&q).unwrap()).unwrap();
+    doc["content"]["quests"][0]["on_complete"]
+        .as_array_mut()
+        .expect("the quest has an on_complete")
+        .push(effect);
+    std::fs::write(&q, serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
+    for (rel, text) in files {
+        let p = dir.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+    dir
+}
+
+/// The exit status and the codes a `build` of `dir` raises.
+fn verdict(dir: &Path) -> (bool, Vec<String>) {
+    let out = dir.join("out");
+    let o = Command::new(BIN)
+        .arg("build")
+        .arg(dir)
+        .arg("-o")
+        .arg(&out)
+        .arg("--prefabs")
+        .arg(common::prefabs_dir())
+        .arg("--json")
+        .output()
+        .expect("run delvec");
+    let mut codes: Vec<String> = String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|v| v.get("code").and_then(|c| c.as_str()).map(str::to_string))
+        .collect();
+    codes.sort();
+    codes.dedup();
+    (o.status.success(), codes)
+}
+
+/// **The verb and the line agree** (spec-0148 §11, acceptance 14): for each
+/// form entered — `hand`, `affect-party`, `strike-here` — a campaign whose
+/// story writes the verb and one whose content writes the line under a `run`
+/// at the same place build to the same verdict, with the same codes; and a
+/// blinding beside the fixture's drop, written either way, is judged the same.
+#[test]
+fn the_verb_and_the_line_agree() {
+    let lines: Vec<&str> = LINES.lines().collect();
+    let mut cases: Vec<(String, serde_json::Value, String)> = verbs()
+        .into_iter()
+        .zip(&lines)
+        .map(|(v, l)| (v["type"].as_str().unwrap().to_string(), v, l.to_string()))
+        .collect();
+    cases.push((
+        "blinding".to_string(),
+        serde_json::json!({"type": "give-effect", "effect": "minecraft:blindness", "seconds": 30}),
+        "effect give @a minecraft:blindness 30".to_string(),
+    ));
+    for (name, verb, line) in &cases {
+        let a = verdict(&dir_with(&format!("{name}-verb"), verb.clone(), &[]));
+        let b = verdict(&dir_with(
+            &format!("{name}-line"),
+            serde_json::json!({"type": "run", "function": "dated"}),
+            &[("content/function/dated.mcfunction", &format!("{line}\n"))],
+        ));
+        assert_eq!(a, b, "`{name}`: the verb and the line `{line}`");
+        println!(
+            "{name}: verb and line agree, success {} with codes {:?}",
+            a.0, a.1
+        );
+    }
+}

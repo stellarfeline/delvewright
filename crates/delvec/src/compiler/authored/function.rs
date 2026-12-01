@@ -18,6 +18,7 @@ use delvewright_dsl::DwCode;
 
 use super::forms::FormTable;
 use super::reading::{Line, WriteReading, read_parse};
+use super::scope::Scope;
 use super::{
     DW_AUTHORED_ENGINE_STATE, DW_AUTHORED_ID_UNKNOWN, DW_AUTHORED_LINE_INVALID, DW_AUTHORED_SERVER,
     DW_AUTHORED_WRITE_REACHES_PROOFS, WriteClass,
@@ -45,6 +46,23 @@ pub struct Judge<'a> {
     /// The engine's names: its prefixes at validate, and every name its emitted
     /// lines name at the build.
     pub reserved: &'a Reserved,
+    /// What a write of bodies, holdings or harm is judged against beyond its
+    /// line (spec-0148 §8–§10); `None` judges it with nothing known — no
+    /// executor, no born tag, no date.
+    pub scope: Option<&'a Scope<'a>>,
+}
+
+/// **One write clause of bodies, holdings or harm, in its context**: the
+/// scope, where the line stands, its parse and the line.
+pub(super) struct Cx<'a> {
+    /// The scope.
+    pub scope: &'a Scope<'a>,
+    /// The function and the 1-based line, where the line is a function's.
+    pub at: Option<(&'a str, usize)>,
+    /// The parse the clause is of.
+    pub parse: &'a Parse,
+    /// The line, its names placed.
+    pub line: &'a Line<'a>,
 }
 
 /// One refusal of a line.
@@ -101,6 +119,20 @@ impl Judge<'_> {
     /// target is read through them (spec-0148 §2.1). Blank lines and comments
     /// have no finding.
     pub fn written(&self, tree: &CommandTree, written: &Line<'_>) -> (BTreeSet<Finding>, Counts) {
+        self.written_at(tree, written, None)
+    }
+
+    /// **Judge line `at` of a function** (its path, its 1-based number), so a
+    /// write's executor and date are read from where it stands (spec-0148
+    /// §2.2).
+    pub fn written_at(
+        &self,
+        tree: &CommandTree,
+        written: &Line<'_>,
+        at: Option<(&str, usize)>,
+    ) -> (BTreeSet<Finding>, Counts) {
+        let empty = Scope::default();
+        let scope = self.scope.unwrap_or(&empty);
         let line = written.text;
         let mut out = BTreeSet::new();
         let mut counts = Counts::default();
@@ -129,11 +161,17 @@ impl Judge<'_> {
         for (i, parse) in parses.iter().enumerate() {
             let mut c = Counts::default();
             let readings = read_parse(parse, written, FormTable::pinned());
+            let cx = Cx {
+                scope,
+                at,
+                parse,
+                line: written,
+            };
             for (k, clause) in parse.clauses.iter().enumerate() {
                 let reading = readings.iter().find(|r| r.clause == k);
                 self.clause(
                     table,
-                    (clause, reading),
+                    (clause, reading, &cx),
                     line,
                     &mut out,
                     &mut c,
@@ -151,16 +189,16 @@ impl Judge<'_> {
     fn clause(
         &self,
         table: &WriteTable,
-        (clause, reading): (&Clause, Option<&WriteReading<'_>>),
+        (clause, reading, cx): (&Clause, Option<&WriteReading<'_>>, &Cx<'_>),
         line: &str,
         out: &mut BTreeSet<Finding>,
         counts: &mut Counts,
         classes: &mut BTreeSet<WriteClass>,
     ) {
         let classed = table.class_of(clause);
-        let refused_class = !matches!(
+        let refused_class = matches!(
             classed.class,
-            WriteClass::None | WriteClass::Store | WriteClass::Call
+            WriteClass::Engine | WriteClass::Server | WriteClass::Any
         );
         if refused_class && !classes.insert(classed.class) {
             return;
@@ -219,13 +257,26 @@ impl Judge<'_> {
                     row: &row,
                 };
                 let reading = reading.expect("a clause of the four facts is read");
+                // A redirect (`tp`) writes nothing itself: the clause it
+                // redirects to is judged in its place.
+                if reading
+                    .row
+                    .is_some_and(|r| r.forms == [super::forms::Form::Redirect])
+                {
+                    return;
+                }
                 let found = match classed.class {
                     WriteClass::Space => super::space::judge(reading, &said),
-                    WriteClass::Bodies => super::bodies::judge(reading, &said),
-                    WriteClass::Holdings => super::holdings::judge(reading, &said),
-                    _ => super::harm::judge(reading, &said),
+                    WriteClass::Bodies => super::bodies::judge(reading, &said, cx),
+                    WriteClass::Holdings => super::holdings::judge(reading, &said, cx),
+                    _ => super::harm::judge(reading, &said, cx),
                 };
-                out.extend(found);
+                // One refusal per class a line reaches.
+                if let Some(f) = found
+                    && classes.insert(classed.class)
+                {
+                    out.insert(f);
+                }
             }
             WriteClass::Any => {
                 out.insert(reaches_proofs(
@@ -476,6 +527,7 @@ mod tests {
             ns: "isle",
             own: &own,
             reserved: &reserved,
+            scope: None,
         };
         j.line(CommandTree::pinned(), line)
             .0
