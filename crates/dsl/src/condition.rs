@@ -112,7 +112,7 @@ impl ClauseAtom {
 /// assembled, and whether nothing else may write it, is the build's to judge
 /// (the compiler's `entry` module); the reading here is the clause's and the
 /// table's.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct EntryAtom {
     /// The point the clause names (`{{pos:<anchor>}}`), by its anchor.
     pub anchor: String,

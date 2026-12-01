@@ -2017,7 +2017,7 @@ impl SetBy {
 }
 
 /// How a value an input set holds (spec-0148 §6.1, the `sets` column).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Hold {
     /// It stands until an input sets it again.
     Stays,

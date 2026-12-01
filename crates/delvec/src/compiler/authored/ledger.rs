@@ -545,5 +545,6 @@ pub fn binding(
             .filter(|v| v.dealt_by == delvewright_dsl::DealtBy::Content)
             .count(),
         made: three.clone(),
+        entries: crate::compiler::entry::Counts::default(),
     }
 }
