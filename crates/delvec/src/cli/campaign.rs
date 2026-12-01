@@ -461,6 +461,14 @@ fn validate_loaded_with(
                     delvec::compiler::condition::check(&campaign, &offers, &loaded.content);
                 examined.push(cbind.line());
                 diags.extend(cd);
+                // spec-0147 §2.1, §8: every place and body a play's steps
+                // name resolves (DW0112) by the resolver above, and the half of
+                // the play binding that needs no world, zeroes included.
+                diags.extend(delvec::compiler::play::check(&campaign, &offers));
+                // spec-0149 §4: a performed step no trial can perform is
+                // refused where it is written (DW1164).
+                diags.extend(delvec::compiler::trial::check(&campaign));
+                examined.push(delvec::compiler::play::Binding::of(&campaign).line());
             }
             // On-screen narrate text that overruns the title/subtitle/art width
             // budget (DW0330). Advisory tier — see `textfit` for why this warns

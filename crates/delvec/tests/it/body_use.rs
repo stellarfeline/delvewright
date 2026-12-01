@@ -171,6 +171,26 @@ fn a_box_over_a_body_a_gathered_use_is_owed_on_steps_aside_while_the_collect_is_
     );
 }
 
+/// The window belongs to the box, and a caller that is not the collect asks
+/// it by actor and tool (spec-0147 §5.3): the use the collect is owed is
+/// admitted while that collect is open; an empty hand, another tool and another
+/// body are admitted by no window.
+#[test]
+fn a_use_another_caller_states_shares_the_window_the_collect_opens() {
+    use delvec::compiler::bodies::windows_for;
+    let c = campaign(&raw("minecraft:axolotl", "minecraft:axolotl_bucket"));
+    assert_eq!(
+        windows_for(&c, "actor/pip", "minecraft:water_bucket"),
+        vec!["obj/scoop"]
+    );
+    assert!(windows_for(&c, "actor/pip", "").is_empty(), "an empty hand");
+    assert!(windows_for(&c, "actor/pip", "minecraft:bucket").is_empty());
+    assert!(windows_for(&c, "actor/nobody", "minecraft:water_bucket").is_empty());
+    // A gathered item no use on the body yields opens no window at all.
+    let c = campaign(&raw("minecraft:axolotl", "minecraft:cod_bucket"));
+    assert!(windows_for(&c, "actor/pip", "minecraft:water_bucket").is_empty());
+}
+
 /// The perturbation only the table can answer: the same body and the same
 /// gathered collect, its item one no use on an axolotl yields. Nothing steps
 /// aside, and the spawn's box line is the unheld summon it always was.

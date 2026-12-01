@@ -361,8 +361,22 @@ fn build_from(who: &str, quests: &str) -> (BuildOutput, delvewright_dsl::GateBin
     // count is read off that campaign, never assumed.
     let corridor = &CORRIDOR.1;
     println!("corridor gate binding: {corridor:?}");
+    // A play's gate is read by the proofs and emitted nowhere (spec-0147 §1):
+    // it has no emitted guard for a comparison to reach, so it is outside this
+    // file's quantifier, and the count left out is printed.
+    let unemitted: Vec<&str> = GateConsumer::ALL
+        .iter()
+        .filter(|k| !k.emitted())
+        .map(|k| k.label())
+        .collect();
+    println!(
+        "gate classes with an emitted guard: {} of {}; left out, emitting none: {unemitted:?}",
+        GateConsumer::COUNT - unemitted.len(),
+        GateConsumer::COUNT
+    );
     let unbound: Vec<&str> = GateConsumer::ALL
         .iter()
+        .filter(|k| k.emitted())
         .filter(|k| {
             let bound_here = per.contains_key(k.label());
             let bound_there = **k == GateConsumer::Loop && corridor.contains_key(k.label());

@@ -36,6 +36,11 @@ pub const TAG_PREFIX: &str = "dw_";
 /// The namespace the engine's own storages and bossbars are in.
 pub const ENGINE_NAMESPACE: &str = "dw";
 
+/// The namespace a play's trial pack holds its functions and its test in
+/// (spec-0149 §3): the engine's, never a campaign's, so nothing of a trial
+/// pack can shadow the delve's own datapack.
+pub const TRIAL_NAMESPACE: &str = "dw_trial";
+
 /// The prefix every top-level key the engine writes into a stack's
 /// `minecraft:custom_data` carries (its mark, `dw_collect` and the like).
 pub const CUSTOM_DATA_PREFIX: &str = TAG_PREFIX;

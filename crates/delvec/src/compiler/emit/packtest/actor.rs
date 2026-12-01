@@ -303,14 +303,30 @@ pub(super) fn emit_v06_actor_packtests(
             artifact_title(c),
             a.id
         ));
+        // A box steps aside while a gathered collect owed a use on the body
+        // is open (`actor_answer_box_stand`), and an objective's activation is
+        // a score of the whole server another test may set while this one
+        // runs: each spawn below is made with every such window shut.
+        let shut: Vec<String> = crate::compiler::bodies::owed_uses(c)
+            .into_iter()
+            .filter(|u| u.actor.id == a.id)
+            .map(|u| {
+                format!(
+                    "scoreboard players set {} dw.sys 0",
+                    super::super::objective::activation_flag(u.objective)
+                )
+            })
+            .collect();
         b.push(format!("function {ns}:setup"));
         b.push(format!("kill @e[tag=dw_actor_{safe}]"));
+        b.extend(shut.iter().cloned());
         b.push(format!("function {ns}:spawn_actor_{safe}"));
         b.push(format!(
             "execute store result score #abx_sp_{safe} dw.sys if entity @e[type=minecraft:interaction,tag={tag}]"
         ));
         b.push(format!("assert score #abx_sp_{safe} dw.sys matches 1"));
         // Idempotent: a second spawn stands no second box.
+        b.extend(shut.iter().cloned());
         b.push(format!("function {ns}:spawn_actor_{safe}"));
         b.push(format!(
             "execute store result score #abx_sp2_{safe} dw.sys if entity @e[type=minecraft:interaction,tag={tag}]"

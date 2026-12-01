@@ -2,6 +2,8 @@
 
 The reference page for `crates/dsl/src/condition.rs`: the diagnostics-catalog row of every DW code this module declares. The catalog's shared rules are in [`compiler.md` §5](../compiler.md#5-diagnostics-catalog). The surface is the stage-5 `conditions[]` list (spec-0145 §1); how a clause is read is [`authored-content.md`](../authored-content.md), and how a gate reads a condition is the three views of [`delvec/compiler/flow.md`](../delvec/compiler/flow.md).
 
+**Standing.** A condition is story-only (every clause a `story` atom that lowers to the gate's terms), derived (no clause opaque) or opaque, by its own clauses (`ConditionRead::standing`); in a campaign, an opaque condition a play's `then` names is **stated** (spec-0147 §4.1, `Conditions::standing`, `Conditions::is_stated`). A stated condition is leaned on only where a step waits on it: to act, a `when` objective's or a `when` trigger's gate reads it as one term, `stated_term`, which a play performable there pays (`Lowered::stated_by`); to abstain it is absent; at a gate's `requires_conditions` it stays shut. `compiler::condition::install` tells the table which conditions the plays name, and `Conditions::of` refuses a table read before a play's `then` changed.
+
 ## Diagnostics
 
 ### DW1153 — a condition declared wrongly (`dsl::condition`; error; exit 1)

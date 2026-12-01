@@ -1,0 +1,15 @@
+{
+  "code": "DW1157",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/quests/2/objectives/2/requires_conditions",
+      "value": [
+        "condition/count-kept"
+      ]
+    }
+  ],
+  "units": [],
+  "why": "The well gated on the count a play states. A play shows its condition comes true, never that it stays true while something else is done; refused at the gate, naming the remedy. It declares no unit."
+}

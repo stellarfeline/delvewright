@@ -1,0 +1,16 @@
+{
+  "code": "DW1160",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/plays/0/steps/0/yields",
+      "value": {
+        "count": 1,
+        "item": "minecraft:paper"
+      }
+    }
+  ],
+  "units": [],
+  "why": "Taking the blade in hand made to yield a slip. Only an act — a use or a blow — leaves a stack in the party's hands; a `hold` is the selecting of a slot. Refused at the step. It declares no unit."
+}

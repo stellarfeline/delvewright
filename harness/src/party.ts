@@ -280,6 +280,19 @@ export function owedPlace(
   return seat === undefined ? undefined : { point: seatPoint(seat), label: seat.label };
 }
 
+/**
+ * **Where a crossing made at each step lands** (spec-0141 §6, spec-0147 §9),
+ * by step index: the step's own `transport`, except at a `play` step. The
+ * harness moves only its own body to a play's `transport` (where the performer
+ * goes on from); a crossing of the party at a play step is made by its grant,
+ * which runs the completion of the step the play is for — the next one — so it
+ * lands on that step's `transport`.
+ */
+export function crossingLandings(steps: readonly Step[]): (Vec3Tuple | undefined)[] {
+  const own = (st: Step | undefined) => (st !== undefined && "transport" in st ? st.transport : undefined);
+  return steps.map((st, i) => (st.action === "play" ? own(steps[i + 1]) : own(st)));
+}
+
 /** A carried member against a crossing's landing: on one of its seats, and level with the party's count. */
 export function judgeCarried(reading: MemberReading, crossing: Crossing, who: string): string | undefined {
   if (!reading.pos) return `${who} has no body to read after the crossing`;

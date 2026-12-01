@@ -539,6 +539,21 @@
       "evidence": "Resolved to the body's tag or the place's box.",
       "semantics": "Names a body or a place a surface acts on or a camera frames."
     },
+    "Play": {
+      "class": "no-runtime",
+      "evidence": "`compiler::play`, `compiler::nav::play`: a play emits nothing into either datapack; the proofs read it, `validation/plays.json` records it, and the exported paths carry it to the bot (spec-0147).",
+      "semantics": "What a player does and what the campaign's own content then holds, stated by the author and proven for the party as one (its `given` is a party gate). What answers at run time is that content, whose own lines say whom they reach."
+    },
+    "PlayStep": {
+      "class": "no-runtime",
+      "evidence": "`compiler::play`, `compiler::nav::play`: a play emits nothing into either datapack; the proofs read it, `validation/plays.json` records it, and the exported paths carry it to the bot (spec-0147).",
+      "semantics": "One input of the body that performs the play; the proofs walk and click it for the party as one."
+    },
+    "PlayThen": {
+      "class": "no-runtime",
+      "evidence": "`compiler::play`, `compiler::nav::play`: a play emits nothing into either datapack; the proofs read it, `validation/plays.json` records it, and the exported paths carry it to the bot (spec-0147).",
+      "semantics": "The condition the play leaves true; the condition's own `subject` says whether it is the party's or each player's."
+    },
     "PlayerAudience": {
       "class": "declared",
       "evidence": "`emit::effect::effect_audience`; `DW0503` refuses `actor` where no player acted.",
