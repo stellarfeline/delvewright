@@ -115,8 +115,10 @@ pub struct Binding {
     pub space_events: usize,
     /// Distinct cells an authored write may lay a block in.
     pub space_cells: usize,
-    /// Authored `space` lines the signal model covers, of those shipped.
-    pub space_lines: (usize, usize),
+    /// Authored `space` lines the signal model covers, those it excludes for
+    /// a stated reason (a block no signal rule reads, a cell relative to the
+    /// executor), and those shipped.
+    pub space_lines: (usize, usize, usize),
     /// Lethal volumes the content deals.
     pub hazards: usize,
 }
@@ -151,7 +153,7 @@ impl Binding {
              {} bodies, {} holdings, {} harm), {bounded} bounded ({uncertain} uncertain, \
              {in_frames} in {} declared frame(s), all unproven), {} unreached; dated: {} at {} \
              forced root(s); space: {} event(s) entered, {} cell(s) laid, {} of {} shipped space \
-             line(s) covered; frames derived: 0 fluid, 0 fall, 0 break, 0 placed by a member \
+             line(s) covered ({} excluded by reason); frames derived: 0 fluid, 0 fall, 0 break, 0 placed by a member \
              cell(s); entries: 0 atom(s) (0 use, 0 touch, 0 shot), 0 block clause(s) opaque; \
              bodies made: 0 (0 still, 0 falls, 0 self; 0 solid, 0 fights, 0 strikes); hazards \
              dealt by content: {}; tables: forms {}/{} clause ends read, behaviour sets {}/{}, \
@@ -169,6 +171,7 @@ impl Binding {
             self.space_events,
             self.space_cells,
             self.space_lines.0,
+            self.space_lines.2,
             self.space_lines.1,
             self.hazards,
             t.forms.0,
@@ -218,7 +221,8 @@ impl Binding {
                 "events": self.space_events,
                 "cells": self.space_cells,
                 "lines_covered": self.space_lines.0,
-                "lines_shipped": self.space_lines.1,
+                "lines_excluded": self.space_lines.1,
+                "lines_shipped": self.space_lines.2,
             },
             "frames_derived": { "fluid": 0, "fall": 0, "break": 0, "placed": 0 },
             "entries": { "atoms": 0, "use": 0, "touch": 0, "shot": 0, "opaque": 0 },
@@ -384,7 +388,13 @@ pub fn binding(plan: &Plan, account: &Account, coverage: Option<&EmittedCoverage
         frames: 0,
         space_events: events.len(),
         space_cells: cells.len(),
-        space_lines: coverage.map_or((0, 0), |c| (c.authored_covered, c.authored_space_lines)),
+        space_lines: coverage.map_or((0, 0, 0), |c| {
+            (
+                c.authored_covered,
+                c.authored_excluded,
+                c.authored_space_lines,
+            )
+        }),
         hazards: plan
             .campaign
             .quests

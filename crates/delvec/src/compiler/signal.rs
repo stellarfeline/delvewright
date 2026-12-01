@@ -733,6 +733,8 @@ pub struct EmittedCoverage {
     pub authored_space_lines: usize,
     /// Of those, covered.
     pub authored_covered: usize,
+    /// Of those, excluded for a reason the measure states.
+    pub authored_excluded: usize,
 }
 
 impl EmittedCoverage {
@@ -743,17 +745,29 @@ impl EmittedCoverage {
             .iter()
             .map(|(why, n)| format!("{n} {why}"))
             .collect();
+        // A tree no campaign line wrote a block in reads as it always has.
+        let (space, covered) = if self.authored_space_lines == 0 {
+            (String::new(), String::new())
+        } else {
+            (
+                format!(
+                    " ({} emitted, {} authored)",
+                    self.space_lines - self.authored_space_lines,
+                    self.authored_space_lines
+                ),
+                format!(
+                    " ({} emitted, {} authored)",
+                    self.covered - self.authored_covered,
+                    self.authored_covered
+                ),
+            )
+        };
         format!(
-            "emitted lines: {} vanilla function line(s), {} with a `space` clause ({} emitted, {} \
-             authored); {} covered by the signal model ({} emitted, {} authored), {} uncovered; \
-             excluded: {}",
+            "emitted lines: {} vanilla function line(s), {} with a `space` clause{space}; {} \
+             covered by the signal model{covered}, {} uncovered; excluded: {}",
             self.lines,
             self.space_lines,
-            self.space_lines - self.authored_space_lines,
-            self.authored_space_lines,
             self.covered,
-            self.covered - self.authored_covered,
-            self.authored_covered,
             self.uncovered.len(),
             if ex.is_empty() {
                 "none".to_string()
@@ -765,18 +779,24 @@ impl EmittedCoverage {
 
     /// The ledger section `validation/signal.json` carries as `emitted`.
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "line": self.line(),
             "lines": self.lines,
             "space_lines": self.space_lines,
             "covered": self.covered,
-            "authored_space_lines": self.authored_space_lines,
-            "authored_covered": self.authored_covered,
             "excluded": self.excluded,
             "uncovered": self.uncovered.iter().map(|(f, l, c)| json!({
                 "file": f, "line": l, "cell": c,
             })).collect::<Vec<_>>(),
-        })
+        });
+        // Written only where a campaign line wrote a block, so a tree with
+        // none reads as it always has.
+        if self.authored_space_lines > 0 {
+            v["authored_space_lines"] = json!(self.authored_space_lines);
+            v["authored_covered"] = json!(self.authored_covered);
+            v["authored_excluded"] = json!(self.authored_excluded);
+        }
+        v
     }
 }
 
@@ -924,7 +944,10 @@ pub fn emitted_coverage(
             }
             match (miss, why) {
                 (Some(c), _) => cov.uncovered.push((file.clone(), line.to_string(), c)),
-                (None, Some(w)) => *cov.excluded.entry(w).or_insert(0) += 1,
+                (None, Some(w)) => {
+                    *cov.excluded.entry(w).or_insert(0) += 1;
+                    cov.authored_excluded += usize::from(by_content);
+                }
                 (None, None) => {
                     cov.covered += 1;
                     cov.authored_covered += usize::from(by_content);
