@@ -57,7 +57,7 @@ impl Reading {
     ];
 
     /// The reading's name as the table spells it.
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Reading::Story => "story",
             Reading::Place => "place",

@@ -1533,7 +1533,7 @@ pub const READINGS: [(&str, &str); 5] = [
     ("place", "a member standing in a named box"),
     ("holding", "an item a member holds"),
     (
-        "entry",
+        crate::compiler::condition::Reading::Entry.word(),
         "the state of a block a member acts on: a lever thrown, a plate stood on, a target hit",
     ),
     (
