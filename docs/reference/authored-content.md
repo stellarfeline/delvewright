@@ -100,6 +100,16 @@ Such a write is the story's: everything after its step stands on it. Every other
 
 The build holds every column a line writes loaded for the session, and prints the `world-write binding:` line and `validation/world-writes.json`: every write clause, read, bounded or unreached, with the reason and the root it is dated at.
 
+**What a written block does by itself.** A written water source runs as the game runs it — down without limit, to the sides to its decay range — and every cell it may reach is impassable and no floor from the step its line fires; a line that later clears the source dries them again. A written sand or gravel block over air may fall to the first cell it cannot enter, and a block whose support a write may take may be gone. A door, trapdoor or fence gate a line lays with `open=true` stays open and is a way; a lamp laid lit may be lit or not. Keep what a written block may do off every way the story walks, as a frame is kept.
+
+### A hazard the content deals
+
+A lethal volume declared with `"dealt_by": "content"` is a hazard every proof treats as the engine's own — no route crosses it, no post stands in it, what shows it is judged — but the engine kills nobody in it: each tick it tags every member inside, and the content's own line does the harm. Aim at those members by name, `execute as {{caught:lethal/<id>}} run damage @s <amount> [<type>]`, with one of the types the `damage` effect offers (`minecraft:on_fire`, `minecraft:magic`, …), from a function that schedules itself for as long as the hazard should burn; a striking body (an arrow, a bolt) may be made only at a named place inside the volume. A volume the content deals in which no line harms is `DW1175`; `{{caught:…}}` of a volume the engine deals is `DW1146`.
+
+### What a line cannot do yet
+
+These are refused or not read, and the story's own surface does them: a member moved alone, or the party, an NPC or an actor moved by a line (`teleport`, `move-npc`, `move-actor`); a story item handed with components (`give-item`); a `fill … replace` whose filter is read only by its id where one block can stand in the cell; water a line lays over a place the party must stand; water that spreads past the walls that hold it, read as a way. Water a dated line lays inside walls is swum: a story that raises it to a ledge carries the party up. A block a `when` step waits on — a lever, a plate, a target — must stand where the party walks to, on the way into that step.
+
 ## Conditions: how content reaches the story
 
 A **condition** is a declared test the story reads: one entry of the stage-5 document's `conditions[]`, `{id: "condition/<kebab>", subject: "party" | "player", test: ["<clause>", …], note?}`. Each clause is one conditional clause of the game's own `execute`, beginning `if` or `unless`, written as the game writes it, with names where a place, a body or a story variable stands; the condition holds while every clause holds. A `party` condition is one value for the whole party; a `player` condition is one value per member, tested as that member where they stand. The engine keeps each condition as a score, rewritten at the start of every tick, and three things read it by id:
@@ -110,15 +120,18 @@ A **condition** is a declared test the story reads: one entry of the stage-5 doc
 
 A function reads one with `{{score:condition/<id>}}`. Take every name in a clause from `delvec names`.
 
-**What the engine reads in a clause.** Three forms are read; every other clause is **opaque**, shipped and tested by the game, and read by no proof.
+**What the engine reads in a clause.** Four forms are read; every other clause is **opaque**, shipped and tested by the game, and read by no proof.
 
 | Reading | The form | What the engine proves of it |
 |---|---|---|
 | `story` | `if score {{score:flag/<id>}} matches 1` (`unless` for a flag not set); `if score {{score:state/<id>}} matches <range>` (`N`, `N..`, `..N`, `N..M`, and `unless` of `N`, `N..` or `..N`; `unless` of `N..M` is opaque) | that it holds where the story needs it, exactly as the same flags and comparisons written in a gate |
 | `place` | `if entity @a[{{within:<place>}}]`, or `@s[…]` in a `player` condition, with no other argument | that a member's body can stand in the box and the party gets there |
 | `holding` | `if items entity @a container.* <item>` or `… weapon.mainhand <item>`, `@s` in a `player` condition, one bare item id | that something on the path hands the party the item |
+| `entry` | `if block {{pos:<anchor>}} <id>[<property>=<value>]`, one bare id with exactly one property (`unless` where the property has two values): a lever thrown, a plate stood on, a target hit | that the cell holds that block as the piece is built, that nothing the engine or the content writes — nor any frame, flow or body — may ever reach the cell, and that a member can set the value: a lever or a button pressed from a cell the party walks to on the way, a plate stood on, a target shot from 4 to 40 blocks with a bow and arrows in hand by then |
 
 A condition whose every clause is a `story` clause is **story-only**; one with no opaque clause is **derived**; any other is **opaque**.
+
+**A lever, a plate, a target.** Put the block in the piece at a point anchor and read it by name: `delvec names` prints, on that anchor's row, the clause ready to copy (`if block {{pos:anchor/lever-a}} minecraft:lever[powered=true]` — thrown by hand, stays). Nothing joins the block to what it opens: a `when` objective waits on the condition and its completion runs what opens the way. A lever's and a target's value stays once set, so a condition may ask several of them at once; a plate holds only while a body stands on it, so a condition may ask one plate and the places one body can stand in together, never two plates apart (`DW0850`). Keep every write and every frame off the block's cell, and no water may run into it: a cell something else may write is no entry, and an objective that waits on it is `DW1157`, naming the write.
 
 **Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume or a pulse may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on — unless a play states it (*Plays*, below), which makes it **stated**: a `when` objective may then wait on it and a `when` trigger over it is an act. A gate never leans on a stated condition.
 

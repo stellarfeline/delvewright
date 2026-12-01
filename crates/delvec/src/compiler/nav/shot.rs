@@ -306,8 +306,8 @@ pub fn fix_stances<'p>(
 /// cells are the ones the party walks to on the leg the route proof walks
 /// into the step, in that leg's world, as a `when`'s place is waited on
 /// ([`when_stances`]): a block in an area the party is carried to is set from
-/// where it stands there. Where the step has no such leg (it is carried to),
-/// the walk region from where the party begins decides. A row with no such
+/// where it stands there. Where the step has no such leg, the walk region
+/// from every cell the path stands the party in decides. A row with no such
 /// cell has none, for `compiler::entry::check` to name.
 pub fn entry_stances(
     plan: &Plan,
@@ -340,13 +340,26 @@ pub fn entry_stances(
     if rows.is_empty() {
         return out;
     }
-    let start = start_walk(plan, world);
     let positions = super::route::walked_positions_of(
         plan.campaign_start().map(|(_, pos)| pos),
         &plan.critical_path,
         &plan.critical_path_transport,
         Some(stances),
     );
+    // Where the step has no leg of its own: the walk region from every cell
+    // the path stands the party in — where it begins, and every place a step
+    // walks or carries it to — so a block in an area the party is carried to
+    // is judged from where the party stands there.
+    let start = {
+        let mut roots: Vec<[i32; 3]> = positions.iter().map(|p| p.pos).collect();
+        roots.sort_unstable();
+        roots.dedup();
+        if roots.is_empty() {
+            start_walk(plan, world)
+        } else {
+            world.walk_region(&roots)
+        }
+    };
     for (step, key, e) in rows {
         // The leg the route proof walks into this step, in that leg's world.
         let leg = positions
