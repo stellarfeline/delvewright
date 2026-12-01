@@ -164,7 +164,142 @@ pub fn runtime_clears(plan: &Plan) -> Vec<Write> {
 pub fn closure_of(plan: &Plan, blocks: &BlockMap) -> Closure {
     let mut writes = runtime_writes(plan);
     writes.extend(runtime_clears(plan));
-    close(blocks, &writes, &member_placed_blocks(plan.campaign))
+    close_dated(
+        blocks,
+        &writes,
+        &member_placed_blocks(plan.campaign),
+        &dated_causes(plan),
+    )
+}
+
+/// **The writes the region model dates past world load** (spec-0148 §5.1):
+/// each box and block a runtime write that closes a region lays, with the
+/// earliest step it fires at, where no write of the same box and block
+/// stands from world load (fired at step 0, a timed gate's phase, a declared
+/// frame). Only a write that closes: an opening no proof leans on is dropped
+/// from the region model, so nothing there dates it.
+pub fn dated_causes(plan: &Plan) -> BTreeMap<Cause, usize> {
+    let mut at_load: BTreeSet<Cause> = BTreeSet::new();
+    let mut later: BTreeMap<Cause, usize> = BTreeMap::new();
+    for ev in plan.region_events.iter() {
+        let Some(b) = ev.block() else { continue };
+        if !ev.write.closes() {
+            continue;
+        }
+        let k = (ev.region, b.to_string());
+        if ev.fire_step == 0 {
+            at_load.insert(k);
+        } else {
+            let e = later.entry(k).or_insert(ev.fire_step);
+            *e = (*e).min(ev.fire_step);
+        }
+    }
+    for g in &plan.timed_gates {
+        at_load.insert((g.gate_region, g.gate_block.clone()));
+    }
+    for f in &plan.region_events.frames {
+        for b in &f.blocks {
+            at_load.insert((f.region, b.clone()));
+        }
+    }
+    later.retain(|k, _| !at_load.contains(k));
+    later
+}
+
+/// **[`close`], each derived write dated by the writes that cause it**
+/// (spec-0148 §5.1): `dated` names the writes of `writes` the region model
+/// dates past world load, with their step. A derived write the undated writes
+/// alone derive stands from world load (`causes: None`). Any other is caused
+/// by the dated writes of each step that, with the undated ones, derives it
+/// alone; it is dated by them only where the dated writes of every other step
+/// together do not derive it — the closure is monotone in its writes, so it
+/// is then present on a path only once one of its causes has fired. A write
+/// only several steps derive together stands from world load.
+pub(crate) fn close_dated(
+    blocks: &BlockMap,
+    writes: &[Write],
+    items: &[String],
+    dated: &BTreeMap<Cause, usize>,
+) -> Closure {
+    let mut full = close(blocks, writes, items);
+    let key = |w: &Write| (w.region, w.block.clone());
+    let (dated_w, undated): (Vec<Write>, Vec<Write>) = writes
+        .iter()
+        .cloned()
+        .partition(|w| dated.contains_key(&key(w)));
+    if dated_w.is_empty() {
+        return full;
+    }
+    type Id = (Behaviour, ([i32; 3], [i32; 3]), String, Option<String>);
+    let id = |d: &Derived| -> Id {
+        (
+            d.behaviour,
+            d.write.region,
+            d.write.block.clone(),
+            d.leaves.clone(),
+        )
+    };
+    // The `kept` reading derives no frame, and depends on no date.
+    let ids = |ws: &[Write]| -> BTreeSet<Id> {
+        close_without(blocks, ws, items, &[Behaviour::Kept])
+            .derived
+            .iter()
+            .map(id)
+            .collect()
+    };
+    let base = ids(&undated);
+    let mut groups: BTreeMap<usize, Vec<Write>> = BTreeMap::new();
+    for w in dated_w {
+        groups.entry(dated[&key(&w)]).or_default().push(w);
+    }
+    let alone: BTreeMap<usize, BTreeSet<Id>> = groups
+        .iter()
+        .map(|(step, ws)| {
+            let mut all = undated.clone();
+            all.extend(ws.iter().cloned());
+            (*step, ids(&all))
+        })
+        .collect();
+    let mut without: BTreeMap<Vec<usize>, BTreeSet<Id>> = BTreeMap::new();
+    for d in &mut full.derived {
+        if d.behaviour == Behaviour::Kept {
+            continue;
+        }
+        let me = id(d);
+        if base.contains(&me) {
+            continue;
+        }
+        let steps: Vec<usize> = alone
+            .iter()
+            .filter(|(_, s)| s.contains(&me))
+            .map(|(step, _)| *step)
+            .collect();
+        if steps.is_empty() {
+            continue;
+        }
+        let rest = without.entry(steps.clone()).or_insert_with(|| {
+            let mut all = undated.clone();
+            for (step, ws) in &groups {
+                if !steps.contains(step) {
+                    all.extend(ws.iter().cloned());
+                }
+            }
+            ids(&all)
+        });
+        if rest.contains(&me) {
+            continue;
+        }
+        let by: Vec<&Write> = steps.iter().flat_map(|s| &groups[s]).collect();
+        let mut causes: Vec<Cause> = by.iter().map(|w| key(w)).collect();
+        causes.sort();
+        causes.dedup();
+        let mut labels: Vec<&str> = by.iter().map(|w| w.label.as_str()).collect();
+        labels.sort();
+        labels.dedup();
+        d.write.label = format!("{}, once {} has fired", d.write.label, labels.join(" or "));
+        d.causes = Some(causes);
+    }
+    full
 }
 
 /// **The account of what a cell may hold**: every runtime write
@@ -287,7 +422,18 @@ pub struct Derived {
     /// For a cell left empty, whether a write the world receives empties it
     /// too: the block that leaves it is then not always there to stand on.
     pub emptied: bool,
+    /// **When it takes effect** (spec-0148 §5.1): the dated writes that
+    /// cause it — it is absent until one of them has fired, and present once
+    /// any has. `None`: no dated write causes it alone, so it stands from
+    /// world load on ([`close_dated`]).
+    pub causes: Option<Vec<Cause>>,
 }
+
+/// **A dated cause of a derived write**: the box and block of a runtime
+/// write that closes a region, which every path's region model dates at the
+/// step that fires it (`RegionEvents`), past world load. A path's region
+/// model resolves it to its own events (`nav::route::region`).
+pub type Cause = (([i32; 3], [i32; 3]), String);
 
 /// **What the world's blocks do by themselves, closed over** (spec-0148
 /// §6.2, §5.1): every block a cell may come to hold with no command between,
@@ -589,6 +735,7 @@ fn flows(placed: &Placed, writes: &[Write], out: &mut Vec<Derived>) {
             ),
             leaves: None,
             emptied: false,
+            causes: None,
         });
     }
 }
@@ -642,6 +789,7 @@ fn falls(
                 write: one(to, &b, format!("`{b}` that may fall here from {}", at(c))),
                 leaves: None,
                 emptied: false,
+                causes: None,
             });
             y -= 1;
         }
@@ -650,6 +798,7 @@ fn falls(
             write: one(c, AIR, format!("nothing: `{b}` may fall from here")),
             leaves: Some(b),
             emptied: false,
+            causes: None,
         });
     }
 }
@@ -699,6 +848,7 @@ fn breaks(may: &MayHold<'_>, writes: &[Write], out: &mut Vec<Derived>) {
                     ),
                     leaves: Some(b.to_string()),
                     emptied: false,
+                    causes: None,
                 });
             }
         }
@@ -768,6 +918,7 @@ fn member_places(
                 ),
                 leaves: None,
                 emptied: false,
+                causes: None,
             });
         }
     }
@@ -870,6 +1021,7 @@ fn kept(blocks: &BlockMap, writes: &[Write], out: &mut Vec<Derived>) {
                 ),
                 leaves: None,
                 emptied: false,
+                causes: None,
             });
         }
     };

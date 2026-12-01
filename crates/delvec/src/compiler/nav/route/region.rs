@@ -578,8 +578,13 @@ impl World {
                 ));
             }
         }
-        // spec-0148 §5: every frame, at every step, at its worst for a walk.
+        // spec-0148 §5: every frame standing at this arrival — one with no
+        // dated cause at every step, one a write causes once that write has
+        // fired, by the rule every write above takes — at its worst for a walk.
         for f in &region_events.frames {
+            if !f.stands(region_events, &|step| ancestor(step, arrival)) {
+                continue;
+            }
             st.framed.extend(f.cells());
             st.framed_regions.push((f.region, f.label.clone()));
         }

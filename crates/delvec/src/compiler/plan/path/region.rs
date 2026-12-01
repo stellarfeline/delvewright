@@ -473,6 +473,14 @@ pub struct Frame {
     /// What bounds it: the author's declaration, or what a block does by
     /// itself (spec-0148 §5.1, §6.2).
     pub origin: FrameOrigin,
+    /// **When it takes effect** (spec-0148 §5.1): the writes that cause it,
+    /// each a box and the block laid there (`mayhold::Cause`). The frame is
+    /// absent from a configuration until a write of the path's own events
+    /// with one of these boxes and blocks has fired, by the rule every
+    /// runtime write takes, and present once one has; a cause the path holds
+    /// no event for stands from world load. `None` — a declared frame, and a
+    /// derived one no dated write causes alone — stands throughout.
+    pub causes: Option<Vec<crate::compiler::mayhold::Cause>>,
 }
 
 /// **What bounds a frame** (spec-0148 §5.1, §5.2): one kind of frame, two
@@ -499,6 +507,24 @@ impl Frame {
     pub fn contains(&self, c: [i32; 3]) -> bool {
         let (a, b) = self.region;
         (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i]))
+    }
+
+    /// **Whether the frame stands in a configuration** whose writes are
+    /// `events`, where `fired(step)` says a write at `step` has fired: always
+    /// for a frame with no dated cause, and for one some cause of which the
+    /// path holds no event for; else once an event laying one of its causes
+    /// has fired (spec-0148 §5.1).
+    pub fn stands(&self, events: &[RegionEvent], fired: &dyn Fn(usize) -> bool) -> bool {
+        let Some(causes) = &self.causes else {
+            return true;
+        };
+        causes.iter().any(|(region, block)| {
+            let mut on_path = events
+                .iter()
+                .filter(|ev| ev.region == *region && ev.block() == Some(block.as_str()))
+                .peekable();
+            on_path.peek().is_none() || on_path.any(|ev| fired(ev.fire_step))
+        })
     }
 }
 
@@ -860,6 +886,7 @@ pub(crate) fn derived_frames(closure: &crate::compiler::mayhold::Closure) -> Vec
             blocks: vec![block],
             label: format!("{} (spec-0148 §6.2)", d.write.label),
             origin: FrameOrigin::Derived(d.behaviour),
+            causes: d.causes.clone(),
         });
     }
     out
