@@ -31,7 +31,7 @@ import { readFile } from "node:fs/promises";
 import nodePath from "node:path";
 import { parseCriticalPathJson } from "./critical-path.ts";
 import { completionDue, runSequence, StepExecutionError } from "./sequencer.ts";
-import { MEMBERS, partyFromEnv, scheduleParty } from "./party.ts";
+import { MEMBERS, crossingLandings, partyFromEnv, scheduleParty } from "./party.ts";
 import { PartyRun, type PartyResult } from "./party-live.ts";
 import { botConfigFromEnv, MineflayerExecutor } from "./executor.ts";
 import { BotDeathError } from "./death.ts";
@@ -573,7 +573,7 @@ async function main(): Promise<number> {
               campaignId: criticalPath.campaignId,
               schedule: partySchedule,
               seats: deathPlan?.seats ?? [],
-              transports: criticalPath.steps.map((st) => ("transport" in st ? st.transport : undefined)),
+              transports: crossingLandings(criticalPath.steps),
               ask: (commands) => executor.bracketed(commands),
               walker: executor.requireBot(),
               log: (line) => process.stderr.write(`${line}\n`),
