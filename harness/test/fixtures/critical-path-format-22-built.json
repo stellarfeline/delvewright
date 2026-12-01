@@ -1,6 +1,6 @@
 {
   "campaign_id": "hello-world",
-  "format_version": 21,
+  "format_version": 22,
   "non_combatants": {
     "ambiguous": [],
     "examined": 1,
@@ -64,7 +64,7 @@
         "function": "hello-world:complete_o_exit"
       },
       "play": "play/run-the-laps",
-      "premise": "dcf0a3d5b974007e106f8411c6c186ebdb27c82cfff63068b769000ad04d3c60",
+      "premise": "189dc0cdc2b7aad9192be597100f2e7b0c598aec69a4b2c04ef23257c874c26d",
       "pursuers": [],
       "steps": [
         {
@@ -85,7 +85,7 @@
             5
           ],
           "target": {
-            "body": "@e[tag=dw_npc_keeper,type=!minecraft:interaction]"
+            "body": "@e[tag=dw_npc_keeper,type=!minecraft:interaction,limit=1]"
           }
         },
         {
@@ -143,7 +143,8 @@
       "hand": null,
       "items": [],
       "objective": "obj/exit",
-      "pursuers": []
+      "pursuers": [],
+      "sets": []
     },
     {
       "action": "assert-complete",
