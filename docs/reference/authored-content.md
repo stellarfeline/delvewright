@@ -827,6 +827,21 @@ The queue as a whole stops past the command limit (`ExecutionContext.runCommandQ
 
 So `@s` is read where the join is one of nobody, a member, a named body or the selector of the line's own `execute as`; the bundle's own source, an enchantment's entity, `execute on` and `execute summon` are not read.
 
+## Record: whom a volume the content deals catches, and what an untyped `damage` deals (spec-0148 U8)
+
+A lethal volume the content deals (`dealt_by: content`) keeps the tag `dw_caught_<id>` on each member it catches, by the selector the engine's own kill re-binds a member by (`emit::caught_members`: `@a[<box>,tag=!dw_cutscene]`), and the content harms those members with `damage`. Two statements about the pinned game that rests on.
+
+**Read site**: the pinned server jar and mappings named in the record above, read with `javap -p -c -constants`; the jar's own `data/minecraft/tags/damage_type/bypasses_invulnerability.json`; and the engine's emitters, read at the revision of this record.
+
+| Statement | Read at |
+|---|---|
+| `damage <target> <amount>` with no type deals `minecraft:generic` | `DamageCommand.lambda$register$0` (the `amount` node's executor) passes `CommandSourceStack.getLevel().damageSources().generic()` to `DamageCommand.damage` |
+| `damage`'s `target` takes one entity, so a selector that may stand for several members does not parse there | `commands-1.21.11.json`: the `damage target` node declares `amount: single`; `commands::single_entity_violation`. The content's shape is the engine's own: `execute as {{caught:<id>}} run damage @s …` |
+| a member in spectator is never caught: every `gamemode spectator` the engine emits is paired with `tag … add dw_cutscene` in the same function (a cutscene's start, a respawn wait's start and tick), and the tag leaves with `gamemode adventure` in the same function (a cutscene's end, a respawn wait's release); the selector carries `tag=!dw_cutscene` | `emit::cutscene` (`start`, `cs_end_<id>`, `cs_repair`), `emit::respawn` (`rw_start`, `rw_tick`, `rw_release`); `@a` itself admits a spectator (the record of what a condition's clause reads, above) |
+| and were one caught, no damage type the content may write harms it: a spectator's abilities are invulnerable, and `Player.hurtServer` returns before any damage unless the type is in `#bypasses_invulnerability` | `GameType.updatePlayerAbilities` sets `Abilities.invulnerable` for `SPECTATOR`; `Player.hurtServer` returns `false` when `Abilities.invulnerable` and the source is not `#bypasses_invulnerability`; the tag holds `minecraft:out_of_world` and `minecraft:generic_kill`, neither of which `DamageKind` offers |
+
+The spec stated the second half as "never caught by the selector"; the reading is narrower and stronger: the selector catches no member the engine puts in spectator, and a spectator the selector did catch would take no harm a content line may deal.
+
 ## Record: what the values of `block_dig`'s `status` and `use_entity`'s `mouse` mean (spec-0147 U1)
 
 The pinned protocol table (`minecraft-data` 3.112.0, `pc/1.21.11/protocol.json`) names the fields and types the values and not what they mean: `block_dig.status` is a `varint`, `use_entity.mouse` a `varint` whose value `2` selects the three position floats and `0` or `2` the `hand`. The values are the ordinals of two enums the server reads with `FriendlyByteBuf.readEnum` and a client writes with `writeEnum`, which is a varint of `Enum.ordinal`.

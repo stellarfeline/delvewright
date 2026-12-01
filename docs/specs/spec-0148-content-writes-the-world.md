@@ -424,7 +424,7 @@ Unsupported, each owed by a named round of §16 before the row or rule it carrie
 - **U5** that `execute positioned <pos>` passes the chain on unchanged; that a `return` ends its function; that a failed command does not end its function. Paid by round 2: `docs/reference/authored-content.md`, the record of when an authored line runs.
 - **U6** who a function runs as from each of the doors of §2.2. Paid by round 2: the same record; a `run` with no audience runs with its bundle's own source, not as nobody.
 - **U7** what each of the five keys of a `summon`'s data does (§8.3). Owed by round 6.
-- **U8** that a `damage` with no type is `minecraft:generic`, and that a member in spectator is never caught by the selector the engine's kill uses. Owed by round 3.
+- **U8** that a `damage` with no type is `minecraft:generic`, and that a member in spectator is never caught by the selector the engine's kill uses. Paid by round 3: `docs/reference/authored-content.md`, the record of whom a volume the content deals catches; the selector catches no member the engine puts in spectator, and a spectator it did catch takes no damage of a type `DamageKind` offers.
 - **U9** which hooks of a block class an entity a use launches reaches where it lands (an arrow, a trident, a wind charge's burst), and which of them set a block's own state beside `onProjectileHit` (§7.3). Owed by round 5.
 
 A reading that disagrees with this spec is entered as read and reported; a row with no read site keeps its unread value in the shipped table.
