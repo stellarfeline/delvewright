@@ -228,33 +228,36 @@ fn water_the_story_clears_uncovers_a_way_after_and_not_before() {
 }
 
 /// **Rising water as a way up** (spec-0148 §5.1, the nav model's own
-/// reading of the water a forced write lays): a shaft five blocks below a
-/// ledge, walled on every side, filled with water at step 2. Before the
-/// fill the ledge is out of reach; after it the party swims up the shaft and
-/// climbs out. The filled cells are the write's own and swum, and the
-/// shaft's walls leave the water nowhere to spread, so no frame walls them.
+/// reading of the water a forced write lays): two ledges five blocks above
+/// the floor of a walled shaft, too far apart to jump between, and the
+/// shaft filled with water to the ledges' feet at step 2. Before the fill a
+/// body that drops into the shaft cannot climb out to the far ledge; after
+/// it the party swims across the surface and climbs out. The filled cells
+/// are the write's own and swum, and the walls leave the water nowhere to
+/// spread, so no frame walls them.
 #[test]
 fn water_the_story_raises_carries_the_party_up_to_a_ledge() {
     let mut cells = Vec::new();
-    for x in -1..=10 {
+    for x in -1..=11 {
         for z in -1..=3 {
             cells.push(([x, 64, z], "minecraft:stone"));
-            let wall = x == -1 || z == -1 || z == 3;
-            let ledge = x >= 8;
+            let wall = x == -1 || x == 11 || z == -1 || z == 3;
+            let ledge = x <= 1 || x >= 8;
             if wall || ledge {
                 for y in 65..=69 {
                     cells.push(([x, y, z], "minecraft:stone"));
                 }
             }
             if wall {
-                cells.push(([x, 70, z], "minecraft:stone"));
-                cells.push(([x, 71, z], "minecraft:stone"));
+                for y in 70..=72 {
+                    cells.push(([x, y, z], "minecraft:stone"));
+                }
             }
         }
     }
     let b = blocks(&cells);
     let w = world(&b);
-    let shaft = ([0, 65, 0], [7, 69, 2]);
+    let shaft = ([2, 65, 0], [7, 69, 2]);
     let writes = vec![Write {
         region: shaft,
         block: "minecraft:water".to_string(),
@@ -272,9 +275,9 @@ fn water_the_story_raises_carries_the_party_up_to_a_ledge() {
         "the walled shaft leaves the water nowhere to flow: {:?}",
         ev.frames
     );
-    let (bottom, ledge) = ([3, 65, 1], [9, 70, 1]);
-    route_visited(&w, &[at_step(bottom, 1), at_step(ledge, 2)], &ev, &linear)
-        .expect_err("before the water rises, the ledge is out of reach");
-    route_visited(&w, &[at_step(bottom, 2), at_step(ledge, 3)], &ev, &linear)
-        .expect("once the water rises, the party swims up to the ledge");
+    let (near, far) = ([0, 70, 1], [10, 70, 1]);
+    route_visited(&w, &[at_step(near, 1), at_step(far, 2)], &ev, &linear)
+        .expect_err("before the water rises, the far ledge is out of reach");
+    route_visited(&w, &[at_step(near, 2), at_step(far, 3)], &ev, &linear)
+        .expect("once the water rises, the party swims across to the far ledge");
 }
