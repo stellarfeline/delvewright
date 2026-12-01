@@ -177,11 +177,17 @@ fn a_lever_is_thrown_by_hand_and_one_nobody_can_reach_is_dw0426() {
     let ww = json(&r, "validation/world-writes.json");
     println!("entries: {}", ww["entries"]);
     assert_eq!(ww["entries"]["use"], 1);
-    // Walled in glass on every open side: no eye sees it.
+    // Cased in glass, every cell round it: no eye sees it.
     let red = library("lever-walled", |s| {
         lever(s);
-        for c in [[1, 1, 5], [3, 1, 5], [2, 1, 4], [2, 2, 5], [1, 2, 5], [3, 2, 5]] {
-            s.set_cell(c, PaletteEntry::simple("minecraft:glass"), None);
+        for x in 1..=3 {
+            for y in 1..=3 {
+                for z in 4..=6 {
+                    if [x, y, z] != LEVER {
+                        s.set_cell([x, y, z], PaletteEntry::simple("minecraft:glass"), None);
+                    }
+                }
+            }
         }
     });
     let (code, m) = message(build(&red, &campaign(&[THROWN], OPEN)));
@@ -224,9 +230,18 @@ fn two_plates_for_one_body_are_dw0850() {
         plate(s, PLATE);
         plate(s, PLATE_B);
     });
-    let (code, m) = message(build(&dir, &campaign(&[PRESSED, PRESSED_B], OPEN)));
+    // The plan refuses it: the path's own `when` step cannot be built.
+    let prefabs = delvec::compiler::registry::PrefabRegistry::load_dir(&dir).unwrap();
+    let c = campaign(&[PRESSED, PRESSED_B], OPEN);
+    let Err(e) = delvec::compiler::plan::Plan::build(&c, &prefabs) else {
+        panic!("two plates for one body planned");
+    };
+    let (code, m) = (e.failure.code.to_string(), e.failure.message.clone());
     println!("{code}: {m}");
     assert_eq!(code, "DW0850");
+    // One plate is the repair.
+    let one = build(&dir, &campaign(&[PRESSED], OPEN));
+    assert_eq!(verdict(&one), "ok");
     assert!(m.contains("plate-a") && m.contains("plate-b"), "{m}");
 }
 
