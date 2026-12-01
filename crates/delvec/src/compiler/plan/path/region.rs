@@ -449,6 +449,47 @@ pub struct RegionEvents {
     /// Every opening an authored line would make that no proof leans on
     /// (spec-0148 §3.1), kept so a refusal can name the line and its remedy.
     pub unleaned: Vec<UnleanedOpening>,
+    /// Every frame of the world (spec-0148 §5): a box whose cells some write
+    /// may change at any time, read at its worst on both sides by every
+    /// proof. Path-independent: the same frames stand at every step.
+    pub frames: Vec<Frame>,
+}
+
+/// **A frame** (spec-0148 §5): a box of the world inside which a write the
+/// engine cannot read exactly may land, at any time from world load on, laying
+/// any of `blocks` or clearing a cell.
+///
+/// One kind of thing, whatever bounds it: a frame the author declares for a
+/// function's computed writes (`frames[]`, [`crate::compiler::authored::frames`])
+/// and a frame the engine derives are both one of these. Every proof reads it
+/// at its worst for its own claim: to passage and footing every cell is
+/// impassable and no floor (`nav::route`); to closure every cell may be open
+/// (`nav::shutmodel`); and every block it lays may stand in every cell of it
+/// (`compiler::mayhold`, read by the signal rule).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Frame {
+    /// The box's inclusive corners (any corner order).
+    pub region: ([i32; 3], [i32; 3]),
+    /// Every block a write inside it may lay, namespaced, sorted.
+    pub blocks: Vec<String>,
+    /// The frame in words, naming what bounds it and the lines it covers.
+    pub label: String,
+}
+
+impl Frame {
+    /// Every cell of the box.
+    pub fn cells(&self) -> impl Iterator<Item = [i32; 3]> {
+        let (a, b) = self.region;
+        let lo = [0, 1, 2].map(|i| a[i].min(b[i]));
+        let hi = [0, 1, 2].map(|i| a[i].max(b[i]));
+        crate::compiler::assembled::region_cells(lo, hi)
+    }
+
+    /// Whether `c` lies in the box.
+    pub fn contains(&self, c: [i32; 3]) -> bool {
+        let (a, b) = self.region;
+        (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i]))
+    }
 }
 
 impl RegionEvents {
@@ -1128,6 +1169,7 @@ pub(crate) fn region_events_of(
         keep_out: path.keep_out.clone(),
         armed: path.armed.clone(),
         unleaned: Vec::new(),
+        frames: Vec::new(),
     }
 }
 

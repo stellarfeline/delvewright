@@ -57,6 +57,7 @@ pub mod firework;
 /// `delvec`, and this is the crate every reader of a block fact can reach.
 pub mod fluid;
 pub mod fmt;
+pub mod frame;
 pub mod gate;
 pub mod healthbar;
 pub mod holders;
@@ -136,6 +137,7 @@ pub use envelope::*;
 pub use equipment::*;
 pub use fight::*;
 pub use firework::*;
+pub use frame::{Frame, SpaceFrame};
 pub use gate::*;
 pub use healthbar::*;
 pub use ids::*;

@@ -1838,10 +1838,17 @@ impl World {
         // is (impassable) and one thing more (not floor).
         // A holding slab walls like an unforced fill and is never floor
         // (spec-0086 §5.1), so it joins that set here and nowhere else.
-        let walled: BTreeSet<[i32; 3]> = if st.held.is_empty() {
+        // A frame's cells (spec-0148 §5.3) wall the same way: a write inside
+        // it may lay a wall or take the floor at any time.
+        let walled: BTreeSet<[i32; 3]> = if st.held.is_empty() && st.framed.is_empty() {
             st.unforced.clone()
         } else {
-            st.unforced.union(&st.held).copied().collect()
+            st.unforced
+                .iter()
+                .chain(&st.held)
+                .chain(&st.framed)
+                .copied()
+                .collect()
         };
         self.with_cleared(&st.cleared)
             .with_sealed_by(&st.solid, &st.fill_footprints, &st.fill_hides)

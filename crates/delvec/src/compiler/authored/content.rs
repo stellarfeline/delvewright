@@ -765,6 +765,7 @@ pub fn check(
         );
     }
     judge_runs(c, &own, &mut b, &mut diags);
+    diags.extend(super::frames::check(c, &own, &expanded));
     diags.extend(super::harm::nothing_harms(c, &dealt, false));
     (diags, b)
 }
@@ -1384,6 +1385,14 @@ pub fn ship(
             DW_AUTHORED_ID_UNKNOWN,
             format!("{} (at {})", d.message, d.path),
         ));
+    }
+    if let Some(d) = super::frames::check(plan.campaign, &own, &expanded)
+        .into_iter()
+        .next()
+    {
+        let code =
+            super::code_of(&d.code).unwrap_or(crate::compiler::atmosphere::DW_ATMOSPHERE_PAINT);
+        return Err(refusal(code, format!("{} (at {})", d.message, d.path)));
     }
     for (at, _, bytes) in &shipped {
         out.insert(at.clone(), bytes.clone());

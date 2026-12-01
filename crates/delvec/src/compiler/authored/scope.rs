@@ -10,7 +10,7 @@
 //! executor of a line's `@s` and whether its write is dated are the same
 //! answer wherever they are asked.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use delvewright_dsl::{Campaign, DealtBy};
 use serde_json::Value;
@@ -38,6 +38,9 @@ pub struct Scope<'p> {
     pub content_volumes: BTreeSet<String>,
     /// The plan, at the build: where a named place resolves.
     pub plan: Option<&'p Plan<'p>>,
+    /// The functions a frame bounds (spec-0148 §5.2), each with whether its
+    /// frame states the blocks a line whose block is not literal may lay.
+    pub frames: BTreeMap<String, bool>,
 }
 
 impl<'p> Scope<'p> {
@@ -73,7 +76,20 @@ impl<'p> Scope<'p> {
                 .map(|v| v.id.as_str().to_string())
                 .collect(),
             plan,
+            frames: c
+                .quests
+                .content
+                .frames
+                .iter()
+                .map(|f| (f.function.clone(), !f.space.lays.is_empty()))
+                .collect(),
         }
+    }
+
+    /// The frame of the function line `at` stands in, where one bounds it:
+    /// whether it states the blocks a line whose block is not literal lays.
+    pub fn frame_of(&self, at: Option<(&str, usize)>) -> Option<bool> {
+        self.frames.get(at?.0).copied()
     }
 
     /// Who `@s` is on line `line` of `function`; nothing where the line is

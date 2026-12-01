@@ -4,7 +4,7 @@
 
 use crate::compiler::failure::Failure;
 use crate::compiler::nav::route::region::{
-    RegionState, gate_blame, held_blame_over, unforced_blame_over,
+    RegionState, frame_blame_over, gate_blame, held_blame_over, unforced_blame_over,
 };
 use crate::compiler::nav::route::{LegRoute, VisitedPos};
 use crate::compiler::nav::world::World;
@@ -1758,6 +1758,17 @@ pub(in crate::compiler::nav) fn judge_leg(
             credited_owned = world.with_region_state(&st.as_if_forced());
             Some(&credited_owned)
         };
+        // The frame counterfactual (spec-0148 §5.3): this leg with every frame
+        // lifted. Built only for a leg that has one, so every campaign without
+        // a frame routes over the identical single world.
+        let framed_regions = st.framed_regions.clone();
+        let unframed_owned;
+        let unframed: Option<&World> = if st.framed.is_empty() {
+            None
+        } else {
+            unframed_owned = world.with_region_state(&st.without_frames());
+            Some(&unframed_owned)
+        };
         let sealed = st.solid;
         let flooded = st.flooded;
         // The lethal-free view of this same leg, built once and only when the
@@ -2032,6 +2043,30 @@ pub(in crate::compiler::nav) fn judge_leg(
                          — set the flag its gate forbids, or raise the count it reads — from an \
                          objective the party is forced to complete first, or route the forced \
                          path so it does not cross the slab while the loop holds."
+                    ),
+                });
+            }
+            // A frame (spec-0148 §5.3): when the leg routes with the frames
+            // lifted and not with them, the way needs cells a write may wall or
+            // take the floor from at any time, and no proof walks a frame.
+            if let Some(free) = unframed
+                && let (Some(s2), Some(g2)) = (
+                    free.snap_endpoint(from, false),
+                    free.snap_endpoint(to, pair[1].talk_to),
+                )
+                && let Some(cells) = free.find_route(s2, g2)
+            {
+                let frames = frame_blame_over(&framed_regions, &cells).join("; ");
+                return Err(Failure {
+                    code: DW_CRITICAL_UNROUTABLE,
+                    message: format!(
+                        "critical path: the only route from {from:?} (floor {start:?}) to \
+                         {to:?} (floor {goal:?}) crosses {frames}. A frame is never a way: a \
+                         write inside it may wall a cell or take its floor at any time, so no \
+                         proof walks through it or stands on it. Route the forced path around \
+                         the frame, shrink the frame off the way, or name the write's place \
+                         (`{{{{pos:…}}}}`, `{{{{box:…}}}}`) so the line is read exactly and \
+                         dated by a `run` the party cannot skip."
                     ),
                 });
             }

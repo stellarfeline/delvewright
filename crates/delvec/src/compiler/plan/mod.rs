@@ -684,6 +684,7 @@ impl<'a> Plan<'a> {
         let mut p = self.clone();
         p.region_events.extend(events);
         p.region_events.unleaned.extend(unleaned);
+        p.region_events.frames.extend(account.frames());
         p.authored = account;
         Some(p)
     }

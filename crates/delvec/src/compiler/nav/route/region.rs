@@ -67,6 +67,14 @@ pub(in crate::compiler::nav) struct RegionState {
     pub(in crate::compiler::nav) held: BTreeSet<[i32; 3]>,
     /// The slabs behind `held`, each with its loop and gate in words.
     pub(in crate::compiler::nav) held_regions: Vec<UnforcedBox>,
+    /// Cells of every **frame** (spec-0148 §5): a write may wall them or take
+    /// their floor at any time, so to a walk they are impassable and never
+    /// floor — the unforced shape — kept apart so a route failure names the
+    /// frame, and so a proof of closure can read them open instead
+    /// ([`RegionState::frames_open`]).
+    pub(in crate::compiler::nav) framed: BTreeSet<[i32; 3]>,
+    /// The frames behind `framed`, each in words.
+    pub(in crate::compiler::nav) framed_regions: Vec<UnforcedBox>,
     /// Cells of every **staged** lethal volume that may be live at this point
     /// (spec-0088, [`World::staged_liveness`]) — impassable, widened by the
     /// walker's body, never floor, exactly as a volume live from world-load.
@@ -144,6 +152,7 @@ impl RegionState {
             && self.flooded.is_empty()
             && self.unforced.is_empty()
             && self.held.is_empty()
+            && self.framed.is_empty()
             && self.lethal.is_empty()
             && self.keep_out.is_empty()
     }
@@ -158,6 +167,30 @@ impl RegionState {
         st.fill_footprints.retain(|c, _| !cells.contains(c));
         st.fill_hides.retain(|c| !cells.contains(c));
         st.cleared.extend(cells.iter().copied());
+        st
+    }
+
+    /// This state with every frame lifted — the counterfactual a route
+    /// failure is tested against to say a frame, and not the geometry, closed
+    /// the leg (spec-0148 §5.3).
+    pub(in crate::compiler::nav) fn without_frames(&self) -> RegionState {
+        let mut st = self.clone();
+        st.framed.clear();
+        st.framed_regions.clear();
+        st
+    }
+
+    /// **This state as a proof of closure reads it** (spec-0148 §5.3): every
+    /// frame's cells taken out of every fill and laid open, since a write
+    /// inside a frame may clear any of them. What the shut model judges
+    /// (`nav::shutmodel`).
+    pub(in crate::compiler::nav) fn frames_open(&self) -> RegionState {
+        if self.framed.is_empty() {
+            return self.clone();
+        }
+        let mut st = self.with_opened(&self.framed);
+        st.framed.clear();
+        st.framed_regions.clear();
         st
     }
 
@@ -259,6 +292,16 @@ pub(in crate::compiler::nav) fn held_blame_over(
         out.push("a loop's slab while the loop holds".to_string());
     }
     out
+}
+
+/// The frames a route's `cells` stand in or on, each named in words with its
+/// box (spec-0148 §5.3): the cell itself and the cell below it, as
+/// [`unforced_blame_over`] asks.
+pub(in crate::compiler::nav) fn frame_blame_over(
+    regions: &[UnforcedBox],
+    cells: &[[i32; 3]],
+) -> Vec<String> {
+    unforced_blame_over(regions, cells)
 }
 
 /// The unforced boxes a route's `cells` stand in or on, each named with the beat that
@@ -534,6 +577,11 @@ impl World {
                     ),
                 ));
             }
+        }
+        // spec-0148 §5: every frame, at every step, at its worst for a walk.
+        for f in &region_events.frames {
+            st.framed.extend(f.cells());
+            st.framed_regions.push((f.region, f.label.clone()));
         }
         // spec-0088: every staged lethal volume that may be live here.
         for (v, live) in

@@ -905,6 +905,7 @@ impl<'a> Plan<'a> {
             &cp.loops,
         );
         events.unleaned = unleaned;
+        events.frames = self.authored.frames();
         (events, ancestors)
     }
 

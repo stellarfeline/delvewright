@@ -371,7 +371,51 @@ pub fn check_gates_separate(
     let configurations = Configurations::of(plan, world);
     let regions: Vec<([i32; 3], [i32; 3])> = gates.iter().map(|g| g.region).collect();
     let judged = configurations.judged(plan, world, &regions);
+    // spec-0148 §5.3: a gate shut in some configuration whose cells lie in a
+    // frame may be opened at any time by a write inside it.
+    let framed: Vec<String> = gates
+        .iter()
+        .enumerate()
+        .filter_map(|(gi, g)| {
+            let (lo, hi) = g.region;
+            let frame = plan.region_events.frames.iter().find(|f| {
+                crate::compiler::assembled::region_cells(
+                    [0, 1, 2].map(|i| lo[i].min(hi[i])),
+                    [0, 1, 2].map(|i| lo[i].max(hi[i])),
+                )
+                .any(|c| f.contains(c))
+            })?;
+            let (_, when, _, _) = judged.iter().find(|(_, _, _, shut)| shut.contains(&gi))?;
+            Some(format!(
+                "{} is shut {when}, and its cells lie in {} ([{}, {}, {}]..[{}, {}, {}])",
+                g.label,
+                frame.label,
+                frame.region.0[0],
+                frame.region.0[1],
+                frame.region.0[2],
+                frame.region.1[0],
+                frame.region.1[1],
+                frame.region.1[2]
+            ))
+        })
+        .collect();
     let (core, verdict) = verify_gates_separate(&gates, &others, world, &judged);
+    let verdict = if framed.is_empty() {
+        verdict
+    } else {
+        Err(Failure {
+            code: DW_GATE_BYPASSED,
+            message: format!(
+                "{} shut gate(s) may be opened by a write inside a frame, so none keeps its far \
+                 side shut: {}. A frame is read open by every proof of closure — a write inside \
+                 it may clear any of its cells at any time. Move the frame off the gate, or let \
+                 the story open the gate where it should open (`open-gate`, or a named, dated \
+                 line of content).",
+                framed.len(),
+                framed.join("; ")
+            ),
+        })
+    };
     binding.faceless = core.faceless;
     binding.configurations = core.configurations;
     binding.shut = core.shut;

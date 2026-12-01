@@ -306,9 +306,11 @@ impl Configurations {
                 None => states.push((st, step, cells.into_iter().collect())),
             }
         }
+        // spec-0148 §5.3: a proof of closure reads every frame open, since a
+        // write inside it may clear any of its cells.
         let worlds = states
             .iter()
-            .map(|(st, _, _)| (!st.is_empty()).then(|| world.with_region_state(st)))
+            .map(|(st, _, _)| (!st.is_empty()).then(|| world.with_region_state(&st.frames_open())))
             .collect();
         Configurations { states, worlds }
     }

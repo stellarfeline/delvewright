@@ -109,8 +109,10 @@ pub struct Binding {
     pub rows: Vec<Row>,
     /// Functions the content ships.
     pub functions: usize,
-    /// Declared frames: none until `frames[]` is read (spec-0148 round 8).
+    /// Declared frames that cover a clause (spec-0148 §5.2).
     pub frames: usize,
+    /// A row per declared frame, as the ledger writes it.
+    pub frame_rows: Vec<Value>,
     /// Region events the authored writes enter on the exported path.
     pub space_events: usize,
     /// Distinct cells an authored write may lay a block in.
@@ -150,7 +152,7 @@ impl Binding {
         let read = self.count(|r| r.standing == Standing::Read);
         let bounded = self.count(|r| r.standing == Standing::Bounded);
         let uncertain = self.count(|r| r.standing == Standing::Bounded && r.uncertain);
-        let in_frames = bounded - uncertain;
+        let in_frames = self.count(|r| r.standing == Standing::Bounded && !r.uncertain);
         format!(
             "world-write binding: {} write clause(s) in {} function(s) — {read} read ({} space, \
              {} bodies, {} holdings, {} harm), {bounded} bounded ({uncertain} uncertain, \
@@ -222,7 +224,7 @@ impl Binding {
             "bounded": {
                 "by_fact": by_fact(Standing::Bounded),
                 "uncertain": uncertain,
-                "in_frames": self.count(|r| r.standing == Standing::Bounded) - uncertain,
+                "in_frames": self.count(|r| r.standing == Standing::Bounded && !r.uncertain),
                 "frames": self.frames,
             },
             "unreached": self.count(|r| r.standing == Standing::Unreached),
@@ -256,9 +258,27 @@ impl Binding {
                 "bodies": { "read": t.bodies.0, "types": t.bodies.1 },
             },
             "rows": self.rows.iter().map(Row::to_json).collect::<Vec<_>>(),
-            "frames": Vec::<Value>::new(),
+            "frames": self.frame_rows,
         })
     }
+}
+
+/// **One declared frame's row** (spec-0148 §13): its entry, function, boxes,
+/// blocks and covered lines, standing `unproven`, with the SHA-256 of its
+/// canonical form.
+fn frame_json(f: &super::space::DeclaredFrame) -> Value {
+    let body = json!({
+        "index": f.index,
+        "function": f.function,
+        "file": f.file,
+        "boxes": f.boxes.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>(),
+        "blocks": f.blocks,
+        "lines": f.lines.iter().map(|(n, ..)| *n).collect::<Vec<_>>(),
+        "standing": "unproven",
+    });
+    let mut v = body.clone();
+    v["sha256"] = json!(canonical_sha256(&body));
+    v
 }
 
 /// The counts of the tables the reading rests on, each read over found.
@@ -439,6 +459,35 @@ pub fn binding(
             uncertain: standing == Standing::Bounded,
         });
     }
+    // spec-0148 §5.2: a row per clause a declared frame covers, bounded in
+    // it and unproven.
+    for f in &account.declared {
+        for (n, _, form, kind) in &f.lines {
+            let unreached = matches!(
+                account.certainty.when(&f.function, *n),
+                super::certainty::When::Unreached
+            );
+            rows.push(Row {
+                file: f.file.clone(),
+                line: *n,
+                fact: WriteClass::Space,
+                form: form.word().to_string(),
+                target: kind.word().to_string(),
+                standing: if unreached {
+                    Standing::Unreached
+                } else {
+                    Standing::Bounded
+                },
+                reason: Some(if unreached {
+                    "nothing reaches its function".to_string()
+                } else {
+                    format!("in the frame `frames[{}]`, unproven", f.index)
+                }),
+                dated: Vec::new(),
+                uncertain: false,
+            });
+        }
+    }
     rows.sort_by(|a, b| (a.file.as_str(), a.line).cmp(&(b.file.as_str(), b.line)));
     let (events, _) = crate::compiler::plan::authored_events(
         &plan.run_firings,
@@ -462,7 +511,8 @@ pub fn binding(
     Binding {
         rows,
         functions: account.functions,
-        frames: 0,
+        frames: account.declared.len(),
+        frame_rows: account.declared.iter().map(frame_json).collect(),
         space_events: events.len(),
         space_cells: cells.len(),
         space_lines: coverage.map_or((0, 0, 0), |c| {
