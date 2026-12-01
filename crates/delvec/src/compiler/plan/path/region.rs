@@ -510,20 +510,34 @@ impl Frame {
     }
 
     /// **Whether the frame stands in a configuration** whose writes are
-    /// `events`, where `fired(step)` says a write at `step` has fired: always
-    /// for a frame with no dated cause, and for one some cause of which the
-    /// path holds no event for; else once an event laying one of its causes
-    /// has fired (spec-0148 §5.1).
+    /// `events`, where `fired(step)` says a write at `step` has fired
+    /// (spec-0148 §5.1): always for a frame with no dated cause, and for one
+    /// a cause of which the path holds no event laying; else while some
+    /// cause stands — its box's latest fired write, by the latest-write-wins
+    /// rule every region write takes, lays the cause's block. So a frame is
+    /// absent before its write fires, and lapses once a later write — a
+    /// clear of the source a flow came from — replaces what caused it.
     pub fn stands(&self, events: &[RegionEvent], fired: &dyn Fn(usize) -> bool) -> bool {
         let Some(causes) = &self.causes else {
             return true;
         };
         causes.iter().any(|(region, block)| {
-            let mut on_path = events
+            if !events
                 .iter()
-                .filter(|ev| ev.region == *region && ev.block() == Some(block.as_str()))
-                .peekable();
-            on_path.peek().is_none() || on_path.any(|ev| fired(ev.fire_step))
+                .any(|ev| ev.region == *region && ev.block() == Some(block.as_str()))
+            {
+                return true;
+            }
+            let mut latest: Option<&RegionEvent> = None;
+            for ev in events
+                .iter()
+                .filter(|ev| ev.region == *region && fired(ev.fire_step))
+            {
+                if latest.is_none_or(|l| ev.fire_step >= l.fire_step) {
+                    latest = Some(ev);
+                }
+            }
+            latest.is_some_and(|l| l.block() == Some(block.as_str()))
         })
     }
 }
