@@ -263,6 +263,24 @@ impl Certainty {
         }
     }
 
+    /// **Why a write on line `line` of `function` is not read as certain**, in
+    /// words; `None` where nothing reaches its function.
+    pub fn why_uncertain(&self, function: &str, line: usize) -> Option<String> {
+        match self.when(function, line) {
+            When::Uncertain(Some(why)) => Some(why.words()),
+            When::Uncertain(None) => Some(
+                "its function is entered only by a call that is not certain — under a guard, \
+                 with arguments, scheduled, through a tag, or by an advancement or an \
+                 enchantment"
+                    .to_string(),
+            ),
+            When::Certain { .. } => {
+                Some("its function is reached certainly only from another `run`".to_string())
+            }
+            When::Unreached => None,
+        }
+    }
+
     /// **Who `@s` is on a line**: the selector of the line's own `execute as`
     /// clause where it has one, else the function's executor.
     pub fn executor(&self, function: &str, line: usize) -> BTreeSet<Who> {

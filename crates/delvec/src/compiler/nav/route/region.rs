@@ -772,9 +772,22 @@ pub(in crate::compiler::nav) fn gate_blame(
                 )
             };
             let (lo, hi) = g.region;
+            // spec-0148 §3.1: a line of the campaign's own that would open it
+            // and that no proof leans on, named with its remedy.
+            let unleaned: Vec<&str> = region_events
+                .unleaned
+                .iter()
+                .filter(|(r, _)| *r == g.region)
+                .map(|(_, why)| why.as_str())
+                .collect();
+            let unleaned = if unleaned.is_empty() {
+                String::new()
+            } else {
+                format!("; it would be opened by {}", unleaned.join("; and by "))
+            };
             format!(
                 "`{}` in area `{}` (region [{}, {}, {}]..[{}, {}, {}], {}/{} cells filled at \
-                 world-load): {fate}",
+                 world-load): {fate}{unleaned}",
                 g.anchor, g.area, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2], g.blocked, g.cells
             )
         })

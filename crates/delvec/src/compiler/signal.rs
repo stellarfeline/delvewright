@@ -728,6 +728,13 @@ pub struct EmittedCoverage {
     /// Lines that lay a block the model does not hold possible: the file,
     /// the line and the first such cell.
     pub uncovered: Vec<(String, String, [i32; 3])>,
+    /// Of the lines with a `space` clause, those a campaign's `content/`
+    /// shipped (spec-0148 §4.2), counted apart.
+    pub authored_space_lines: usize,
+    /// Of those, covered.
+    pub authored_covered: usize,
+    /// Of those, excluded for a reason the measure states.
+    pub authored_excluded: usize,
 }
 
 impl EmittedCoverage {
@@ -738,9 +745,26 @@ impl EmittedCoverage {
             .iter()
             .map(|(why, n)| format!("{n} {why}"))
             .collect();
+        // A tree no campaign line wrote a block in reads as it always has.
+        let (space, covered) = if self.authored_space_lines == 0 {
+            (String::new(), String::new())
+        } else {
+            (
+                format!(
+                    " ({} emitted, {} authored)",
+                    self.space_lines - self.authored_space_lines,
+                    self.authored_space_lines
+                ),
+                format!(
+                    " ({} emitted, {} authored)",
+                    self.covered - self.authored_covered,
+                    self.authored_covered
+                ),
+            )
+        };
         format!(
-            "emitted lines: {} vanilla function line(s), {} with a `space` clause; {} covered by \
-             the signal model, {} uncovered; excluded: {}",
+            "emitted lines: {} vanilla function line(s), {} with a `space` clause{space}; {} \
+             covered by the signal model{covered}, {} uncovered; excluded: {}",
             self.lines,
             self.space_lines,
             self.covered,
@@ -755,7 +779,7 @@ impl EmittedCoverage {
 
     /// The ledger section `validation/signal.json` carries as `emitted`.
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "line": self.line(),
             "lines": self.lines,
             "space_lines": self.space_lines,
@@ -764,7 +788,15 @@ impl EmittedCoverage {
             "uncovered": self.uncovered.iter().map(|(f, l, c)| json!({
                 "file": f, "line": l, "cell": c,
             })).collect::<Vec<_>>(),
-        })
+        });
+        // Written only where a campaign line wrote a block, so a tree with
+        // none reads as it always has.
+        if self.authored_space_lines > 0 {
+            v["authored_space_lines"] = json!(self.authored_space_lines);
+            v["authored_covered"] = json!(self.authored_covered);
+            v["authored_excluded"] = json!(self.authored_excluded);
+        }
+        v
     }
 }
 
@@ -827,11 +859,13 @@ pub fn emitted_coverage(
     use crate::compiler::writes::{WriteClass, WriteTable};
     let table = WriteTable::pinned();
     let may = MayHold::new(blocks, writes);
+    let authored = crate::compiler::finished::Authored::of(out);
     let mut cov = EmittedCoverage::default();
     for (file, bytes) in out {
         if !file.ends_with(".mcfunction") || file.starts_with("packtest-datapack/") {
             continue;
         }
+        let by_content = authored.file(file).is_some();
         let Ok(text) = std::str::from_utf8(bytes) else {
             continue;
         };
@@ -853,6 +887,7 @@ pub fn emitted_coverage(
                 continue;
             }
             cov.space_lines += 1;
+            cov.authored_space_lines += usize::from(by_content);
             // The line's verdict: covered, uncovered at a cell, or excluded
             // for the first reason one of its clauses gave.
             let mut why: Option<&'static str> = None;
@@ -909,8 +944,14 @@ pub fn emitted_coverage(
             }
             match (miss, why) {
                 (Some(c), _) => cov.uncovered.push((file.clone(), line.to_string(), c)),
-                (None, Some(w)) => *cov.excluded.entry(w).or_insert(0) += 1,
-                (None, None) => cov.covered += 1,
+                (None, Some(w)) => {
+                    *cov.excluded.entry(w).or_insert(0) += 1;
+                    cov.authored_excluded += usize::from(by_content);
+                }
+                (None, None) => {
+                    cov.covered += 1;
+                    cov.authored_covered += usize::from(by_content);
+                }
             }
         }
     }

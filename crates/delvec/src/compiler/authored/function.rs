@@ -499,9 +499,14 @@ mod tests {
         );
         assert!(codes("function isle:tick").is_empty(), "call");
         assert_eq!(
-            codes("fill 0 0 0 1 1 1 minecraft:stone"),
+            codes("fill ~ ~ ~ ~1 ~1 ~1 minecraft:stone"),
             ["DW1149"],
-            "space"
+            "space at a computed place"
+        );
+        assert_eq!(
+            codes("fill 0 0 0 1 1 1 minecraft:stone"),
+            ["DW1171"],
+            "space at a number"
         );
         assert_eq!(codes("tp @s 0 64 0"), ["DW1149"], "bodies");
         assert_eq!(codes("give @s minecraft:stick"), ["DW1149"], "holdings");

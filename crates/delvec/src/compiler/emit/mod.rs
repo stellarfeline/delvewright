@@ -475,6 +475,28 @@ fn emit_all(
         });
     }
 
+    // spec-0148 §4.2: what the campaign's own functions write to Space, read
+    // over the world as placed (a `clone` copies what it holds), joins the
+    // region model as dated runtime writes at every `run` that reaches it —
+    // before the edit replay, whose walkability proofs read the same writes,
+    // and every pass below reads this plan. A campaign whose content writes no
+    // block keeps the plan it was handed.
+    let authored_plan;
+    let plan = {
+        let account = crate::compiler::authored::space::Account::read(
+            plan,
+            &crate::compiler::authored::content::from_inputs(input_bytes),
+            &pristine.as_ref().expect("assembled above").blocks,
+        )?;
+        match plan.with_authored(std::sync::Arc::new(account)) {
+            Some(p) => {
+                authored_plan = p;
+                &authored_plan
+            }
+            None => plan,
+        }
+    };
+
     // Stage-7 edit-script replay (spec-0017): apply the campaign's world edits
     // over the assembled model, re-proving the invariants after every batch
     // (gravity, relight, walkability, boundary safety — each failure names its
@@ -2251,6 +2273,7 @@ fn emit_all(
     // `DW1047`'s model holds possible in that cell. Measured here, where the
     // tree, the world and the writes stand together, and written beside the
     // rule's ledger, which the gallery's test holds at zero uncovered.
+    let mut coverage = None;
     if let Some(mut ledger) = out
         .get("validation/signal.json")
         .and_then(|b| serde_json::from_slice::<Value>(b).ok())
@@ -2264,6 +2287,20 @@ fn emit_all(
         crate::note!("{}", cov.line());
         ledger["emitted"] = cov.to_json();
         put_json(&mut out, "validation/signal.json", &ledger);
+        coverage = Some(cov);
+    }
+    // ---- spec-0148 §13: what the campaign's own lines write, counted ----
+    // After the coverage of the shipped `space` lines, which it reports for
+    // the authored ones; printed and written for every campaign, zeroes
+    // included.
+    {
+        let b = crate::compiler::authored::ledger::binding(plan, &plan.authored, coverage.as_ref());
+        crate::note!("{}", b.line());
+        put_json(
+            &mut out,
+            crate::compiler::authored::ledger::LEDGER,
+            &b.to_json(),
+        );
     }
 
     // ---- spec-0147 §6 to §9: the premises, named and counted ----
