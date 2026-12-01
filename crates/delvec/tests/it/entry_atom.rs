@@ -305,45 +305,77 @@ fn a_lever_water_may_flow_into_is_no_entry() {
     assert_eq!(verdict(&dry), "ok");
 }
 
-/// spec-0148 §7.1 with §8.4: an entry's cell is opaque where any frame may
-/// ever stand over it, of any origin — here the reach of a solid body the
-/// content makes. A plate on the roof and a boat a function makes on it:
-/// the conditions ledger reads the clause opaque, naming the boat; with no
-/// boat the same clause is an entry. The condition is asked by nothing, so
-/// the build stands and the ledger is what says it.
+/// spec-0148 §7.1 with §5.1 and §8.4: an entry's cell is opaque where any
+/// frame may ever stand over it — whatever its origin and whatever its date.
+/// The plate's clause is an entry on the plan as built; a frame over its cell
+/// of each origin the region model carries — a solid body's reach, a derived
+/// flow dated by the write that causes it, a declared frame — makes it opaque,
+/// naming the frame; a frame one cell off leaves it an entry.
 #[test]
-fn a_plate_a_solid_body_may_stand_on_is_no_entry() {
-    use delvec::compiler::authored::content;
-    const ROOF: [i32; 3] = [5, 5, 5];
-    let dir = prefabs_with("entry-boat", &[("plate-roof", ROOF)]);
-    let nbt = dir.join("hello-room.nbt");
-    let mut s = Structure::read(&std::fs::read(&nbt).unwrap()).unwrap();
-    plate(&mut s, ROOF);
-    s.set_cell(
-        [ROOF[0], ROOF[1] - 1, ROOF[2]],
-        PaletteEntry::simple("minecraft:stone"),
-        None,
+fn a_frame_of_any_origin_and_any_date_over_an_entrys_cell_makes_it_opaque() {
+    use delvec::compiler::blockstate::{BlockMap, BlockState};
+    use delvec::compiler::mayhold::Behaviour;
+    use delvec::compiler::plan::{Frame, FrameOrigin};
+    let dir = library("plate-framed", |s| plate(s, PLATE));
+    let prefabs = delvec::compiler::registry::PrefabRegistry::load_dir(&dir).unwrap();
+    let c = campaign(&[PRESSED], OPEN);
+    let plan = delvec::compiler::plan::Plan::build(&c, &prefabs).unwrap();
+    let cell = [PLATE[0], PLATE[1] + 64, PLATE[2]];
+    let mut blocks = BlockMap::new();
+    blocks.insert(
+        cell,
+        BlockState::new("minecraft:stone_pressure_plate[powered=false]"),
     );
-    std::fs::write(&nbt, s.write()).unwrap();
-    let quests = crate::content_space::quests_doc(
-        &format!("{OPEN}, {}", crate::content_space::RUN),
-        "anchor/exit",
-        r#", "conditions": [ { "id": "condition/c", "subject": "party",
-             "test": ["if block {{pos:plate-roof}} minecraft:stone_pressure_plate[powered=true]"] } ]"#,
-    );
-    let reading = |body: &str| {
-        let mut c = parse_hw(&quests);
-        delvec::compiler::condition::install(&mut c);
-        let inputs = crate::content_space::inputs(body);
-        content::install_reads(&mut c, &content::from_inputs(&inputs));
-        let r = try_build(&c, &dir, &inputs);
-        let conds = json(&r, "validation/conditions.json");
-        println!("`{}`: {}", body.trim(), conds["rows"][0]["clauses"][0]);
-        conds["rows"][0]["clauses"][0].clone()
+    let why = |p: &delvec::compiler::plan::Plan| {
+        let j = delvec::compiler::entry::judge(p, &blocks);
+        assert_eq!(j.len(), 1);
+        j[0].why.clone()
     };
-    let bare = reading("say nothing\n");
-    assert_eq!(bare["reading"], "entry", "{bare}");
-    let boat = reading("summon minecraft:oak_boat {{pos:plate-roof}}\n");
-    assert_eq!(boat["reading"], "opaque", "{boat}");
-    assert!(boat.to_string().contains("oak_boat"), "{boat}");
+    assert_eq!(why(&plan), None, "the plate is an entry as built");
+    let frame = |at: [i32; 3], origin: FrameOrigin, causes, label: &str| Frame {
+        region: (at, at),
+        blocks: Vec::new(),
+        label: label.to_string(),
+        origin,
+        causes,
+    };
+    let dated = Some(vec![(
+        ([3, 65, 2], [3, 65, 2]),
+        "minecraft:water".to_string(),
+    )]);
+    let cases = [
+        (
+            FrameOrigin::Body,
+            None,
+            "the solid `minecraft:oak_boat` may stand here",
+        ),
+        (
+            FrameOrigin::Derived(Behaviour::Flows),
+            dated.clone(),
+            "water may flow here, once the talk's write has fired",
+        ),
+        (FrameOrigin::Declared, None, "the frame of `scatter`"),
+    ];
+    for (origin, causes, label) in cases {
+        let over = plan
+            .with_body_frames(std::sync::Arc::new(vec![frame(
+                cell,
+                origin,
+                causes.clone(),
+                label,
+            )]))
+            .unwrap();
+        let w = why(&over).unwrap_or_else(|| panic!("{origin:?} over the plate left an entry"));
+        println!("{origin:?}: {w}");
+        assert!(w.contains("may be written by") && w.contains(label), "{w}");
+        let off = plan
+            .with_body_frames(std::sync::Arc::new(vec![frame(
+                [cell[0] + 1, cell[1], cell[2]],
+                origin,
+                causes,
+                label,
+            )]))
+            .unwrap();
+        assert_eq!(why(&off), None, "{origin:?} one cell off");
+    }
 }
