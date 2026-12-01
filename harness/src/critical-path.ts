@@ -837,6 +837,11 @@ export interface EntrySet {
   readonly value: string;
   readonly hold: string;
   readonly stand?: Vec3Tuple;
+  /**
+   * A `shot`'s point to loose through: the centre of the face it lands on,
+   * where the block reads the value from (the build's proof of the arc).
+   */
+  readonly aim?: readonly [number, number, number];
 }
 
 /**
@@ -1173,7 +1178,7 @@ function parseEntrySets(obj: Record<string, unknown>, pointer: string, placed: b
       fail(at, `must be an object, got ${describe(row)}`);
     }
     const r = row as Record<string, unknown>;
-    rejectUnknownKeys(r, ["cell", "block", "input", "property", "value", "hold", "stand"], at);
+    rejectUnknownKeys(r, ["cell", "block", "input", "property", "value", "hold", "stand", "aim"], at);
     const cell = requireVec3(r, "cell", at);
     const block = requireString(r, "block", at);
     const input = requireString(r, "input", at);
@@ -1191,6 +1196,9 @@ function parseEntrySets(obj: Record<string, unknown>, pointer: string, placed: b
     if (input === "touch" && hasStand) {
       fail(`${at}/stand`, "a touch is made by standing in the step's place, and names no stand");
     }
+    if (input !== "shot" && r["aim"] !== undefined) {
+      fail(`${at}/aim`, `only a shot is loosed through a point; a ${input} names none`);
+    }
     if (input !== "touch" && !hasStand && !fromStepStand) {
       fail(`${at}/stand`, `a ${input} names the stance the compiler proved it is made from`);
     }
@@ -1202,6 +1210,7 @@ function parseEntrySets(obj: Record<string, unknown>, pointer: string, placed: b
       value,
       hold,
       ...(hasStand ? { stand: requireVec3(r, "stand", at) } : {}),
+      ...(input === "shot" ? { aim: requireVec3(r, "aim", at) } : {}),
     };
   });
 }

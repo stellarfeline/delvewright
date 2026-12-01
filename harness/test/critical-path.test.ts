@@ -1929,6 +1929,16 @@ test("parses a when step's blocks to set, each by its input, and refuses a malfo
     value: "true",
     hold: "lapses=20",
   };
+  const target = {
+    cell: [9, 67, 1],
+    block: "minecraft:target",
+    input: "shot",
+    property: "power",
+    value: "15",
+    hold: "lapses=8",
+    stand: [5, 65, 1],
+    aim: [9.0009765625, 67.5, 1.5],
+  };
   const placed = {
     action: "when",
     objective: "obj/the-vault",
@@ -1938,16 +1948,19 @@ test("parses a when step's blocks to set, each by its input, and refuses a malfo
     stand: [10, 64, 12],
     place: { lo: [10, 64, 12], hi: [10, 64, 12] },
   };
-  const path = parseCriticalPath(whenRaw({ ...placed, sets: [lever, plate, button] }));
+  const path = parseCriticalPath(whenRaw({ ...placed, sets: [lever, plate, button, target] }));
   const step = path.steps[2];
   assert.ok(step?.action === "when");
-  assert.deepEqual(step.sets, [lever, plate, button]);
+  assert.deepEqual(step.sets, [lever, plate, button, target]);
   const bad: [Record<string, unknown>, string][] = [
     [{ ...lever, input: "strike" }, "/steps/2/sets/0/input"],
     [{ ...lever, hold: "forever" }, "/steps/2/sets/0/hold"],
     [{ ...lever, stand: undefined }, "/steps/2/sets/0/stand"],
     [{ ...plate, stand: [1, 2, 3] }, "/steps/2/sets/0/stand"],
     [{ ...lever, colour: "red" }, "/steps/2/sets/0"],
+    // A shot is loosed through the point the build names; nothing else is.
+    [{ ...target, aim: undefined }, "/steps/2/sets/0/aim"],
+    [{ ...lever, aim: [1, 2, 3] }, "/steps/2/sets/0/aim"],
   ];
   for (const [row, pointer] of bad) {
     assert.throws(

@@ -651,13 +651,29 @@ pub(super) fn critical_path_json(
                                 "property": e.property, "value": e.value,
                                 "hold": crate::compiler::entry::hold_word(e.hold),
                             });
-                            if let (Some(at), Some(o)) = (
-                                plan.act_stances
-                                    .get()
-                                    .and_then(|m| m.get(&plan::EntrySet::stance_key(of, k))),
-                                r.as_object_mut(),
-                            ) {
+                            let own = plan
+                                .act_stances
+                                .get()
+                                .and_then(|m| m.get(&plan::EntrySet::stance_key(of, k)))
+                                .copied();
+                            if let (Some(at), Some(o)) = (own, r.as_object_mut()) {
                                 o.insert("stand".to_string(), json!(at));
+                            }
+                            // A shot sets the value where it lands: the arc is
+                            // loosed through the centre of the face toward the
+                            // stance it is loosed from (`nav::Aim::Face`), the
+                            // point the build proved its arc to.
+                            let from = own.or_else(|| {
+                                plan.act_stances.get().and_then(|m| m.get(of.id())).copied()
+                            });
+                            if let (delvewright_dsl::blockshape::PlayerInput::Shot, Some(at), Some(o)) =
+                                (e.input, from, r.as_object_mut())
+                            {
+                                let eye = crate::compiler::nav::eye_of(at);
+                                o.insert(
+                                    "aim".to_string(),
+                                    json!(crate::compiler::nav::Aim::Face.point(eye, e.cell)),
+                                );
                             }
                             r
                         })

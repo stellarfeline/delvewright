@@ -87,3 +87,20 @@ fn the_flight_crosses_the_point() {
     let y = a[1] + t * (b[1] - a[1]);
     assert!((y - point[1]).abs() < 1e-6, "crosses at {y}");
 }
+
+/// The face point is the centre of the face toward the eye, on the axis the
+/// eye stands farthest along, set an inset inside the block; a flight
+/// through it ends in the block's cell.
+#[test]
+fn the_face_point_is_the_centre_of_the_face_toward_the_eye() {
+    let eye = [5.5, 66.62, 1.5];
+    let p = face_point(eye, [9, 67, 1]);
+    assert_eq!(p, [9.0 + FACE_INSET, 67.5, 1.5]);
+    let p = face_point([12.5, 66.62, 1.5], [9, 67, 1]);
+    assert_eq!(p, [10.0 - FACE_INSET, 67.5, 1.5]);
+    let p = face_point([9.5, 80.0, 1.5], [9, 67, 1]);
+    assert_eq!(p, [9.5, 68.0 - FACE_INSET, 1.5]);
+    let path = flight(eye, face_point(eye, [9, 67, 1])).unwrap();
+    let last = path.last().unwrap();
+    assert!(last[0] >= 9.0, "the flight reaches the face: {last:?}");
+}
