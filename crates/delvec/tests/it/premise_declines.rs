@@ -202,6 +202,17 @@ fn the_graph_declines_are_enumerated() {
             1,
             Question::StepLegality,
         ),
+        // The bot's own route. A play's stances (spec-0147 §5.2, §5.3): the
+        // cell an act is clicked from, the cell of a `go`'s box and the cell
+        // a `mount` boards from — each where the leg the route proof judges
+        // ends and the body performing the play is walked on cue, read from
+        // the walk of that leg's world from where the step before left it.
+        (
+            "compiler/nav/play.rs",
+            ".walk_region(",
+            3,
+            Question::BotRoute,
+        ),
         // The bot's own route. The recovery stake's way home
         // (`reachable_under_every_quest_state` and `seat_reach`, whose one
         // reader is `compiler/stake.rs`): the route the party walks back on

@@ -1,0 +1,16 @@
+{
+  "code": "DW1160",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/plays/0/steps/3",
+      "value": {
+        "do": "mount",
+        "vehicle": "vehicle/yard-skiff"
+      }
+    }
+  ],
+  "units": [],
+  "why": "The skiff boarded a second time from its own seat. A `mount` is made on foot; refused at the second boarding. It declares no unit."
+}

@@ -170,8 +170,12 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                     .iter()
                     .map(|f| f.as_str().to_string())
                     .collect();
-                let shut = crate::compiler::condition::shut_sentence(
-                    &crate::compiler::condition::shut_producers(c, &needs),
+                let shut = format!(
+                    "{}{}",
+                    crate::compiler::condition::shut_sentence(
+                        &crate::compiler::condition::shut_producers(c, &needs),
+                    ),
+                    crate::compiler::condition::stated_sentence(c, &needs)
                 );
                 diags.push(Diagnostic::error(
                     codes::OBJECTIVE_DEADLOCK,
@@ -188,6 +192,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
 
     // DW0201: the finale never completes, in any world.
     let finale = c.quest_plan.content.finale.as_str();
+    let mut critical_ok = false;
     if !completed.contains(finale) {
         diags.push(Diagnostic::error(
             codes::FINALE_UNREACHABLE,
@@ -223,6 +228,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                 format!("{}{shut}", f.message()),
             ));
         } else {
+            critical_ok = true;
             // ... and every item a step presents reaches the party's hands on
             // the path before it (`Flow::item_debts`).
             for (i, why) in flow.item_debts(&path) {
@@ -308,6 +314,13 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                 ));
             }
         }
+    }
+
+    // spec-0147 §4.2: every play is performed by an exported path (`DW1161`),
+    // and every `when` trigger a path performs is paid by a play performable
+    // in front of it (`DW0204`).
+    if completed.contains(finale) {
+        diags.extend(crate::compiler::play::judge_performances(c, &flow, critical_ok).0);
     }
 
     // DW0210 belongs to the assembled-world light model (`crate::compiler::light`,

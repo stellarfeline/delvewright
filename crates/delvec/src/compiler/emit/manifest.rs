@@ -193,6 +193,15 @@ fn laid_out(
                 }
                 out.push(rest);
             }
+            // spec-0147 §9: the play performed in front of a `when` step.
+            // The build proves it over the world once the campaign's content
+            // has shipped, and writes the step into this slot then
+            // (`play::record::fill`).
+            plan::Exported::Play(i) => {
+                let mut slot = json!({ "action": "play" });
+                slot[crate::compiler::play::record::SLOT] = json!(i);
+                out.push(slot);
+            }
             plan::Exported::Witness { assembly, k } => {
                 let ws = witnesses
                     .iter()

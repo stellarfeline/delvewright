@@ -1,0 +1,13 @@
+{
+  "code": "DW1162",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/0/steps/1/body",
+      "value": "npc/groom"
+    }
+  ],
+  "units": [],
+  "why": "The Tide Spark's blow aimed at the groom. The engine stands a dialogue box round every NPC, and a blow on the groom meets the box first from every stance; refused at the step, naming the box. It declares no unit."
+}

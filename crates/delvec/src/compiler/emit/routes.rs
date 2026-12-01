@@ -35,6 +35,12 @@ pub(super) struct WorldProofs {
     /// spec-0134 §1: per counted datum, the cells its census places bodies on
     /// (`nav::CensusProof::cells`).
     pub(super) census_cells: BTreeMap<String, Vec<[i32; 3]>>,
+    /// spec-0147 §5: every performance of a play the exported paths make,
+    /// proven — the critical path's, then each story world's in row order.
+    pub(super) plays: Vec<crate::compiler::play::Performance>,
+    /// spec-0147 §5.4: per performance, by path slug, the supply of each item
+    /// its steps name.
+    pub(super) play_supplies: Vec<(String, crate::compiler::flow::PlaySupply)>,
 }
 
 /// The proofs over the assembled world — walk, waves, lanes, branches,
@@ -81,6 +87,10 @@ pub(super) fn prove_world(
     // hostiles and the lanes that are only resolved further down.
     let mut path_legs: Vec<(String, Vec<plan::Step>, Vec<crate::compiler::nav::LegRoute>)> =
         Vec::new();
+    // spec-0147 §5: the plays every exported path performs, proven over the
+    // world, and the supply of each item their steps name.
+    let mut plays: Vec<crate::compiler::play::Performance> = Vec::new();
+    let mut play_supplies: Vec<(String, crate::compiler::flow::PlaySupply)> = Vec::new();
     // The traversal proof's binding ledger (`compiler::traversal`), filled inside
     // the world block below. `None` for a campaign that assembles no world —
     // which is not the same fact as "examined nothing", so the artifact is
@@ -1273,6 +1283,29 @@ pub(super) fn prove_world(
                     );
                     put_json(out, "validation/critical-path-waypoints.json", &doc);
                 }
+                // spec-0147 §5.2, §5.3: every play the critical path performs,
+                // its legs judged as the path's are and each act's click asked.
+                {
+                    let flow = crate::compiler::flow::Flow::new(plan.campaign);
+                    let ancestor = |g: usize, s: usize| plan.gate_fired_before(g, s);
+                    let (perfs, supplies) = prove_path_plays(
+                        plan,
+                        world,
+                        &assembled.blocks,
+                        &flow,
+                        &flow.playthrough(),
+                        &crate::compiler::nav::play::PlayPath {
+                            slug: "critical-path",
+                            steps: &plan.critical_path,
+                            transports: &plan.critical_path_transport,
+                            region_events: &plan.region_events,
+                            ancestor: &ancestor,
+                            armed: &plan.path_firing.armed,
+                        },
+                    )?;
+                    plays.extend(perfs);
+                    play_supplies.extend(supplies);
+                }
                 path_legs.push((
                     "critical-path".to_string(),
                     plan.critical_path.clone(),
@@ -1322,10 +1355,20 @@ pub(super) fn prove_world(
                     let walked: Vec<&crate::compiler::branch::WorldRow> =
                         rows.iter().filter(|w| w.no_path.is_none()).collect();
                     let proven = crate::par::map(&walked, |row| {
-                        prove_branch_world(plan, world, &flow, row, &listening, &proven_jumps)
+                        prove_branch_world(
+                            plan,
+                            world,
+                            &assembled.blocks,
+                            &flow,
+                            row,
+                            &listening,
+                            &proven_jumps,
+                        )
                     });
                     for row in proven {
                         let row = row?;
+                        plays.extend(row.plays);
+                        play_supplies.extend(row.play_supplies);
                         branch_takes.insert(row.slug.clone(), row.takes);
                         if let Some(w) = row.waypoints {
                             branch_waypoints.push((row.slug.clone(), w));
@@ -1551,7 +1594,57 @@ pub(super) fn prove_world(
         lightning_gate,
         stake_table,
         death_plan,
+        plays,
+        play_supplies,
     })
+}
+
+/// What [`prove_path_plays`] answers: the performances proven, and per
+/// performance the supply of each item, by path slug.
+type PathPlays = (
+    Vec<crate::compiler::play::Performance>,
+    Vec<(String, crate::compiler::flow::PlaySupply)>,
+);
+
+/// **Every play `path` performs, proven** (spec-0147 §5): the debts the flow
+/// model's walk of `walk` pays, each at the `when` step it is for, with the
+/// legs and clicks [`crate::compiler::nav::play::prove_plays`] judges and the
+/// supply of each item [`crate::compiler::flow::Flow::supply`] answers.
+fn prove_path_plays(
+    plan: &Plan,
+    world: &crate::compiler::nav::World,
+    blocks: &crate::compiler::blockstate::BlockMap,
+    flow: &crate::compiler::flow::Flow,
+    walk: &crate::compiler::flow::Playthrough,
+    path: &crate::compiler::nav::play::PlayPath<'_>,
+) -> Result<PathPlays, BuildFailure> {
+    if plan.campaign.quests.content.plays.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let debts = flow.play_debts(walk);
+    let slots = crate::compiler::play::slots(path.steps, &debts).map_err(|why| {
+        BuildFailure::Diagnostic {
+            code: plan::DW_BUILD,
+            message: format!(
+                "internal invariant violation on `{}`: {why}. The path builder and the flow \
+                 model disagree on where a play is performed. This is a compiler bug; stop and \
+                 escalate",
+                path.slug
+            ),
+        }
+    })?;
+    let perfs = crate::compiler::nav::play::prove_plays(plan, world, blocks, path, &slots)
+        .map_err(|f| BuildFailure::Diagnostic {
+            code: f.code,
+            message: f.message,
+        })?;
+    let supplies = flow
+        .supply(walk)
+        .plays
+        .into_iter()
+        .map(|s| (path.slug.to_string(), s))
+        .collect();
+    Ok((perfs, supplies))
 }
 
 /// One story world's proven walk (spec-0108 §4.3): what [`prove_world`]'s
@@ -1562,6 +1655,8 @@ struct BranchWorld {
     waypoints: Option<Value>,
     steps: Vec<plan::Step>,
     routes: Vec<crate::compiler::nav::LegRoute>,
+    plays: Vec<crate::compiler::play::Performance>,
+    play_supplies: Vec<(String, crate::compiler::flow::PlaySupply)>,
 }
 
 /// **One story world, walked in a world of its own** (spec-0108 §4.3,
@@ -1573,6 +1668,7 @@ struct BranchWorld {
 fn prove_branch_world(
     plan: &Plan,
     world: &crate::compiler::nav::World,
+    blocks: &crate::compiler::blockstate::BlockMap,
     flow: &crate::compiler::flow::Flow,
     row: &crate::compiler::branch::WorldRow,
     listening: &crate::compiler::sculk::Listening,
@@ -1668,11 +1764,36 @@ fn prove_branch_world(
             proven_jumps,
         )
     });
+    // spec-0147 §5.2, §5.3: every play this world's path performs.
+    let (plays, play_supplies) = prove_path_plays(
+        plan,
+        world,
+        blocks,
+        flow,
+        &flow.story_playthrough(widx),
+        &crate::compiler::nav::play::PlayPath {
+            slug: &r.branch.slug,
+            steps: &cp.steps,
+            transports: &cp.transport_by_step,
+            region_events: &region_events,
+            ancestor: &ancestor,
+            armed: &cp.firing.armed,
+        },
+    )
+    .map_err(|e| match e {
+        BuildFailure::Diagnostic { code, message } => BuildFailure::Diagnostic {
+            code,
+            message: format!("{who}: {message}"),
+        },
+        other => other,
+    })?;
     Ok(BranchWorld {
         slug: r.branch.slug.clone(),
         takes,
         waypoints,
         steps: cp.steps,
         routes,
+        plays,
+        play_supplies,
     })
 }

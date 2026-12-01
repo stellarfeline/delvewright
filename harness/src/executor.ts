@@ -62,6 +62,7 @@ import { methods as mockMethods } from "./executor/mock.ts";
 import { methods as censusMethods } from "./executor/census.ts";
 import { methods as expireMethods } from "./executor/expire.ts";
 import { methods as whenMethods } from "./executor/when.ts";
+import { methods as playMethods } from "./executor/play.ts";
 import { DRIVE_HELD_BUDGET_MS, methods as rideMethods, type Aboard, type RideRecord } from "./executor/ride.ts";
 import { methods as sustainMethods } from "./executor/sustain.ts";
 import { methods as deathMethods } from "./executor/death.ts";
@@ -207,6 +208,14 @@ export class MineflayerExecutor implements StepExecutor {
    * a FRESH arrival, which the first-arrival map above cannot tell apart.
    */
   readonly markerArrivals = new Map<string, number>();
+  /**
+   * How many of each trigger's marker arrivals a granted play already caused
+   * (spec-0147 §9), until the `when` step that waits on the trigger counts them
+   * as its own.
+   */
+  readonly grantedArrivals = new Map<string, number>();
+  /** Every play this run was granted whole (spec-0147 §9), in path order. */
+  playResults: import("./play.ts").PlayResult[] = [];
   /** How many times each trigger step has been performed this run. */
   readonly triggerPerformances = new Map<string, number>();
   /**
@@ -782,4 +791,4 @@ type Methods = typeof connectionMethods &
   typeof clockMethods &
   typeof pursuitMethods;
 export interface MineflayerExecutor extends Methods {}
-for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, interactMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, censusMethods, expireMethods, whenMethods, rideMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);
+for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, interactMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, censusMethods, expireMethods, whenMethods, playMethods, rideMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);

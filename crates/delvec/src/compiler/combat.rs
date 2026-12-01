@@ -1476,9 +1476,12 @@ pub fn non_combatants_json(c: &Campaign) -> Value {
 /// A body is one when its death writes something the story reads: a wave's
 /// or an actor's `on_kill`, a census that counts it (by its tag or by its
 /// kind: a body killed is a body that never walks into the box), and every
-/// actor, the cast the campaign places by name. No act of the harness — a
-/// staged removal, a staged clear outside the path's own `kill` of the
-/// wave, a defence while a step waits — may kill or harm one: the harness
+/// actor, the cast the campaign places by name — except an actor some line
+/// unleashes that does not declare `outrun`: that body is a fight the player
+/// wins (spec-0132 §5.1), story only through its `on_kill` or a census. No
+/// act of the harness — a staged removal, a staged clear outside the path's
+/// own `kill` of the wave, a defence while a step waits — may kill or harm
+/// one: the harness
 /// would be choosing a story outcome the path does not perform. The path's
 /// own `kill` step of a wave is its act, and the harness performs it.
 ///
@@ -1514,17 +1517,26 @@ pub fn story_bodies_json(plan: &Plan) -> Value {
             );
         }
     }
+    // spec-0132 §5.1: an actor the campaign looses with a mind of its own and
+    // does not declare `outrun` is a fight the player wins, and the ladder
+    // removes it when it lands a blow. Its death is story only through what
+    // reads it — its `on_kill`, a census — never through being cast: left
+    // standing, it hunts the bot for the rest of the run, and every leg after
+    // its arrival is walked beside a body the path never fights.
+    let unleashed = delvewright_dsl::unleashed_actors(c);
     for a in &content.actors {
         let of = CensusOf::Actor(a.id.clone());
         let Some(select) = crate::compiler::emit::census::census_terms(plan, &of) else {
             continue;
         };
-        add(
-            select.clone(),
-            a.id.as_str(),
-            "an actor: a member of the cast the campaign places by name".to_string(),
-            &[],
-        );
+        if a.outrun || !unleashed.contains(a.id.as_str()) {
+            add(
+                select.clone(),
+                a.id.as_str(),
+                "an actor: a member of the cast the campaign places by name".to_string(),
+                &[],
+            );
+        }
         if a.on_kill.is_some() {
             add(select, a.id.as_str(), "its `on_kill`".to_string(), &[]);
         }
