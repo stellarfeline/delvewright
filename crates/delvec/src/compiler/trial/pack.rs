@@ -62,6 +62,24 @@ pub const MARGIN_TICKS: u32 = 100;
 /// of the play — the one the campaign mechanism test's ending rule uses.
 pub const SETTLE_MARGIN_TICKS: u32 = 20;
 
+/// **The settle** (spec-0149 §3, phase 3): the establishment runs every
+/// drive in one tick, so the body is free of everything it started once the
+/// latest of the bundles it fires (`plan::bundles_of_path`, over the steps in
+/// front of the play) has run out, by `settled`; plus the margin.
+pub fn settle_ticks(
+    c: &Campaign,
+    steps: &[Step],
+    at: usize,
+    settled: &dyn Fn(&[delvewright_dsl::QuestEffect]) -> u32,
+) -> u32 {
+    plan::bundles_of_path(c, steps, at)
+        .into_iter()
+        .map(settled)
+        .max()
+        .unwrap_or(0)
+        + SETTLE_MARGIN_TICKS
+}
+
 /// How far the watched box is grown round a step's stance and target.
 pub const WATCH_GROW: i32 = 2;
 
@@ -124,9 +142,10 @@ pub struct Inputs<'a> {
     pub extent: ([i32; 3], [i32; 3]),
     /// The gate regions a clock owns (`clocked` in `validation/gate-seal.json`).
     pub clocked: &'a [([i32; 3], [i32; 3])],
-    /// The ticks the longest chain the completions of these quests schedule
-    /// runs for (the mechanism test's ending rule).
-    pub tail: &'a dyn Fn(&BTreeSet<&str>) -> u32,
+    /// The ticks, from firing a bundle, by which everything it schedules has
+    /// run out — every effect on its timeline, a cutscene to its `cs_end`, a
+    /// planned walk to its arrival (`emit::manifest::settled_tail`).
+    pub settled: &'a dyn Fn(&[delvewright_dsl::QuestEffect]) -> u32,
     /// Ticks the delve's placement chain takes to finish on a fresh server.
     pub load_ticks: u32,
     /// The delve's `pack.mcmeta`, whose format a trial pack shares.
@@ -829,18 +848,7 @@ fn pack(
         );
     }
     let drives = plan::drives_of_path(plan, steps, perf.at, &granted);
-    let quests: BTreeSet<&str> = plan::completed_objectives(&drives)
-        .into_iter()
-        .filter_map(|o| {
-            c.quests
-                .content
-                .quests
-                .iter()
-                .find(|q| q.objectives.iter().any(|x| x.id().as_str() == o))
-                .map(|q| q.id.as_str())
-        })
-        .collect();
-    let settle = (inp.tail)(&quests) + SETTLE_MARGIN_TICKS;
+    let settle = settle_ticks(c, steps, perf.at, inp.settled);
 
     // ---- the load and the establishment ----
     put(

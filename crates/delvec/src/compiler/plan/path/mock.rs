@@ -62,6 +62,47 @@ pub fn mock_function(campaign: &Campaign, kind: &str, act: &str) -> Option<Strin
     }
 }
 
+/// The authored bundle the function [`mock_function`] names fires for act
+/// `act` of kind `kind`: an offer's `effects`, a trap's `payload`, a
+/// shortcut's `on_unlock`, a wave's or an actor's `on_kill` effects. Empty for
+/// a disarm, which carries no bundle, and for an act whose root the campaign
+/// does not hold.
+pub fn mock_bundle<'c>(campaign: &'c Campaign, kind: &str, act: &str) -> &'c [QuestEffect] {
+    let content = &campaign.quests.content;
+    let found: Option<&'c [QuestEffect]> = match kind {
+        "shop-offer" => act.rsplit_once("/offer-").and_then(|(shop, offer)| {
+            let j: usize = offer.parse().ok()?;
+            let s = content.shops.iter().find(|s| s.id.as_str() == shop)?;
+            s.offers.get(j).map(|o| o.effects.as_slice())
+        }),
+        "trap" => content
+            .traps
+            .iter()
+            .find(|t| t.id.as_str() == act)
+            .map(|t| t.payload.as_slice()),
+        "shortcut" => content
+            .shortcuts
+            .iter()
+            .find(|s| s.id.as_str() == act)
+            .map(|s| s.on_unlock.as_slice()),
+        "on-kill" => content
+            .waves
+            .iter()
+            .find(|w| w.id.as_str() == act)
+            .and_then(|w| w.on_kill.as_ref())
+            .or_else(|| {
+                content
+                    .actors
+                    .iter()
+                    .find(|a| a.id.as_str() == act)
+                    .and_then(|a| a.on_kill.as_ref())
+            })
+            .map(|k| k.effects.as_slice()),
+        _ => None,
+    };
+    found.unwrap_or(&[])
+}
+
 /// The scoreboard terms that tell walk state `a` from walk state `b`: one term
 /// per flag or datum whose value differs, read in `a` (`(terms of a, terms of
 /// b)`), flags first then data, each in id order. A datum either state cannot

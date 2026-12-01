@@ -277,6 +277,69 @@ fn a_moved_premise_moves_the_key() {
     }
 }
 
+/// The ticks of the test's one settle (`await delay <S>t` after the
+/// establishment).
+fn settle_of(b: &Built) -> u32 {
+    let test = String::from_utf8(
+        b.files["trials/run-the-laps/data/dw_trial/test/run-the-laps.mcfunction"].clone(),
+    )
+    .unwrap();
+    let lines: Vec<&str> = test.lines().collect();
+    let est = lines
+        .iter()
+        .position(|l| l.contains("function dw_trial:run-the-laps/establish"))
+        .expect("the test runs the establishment");
+    lines[est..]
+        .iter()
+        .find_map(|l| {
+            l.strip_prefix("await delay ")?
+                .strip_suffix('t')?
+                .parse()
+                .ok()
+        })
+        .expect("a settle follows the establishment")
+}
+
+/// **The settle waits out what the establishment starts** (spec-0149 §3):
+/// a cutscene the objective in front of the play fires, with no ending
+/// behind it, holds the body until its `cs_end`; the test waits for that
+/// tick before it binds, so the body is out of the cutscene. Placed
+/// directly and inside a `sequence`, so the timeline's offset counts too.
+#[test]
+fn the_settle_waits_out_a_cutscene_the_establishment_starts() {
+    let base = settle_of(&green("settle-base", the_play(), |_| {}));
+    let cutscene = json!({
+        "type": "cutscene", "subject": "landscape", "seconds": 3,
+        "path": [{"anchor": "anchor/exit", "offset": [-2, 2, 0]},
+                 {"anchor": "anchor/exit", "offset": [2, 2, 0]}],
+    });
+    let end = delvec::compiler::link::cutscene_end_offset(
+        &serde_json::from_value(cutscene.clone()).unwrap(),
+    )
+    .unwrap();
+    let with = |effect: Value| {
+        move |q: &mut Value| {
+            q["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+                .as_array_mut()
+                .unwrap()
+                .push(effect);
+        }
+    };
+    let direct = settle_of(&green("settle-direct", the_play(), with(cutscene.clone())));
+    let later = settle_of(&green(
+        "settle-sequence",
+        the_play(),
+        with(json!({"type": "sequence", "steps": [{"at_ticks": 40, "effects": [cutscene]}]})),
+    ));
+    println!(
+        "settle: {base} with nothing scheduled; {direct} after a cutscene ending at tick {end}; \
+         {later} after the same at tick 40 of a sequence"
+    );
+    assert_eq!(base, pack::SETTLE_MARGIN_TICKS);
+    assert_eq!(direct, end + pack::SETTLE_MARGIN_TICKS);
+    assert_eq!(later, 40 + end + pack::SETTLE_MARGIN_TICKS);
+}
+
 /// **No play, no pack**: the plan states zero and holds no row; no file
 /// under `trials/`.
 #[test]
