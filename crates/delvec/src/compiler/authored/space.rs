@@ -26,7 +26,7 @@ use delvewright_dsl::{DwCode, ExitTier};
 
 use super::certainty::{Certainty, Way, When};
 use super::forms::{Form, FormTable};
-use super::function::{Finding, Said, location, reaches_proofs};
+use super::function::{Cx, Finding, Said, location, reaches_proofs};
 use super::reading::{Line, TargetKind, WriteReading, read_parse};
 use super::{DW_AUTHORED_ENGINE_STATE, DW_AUTHORED_WRITE_REACHES_PROOFS, WriteClass};
 use crate::compiler::blockstate::BlockMap;
@@ -74,8 +74,14 @@ const READ_FORMS: &str = "`setblock` (bare, `replace`, `strict` or `keep`), `fil
 
 /// **Judge one write clause of the fact**: the refusal it meets, or `None`
 /// where it is read.
-pub(super) fn judge(reading: &WriteReading<'_>, said: &Said<'_>) -> Option<Finding> {
+pub(super) fn judge(reading: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Finding> {
     let Said { line, path, row } = said;
+    // spec-0148 §5.2: a clause a declared frame covers is bounded by it.
+    let framed = if super::frames::covers(reading) {
+        cx.scope.frame_of(cx.at).map(|f| !f.lays.is_empty())
+    } else {
+        None
+    };
     let Some(form_row) = reading.row else {
         return Some(Finding {
             code: DW_AUTHORED_WRITE_REACHES_PROOFS,
@@ -107,6 +113,21 @@ pub(super) fn judge(reading: &WriteReading<'_>, said: &Said<'_>) -> Option<Findi
                 ),
             });
         }
+        Some(TargetKind::Computed | TargetKind::Selected)
+            if framed.is_some() && reading.row.is_some_and(|r| r.forms.contains(&Form::Clone)) =>
+        {
+            return Some(Finding {
+                code: DW_AUTHORED_WRITE_REACHES_PROOFS,
+                message: format!(
+                    "`{line}`: the clause `{path}` clones from a place computed when it runs, so \
+                     what it copies is whatever stands there — a block carrying a block \
+                     entity's data among it — and a frame bounds where blocks land, never what \
+                     a copy carries. Name the source box (`{{{{box:<place>}}}}`), or lay the \
+                     blocks with `fill` and `setblock`"
+                ),
+            });
+        }
+        Some(TargetKind::Computed | TargetKind::Selected) if framed.is_some() => {}
         Some(TargetKind::Computed | TargetKind::Selected) => {
             return Some(Finding {
                 code: DW_AUTHORED_WRITE_REACHES_PROOFS,
@@ -116,20 +137,39 @@ pub(super) fn judge(reading: &WriteReading<'_>, said: &Said<'_>) -> Option<Findi
                      argument), so no proof can say which cells it writes. Name the target — \
                      `{{{{pos:<anchor>}}}}`, `{{{{box:<place>}}}}`, or `~x ~y ~z` with whole \
                      numbers under `execute positioned {{{{pos:<anchor>}}}} run` — from \
-                     `delvec names`"
+                     `delvec names`; or declare the places its writes reach as a frame of the \
+                     function (`frames[]`), inside which every proof assumes the worst"
                 ),
             });
         }
         _ => {}
     }
     if !reading.value_literal() {
-        return Some(Finding {
-            code: DW_AUTHORED_WRITE_REACHES_PROOFS,
-            message: format!(
-                "`{line}`: the clause `{path}` writes a block a macro argument decides, so no \
-                 proof can say what it lays. Write the block as a literal block state"
-            ),
-        });
+        match framed {
+            Some(true) => return None,
+            Some(false) => {
+                return Some(Finding {
+                    code: DW_AUTHORED_WRITE_REACHES_PROOFS,
+                    message: format!(
+                        "`{line}`: the clause `{path}` writes a block a macro argument decides, \
+                         and the frame of its function states no blocks it may lay. Name them \
+                         in the frame's `lays`, or write the block as a literal block \
+                         state"
+                    ),
+                });
+            }
+            None => {
+                return Some(Finding {
+                    code: DW_AUTHORED_WRITE_REACHES_PROOFS,
+                    message: format!(
+                        "`{line}`: the clause `{path}` writes a block a macro argument decides, \
+                         so no proof can say what it lays. Write the block as a literal block \
+                         state, or declare a frame of the function (`frames[]`) whose \
+                         `lays` names every block it may lay"
+                    ),
+                });
+            }
+        }
     }
     if let Some(block) = block_of(reading) {
         if block.contains('{') {
@@ -251,12 +291,69 @@ pub struct Account {
     from_runs: BTreeSet<String>,
     /// Functions read.
     pub functions: usize,
+    /// Every frame the campaign declares that covers a clause, resolved
+    /// (spec-0148 §5.2), in declaration order.
+    pub declared: Vec<DeclaredFrame>,
+}
+
+/// **A frame the campaign declares, resolved at the build** (spec-0148 §5.2):
+/// the boxes its places resolve to, every block it may lay, and the lines it
+/// covers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclaredFrame {
+    /// Its index in `frames[]`.
+    pub index: usize,
+    /// The function it bounds, under `content/function/`.
+    pub function: String,
+    /// The campaign-relative file.
+    pub file: String,
+    /// Each place, resolved to its inclusive box.
+    pub boxes: Vec<([i32; 3], [i32; 3])>,
+    /// Every block its covered lines and its `lays` may lay, namespaced,
+    /// sorted, air excluded.
+    pub blocks: Vec<String>,
+    /// The clauses it covers: each line, 1-based, as written, with the
+    /// clause's form and its target's kind.
+    pub lines: Vec<(usize, String, Form, TargetKind)>,
+}
+
+impl DeclaredFrame {
+    /// The frame in words, for a message: its function, its entry and the
+    /// lines it covers.
+    pub fn words(&self) -> String {
+        let mut lines: Vec<String> = self.lines.iter().map(|(n, ..)| n.to_string()).collect();
+        lines.dedup();
+        format!(
+            "the frame declared for `{}` (`frames[{}]`), whose computed writes on line(s) {} \
+             may wall or clear any of its cells at any time",
+            self.file,
+            self.index,
+            lines.join(", ")
+        )
+    }
 }
 
 impl Account {
-    /// Whether the campaign's functions write no block the engine reads.
+    /// Whether the campaign's functions write no block the engine reads and
+    /// declare no frame.
     pub fn is_empty(&self) -> bool {
-        self.writes.is_empty()
+        self.writes.is_empty() && self.declared.is_empty()
+    }
+
+    /// **The region model's frames** (spec-0148 §5): one per box of every
+    /// declared frame, laying every block the frame may lay.
+    pub fn frames(&self) -> Vec<crate::compiler::plan::Frame> {
+        let mut out = Vec::new();
+        for f in &self.declared {
+            for b in &f.boxes {
+                out.push(crate::compiler::plan::Frame {
+                    region: *b,
+                    blocks: f.blocks.clone(),
+                    label: f.words(),
+                });
+            }
+        }
+        out
     }
 
     /// Every read write a `run` of `function` reaches, by any call, with when
@@ -309,13 +406,16 @@ impl Account {
     /// holds loaded.
     pub fn bounds(&self) -> Vec<([i32; 3], [i32; 3])> {
         let mut out: BTreeSet<([i32; 3], [i32; 3])> = BTreeSet::new();
-        for w in &self.writes {
-            for ((a, b), _, _) in &w.writes {
-                out.insert((
-                    [0, 1, 2].map(|i| a[i].min(b[i])),
-                    [0, 1, 2].map(|i| a[i].max(b[i])),
-                ));
-            }
+        let boxes = self
+            .writes
+            .iter()
+            .flat_map(|w| w.writes.iter().map(|(r, _, _)| *r))
+            .chain(self.declared.iter().flat_map(|f| f.boxes.iter().copied()));
+        for (a, b) in boxes {
+            out.insert((
+                [0, 1, 2].map(|i| a[i].min(b[i])),
+                [0, 1, 2].map(|i| a[i].max(b[i])),
+            ));
         }
         out.into_iter().collect()
     }
@@ -375,6 +475,11 @@ impl Account {
         // What the engine's own runtime writes may lay, for a clone's source.
         let engine_writes = crate::compiler::mayhold::runtime_writes(plan);
         let kept = crate::compiler::edit::engine_kept(plan);
+        // spec-0148 §5.2: the frames the campaign declares, and what each
+        // covers, gathered over the same readings.
+        let declared = super::frames::declared(plan.campaign);
+        type Covered = (Vec<(usize, String, Form, TargetKind)>, BTreeSet<String>);
+        let mut covered: BTreeMap<&str, Covered> = BTreeMap::new();
         for f in &files.functions {
             for (n, text, names) in &f.lines {
                 let line = Line { text, names };
@@ -389,6 +494,21 @@ impl Account {
                         continue;
                     }
                     let raw = f.raw_lines.get(n - 1).cloned().unwrap_or_default();
+                    if super::frames::covers(&r) && declared.contains_key(f.path.as_str()) {
+                        let (lines, blocks) = covered.entry(f.path.as_str()).or_default();
+                        let form = r
+                            .row
+                            .and_then(|row| row.forms.iter().copied().find(|f| FORMS.contains(f)))
+                            .unwrap_or(Form::Set);
+                        let kind = r.target_kind().unwrap_or(TargetKind::Computed);
+                        lines.push((*n, raw.clone(), form, kind));
+                        if r.value_literal()
+                            && let Some(b) = block_of(&r)
+                        {
+                            blocks.insert(b);
+                        }
+                        continue;
+                    }
                     let Some((form, writes, sure)) =
                         resolve(plan, blocks, &engine_writes, &r, &raw)?
                     else {
@@ -423,6 +543,32 @@ impl Account {
                 }
             }
         }
+        for (path, (lines, mut blocks)) in covered {
+            let Some((index, decl)) = declared.get(path) else {
+                continue;
+            };
+            let Some(file) = files.functions.iter().find(|f| f.path == path) else {
+                continue;
+            };
+            blocks.extend(decl.lays.iter().map(|b| location(b)));
+            // Air lays nothing a cell may hold: a clear is the frame's open
+            // side, read by every proof whatever the frame lays.
+            blocks.retain(|b| RegionWrite::of_block(b) != RegionWrite::Clear);
+            let boxes = decl
+                .within
+                .iter()
+                .filter_map(|p| super::frames::place_ref_box(plan, p))
+                .collect();
+            acc.declared.push(DeclaredFrame {
+                index: *index,
+                function: path.to_string(),
+                file: file.rel.clone(),
+                boxes,
+                blocks: blocks.into_iter().collect(),
+                lines,
+            });
+        }
+        acc.declared.sort_by_key(|f| f.index);
         Ok(acc)
     }
 }
@@ -691,6 +837,28 @@ mod tests {
     use crate::compiler::authored::reading::test_expand;
 
     fn judged(line: &str) -> Vec<&'static str> {
+        judged_in(line, None)
+    }
+
+    /// `line` judged as line 1 of the function `f`, framed where `frame` says
+    /// (`Some(lays)`: whether the frame states blocks).
+    fn judged_in(line: &str, frame: Option<bool>) -> Vec<&'static str> {
+        let mut scope = crate::compiler::authored::scope::Scope::default();
+        if let Some(lays) = frame {
+            scope.frames.insert(
+                "f".to_string(),
+                delvewright_dsl::frame::Frame {
+                    function: "f".to_string(),
+                    within: Vec::new(),
+                    lays: if lays {
+                        vec!["minecraft:glass".to_string()]
+                    } else {
+                        Vec::new()
+                    },
+                    note: None,
+                },
+            );
+        }
         let (text, names) = test_expand(line);
         let l = Line {
             text: &text,
@@ -699,6 +867,12 @@ mod tests {
         let parse = &CommandTree::pinned()
             .parse_line(&text)
             .unwrap_or_else(|e| panic!("{line}: {}", e.reason))[0];
+        let cx = Cx {
+            scope: &scope,
+            at: Some(("f", 1)),
+            parse,
+            line: &l,
+        };
         read_parse(parse, &l, FormTable::pinned())
             .iter()
             .filter(|r| r.class == WriteClass::Space)
@@ -710,6 +884,7 @@ mod tests {
                         path: &r.path.join(" "),
                         row: "the row",
                     },
+                    &cx,
                 )
             })
             .map(|f| f.code.id())
@@ -763,6 +938,51 @@ mod tests {
         ] {
             assert_eq!(judged(forbidden), ["DW0731"], "{forbidden}");
         }
+    }
+
+    /// **A frame bounds what it covers** (spec-0148 §5.2): a computed target
+    /// and a macro block are admitted in a framed function — the macro block
+    /// only where the frame states `lays` — and refused (`DW1149`) outside
+    /// one; a computed `clone` stays refused inside one; a target written as
+    /// numbers is `DW1171` and a block with data or one that runs commands
+    /// keeps its refusal, framed or not.
+    #[test]
+    fn a_frame_admits_what_it_covers_and_nothing_else() {
+        let computed = [
+            "setblock ~ ~ ~ minecraft:stone",
+            "fill ~ ~ ~ ~2 ~1 ~2 minecraft:air",
+            "execute as @a at @s run setblock ~ ~-1 ~ minecraft:oak_planks",
+            "$setblock $(x) $(y) $(z) minecraft:glass",
+        ];
+        for l in computed {
+            assert_eq!(judged_in(l, None), ["DW1149"], "{l} unframed");
+            assert!(judged_in(l, Some(false)).is_empty(), "{l} framed");
+        }
+        let macro_block = "$setblock {{pos:anchor/a}} $(block)";
+        assert_eq!(judged_in(macro_block, None), ["DW1149"]);
+        assert_eq!(judged_in(macro_block, Some(false)), ["DW1149"], "no lays");
+        assert!(judged_in(macro_block, Some(true)).is_empty(), "with lays");
+        assert_eq!(
+            judged_in("clone ~ ~ ~ ~1 ~1 ~1 {{pos:anchor/dst}}", Some(true)),
+            ["DW1149"],
+            "a computed clone"
+        );
+        assert_eq!(
+            judged_in("setblock 1 64 2 minecraft:stone", Some(true)),
+            ["DW1171"]
+        );
+        assert_eq!(
+            judged_in("setblock ~ ~ ~ minecraft:chest{Items:[]}", Some(true)),
+            ["DW1149"]
+        );
+        assert_eq!(
+            judged_in("setblock ~ ~ ~ minecraft:command_block", Some(true)),
+            ["DW0731"]
+        );
+        assert!(
+            judged_in("setblock {{pos:anchor/a}} minecraft:stone", Some(true)).is_empty(),
+            "a read line is read, framed or not"
+        );
     }
 
     /// The faces of a box cover its shell once and its inside never.

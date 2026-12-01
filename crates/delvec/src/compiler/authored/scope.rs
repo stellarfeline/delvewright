@@ -10,7 +10,7 @@
 //! executor of a line's `@s` and whether its write is dated are the same
 //! answer wherever they are asked.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use delvewright_dsl::{Campaign, DealtBy};
 use serde_json::Value;
@@ -38,6 +38,8 @@ pub struct Scope<'p> {
     pub content_volumes: BTreeSet<String>,
     /// The plan, at the build: where a named place resolves.
     pub plan: Option<&'p Plan<'p>>,
+    /// The frame of each function a frame bounds (spec-0148 §5.2).
+    pub frames: BTreeMap<String, delvewright_dsl::frame::Frame>,
 }
 
 impl<'p> Scope<'p> {
@@ -73,7 +75,33 @@ impl<'p> Scope<'p> {
                 .map(|v| v.id.as_str().to_string())
                 .collect(),
             plan,
+            frames: c
+                .quests
+                .content
+                .frames
+                .iter()
+                .map(|f| (f.function.clone(), f.clone()))
+                .collect(),
         }
+    }
+
+    /// The frame of the function line `at` stands in, where one bounds it.
+    pub fn frame_of(&self, at: Option<(&str, usize)>) -> Option<&delvewright_dsl::frame::Frame> {
+        self.frames.get(at?.0)
+    }
+
+    /// The boxes the frame of the function line `at` stands in resolves to
+    /// at the build; `None` at validate, where no place resolves, or where no
+    /// frame bounds the function.
+    pub fn frame_boxes(&self, at: Option<(&str, usize)>) -> Option<Vec<([i32; 3], [i32; 3])>> {
+        let plan = self.plan?;
+        let f = self.frame_of(at)?;
+        Some(
+            f.within
+                .iter()
+                .filter_map(|p| super::frames::place_ref_box(plan, p))
+                .collect(),
+        )
     }
 
     /// Who `@s` is on line `line` of `function`; nothing where the line is

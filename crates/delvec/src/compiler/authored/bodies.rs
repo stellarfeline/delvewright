@@ -231,12 +231,16 @@ fn make(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Finding> {
     if body_class(&ty).harms == Harms::Strikes {
         return super::harm::strike(r, said, cx).err();
     }
-    if !placed(r.targets.first()) {
+    // spec-0148 §5.2: a body made at a computed place inside its function's
+    // frame may be made in any cell of the frame.
+    let framed = super::frames::covers(r) && cx.scope.frame_of(cx.at).is_some();
+    if !placed(r.targets.first()) && !framed {
         return Some(not_read(
             said,
             "a body is made at a place named `{{pos:…}}`, or offset from one under `execute \
              positioned {{pos:…}} run`; at a place computed when the line runs, or written as \
-             numbers, it could be anywhere",
+             numbers, it could be anywhere. A place computed when the line runs is bounded by \
+             a frame of the function (`frames[]`) naming every place it may be made in",
         ));
     }
     for (ty, _) in bodies_made(&ty, data.as_deref()) {
@@ -339,6 +343,21 @@ pub(super) fn read_as(r: &WriteReading<'_>, cx: &Cx<'_>) -> Option<delvewright_d
         return None;
     };
     serde_json::from_value(doc).ok()
+}
+
+/// **The type a `make` at a computed place makes** (spec-0148 §5.2), where
+/// a frame covers the clause and its type is literal and no lightning
+/// strike: the body may be made in any cell of the frame.
+pub(super) fn made_in_frame(r: &WriteReading<'_>) -> Option<String> {
+    if !super::frames::covers(r) || r.class != WriteClass::Bodies {
+        return None;
+    }
+    let v = r.values.iter().find(|v| v.arg == "entity")?;
+    if !v.literal {
+        return None;
+    }
+    let ty = super::function::location(v.tokens.first()?);
+    (ty != BOLT).then_some(ty)
 }
 
 /// **Where a `make` puts its body** (spec-0148 §8.3): its type and its

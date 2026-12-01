@@ -266,7 +266,7 @@ impl Judge<'_> {
                     return;
                 }
                 let found = match classed.class {
-                    WriteClass::Space => super::space::judge(reading, &said),
+                    WriteClass::Space => super::space::judge(reading, &said, cx),
                     WriteClass::Bodies => super::bodies::judge(reading, &said, cx),
                     WriteClass::Holdings => super::holdings::judge(reading, &said, cx),
                     _ => super::harm::judge(reading, &said, cx),

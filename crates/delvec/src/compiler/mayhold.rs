@@ -7,7 +7,7 @@
 //!
 //! A cell a runtime write may lay a block in — a `fill-region`, a `set-block`,
 //! a `close-gate`, a timed gate, a laid way, a shortcut seal, a line of the
-//! campaign's own content (spec-0148 §4.2) — can hold its
+//! campaign's own content (spec-0148 §4.2), a frame (§5) — can hold its
 //! as-placed block or any block any write lays there ([`possible`]). A proof
 //! that reads it judges every one of them at once: that is every configuration
 //! the derived-world sequence passes through and every order of its unforced
@@ -89,6 +89,16 @@ pub fn runtime_writes(plan: &Plan) -> Vec<Write> {
                     label: format!("the content line {}", w.words()),
                 });
             }
+        }
+    }
+    // spec-0148 §5: every block a frame may lay, in every cell of it.
+    for f in &plan.region_events.frames {
+        for block in &f.blocks {
+            out.insert(Write {
+                region: f.region,
+                block: block.clone(),
+                label: f.label.clone(),
+            });
         }
     }
     for g in &plan.timed_gates {

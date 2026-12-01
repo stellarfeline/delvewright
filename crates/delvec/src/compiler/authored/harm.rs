@@ -166,19 +166,49 @@ pub(super) fn strike(
     said: &Said<'_>,
     cx: &Cx<'_>,
 ) -> Result<Option<String>, Finding> {
-    if !matches!(
-        r.target_kind(),
-        Some(TargetKind::Named | TargetKind::Offset)
-    ) {
+    let framed = super::frames::covers(r) && cx.scope.frame_of(cx.at).is_some();
+    if !framed
+        && !matches!(
+            r.target_kind(),
+            Some(TargetKind::Named | TargetKind::Offset)
+        )
+    {
         return Err(outside(
             said,
             "it makes a body that strikes at a position computed when the line runs, so \
-             where it lands is nowhere the engine can say",
+             where it lands is nowhere the engine can say. Name the place, or declare a frame \
+             of the function (`frames[]`) whose every place lies inside a volume the content \
+             deals",
         ));
     }
     let Some(plan) = cx.scope.plan else {
         return Ok(None);
     };
+    if framed {
+        // spec-0148 §5.2: made in any cell of its function's frame, so every
+        // cell of the frame lies in one volume the content deals.
+        let boxes = cx.scope.frame_boxes(cx.at).unwrap_or_default();
+        let inside = plan.lethal_volumes.iter().find(|v| {
+            v.dealt_by_content()
+                && !boxes.is_empty()
+                && boxes.iter().all(|(a, b)| {
+                    let lo = [0, 1, 2].map(|i| a[i].min(b[i]));
+                    let hi = [0, 1, 2].map(|i| a[i].max(b[i]));
+                    crate::compiler::assembled::region_cells(lo, hi).all(|c| v.contains(c))
+                })
+        });
+        return match inside {
+            Some(v) => Ok(Some(v.id.clone())),
+            None => Err(outside(
+                said,
+                &format!(
+                    "it makes a body that strikes at a place computed when the line runs, \
+                     anywhere in its function's frame {boxes:?}, and no one volume the content \
+                     deals holds the whole frame"
+                ),
+            )),
+        };
+    }
     let Some(cell) = made_at(r, cx) else {
         return Ok(None);
     };

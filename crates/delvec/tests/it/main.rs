@@ -69,6 +69,7 @@ mod condition_signal;
 mod conditions;
 mod content_bodies;
 mod content_copy;
+mod content_frames;
 mod content_gallery;
 mod content_hazard;
 mod content_kinds;

@@ -20,6 +20,7 @@ pub mod components;
 pub mod content;
 pub mod enchantment;
 pub mod forms;
+pub mod frames;
 pub mod function;
 pub mod harm;
 pub mod holdings;
@@ -81,6 +82,7 @@ pub fn code_of(id: &str) -> Option<DwCode> {
         bodies::DW_AUTHORED_FORBIDDEN,
         space::DW_WRITE_AT_A_NUMBER,
         space::DW_WRITE_TOO_LARGE,
+        frames::DW_FRAME_BINDS_NOTHING,
     ]
     .into_iter()
     .find(|c| c.id() == id)

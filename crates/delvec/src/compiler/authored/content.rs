@@ -765,6 +765,7 @@ pub fn check(
         );
     }
     judge_runs(c, &own, &mut b, &mut diags);
+    diags.extend(super::frames::check(c, &own, &expanded));
     diags.extend(super::harm::nothing_harms(c, &dealt, false));
     (diags, b)
 }
@@ -1019,8 +1020,18 @@ fn read_all(
                         counts.bounded += 1;
                     }
                 }
+                // Where a body the line makes may be: its mark, or — at a
+                // place computed when it runs — any cell of its function's
+                // frame (spec-0148 §5.2).
+                let place = super::bodies::made(&r)
+                    .map(|(entity, mark)| (entity, Some(mark), Vec::new()))
+                    .or_else(|| {
+                        let entity = super::bodies::made_in_frame(&r)?;
+                        let frame = scope.frame_of(at)?;
+                        Some((entity, None, frame.within.clone()))
+                    });
                 if !matches!(scope.when(at), super::certainty::When::Unreached)
-                    && let Some((entity, mark)) = super::bodies::made(&r)
+                    && let Some((entity, mark, within)) = place
                 {
                     for (ty, _) in super::bodies::bodies_made(
                         &entity,
@@ -1033,6 +1044,7 @@ fn read_all(
                         made.push(delvewright_dsl::MadeBody {
                             entity: ty,
                             at: mark.clone(),
+                            within: within.clone(),
                             line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
                         });
                     }
@@ -1384,6 +1396,14 @@ pub fn ship(
             DW_AUTHORED_ID_UNKNOWN,
             format!("{} (at {})", d.message, d.path),
         ));
+    }
+    if let Some(d) = super::frames::check(plan.campaign, &own, &expanded)
+        .into_iter()
+        .next()
+    {
+        let code =
+            super::code_of(&d.code).unwrap_or(crate::compiler::atmosphere::DW_ATMOSPHERE_PAINT);
+        return Err(refusal(code, format!("{} (at {})", d.message, d.path)));
     }
     for (at, _, bytes) in &shipped {
         out.insert(at.clone(), bytes.clone());
