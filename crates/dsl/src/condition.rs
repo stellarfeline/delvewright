@@ -828,4 +828,33 @@ mod tests {
             CompareOp::AtMost
         );
     }
+
+    /// spec-0148 §7: a condition whose clauses are entry atoms is derived —
+    /// never opaque, so a play naming it states nothing (`DW1163`) — and its
+    /// act is a use before a shot before a touch.
+    #[test]
+    fn an_entry_atom_makes_its_condition_derived() {
+        use crate::blockshape::{Hold, PlayerInput as I};
+        let e = EntryAtom {
+            anchor: "lever-a".into(),
+            block: "minecraft:lever".into(),
+            property: "powered".into(),
+            value: "true".into(),
+            attained_by: vec![(I::Touch, Hold::While), (I::Use, Hold::Stays)],
+        };
+        assert_eq!(e.act(), Some((I::Use, Hold::Stays)));
+        let r = ConditionRead::of(
+            ConditionId("condition/c".into()),
+            StateScope::Party,
+            vec![("if block …".into(), ClauseAtom::Entry(e.clone()))],
+        );
+        assert_eq!(r.standing(), Standing::Derived);
+        assert_eq!(r.entries(), vec![&e]);
+        assert_eq!(ClauseAtom::Entry(e).word(), "entry");
+        let held = EntryAtom {
+            attained_by: Vec::new(),
+            ..r.entries()[0].clone()
+        };
+        assert_eq!(held.act(), None);
+    }
 }

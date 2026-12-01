@@ -2567,6 +2567,8 @@ mod tests {
             (Reading::Holding, "entities") => Some("@a"),
             (Reading::Holding, "slots") => Some("weapon.mainhand"),
             (Reading::Holding, "item_predicate") => Some("minecraft:stick"),
+            (Reading::Entry, "pos") => Some("0 0 0"),
+            (Reading::Entry, "block") => Some("minecraft:lever[powered=true]"),
             _ => None,
         }
     }
@@ -2596,8 +2598,8 @@ mod tests {
     /// sample arguments, and each end a row names in that row's read form
     /// too. A clause is read at its own end and polarity; it takes its row's
     /// reading exactly where the clause is in the read form and the polarity
-    /// is one the reading reads (`story` both, `place` and `holding` `if`
-    /// alone), and is opaque everywhere else; `if function` and `unless
+    /// is one the reading reads (`story` and `entry` both, `place` and
+    /// `holding` `if` alone), and is opaque everywhere else; `if function` and `unless
     /// function` are not one test.
     #[test]
     fn a_generated_corpus_is_read_as_the_table_says() {
@@ -2624,8 +2626,9 @@ mod tests {
                     assert_eq!(&a.end, end, "`{clause}` is read at its own end");
                     assert_eq!(a.polarity, polarity, "`{clause}`");
                     assert_eq!(a.row, row, "`{clause}` takes its end's row");
-                    let reads_polarity =
-                        |r: Reading| r == Reading::Story || polarity == Polarity::If;
+                    let reads_polarity = |r: Reading| {
+                        matches!(r, Reading::Story | Reading::Entry) || polarity == Polarity::If
+                    };
                     let want = form.filter(|r| reads_polarity(*r));
                     assert_eq!(a.reading(), want, "`{clause}`: {:?}", a.form);
                     if want.is_some() {

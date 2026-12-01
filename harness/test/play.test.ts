@@ -361,13 +361,14 @@ test("the when step on a trigger the grant already fired passes at once on a per
     trigger,
     items: [],
     hand: null,
+    sets: [],
   });
   assert.equal(fake.triggerPerformances.get(trigger), 2);
   assert.equal(fake.grantedArrivals.has(trigger), false, "the grant's arrival is counted once");
   // The same step with no grant before it still owes a fresh arrival and times out.
   const ungranted = { ...fake, markerArrivals: new Map([[trigger, 3]]), grantedArrivals: new Map(), triggerPerformances: new Map([[trigger, 1]]) };
   await assert.rejects(
-    () => whenMethods.when.call({ ...ungranted, waitFor: async () => false } as never, { action: "when", trigger, items: [], hand: null }),
+    () => whenMethods.when.call({ ...ungranted, waitFor: async () => false } as never, { action: "when", trigger, items: [], hand: null, sets: [] }),
     /performance 2 broadcast no fresh marker/,
   );
 });

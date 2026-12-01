@@ -1,0 +1,257 @@
+//! spec-0148 §7, round 5 — **the entry atom**: a condition reads the state
+//! of a block a member acts on — a lever thrown, a plate stood on, a target
+//! hit — and the build proves the party can reach and work the block, and
+//! that nothing else writes its cell.
+//!
+//! * each attainment green, and red on its own perturbation: a lever nobody
+//!   can reach (`DW0426`), a plate in a cell nobody stands in (`DW0850`), a
+//!   target with no bow in supply (`DW1090`);
+//! * a clause over a cell a write reaches is no entry (`DW1157`, naming the
+//!   write);
+//! * two plates in one condition are `DW0850`;
+//! * the exported `when` step carries each block to set, at the current
+//!   path format.
+//!
+//! Every campaign is `hello-world` (floor at local `y` 1, world `y` 65): the
+//! keeper's room, its door opened when the keeper is spoken to, and a `when`
+//! objective between the talk and the exit.
+
+use crate::content_space::{message, parse_hw, prefabs_with, try_build, verdict};
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use delvec::admit::structure::{PaletteEntry, Structure};
+use delvewright_dsl::DSL_VERSION;
+
+/// The local cells the blocks are planted at (world = local + `[0, 64, 0]`).
+const LEVER: [i32; 3] = [2, 1, 5];
+const PLATE: [i32; 3] = [2, 1, 2];
+const PLATE_B: [i32; 3] = [8, 1, 2];
+const TARGET: [i32; 3] = [9, 3, 1];
+
+/// The library with the four anchors added to `hello-room` and `plant`
+/// applied to its structure.
+fn library(name: &str, plant: impl FnOnce(&mut Structure)) -> std::path::PathBuf {
+    let dir = prefabs_with(
+        &format!("entry-{name}"),
+        &[
+            ("lever-a", LEVER),
+            ("plate-a", PLATE),
+            ("plate-b", PLATE_B),
+            ("target-a", TARGET),
+        ],
+    );
+    let nbt = dir.join("hello-room.nbt");
+    let mut s = Structure::read(&std::fs::read(&nbt).unwrap()).unwrap();
+    plant(&mut s);
+    std::fs::write(&nbt, s.write()).unwrap();
+    dir
+}
+
+fn lever(s: &mut Structure) {
+    s.set_cell(
+        LEVER,
+        PaletteEntry::with_props(
+            "minecraft:lever",
+            &[("face", "floor"), ("facing", "north"), ("powered", "false")],
+        ),
+        None,
+    );
+}
+
+fn plate(s: &mut Structure, at: [i32; 3]) {
+    s.set_cell(
+        at,
+        PaletteEntry::with_props("minecraft:stone_pressure_plate", &[("powered", "false")]),
+        None,
+    );
+}
+
+fn target(s: &mut Structure) {
+    s.set_cell(
+        TARGET,
+        PaletteEntry::with_props("minecraft:target", &[("power", "0")]),
+        None,
+    );
+}
+
+/// `hello-world` with `obj/block` (a `when` on `condition/c`, whose clauses
+/// are `test`) between the talk and the exit; `talk` is the talk's bundle.
+fn campaign(test: &[&str], talk: &str) -> delvewright_dsl::Campaign {
+    let test: Vec<String> = test.iter().map(|t| format!("{t:?}")).collect();
+    parse_hw(&format!(
+        r#"{{
+  "dsl_version": "{DSL_VERSION}",
+  "campaign_id": "hello-world",
+  "stage": "quests",
+  "content": {{
+    "quests": [
+      {{
+        "id": "quest/open-the-door",
+        "trigger": {{ "type": "campaign-start" }},
+        "objectives": [
+          {{ "type": "talk-to", "id": "obj/talk", "npc": "npc/keeper" }},
+          {{ "type": "when", "id": "obj/block", "after": ["obj/talk"],
+             "condition": "condition/c",
+             "happening": {{ "text": "the block is set", "verb": "learns" }} }},
+          {{ "type": "reach-anchor", "id": "obj/exit", "anchor": "anchor/exit",
+             "radius": 2, "after": ["obj/block"] }}
+        ],
+        "on_objective_complete": {{ "obj/talk": [ {talk} ] }},
+        "on_complete": [ {{ "type": "campaign-complete" }} ]
+      }}
+    ],
+    "conditions": [ {{ "id": "condition/c", "subject": "party", "test": [{}] }} ]
+  }}
+}}"#,
+        test.join(", ")
+    ))
+}
+
+const OPEN: &str = r#"{ "type": "open-gate", "anchor": "anchor/door" }"#;
+
+/// The talk's bundle with a bow and arrows handed.
+fn armed() -> String {
+    format!(
+        r#"{OPEN}, {{ "type": "give-item", "item": "minecraft:bow", "count": 1 }},
+           {{ "type": "give-item", "item": "minecraft:arrow", "count": 16 }}"#
+    )
+}
+
+const THROWN: &str = "if block {{pos:lever-a}} minecraft:lever[powered=true]";
+const PRESSED: &str = "if block {{pos:plate-a}} minecraft:stone_pressure_plate[powered=true]";
+const PRESSED_B: &str = "if block {{pos:plate-b}} minecraft:stone_pressure_plate[powered=true]";
+const HIT: &str = "if block {{pos:target-a}} minecraft:target[power=15]";
+
+fn build(
+    dir: &Path,
+    c: &delvewright_dsl::Campaign,
+) -> Result<delvec::compiler::emit::BuildOutput, delvec::compiler::emit::BuildFailure> {
+    try_build(c, dir, &BTreeMap::new())
+}
+
+/// A JSON file of a green build.
+fn json(
+    r: &Result<delvec::compiler::emit::BuildOutput, delvec::compiler::emit::BuildFailure>,
+    path: &str,
+) -> serde_json::Value {
+    let out = r.as_ref().unwrap_or_else(|_| panic!("{}", verdict(r)));
+    let bytes = out
+        .get(path)
+        .unwrap_or_else(|| panic!("the build wrote no {path}"));
+    serde_json::from_slice(bytes).unwrap()
+}
+
+/// The `sets` of the exported `when` step.
+fn sets_of(path: &serde_json::Value) -> Vec<serde_json::Value> {
+    let steps = path["steps"].as_array().unwrap();
+    let w = steps
+        .iter()
+        .find(|s| s["action"] == "when")
+        .unwrap_or_else(|| panic!("no when step: {path:#}"));
+    w["sets"].as_array().unwrap().clone()
+}
+
+#[test]
+fn a_lever_is_thrown_by_hand_and_one_nobody_can_reach_is_dw0426() {
+    let green = library("lever", lever);
+    let r = build(&green, &campaign(&[THROWN], OPEN));
+    let path = json(&r, "critical-path.json");
+    assert_eq!(
+        path["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
+    );
+    let sets = sets_of(&path);
+    println!("the lever's row: {sets:#?}");
+    assert_eq!(sets.len(), 1);
+    assert_eq!(sets[0]["input"], "use");
+    assert_eq!(sets[0]["cell"], serde_json::json!([2, 65, 5]));
+    assert_eq!(sets[0]["value"], "true");
+    assert!(sets[0]["stand"].is_array(), "a use names its stand");
+    let conds = json(&r, "validation/conditions.json");
+    println!("conditions: {}", conds["rows"][0]["clauses"]);
+    assert_eq!(conds["rows"][0]["clauses"][0]["reading"], "entry");
+    let ww = json(&r, "validation/world-writes.json");
+    println!("entries: {}", ww["entries"]);
+    assert_eq!(ww["entries"]["use"], 1);
+    // Walled in glass on every open side: no eye sees it.
+    let red = library("lever-walled", |s| {
+        lever(s);
+        for c in [[1, 1, 5], [3, 1, 5], [2, 1, 4], [2, 2, 5], [1, 2, 5], [3, 2, 5]] {
+            s.set_cell(c, PaletteEntry::simple("minecraft:glass"), None);
+        }
+    });
+    let (code, m) = message(build(&red, &campaign(&[THROWN], OPEN)));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW0426");
+    assert!(m.contains("lever-a"), "{m}");
+}
+
+#[test]
+fn a_plate_is_stood_on_and_one_nobody_stands_in_is_dw0850() {
+    let green = library("plate", |s| plate(s, PLATE));
+    let r = build(&green, &campaign(&[PRESSED], OPEN));
+    let path = json(&r, "critical-path.json");
+    let sets = sets_of(&path);
+    println!("the plate's row: {sets:#?}");
+    assert_eq!(sets[0]["input"], "touch");
+    assert!(sets[0].get("stand").is_none(), "a touch is the stand");
+    let w = path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["action"] == "when")
+        .unwrap()
+        .clone();
+    assert_eq!(w["place"]["lo"], serde_json::json!([2, 65, 2]));
+    assert_eq!(w["stand"], serde_json::json!([2, 65, 2]));
+    // A block over the plate: no body stands in its cell.
+    let red = library("plate-covered", |s| {
+        plate(s, PLATE);
+        s.set_cell([2, 2, 2], PaletteEntry::simple("minecraft:stone"), None);
+    });
+    let (code, m) = message(build(&red, &campaign(&[PRESSED], OPEN)));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW0850");
+}
+
+#[test]
+fn two_plates_for_one_body_are_dw0850() {
+    let dir = library("two-plates", |s| {
+        plate(s, PLATE);
+        plate(s, PLATE_B);
+    });
+    let (code, m) = message(build(&dir, &campaign(&[PRESSED, PRESSED_B], OPEN)));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW0850");
+    assert!(m.contains("plate-a") && m.contains("plate-b"), "{m}");
+}
+
+#[test]
+fn a_target_is_hit_by_an_arrow_and_one_with_no_bow_in_supply_is_dw1090() {
+    let dir = library("target", target);
+    let r = build(&dir, &campaign(&[HIT], &armed()));
+    let sets = sets_of(&json(&r, "critical-path.json"));
+    println!("the target's row: {sets:#?}");
+    assert_eq!(sets[0]["input"], "shot");
+    assert_eq!(sets[0]["hold"], "lapses=8");
+    assert!(sets[0]["stand"].is_array());
+    let (code, m) = message(build(&dir, &campaign(&[HIT], OPEN)));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW1090");
+}
+
+#[test]
+fn a_lever_whose_cell_a_write_reaches_is_no_entry() {
+    let dir = library("lever-written", lever);
+    let talk = format!(
+        r#"{OPEN}, {{ "type": "set-block", "anchor": "lever-a",
+            "block": "minecraft:lever[face=floor,facing=north,powered=true]" }}"#
+    );
+    let (code, m) = message(build(&dir, &campaign(&[THROWN], &talk)));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW1157");
+    assert!(m.contains("may be written by"), "{m}");
+    assert!(m.contains("set-block"), "{m}");
+}
