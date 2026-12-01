@@ -919,7 +919,7 @@ test("a census trigger is a when step that names its trigger and carries its cen
     },
   ];
   const step = parseCriticalPath(
-    withStep({ action: "when", trigger: "trigger/the-muster-forms", items: [], hand: null, census }),
+    withStep({ action: "when", trigger: "trigger/the-muster-forms", items: [], hand: null, sets: [], census }),
   ).steps[2];
   assert.equal(step!.action === "when" && step!.trigger, "trigger/the-muster-forms");
   assert.equal(step!.action === "when" && step!.objective, undefined);
@@ -1662,10 +1662,10 @@ test("format 13: a kill step carries the triggers its fight's bodies may fire wh
   }
 });
 
-test("format 21: the constant moved, and a format-20 artifact is refused", () => {
-  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 21);
+test("format 22: the constant moved, and a format-21 artifact is refused", () => {
+  assert.equal(CRITICAL_PATH_FORMAT_VERSION, 22);
   const raw = validRaw();
-  raw["format_version"] = 20;
+  raw["format_version"] = 21;
   assert.throws(
     () => parseCriticalPath(raw),
     (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/format_version",
@@ -1807,7 +1807,7 @@ test("a reach that runs a course carries how long its race may still run", () =>
 // Format 19 (spec-0145 §5.2): a `when` step — the cell, the items, the box.
 function whenRaw(step: Record<string, unknown>): Record<string, unknown> {
   const raw = validRaw();
-  (raw["steps"] as Record<string, unknown>[])[2] = step;
+  (raw["steps"] as Record<string, unknown>[])[2] = { sets: [], ...step };
   return raw;
 }
 
@@ -1831,6 +1831,7 @@ test("parses a when step with a place, its items and its hand", () => {
     pos: [10, 64, 12],
     stand: [11, 64, 12],
     place: { lo: [8, 64, 10], hi: [12, 66, 14] },
+    sets: [],
   });
 });
 
@@ -1838,7 +1839,7 @@ test("parses a when step with no place: no leg, nothing to stand on", () => {
   const path = parseCriticalPath(
     whenRaw({ action: "when", objective: "obj/laps", items: [], hand: null }),
   );
-  assert.deepEqual(path.steps[2], { action: "when", objective: "obj/laps", items: [], hand: null });
+  assert.deepEqual(path.steps[2], { action: "when", objective: "obj/laps", items: [], hand: null, sets: [] });
 });
 
 test("refuses a when step whose stand is outside its place", () => {
@@ -1892,5 +1893,79 @@ test("a when step names exactly one of objective and trigger (format 20)", () =>
   const path = parseCriticalPath(
     whenRaw({ action: "when", trigger: "trigger/stand-in-the-ring", items: [], hand: null }),
   );
-  assert.deepEqual(path.steps[2], { action: "when", trigger: "trigger/stand-in-the-ring", items: [], hand: null });
+  assert.deepEqual(path.steps[2], {
+    action: "when",
+    trigger: "trigger/stand-in-the-ring",
+    items: [],
+    hand: null,
+    sets: [],
+  });
+});
+
+// Format 22 (spec-0148 §7.2): the blocks a `when` step sets.
+test("parses a when step's blocks to set, each by its input, and refuses a malformed row", () => {
+  const lever = {
+    cell: [9, 65, 11],
+    block: "minecraft:lever",
+    input: "use",
+    property: "powered",
+    value: "true",
+    hold: "stays",
+    stand: [9, 64, 13],
+  };
+  const plate = {
+    cell: [10, 64, 12],
+    block: "minecraft:stone_pressure_plate",
+    input: "touch",
+    property: "powered",
+    value: "true",
+    hold: "while",
+  };
+  const button = {
+    cell: [10, 65, 13],
+    block: "minecraft:stone_button",
+    input: "use",
+    property: "powered",
+    value: "true",
+    hold: "lapses=20",
+  };
+  const placed = {
+    action: "when",
+    objective: "obj/the-vault",
+    items: [],
+    hand: null,
+    pos: [10, 64, 12],
+    stand: [10, 64, 12],
+    place: { lo: [10, 64, 12], hi: [10, 64, 12] },
+  };
+  const path = parseCriticalPath(whenRaw({ ...placed, sets: [lever, plate, button] }));
+  const step = path.steps[2];
+  assert.ok(step?.action === "when");
+  assert.deepEqual(step.sets, [lever, plate, button]);
+  const bad: [Record<string, unknown>, string][] = [
+    [{ ...lever, input: "strike" }, "/steps/2/sets/0/input"],
+    [{ ...lever, hold: "forever" }, "/steps/2/sets/0/hold"],
+    [{ ...lever, stand: undefined }, "/steps/2/sets/0/stand"],
+    [{ ...plate, stand: [1, 2, 3] }, "/steps/2/sets/0/stand"],
+    [{ ...lever, colour: "red" }, "/steps/2/sets/0"],
+  ];
+  for (const [row, pointer] of bad) {
+    assert.throws(
+      () => parseCriticalPath(whenRaw({ ...placed, sets: [row] })),
+      (err: unknown) => err instanceof CriticalPathParseError && err.pointer.startsWith(pointer),
+      JSON.stringify(row),
+    );
+  }
+  // A value that lapses is made from the step's own stand only where it has one.
+  assert.throws(
+    () => parseCriticalPath(whenRaw({ action: "when", objective: "obj/x", items: [], hand: null, sets: [button] })),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/steps/2/sets/0/stand",
+  );
+  // A format-22 `when` step always states its rows.
+  const raw = whenRaw({ action: "when", objective: "obj/x", items: [], hand: null });
+  delete (raw["steps"] as Record<string, unknown>[])[2]!["sets"];
+  assert.throws(
+    () => parseCriticalPath(raw),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/steps/2/sets",
+  );
 });
