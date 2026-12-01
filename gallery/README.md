@@ -448,7 +448,7 @@ two authorities on one question, and is refused in review. A setting that cannot
 coexist with the primary becomes an overlay under `overlays/`, declaring exactly
 what it reaches.
 
-An overlay that is a different campaign inherits the primary's `content/` file by file, and a function that names a place its world does not hold cannot resolve there: its `overlay.json` names each such part in `content_drops` (a file or a directory under `content/`, which `tools/ci/gallery_domain.py` leaves out and refuses when the primary holds nothing there). The four such overlays drop `function/works` and `function/hazard`, which write the long hall's works and the near hall's east pit.
+An overlay that is a different campaign inherits the primary's `content/` file by file, and a function that names a place its world does not hold cannot resolve there: its `overlay.json` names each such part in `content_drops` (a file or a directory under `content/`, which `tools/ci/gallery_domain.py` leaves out and refuses when the primary holds nothing there). The four such overlays drop `function/works`, `function/cistern` and `function/hazard`, which write the long hall's works and cistern and the near hall's east pit.
 
 An overlay that is the primary with a setting changed states only what it changes: its `overlay.json` says `"l10n": "delta"`, and each sidecar under its `l10n/` holds just the entries it changes over the primary's (`tools/ci/gallery_domain.py` lays it over the primary's, key by key, so a key the primary gains reaches the overlay with no edit; an entry equal to the primary's is refused). An overlay that is a different campaign, with its own cast and quest layer, states its sidecars whole.
 
@@ -1085,6 +1085,16 @@ Past the long hall's yard, through a fence gate in its far wall, is a room whose
 **What the works make and hand.** `works/supply` gives arrows and a token, a burst of haste, and calls down a bolt in the vault's corner, each read as the story's own effect; it makes a marker born with its own tag (which `works/close` kills) and a boat in its walled pen, off the way — solid, so its pen is a frame. A slowing and a second bolt behind a test are bounded: the bolt is judged as striking at any time (`probes/a-bolt-beside-the-groom`, `DW0958`). `works/close` takes the token back, an item the story never names, and turns the party to face back out of the vault.
 
 **A hazard the content deals.** The east pit is `dealt_by: content`: the engine tags whoever it catches, and `hazard/scorch`, which schedules itself, burns them by `execute as {{caught:lethal/east-pit}} run damage @s 4 minecraft:on_fire`. Take that line out and the volume harms nobody (`probes/a-hazard-nothing-harms-in`, `DW1175`). The works' boat pen, walled two high where nobody stands, is a second volume the content deals, and the harm in it is a striking body: `works/supply` makes an arrow inside it — in the long hall, which no walk joins to the hall's listening floor.
+
+## The cistern, where the story moves water
+
+Past the vault, through a doorway in the works' far wall and two steps up, is a room whose water the campaign's own lines raise and lower (spec-0148). Each line is plain and runs from a task's completion, so the engine dates it and every later step stands on it.
+
+**The tide.** Between the landing and a ledge across the room lies a pit two courses deep and five cells long: from the landing or the dry pit no body reaches the ledge. `cistern/tide`, run when the party walks into the vault, fills the pit with water to the ledge's foot, and the party swims across and climbs out onto it (`obj/climb-to-the-ledge`). The leg's water is exported with it, so the bot swims it. Take the line out and the ledge is refused.
+
+**The flood and the drain.** The party crosses a dry trough one course under the floor to reach the landing (`obj/enter-the-cistern`); that completion runs `cistern/flood`, which fills the trough with water. The water runs into the low culvert beside it, roofed and open only to the trough: the engine derives where it flows, and from that step the culvert is wall and no floor. Once the party stands on the ledge, `cistern/drain` fills the trough with air; the flow it came from is gone, and the culvert is walked (`obj/walk-the-culvert`). Take the drain out and the culvert is refused; take the flood out too and the culvert is walked with no drain at all. The tide fires a step before the flood: the engine dates a derived flow by every write of the step that causes it, so a tide and a flood dated together would keep the culvert covered after the drain.
+
+**A frame over a whole place.** In the `site-plan` overlay, `dais/drift` sets a cobweb at the feet of whoever stands on the dais, a place computed when it runs, and `frames[0]` declares that it lands anywhere in `node/dais` — a whole place, by its id, which nobody walks.
 
 ## Why the jobs gate
 
