@@ -315,6 +315,16 @@ impl Configurations {
         Configurations { states, worlds }
     }
 
+    /// The frames standing in each configuration, in [`Self::judged`]'s
+    /// order, each as its box and its words (spec-0148 §5.1: a frame dated
+    /// by its cause stands only once the cause has fired).
+    pub(super) fn frames(&self) -> Vec<&[(([i32; 3], [i32; 3]), String)]> {
+        self.states
+            .iter()
+            .map(|(st, _, _)| st.framed_regions.as_slice())
+            .collect()
+    }
+
     /// Each configuration as a proof judges it: its world, the configuration
     /// in words (`while \`obj/…\` is next`), its route cells, and which of
     /// `regions` are shut in it (every region cell made solid).

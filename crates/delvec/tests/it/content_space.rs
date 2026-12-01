@@ -534,15 +534,16 @@ fn water_laid_by_the_story_floods_the_floor_only_after_its_line() {
 
 /// **A solid body the content makes is admitted, bounded by where it may
 /// stand** (spec-0148 §8.4): a boat — `solid` in the body table — made in
-/// the room is a frame over every cell its free-body reach covers, so the
-/// walk across the room is refused, naming the line that makes it; the same
+/// the doorway is a frame over every cell its free-body reach covers, the
+/// only way to the exit among them, so the build is refused, naming the line
+/// that makes it; the same
 /// boat made on the roof, off every way the party walks, builds. Before this
 /// reading the line was refused as `DW1149` wherever it stood.
 #[test]
 fn a_solid_body_the_content_makes_is_bounded_by_where_it_may_stand() {
     let dir = prefabs_with(
         "boat",
-        &[("anchor/well", [5, 1, 3]), ("anchor/roof", [5, 5, 5])],
+        &[("anchor/doorway", [4, 1, 6]), ("anchor/roof", [5, 5, 5])],
     );
     let base = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
     // What the loader reads of the content: the bodies its lines make.
@@ -551,7 +552,7 @@ fn a_solid_body_the_content_makes_is_bounded_by_where_it_may_stand() {
         content::install_reads(&mut c, &content::from_inputs(&inputs(body)));
         c
     };
-    let in_room = "summon minecraft:oak_boat {{pos:anchor/well}}\n";
+    let in_room = "summon minecraft:oak_boat {{pos:anchor/doorway}}\n";
     let c = loaded(in_room);
     assert_eq!(c.made_bodies.len(), 1, "{:?}", c.made_bodies);
     let checked = content::check(
