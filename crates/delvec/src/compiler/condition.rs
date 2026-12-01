@@ -733,7 +733,15 @@ fn entry_form(clause: &Clause, polarity: Polarity, names: &dyn Names) -> Form {
     let Some(anchor) = names.pos(&pos) else {
         return opaque("the position is not one `{{pos:…}}` name and nothing else");
     };
-    let Some(pred) = clause.arg("block") else {
+    // The literal `block` and the predicate share a name: the predicate is
+    // the last step of that name.
+    let Some(pred) = clause
+        .steps
+        .iter()
+        .rev()
+        .find(|s| s.name == "block" && s.parser().is_some())
+        .map(|s| s.token())
+    else {
         return opaque("the clause end has no block");
     };
     let Some((block, property, asked)) = one_property(pred) else {
