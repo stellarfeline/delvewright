@@ -290,6 +290,17 @@
           0,
           2
         ]
+      },
+      {
+        "anchor": "anchor/long-hall-slip",
+        "entity": "minecraft:frog",
+        "facing": "east",
+        "id": "actor/basin-frog",
+        "offset": [
+          0,
+          0,
+          4
+        ]
       }
     ],
     "ambushes": [
@@ -1024,7 +1035,7 @@
           ]
         },
         "id": "play/land-the-spark",
-        "note": "Take the blade with the Tide Spark on it and land a blow on the yard's hen; then row out to the crate and come ashore.",
+        "note": "Take the blade with the Tide Spark on it and land a blow on the yard's hen; then row half-way down the basin, try the frog on the rim from the saddle, and come ashore up the slip.",
         "steps": [
           {
             "do": "hold",
@@ -1034,13 +1045,8 @@
           {
             "body": "wave/yard-hen",
             "do": "strike-body",
-            "granted": true,
-            "note": "Landing the hen takes a quick hand: the blow is granted, and the feather it knocks loose is handed over.",
-            "with": "minecraft:iron_sword",
-            "yields": {
-              "count": 1,
-              "item": "minecraft:feather"
-            }
+            "note": "A blow on the yard's hen, from the bank.",
+            "with": "minecraft:iron_sword"
           },
           {
             "do": "mount",
@@ -1053,8 +1059,54 @@
             "to": "anchor/long-hall-mid-basin"
           },
           {
+            "at": "actor/basin-frog",
+            "do": "look",
+            "note": "Across at the frog on the rim."
+          },
+          {
+            "do": "hold",
+            "item": "minecraft:carrot_on_a_stick",
+            "note": "The rod in hand."
+          },
+          {
+            "do": "use-item",
+            "item": "minecraft:carrot_on_a_stick",
+            "note": "The rod waved over the water."
+          },
+          {
+            "at": "anchor/long-hall-slip",
+            "do": "use-block",
+            "note": "A hand on the slip's stone."
+          },
+          {
+            "body": "actor/basin-frog",
+            "do": "use-body",
+            "note": "A hand held out to the frog."
+          },
+          {
+            "body": "actor/basin-frog",
+            "do": "strike-body",
+            "note": "The flat of the blade at the frog.",
+            "with": "minecraft:iron_sword"
+          },
+          {
+            "do": "drop",
+            "item": "minecraft:arrow",
+            "note": "An arrow let fall over the side."
+          },
+          {
+            "do": "wait",
+            "note": "The boat rocks.",
+            "ticks": 5
+          },
+          {
             "do": "dismount",
             "note": "Ashore again."
+          },
+          {
+            "do": "go",
+            "note": "Back up the slip.",
+            "to": "anchor/long-hall-slip"
           },
           {
             "do": "wait",
@@ -1069,7 +1121,7 @@
       },
       {
         "id": "play/keep-the-count",
-        "note": "In the east bay: look up at the canopy, draw the bow and let the count slip be handed over, scoop the axolotl, lay a hand on the canopy stone, crouch and hop, and leave the count slip on the floor.",
+        "note": "In the east bay: look up at the canopy and draw the bow at it, which the Count marks; let the count slip be handed over; scoop the axolotl, which the Count marks too; lay a hand on the canopy stone; crouch and hop; and leave the count slip on the floor.",
         "steps": [
           {
             "do": "go",
@@ -1081,6 +1133,11 @@
             "at": "anchor/east-vault",
             "do": "look",
             "note": "Up at the stone canopy."
+          },
+          {
+            "do": "use-item",
+            "item": "minecraft:bow",
+            "note": "The bow drawn at the canopy: the count marks a sighting."
           },
           {
             "do": "use-item",
@@ -1117,11 +1174,7 @@
           {
             "at": "anchor/east-vault",
             "do": "use-block",
-            "note": "A hand laid on the canopy stone.",
-            "yields": {
-              "count": 1,
-              "item": "minecraft:stone"
-            }
+            "note": "A hand laid on the canopy stone."
           },
           {
             "at": "anchor/east-vault",
@@ -1153,6 +1206,17 @@
             "do": "drop",
             "item": "minecraft:paper",
             "note": "The count slip left on the floor."
+          },
+          {
+            "body": "actor/hall-moth",
+            "do": "strike-body",
+            "granted": true,
+            "note": "The moth struck with the blade's flat, and a second feather shaken loose: granted, for where it flies is the moth's.",
+            "with": "minecraft:iron_sword",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:feather"
+            }
           },
           {
             "do": "wait",
@@ -5207,6 +5271,15 @@
             {
               "board": "board/hall-race",
               "type": "hide-board"
+            },
+            {
+              "actor": "actor/basin-frog",
+              "happening": {
+                "subject": "actor/basin-frog",
+                "text": "A frog climbs out of the basin onto its west rim.",
+                "verb": "arrives"
+              },
+              "type": "spawn-actor"
             }
           ]
         },

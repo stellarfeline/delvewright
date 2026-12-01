@@ -41,6 +41,10 @@ eight engine PRs, and the "fix the twin, not just the instance the owner stood
 on" lesson was already written down in round 9. Both were in place while the
 churn continued.
 
+## Where a play's trial stands in the ladder
+
+A play (spec-0147) is a claim that rests on what the campaign's own content does, and the build proves only that the party can get there and reach what it acts on. A **trial** (spec-0149) runs the play on the pinned server by one test body and keeps the verdict in the campaign's `.out/trial-ledger.json`. It is the first rung that starts a server: after a build whose `premises:` line shows an untried premise, `delvec trial` runs the due trials before PackTest and the bot, and the run before a release runs `delvec trial --all` cold. The staging gate refuses an untried or a red premise. A trial is a test from one state; what it does not see — another order, a half-finished attempt, a second member — is the bot's and the owner's. A red trial is repaired in the campaign and never re-run at the same key: an intermittent red is an under-specified test. The engine's own proof is the `gallery trials` job (`tools/ci/check-gallery-trials.py`).
+
 ## What the ladder asserts at a combat encounter
 
 **The machine verifies mechanism. It does not fight, and it makes no claim about

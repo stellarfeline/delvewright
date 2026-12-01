@@ -69,6 +69,7 @@ jobs:
       gallery-baseline: ${{ steps.reach.outputs.gallery-baseline }}
       tier2-validation: ${{ steps.reach.outputs.tier2-validation }}
       gallery-bot: ${{ steps.reach.outputs.gallery-bot }}
+      gallery-trials: ${{ steps.reach.outputs.gallery-trials }}
     steps:
       - uses: actions/checkout@v4
       - name: fetch the pull request's base
@@ -215,7 +216,7 @@ jobs:
     needs: changes
     # Every consumer's group, so it runs whenever any consumer does
     # (`check-ci-reach.py` refuses a consumer this would not reach).
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.mecha-crosscheck == 'true' || needs.changes.outputs.zone-audit == 'true' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.tier2-validation == 'true' || needs.changes.outputs.gallery-bot == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.mecha-crosscheck == 'true' || needs.changes.outputs.zone-audit == 'true' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.tier2-validation == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: ubuntu-latest
     outputs:
       sha256: ${{ steps.hash.outputs.sha256 }}
@@ -309,7 +310,7 @@ jobs:
   rust-build:
     name: rust build (fmt, clippy, instrumented archive)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -402,7 +403,7 @@ jobs:
   rust-fixtures:
     name: rust fixtures (the gallery points, built once)
     needs: [changes, rust-build]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: ubuntu-latest
     # spec-0126 §5.4: the engine every test runs or spawns runs one thread
     # (`crates/delvec/src/par.rs`), so a test is one core of the runner and
@@ -708,7 +709,7 @@ jobs:
     # every PR (see .github/required-status-checks.txt).
     name: cross-OS determinism (macOS vs Linux bytes)
     needs: [changes, delvec-binary, gallery-pieces]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -1482,7 +1483,7 @@ jobs:
   rust-windows:
     name: rust (Windows, reach module)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -1665,7 +1666,7 @@ jobs:
     needs: [changes, delvec-binary]
     # Every consumer's group, so it runs whenever any consumer does
     # (`check-ci-reach.py` refuses a consumer this would not reach).
-    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: ubuntu-latest
     outputs:
       sha256: ${{ steps.pack.outputs.sha256 }}
@@ -1875,6 +1876,39 @@ jobs:
           path: |
             gallery-coverage.json
             gallery-coverage.md
+
+  # spec-0149 §10, §14: the gallery's plays tried on the pinned server, cold,
+  # and every trial probe red with its code at its step. A trial is one start
+  # of the pinned server over the build (the toolserver image `versions.toml`
+  # pins, through `validation/packtest-run.sh --trial`), so this job pays one
+  # boot per play and per trial probe, and no bot. Every ledger and server log
+  # lands in the checker's scratch directory, never in the checkout.
+  gallery-trials:
+    name: gallery trials (plays tried, trial probes red)
+    needs: [changes, delvec-binary, gallery-pieces]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-trials == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # The same standing acceptance as tier 2's: whoever runs this workflow
+      # accepts the Minecraft EULA (https://aka.ms/MinecraftEULA) for that run.
+      EULA: "TRUE"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/delvec-binary
+        with: { sha256: "${{ needs.delvec-binary.outputs.sha256 }}" }
+      - uses: ./.github/actions/gallery-pieces
+        with: { sha256: "${{ needs.gallery-pieces.outputs.sha256 }}" }
+      - name: every play tried green, every trial probe red at its step
+        run: |
+          python3 tools/ci/check-gallery-trials.py \
+            --delvec target/debug/delvec --prefabs gallery-prefabs \
+            --work "$RUNNER_TEMP/gallery-trials"
+      - name: the checkout is clean after the trials
+        run: |
+          set -euo pipefail
+          dirty="$(git status --porcelain --untracked-files=all -- gallery)"
+          [ -z "$dirty" ] || { echo "$dirty"; echo "::error::a trial left files in the gallery"; exit 1; }
 
   gallery-views:
     name: gallery views (render plan, whole map, cameras)

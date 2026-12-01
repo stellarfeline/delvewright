@@ -4290,21 +4290,22 @@
       "triage": "capability"
     },
     {
-      "id": "trial-01",
-      "campaign": "gallery",
-      "round": null,
-      "triage": "capability",
-      "finding": "a play's trial cannot perform a `use-item` held for a number of ticks: the PackTest test body's `dummy` command uses an item and has no subcommand that releases a held use, so a premise resting on a drawn bow, eaten food or a raised spyglass performed by the player can never be tried, and so can never be staged",
-      "general_form": "a performed `use-item` that states `for` is refused where it is written (DW1164), naming the grant, an input a trial can make, or a condition the engine derives as the remedies; the refusal is lifted when an instrument can release a held use, which the bot's performer of plays (ADR-0041 step 7) is the first candidate for",
-      "carrier": {
-        "kind": "dw",
-        "code": "DW1164"
-      },
-      "binding": {
-        "kind": "dsl",
+      "applies_when": {
         "files": [
           "quests.json"
         ],
+        "kind": "dsl",
+        "match": {
+          "prefix": {
+            "id": "play/"
+          }
+        }
+      },
+      "binding": {
+        "files": [
+          "quests.json"
+        ],
+        "kind": "dsl",
         "match": {
           "eq": {
             "do": "use-item"
@@ -4314,42 +4315,41 @@
           ]
         }
       },
-      "applies_when": {
-        "kind": "dsl",
-        "files": [
-          "quests.json"
-        ],
-        "match": {
-          "prefix": {
-            "id": "play/"
-          }
-        }
+      "campaign": "gallery",
+      "carrier": {
+        "code": "DW1164",
+        "kind": "dw"
       },
-      "note": "Read from PackTest's source at the commit spec-0149 §2 names (`DummyCommand`: use item, use block, use entity, attack, mine, sneak, jump, drop, selectslot; no release). An open capability gap, not a defect of any campaign: the binding counts every `use-item` step with `for`, the class the refusal quantifies over, and its precondition is whether the campaign declares a play at all. On the gallery the one such step is granted, so the refusal binds and refuses nothing there."
+      "finding": "a play's trial cannot perform a `use-item` held for a number of ticks: the PackTest test body's `dummy` command uses an item and has no subcommand that releases a held use, so a premise resting on a drawn bow, eaten food or a raised spyglass performed by the player can never be tried, and so can never be staged",
+      "general_form": "a performed `use-item` that states `for` is refused where it is written (DW1164), naming the grant, an input a trial can make, or a condition the engine derives as the remedies; the refusal is lifted when an instrument can release a held use, which the bot's performer of plays (ADR-0041 step 7) is the first candidate for",
+      "id": "trial-01",
+      "note": "Read from PackTest's source at the commit spec-0149 §2 names (`DummyCommand`: use item, use block, use entity, attack, mine, sneak, jump, drop, selectslot; no release). An open capability gap, not a defect of any campaign: the binding counts every `use-item` step with `for`, the class the refusal quantifies over, and its precondition is whether the campaign declares a play at all. On the gallery the one such step is granted, so the refusal binds and refuses nothing there.",
+      "round": null,
+      "triage": "capability"
     },
     {
-      "id": "trial-02",
-      "campaign": "gallery",
-      "round": null,
-      "triage": "capability",
-      "finding": "a play's trial cannot perform a jump made in the saddle: the PackTest test body's `dummy … jump` is the body's own jump from the ground, refused for a body that is not on the ground, and a mount's jump is a different input (the vehicle's), so a premise resting on a ridden jump can never be tried, and a jump cannot be granted",
-      "general_form": "a `jump` between a `mount` and its `dismount` is refused where it is written (DW1164), naming an input a trial can make or a condition the engine derives as the remedies; the refusal is lifted when an instrument can make a mount's jump, which the bot's performer of plays (ADR-0041 step 7) is the first candidate for",
-      "carrier": {
-        "kind": "dw",
-        "code": "DW1164"
-      },
       "binding": {
-        "kind": "dsl",
         "files": [
           "quests.json"
         ],
+        "kind": "dsl",
         "match": {
           "eq": {
             "do": "jump"
           }
         }
       },
-      "note": "Read from PackTest's source at the commit spec-0149 §2 names (`DummyCommand.jump`: `jumpFromGround`, an error when not on the ground) and from the packet classing of spec-0147 (a mount's jump is `entity_action` START_RIDING_JUMP). The binding counts every `jump` step, the kind whose mounted form the refusal quantifies over; whether a jump is between a `mount` and its `dismount` is an order of steps no predicate here reads, which DW1164 itself judges. On the gallery the one jump is made on foot."
+      "campaign": "gallery",
+      "carrier": {
+        "code": "DW1164",
+        "kind": "dw"
+      },
+      "finding": "a play's trial cannot perform a jump made in the saddle: the PackTest test body's `dummy … jump` is the body's own jump from the ground, refused for a body that is not on the ground, and a mount's jump is a different input (the vehicle's), so a premise resting on a ridden jump can never be tried, and a jump cannot be granted",
+      "general_form": "a `jump` between a `mount` and its `dismount` is refused where it is written (DW1164), naming an input a trial can make or a condition the engine derives as the remedies; the refusal is lifted when an instrument can make a mount's jump, which the bot's performer of plays (ADR-0041 step 7) is the first candidate for",
+      "id": "trial-02",
+      "note": "Read from PackTest's source at the commit spec-0149 §2 names (`DummyCommand.jump`: `jumpFromGround`, an error when not on the ground) and from the packet classing of spec-0147 (a mount's jump is `entity_action` START_RIDING_JUMP). The binding counts every `jump` step, the kind whose mounted form the refusal quantifies over; whether a jump is between a `mount` and its `dismount` is an order of steps no predicate here reads, which DW1164 itself judges. On the gallery the one jump is made on foot.",
+      "round": null,
+      "triage": "capability"
     }
   ],
   "ledger_version": "2026-08-11"

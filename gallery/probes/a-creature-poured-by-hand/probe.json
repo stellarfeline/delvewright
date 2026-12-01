@@ -1,0 +1,68 @@
+{
+  "code": "DW1168",
+  "patch": [
+    {
+      "doc": "content/predicate/count/afloat.json",
+      "op": "add",
+      "value": "{\n  \"condition\": \"minecraft:location_check\",\n  \"predicate\": {\n    \"fluid\": {\n      \"fluids\": \"#minecraft:water\"\n    }\n  }\n}\n"
+    },
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/conditions/-",
+      "value": {
+        "id": "condition/creature-afloat",
+        "note": "An axolotl is in water.",
+        "subject": "party",
+        "test": [
+          "if entity @e[type=minecraft:axolotl,predicate={{own:count/afloat}}]"
+        ]
+      }
+    },
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/1/steps",
+      "value": [
+        {
+          "body": "actor/bay-axolotl",
+          "do": "use-body",
+          "note": "The axolotl scooped in a bucket of water.",
+          "with": "minecraft:water_bucket",
+          "yields": {
+            "count": 1,
+            "item": "minecraft:axolotl_bucket"
+          }
+        },
+        {
+          "do": "go",
+          "note": "Back to the mouth of the bay.",
+          "to": "anchor/east-bay"
+        },
+        {
+          "do": "use-item",
+          "item": "minecraft:axolotl_bucket",
+          "note": "The creature poured out by hand, bucket water and all."
+        }
+      ]
+    },
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/1/then/condition",
+      "value": "condition/creature-afloat"
+    },
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/triggers/26/on/condition",
+      "value": "condition/creature-afloat"
+    }
+  ],
+  "trial": {
+    "arm": "then did not hold in its window; the game did not take this step's input",
+    "step": 2
+  },
+  "units": [],
+  "why": "The pond carry: the count's play made to scoop the bay's axolotl, walk back to the mouth of the bay and pour it out, awaiting a creature afloat — a bucket pours its own water. A player in adventure mode pours no bucket that carries no `can_place_on`, so the trial is red at the pour, the game not taking the input."
+}

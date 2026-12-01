@@ -1,0 +1,16 @@
+{
+  "code": "DW1164",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/plays/0/steps/4",
+      "value": {
+        "do": "jump",
+        "note": "A hop in the boat."
+      }
+    }
+  ],
+  "units": [],
+  "why": "A jump made between the spark's `mount` and its `dismount`. A trial's body jumps on its own legs and never makes the vehicle's jump, and a jump cannot be granted: refused where it is written. It declares no unit."
+}

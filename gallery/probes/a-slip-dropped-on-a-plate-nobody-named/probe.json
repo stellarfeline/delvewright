@@ -1,0 +1,66 @@
+{
+  "code": "DW1169",
+  "patch": [
+    {
+      "doc": "world-edits.json",
+      "op": "add",
+      "path": "/content/batches/-",
+      "value": {
+        "area": "area/hall",
+        "edits": [
+          {
+            "name": "region/east-bay-plates",
+            "shape": {
+              "frame": {
+                "anchor": "anchor/east-bay",
+                "kind": "anchor-relative"
+              },
+              "kind": "box",
+              "max": [
+                3,
+                0,
+                0
+              ],
+              "min": [
+                2,
+                0,
+                0
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:oak_pressure_plate",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/east-bay-plates",
+            "verb": "fill"
+          }
+        ],
+        "id": "batch/plates-in-the-east-bay",
+        "note": "Two oak pressure plates on the east bay's floor, two and three cells east of where the count's play stands to turn to the reliquary chest and drop its slip."
+      }
+    },
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/plays/1/steps/11",
+      "value": {
+        "at": "anchor/reliquary-chest",
+        "do": "look",
+        "note": "East, towards the reliquary chest."
+      }
+    }
+  ],
+  "trial": {
+    "arm": "a watched cell changed that no input sets",
+    "step": 11
+  },
+  "units": [],
+  "why": "The count's slip dropped facing the reliquary chest, over two oak pressure plates no step names. The slip lands on the far plate and powers it: a watched cell changed that no input sets, so the trial is red, naming the plate and the turn whose watched box holds it."
+}

@@ -2,11 +2,32 @@
 
 ## Contents
 
+- [Trials](#trials)
 - [PackTest and the bot](#packtest-and-the-bot)
 - [The written world](#the-written-world)
 - [Reading the run report](#reading-the-run-report)
 - [Branch runs](#branch-runs)
 - [On a red](#on-a-red)
+
+## Trials
+
+**Mandatory, first, when the build states a play.** A trial runs one play on the pinned server with one test body and keeps the verdict in the campaign's `.out/trial-ledger.json`. Run it when the build's `premises:` line shows an untried premise:
+
+```sh
+EULA=TRUE delvec trial <campaign-dir> --build "$DELVE_OUTPUT" --engine "$DELVEWRIGHT_ENGINE"
+```
+
+Only due trials run; a play whose verdict still matches is kept. Before a release, `--all` runs every one again, cold.
+
+| Exit | Means | Do |
+|---|---|---|
+| `0` | every premise tried | go on to PackTest |
+| `2` | a premise is red | read its row and repair the campaign (*On a red*, and the quest reference's *The campaign's own content*) |
+| `3` | a trial was not judged (`DW1177`, `DW1178`) | the engine's or the machine's, not the play's: read the row; run again only after fixing what it names |
+| `4` | a premise is untried (a narrowed run) | run without `--play` |
+| `1` | refused before anything ran | rebuild, or supply what it names (Docker, `EULA=TRUE`, `--engine`) |
+
+**Reading a row.** `trial play/<id>: red — DW1168 at steps/2: use-item minecraft:axolotl_bucket: then did not hold in its window; the game did not take this step's input; awaited condition/<id> within 40 tick(s); the server said: …; log <path>` names the code, the step as you wrote it, what was awaited, whether the game took the input, the game's own sentence and the server log. Then `trial binding: …` counts what ran, and `premises: N stated — t tried, x red, u untried`. A red is never cleared by running it again, editing the ledger or `--stage-anyway`: change what the play reads, and the next run tries it.
 
 ## PackTest and the bot
 
