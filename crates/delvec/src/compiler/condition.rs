@@ -1295,7 +1295,7 @@ impl Binding {
             n(&self.atoms, "story"),
             n(&self.atoms, "place"),
             n(&self.atoms, "holding"),
-            n(&self.atoms, "entry"),
+            n(&self.atoms, Reading::Entry.word()),
             n(&self.atoms, "opaque"),
             n(&self.standing, "story-only"),
             n(&self.standing, "derived"),
@@ -1332,7 +1332,7 @@ impl Binding {
     pub fn with_entries(mut self, judged: &[crate::compiler::entry::Judged]) -> Binding {
         let failed = judged.iter().filter(|j| j.why.is_some()).count();
         if failed > 0 {
-            if let Some(n) = self.atoms.get_mut("entry") {
+            if let Some(n) = self.atoms.get_mut(Reading::Entry.word()) {
                 *n -= failed;
             }
             *self.atoms.entry("opaque").or_default() += failed;
@@ -1808,7 +1808,7 @@ pub fn ledger(
             "story": n(&b.atoms, "story"),
             "place": n(&b.atoms, "place"),
             "holding": n(&b.atoms, "holding"),
-            "entry": n(&b.atoms, "entry"),
+            (Reading::Entry.word()): n(&b.atoms, Reading::Entry.word()),
             "opaque": n(&b.atoms, "opaque"),
         },
         "standing": {

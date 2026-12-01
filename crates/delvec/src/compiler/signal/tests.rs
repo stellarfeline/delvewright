@@ -71,7 +71,7 @@ fn a_lever_three_cells_from_a_door_stands() {
     assert_eq!((b.readers, b.judged, b.entries, b.sources), (1, 1, 1, 1));
     assert_eq!(b.nearest, Some(3));
     assert_eq!(b.source_rows[0].class, SourceClass::Entry);
-    assert_eq!(b.source_rows[0].set_by, vec!["use"]);
+    assert_eq!(b.source_rows[0].set_by, vec!["use", "burst"]);
 }
 
 /// A lever on the wall beside a door is refused, naming both cells and the
@@ -84,7 +84,7 @@ fn a_lever_beside_a_door_or_beyond_the_block_beside_it_is_refused() {
     assert!(f.message.contains("[2, 1, 0]"), "{}", f.message);
     assert!(f.message.contains("six face neighbours"), "{}", f.message);
     assert!(
-        f.message.contains("a player's input sets (use)"),
+        f.message.contains("a player's input sets (use, burst)"),
         "{}",
         f.message
     );
