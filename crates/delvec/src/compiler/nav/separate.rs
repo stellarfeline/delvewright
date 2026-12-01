@@ -1065,60 +1065,54 @@ mod separate_tests {
         assert!(faces_of(&base, ([5, 1, 5], [5, 2, 5]), None).is_none());
     }
 
-    /// A moat runs through the wall's east end (x = 11..12, z = 4..16): its
-    /// water stands two deep with its top a block and more under the yards'
-    /// feet, so a swimmer cannot climb out onto either bank.
-    fn moat(shut: bool) -> World {
+    /// A chasm five wide runs through the wall's east end (x = 9..13,
+    /// z = 4..16), open to the void, too wide to jump.
+    fn chasm(shut: bool) -> World {
         let (mut solid, _) = walled_yards(shut);
-        let mut water = BTreeSet::new();
         for z in 4..=16 {
-            for x in 11..=12 {
+            for x in 9..=13 {
                 solid.remove(&[x, 0, z]);
-                solid.insert([x, -3, z]);
                 if z == 10 {
                     for y in 1..=4 {
                         solid.remove(&[x, y, z]);
                     }
                 }
-                water.insert([x, -2, z]);
-                water.insert([x, -1, z]);
             }
         }
-        // The water's surface, as the closure frames it: the cell above each
-        // water cell, open.
-        World::from_solid_and_flooded(solid, water)
+        World::from_solid_cells(solid)
     }
 
-    /// **A lily pad a member may place lets a body walk round a shut door**
-    /// (spec-0148 §5.3, §5.1; acceptance 10): the moat cannot be swum out of,
-    /// so the shut door keeps its yards apart; a member who holds lily pads
-    /// may pad the moat, and the shut model reads a frame's thin floor as laid
-    /// where nothing walls the cell — the moat is a way round and the build is
-    /// `DW1011`. Read open instead (the cell cleared, no floor), the pads are
-    /// no way and the door is taken to hold.
+    /// **A thin floor a frame may lay is a way round a shut door**
+    /// (spec-0148 §5.3; acceptance 10): the chasm cannot be crossed, so the
+    /// shut door keeps its yards apart; a frame that may lay lily pads over the
+    /// chasm — a thin floor, as a member may place on water
+    /// (`a_lily_pad_a_member_may_place_frames_the_cell_over_the_water`) — is
+    /// read by the shut model as laid where nothing walls the cell, so the
+    /// chasm is a way round and the build is `DW1011`. Read open instead (the
+    /// cell cleared, no floor), the frame is no way and the door is taken to
+    /// hold.
     #[test]
     fn a_body_pads_round_a_shut_door_dw1011() {
-        use crate::compiler::mayhold::Behaviour;
         use crate::compiler::plan::{Frame, FrameOrigin, RegionEvents};
-        let base = moat(false);
-        let shut = moat(true);
+        let base = chasm(false);
+        let shut = chasm(true);
         let (_, held) = judge(&base, &shut);
-        held.expect("the moat cannot be swum out of: the door holds");
+        held.expect("the chasm cannot be crossed: the door holds");
         let mut events = RegionEvents::default();
         for z in 4..=16 {
-            for x in 11..=12 {
+            for x in 9..=13 {
                 events.frames.push(Frame {
                     region: ([x, 0, z], [x, 0, z]),
                     blocks: vec!["minecraft:lily_pad".to_string()],
-                    label: "a lily pad a member may place".to_string(),
-                    origin: FrameOrigin::Derived(Behaviour::Placed),
+                    label: "a lily pad a frame may lay".to_string(),
+                    origin: FrameOrigin::Declared,
                     causes: None,
                 });
             }
         }
         let st = shut.region_state_at(&events, 1, &|g, s| g < s);
         let read = st.frames_open();
-        assert_eq!(read.floors_laid.len(), 26, "every pad is laid to closure");
+        assert_eq!(read.floors_laid.len(), 65, "every pad is laid to closure");
         let padded = shut.with_region_state(&read);
         let (b, verdict) = judge(&base, &padded);
         let err = verdict.expect_err("the pads are a way round the shut door");
@@ -1130,7 +1124,7 @@ mod separate_tests {
         let opened = shut.with_region_state(&open.frames_open());
         judge(&base, &opened)
             .1
-            .expect("read open with no floor, the pads are no way round");
+            .expect("read open with no floor, the frame is no way round");
     }
 
     /// **A door laid open is read open by the shut model** (spec-0148 §6.2;

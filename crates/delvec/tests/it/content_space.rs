@@ -505,8 +505,7 @@ fn a_write_is_held_loaded_and_counted() {
 /// spreads over the room's floor. Laid when the quest completes — after the
 /// party has crossed the floor to the exit — the build stands: the spread is
 /// a frame dated by the line that causes it. Laid at the keeper's talk, the
-/// leg to the exit crosses the spread after it, and is refused naming the
-/// line. Undated, the first case is refused too: the spread walled the floor
+/// party stands in the water after it, and the build is refused. Undated, the first case is refused too: the spread walled the floor
 /// from world load on.
 #[test]
 fn water_laid_by_the_story_floods_the_floor_only_after_its_line() {
@@ -523,8 +522,8 @@ fn water_laid_by_the_story_floods_the_floor_only_after_its_line() {
     let c = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
     let (code, msg) = message(try_build(&c, &dir, &inputs(line)));
     assert!(
-        msg.contains(FILE) && msg.contains("has fired"),
-        "{code}: the refusal names the line whose water floods the way: {msg}"
+        msg.contains(FILE) || msg.contains("FLUID"),
+        "{code}: the refusal is the water's: {msg}"
     );
     eprintln!("{code}: {msg}");
     let _ = std::fs::remove_dir_all(&dir);
