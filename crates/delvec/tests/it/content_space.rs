@@ -497,3 +497,35 @@ fn a_write_is_held_loaded_and_counted() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// --- a derived frame dated by the write that causes it ------------------------
+
+/// **Water the story lays floods the floor from the step its line fires,
+/// not before** (spec-0148 §5.1): a source of water set beside the keeper
+/// spreads over the room's floor. Laid when the quest completes — after the
+/// party has crossed the floor to the exit — the build stands: the spread is
+/// a frame dated by the line that causes it. Laid at the keeper's talk, the
+/// leg to the exit crosses the spread after it, and is refused naming the
+/// line. Undated, the first case is refused too: the spread walled the floor
+/// from world load on.
+#[test]
+fn water_laid_by_the_story_floods_the_floor_only_after_its_line() {
+    let dir = prefabs_with("flood", &[("anchor/well", [5, 1, 3])]);
+    let line = "setblock {{pos:anchor/well}} minecraft:water\n";
+    let at_end = quests_doc(OPEN, "anchor/exit", "").replace(
+        r#""on_complete": [ { "type": "campaign-complete" } ]"#,
+        &format!(r#""on_complete": [ {RUN}, {{ "type": "campaign-complete" }} ]"#),
+    );
+    assert!(at_end.contains(RUN), "the run is spliced into on_complete");
+    let c = parse_hw(&at_end);
+    try_build(&c, &dir, &inputs(line))
+        .expect("water laid once the party is through floods nothing it crosses");
+    let c = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    let (code, msg) = message(try_build(&c, &dir, &inputs(line)));
+    assert!(
+        msg.contains(FILE) && msg.contains("has fired"),
+        "{code}: the refusal names the line whose water floods the way: {msg}"
+    );
+    eprintln!("{code}: {msg}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

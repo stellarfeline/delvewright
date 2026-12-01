@@ -492,6 +492,9 @@ pub enum FrameOrigin {
     /// What a block does by itself, derived by the engine
     /// (`mayhold::close`).
     Derived(crate::compiler::mayhold::Behaviour),
+    /// Where a solid body the content makes may stand: its free-body reach
+    /// (spec-0148 §8.4, `sculk::solid_body_frames`). It lays no block.
+    Body,
 }
 
 impl Frame {

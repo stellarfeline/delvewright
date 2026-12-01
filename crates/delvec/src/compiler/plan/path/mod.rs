@@ -909,6 +909,8 @@ impl<'a> Plan<'a> {
         // spec-0148 §6.2: what the world's blocks do by themselves, derived
         // once at the build, framed on this branch as on every path.
         events.frames.extend(derived_frames(&self.frames));
+        // spec-0148 §8.4: where a solid body the content makes may stand.
+        events.frames.extend(self.body_frames.iter().cloned());
         (events, ancestors)
     }
 

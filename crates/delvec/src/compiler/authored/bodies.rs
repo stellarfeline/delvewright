@@ -23,9 +23,11 @@
 //! `strike-here` or `affect-party` that is not dated (`DW1149`); a body that
 //! runs commands, and a falling block that lays a block the admission audit
 //! forbids or carries a block entity's data (`DW0731`). A body whose row
-//! changes blocks or is solid is `DW1149` in this step: the frame its row
-//! states enters the account of what a cell may hold, which this step does not
-//! write.
+//! changes blocks is `DW1149` in this step: the frame its row states enters
+//! the account of what a cell may hold, which this step does not write. A
+//! solid body is admitted: where it may stand is a frame, derived once the
+//! world is walked (`sculk::solid_body_frames`), and one whose reach nothing
+//! bounds is `DW1149` there.
 
 use delvewright_dsl::{DwCode, ExitTier};
 
@@ -258,16 +260,6 @@ fn make(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Finding> {
                     "the body table (`crates/delvec/data/body-classes-1.21.11.tsv`) says a \
                      `{ty}` changes blocks, and the frame of what it may lay is not entered in \
                      the account of what a cell may hold. Make a body whose row changes none"
-                ),
-            ));
-        }
-        if class.solid {
-            return Some(not_read(
-                said,
-                &format!(
-                    "the body table says a `{ty}` is solid, and the frame of the way it may block \
-                     is not entered in the account of what a cell may hold. Make a body whose \
-                     row is not solid"
                 ),
             ));
         }

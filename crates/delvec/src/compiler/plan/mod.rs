@@ -269,6 +269,11 @@ pub struct Plan<'a> {
     /// the build once the world is assembled ([`Plan::with_frames`]); empty
     /// before.
     pub frames: std::sync::Arc<crate::compiler::mayhold::Closure>,
+    /// **Where a solid body the content makes may stand** (spec-0148 §8.4):
+    /// one frame per cell of its free-body reach, derived once the world is
+    /// walked ([`Plan::with_body_frames`]); empty before, and for a campaign
+    /// whose content makes no solid body.
+    pub body_frames: std::sync::Arc<Vec<Frame>>,
     /// The cells of every by-effect batch, batch id → cell → block, once the
     /// edit replay has resolved them ([`Plan::with_edit_writes`]); empty before.
     pub edit_writes: BTreeMap<String, BTreeMap<[i32; 3], String>>,
@@ -713,6 +718,21 @@ impl<'a> Plan<'a> {
         p.frames = closure;
         Some(p)
     }
+
+    /// **This plan with where each solid body the content makes may stand**
+    /// (spec-0148 §8.4): every frame `frames` holds — one per cell of a solid
+    /// body's free-body reach, laying no block — joins
+    /// [`RegionEvents::frames`], read by every proof as a frame is: walled to
+    /// a walk and open to the shut model. `None` when there is none.
+    pub fn with_body_frames(&self, frames: std::sync::Arc<Vec<Frame>>) -> Option<Plan<'a>> {
+        if frames.is_empty() {
+            return None;
+        }
+        let mut p = self.clone();
+        p.region_events.frames.extend(frames.iter().cloned());
+        p.body_frames = frames;
+        Some(p)
+    }
 }
 
 impl<'a> Plan<'a> {
@@ -757,7 +777,12 @@ impl<'a> Plan<'a> {
         };
         // What the world's blocks do by themselves is derived once, at the
         // build; the relinked path carries the same frames.
-        Ok(match p.with_frames(self.frames.clone()) {
+        let p = match p.with_frames(self.frames.clone()) {
+            Some(q) => q,
+            None => p,
+        };
+        // Where a solid body the content makes may stand, likewise.
+        Ok(match p.with_body_frames(self.body_frames.clone()) {
             Some(q) => q,
             None => p,
         })
@@ -1513,6 +1538,7 @@ impl<'a> Plan<'a> {
             run_firings,
             authored: std::sync::Arc::default(),
             frames: std::sync::Arc::default(),
+            body_frames: std::sync::Arc::default(),
             edit_writes: BTreeMap::new(),
             clock_events,
             ways,
