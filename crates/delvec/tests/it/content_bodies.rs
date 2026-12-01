@@ -24,6 +24,7 @@ fn prefabs() -> PrefabRegistry {
 const DATED: &str = "content/function/dated.mcfunction";
 const LOOSE: &str = "content/function/loose.mcfunction";
 const HURT: &str = "execute as {{caught:lethal/the-burn}} run damage @s 4 minecraft:on_fire";
+const MAKE_PET: &str = "summon minecraft:pig {{pos:anchor/exit}} {Tags:[\"own_pet\"]}";
 
 /// The fixture with `dated` run on completion, `loose` run by nothing, and
 /// the volume dealt by the content (its harm line in `dated`).
@@ -38,6 +39,9 @@ fn campaign(dated: &[&str], loose: &[&str]) -> (Campaign, BTreeMap<String, Vec<u
     let mut inputs = loaded.inputs;
     let mut d = vec![HURT];
     d.extend_from_slice(dated);
+    // The born tag every case may select by, made on a line of its own after
+    // the case's.
+    d.push(MAKE_PET);
     inputs.insert(
         DATED.to_string(),
         format!("{}\n", d.join("\n")).into_bytes(),

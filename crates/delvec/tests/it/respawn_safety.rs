@@ -272,3 +272,79 @@ fn a_set_checkpoint_on_a_seated_wave_is_dw0478() {
         "the message must name the class it is talking about, not just the bonfire verb: {message}"
     );
 }
+
+/// The fixture with a `run` of `guard` on its first quest's completion and
+/// `guard` making `entity` at the rest point's anchor (spec-0148 §8.4), built
+/// through the loader that reads `content/`.
+fn build_with_made(tag: &str, entity: &str) -> Result<BuildOutput, BuildFailure> {
+    let tmp = TempCampaign::new(tag);
+    campaign_with(tmp.path(), |q| {
+        q["content"]["quests"][0]["on_complete"]
+            .as_array_mut()
+            .expect("the first quest has an on_complete")
+            .push(serde_json::json!({"type": "run", "function": "guard"}));
+    });
+    let f = tmp.path().join("content/function/guard.mcfunction");
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(
+        &f,
+        format!("summon {entity} {{{{pos:anchor/objective}}}}\n"),
+    )
+    .unwrap();
+    let loaded = load_campaign_dir(tmp.path()).unwrap();
+    let campaign = delvec::compiler::load::parse_loaded(&loaded).expect("fixture parses");
+    assert_eq!(campaign.made_bodies.len(), 1, "{:?}", campaign.made_bodies);
+    let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
+    let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
+    let mut structures: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for area in &plan.areas {
+        for piece in &area.pieces {
+            for t in &piece.templates {
+                let bytes = std::fs::read(common::prefabs_dir().join(&t.structure_file)).unwrap();
+                structures.insert(t.structure_file.clone(), bytes);
+            }
+        }
+    }
+    let mut skins: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for npc in &campaign.npcs.content.npcs {
+        if let Some(skin) = &npc.skin {
+            let png = std::fs::read(
+                fixture_dir()
+                    .join("skins")
+                    .join(format!("{}.png", skin.texture_id)),
+            )
+            .expect("skin png present");
+            skins.insert(skin.texture_id.clone(), png);
+        }
+    }
+    emit::build(
+        &plan,
+        &loaded.inputs,
+        &structures,
+        &CommandTree::v1_21_11(),
+        &prefabs,
+        None,
+        &skins,
+    )
+}
+
+/// **A body the content makes that fights is an aggro source** (spec-0148
+/// §8.4, round 6): a zombie a line makes at the rest point is `DW0478`, as a
+/// wave seated there is; a pig made there is no force.
+#[test]
+fn a_fighting_body_the_content_makes_beside_a_rest_point_is_dw0478() {
+    let err = build_with_made("made-zombie", "minecraft:zombie")
+        .expect_err("a fighting body at the rest point is a red");
+    let BuildFailure::Diagnostic { code, message } = err else {
+        panic!("expected a diagnostic");
+    };
+    assert_eq!(code, "DW0478", "{message}");
+    assert!(message.contains("guard.mcfunction"), "{message}");
+    match build_with_made("made-pig", "minecraft:pig") {
+        Ok(_) => {}
+        Err(BuildFailure::Diagnostic { code, message }) => {
+            assert_ne!(code, "DW0478", "a pig is no force: {message}");
+        }
+        Err(other) => panic!("{other:?}"),
+    }
+}
