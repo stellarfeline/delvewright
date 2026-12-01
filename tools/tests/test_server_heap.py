@@ -375,14 +375,31 @@ def test_no_server_start_hides_in_another_language():
     pattern = re.compile(
         r"""["']docker["']\s*,\s*\[?\s*["'](?:run|create)["']|Command::new\(\s*"docker"\s*\)"""
     )
-    hits = []
+    # A Rust `Command::new("docker")` whose whole statement (to its `;`) asks
+    # `version` and names no verb that starts anything is a probe of the
+    # daemon, not a server start: `delvec trial` asks `docker compose version`
+    # before it hands a run to the shell entry this suite reads.
+    starts = re.compile(r'"(?:run|create|up|start)"')
+    hits, probes = [], []
     for f in tracked("*.py", "*.mjs", "*.js", "*.ts", "*.rs"):
         rel = f.relative_to(ROOT).as_posix()
         if rel.startswith("tools/tests/") or "/node_modules/" in rel:
             continue
-        for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+        lines = f.read_text(errors="replace").splitlines()
+        for n, line in enumerate(lines, 1):
             if pattern.search(line):
+                if "Command::new" in line:
+                    stmt = []
+                    for rest in lines[n - 1 :]:
+                        stmt.append(rest)
+                        if ";" in rest:
+                            break
+                    stmt = " ".join(stmt)
+                    if '"version"' in stmt and not starts.search(stmt):
+                        probes.append(f"{rel}:{n}")
+                        continue
                 hits.append(f"{rel}:{n}: {line.strip()}")
+    print(f"docker in another language: {len(hits)} start(s), {len(probes)} version probe(s): {probes}")
     assert not hits, hits
 
 
