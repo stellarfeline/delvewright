@@ -473,16 +473,22 @@ pub fn free_body_reach(
             continue;
         }
         let key = FreeBodyKey::Made(crate::compiler::plan::made_key(m));
-        let root = plan
-            .point_any(m.at.anchor.as_str())
-            .map(|p| m.at.cell(p))
-            .and_then(|c| opened.snap(c, crate::compiler::nav::SNAP_RADIUS));
-        let reach = match root {
-            Some(r) if bound(&m.entity) => {
-                let fp = crate::compiler::nav::entity_footprint(&m.entity);
-                FreeReach::Cells(closure([r], |c| opened.mob_moves(c, &fp)))
-            }
-            _ => FreeReach::Everywhere,
+        // Made at its mark, or in any cell of its function's frame
+        // (spec-0148 §5.2).
+        let roots: Vec<[i32; 3]> = match &m.at {
+            Some(at) => plan
+                .point_any(at.anchor.as_str())
+                .map(|p| at.cell(p))
+                .and_then(|c| opened.snap(c, crate::compiler::nav::SNAP_RADIUS))
+                .into_iter()
+                .collect(),
+            None => crate::compiler::authored::frames::frame_cells(plan, &m.within),
+        };
+        let reach = if !roots.is_empty() && bound(&m.entity) {
+            let fp = crate::compiler::nav::entity_footprint(&m.entity);
+            FreeReach::Cells(closure(roots, |c| opened.mob_moves(c, &fp)))
+        } else {
+            FreeReach::Everywhere
         };
         out.push((key, reach));
     }

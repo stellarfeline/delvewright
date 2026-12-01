@@ -78,7 +78,7 @@ pub(super) fn judge(reading: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) ->
     let Said { line, path, row } = said;
     // spec-0148 §5.2: a clause a declared frame covers is bounded by it.
     let framed = if super::frames::covers(reading) {
-        cx.scope.frame_of(cx.at)
+        cx.scope.frame_of(cx.at).map(|f| !f.lays.is_empty())
     } else {
         None
     };
@@ -153,7 +153,7 @@ pub(super) fn judge(reading: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) ->
                     message: format!(
                         "`{line}`: the clause `{path}` writes a block a macro argument decides, \
                          and the frame of its function states no blocks it may lay. Name them \
-                         in the frame's `space.lays`, or write the block as a literal block \
+                         in the frame's `lays`, or write the block as a literal block \
                          state"
                     ),
                 });
@@ -165,7 +165,7 @@ pub(super) fn judge(reading: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) ->
                         "`{line}`: the clause `{path}` writes a block a macro argument decides, \
                          so no proof can say what it lays. Write the block as a literal block \
                          state, or declare a frame of the function (`frames[]`) whose \
-                         `space.lays` names every block it may lay"
+                         `lays` names every block it may lay"
                     ),
                 });
             }
@@ -550,19 +550,14 @@ impl Account {
             let Some(file) = files.functions.iter().find(|f| f.path == path) else {
                 continue;
             };
-            blocks.extend(decl.space.lays.iter().map(|b| location(b)));
+            blocks.extend(decl.lays.iter().map(|b| location(b)));
             // Air lays nothing a cell may hold: a clear is the frame's open
             // side, read by every proof whatever the frame lays.
             blocks.retain(|b| RegionWrite::of_block(b) != RegionWrite::Clear);
             let boxes = decl
-                .space
                 .within
                 .iter()
-                .filter_map(|p| match (&p.region, &p.place) {
-                    (Some(zone), None) => plan.zone_box(zone),
-                    (None, Some(place)) => crate::compiler::horizon::place_bounds(plan, place),
-                    _ => None,
-                })
+                .filter_map(|p| super::frames::place_ref_box(plan, p))
                 .collect();
             acc.declared.push(DeclaredFrame {
                 index: *index,
@@ -850,7 +845,19 @@ mod tests {
     fn judged_in(line: &str, frame: Option<bool>) -> Vec<&'static str> {
         let mut scope = crate::compiler::authored::scope::Scope::default();
         if let Some(lays) = frame {
-            scope.frames.insert("f".to_string(), lays);
+            scope.frames.insert(
+                "f".to_string(),
+                delvewright_dsl::frame::Frame {
+                    function: "f".to_string(),
+                    within: Vec::new(),
+                    lays: if lays {
+                        vec!["minecraft:glass".to_string()]
+                    } else {
+                        Vec::new()
+                    },
+                    note: None,
+                },
+            );
         }
         let (text, names) = test_expand(line);
         let l = Line {

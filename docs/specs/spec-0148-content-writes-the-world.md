@@ -157,7 +157,8 @@ frames[] { function: "<path>", space: { within: [ <place>, … ], lays: [ "<bloc
 - `function` is the path of a file under `content/function/`, as `run` names one; a path nothing holds is `DW1148`. One entry per function; a second is `DW1172`.
 - `within` is one or more places, each a `PlaceRef` as a pulse's is; an empty list is `DW1172`.
 - `lays` is the blocks the function's computed writes may lay, each a block of the pinned registry (`DW1172` otherwise). It is taken together with every literal block of those lines, so it is needed only where a line's block is itself not literal; such a line with no `lays` is `DW1149`.
-- The frame covers the function's own Space clauses whose target is computed, and no other: a clause that can be read is read, and a function it calls has its own frame. A frame on a function with no such clause is `DW1173`: a declared thing that binds nothing.
+- The frame covers the function's own Space clauses in a read form whose target is computed or whose block is not literal, and no other: a clause that can be read is read, and a function it calls has its own frame. A frame on a function with no such clause is `DW1173`: a declared thing that binds nothing. A `clone` whose source is computed stays `DW1149` inside a frame: what it copies is whatever stands there, a block carrying a block entity's data among it, and a frame bounds where blocks land, not what a copy carries.
+- The places resolve at the build through the one resolution a `PlaceRef` takes (`Plan::zone_box`, `horizon::place_bounds`); a place naming neither or both of `region` and `place` is `DW0929`, an anchor no piece provides `DW0142`, an unknown place `DW0112`, as for a pulse.
 - A frame is keyed by fact (`space`) so that a second fact is a second key of one object and never a second object; this step defines one.
 - `note` is the author's own, read by nothing.
 
@@ -167,7 +168,7 @@ Inside a frame, and for a write taken to fire or not, each proof reads the readi
 
 | Fact | To a proof that needs passage, footing, presence or possession | To a proof that needs closure, concealment, absence or safety |
 |---|---|---|
-| Space | every cell of the frame is impassable and no floor; a block the story acts on there may be gone | every cell of the frame may be open, and may hold any block the frame lays: the shut model takes the way as open, the signal rule takes every block as laid |
+| Space | every cell of the frame is impassable and no floor; a block the story acts on there may be gone | every cell of the frame may be open, and may hold any block the frame lays: the shut model takes the way as open — a gate shut in some configuration whose cells lie in a frame is `DW1011`, since a write inside it may clear the gate — and the signal rule takes every block as laid |
 | Bodies | a body the write brings or moves is not where the story needs it | the body is there: it may block a way it can stand in, press a block a body sets, and harm what its class harms |
 | Holdings | a stack the write hands is not held | the stack is held |
 | Harm | — | the harm is live wherever it can land |
@@ -362,7 +363,7 @@ New, each asserted by a test and by a probe (§13):
 |---|---|---|---|---|
 | `DW1171` | validation | a write whose target is a coordinate written as numbers | every write clause of the four facts, in every authored function | validity |
 | `DW1172` | validation | a frame declared wrongly: a second frame for one function, an empty `within`, a `lays` entry that is no block | every `frames[]` entry | validity |
-| `DW1173` | validation | a frame that covers no clause: its function holds no Space clause with a computed target | every `frames[]` entry | claim (declared and inert) |
+| `DW1173` | validation | a frame that covers no clause: its function holds no Space clause in a read form with a computed target or a block that is not literal | every `frames[]` entry | claim (declared and inert) |
 | `DW1174` | validation; build for the arm that asks whether a named place lies inside a volume | harm written by content that can reach a member outside a hazard the campaign declared (§10) | every `damage` clause and every `make` of a striking type, in every authored function | protection |
 | `DW1175` | validation | a lethal volume the content deals in which nothing harms | every `lethal_volumes[]` entry with `dealt_by: content` | claim (declared and inert) |
 | `DW1176` | build | a `fill` or a `clone` whose box holds more cells than one command may write | every read or bounded `fill` and `clone` | validity |

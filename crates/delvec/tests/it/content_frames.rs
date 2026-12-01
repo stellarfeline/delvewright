@@ -42,8 +42,8 @@ fn f_inputs(body: &str) -> BTreeMap<String, Vec<u8>> {
 fn frame(anchor: &str, extent: [u32; 3], lays: &str) -> String {
     format!(
         r#",
-    "frames": [ {{ "function": "f", "space": {{
-        "within": [ {{ "region": {{ "anchor": "{anchor}", "extent": [{}, {}, {}] }} }} ]{lays} }} }} ]"#,
+    "frames": [ {{ "function": "f",
+        "within": [ {{ "region": {{ "anchor": "{anchor}", "extent": [{}, {}, {}] }} }} ]{lays} }} ]"#,
         extent[0], extent[1], extent[2]
     )
 }
@@ -271,7 +271,7 @@ fn dsl_codes(c: &delvewright_dsl::Campaign, code: &str) -> Vec<String> {
 /// pointer, and silent on the repaired document.
 #[test]
 fn a_frame_declared_wrongly_is_dw1172_at_its_pointer() {
-    let one = r#"{ "function": "f", "space": { "within": [ { "place": "area/keep" } ] } }"#;
+    let one = r#"{ "function": "f", "within": [ { "place": "area/keep" } ] }"#;
     let doc = |frames: &str| {
         parse_hw(&quests_doc(
             TALK,
@@ -288,20 +288,17 @@ fn a_frame_declared_wrongly_is_dw1172_at_its_pointer() {
         ["/content/frames/1/function"]
     );
     assert_eq!(
-        dsl_codes(
-            &doc(r#"{ "function": "f", "space": { "within": [] } }"#),
-            "DW1172"
-        ),
-        ["/content/frames/0/space/within"]
+        dsl_codes(&doc(r#"{ "function": "f", "within": [] }"#), "DW1172"),
+        ["/content/frames/0/within"]
     );
     assert_eq!(
         dsl_codes(
             &doc(
-                r#"{ "function": "f", "space": { "within": [ { "place": "area/keep" } ], "lays": ["minecraft:glass", "minecraft:no_such_block"] } }"#
+                r#"{ "function": "f", "within": [ { "place": "area/keep" } ], "lays": ["minecraft:glass", "minecraft:no_such_block"] }"#
             ),
             "DW1172"
         ),
-        ["/content/frames/0/space/lays/1"]
+        ["/content/frames/0/lays/1"]
     );
 }
 
@@ -314,7 +311,7 @@ fn a_frame_that_covers_nothing_is_dw1173_and_one_of_no_function_dw1148() {
     let c = parse_hw(&quests_doc(
         TALK,
         "anchor/exit",
-        r#", "frames": [ { "function": "f", "space": { "within": [ { "place": "area/keep" } ] } } ]"#,
+        r#", "frames": [ { "function": "f", "within": [ { "place": "area/keep" } ] } ]"#,
     ));
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let at = |body: &str| -> Vec<(String, String)> {
@@ -351,5 +348,82 @@ fn a_frame_that_covers_nothing_is_dw1173_and_one_of_no_function_dw1148() {
             "/content/frames/0/function".to_string()
         )),
         "{codes:?}"
+    );
+}
+
+/// The `lethal-volume` fixture — one volume `lethal/the-burn` of one cell at
+/// `anchor/exit`, here dealt by the content — with `f` run at its quest's
+/// completion, holding `body` after the line that hurts in the volume, and
+/// a frame of `f` over a region of `extent` around `anchor/exit` where one
+/// is given.
+fn burn(
+    body: &str,
+    extent: Option<[u32; 3]>,
+) -> (delvewright_dsl::Campaign, BTreeMap<String, Vec<u8>>) {
+    let dir = common::compiler_fixtures_dir().join("lethal-volume");
+    let loaded = delvec::compiler::load::load_campaign_dir(&dir).unwrap();
+    let mut c = delvewright_dsl::parse_campaign(&loaded.raw).expect("fixture parses");
+    c.quests.content.lethal_volumes[0].dealt_by = delvewright_dsl::DealtBy::Content;
+    c.quests.content.quests[0]
+        .on_complete
+        .push(serde_json::from_value(serde_json::json!({"type": "run", "function": "f"})).unwrap());
+    if let Some(e) = extent {
+        c.quests.content.frames.push(
+            serde_json::from_value(serde_json::json!({
+                "function": "f",
+                "within": [ { "region": { "anchor": "anchor/exit", "extent": e } } ]
+            }))
+            .unwrap(),
+        );
+    }
+    let mut inputs = loaded.inputs;
+    inputs.insert(
+        F.to_string(),
+        format!(
+            "execute as {{{{caught:lethal/the-burn}}}} run damage @s 4 minecraft:on_fire\n{body}"
+        )
+        .into_bytes(),
+    );
+    (c, inputs)
+}
+
+/// **A body made at a computed place is bounded by its function's frame**
+/// (§5.2, the frame extended to the facts that have a place): a `summon` at
+/// a place computed when the line runs is `DW1149` for a pig and `DW1174`
+/// for an arrow with no frame; inside a frame both validate and the build
+/// ships, the pig among the free bodies from every cell of the frame; and an
+/// arrow whose frame reaches outside the one volume the content deals is
+/// `DW1174` at the build.
+#[test]
+fn a_body_made_at_a_computed_place_is_bounded_by_its_frame() {
+    let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
+    let codes = |c: &delvewright_dsl::Campaign, i: &BTreeMap<String, Vec<u8>>| -> Vec<String> {
+        content::check(c, &prefabs, &content::from_inputs(i))
+            .0
+            .into_iter()
+            .filter(|d| d.path.starts_with(F))
+            .map(|d| format!("{} {}", d.path, d.code))
+            .collect()
+    };
+    let pig = "execute as @a at @s run summon minecraft:pig ~ ~ ~\n";
+    let arrow = "execute as @a at @s run summon minecraft:arrow ~ ~ ~\n";
+    let (c, i) = burn(&format!("{pig}{arrow}"), None);
+    assert_eq!(
+        codes(&c, &i),
+        [format!("{F}:2 DW1149"), format!("{F}:3 DW1174")]
+    );
+    let (c, i) = burn(&format!("{pig}{arrow}"), Some([0, 0, 0]));
+    assert!(codes(&c, &i).is_empty(), "{:?}", codes(&c, &i));
+    let out = try_build(&c, &common::prefabs_dir(), &i).expect("a framed body builds");
+    let ledger: serde_json::Value =
+        serde_json::from_slice(&out["validation/world-writes.json"]).unwrap();
+    eprintln!("{}", ledger["line"].as_str().unwrap());
+    let (c, i) = burn(arrow, Some([1, 0, 1]));
+    let (code, msg) = message(try_build(&c, &common::prefabs_dir(), &i));
+    eprintln!("{code}: {msg}");
+    assert_eq!(code, "DW1174", "{msg}");
+    assert!(
+        msg.contains("no one volume the content deals holds the whole frame"),
+        "{msg}"
     );
 }

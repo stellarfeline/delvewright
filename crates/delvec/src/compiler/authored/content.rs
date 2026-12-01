@@ -1020,8 +1020,18 @@ fn read_all(
                         counts.bounded += 1;
                     }
                 }
+                // Where a body the line makes may be: its mark, or — at a
+                // place computed when it runs — any cell of its function's
+                // frame (spec-0148 §5.2).
+                let place = super::bodies::made(&r)
+                    .map(|(entity, mark)| (entity, Some(mark), Vec::new()))
+                    .or_else(|| {
+                        let entity = super::bodies::made_in_frame(&r)?;
+                        let frame = scope.frame_of(at)?;
+                        Some((entity, None, frame.within.clone()))
+                    });
                 if !matches!(scope.when(at), super::certainty::When::Unreached)
-                    && let Some((entity, mark)) = super::bodies::made(&r)
+                    && let Some((entity, mark, within)) = place
                 {
                     for (ty, _) in super::bodies::bodies_made(
                         &entity,
@@ -1034,6 +1044,7 @@ fn read_all(
                         made.push(delvewright_dsl::MadeBody {
                             entity: ty,
                             at: mark.clone(),
+                            within: within.clone(),
                             line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
                         });
                     }

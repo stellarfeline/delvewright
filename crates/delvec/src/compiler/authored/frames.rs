@@ -58,14 +58,21 @@ const SPACE_FORMS: [Form; 6] = [
 
 /// **Whether a frame covers a clause** (spec-0148 §5.2): a Space clause in a
 /// read form whose target is computed when the line runs (or selected), or
-/// whose block is not literal, and whose target is not written as numbers
+/// whose block is not literal; or a `make` (a striking body's included) at a
+/// position computed when the line runs. Never a target written as numbers
 /// (`DW1171`'s). The one answer the judgement of a line, the account of the
 /// build and `DW1173` take.
 pub fn covers(r: &WriteReading<'_>) -> bool {
+    let Some(row) = r.row else { return false };
+    if r.class == WriteClass::Bodies && row.forms.contains(&Form::Make) {
+        return r
+            .targets
+            .first()
+            .is_some_and(|t| t.kind == TargetKind::Computed);
+    }
     if r.class != WriteClass::Space {
         return false;
     }
-    let Some(row) = r.row else { return false };
     if !row.forms.iter().any(|f| SPACE_FORMS.contains(f)) {
         return false;
     }
@@ -74,6 +81,35 @@ pub fn covers(r: &WriteReading<'_>) -> bool {
         Some(TargetKind::Computed | TargetKind::Selected) => true,
         Some(TargetKind::Named | TargetKind::Offset) => !r.value_literal(),
     }
+}
+
+/// **The box a frame's place resolves to in the built world**: an
+/// anchor-centred `region` through `Plan::zone_box`, a whole `place` through
+/// `horizon::place_bounds`, as a pulse's; `None` for one that names neither
+/// or both, or does not resolve.
+pub fn place_ref_box(
+    plan: &crate::compiler::plan::Plan,
+    p: &delvewright_dsl::PlaceRef,
+) -> Option<([i32; 3], [i32; 3])> {
+    match (&p.region, &p.place) {
+        (Some(zone), None) => plan.zone_box(zone),
+        (None, Some(place)) => crate::compiler::horizon::place_bounds(plan, place),
+        _ => None,
+    }
+}
+
+/// Every cell of every place of a frame, resolved at the build, sorted.
+pub fn frame_cells(
+    plan: &crate::compiler::plan::Plan,
+    within: &[delvewright_dsl::PlaceRef],
+) -> Vec<[i32; 3]> {
+    let mut out: std::collections::BTreeSet<[i32; 3]> = std::collections::BTreeSet::new();
+    for (a, b) in within.iter().filter_map(|p| place_ref_box(plan, p)) {
+        let lo = [0, 1, 2].map(|i| a[i].min(b[i]));
+        let hi = [0, 1, 2].map(|i| a[i].max(b[i]));
+        out.extend(crate::compiler::assembled::region_cells(lo, hi));
+    }
+    out.into_iter().collect()
 }
 
 /// Every frame `c` declares, by the function it bounds (the first, where a
@@ -115,12 +151,12 @@ pub fn check(c: &Campaign, own: &dyn OwnResources, expanded: &Expanded) -> Vec<D
     let mut out = Vec::new();
     for (i, f) in c.quests.content.frames.iter().enumerate() {
         let at = |tail: &str| format!("/content/frames/{i}{tail}");
-        for (j, p) in f.space.within.iter().enumerate() {
+        for (j, p) in f.within.iter().enumerate() {
             if let Some(msg) = p.ambiguity() {
                 out.push(Diagnostic::error(
                     crate::compiler::atmosphere::DW_ATMOSPHERE_PAINT,
                     STAGE,
-                    at(&format!("/space/within/{j}")),
+                    at(&format!("/within/{j}")),
                     format!(
                         "a place of the frame of `{}` {msg}. A place is exactly one volume: a \
                          `region` (an anchor-centred box) or a `place` (an `area/…` or a \
@@ -164,9 +200,9 @@ pub fn check(c: &Campaign, own: &dyn OwnResources, expanded: &Expanded) -> Vec<D
                 at("/function"),
                 format!(
                     "the frame of `{}` covers nothing: the function holds no `setblock`, \
-                     `fill` or `clone` whose place is computed when it runs (`~` or `^` with no \
-                     named point before it, or a macro argument) or whose block a macro \
-                     argument decides, and a line whose place and block are named is read \
+                     `fill`, `clone` or `summon` whose place is computed when it runs (`~` or \
+                     `^` with no named point before it, or a macro argument), and no block a \
+                     macro argument decides; a line whose place and block are named is read \
                      exactly with no frame. Remove the frame, or name the function whose \
                      writes it bounds",
                     f.function

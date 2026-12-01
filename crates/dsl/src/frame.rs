@@ -34,33 +34,30 @@ crate::dw_code! {
 }
 
 /// **A frame** (spec-0148 §5.2): the places a function's computed writes
-/// reach, keyed by the fact they write.
+/// reach, and the blocks they may lay there.
+///
+/// The frame is a region of the world, not a field of one fact: every write
+/// of the function whose place is computed when it runs lands inside it — a
+/// block it lays or clears (Space) and a body it makes (Bodies, a striking
+/// body among them). Only Space needs more than the region, the blocks a line
+/// whose block is not literal may lay. Holdings has no place to bound.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Frame {
     /// The function whose writes the frame bounds: the path of a file under
     /// `content/function/` with no extension, as a `run` names one.
     pub function: String,
-    /// What the function's computed writes of blocks reach (Space).
-    pub space: SpaceFrame,
+    /// One or more places, each an anchor-centred `region` or a whole
+    /// `place`, as a pulse's: where the function's computed writes land.
+    pub within: Vec<PlaceRef>,
+    /// The blocks a line whose block is not literal may lay, each a block
+    /// state of the pinned registry, beside every literal block the covered
+    /// lines write. Needed only where such a line exists.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lays: Vec<String>,
     /// Free prose for the author's own record. No check reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-}
-
-/// **The Space key of a frame**: the places the function's computed block
-/// writes land in, and the blocks they may lay there beside every literal
-/// block those lines write.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SpaceFrame {
-    /// One or more places, each an anchor-centred `region` or a whole
-    /// `place`, as a pulse's.
-    pub within: Vec<PlaceRef>,
-    /// The blocks a line whose block is not literal may lay, each a block
-    /// state of the pinned registry. Needed only where such a line exists.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub lays: Vec<String>,
 }
 
 /// Whether `block` is a block state of the pinned registry: a `minecraft:`
@@ -108,13 +105,13 @@ pub(crate) fn frame_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
                 ),
             ));
         }
-        if f.space.within.is_empty() {
+        if f.within.is_empty() {
             d.push(Diagnostic::error(
                 FRAME_DECL,
                 "quests",
-                at("/space/within"),
+                at("/within"),
                 format!(
-                    "the frame of `{}` names no place in `space.within`, so it bounds nothing. \
+                    "the frame of `{}` names no place in `within`, so it bounds nothing. \
                      Name each place the function's computed writes land in: a `region` (an \
                      anchor-centred box) or a `place` (an `area/…` or a site-plan box's \
                      `node/…`)",
@@ -122,12 +119,12 @@ pub(crate) fn frame_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
                 ),
             ));
         }
-        for (j, b) in f.space.lays.iter().enumerate() {
+        for (j, b) in f.lays.iter().enumerate() {
             if !is_pinned_block(b) {
                 d.push(Diagnostic::error(
                     FRAME_DECL,
                     "quests",
-                    at(&format!("/space/lays/{j}")),
+                    at(&format!("/lays/{j}")),
                     format!(
                         "the frame of `{}` lays `{b}`, which is no block state of the pinned \
                          1.21.11 registry. Write a block the game registers, as a block state \
@@ -137,8 +134,8 @@ pub(crate) fn frame_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut V
                 ));
             }
         }
-        for (j, p) in f.space.within.iter().enumerate() {
-            let here = |tail: &str| at(&format!("/space/within/{j}{tail}"));
+        for (j, p) in f.within.iter().enumerate() {
+            let here = |tail: &str| at(&format!("/within/{j}{tail}"));
             if let Some(r) = &p.region {
                 let anchor = r.anchor.as_str();
                 if let Some(diag) = station_kind_diag(
