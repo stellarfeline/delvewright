@@ -710,12 +710,12 @@
         }
       },
       {
-        "damage_type": "drown",
+        "damage_type": "generic",
         "dealt_by": "content",
-        "id": "lethal/works-trough",
-        "message": "The works' trough is deeper than it looks.",
+        "id": "lethal/works-pen",
+        "message": "The boat pen is no place to stand.",
         "region": {
-          "anchor": "anchor/works-spring",
+          "anchor": "anchor/works-pen",
           "extent": [
             0,
             0,
