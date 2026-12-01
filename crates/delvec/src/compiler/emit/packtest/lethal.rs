@@ -6,6 +6,8 @@ const KILL: &str = "";
 const CLAIM: &str = "_claim";
 /// A staged volume's shut half: `lethal_<id>_shut`.
 const SHUT: &str = "_shut";
+/// A volume the content deals: its membership, `lethal_<id>_caught`.
+const CAUGHT: &str = "_caught";
 
 fn template_path(ns: &str, safe: &str, suffix: &str) -> String {
     format!("packtest-datapack/data/{ns}/test/lethal_{safe}{suffix}.mcfunction")
@@ -18,7 +20,7 @@ pub(in crate::compiler::emit) fn emitted_lethal_templates(plan: &Plan, out: &Bui
     let ns = &plan.namespace;
     plan.lethal_volumes
         .iter()
-        .flat_map(|v| [KILL, CLAIM, SHUT].map(|s| template_path(ns, &v.safe, s)))
+        .flat_map(|v| [KILL, CLAIM, SHUT, CAUGHT].map(|s| template_path(ns, &v.safe, s)))
         .filter(|p| out.contains_key(p))
         .count()
 }
@@ -32,6 +34,10 @@ pub(super) fn emit_lethal_packtests(plan: &Plan, out: &mut BuildOutput, skips: &
     let ns = &plan.namespace;
     let title = artifact_title(plan.campaign);
     for v in &plan.lethal_volumes {
+        if v.dealt_by_content() {
+            emit_caught_packtest(plan, v, out, skips);
+            continue;
+        }
         let (lo, hi) = v.region;
         let mid = [
             (lo[0] + hi[0]) / 2,
@@ -175,4 +181,87 @@ pub(super) fn emit_lethal_packtests(plan: &Plan, out: &mut BuildOutput, skips: &
         p.push(format!("assert score {LETHAL_HP} matches 1.."));
         out.insert(template_path(ns, &v.safe, CLAIM), lines(&p).into_bytes());
     }
+}
+
+/// **The membership of a volume the content deals, on a player object**
+/// (spec-0148 §10): the template stands the pinned dummy inside the volume,
+/// runs the membership and reads the tag on it; stands it outside, runs the
+/// membership again and reads the tag gone. A staged volume is run with its
+/// gate open, then, with the dummy inside again, with its gate shut by one
+/// term, and the tag must be gone. A gate the template cannot drive (a
+/// condition it does not lean on) is skipped by name, as the kill's is.
+fn emit_caught_packtest(
+    plan: &Plan,
+    v: &crate::compiler::plan::LethalVolumePlan,
+    out: &mut BuildOutput,
+    skips: &mut Skips,
+) {
+    let ns = &plan.namespace;
+    let title = artifact_title(plan.campaign);
+    let (lo, hi) = v.region;
+    let mid = [
+        (lo[0] + hi[0]) / 2,
+        (lo[1] + hi[1]) / 2,
+        (lo[2] + hi[2]) / 2,
+    ];
+    let here = |p: [i32; 3]| format!("{} {} {}", p[0] as f64 + 0.5, p[1], p[2] as f64 + 0.5);
+    let pin_tag = format!("dw_lethc_{}", v.safe);
+    let (pin, psel) = pin_dummy(&pin_tag);
+    let caught = caught_tag(&v.safe);
+    let held = format!("@a[tag={pin_tag},tag={caught}]");
+    let run = format!("function {ns}:lethal_{}_caught", v.safe);
+    let mut t = packtest_header(&format!(
+        "{title}: lethal volume `{}`, dealt by the content, tags the members it catches and no \
+         other (spec-0148 §10)",
+        v.id
+    ));
+    t.push(format!("function {ns}:setup"));
+    t.push(pin);
+    t.push(format!("tp {psel} {}", here(mid)));
+    // Bound, not assumed: the dummy really is in the volume's own box.
+    t.push(format!(
+        "execute store result score #in_lc dw.sys if entity @a[tag={pin_tag},{}]",
+        lethal_box(v)
+    ));
+    t.push("assert score #in_lc dw.sys matches 1".to_string());
+    let gate = match &v.staged {
+        Some(g) if !g.unleaned.is_empty() => {
+            t.push(skip(
+                skips,
+                format!("lethal_{}{CAUGHT}", v.safe),
+                g.unleaned.clone(),
+            ));
+            None
+        }
+        g => g.as_ref(),
+    };
+    if let Some(g) = gate {
+        t.extend(lethal_gate_lines(g, true));
+    }
+    t.push(run.clone());
+    t.push(format!(
+        "execute store result score #held_lc dw.sys if entity {held}"
+    ));
+    t.push("assert score #held_lc dw.sys matches 1".to_string());
+    // Outside the box, past its high corner: the tag is gone.
+    t.push(format!("tp {psel} {}", here([hi[0] + 2, mid[1], mid[2]])));
+    t.push(run.clone());
+    t.push(format!(
+        "execute store result score #held_lc dw.sys if entity {held}"
+    ));
+    t.push("assert score #held_lc dw.sys matches 0".to_string());
+    if let Some(g) = gate {
+        // Inside again with the gate shut by one term: the tag is withheld.
+        t.push(format!("tp {psel} {}", here(mid)));
+        t.extend(lethal_gate_lines(g, false));
+        t.push(run);
+        t.push(format!(
+            "execute store result score #held_lc dw.sys if entity {held}"
+        ));
+        t.push("assert score #held_lc dw.sys matches 0".to_string());
+        t.extend(lethal_gate_reset(g));
+    }
+    t.push(format!("tag @a remove {caught}"));
+    t.push(format!("tag @a remove {pin_tag}"));
+    out.insert(template_path(ns, &v.safe, CAUGHT), lines(&t).into_bytes());
 }

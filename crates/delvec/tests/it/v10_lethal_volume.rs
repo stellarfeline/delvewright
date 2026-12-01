@@ -1015,3 +1015,184 @@ fn the_fixture_at_radius_one_is_dw0850_naming_radius_two() {
         "and it names the radius the fixture ships with:\n{log}"
     );
 }
+
+// --- spec-0148 §10: a volume the content deals ------------------------------
+
+/// [`HARMLESS`], dealt by the content: the same box, the same signal, and no
+/// kill of the engine's.
+const DEALT: &str = r#"{
+  "id": "lethal/the-burn",
+  "region": { "anchor": "anchor/exit", "extent": [0, 0, 0] },
+  "message": "The road ends at a floor of molten stone.",
+  "damage_type": "fire",
+  "shown_by": ["minecraft:magma_block"],
+  "dealt_by": "content"
+}"#;
+
+/// [`DEALT`], live once the keeper has been talked to.
+const DEALT_STAGED: &str = r#"{
+  "id": "lethal/the-burn",
+  "region": { "anchor": "anchor/exit", "extent": [0, 0, 0] },
+  "message": "The road ends at a floor of molten stone.",
+  "damage_type": "fire",
+  "shown_by": ["minecraft:magma_block"],
+  "when": { "requires_flags": ["flag/lit"] },
+  "dealt_by": "content"
+}"#;
+
+const SET_LIT: &str = r#", { "type": "set-flag", "flag": "flag/lit" }"#;
+
+/// The lines of `tick.mcfunction`.
+fn tick_lines(out: &BuildOutput, ns: &str) -> Vec<String> {
+    text(out, &format!("datapack/data/{ns}/function/tick.mcfunction"))
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+/// **A volume the content deals emits its membership and no kill** (spec-0148
+/// §10): the tick runs `lethal_<id>_caught` first (the fixture declares no
+/// condition, so first is straight after where the condition tick would be),
+/// no driver, no kill, no kill template; the membership clears the tag from
+/// every member and gives it to each member the kill's own selector catches.
+/// The tick's lines are counted for both standings and printed.
+#[test]
+fn a_volume_the_content_deals_emits_its_membership_and_no_kill() {
+    let engine = build(&parse_hw_with_edits(
+        &quests_doc(HARMLESS, ""),
+        Some(SIDE_DOOR.as_str()),
+    ));
+    let content = build(&parse_hw_with_edits(
+        &quests_doc(DEALT, ""),
+        Some(SIDE_DOOR.as_str()),
+    ));
+    let fun = |n: &str| format!("datapack/data/hello-world/function/{n}.mcfunction");
+    let (te, tc) = (
+        tick_lines(&engine, "hello-world"),
+        tick_lines(&content, "hello-world"),
+    );
+    assert_eq!(
+        tc[0], "function hello-world:lethal_the_burn_caught",
+        "{tc:#?}"
+    );
+    assert!(
+        !tc.iter()
+            .any(|l| l == "function hello-world:lethal_the_burn"),
+        "{tc:#?}"
+    );
+    assert!(
+        te.iter()
+            .any(|l| l == "function hello-world:lethal_the_burn"),
+        "{te:#?}"
+    );
+    for gone in [
+        "lethal_the_burn",
+        "lethal_the_burn_kill",
+        "lethal_the_burn_tick",
+    ] {
+        assert!(!content.contains_key(&fun(gone)), "{gone} is not emitted");
+    }
+    let caught = text(&content, &fun("lethal_the_burn_caught"));
+    let kill = text(&engine, &fun("lethal_the_burn"));
+    let rebind = kill.lines().next().unwrap();
+    let sel = rebind
+        .strip_prefix("execute as ")
+        .and_then(|r| r.split_once(" run "))
+        .map(|(s, _)| s)
+        .expect("the kill's first line re-binds by a selector");
+    assert_eq!(
+        caught,
+        format!("tag @a remove dw_caught_the_burn\ntag {sel} add dw_caught_the_burn\n"),
+        "the membership tags by the kill's own selector"
+    );
+    for t in ["lethal_the_burn", "lethal_the_burn_claim"] {
+        let p = format!("packtest-datapack/data/hello-world/test/{t}.mcfunction");
+        assert!(!content.contains_key(&p), "no kill template {t}");
+    }
+    let tpl = text(
+        &content,
+        "packtest-datapack/data/hello-world/test/lethal_the_burn_caught.mcfunction",
+    );
+    assert!(
+        tpl.contains("assert score #in_lc dw.sys matches 1"),
+        "{tpl}"
+    );
+    assert!(
+        tpl.contains("assert score #held_lc dw.sys matches 1"),
+        "{tpl}"
+    );
+    assert!(
+        tpl.contains("assert score #held_lc dw.sys matches 0"),
+        "{tpl}"
+    );
+    eprintln!(
+        "tick lines: {} with the volume dealt by the engine, {} dealt by the content \
+         (the driver line replaced by the membership line); membership function {} line(s)",
+        te.len(),
+        tc.len(),
+        caught.lines().count()
+    );
+    assert_eq!(te.len(), tc.len());
+}
+
+/// A staged volume the content deals tags only while its gate holds: the
+/// membership's tag line runs under the gate's terms, and its template drives
+/// the gate open, then shut by one term.
+#[test]
+fn a_staged_volume_the_content_deals_tags_under_its_gate() {
+    let out = build(&parse_hw_with_edits(
+        &quests_doc(DEALT_STAGED, SET_LIT),
+        Some(SIDE_DOOR.as_str()),
+    ));
+    let caught = text(
+        &out,
+        "datapack/data/hello-world/function/lethal_the_burn_caught.mcfunction",
+    );
+    let lines: Vec<&str> = caught.lines().collect();
+    assert_eq!(lines[0], "tag @a remove dw_caught_the_burn");
+    assert!(
+        lines[1].starts_with("execute if score ") && lines[1].contains(" run tag @a["),
+        "the tag is given under the gate: {caught}"
+    );
+    let tpl = text(
+        &out,
+        "packtest-datapack/data/hello-world/test/lethal_the_burn_caught.mcfunction",
+    );
+    assert_eq!(
+        tpl.matches("assert score #held_lc dw.sys matches 0")
+            .count(),
+        2,
+        "outside the box, and inside with the gate shut: {tpl}"
+    );
+}
+
+/// The membership build is deterministic.
+#[test]
+fn a_content_volume_build_is_byte_identical_across_runs() {
+    let c = parse_hw_with_edits(&quests_doc(DEALT, ""), Some(SIDE_DOOR.as_str()));
+    assert_eq!(build(&c), build(&c));
+}
+
+/// **The tree a PackTest run boots for the membership** (spec-0148 round 3's
+/// proof): [`DEALT_STAGED`] built and written under `DW_CONTENT_HAZARD_OUT`,
+/// in the layout `validation/packtest-run.sh` reads. Run by hand, once per
+/// change to the membership: no campaign can carry a volume the content deals
+/// through `delvec build` until a line that harms in it is read (spec-0148
+/// round 6), so the generated template is booted from this tree.
+#[test]
+#[ignore = "writes a build tree for a PackTest run; set DW_CONTENT_HAZARD_OUT"]
+fn write_the_content_hazard_tree() {
+    let dir = std::path::PathBuf::from(
+        std::env::var("DW_CONTENT_HAZARD_OUT").expect("DW_CONTENT_HAZARD_OUT names the tree"),
+    );
+    let out = build(&parse_hw_with_edits(
+        &quests_doc(DEALT_STAGED, SET_LIT),
+        Some(SIDE_DOOR.as_str()),
+    ));
+    for (rel, bytes) in &out {
+        let p = dir.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, bytes).unwrap();
+    }
+    eprintln!("wrote {} file(s) under {}", out.len(), dir.display());
+}

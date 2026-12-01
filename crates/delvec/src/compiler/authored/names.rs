@@ -10,6 +10,7 @@
 //! | `body` | `npc/…`, `actor/…`, `wave/…` | the selector the emitter aims an effect at that body with ([`body_name_selector`]) |
 //! | `own` | a path `content/` holds | `<ns>:<path>` |
 //! | `score` | `flag/…`, `state/…`, `condition/…` | a holder and an objective ([`score_read`]) |
+//! | `caught` | a `lethal/…` volume the content deals | the members it has caught ([`caught_selector`], spec-0148 §10) |
 //!
 //! Existence is judged at `delvec validate` ([`Offers`]), from the documents and
 //! the prefab library; coordinates are substituted at `delvec build`
@@ -20,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use delvewright_dsl::Campaign;
 
-use crate::compiler::emit::{BodyName, body_name_selector, box_selector_args};
+use crate::compiler::emit::{BodyName, body_name_selector, box_selector_args, caught_selector};
 use crate::compiler::plan::{Plan, ResolvedAnchor, score_read};
 use crate::compiler::registry::PrefabRegistry;
 
@@ -40,17 +41,21 @@ pub enum NameKind {
     /// The holder and objective the emitter reads a flag, a datum or a
     /// condition by.
     Score,
+    /// The members a lethal volume the content deals has caught (spec-0148
+    /// §10).
+    Caught,
 }
 
 impl NameKind {
     /// Every kind, in the table's order.
-    pub const ALL: [NameKind; 6] = [
+    pub const ALL: [NameKind; 7] = [
         NameKind::Pos,
         NameKind::Box,
         NameKind::Within,
         NameKind::Body,
         NameKind::Own,
         NameKind::Score,
+        NameKind::Caught,
     ];
 
     /// The kind as a name writes it.
@@ -62,6 +67,7 @@ impl NameKind {
             NameKind::Body => "body",
             NameKind::Own => "own",
             NameKind::Score => "score",
+            NameKind::Caught => "caught",
         }
     }
 
@@ -83,6 +89,10 @@ impl NameKind {
             NameKind::Score => {
                 "a score holder and an objective, two tokens: what `if score` and `scoreboard \
                  players get` take; read only, a flag is 1 once set"
+            }
+            NameKind::Caught => {
+                "an entity selector of every member a lethal volume the content deals has caught \
+                 this tick, through the tag the engine puts on them"
             }
         }
     }
@@ -231,6 +241,9 @@ pub struct Offers {
     ns: String,
     /// Each `score` id's expansion, from the one function the build expands by.
     scores: BTreeMap<String, String>,
+    /// Every lethal volume the engine deals, by id: what a `caught` name of
+    /// one is refused for in words of its own.
+    engine_volumes: BTreeSet<String>,
 }
 
 /// The shapes an anchor has, by what declares it.
@@ -341,6 +354,15 @@ impl Offers {
                 format!("quests.json /content/waves/{i}"),
             );
         }
+        for (i, v) in c.quests.content.lethal_volumes.iter().enumerate() {
+            if v.dealt_by == delvewright_dsl::DealtBy::Content {
+                put(
+                    NameKind::Caught,
+                    v.id.as_str(),
+                    format!("quests.json /content/lethal_volumes/{i}"),
+                );
+            }
+        }
         for (path, file) in own {
             put(NameKind::Own, path, file.to_string());
         }
@@ -369,8 +391,17 @@ impl Offers {
             );
             scores.extend(score_read(c, d.id.as_str()).map(|r| (d.id.as_str().to_string(), r)));
         }
+        let engine_volumes = c
+            .quests
+            .content
+            .lethal_volumes
+            .iter()
+            .filter(|v| v.dealt_by.is_engine())
+            .map(|v| v.id.as_str().to_string())
+            .collect();
         Offers {
             scores,
+            engine_volumes,
             rows,
             deferred_anchors: vocab.deferred,
             anchors: shapes.into_keys().chain(vocab.names).collect(),
@@ -397,6 +428,13 @@ impl Offers {
         {
             // A pool's draw, or a derivation with no graph: the build judges it.
             return Ok(());
+        }
+        if kind == NameKind::Caught && self.engine_volumes.contains(id) {
+            return Err(format!(
+                "`{id}` is a lethal volume the engine deals: the engine kills whatever enters it, \
+                 so it keeps no members for content to harm. Declare `dealt_by: \"content\"` on \
+                 the volume to deal its harm from the campaign's own lines"
+            ));
         }
         let shaped: Vec<&str> = NameKind::ALL
             .iter()
@@ -463,6 +501,7 @@ impl Offers {
             // The expansion itself: its objective is under the engine's prefix,
             // so a store through it is `DW1150` to the one rule that exists.
             NameKind::Score => self.scores.get(id).cloned().unwrap_or_default(),
+            NameKind::Caught => caught_of(id),
         }
     }
 }
@@ -480,7 +519,20 @@ pub fn stand_in_of(c: &Campaign, kind: NameKind, id: &str) -> Option<String> {
         NameKind::Body => body_name_selector(body_of(id)?),
         NameKind::Own => format!("{}:{id}", crate::compiler::plan::namespace_of(c)),
         NameKind::Score => score_read(c, id)?,
+        NameKind::Caught => {
+            let v = c.quests.content.lethal_volumes.iter();
+            let mut v = v.filter(|v| v.dealt_by == delvewright_dsl::DealtBy::Content);
+            v.find(|v| v.id.as_str() == id)?;
+            caught_of(id)
+        }
     })
+}
+
+/// What a `caught` id expands to: the selector of the tag its volume's
+/// membership keeps ([`caught_selector`]), from the id alone, so the name
+/// stands the same before the plan exists as after.
+fn caught_of(id: &str) -> String {
+    caught_selector(&crate::compiler::plan::safe_local(id))
 }
 
 /// The body a `body` id names, by its prefix.
@@ -545,6 +597,12 @@ pub fn expand(plan: &Plan, kind: NameKind, id: &str) -> Result<String, String> {
         NameKind::Own => Ok(format!("{}:{id}", plan.namespace)),
         NameKind::Score => score_read(plan.campaign, id)
             .ok_or_else(|| format!("`{id}` is none of a flag, a datum and a condition")),
+        NameKind::Caught => plan
+            .lethal_volumes
+            .iter()
+            .find(|v| v.id == id && v.dealt_by_content())
+            .map(|v| caught_selector(&v.safe))
+            .ok_or_else(|| format!("`{id}` is no lethal volume the content deals")),
     }
 }
 

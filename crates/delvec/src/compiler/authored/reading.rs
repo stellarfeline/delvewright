@@ -325,7 +325,8 @@ pub fn read_parse<'t>(
                             tokens: step.tokens.clone(),
                         }
                     } else {
-                        let name = name.filter(|(k, _)| *k == NameKind::Body);
+                        let name =
+                            name.filter(|(k, _)| matches!(k, NameKind::Body | NameKind::Caught));
                         let kind = if name.is_some() {
                             TargetKind::Named
                         } else if step.tokens.iter().any(|t| t.contains("$(")) {
@@ -406,6 +407,9 @@ pub(crate) fn test_expand(line: &str) -> (String, Vec<Placed>) {
         NameKind::Own => format!("isle:{}", n.id),
         NameKind::Within => "x=1,dx=1,y=1,dy=1,z=1,dz=1".to_string(),
         NameKind::Score => "#x dw.flag".to_string(),
+        NameKind::Caught => {
+            crate::compiler::emit::caught_selector(&crate::compiler::plan::safe_local(&n.id))
+        }
     })
 }
 

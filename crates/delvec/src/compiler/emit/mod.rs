@@ -130,6 +130,7 @@ use grant::*;
 use holders::*;
 use lane::*;
 use lethal::*;
+pub(crate) use lethal::{caught_members, caught_selector, caught_tag};
 use lightning::*;
 use limit::*;
 use r#loop::*;
