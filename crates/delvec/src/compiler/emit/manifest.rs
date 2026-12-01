@@ -430,6 +430,9 @@ pub(super) fn critical_path_json(
     // The latest a `kill` step's wave is seated after the step opens, when an
     // earlier completion seats it later than at once (`combat::seat_ticks`).
     let seats = crate::compiler::combat::seat_ticks(plan.campaign, walked);
+    // spec-0148 §7.1: a row whose cell already holds its value when the step
+    // comes owes no act, and is not handed to the bot.
+    let owes = crate::compiler::entry::owed(walked, plan.entry_assembled.get());
     let steps: Vec<Value> = walked
         .iter()
         .enumerate()
@@ -691,23 +694,41 @@ pub(super) fn critical_path_json(
                     }
                     // Format 22 (spec-0148 §7.2): each block the party sets
                     // for the condition, in order, each `use` and `shot` with
-                    // the stance the build fixed for it.
+                    // the stance the build fixed for it — every row that owes
+                    // an act ([`crate::compiler::entry::owed`]).
                     let rows: Vec<Value> = sets
                         .iter()
                         .enumerate()
+                        .filter(|(k, _)| owes[i][*k])
                         .map(|(k, e)| {
                             let mut r = json!({
                                 "cell": e.cell, "block": e.block, "input": e.input.name(),
                                 "property": e.property, "value": e.value,
                                 "hold": crate::compiler::entry::hold_word(e.hold),
                             });
-                            if let (Some(at), Some(o)) = (
-                                plan.act_stances
-                                    .get()
-                                    .and_then(|m| m.get(&plan::EntrySet::stance_key(of, k))),
-                                r.as_object_mut(),
-                            ) {
+                            let own = plan
+                                .act_stances
+                                .get()
+                                .and_then(|m| m.get(&plan::EntrySet::stance_key(of, k)))
+                                .copied();
+                            if let (Some(at), Some(o)) = (own, r.as_object_mut()) {
                                 o.insert("stand".to_string(), json!(at));
+                            }
+                            // A shot sets the value where it lands: the arc is
+                            // loosed through the centre of the face toward the
+                            // stance it is loosed from (`nav::Aim::Face`), the
+                            // point the build proved its arc to.
+                            let from = own.or_else(|| {
+                                plan.act_stances.get().and_then(|m| m.get(of.id())).copied()
+                            });
+                            if let (delvewright_dsl::blockshape::PlayerInput::Shot, Some(at), Some(o)) =
+                                (e.input, from, r.as_object_mut())
+                            {
+                                let eye = crate::compiler::nav::eye_of(at);
+                                o.insert(
+                                    "aim".to_string(),
+                                    json!(crate::compiler::nav::Aim::Face.point(eye, e.cell)),
+                                );
                             }
                             r
                         })

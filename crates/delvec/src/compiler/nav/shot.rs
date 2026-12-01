@@ -67,12 +67,36 @@ pub fn eye_of(cell: [i32; 3]) -> [f64; 3] {
 /// passes, up to the target, is one a body is not stopped by. No arc reaching
 /// the centre is no clear arc.
 pub fn clear_arc(world: &World, eye: [f64; 3], target: [i32; 3]) -> bool {
-    let centre = [
-        f64::from(target[0]) + 0.5,
-        f64::from(target[1]) + 0.5,
-        f64::from(target[2]) + 0.5,
-    ];
-    let Some(path) = delvewright_dsl::metrics::arrow::flight(eye, centre) else {
+    clear_arc_through(world, eye, target, Aim::Centre.point(eye, target))
+}
+
+/// **Where in its block a shot is aimed**: through the block's centre, for an
+/// act that needs only a hit (a `shot` trigger), or through the centre of the
+/// face it lands on, for a block whose value is read from where the hit lands
+/// (a `shot` row of a `when` step, spec-0148 §7.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aim {
+    /// The block's centre.
+    Centre,
+    /// The centre of the face toward the shooter
+    /// ([`delvewright_dsl::metrics::arrow::face_point`]).
+    Face,
+}
+
+impl Aim {
+    /// The point an arrow loosed from `eye` at block `target` flies through.
+    #[must_use]
+    pub fn point(self, eye: [f64; 3], target: [i32; 3]) -> [f64; 3] {
+        match self {
+            Aim::Centre => target.map(|c| f64::from(c) + 0.5),
+            Aim::Face => delvewright_dsl::metrics::arrow::face_point(eye, target),
+        }
+    }
+}
+
+/// [`clear_arc`] on the low arc through `point`, a point of `target`'s cell.
+pub fn clear_arc_through(world: &World, eye: [f64; 3], target: [i32; 3], point: [f64; 3]) -> bool {
+    let Some(path) = delvewright_dsl::metrics::arrow::flight(eye, point) else {
         return false;
     };
     for seg in path.windows(2) {
@@ -92,6 +116,16 @@ pub fn shot_stance(
     world: &World,
     walk: &BTreeSet<[i32; 3]>,
     target: [i32; 3],
+) -> Option<ShotStance> {
+    shot_stance_aimed(world, walk, target, Aim::Centre)
+}
+
+/// [`shot_stance`] with each arc loosed through `aim`'s point of the block.
+pub fn shot_stance_aimed(
+    world: &World,
+    walk: &BTreeSet<[i32; 3]>,
+    target: [i32; 3],
+    aim: Aim,
 ) -> Option<ShotStance> {
     let (lo, hi) = (f64::from(SHOT_REACH_MIN), f64::from(SHOT_REACH_MAX));
     let centre = [
@@ -117,7 +151,10 @@ pub fn shot_stance(
         .collect();
     near.sort_by_key(|&(key, cell, _)| (key, cell));
     near.into_iter()
-        .find(|&(_, cell, _)| clear_arc(world, eye_of(cell), target))
+        .find(|&(_, cell, _)| {
+            let eye = eye_of(cell);
+            clear_arc_through(world, eye, target, aim.point(eye, target))
+        })
         .map(|(_, cell, distance)| ShotStance { cell, distance })
 }
 
@@ -340,7 +377,7 @@ pub fn entry_stances(
     let domain = ActDomain::new(plan, world, stances, &|_| true);
     for (step, key, e) in rows {
         let at = |w: &World, walk: &BTreeSet<[i32; 3]>| match e.input {
-            PlayerInput::Shot => shot_stance(w, walk, e.cell).map(|s| s.cell),
+            PlayerInput::Shot => shot_stance_aimed(w, walk, e.cell, Aim::Face).map(|s| s.cell),
             _ => entry_use_stance(w, walk, e.cell),
         };
         if let Some(c) = domain.stance(plan, world, Some(step), at) {
