@@ -2014,8 +2014,9 @@ pub struct ActBinding {
     pub untitled: usize,
     /// Judged titles refused.
     pub refused: usize,
-    /// Titled `when` objectives whose condition performs no act — every
-    /// clause a flag or a datum — whose title no act can be read against.
+    /// Titled `when` objectives whose condition performs no act — its
+    /// clauses name no place and no held item: a flag, a datum, or a score a
+    /// play states — whose title no act can be read against.
     pub actless: usize,
 }
 

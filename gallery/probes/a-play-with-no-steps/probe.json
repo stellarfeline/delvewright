@@ -1,0 +1,13 @@
+{
+  "code": "DW1159",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/0/steps",
+      "value": []
+    }
+  ],
+  "units": [],
+  "why": "The blade's play with its steps taken away. A play is a sequence of inputs, at least one; refused at the play's steps. It declares no unit."
+}

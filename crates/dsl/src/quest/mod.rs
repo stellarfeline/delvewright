@@ -99,6 +99,12 @@ pub struct QuestsContent {
     /// none of it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<crate::ConditionDecl>,
+    /// Plays (spec-0147): what a campaign's own content does, stated as a
+    /// sequence in the player's own inputs, from a gate the engine attains to
+    /// a condition the engine keeps. A play emits nothing; a campaign that
+    /// declares none is byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plays: Vec<crate::Play>,
     /// **The campaign's death beat** (DSL v0.10, spec-0031): effects run at the
     /// moment a player dies, for that player. Effect root **R7**
     /// ([`crate::EffectRootKind::OnDeath`]); a campaign that declares none emits

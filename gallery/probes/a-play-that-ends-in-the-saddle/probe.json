@@ -1,0 +1,12 @@
+{
+  "code": "DW1160",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "remove",
+      "path": "/content/plays/0/steps/4"
+    }
+  ],
+  "units": [],
+  "why": "The blade's play with its `dismount` taken away. A play ends on foot; refused at the `mount` whose seat is never left. It declares no unit."
+}

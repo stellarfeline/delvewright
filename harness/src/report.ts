@@ -155,6 +155,7 @@ export class RunReport {
   /** spec-0108 §6.3: what the bot read of the world the ending left. */
   private aftermath: import("./aftermath.ts").AftermathResult[] | undefined;
   private mocks: import("./mock.ts").MockResult[] = [];
+  private plays: import("./play.ts").PlayResult[] = [];
   private censuses: import("./census.ts").CensusResult[] = [];
   private shots: { trigger: string; arrows: number }[] = [];
   private branchTier: string | undefined;
@@ -246,6 +247,16 @@ export class RunReport {
    */
   recordMocks(results: readonly import("./mock.ts").MockResult[]): void {
     this.mocks = [...results];
+  }
+
+  /**
+   * Record every play the run was granted whole (spec-0147 §9). The report
+   * states the count granted and the count performed — which is zero, in this
+   * format, whatever the count granted: a granted play is never read as a pass
+   * of its premise.
+   */
+  recordPlays(results: readonly import("./play.ts").PlayResult[]): void {
+    this.plays = [...results];
   }
 
   /** spec-0134 §1/§2: the censuses performed and the shots that landed. */
@@ -552,6 +563,27 @@ export class RunReport {
               })),
             },
           };
+    // spec-0147 §9: always stated, zero included — a run that granted no play
+    // says so, and a run that granted one never says it performed one.
+    const plays = {
+      plays: {
+        granted: this.plays.length,
+        performed: 0,
+        rows: this.plays.map((p) => ({
+          play: p.play,
+          premise: p.premise,
+          for: p.for,
+          granted: p.granted,
+          performed: p.performed,
+          steps: p.steps,
+          granted_steps: p.grantedSteps,
+          handed: [...p.handed],
+          bare: [...p.bare],
+          passed: p.passed,
+          detail: p.detail,
+        })),
+      },
+    };
     // spec-0134 §1/§2: present only when the path performed one.
     const counted = this.censuses.length === 0 ? {} : { census: this.censuses };
     const shot = this.shots.length === 0 ? {} : { shots: this.shots };
@@ -562,6 +594,7 @@ export class RunReport {
       ...branches,
       ...aftermath,
       ...mocked,
+      ...plays,
       ...counted,
       ...shot,
       ...party,

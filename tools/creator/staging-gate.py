@@ -134,6 +134,18 @@ derivation's binding line and the places it massed — counts a place no piece
 fills, names one, or is missing from a site-plan build. See `Subject.pre_detail`
 and `Subject.stand_ins`.
 
+**A premise no trial has held is a proof refusal** (spec-0147 §6). A play a
+campaign states is one premise the build counts and takes as true and no
+Minecraft process has yet held; the build's `validation/plays.json` lists each
+by id and hash, and this gate refuses a build that holds one the trial ledger
+does not name (`premise_is_tried`, whose body is step 4's), one reason per
+premise, in the place it refuses a build not proven completable.
+`--stage-anyway` overrides each on its own `OVERRODE` line and the token's
+`proven.premises` records the count stated, tried and untried with the digest
+of the record. A build whose manifest lists the code set of the spec and holds
+no readable record is refused too, never read as zero premises. `--coverage-only`
+does not ask: it judges the ledger of findings alone.
+
 **A campaign that took no reference pictures carries no design record**, and
 the design-record rows measure it zero: the pictures are an optional step of
 the design gate. Each row names its class by what the campaign source carries
@@ -1779,6 +1791,99 @@ def branch_run_refusals(
     return reasons, proven
 
 
+# spec-0147 §6, §8: the build's record of the premises its plays state.
+PLAYS_RECORD = "validation/plays.json"
+# The code set of the spec: a manifest that lists all five was built by an engine
+# that writes the record, so a build of it without one is unreadable, not empty.
+PLAYS_CODES = frozenset({"DW1159", "DW1160", "DW1161", "DW1162", "DW1163"})
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def premise_is_tried(premise: str) -> bool:
+    """Whether a trial has held the premise with this hash (spec-0147 §12).
+
+    The seam step 4 hangs its trial ledger on: that ledger is keyed by the
+    premise's hash, names its instrument in its own rows, and is read here. No
+    trial exists at this revision, so no premise is tried; the answer is
+    `False` for every hash, and a caller never reads a `False` here as a fact
+    about the premise itself, only as the absence of a held trial.
+    """
+    return False
+
+
+def _rests_on(row: dict) -> str:
+    """What rests on a play's premise, as the row lists it (pointers to the
+    objectives, triggers and steps that read the condition it leaves true)."""
+    rests = row.get("rests_on")
+    if not isinstance(rests, list) or not rests:
+        return "nothing the row lists"
+    return ", ".join(r if isinstance(r, str) else json.dumps(r, sort_keys=True) for r in rests)
+
+
+def premise_refusals(build: pathlib.Path) -> tuple[list[str], dict | None]:
+    """Every reason the premises a build states do not admit it, and what the
+    record established (carried into the token as `proven.premises`).
+
+    `None` for the second member means no record was owed and none was read: the
+    build's manifest does not list the code set of the spec (an engine that never
+    wrote one) and `validation/plays.json` is absent. A record that is present is
+    always read, whatever engine wrote it.
+    """
+    path = build / PLAYS_RECORD
+    engine = BuildingEngine(build)
+    owed = engine.codes is not None and PLAYS_CODES <= engine.codes
+    if not path.is_file():
+        if not owed:
+            return [], None
+        return [
+            f"premises: {PLAYS_RECORD} is absent from a build whose manifest lists the code "
+            "set of spec-0147 — the build's count of premises is unreadable, and an "
+            "unreadable count is never read as zero premises"
+        ], None
+    try:
+        raw = path.read_bytes()
+        doc = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError) as e:
+        return [f"premises: {PLAYS_RECORD} is not readable JSON ({e})"], None
+    rows = doc.get("plays") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        return [f"premises: {PLAYS_RECORD} has no `plays` list of rows — its count of premises is unreadable"], None
+    stated = doc.get("stated")
+    if stated != len(rows):
+        return [
+            f"premises: {PLAYS_RECORD} states {stated!r} play(s) and lists {len(rows)} row(s) — "
+            "a count that disagrees with its rows is unreadable"
+        ], None
+    reasons: list[str] = []
+    seen: set[str] = set()
+    tried = 0
+    for i, row in enumerate(rows):
+        pid, premise = row.get("id"), row.get("premise")
+        if not isinstance(pid, str) or not isinstance(premise, str) or not _HEX64.match(premise):
+            reasons.append(
+                f"premises: row {i} of {PLAYS_RECORD} names no play id with a 64-digit premise hash — unreadable"
+            )
+            continue
+        if pid in seen:
+            reasons.append(f"premises: {PLAYS_RECORD} lists `{pid}` twice — unreadable")
+            continue
+        seen.add(pid)
+        if premise_is_tried(premise):
+            tried += 1
+        else:
+            reasons.append(
+                f"premise untried: `{pid}` (premise {premise}) rests on {_rests_on(row)} — "
+                "no trial has held it; it is taken as true by the build and by nothing else"
+            )
+    proven = {
+        "stated": len(rows),
+        "tried": tried,
+        "untried": len(rows) - tried,
+        "plays_sha256": hashlib.sha256(raw).hexdigest(),
+    }
+    return reasons, proven
+
+
 def proof_refusals(
     fingerprint: str | None,
     run_report: pathlib.Path | None,
@@ -1895,6 +2000,10 @@ def proof_refusals(
         reasons.extend(branch_reasons)
         if branch_proven is not None:
             proven["branch_runs"] = branch_proven
+        premise_reasons, premise_proven = premise_refusals(build_tree)
+        reasons.extend(premise_reasons)
+        if premise_proven is not None:
+            proven["premises"] = premise_proven
     return reasons, proven
 
 
@@ -1910,6 +2019,11 @@ def refuse_unproven(reasons: list[str], subj: Subject, report: pathlib.Path | No
         "build that plans story worlds) and present the records, or "
         'override deliberately with `--stage-anyway "<reason>"`.',
     ]
+    if any(r.startswith("premise") for r in reasons):
+        lines.append(
+            "  A premise is a play's word the build takes as true: it is cleared by a trial that "
+            "holds it, which no engine runs yet, or looked at under the override above."
+        )
     if report is not None and report.is_file():
         with report.open("a", encoding="utf-8") as f:
             f.write("\n## REFUSED — not proven completable\n\n" + "\n".join(f"- {r}" for r in reasons) + "\n")

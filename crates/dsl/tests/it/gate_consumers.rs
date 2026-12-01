@@ -60,7 +60,10 @@ use serde_json::Value;
 /// `ShopOffer`) -> 36 (spec-0042's `open-way`) -> **11** (one `Guard` under an
 /// effect's `when`, in place of twenty-six per-verb declarations) -> 12
 /// (spec-0086's `Loop`, the eighth gate consumer: the gate is the release) ->
-/// 13 (spec-0145's `when` objective, a sixth objective kind).
+/// 13 (spec-0145's `when` objective, a sixth objective kind). spec-0147's play
+/// adds a consumer class and no declaring schema: its `given` is the one
+/// `Guard`, already counted, so the count stays 13 and the class is held by
+/// [`the_consumer_set_covers_every_declaring_type`] (11 classes).
 const GATE_SITES: usize = 13;
 
 /// The gate's fields, as they are spelled in the schema. Every site must declare
@@ -256,6 +259,12 @@ fn the_consumer_set_covers_every_declaring_type() {
         "binding: the schema walk must find `LethalVolume` carrying `Guard` under `when` \
          (spec-0088); found {holders:?}"
     );
+    assert!(
+        holders.contains("Play"),
+        "binding: the schema walk must find `Play` carrying `Guard` under `given` \
+         (spec-0147 §1); found {holders:?}"
+    );
+    let holders_seen = holders.clone();
     let types: BTreeSet<String> = gate_sites()
         .into_iter()
         .map(|((ty, _), _)| ty)
@@ -263,7 +272,8 @@ fn the_consumer_set_covers_every_declaring_type() {
         .chain(holders)
         .collect();
     println!(
-        "gate consumer binding: {} declaring types, {} consumer classes",
+        "gate consumer binding: {} declaring types, {} consumer classes; guard holders: \
+         {holders_seen:?}",
         types.len(),
         GateConsumer::COUNT
     );

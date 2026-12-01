@@ -1,0 +1,13 @@
+{
+  "code": "DW0311",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/1/steps/0/to",
+      "value": "anchor/long-hall-end"
+    }
+  ],
+  "units": [],
+  "why": "The count's walk into the east bay sent to the long hall's far end instead, which no walk from the reliquary reaches. A granted `go` is proven as a performed one; refused naming the play and the step. It declares no unit."
+}
