@@ -3,10 +3,10 @@ setblock {{pos:anchor/works-gate}} minecraft:oak_fence_gate[facing=south,in_wall
 setblock {{pos:anchor/works-urn}} minecraft:flower_pot
 setblock {{pos:anchor/works-urn}} minecraft:potted_fern keep
 execute positioned {{pos:anchor/works-urn}} run setblock ~ ~-1 ~ minecraft:chiseled_deepslate
-fill {{box:anchor/works-dais}} minecraft:deepslate_tiles
-fill {{box:anchor/works-dais}} minecraft:cracked_deepslate_tiles replace minecraft:deepslate_tiles
-execute positioned {{pos:anchor/works-urn}} run clone {{box:anchor/works-dais}} ~-6 ~-1 ~
-fill {{box:anchor/works-cage}} minecraft:glass outline
+fill {{pos:anchor/works-dais-a}} {{pos:anchor/works-dais-b}} minecraft:gray_carpet
+fill {{pos:anchor/works-dais-a}} {{pos:anchor/works-dais-b}} minecraft:moss_carpet replace minecraft:gray_carpet
+execute positioned {{pos:anchor/works-urn}} run clone {{pos:anchor/works-dais-a}} {{pos:anchor/works-dais-b}} ~-6 ~ ~
+fill {{pos:anchor/works-cage-a}} {{pos:anchor/works-cage-b}} minecraft:glass outline
 setblock {{pos:anchor/works-spring}} minecraft:water
 setblock {{pos:anchor/works-sand}} minecraft:sand
 # A line behind a test the engine does not read: it may fire or not, at any time.

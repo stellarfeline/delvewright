@@ -5352,6 +5352,39 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
         role: None,
     },
     Anchor {
+        name: "anchor/works-dais-a",
+        pos: [6, 1, LONG_HALL_WORKS_Z + 2],
+        facing: None,
+        trigger_block: None,
+        note: "one corner of the rug by the urn: lines lay it, re-lay it by a filter, and \
+               clone it",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-dais-b",
+        pos: [7, 1, LONG_HALL_WORKS_Z + 3],
+        facing: None,
+        trigger_block: None,
+        note: "the rug's other corner",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-cage-a",
+        pos: [7, 1, LONG_HALL_VAULT_Z + 4],
+        facing: None,
+        trigger_block: None,
+        note: "one corner of the vault's glass case, which a line raises on its faces",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/works-cage-b",
+        pos: [9, 3, LONG_HALL_VAULT_Z + 6],
+        facing: None,
+        trigger_block: None,
+        note: "the case's other corner",
+        role: None,
+    },
+    Anchor {
         name: "anchor/works-moth",
         pos: [8, 2, LONG_HALL_VAULT_Z + 5],
         facing: None,
@@ -5381,32 +5414,14 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
 
 /// The long hall's region anchors: `(name, from, to, block, note)`, inclusive
 /// local corners. A region with a `block` is a gate the world holds shut.
-const LONG_HALL_REGIONS: &[(&str, [i32; 3], [i32; 3], Option<&str>, &str)] = &[
-    (
-        "anchor/works-vault-door",
-        [5, 1, LONG_HALL_VAULT_Z],
-        [5, 2, LONG_HALL_VAULT_Z],
-        Some("minecraft:iron_bars"),
-        "the vault's barred door: no verb of the story opens it — one line of the \
+const LONG_HALL_REGIONS: &[(&str, [i32; 3], [i32; 3], Option<&str>, &str)] = &[(
+    "anchor/works-vault-door",
+    [5, 1, LONG_HALL_VAULT_Z],
+    [5, 2, LONG_HALL_VAULT_Z],
+    Some("minecraft:iron_bars"),
+    "the vault's barred door: no verb of the story opens it — one line of the \
          campaign's own content, run when the levers read right, fills it with air",
-    ),
-    (
-        "anchor/works-dais",
-        [6, 0, LONG_HALL_WORKS_Z + 2],
-        [7, 0, LONG_HALL_WORKS_Z + 3],
-        None,
-        "four floor cells by the urn: lines fill them, re-fill them by a filter, and \
-         clone them",
-    ),
-    (
-        "anchor/works-cage",
-        [7, 1, LONG_HALL_VAULT_Z + 4],
-        [9, 3, LONG_HALL_VAULT_Z + 6],
-        None,
-        "the vault's south-east corner: a line raises a glass case on its faces, the \
-         marker inside it",
-    ),
-];
+)];
 
 fn build_long_hall() -> Structure {
     let mut cells: BTreeMap<[i32; 3], &'static str> = BTreeMap::new();

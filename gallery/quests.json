@@ -5147,7 +5147,7 @@
               "text": "an arrow strikes the works' target dead centre",
               "verb": "learns"
             },
-            "hint": "A target is set in the works' east wall; put an arrow in its centre.",
+            "hint": "A target is set in the works' wall beside the boat pen; put an arrow in its centre.",
             "id": "obj/hit-the-target",
             "title": "Hit the target",
             "type": "when"
@@ -5170,15 +5170,29 @@
             "after": [
               "obj/stand-on-the-plate"
             ],
+            "condition": "condition/works-levers",
+            "happening": {
+              "text": "two of the works' levers are thrown and the third is left alone",
+              "verb": "learns"
+            },
+            "hint": "Two of the three levers by the trough open the vault; the third must stay down.",
+            "id": "obj/throw-the-levers",
+            "title": "Throw two levers",
+            "type": "when"
+          },
+          {
+            "after": [
+              "obj/throw-the-levers"
+            ],
             "anchor": "anchor/works-vault",
             "happening": {
               "text": "the party walks into the vault the levers opened",
               "verb": "arrives"
             },
-            "hint": "Two of the three levers by the west wall open the vault; the third must stay down.",
+            "hint": "The vault past the barred door is open.",
             "id": "obj/enter-the-vault",
             "radius": 1,
-            "title": "Open the vault",
+            "title": "Reach the vault",
             "type": "reach-anchor"
           }
         ],
@@ -5337,6 +5351,12 @@
             {
               "board": "board/hall-race",
               "type": "hide-board"
+            }
+          ],
+          "obj/throw-the-levers": [
+            {
+              "function": "works/open-vault",
+              "type": "run"
             }
           ]
         },
@@ -7109,20 +7129,6 @@
         "id": "trigger/the-count-reaches-three",
         "on": {
           "condition": "condition/count-kept",
-          "on": "when"
-        },
-        "once": true
-      },
-      {
-        "effects": [
-          {
-            "function": "works/open-vault",
-            "type": "run"
-          }
-        ],
-        "id": "trigger/works-vault",
-        "on": {
-          "condition": "condition/works-levers",
           "on": "when"
         },
         "once": true
