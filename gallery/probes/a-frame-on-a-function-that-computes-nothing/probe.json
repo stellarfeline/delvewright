@@ -1,0 +1,13 @@
+{
+  "code": "DW1173",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/frames/0/function",
+      "value": "works/open-vault"
+    }
+  ],
+  "units": [],
+  "why": "The frame is moved onto the function that opens the vault, whose one line fills a named box: a frame that covers no line bounds nothing, and is refused as a declared thing that binds nothing. It declares no unit."
+}

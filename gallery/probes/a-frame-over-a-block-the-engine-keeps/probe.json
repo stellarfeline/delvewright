@@ -1,0 +1,24 @@
+{
+  "code": "DW1150",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/frames/0/within",
+      "value": [
+        {
+          "region": {
+            "anchor": "anchor/march",
+            "extent": [
+              1,
+              0,
+              1
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "units": [],
+  "why": "The scatter function's frame is moved over the march's plate, a trap's hardware the engine keeps: a write inside the frame may land on it. Refused at the build. It declares no unit."
+}

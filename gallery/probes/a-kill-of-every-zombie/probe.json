@@ -1,0 +1,12 @@
+{
+  "code": "DW1150",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# Every zombie killed.\nkill @e[type=minecraft:zombie]\n"
+    }
+  ],
+  "units": [],
+  "why": "A function kills every zombie. The selector reaches the engine's own bodies — the waves' zombies among them — otherwise than by name, so the line is refused; a body the content made is selected by the tag it is born with. It declares no unit."
+}

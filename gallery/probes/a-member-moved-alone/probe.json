@@ -1,0 +1,12 @@
+{
+  "code": "DW1149",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# One member moved alone.\nteleport @p {{pos:anchor/works-vault}}\n"
+    }
+  ],
+  "units": [],
+  "why": "A function moves the nearest player alone into the vault. Where the party can be is what every reach proof is made of, and one member elsewhere is a state the model does not hold, so the line is refused. It declares no unit."
+}

@@ -1,0 +1,17 @@
+{
+  "code": "DW1175",
+  "patch": [
+    {
+      "doc": "content/function/hazard/scorch.mcfunction",
+      "op": "replace",
+      "value": "# Every quarter second, the east pit's scorch runs again and harms nobody.\nschedule function {{own:hazard/scorch}} 5t replace\n"
+    },
+    {
+      "doc": "content/function/hazard/kindle.mcfunction",
+      "op": "replace",
+      "value": "# The east pit's scorch begins.\nfunction {{own:hazard/scorch}}\n"
+    }
+  ],
+  "units": [],
+  "why": "The east pit is dealt by the content, and both lines that harm in it are taken out: the scorch no longer damages its caught members and the kindling makes no arrow. A volume the content deals in which nothing harms is a declared thing that does nothing, and is refused. It declares no unit."
+}

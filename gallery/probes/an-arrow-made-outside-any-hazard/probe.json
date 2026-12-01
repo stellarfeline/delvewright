@@ -1,0 +1,12 @@
+{
+  "code": "DW1174",
+  "patch": [
+    {
+      "doc": "content/function/works/supply.mcfunction",
+      "op": "replace",
+      "value": "# What the works hands the party and what it makes there, each read as the story's own effect would be.\ngive @a minecraft:arrow 8\ngive @a minecraft:amethyst_shard 1\neffect give @a minecraft:haste 30 0\nsummon minecraft:lightning_bolt {{pos:anchor/works-rod}}\nsummon minecraft:marker {{pos:anchor/works-moth}} {Tags:[\"works_moth\"]}\nsummon minecraft:oak_boat {{pos:anchor/works-pen}}\n# Behind a test the engine does not read: a slowing and a second bolt that may come at any time.\nexecute if entity @a run effect give @a minecraft:slowness 3 0\nexecute if entity @a run summon minecraft:lightning_bolt {{pos:anchor/works-rod}}\n# An arrow made where no hazard is declared.\nsummon minecraft:arrow {{pos:anchor/works-rod}}\n"
+    }
+  ],
+  "units": [],
+  "why": "The works' supply makes an arrow in the vault's corner, which no volume the content deals covers. A striking body is admitted only inside such a volume, so the build refuses the line at the place it names. It declares no unit."
+}

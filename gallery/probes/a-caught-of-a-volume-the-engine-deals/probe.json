@@ -1,0 +1,12 @@
+{
+  "code": "DW1146",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# The west pit's caught members hurt.\nexecute as {{caught:lethal/west-pit}} run damage @s 4\n"
+    }
+  ],
+  "units": [],
+  "why": "A function aims at the members the west pit has caught. The west pit is dealt by the engine, which kills whoever it catches, so no name stands for its caught members. It declares no unit."
+}

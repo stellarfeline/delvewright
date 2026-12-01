@@ -1,0 +1,12 @@
+{
+  "code": "DW1149",
+  "patch": [
+    {
+      "doc": "content/function/works/open-vault.mcfunction",
+      "op": "replace",
+      "value": "# The vault's door, opened by one line once the works' levers read two thrown and one left alone.\nfill {{box:anchor/works-vault-door}} minecraft:air destroy\n"
+    }
+  ],
+  "units": [],
+  "why": "The vault's door is filled with air in `destroy` mode, which drops what it breaks as items a member can pick up: a write of holdings whose stacks are the game's own. Refused at the line. It declares no unit."
+}

@@ -1,0 +1,27 @@
+{
+  "code": "DW1172",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/frames/-",
+      "value": {
+        "function": "works/scatter",
+        "within": [
+          {
+            "region": {
+              "anchor": "anchor/works-vault",
+              "extent": [
+                1,
+                0,
+                1
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "units": [],
+  "why": "The scatter function is given a second frame. One function has one frame, so the second entry is refused at its pointer. It declares no unit."
+}
