@@ -292,7 +292,53 @@ fn a_lever_water_may_flow_into_is_no_entry() {
     println!("{code}: {m}");
     assert_eq!(code, "DW1157");
     assert!(m.contains("may flow here"), "{m}");
+    // The pour is dated by the talk's bundle, so its spread is a frame dated
+    // by the write that causes it — absent until the talk — and the cell is
+    // still one a frame may stand over: an entry's cell is opaque at any
+    // date.
+    assert!(
+        m.contains("has fired"),
+        "the flow is dated by its cause: {m}"
+    );
     // The same lever with nothing poured is an entry.
     let dry = build(&dir, &campaign(&[THROWN], OPEN));
     assert_eq!(verdict(&dry), "ok");
+}
+
+/// spec-0148 §7.1 with §8.4: an entry's cell is opaque where any frame may
+/// ever stand over it, of any origin — here the reach of a solid body the
+/// content makes. A plate on the roof and a boat a function makes on it:
+/// the conditions ledger reads the clause opaque, naming the boat; with no
+/// boat the same clause is an entry. The condition is asked by nothing, so
+/// the build stands and the ledger is what says it.
+#[test]
+fn a_plate_a_solid_body_may_stand_on_is_no_entry() {
+    use delvec::compiler::authored::content;
+    const ROOF: [i32; 3] = [5, 5, 5];
+    let dir = prefabs_with("entry-boat", &[("plate-roof", ROOF)]);
+    let nbt = dir.join("hello-room.nbt");
+    let mut s = Structure::read(&std::fs::read(&nbt).unwrap()).unwrap();
+    plate(&mut s, ROOF);
+    std::fs::write(&nbt, s.write()).unwrap();
+    let quests = crate::content_space::quests_doc(
+        &format!("{OPEN}, {}", crate::content_space::RUN),
+        "anchor/exit",
+        r#", "conditions": [ { "id": "condition/c", "subject": "party",
+             "test": ["if block {{pos:plate-roof}} minecraft:stone_pressure_plate[powered=true]"] } ]"#,
+    );
+    let reading = |body: &str| {
+        let mut c = parse_hw(&quests);
+        delvec::compiler::condition::install(&mut c);
+        let inputs = crate::content_space::inputs(body);
+        content::install_reads(&mut c, &content::from_inputs(&inputs));
+        let r = try_build(&c, &dir, &inputs);
+        let conds = json(&r, "validation/conditions.json");
+        println!("`{}`: {}", body.trim(), conds["rows"][0]["clauses"][0]);
+        conds["rows"][0]["clauses"][0].clone()
+    };
+    let bare = reading("say nothing\n");
+    assert_eq!(bare["reading"], "entry", "{bare}");
+    let boat = reading("summon minecraft:oak_boat {{pos:plate-roof}}\n");
+    assert_eq!(boat["reading"], "opaque", "{boat}");
+    assert!(boat.to_string().contains("oak_boat"), "{boat}");
 }

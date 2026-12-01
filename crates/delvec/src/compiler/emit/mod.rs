@@ -572,9 +572,6 @@ fn emit_all(
         }
     };
     crate::compiler::notes::mark("closure: done");
-    // spec-0148 §7.1: each entry atom judged against the world as assembled
-    // and the account, once, for the conditions ledger and the binding line.
-    let entry_judged = crate::compiler::entry::judge(plan, &assembled.blocks);
     // Advisory findings the replay raised (`DW0353` gate-region collisions,
     // `DW0354` broken block support) — reported by the caller, never fatal.
     // Advisory findings the PLACEMENT stage raised (`DW0498`: a pool draw that
@@ -934,6 +931,11 @@ fn emit_all(
             None => plan,
         }
     };
+    // spec-0148 §7.1: each entry atom judged against the world as assembled
+    // and the whole account — every frame, at any date and of any origin, a
+    // solid body's reach among them — once, for the conditions ledger and
+    // the binding line.
+    let entry_judged = crate::compiler::entry::judge(plan, &assembled.blocks);
 
     // ---- the links the route proof takes (spec-0083 §3.4) ----
     //
