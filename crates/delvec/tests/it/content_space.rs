@@ -529,3 +529,41 @@ fn water_laid_by_the_story_floods_the_floor_only_after_its_line() {
     eprintln!("{code}: {msg}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// --- a solid body the content makes ---------------------------------------------
+
+/// **A solid body the content makes is admitted, bounded by where it may
+/// stand** (spec-0148 §8.4): a boat — `solid` in the body table — made in
+/// the room is a frame over every cell its free-body reach covers, so the
+/// walk across the room is refused, naming the line that makes it; the same
+/// boat made on the roof, off every way the party walks, builds. Before this
+/// reading the line was refused as `DW1149` wherever it stood.
+#[test]
+fn a_solid_body_the_content_makes_is_bounded_by_where_it_may_stand() {
+    let dir = prefabs_with(
+        "boat",
+        &[("anchor/well", [5, 1, 3]), ("anchor/roof", [5, 5, 5])],
+    );
+    let c = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    let in_room = "summon minecraft:oak_boat {{pos:anchor/well}}\n";
+    let checked = content::check(
+        &c,
+        &PrefabRegistry::load_dir(&dir).unwrap(),
+        &content::from_inputs(&inputs(in_room)),
+    )
+    .0;
+    assert!(
+        checked.iter().all(|d| d.code.as_str() != "DW1149"),
+        "a solid body is admitted at its line: {checked:?}"
+    );
+    let (code, msg) = message(try_build(&c, &dir, &inputs(in_room)));
+    assert!(
+        msg.contains("the solid `minecraft:oak_boat`") && msg.contains(FILE),
+        "{code}: the walk is refused naming the boat's line: {msg}"
+    );
+    eprintln!("{code}: {msg}");
+    let on_roof = "summon minecraft:oak_boat {{pos:anchor/roof}}\n";
+    let r = try_build(&c, &dir, &inputs(on_roof));
+    assert_eq!(verdict(&r), "ok", "{:?}", r.err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
