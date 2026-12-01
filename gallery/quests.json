@@ -1208,6 +1208,17 @@
             "note": "The count slip left on the floor."
           },
           {
+            "body": "actor/hall-moth",
+            "do": "strike-body",
+            "granted": true,
+            "note": "The moth struck with the blade's flat, and a second feather shaken loose: granted, for where it flies is the moth's.",
+            "with": "minecraft:iron_sword",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:feather"
+            }
+          },
+          {
             "do": "wait",
             "note": "The Count marks its third.",
             "ticks": 20
