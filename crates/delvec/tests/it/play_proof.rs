@@ -27,11 +27,11 @@ fn raced(clause: &str) -> Value {
 }
 
 /// The clause [`raced`] holds by default.
-const CLAUSE: &str = "if score #laps own.race matches 3..";
+pub(crate) const CLAUSE: &str = "if score #laps own.race matches 3..";
 
 /// The green play: walk to the latch, look at the keeper, take the blade,
 /// use the floor of the keep with it, wait.
-fn the_play() -> Value {
+pub(crate) fn the_play() -> Value {
     json!({
         "id": "play/run-the-laps",
         "given": {"requires_flags": ["flag/talked"]},
@@ -49,7 +49,12 @@ fn the_play() -> Value {
 
 /// The hello-world campaign whose exit waits on `condition/raced` (`clause`)
 /// that `play` states, with `edit` applied to the quests document.
-fn campaign(name: &str, play: Value, clause: &str, edit: impl FnOnce(&mut Value)) -> PathBuf {
+pub(crate) fn campaign(
+    name: &str,
+    play: Value,
+    clause: &str,
+    edit: impl FnOnce(&mut Value),
+) -> PathBuf {
     let dir = cond_campaign(&format!("proof-{name}"), raced(clause), |q| {
         q["content"]["plays"] = json!([play]);
         q["content"]["quests"][0]["objectives"][1] = json!({
@@ -161,7 +166,12 @@ fn a_play_is_proven_where_it_is_performed() {
         .find(|l| l.starts_with("premises:") || l.contains(" premises: "));
     let premises = premises.unwrap_or_else(|| panic!("no premises line:\n{}", b.text));
     println!("{premises}");
-    assert!(premises.contains("1 stated, 0 tried, 1 untried — staging refuses this build"));
+    assert!(
+        premises.contains(
+            "premises: 1 stated — 0 tried, 0 red, 1 untried — staging refuses this build"
+        ),
+        "{premises}"
+    );
 
     // The record (spec-0147 §8): the layout the staging gate reads.
     let p = &b.plays;

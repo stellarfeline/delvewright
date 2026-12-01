@@ -425,6 +425,23 @@ fn no_source_file_outside_the_resolver_matches_an_entry_anchor_name() {
             "j[\"source_cells\"][0][\"class\"], \"entry\"",
             "the signal ledger's test reading that behaviour class back",
         ),
+        // Arrived with the trial's watch (spec-0149 §5), which this sweep
+        // predates: `entry` is the count of watched cells left out as an
+        // entry's own — the same behaviour class of a block a player's input
+        // sets — in the plan's `watch` object. It is asked of a cell, never of
+        // an anchor.
+        (
+            "pack.rs",
+            "\"entry\": w.count(Excluded::Entry),",
+            "the trial plan's count of watched cells that are an entry's own \
+             (a block a player's input sets), a different vocabulary from an \
+             anchor's name",
+        ),
+        (
+            "cli.rs",
+            "e += n(\"entry\");",
+            "`delvec trial`'s binding line reading that count back from the plan",
+        ),
     ];
 
     // The package's sources: the compiler and the binary that mounts it.

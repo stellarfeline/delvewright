@@ -1,4 +1,4 @@
-// MineflayerExecutor: the death loop: a lethal volume's trials.
+// MineflayerExecutor: the death loop: a lethal volume's cases.
 
 import type { KillStep, Step, Vec3Tuple } from "../critical-path.ts";
 import { BotDeathError, formatDeathPos } from "../death.ts";
@@ -16,14 +16,14 @@ import {
   lethalStepCost,
   spanStepCost,
   nearLip,
-  openLethalTrial,
+  openLethalCase,
   seatAtRespawn,
   stakesDropped,
   tableAnchor,
   termKey,
   type Box,
   type DeathPlan,
-  type LethalTrial,
+  type LethalCase,
 } from "../death-loop.ts";
 import { delay } from "./connection.ts";
 import { LEDGER_POLL_MS } from "./score.ts";
@@ -54,7 +54,7 @@ const MARKER_RETIRE_TIMEOUT_MS = 5_000;
  * of tracked non-player entities to stop changing — and a count can be perfectly
  * steady at one while the stake's own pair (an `interaction` and the glowing
  * `item_display` that stands with it) is still on its way over the wire. The
- * trial then reported "no recovery stake stands at the anchor" about a stake that
+ * case then reported "no recovery stake stands at the anchor" about a stake that
  * did, intermittently, on whichever volume the run happened to reach first.
  *
  * An intermittent red is an under-specified test: the thing to wait for is the
@@ -98,7 +98,7 @@ export const methods = {
   /**
    * **Which staged volumes are live for the next walk leg** (spec-0088 §8): put
    * every term of each staged volume's gate to the server through the one
-   * term-asking the stake trial uses ({@link askTerm}), and exclude the region
+   * term-asking the stake case uses ({@link askTerm}), and exclude the region
    * of every volume whose gate reads open. A term the server answers neither way
    * excludes the region — the conservative direction — and a `[lethal]` line
    * says so.
@@ -130,13 +130,13 @@ export const methods = {
   },
 
   /** Every walk into a lethal volume this run made, and what it observed. */
-  deathLoopTrials(this: MineflayerExecutor): readonly LethalTrial[] {
-    return this.lethalTrials;
+  deathLoopCases(this: MineflayerExecutor): readonly LethalCase[] {
+    return this.lethalCases;
   },
 
-  /** How many of {@link deathLoopTrials} ran to their own end. */
-  deathLoopTrialsFinished(this: MineflayerExecutor): number {
-    return this.lethalTrialsFinished;
+  /** How many of {@link deathLoopCases} ran to their own end. */
+  deathLoopCasesFinished(this: MineflayerExecutor): number {
+    return this.lethalCasesFinished;
   },
 
   /** Why the stage did not run, when it did not. `undefined` means it ran. */
@@ -152,7 +152,7 @@ export const methods = {
    * a player whose feet cell is one outside the box ({@link volumeReachesCell},
    * the cell-shaped reading of {@link bodyInVolume}). Excluding only the box left
    * the shell of cells the volume still reaches open to every walk, and the bot
-   * duly died on one: the gallery's east-pit trial opened with the bot parked at
+   * duly died on one: the gallery's east-pit case opened with the bot parked at
    * `[2, 65, 5]` and it was killed at `[3.85, 65.00, 5.14]` by the WEST pit,
    * which the stage then had to report against the east pit's declared volume.
    */
@@ -166,12 +166,12 @@ export const methods = {
    * **The stage.** Walk into every declared lethal volume, die there, and assert
    * every consequence the campaign promised from what was OBSERVED.
    *
-   * One trial per declared volume, and the loop is self-restoring: collecting the
-   * stake puts the purse back, so the next volume's trial starts from a full
+   * One case per declared volume, and the loop is self-restoring: collecting the
+   * stake puts the purse back, so the next volume's case starts from a full
    * ledger rather than from a zero the previous death left. A volume already
    * tried at a step boundary ({@link afterStep}) is not tried again;
    * every other one is tried here, after the path, whether or not it can still
-   * be reached — a trial that cannot is that volume's failure, never a skip.
+   * be reached — a case that cannot is that volume's failure, never a skip.
    */
   async runDeathLoop(this: MineflayerExecutor): Promise<void> {
     this.stageNow = "death-loop";
@@ -194,12 +194,12 @@ export const methods = {
     }
   },
 
-  /** Arm the death loop's trials at the critical path's step boundaries. */
+  /** Arm the death loop's cases at the critical path's step boundaries. */
   armDeathLoopOnPath(this: MineflayerExecutor): void {
     this.deathLoopOnPath = true;
   },
 
-  /** One trial of `volume`, recorded as run `at` this point of the run. */
+  /** One case of `volume`, recorded as run `at` this point of the run. */
   async triedAt(
     this: MineflayerExecutor,
     plan: DeathPlan,
@@ -207,10 +207,10 @@ export const methods = {
     at: string,
   ): Promise<void> {
     this.deathLoopTried.add(volume.id);
-    const before = this.lethalTrials.length;
-    await this.lethalTrial(plan, volume);
-    for (const t of this.lethalTrials.slice(before)) t.at = at;
-    this.lethalTrialsFinished += 1;
+    const before = this.lethalCases.length;
+    await this.lethalCase(plan, volume);
+    for (const t of this.lethalCases.slice(before)) t.at = at;
+    this.lethalCasesFinished += 1;
   },
 
   /**
@@ -223,14 +223,14 @@ export const methods = {
    * the path ({@link runDeathLoop}), where it fails if it cannot be reached.
    *
    * The boundary is put back as the path left it: the watch ledger counts the
-   * path's own walks only, so it is disarmed for the trials; every
-   * player-scope stake ledger the trials staged is set back to what the path
+   * path's own walks only, so it is disarmed for the cases; every
+   * player-scope stake ledger the cases staged is set back to what the path
    * had made it; and the bot walks back to the cell it stood at, so the next
    * leg starts where it was proven.
    */
   async afterStep(this: MineflayerExecutor, index: number, done: Step): Promise<void> {
     // The journal at every quest this step started (`journal.ts`), read before
-    // any trial moves the bot.
+    // any case moves the bot.
     await this.judgeJournalStarts(index);
     await this.boundaryHook?.(index);
     const plan = this.deathPlan;
@@ -268,10 +268,10 @@ export const methods = {
     const armed = watch.armed;
     watch.armed = false;
     // What the path has made each player-scope stake ledger, to put back after
-    // the trials. A ledger the bot holds no score in is `null`: the display
+    // the cases. A ledger the bot holds no score in is `null`: the display
     // slot a value is read through reports only a holder that HAS a score, so
     // its presence is asked as a term first, and it is given a score of 0 for
-    // the trials to stage and reset to no score after them.
+    // the cases to stage and reset to no score after them.
     const ledgers = new Map<string, number | null | undefined>();
     for (const s of plan.stakes) {
       const objective = s.currency.objective;
@@ -295,17 +295,17 @@ export const methods = {
     try {
       for (const v of due) await this.triedAt(plan, v, `after step ${index} (${step})`);
       if (this.death !== undefined) await this.recoverFromDeath();
-      const crushBefore = this.crushTrials.length;
+      const crushBefore = this.crushCases.length;
       if (crushDue.length > 0) {
         this.stageNow = "crush-death";
         for (const g of crushDue) {
-          await this.crushTrial(plan, g, index, `after step ${index} (${step})`);
+          await this.crushCase(plan, g, index, `after step ${index} (${step})`);
           if (this.death !== undefined) await this.recoverFromDeath();
         }
         this.stageNow = "death-loop";
       }
       // Nothing was entered here: no walk back is owed.
-      const entered = due.length > 0 || this.crushTrials.length > crushBefore;
+      const entered = due.length > 0 || this.crushCases.length > crushBefore;
       for (const [objective, value] of ledgers) {
         if (value === undefined || this.myScore(objective) === value) continue;
         const refusal = await this.refusalOf(
@@ -401,7 +401,7 @@ export const methods = {
    * meets an encounter.**
    *
    * Neither is a leg the compiler measured, and the deaths before each (the
-   * die-retry stage's before the approach, the trial's own before the walk back)
+   * die-retry stage's before the approach, the case's own before the walk back)
    * re-seat every `respawns_on_rest` wave. Every wave the delve has put back since
    * this run cleared it ({@link reseatedWaves}) is read if its seating is owed a
    * reading and staged away, by {@link meetReseatedWaves}, BEFORE the walk: the
@@ -418,16 +418,16 @@ export const methods = {
     label: string,
     dest: Vec3Tuple | undefined,
     destName: string,
-    purse?: { readonly plan: DeathPlan; readonly trial: LethalTrial },
+    purse?: { readonly plan: DeathPlan; readonly deathCase: LethalCase },
     range = 1,
   ): Promise<{ readonly kind: "staging" | "walk"; readonly why: string } | undefined> {
     const deaths = this.deathSeq;
     const ledger = new Map(
-      (purse?.trial.wagers ?? []).map((w) => [w.objective, this.myScore(w.objective)] as const),
+      (purse?.deathCase.wagers ?? []).map((w) => [w.objective, this.myScore(w.objective)] as const),
     );
     try {
       await this.meetReseatedWaves(label);
-      if (purse !== undefined) await this.takeBackBounties(purse.plan, purse.trial, ledger);
+      if (purse !== undefined) await this.takeBackBounties(purse.plan, purse.deathCase, ledger);
     } catch (err) {
       if (err instanceof BotDeathError) return undefined;
       return {
@@ -457,13 +457,13 @@ export const methods = {
    * The walk back from the respawn seat to the place a death left, through
    * {@link walkPastReseated} — the death that respawned the bot re-seated every
    * `respawns_on_rest` wave. `false` when it did not arrive; a death on the way or
-   * a wave it could not stage away is the trial's `walkBackFailure`.
+   * a wave it could not stage away is the case's `walkBackFailure`.
    */
   async walkBackToStake(
     this: MineflayerExecutor,
     plan: DeathPlan,
     volume: string,
-    trial: LethalTrial,
+    deathCase: LethalCase,
     anchor: Vec3Tuple,
   ): Promise<boolean> {
     const deathsBack = this.deathSeq;
@@ -471,7 +471,7 @@ export const methods = {
       `death-loop walk back to the place at the near lip`,
       anchor,
       "the place at the near lip",
-      { plan, trial },
+      { plan, deathCase },
     );
     if (back !== undefined || this.deathSeq !== deathsBack) {
       const died = this.deathSeq !== deathsBack ? this.lastDeath : undefined;
@@ -479,7 +479,7 @@ export const methods = {
         // The walk back met something on the way, which says nothing about where
         // the stake was placed: its own failure, never "the walk back could not
         // be made".
-        trial.walkBackFailure =
+        deathCase.walkBackFailure =
           died !== undefined
             ? `the bot died at ${formatDeathPos(died.position)} on the walk back from the ` +
               `respawn seat to [${anchor.join(", ")}]` +
@@ -488,11 +488,11 @@ export const methods = {
       }
       process.stderr.write(
         `[death-loop] ${volume}: the walk back to [${anchor.join(", ")}] failed: ` +
-          `${trial.walkBackFailure ?? back?.why ?? "?"}\n`,
+          `${deathCase.walkBackFailure ?? back?.why ?? "?"}\n`,
       );
       return false;
     }
-    trial.walkedBack = true;
+    deathCase.walkedBack = true;
     return true;
   },
 
@@ -557,24 +557,24 @@ export const methods = {
   },
 
   /** One volume: approach, step in, die, and assert the aftermath. */
-  async lethalTrial(this: MineflayerExecutor, plan: DeathPlan, volume: DeathPlan["volumes"][number]): Promise<void> {
+  async lethalCase(this: MineflayerExecutor, plan: DeathPlan, volume: DeathPlan["volumes"][number]): Promise<void> {
     const bot = this.requireBot();
-    // A trial NEVER opens over an unrecovered death. `stepInto` rethrows the death
-    // latch on its first line, so a bot still lying dead from the previous trial's
-    // walk back never takes a step, never dies again, and the trial then reports
+    // A case NEVER opens over an unrecovered death. `stepInto` rethrows the death
+    // latch on its first line, so a bot still lying dead from the previous case's
+    // walk back never takes a step, never dies again, and the case then reports
     // that the bot stood in this volume and survived it — a verdict about a delve,
     // produced by the harness leaving its own bot on the death screen. The
-    // previous trial's `deathPos` would also be read as this one's.
+    // previous case's `deathPos` would also be read as this one's.
     if (this.death !== undefined) {
       process.stderr.write(
-        `[death-loop] ${volume.id}: the bot was still dead when this trial opened — ` +
+        `[death-loop] ${volume.id}: the bot was still dead when this case opened — ` +
           `recovering before the approach, because a corpse cannot walk into anything\n`,
       );
       await this.recoverFromDeath();
     }
     // spec-0088: a volume live from a story stage is entered only when its gate
-    // reads open. Shut, the trial records why and is not entered; unread, it
-    // establishes nothing, and that is the trial's failure.
+    // reads open. Shut, the case records why and is not entered; unread, it
+    // establishes nothing, and that is the case's failure.
     if (volumeIsStaged(volume)) {
       const answers = new Map<string, boolean | undefined>();
       for (const t of volume.gate.terms) {
@@ -582,16 +582,16 @@ export const methods = {
       }
       const verdict = volumeGateVerdict(volume, (t) => answers.get(termKey(t)));
       if (verdict.kind !== "open") {
-        const trial = openLethalTrial(volume, volume.region.lo, []);
+        const deathCase = openLethalCase(volume, volume.region.lo, []);
         if (verdict.kind === "shut") {
-          trial.notLiveAtTrial = verdict.why;
+          deathCase.notLiveAtCase = verdict.why;
           process.stderr.write(
-            `[death-loop] ${volume.id}: not live at trial — ${verdict.why}; not entered\n`,
+            `[death-loop] ${volume.id}: not live at case — ${verdict.why}; not entered\n`,
           );
         } else {
-          trial.abandoned = `whether this staged volume is live could not be read — ${verdict.why}`;
+          deathCase.abandoned = `whether this staged volume is live could not be read — ${verdict.why}`;
         }
-        this.lethalTrials.push(trial);
+        this.lethalCases.push(deathCase);
         return;
       }
     }
@@ -606,29 +606,29 @@ export const methods = {
       // Every cell of the declared box is filled by a block. That is a finding
       // about the campaign — nothing can ever die in this volume — and it is
       // stated as one rather than by driving at a wall for ten seconds.
-      const trial = openLethalTrial(volume, volume.region.lo, []);
-      trial.abandoned =
+      const deathCase = openLethalCase(volume, volume.region.lo, []);
+      deathCase.abandoned =
         `no cell of the declared volume [${volume.region.lo.join(", ")}]..` +
         `[${volume.region.hi.join(", ")}] can hold a body: every one of them is filled by a ` +
         `block, so nothing can ever be inside this volume for it to kill`;
-      this.lethalTrials.push(trial);
+      this.lethalCases.push(deathCase);
       return;
     }
-    const trial = openLethalTrial(volume, entryCell, []);
-    this.lethalTrials.push(trial);
+    const deathCase = openLethalCase(volume, entryCell, []);
+    this.lethalCases.push(deathCase);
     // What this death PROMISES each stake: each `drop-stake` carries its own
     // `when`, so a stake under an open gate is forfeited and one under a shut gate
     // is kept — and both are asserted.
-    await this.wagerStakes(plan, trial, candidates);
-    for (const w of trial.wagers.filter((x) => !x.forfeits)) {
+    await this.wagerStakes(plan, deathCase, candidates);
+    for (const w of deathCase.wagers.filter((x) => !x.forfeits)) {
       process.stderr.write(
         `[death-loop] ${volume.id}: \`${w.stake}\` is KEPT by this death — ${w.keptBecause}; ` +
           `its ledger is asserted unchanged across the death\n`,
       );
     }
-    for (const g of trial.gateUnread) {
+    for (const g of deathCase.gateUnread) {
       process.stderr.write(
-        `[death-loop] ${volume.id}: \`${g.stake}\` — ${g.why}; this trial cannot assert it\n`,
+        `[death-loop] ${volume.id}: \`${g.stake}\` — ${g.why}; this case cannot assert it\n`,
       );
     }
     // The near lip: the cell the placement table already proved is the reachable
@@ -641,8 +641,8 @@ export const methods = {
         `[${entryCell.join(", ")}] to die there via the near lip ` +
         `${lip ? `[${lip.join(", ")}]` : "(none — the build declares no placement row)"}` +
         `${
-          trial.wagers.length > 0
-            ? `; expecting ${trial.wagers.length} wager(s): ${trial.wagers
+          deathCase.wagers.length > 0
+            ? `; expecting ${deathCase.wagers.length} wager(s): ${deathCase.wagers
                 .map((w) => `${w.stake} on ${w.objective} (${w.forfeits ? "forfeit" : "kept"})`)
                 .join(", ")}`
             : ""
@@ -653,7 +653,7 @@ export const methods = {
     // Staged to a known balance, so the forfeit takes something (see
     // `stagedBalance`), and staged again at the lip below: a body the approach
     // stages away pays its bounty into the same purse.
-    await this.stageWagers(plan, trial);
+    await this.stageWagers(plan, deathCase);
 
     // --- the walk toward the volume ----------------------------------------
     // Armed BEFORE the approach, not between the approach and the step in. The
@@ -676,31 +676,31 @@ export const methods = {
     );
     if (fault?.kind === "staging") {
       // A wave on the way that could not be removed: walking on into it is how the
-      // bot died here before, so the trial stops and says why.
+      // bot died here before, so the case stops and says why.
       this.wordWatch = undefined;
-      trial.approachFailure = fault.why;
+      deathCase.approachFailure = fault.why;
       return;
     }
     if (fault?.kind === "walk") navFault = fault.why;
     // Every death from here to the step in is the approach's — unless the body is
     // in the volume's reach, which is the event under test (see above).
     const approachDeaths = this.deathSeq;
-    if (this.bodyInside(volume.region)) trial.enteredVolume = true;
+    if (this.bodyInside(volume.region)) deathCase.enteredVolume = true;
     if (navFault === undefined && this.deathSeq === deathsBefore) {
-      await this.stageWagers(plan, trial);
+      await this.stageWagers(plan, deathCase);
     }
     // The one leg of the whole run that is ALLOWED into the hazard — skipped when
     // the approach already delivered the death.
     if (navFault === undefined && this.deathSeq === deathsBefore) {
       this.lethalExclusionSuspended = true;
       try {
-        const walkIn = await this.stepInto(volume.region, entryCell, trial);
+        const walkIn = await this.stepInto(volume.region, entryCell, deathCase);
         if (walkIn === "blocked" && this.deathSeq === deathsBefore) {
-          // A death on the way to a way in ends the search: it is the trial's
+          // A death on the way to a way in ends the search: it is the case's
           // death to judge, and no further walk in follows it.
           await this.jumpInApproach(volume.region, volume.id, () =>
             this.deathSeq === deathsBefore
-              ? this.stepInto(volume.region, entryCell, trial)
+              ? this.stepInto(volume.region, entryCell, deathCase)
               : Promise.resolve("died" as const),
           );
         }
@@ -729,8 +729,8 @@ export const methods = {
             if (err instanceof BotDeathError) return true;
             throw err;
           });
-    trial.deathPos = this.death?.position ? [...this.death.position] : undefined;
-    trial.wordingSeen = this.wordWatch?.seen === true;
+    deathCase.deathPos = this.death?.position ? [...this.death.position] : undefined;
+    deathCase.wordingSeen = this.wordWatch?.seen === true;
     this.wordWatch = undefined;
     // Credited when the volume's own selector would have matched the body —
     // `bodyInVolume`, the server's rule, asked of the exact position. That is
@@ -738,7 +738,7 @@ export const methods = {
     // disowns one, and it is a sharper answer than this branch's first one
     // (`inBox(deathPos, keepOut)`), which asked whether SOME position in the
     // body's cell could have met the volume.
-    const inside = trial.deathPos !== undefined && bodyInVolume(trial.deathPos, volume.region);
+    const inside = deathCase.deathPos !== undefined && bodyInVolume(deathCase.deathPos, volume.region);
     // …and whether the body was ever IN the volume is a different question,
     // asked of the feet.
     //
@@ -747,22 +747,22 @@ export const methods = {
     // one cell out from a face is matched by the selector and never had its feet
     // in the hole — so reading `inside` here reports it as having stood in the
     // volume, which is exactly the distinction
-    // {@link LethalTrial.enteredVolume} was added to make (*the volume did not
+    // {@link LethalCase.enteredVolume} was added to make (*the volume did not
     // kill what was in it* against *nothing was ever in it*). The walk sets it
     // from `feetInside(volume.region)`, a cell test, and so does this: the block
     // a body is in is the FLOOR of its position.
-    if (observed && trial.deathPos !== undefined) {
-      const feet = trial.deathPos.map(Math.floor) as unknown as Vec3Tuple;
-      if (inBox(feet, volume.region)) trial.enteredVolume = true;
+    if (observed && deathCase.deathPos !== undefined) {
+      const feet = deathCase.deathPos.map(Math.floor) as unknown as Vec3Tuple;
+      if (inBox(feet, volume.region)) deathCase.enteredVolume = true;
     }
-    trial.died = observed && inside;
+    deathCase.died = observed && inside;
     if (navFault !== undefined) {
-      trial.abandoned = navFault;
+      deathCase.abandoned = navFault;
       return;
     }
     if (observed && !inside && approachDeaths > deathsBefore) {
       const died = this.lastDeath;
-      trial.approachFailure =
+      deathCase.approachFailure =
         `the bot died at ${formatDeathPos(died?.position)} on its way to ` +
         `${lip ? `the near lip [${lip.join(", ")}]` : "the volume"}, outside the reach of the ` +
         `declared volume [${volume.region.lo.join(", ")}]..[${volume.region.hi.join(", ")}]` +
@@ -770,18 +770,18 @@ export const methods = {
       return;
     }
     if (observed && !inside) {
-      trial.abandoned =
-        `the bot died at ${formatDeathPos(trial.deathPos)}, which is OUTSIDE the reach of ` +
+      deathCase.abandoned =
+        `the bot died at ${formatDeathPos(deathCase.deathPos)}, which is OUTSIDE the reach of ` +
         `the declared volume [${volume.region.lo.join(", ")}]..[${volume.region.hi.join(", ")}] ` +
         `— a body there is not one this volume's own selector can match, so that death is ` +
         `not this volume's kill and is not credited as one`;
       return;
     }
-    if (!trial.died) {
+    if (!deathCase.died) {
       // Nothing downstream is meaningful, and every field stays at its honest
       // default so the report cannot read as if it had checked them.
       process.stderr.write(
-        trial.enteredVolume
+        deathCase.enteredVolume
           ? `[death-loop] ${volume.id}: the bot is standing in the volume and is still alive\n`
           : `[death-loop] ${volume.id}: the bot never got its feet inside the volume, so the ` +
             `volume was not exercised — this says nothing about whether it kills\n`,
@@ -789,30 +789,30 @@ export const methods = {
       return;
     }
     process.stderr.write(
-      `[death-loop] ${volume.id}: died at ${formatDeathPos(trial.deathPos)}` +
-        `; the volume's own line ${trial.wordingSeen ? "reached" : "did NOT reach"} the player\n`,
+      `[death-loop] ${volume.id}: died at ${formatDeathPos(deathCase.deathPos)}` +
+        `; the volume's own line ${deathCase.wordingSeen ? "reached" : "did NOT reach"} the player\n`,
     );
 
     // --- the respawn -------------------------------------------------------
     await this.recoverFromDeath();
     const p = bot.entity?.position;
-    trial.respawnPos = p ? [p.x, p.y, p.z] : undefined;
+    deathCase.respawnPos = p ? [p.x, p.y, p.z] : undefined;
     const seat =
-      trial.respawnPos === undefined ? undefined : seatAtRespawn(plan.seats, trial.respawnPos);
-    trial.respawnSeat = seat === undefined ? undefined : plan.seats[seat]?.label;
+      deathCase.respawnPos === undefined ? undefined : seatAtRespawn(plan.seats, deathCase.respawnPos);
+    deathCase.respawnSeat = seat === undefined ? undefined : plan.seats[seat]?.label;
     if (seat !== undefined) {
-      trial.expectedAnchor = tableAnchor(plan, seat, volume.id);
+      deathCase.expectedAnchor = tableAnchor(plan, seat, volume.id);
     }
     process.stderr.write(
       `[death-loop] ${volume.id}: respawned at ` +
-        `${trial.respawnPos ? `[${trial.respawnPos.map((n) => n.toFixed(2)).join(", ")}]` : "?"} ` +
-        `(${trial.respawnSeat ?? "NO declared seat"})\n`,
+        `${deathCase.respawnPos ? `[${deathCase.respawnPos.map((n) => n.toFixed(2)).join(", ")}]` : "?"} ` +
+        `(${deathCase.respawnSeat ?? "NO declared seat"})\n`,
     );
 
-    if (trial.wagers.length === 0) return;
+    if (deathCase.wagers.length === 0) return;
 
     // --- the forfeit, for every datum — and the keep, for every kept one -----
-    for (const w of trial.wagers) {
+    for (const w of deathCase.wagers) {
       if (w.balanceBefore !== undefined) {
         w.balanceAfterDeath = await this.settledScore(
           w.objective,
@@ -822,12 +822,12 @@ export const methods = {
     }
     // A death that keeps every datum leaves no stake anywhere: nothing to walk
     // back to, and nothing to collect.
-    if (!trial.wagers.some((w) => w.forfeits)) return;
+    if (!deathCase.wagers.some((w) => w.forfeits)) return;
 
     // --- the walk back, and the stake at the end of it ----------------------
-    const anchor = trial.expectedAnchor;
+    const anchor = deathCase.expectedAnchor;
     if (anchor === undefined) return;
-    if (!(await this.walkBackToStake(plan, volume.id, trial, anchor))) return;
+    if (!(await this.walkBackToStake(plan, volume.id, deathCase, anchor))) return;
     await this.awaitEntitySettle();
     // Wait for the hardware this death PROMISED, not for the client to go quiet.
     // See {@link MARKER_PLACE_TIMEOUT_MS}: the settle is a proxy and it can be
@@ -840,9 +840,9 @@ export const methods = {
     // Every marker standing at the anchor, not the nearest: a death leaves ONE
     // place, and two coincident boxes have no nearest — the pick is an exact tie.
     const markers = this.stakeHardwareAt(anchor);
-    trial.markersFound = markers.length;
+    deathCase.markersFound = markers.length;
     const marker = markers[0];
-    trial.markerPos = marker ? [marker.position.x, marker.position.y, marker.position.z] : undefined;
+    deathCase.markerPos = marker ? [marker.position.x, marker.position.y, marker.position.z] : undefined;
     if (!marker) return;
     if (markers.length > 1) {
       process.stderr.write(
@@ -885,26 +885,26 @@ export const methods = {
         // a look failure must not be reported as a collection failure
       }
       const clicks = [bot.activateEntity(target), bot.activateEntity(target)];
-      trial.collectClicks = clicks.length;
+      deathCase.collectClicks = clicks.length;
       await Promise.allSettled(clicks);
     }
     // EVERY datum comes back from the one press: the place is offered to every
     // stake the death left a wager at.
-    for (const w of trial.wagers) {
+    for (const w of deathCase.wagers) {
       w.balanceAfterCollect =
         w.balanceBefore === undefined
           ? this.myScore(w.objective)
           : await this.settledScore(w.objective, w.balanceBefore);
     }
-    trial.markerRetired = await this.waitFor(
+    deathCase.markerRetired = await this.waitFor(
       () => this.stakeHardwareAt(anchor).length === 0,
       MARKER_RETIRE_TIMEOUT_MS,
       LEDGER_POLL_MS,
     );
     process.stderr.write(
-      `[death-loop] ${volume.id}: collected — ${trial.wagers
+      `[death-loop] ${volume.id}: collected — ${deathCase.wagers
         .map((w) => `${w.stake} ${w.balanceAfterDeath ?? "?"} → ${w.balanceAfterCollect ?? "?"}`)
-        .join("; ")}; marker ${trial.markerRetired ? "retired" : "STILL STANDING"}\n`,
+        .join("; ")}; marker ${deathCase.markerRetired ? "retired" : "STILL STANDING"}\n`,
     );
   },
 
@@ -940,12 +940,12 @@ export const methods = {
     this: MineflayerExecutor,
     box: Box,
     cell: Vec3Tuple,
-    trial: LethalTrial,
+    deathCase: LethalCase,
   ): Promise<"entered" | "released" | "blocked"> {
     const bot = this.requireBot();
     const inside = (): boolean => {
       if (!this.bodyInside(box)) return false;
-      trial.enteredVolume = true;
+      deathCase.enteredVolume = true;
       return true;
     };
     if (inside()) return "entered";
@@ -968,7 +968,7 @@ export const methods = {
       try {
         while (Date.now() < until && !inside() && !released()) {
           if (this.death) throw this.death;
-          await this.openGateAhead(cell, openable, opened, trial.volume);
+          await this.openGateAhead(cell, openable, opened, deathCase.volume);
           const p = bot.entity.position;
           try {
             await bot.lookAt(p.offset(cell[0] + 0.5 - p.x, 0, cell[2] + 0.5 - p.z), true);
@@ -985,7 +985,7 @@ export const methods = {
       if (!inside() && !released()) {
         const p = bot.entity.position;
         process.stderr.write(
-          `[death-loop] ${trial.volume}: the walk in ended at ` +
+          `[death-loop] ${deathCase.volume}: the walk in ended at ` +
             `[${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}] ` +
             `(${bot.entity.onGround ? "standing" : "off the ground"}) with the body neither in ` +
             `the volume nor over it\n`,
@@ -996,7 +996,7 @@ export const methods = {
       // A body that lands on something outside the volume — a rim it overhung
       // when it stepped down, a ledge in the shaft — is standing again, and a
       // player standing at the edge of a hole walks on.
-      if (!(await this.sinkInto(box, trial, inside))) return inside() ? "entered" : "released";
+      if (!(await this.sinkInto(box, deathCase, inside))) return inside() ? "entered" : "released";
       if (driveLeft <= 0) return "blocked";
     }
   },
@@ -1115,7 +1115,7 @@ export const methods = {
         const before = block.getProperties() as Record<string, unknown>;
         try {
           await bot.activateBlock(block);
-          this.gatesOpenedByTrial.push({
+          this.gatesOpenedByCase.push({
             pos: [block.position.x, block.position.y, block.position.z],
             state:
               `minecraft:${block.name}[` +
@@ -1148,15 +1148,15 @@ export const methods = {
    * its own account: on vesperhold the well's gate, left open by the death loop,
    * let the drowned choir — re-seated by the bot's own death — walk into the
    * lethal well it cannot otherwise reach (a chorister drowned 23 s after the
-   * trial's death, and the choir's next reading would have read 3 of 4). Called
+   * case's death, and the choir's next reading would have read 3 of 4). Called
    * the moment the body is released over the volume, when the gate is already
-   * behind it, and again when the trial ends however it ends.
+   * behind it, and again when the case ends however it ends.
    */
   async restoreOpenedGates(this: MineflayerExecutor, volume: string): Promise<void> {
     const bot = this.bot;
     if (!bot) return;
-    while (this.gatesOpenedByTrial.length > 0) {
-      const g = this.gatesOpenedByTrial.shift()!;
+    while (this.gatesOpenedByCase.length > 0) {
+      const g = this.gatesOpenedByCase.shift()!;
       const refusal = await this.refusalOf(`/setblock ${g.pos[0]} ${g.pos[1]} ${g.pos[2]} ${g.state}`);
       this.stagedRemovals.push({
         kind: "world",
@@ -1183,14 +1183,14 @@ export const methods = {
    * down, a ledge, a floor over the hazard. Returns whether it came to rest, so
    * the caller can walk on from there.
    */
-  async sinkInto(this: MineflayerExecutor, box: Box, trial: LethalTrial, inside: () => boolean): Promise<boolean> {
+  async sinkInto(this: MineflayerExecutor, box: Box, deathCase: LethalCase, inside: () => boolean): Promise<boolean> {
     const bot = this.requireBot();
     const from = bot.entity.position.clone();
-    await this.restoreOpenedGates(trial.volume);
+    await this.restoreOpenedGates(deathCase.volume);
     const depth = from.y - (box.hi[1] + 1);
     const budget = sinkBudgetMs(depth);
     process.stderr.write(
-      `[death-loop] ${trial.volume}: released over the volume at ` +
+      `[death-loop] ${deathCase.volume}: released over the volume at ` +
         `[${from.x.toFixed(2)}, ${from.y.toFixed(2)}, ${from.z.toFixed(2)}]` +
         `${(bot.entity as { isInWater?: boolean }).isInWater ? " in water" : ""}, ${Math.max(0, depth).toFixed(2)} block(s) ` +
         `above it; every control let go, allowing ${budget}ms for the game to carry the body in\n`,
@@ -1205,7 +1205,7 @@ export const methods = {
     const p = bot.entity.position;
     const rest = bot.entity.onGround;
     process.stderr.write(
-      `[death-loop] ${trial.volume}: the released body ` +
+      `[death-loop] ${deathCase.volume}: the released body ` +
         `${rest ? "came to rest" : "was still moving"} at ` +
         `[${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}] without entering the volume` +
         `${rest ? " — standing again, so it walks on" : ""}\n`,

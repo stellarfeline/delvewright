@@ -150,7 +150,7 @@ export interface StepExecutor {
   performCensus?(step: Step, act: () => Promise<void>): Promise<void>;
   /**
    * Optional: anything the run owes at the boundary AFTER step `index` has
-   * completed and before the next step begins — the death loop's trial of
+   * completed and before the next step begins — the death loop's case of
    * every lethal volume that is live and reachable from here. Outside every
    * step's retry loop: a death it scripts is its own, never a step's. Not
    * called once the campaign's completion is due.

@@ -69,6 +69,7 @@ jobs:
       gallery-baseline: ${{ steps.reach.outputs.gallery-baseline }}
       tier2-validation: ${{ steps.reach.outputs.tier2-validation }}
       gallery-bot: ${{ steps.reach.outputs.gallery-bot }}
+      gallery-trials: ${{ steps.reach.outputs.gallery-trials }}
     steps:
       - uses: actions/checkout@v4
       - name: fetch the pull request's base
@@ -215,7 +216,7 @@ jobs:
     needs: changes
     # Every consumer's group, so it runs whenever any consumer does
     # (`check-ci-reach.py` refuses a consumer this would not reach).
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.mecha-crosscheck == 'true' || needs.changes.outputs.zone-audit == 'true' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.tier2-validation == 'true' || needs.changes.outputs.gallery-bot == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.mecha-crosscheck == 'true' || needs.changes.outputs.zone-audit == 'true' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.tier2-validation == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: ubuntu-latest
     outputs:
       sha256: ${{ steps.hash.outputs.sha256 }}
@@ -309,7 +310,7 @@ jobs:
   rust-build:
     name: rust build (fmt, clippy, instrumented archive)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -402,7 +403,7 @@ jobs:
   rust-fixtures:
     name: rust fixtures (the gallery points, built once)
     needs: [changes, rust-build]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: ubuntu-latest
     # spec-0126 §5.4: the engine every test runs or spawns runs one thread
     # (`crates/delvec/src/par.rs`), so a test is one core of the runner and
@@ -708,7 +709,7 @@ jobs:
     # every PR (see .github/required-status-checks.txt).
     name: cross-OS determinism (macOS vs Linux bytes)
     needs: [changes, delvec-binary, gallery-pieces]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -1388,8 +1389,8 @@ jobs:
       # holding a second copy of the page; the copy is gone, and a gate over a
       # page this repository does not have would be the unbound declaration it
       # was written to prevent.
-      # A trial's rubric answer is a judgement, and a judgement is bounded by the
-      # instrument that took the picture. Trial 0001 answered R1 `partial` for
+      # A study's rubric answer is a judgement, and a judgement is bounded by the
+      # instrument that took the picture. Study 0001 answered R1 `partial` for
       # run 1 and, three paragraphs later, recorded that the renderer had no
       # camera an author could aim and that this "alone is the whole of R1's
       # partial". The verdict is what later rounds cite; the disclaimer is not.
@@ -1399,8 +1400,8 @@ jobs:
       # with the blocker NAMED so it can be fixed and the verdict re-taken. It
       # rides in this job because a new job needs a new required context, and an
       # advisory gate does not gate. Deterministic, offline, stdlib-only python3.
-      - name: every judged trial verdict declares what bounded it
-        run: python3 tools/ci/check-trial-verdicts.py
+      - name: every judged study verdict declares what bounded it
+        run: python3 tools/ci/check-study-verdicts.py
       # --offline: check only local/internal links — the ones this repo can
       # actually keep true. This used to be justified by the repo being private;
       # it is PUBLIC, so that premise was false, but the flag is still right for
@@ -1482,7 +1483,7 @@ jobs:
   rust-windows:
     name: rust (Windows, reach module)
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -1665,7 +1666,7 @@ jobs:
     needs: [changes, delvec-binary]
     # Every consumer's group, so it runs whenever any consumer does
     # (`check-ci-reach.py` refuses a consumer this would not reach).
-    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-pieces == 'true' || needs.changes.outputs.gallery-coverage == 'true' || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'
     runs-on: ubuntu-latest
     outputs:
       sha256: ${{ steps.pack.outputs.sha256 }}
@@ -1875,6 +1876,39 @@ jobs:
           path: |
             gallery-coverage.json
             gallery-coverage.md
+
+  # spec-0149 §10, §14: the gallery's plays tried on the pinned server, cold,
+  # and every trial probe red with its code at its step. A trial is one start
+  # of the pinned server over the build (the toolserver image `versions.toml`
+  # pins, through `validation/packtest-run.sh --trial`), so this job pays one
+  # boot per play and per trial probe, and no bot. Every ledger and server log
+  # lands in the checker's scratch directory, never in the checkout.
+  gallery-trials:
+    name: gallery trials (plays tried, trial probes red)
+    needs: [changes, delvec-binary, gallery-pieces]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.gallery-trials == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # The same standing acceptance as tier 2's: whoever runs this workflow
+      # accepts the Minecraft EULA (https://aka.ms/MinecraftEULA) for that run.
+      EULA: "TRUE"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/delvec-binary
+        with: { sha256: "${{ needs.delvec-binary.outputs.sha256 }}" }
+      - uses: ./.github/actions/gallery-pieces
+        with: { sha256: "${{ needs.gallery-pieces.outputs.sha256 }}" }
+      - name: every play tried green, every trial probe red at its step
+        run: |
+          python3 tools/ci/check-gallery-trials.py \
+            --delvec target/debug/delvec --prefabs gallery-prefabs \
+            --work "$RUNNER_TEMP/gallery-trials"
+      - name: the checkout is clean after the trials
+        run: |
+          set -euo pipefail
+          dirty="$(git status --porcelain --untracked-files=all -- gallery)"
+          [ -z "$dirty" ] || { echo "$dirty"; echo "::error::a trial left files in the gallery"; exit 1; }
 
   gallery-views:
     name: gallery views (render plan, whole map, cameras)
@@ -2179,15 +2213,15 @@ jobs:
           plan = json.load(open("validation/delve-output-gallery-primary/validation/death-plan.json"))
           r = json.load(open("validation/run-out/dw-ci-gallery-bot/run-report.json"))
           named = {g["id"]: g["trial_at"] for g in plan["crush_gates"] if g["trial_at"] is not None}
-          trials = {t["gate"]: t for t in r["crush_deaths"]["trials"]}
+          cases = {t["gate"]: t for t in r["crush_deaths"]["cases"]}
           print(f"crush gates the build names a boundary for: {len(named)} of {len(plan['crush_gates'])}; "
-                f"trials: {json.dumps({k: (t['boundary'], t['named_boundary']) for k, t in trials.items()})}")
+                f"cases: {json.dumps({k: (t['boundary'], t['named_boundary']) for k, t in cases.items()})}")
           if not named:
               sys.exit("the build names a boundary for no crush gate: the judgement binds nothing")
-          bad = [f"{g}: walked at {trials[g]['boundary'] if g in trials else 'no boundary'}, named {at}"
+          bad = [f"{g}: walked at {cases[g]['boundary'] if g in cases else 'no boundary'}, named {at}"
                  for g, at in named.items()
-                 if g not in trials or trials[g]["boundary"] != at or trials[g]["named_boundary"] != at
-                 or not trials[g]["died"]]
+                 if g not in cases or cases[g]["boundary"] != at or cases[g]["named_boundary"] != at
+                 or not cases[g]["died"]]
           if bad:
               sys.exit("a crush death was not walked at the boundary the build names: " + "; ".join(bad))
           PY

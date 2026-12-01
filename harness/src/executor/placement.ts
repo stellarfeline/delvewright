@@ -21,7 +21,7 @@ export const methods = {
    * **Return once the server says the world is placed and the first join is
    * behind the bot** (see `placement.ts` for the signal and why each half of it
    * is needed). Called by {@link connect} between the spawn and anything else, so
-   * every stage that starts a leg (the critical path and the die-retry trials
+   * every stage that starts a leg (the critical path and the die-retry cases
    * inside it, a driven branch's path, the death loop after it) starts after it.
    *
    * Readings are taken one at a time, each in its own reply bracket, and every

@@ -1,6 +1,6 @@
 // Parser + rules for spec-0023's combat verification semantics: the compiler's
 // combat plan (`validation/combat-plan.json`), the combat-assist ledger, the
-// die-retry trial bookkeeping, and the inverted floor gate.
+// die-retry case bookkeeping, and the inverted floor gate.
 //
 // The spec's ruling, restated because every rule here follows from it: the
 // machine no longer asserts that a fight can be WON — human skill is the
@@ -793,7 +793,7 @@ export interface WaveCensus {
  *    sample the moment the walk-back resolved. Entity tracking is not
  *    instantaneous — `fightWave` has always slept a second on arrival for exactly
  *    this reason — so three demonstrably-alive drowned read as "no hostile was
- *    there to fight" and the trial went red. The probe now SETTLES.
+ *    there to fight" and the case went red. The probe now SETTLES.
  *  * the fidelity failure: a retry must never let the
  *    party chip a wave down across lives. A re-seating wave must come back whole
  *    — the authored count, all-new entities, undamaged — never topped up around
@@ -886,9 +886,9 @@ export function observationOf(
 }
 
 /**
- * The re-seat fidelity verdict for one trial, or `undefined` when the wave came
+ * The re-seat fidelity verdict for one case, or `undefined` when the wave came
  * back whole. Only ever consulted for a `respawns_on_rest` wave that re-engaged,
- * and read off {@link DeathTrial.reseat} — the census taken the moment the
+ * and read off {@link DeathCase.reseat} — the census taken the moment the
  * re-seat landed, before the walk back.
  *
  * Read THEN because that is the event it guards. The walk back takes 25–50 s,
@@ -1004,7 +1004,7 @@ export function returnHealthNote(
 }
 
 /** One scripted death and everything proved about the loop it opened. */
-export interface DeathTrial {
+export interface DeathCase {
   readonly encounter: string;
   readonly wave: string;
   readonly attempt: number;
@@ -1050,7 +1050,7 @@ export interface DeathTrial {
    * is stuck in, not the encounter. `returned: false` therefore forces
    * `reEngaged: false`, `reengage: undefined` and `outcome: "unproven"` — "not
    * looked at" is a different fact from "looked at and empty", and the run-five
-   * artifact reported an unwalkable route and a re-engaged fight in the same trial
+   * artifact reported an unwalkable route and a re-engaged fight in the same case
    * precisely because the two were conflated.
    */
   readonly reEngaged: boolean;
@@ -1068,7 +1068,7 @@ export interface DeathTrial {
   readonly objectivesIntact: boolean;
   /** Objectives that were complete before the death and were NOT after. */
   readonly lostObjectives: readonly string[];
-  /** Did the loop run all the way to its verdict? A trial the run abandoned
+  /** Did the loop run all the way to its verdict? A case the run abandoned
    * half-way proves nothing about respawn, return or re-engagement. */
   readonly completed: boolean;
   /** Why it did not, when `completed` is false. */
@@ -1078,15 +1078,15 @@ export interface DeathTrial {
 /**
  * The same record while the harness is still filling it in.
  *
- * A trial is entered in the ledger the MOMENT the harness commits to dying, not
+ * A case is entered in the ledger the MOMENT the harness commits to dying, not
  * when the loop reaches its verdict, and every fact is written as it is learned.
  * A death that happened and went unrecorded is the one thing this artifact must
  * never do: the-drowned-bell round 3 shipped a report with `die_retry: []` and
  * `passed: true` beside a log line naming the death it had just taken.
  */
-export type DeathTrialRecord = { -readonly [K in keyof DeathTrial]: DeathTrial[K] };
+export type DeathCaseRecord = { -readonly [K in keyof DeathCase]: DeathCase[K] };
 
-/** The client's and the server's reading of one respawn (see `DeathTrial.respawnReading`). */
+/** The client's and the server's reading of one respawn (see `DeathCase.respawnReading`). */
 export interface RespawnReading {
   readonly client: {
     readonly pos: Vec3Tuple | undefined;
@@ -1100,10 +1100,10 @@ export interface RespawnReading {
     | { readonly unread: string };
 }
 
-/** Open a trial: the record as it exists between the death command and the first
+/** Open a case: the record as it exists between the death command and the first
  * fact learned about the loop. Nothing is assumed proved — every verdict field
  * starts at its FAILING value, so a record abandoned here reads red, not green. */
-export function openTrial(enc: Encounter, attempt: number, phase: DeathPhase): DeathTrialRecord {
+export function openCase(enc: Encounter, attempt: number, phase: DeathPhase): DeathCaseRecord {
   return {
     encounter: enc.objective,
     wave: enc.wave,
@@ -1128,14 +1128,14 @@ export function openTrial(enc: Encounter, attempt: number, phase: DeathPhase): D
   };
 }
 
-/** The verdict on one trial: a red run, or nothing. */
-export function trialVerdict(t: DeathTrial): string | undefined {
+/** The verdict on one case: a red run, or nothing. */
+export function caseVerdict(t: DeathCase): string | undefined {
   if (!t.completed) {
     return (
       `${t.wave} death ${t.attempt} (${t.phase}): the retry loop was ABANDONED before it ` +
       `reached a verdict — ${t.abortedWith ?? "no reason was recorded"}. The bot died and ` +
       `the run ended there, so nothing is known about respawn, return or re-engagement. ` +
-      `An unfinished trial is never a passed one.`
+      `An unfinished case is never a passed one.`
     );
   }
   if (!t.atCheckpoint) {
@@ -1159,8 +1159,8 @@ export function trialVerdict(t: DeathTrial): string | undefined {
       `${t.wave} death ${t.attempt} (${t.phase}): the bot was KILLED on the way back from the ` +
       `respawn at ${t.respawnPos ? t.respawnPos.join(",") : "an unknown position"} ` +
       `(${t.returnFailure.detail}). Nothing is proved about the route or the re-engagement — ` +
-      `a death on the leg is not a verdict on its geometry — so the trial is unproven, ` +
-      `and an unproven trial is never a passed one.`
+      `a death on the leg is not a verdict on its geometry — so the case is unproven, ` +
+      `and an unproven case is never a passed one.`
     );
   }
   if (!t.returned) {
@@ -1253,7 +1253,7 @@ export interface CheckpointPreconditionGap {
  * (spec-0016 §1). The combat plan's `checkpoint` is the last checkpoint the
  * campaign fires strictly BEFORE the encounter — for a bonfire that means armed,
  * not rested. Bell round 3 died into exactly that gap: every fire walked past
- * untouched, both trials respawned at world spawn on the far beach, and a 60s
+ * untouched, both cases respawned at world spawn on the far beach, and a 60s
  * walk-back budget judged the campaign for a loop the proof had never performed.
  *
  * The harness settles it from the two artifacts it already holds: the path's
@@ -1307,11 +1307,11 @@ export function checkpointPrecondition(
   };
 }
 
-/** The tag a body carries while a die-retry trial holds it still. */
+/** The tag a body carries while a die-retry case holds it still. */
 export const RETRY_HELD_TAG = "dw_retry_held";
 
 /**
- * **What a die-retry trial holds still while it runs**, at a fight whose own
+ * **What a die-retry case holds still while it runs**, at a fight whose own
  * bodies may fire a story trigger the walked world never performs (the kill
  * step's `unattended`, critical-path format 13).
  *
@@ -1320,12 +1320,12 @@ export const RETRY_HELD_TAG = "dw_retry_held";
  * may walk into a census box whose trigger writes the world, a death there can
  * hand the story to that trigger's world — the festival town's raid, whose
  * pillagers march on the cake while the party wakes in the inn. That outcome is
- * a world of its own, walked to its end by its own run. The trial proves the
+ * a world of its own, walked to its end by its own run. The case proves the
  * other side of the same moment: the party got back first — the respawn, the
  * kit, every objective kept, the walk back and a fight still standing to win —
  * and so it must not hand the run to another world while it does.
  *
- * So from its first scripted death to its end the trial holds still (`NoAI`)
+ * So from its first scripted death to its end the case holds still (`NoAI`)
  * every body the compiler states a census may count among this fight's bodies:
  * the `story_bodies` rows (format 14) whose `waves` name the fight's wave —
  * every census that may count one of its bodies (`CensusOf::may_count_wave`,
@@ -1333,7 +1333,7 @@ export const RETRY_HELD_TAG = "dw_retry_held";
  * already without its AI is never taken, so the release never wakes a puppet.
  *
  * `undefined` when the step names no such trigger. A step that names one with
- * no row to hold is a trial the run cannot take without leaving its world: a
+ * no row to hold is a case the run cannot take without leaving its world: a
  * red finding, never a skip.
  */
 export type RetryHold =
@@ -1353,7 +1353,7 @@ export function retryHold(
       kind: "unholdable",
       finding:
         `${wave}: die-retry: the fight's own bodies may fire ${named} while the party is away, ` +
-        `and the path's \`story_bodies\` names no body of this wave to hold still while the trial ` +
+        `and the path's \`story_bodies\` names no body of this wave to hold still while the case ` +
         `runs — a death here would carry the run out of the world it is judged against, so ` +
         `no death was taken and this fight's retry loop is unproven in this world.`,
     };
@@ -1406,17 +1406,17 @@ export function retryReleaseCommands(): string[] {
   ];
 }
 
-/** Every finding across a stage's trials, in order. */
-export function dieRetryFindings(trials: readonly DeathTrial[]): string[] {
-  return trials.map(trialVerdict).filter((v): v is string => v !== undefined);
+/** Every finding across a stage's cases, in order. */
+export function dieRetryFindings(cases: readonly DeathCase[]): string[] {
+  return cases.map(caseVerdict).filter((v): v is string => v !== undefined);
 }
 
 /**
  * The health each re-seated wave carried when the party got back to it, in order
  * — advisories, never failures ({@link returnHealthNote}).
  */
-export function dieRetryFidelityGaps(trials: readonly DeathTrial[]): string[] {
-  return trials
+export function dieRetryFidelityGaps(cases: readonly DeathCase[]): string[] {
+  return cases
     .filter((t) => t.reseats && t.outcome === "re-engaged" && t.reengage !== undefined)
     .map((t) => returnHealthNote(t.wave, t.attempt, t.phase, t.reengage!))
     .filter((v): v is string => v !== undefined);
@@ -1425,12 +1425,12 @@ export function dieRetryFidelityGaps(trials: readonly DeathTrial[]): string[] {
 /**
  * Whether the stage actually PROVED what it claims, encounter by encounter.
  *
- * The per-trial verdicts above can only judge trials that exist. The failure
+ * The per-case verdicts above can only judge cases that exist. The failure
  * mode they cannot see is silence: a stage that engaged an encounter and
  * recorded nothing produced an empty `die_retry` array, and an empty array of
  * findings, and therefore read `passed: true` — which is exactly how a run that
  * aborted at its first scripted death reported a green die-retry stage.
- * Coverage closes that: the stage owes `expected` COMPLETED trials for
+ * Coverage closes that: the stage owes `expected` COMPLETED cases for
  * every encounter the world fields, and anything less is a stage that did not
  * prove its property, whatever else went right. There is no exemption: an
  * encounter the stage declined to die at (`declined`, whose reason a finding
@@ -1440,13 +1440,13 @@ export function dieRetryFidelityGaps(trials: readonly DeathTrial[]): string[] {
 export function dieRetryCoverageFailures(
   plan: readonly Encounter[],
   engagedWaves: ReadonlySet<string>,
-  trials: readonly DeathTrial[],
+  cases: readonly DeathCase[],
   declined: ReadonlySet<string> = new Set(),
   expected: number = DIE_RETRY_DEATHS,
 ): string[] {
   const out: string[] = [];
   for (const enc of plan) {
-    const recorded = trials.filter((t) => t.wave === enc.wave);
+    const recorded = cases.filter((t) => t.wave === enc.wave);
     const proved = recorded.filter((t) => t.completed).length;
     if (proved >= expected) continue;
     if (declined.has(enc.wave)) {
@@ -1473,7 +1473,7 @@ export function dieRetryCoverageFailures(
 /**
  * **The die-retry stage's failures in one world**, in the order a reader needs
  * them: why the stage declined an encounter first (an unarmed checkpoint, a
- * trigger with no body to hold), then every trial's verdict, then the
+ * trigger with no body to hold), then every case's verdict, then the
  * coverage of every encounter the world fields — none exempt, so an encounter
  * declined here is red here, whatever any other world proved.
  */
@@ -1482,16 +1482,16 @@ export function dieRetryStageFailures(input: {
   readonly fielded: readonly Encounter[];
   readonly engaged: ReadonlySet<string>;
   readonly declined: ReadonlySet<string>;
-  readonly trials: readonly DeathTrial[];
+  readonly cases: readonly DeathCase[];
   readonly preconditionFindings: readonly string[];
   readonly unholdableFindings: readonly string[];
 }): string[] {
   return [
     ...input.preconditionFindings,
     ...input.unholdableFindings,
-    ...dieRetryFindings(input.trials),
+    ...dieRetryFindings(input.cases),
     ...(input.ran
-      ? dieRetryCoverageFailures(input.fielded, input.engaged, input.trials, input.declined)
+      ? dieRetryCoverageFailures(input.fielded, input.engaged, input.cases, input.declined)
       : []),
   ];
 }
@@ -1505,7 +1505,7 @@ export function dieRetryStageFailures(input: {
  * path reads it (spec-0108). A world whose story takes a fight off its path —
  * the raid lost, its waves despawned and their objectives failed — puts that
  * fight in front of no player, and its path carries no `kill` step for it. The
- * die-retry stage owes its trials for what the world fields, read off the
+ * die-retry stage owes its cases for what the world fields, read off the
  * compiler's own path; a wave the path does field is owed in full.
  */
 export function fieldedEncounters(
@@ -1551,13 +1551,13 @@ export interface DieRetryBinding {
   /** Scripted deaths actually TAKEN — the number that decides `unbound`. */
   readonly deathsScripted: number;
   /** Of those, how many reached a verdict about the retry loop. */
-  readonly trialsCompleted: number;
+  readonly casesCompleted: number;
   /** Encounters excluded because the governing checkpoint was never armed. */
   readonly skippedUnarmed: number;
   /** Encounters excluded because a story trigger their bodies may fire had no
    * body to hold still ({@link retryHold}). */
   readonly skippedUnholdable: number;
-  /** Encounters whose trials ran with the bodies a census may count held
+  /** Encounters whose cases ran with the bodies a census may count held
    * still ({@link retryHold}). */
   readonly held: number;
   /** True when no scripted death was taken — nothing about dying was examined. */
@@ -1571,17 +1571,17 @@ export function dieRetryBinding(
   ran: boolean,
   declared: number,
   engagedWaves: ReadonlySet<string>,
-  trials: readonly DeathTrial[],
+  cases: readonly DeathCase[],
   skippedUnarmed: number,
   skippedUnholdable: number,
   held: number,
 ): DieRetryBinding {
-  const deathsScripted = trials.length;
+  const deathsScripted = cases.length;
   const base = {
     declared,
     engaged: engagedWaves.size,
     deathsScripted,
-    trialsCompleted: trials.filter((t) => t.completed).length,
+    casesCompleted: cases.filter((t) => t.completed).length,
     skippedUnarmed,
     skippedUnholdable,
     held,

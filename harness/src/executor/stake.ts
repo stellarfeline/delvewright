@@ -11,7 +11,7 @@ import {
   termKey,
   type DeathPlan,
   type GateTerm,
-  type LethalTrial,
+  type LethalCase,
   type StakeRule,
 } from "../death-loop.ts";
 import { type Hitbox } from "../crosshair.ts";
@@ -40,7 +40,7 @@ export const methods = {
    * consequence. Read here, immediately before the walk into the volume — the
    * last moment before the death that a client can observe.
    *
-   * Three outcomes, and each is written into the trial rather than folded away: a
+   * Three outcomes, and each is written into the case rather than folded away: a
    * gate that is open yields a wager the death FORFEITS, one the campaign has
    * shut yields a wager the death KEEPS (with the term that shut it) — both are
    * asserted against the ledger — and one that could not be read is `gateUnread`
@@ -50,7 +50,7 @@ export const methods = {
   async wagerStakes(
     this: MineflayerExecutor,
     plan: DeathPlan,
-    trial: LethalTrial,
+    deathCase: LethalCase,
     candidates: readonly StakeRule[],
   ): Promise<void> {
     const answers = new Map<string, boolean | undefined>();
@@ -67,9 +67,9 @@ export const methods = {
       const drop = dropOf(plan, stake.id);
       if (drop === undefined) continue;
       const verdict = gateVerdict(drop, read);
-      if (verdict.kind === "open") trial.wagers.push(openWager(stake));
-      else if (verdict.kind === "shut") trial.wagers.push(openWager(stake, verdict.why));
-      else trial.gateUnread.push({ stake: stake.id, why: verdict.why });
+      if (verdict.kind === "open") deathCase.wagers.push(openWager(stake));
+      else if (verdict.kind === "shut") deathCase.wagers.push(openWager(stake, verdict.why));
+      else deathCase.gateUnread.push({ stake: stake.id, why: verdict.why });
     }
   },
 
@@ -80,9 +80,9 @@ export const methods = {
    * `player` row. The value is `stagedBalance` of the datum's own forfeit rule, so
    * the forfeit, the stake it leaves and the collection are all asserted against
    * a purse that held something; a datum this cannot stage (not a per-player
-   * ledger, or the server refused) keeps whatever it held, and a trial whose
+   * ledger, or the server refused) keeps whatever it held, and a case whose
    * forfeit is then observable only at zero is refused as UNBOUND by
-   * `lethalTrialFailures`.
+   * `lethalCaseFailures`.
    */
   /**
    * **Take back the bounties a staged clear paid into a wagered purse.**
@@ -98,11 +98,11 @@ export const methods = {
   async takeBackBounties(
     this: MineflayerExecutor,
     plan: DeathPlan,
-    trial: LethalTrial,
+    deathCase: LethalCase,
     before: ReadonlyMap<string, number | undefined>,
   ): Promise<void> {
     const bot = this.requireBot();
-    for (const w of trial.wagers) {
+    for (const w of deathCase.wagers) {
       const want = before.get(w.objective);
       const scope = plan.stakes.find((s) => s.id === w.stake)?.currency.scope ?? "player";
       const now = this.myScore(w.objective);
@@ -111,22 +111,22 @@ export const methods = {
       this.stagedRemovals.push({
         kind: "player",
         why:
-          `stake datum restored for ${trial.volume}: \`${w.objective}\` (\`${w.stake}\`) set ` +
+          `stake datum restored for ${deathCase.volume}: \`${w.objective}\` (\`${w.stake}\`) set ` +
           `back from ${now ?? "?"} to ${want} — the bounties the staged clears paid into it`,
         performed: refusal === undefined,
         detail: refusal,
       });
       await this.settledScore(w.objective, want);
       process.stderr.write(
-        `[death-loop] ${trial.volume}: \`${w.objective}\` read ${now ?? "?"} after the staged ` +
+        `[death-loop] ${deathCase.volume}: \`${w.objective}\` read ${now ?? "?"} after the staged ` +
           `clears; set back to ${want}\n`,
       );
     }
   },
 
-  async stageWagers(this: MineflayerExecutor, plan: DeathPlan, trial: LethalTrial): Promise<void> {
+  async stageWagers(this: MineflayerExecutor, plan: DeathPlan, deathCase: LethalCase): Promise<void> {
     const bot = this.requireBot();
-    for (const w of trial.wagers) {
+    for (const w of deathCase.wagers) {
       if (!(await this.trackScore(w.objective))) continue;
       const stake = plan.stakes.find((s) => s.id === w.stake);
       const scope = stake?.currency.scope ?? "player";
@@ -136,7 +136,7 @@ export const methods = {
         this.stagedRemovals.push({
           kind: "player",
           why:
-            `stake datum staged for ${trial.volume}: \`${w.objective}\` (\`${w.stake}\`) set to ` +
+            `stake datum staged for ${deathCase.volume}: \`${w.objective}\` (\`${w.stake}\`) set to ` +
             `${want}, so the ${w.forfeits ? `declared forfeit (${w.forfeit.kind})` : "death, whose gate keeps it,"} ` +
             `takes ${promisedForfeit(w, want)}`,
           performed: refusal === undefined,
@@ -150,7 +150,7 @@ export const methods = {
         w.expectedForfeit = promisedForfeit(w, w.balanceBefore);
       }
       process.stderr.write(
-        `[death-loop] ${trial.volume}: \`${w.objective}\` holds ${w.balanceBefore ?? "?"} ` +
+        `[death-loop] ${deathCase.volume}: \`${w.objective}\` holds ${w.balanceBefore ?? "?"} ` +
           `${scope === "player" ? `(staged to ${want})` : `(a ${scope} ledger — not staged)`}; ` +
           `the death should take ${w.expectedForfeit ?? "?"}\n`,
       );
