@@ -319,6 +319,11 @@ fn a_plate_a_solid_body_may_stand_on_is_no_entry() {
     let nbt = dir.join("hello-room.nbt");
     let mut s = Structure::read(&std::fs::read(&nbt).unwrap()).unwrap();
     plate(&mut s, ROOF);
+    s.set_cell(
+        [ROOF[0], ROOF[1] - 1, ROOF[2]],
+        PaletteEntry::simple("minecraft:stone"),
+        None,
+    );
     std::fs::write(&nbt, s.write()).unwrap();
     let quests = crate::content_space::quests_doc(
         &format!("{OPEN}, {}", crate::content_space::RUN),
