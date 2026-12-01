@@ -941,6 +941,7 @@ fn read_all(
     BTreeMap<String, Vec<QuestEffect>>,
     Vec<delvewright_dsl::MadeBody>,
     ThreeFacts,
+    Vec<delvewright_dsl::BoundedEffect>,
 ) {
     let mut counts = ThreeFacts::default();
     let (files, _) = readable(content);
@@ -974,6 +975,7 @@ fn read_all(
     // Each function's read effects, in line order.
     let mut own_reads: BTreeMap<&str, Vec<(usize, QuestEffect)>> = BTreeMap::new();
     let mut made = Vec::new();
+    let mut bounded = Vec::new();
     for f in &program.functions {
         for (n, line) in &f.lines {
             let at = Some((f.path.as_str(), *n));
@@ -1052,6 +1054,27 @@ fn read_all(
                 if let Some(e) = super::bodies::read_as(&r, &cx) {
                     counts.carried += 1;
                     own_reads.entry(f.path.as_str()).or_default().push((*n, e));
+                } else if !matches!(scope.when(at), super::certainty::When::Unreached)
+                    && let Some(e) = super::bodies::read_effect(&r, &cx)
+                    && matches!(e.verb, Verb::GiveEffect { .. } | Verb::Lightning { .. })
+                {
+                    // spec-0148 §8.3: an undated `affect-party` or
+                    // `strike-here`, bounded — taken as fired anywhere and at
+                    // any time by the proofs it can only hurt.
+                    bounded.push(delvewright_dsl::BoundedEffect {
+                        effect: e,
+                        line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
+                    });
+                } else if !matches!(scope.when(at), super::certainty::When::Unreached)
+                    && let Some(e) = super::bodies::possibly_handed(&r)
+                {
+                    // spec-0148 §9: a `hand` no proof leans on — the stack is
+                    // possibly held, which is the worst to a proof that needs
+                    // closure (a lily pad a member may place, §5.1).
+                    bounded.push(delvewright_dsl::BoundedEffect {
+                        effect: e,
+                        line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
+                    });
                 }
             }
         }
@@ -1118,7 +1141,7 @@ fn read_all(
         .iter()
         .filter(|v| v.dealt_by == delvewright_dsl::DealtBy::Content)
         .count();
-    (out, made, counts)
+    (out, made, counts, bounded)
 }
 
 /// **What the content writes of bodies, holdings and harm, counted**
@@ -1244,8 +1267,9 @@ fn order_of_calls<'p>(
 /// as ([`reads`]), so every proof that walks nested effects reads them at
 /// the run's own place. The loader calls it.
 pub fn install_reads(c: &mut Campaign, content: &Content) {
-    let (reads, made, _) = read_all(c, content);
+    let (reads, made, _, bounded) = read_all(c, content);
     c.made_bodies = made;
+    c.bounded_effects = bounded;
     if reads.is_empty() {
         return;
     }

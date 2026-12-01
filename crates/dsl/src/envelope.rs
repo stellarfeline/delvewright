@@ -177,6 +177,24 @@ pub struct Campaign {
     /// read it. A body the content made is never something a claim needs; it
     /// is read only for what it can spoil.
     pub made_bodies: Vec<MadeBody>,
+    /// The story effects an undated line of the campaign's own functions is
+    /// read as (spec-0148 §8.3: an `affect-party` read as `give-effect`, a
+    /// `strike-here` as `lightning`), as the compiler's reading of `content/`
+    /// found them, or empty when nothing has read it. Bounded, never
+    /// installed under a `run`: the proofs a write can only hurt take each as
+    /// fired anywhere the party can stand and at any time, and no claim leans
+    /// on one.
+    pub bounded_effects: Vec<BoundedEffect>,
+}
+
+/// **An undated line's story effect** (spec-0148 §8.3): the effect the line
+/// is read as, and the line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoundedEffect {
+    /// The effect, as the story's own verb.
+    pub effect: crate::QuestEffect,
+    /// The line, as `content/function/<path>.mcfunction:<line>`.
+    pub line: String,
 }
 
 /// **A body an authored `summon` makes** (spec-0148 §8.3 `make`): its type,
@@ -367,6 +385,7 @@ pub fn parse_campaign(raw: &RawCampaign) -> Result<Campaign, Vec<Diagnostic>> {
                 heightmap: None,
                 condition_reading: None,
                 made_bodies: Vec::new(),
+                bounded_effects: Vec::new(),
             };
             // spec-0016 §3: expand the `ambush` sugar into real environment
             // triggers, ONCE, at the DSL boundary. Every downstream consumer —

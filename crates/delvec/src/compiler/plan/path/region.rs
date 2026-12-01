@@ -116,6 +116,10 @@ impl RegionWrite {
                     RegionWrite::Pass
                 }
             }
+            // spec-0148 §6.2: a door, trapdoor or fence gate laid open, in a
+            // state no signal takes back, stays open and is read as written —
+            // a block a body passes through.
+            Collision::OpensByHand if laid_open(block) => RegionWrite::Pass,
             Collision::PartialFloor(_)
             | Collision::FullCube
             | Collision::TallBarrier
@@ -145,6 +149,23 @@ impl RegionWrite {
     pub fn closes(&self) -> bool {
         matches!(self, RegionWrite::Fill | RegionWrite::Flood)
     }
+}
+
+/// Whether `block` is laid with `open=true` and no state it may come to hold
+/// with no signal is shut ([`crate::compiler::mayhold::kept_variants`]).
+fn laid_open(block: &str) -> bool {
+    let open = block
+        .split_once('[')
+        .and_then(|(_, r)| r.strip_suffix(']'))
+        .is_some_and(|props| {
+            props.split(',').any(|kv| {
+                kv.split_once('=')
+                    .is_some_and(|(k, v)| k.trim() == "open" && v.trim() == "true")
+            })
+        });
+    open && !crate::compiler::mayhold::kept_variants(block)
+        .iter()
+        .any(|v| v.contains("open=false"))
 }
 
 /// One resolved region write: the inclusive world box, what the write leaves in
@@ -473,6 +494,14 @@ pub struct Frame {
     /// What bounds it: the author's declaration, or what a block does by
     /// itself (spec-0148 §5.1, §6.2).
     pub origin: FrameOrigin,
+    /// **When it takes effect** (spec-0148 §5.1): the writes that cause it,
+    /// each a box and the block laid there (`mayhold::Cause`). The frame is
+    /// absent from a configuration until a write of the path's own events
+    /// with one of these boxes and blocks has fired, by the rule every
+    /// runtime write takes, and present once one has; a cause the path holds
+    /// no event for stands from world load. `None` — a declared frame, and a
+    /// derived one no dated write causes alone — stands throughout.
+    pub causes: Option<Vec<crate::compiler::mayhold::Cause>>,
 }
 
 /// **What bounds a frame** (spec-0148 §5.1, §5.2): one kind of frame, two
@@ -484,6 +513,9 @@ pub enum FrameOrigin {
     /// What a block does by itself, derived by the engine
     /// (`mayhold::close`).
     Derived(crate::compiler::mayhold::Behaviour),
+    /// Where a solid body the content makes may stand: its free-body reach
+    /// (spec-0148 §8.4, `sculk::solid_body_frames`). It lays no block.
+    Body,
 }
 
 impl Frame {
@@ -499,6 +531,38 @@ impl Frame {
     pub fn contains(&self, c: [i32; 3]) -> bool {
         let (a, b) = self.region;
         (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i]))
+    }
+
+    /// **Whether the frame stands in a configuration** whose writes are
+    /// `events`, where `fired(step)` says a write at `step` has fired
+    /// (spec-0148 §5.1): always for a frame with no dated cause, and for one
+    /// a cause of which the path holds no event laying; else while some
+    /// cause stands — its box's latest fired write, by the latest-write-wins
+    /// rule every region write takes, lays the cause's block. So a frame is
+    /// absent before its write fires, and lapses once a later write — a
+    /// clear of the source a flow came from — replaces what caused it.
+    pub fn stands(&self, events: &[RegionEvent], fired: &dyn Fn(usize) -> bool) -> bool {
+        let Some(causes) = &self.causes else {
+            return true;
+        };
+        causes.iter().any(|(region, block)| {
+            if !events
+                .iter()
+                .any(|ev| ev.region == *region && ev.block() == Some(block.as_str()))
+            {
+                return true;
+            }
+            let mut latest: Option<&RegionEvent> = None;
+            for ev in events
+                .iter()
+                .filter(|ev| ev.region == *region && fired(ev.fire_step))
+            {
+                if latest.is_none_or(|l| ev.fire_step >= l.fire_step) {
+                    latest = Some(ev);
+                }
+            }
+            latest.is_some_and(|l| l.block() == Some(block.as_str()))
+        })
     }
 }
 
@@ -860,6 +924,7 @@ pub(crate) fn derived_frames(closure: &crate::compiler::mayhold::Closure) -> Vec
             blocks: vec![block],
             label: format!("{} (spec-0148 §6.2)", d.write.label),
             origin: FrameOrigin::Derived(d.behaviour),
+            causes: d.causes.clone(),
         });
     }
     out

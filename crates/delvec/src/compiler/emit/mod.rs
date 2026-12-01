@@ -908,6 +908,30 @@ fn emit_all(
         }
     }
 
+    // spec-0148 §8.4: where each solid body the content makes may stand,
+    // its free-body reach over the walked world, joins the region model as
+    // frames before any route or shut proof reads it. A campaign whose
+    // content makes no solid body keeps the plan it was handed.
+    let bodied_plan;
+    let plan = {
+        let frames = crate::compiler::sculk::solid_body_frames(plan, &world, &assembled.blocks)
+            .map_err(|f| BuildFailure::Diagnostic {
+                code: f.code,
+                message: f.message,
+            })?;
+        crate::note!(
+            "solid bodies made: {} frame cell(s) where a body the content makes may stand",
+            frames.len()
+        );
+        match plan.with_body_frames(std::sync::Arc::new(frames)) {
+            Some(p) => {
+                bodied_plan = p;
+                &bodied_plan
+            }
+            None => plan,
+        }
+    };
+
     // ---- the links the route proof takes (spec-0083 §3.4) ----
     //
     // Whether a walk fails is a question about blocks, so it is asked here, the
@@ -2308,7 +2332,8 @@ fn emit_all(
                 &relight.placements,
                 &signal_extra,
             ),
-        );
+        )
+        .with_frames(&plan.authored.declared);
         crate::note!("{}", cov.line());
         ledger["emitted"] = cov.to_json();
         put_json(&mut out, "validation/signal.json", &ledger);

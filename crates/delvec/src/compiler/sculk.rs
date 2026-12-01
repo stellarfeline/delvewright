@@ -402,17 +402,7 @@ pub fn free_body_reach(
     use crate::compiler::plan::FreeBodyKey;
     use crate::compiler::traversal::Traversal;
     use delvewright_dsl::Locomotion;
-    let open = world.without_exclusions();
-    let openable: BTreeSet<[i32; 3]> = blocks
-        .iter()
-        .filter(|(_, n)| delvewright_dsl::blockshape::opens_by_hand(n.as_str()))
-        .map(|(c, _)| c)
-        .collect();
-    let opened = if openable.is_empty() {
-        open
-    } else {
-        open.with_openings_open(&openable)
-    };
+    let opened = free_world(world, blocks);
     let bound = |entity: &str| {
         !matches!(
             Traversal::of_entity(entity).locomotion,
@@ -473,26 +463,115 @@ pub fn free_body_reach(
             continue;
         }
         let key = FreeBodyKey::Made(crate::compiler::plan::made_key(m));
-        // Made at its mark, or in any cell of its function's frame
-        // (spec-0148 §5.2).
-        let roots: Vec<[i32; 3]> = match &m.at {
-            Some(at) => plan
-                .point_any(at.anchor.as_str())
-                .map(|p| at.cell(p))
-                .and_then(|c| opened.snap(c, crate::compiler::nav::SNAP_RADIUS))
-                .into_iter()
-                .collect(),
-            None => crate::compiler::authored::frames::frame_cells(plan, &m.within),
-        };
-        let reach = if !roots.is_empty() && bound(&m.entity) {
-            let fp = crate::compiler::nav::entity_footprint(&m.entity);
-            FreeReach::Cells(closure(roots, |c| opened.mob_moves(c, &fp)))
-        } else {
-            FreeReach::Everywhere
-        };
-        out.push((key, reach));
+        out.push((key, made_reach(plan, &opened, m)));
     }
     out
+}
+
+/// The world a free body moves in: no exclusion, and every barrier a hand
+/// opens standing open, as the catalyst proof reads it.
+fn free_world(world: &World, blocks: &BlockMap) -> World {
+    let open = world.without_exclusions();
+    let openable: BTreeSet<[i32; 3]> = blocks
+        .iter()
+        .filter(|(_, n)| delvewright_dsl::blockshape::opens_by_hand(n.as_str()))
+        .map(|(c, _)| c)
+        .collect();
+    if openable.is_empty() {
+        open
+    } else {
+        open.with_openings_open(&openable)
+    }
+}
+
+/// **Where a body the content makes may be** (spec-0148 §8.4), in the world
+/// a free body moves in ([`free_world`]): made at its mark, or in any cell of
+/// its function's frame (§5.2); a `still` body there, any other the closure
+/// of [`World::mob_moves`] from there, and everywhere for a climber, a flier,
+/// or a body whose place resolves to no standable cell.
+fn made_reach(plan: &Plan, opened: &World, m: &delvewright_dsl::MadeBody) -> FreeReach {
+    use crate::compiler::traversal::Traversal;
+    use delvewright_dsl::Locomotion;
+    let roots: Vec<[i32; 3]> = match &m.at {
+        Some(at) => plan
+            .point_any(at.anchor.as_str())
+            .map(|p| at.cell(p))
+            .and_then(|c| opened.snap(c, crate::compiler::nav::SNAP_RADIUS))
+            .into_iter()
+            .collect(),
+        None => crate::compiler::authored::frames::frame_cells(plan, &m.within),
+    };
+    if roots.is_empty() {
+        return FreeReach::Everywhere;
+    }
+    let class = crate::compiler::bodyclass::body_class(&m.entity);
+    if class.moves == crate::compiler::bodyclass::Moves::Still {
+        return FreeReach::Cells(roots.into_iter().collect());
+    }
+    if matches!(
+        Traversal::of_entity(&m.entity).locomotion,
+        Locomotion::Climber | Locomotion::Flier
+    ) {
+        return FreeReach::Everywhere;
+    }
+    let fp = crate::compiler::nav::entity_footprint(&m.entity);
+    FreeReach::Cells(closure(roots, |c| opened.mob_moves(c, &fp)))
+}
+
+/// **The frames of every solid body the content makes** (spec-0148 §8.4):
+/// for each body a line makes whose row is `solid`, one frame per cell of
+/// where it may be ([`made_reach`]), laying no block — a body another body
+/// cannot pass through may stand in any of them, so to a walk each is
+/// impassable and no floor, and to the shut model each may be open. A solid
+/// body whose reach nothing bounds is refused (`DW1149`'s build arm), naming
+/// the line: it may block any way of the world.
+pub fn solid_body_frames(
+    plan: &Plan,
+    world: &World,
+    blocks: &BlockMap,
+) -> Result<Vec<crate::compiler::plan::Frame>, crate::compiler::failure::Failure> {
+    let made: Vec<&delvewright_dsl::MadeBody> = plan
+        .campaign
+        .made_bodies
+        .iter()
+        .filter(|m| crate::compiler::bodyclass::body_class(&m.entity).solid)
+        .collect();
+    if made.is_empty() {
+        return Ok(Vec::new());
+    }
+    let opened = free_world(world, blocks);
+    let mut out = Vec::new();
+    for m in made {
+        let FreeReach::Cells(cells) = made_reach(plan, &opened, m) else {
+            return Err(crate::compiler::failure::Failure::new(
+                crate::compiler::authored::DW_AUTHORED_WRITE_REACHES_PROOFS,
+                format!(
+                    "`{}`: the clause makes a `{}`, which the body table \
+                     (`crates/delvec/data/body-classes-1.21.11.tsv`) says is solid, and nothing \
+                     bounds where it may go — it climbs or flies, or its place has no standable \
+                     cell near it — so it may block any way of the world. Make it at a place \
+                     named `{{{{pos:…}}}}` on a floor, or make a body whose row is not solid",
+                    m.line, m.entity
+                ),
+            ));
+        };
+        let label = format!(
+            "where the solid `{}` the content line `{}` makes may stand (spec-0148 §8.4)",
+            m.entity, m.line
+        );
+        for c in cells {
+            out.push(crate::compiler::plan::Frame {
+                region: (c, c),
+                blocks: Vec::new(),
+                label: label.clone(),
+                origin: crate::compiler::plan::FrameOrigin::Body,
+                causes: None,
+            });
+        }
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
 }
 
 impl Listening {

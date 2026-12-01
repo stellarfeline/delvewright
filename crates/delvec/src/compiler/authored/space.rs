@@ -351,6 +351,7 @@ impl Account {
                     blocks: f.blocks.clone(),
                     label: f.words(),
                     origin: crate::compiler::plan::FrameOrigin::Declared,
+                    causes: None,
                 });
             }
         }
@@ -496,6 +497,10 @@ impl Account {
                     }
                     let raw = f.raw_lines.get(n - 1).cloned().unwrap_or_default();
                     if super::frames::covers(&r) && declared.contains_key(f.path.as_str()) {
+                        // spec-0148 §4.1: a computed box written as offsets
+                        // from where the line runs has a size the build
+                        // knows, wherever it lands.
+                        relative_too_large(&r, &raw)?;
                         let (lines, blocks) = covered.entry(f.path.as_str()).or_default();
                         let form = r
                             .row
@@ -555,11 +560,33 @@ impl Account {
             // Air lays nothing a cell may hold: a clear is the frame's open
             // side, read by every proof whatever the frame lays.
             blocks.retain(|b| RegionWrite::of_block(b) != RegionWrite::Clear);
-            let boxes = decl
+            let boxes: Vec<([i32; 3], [i32; 3])> = decl
                 .within
                 .iter()
                 .filter_map(|p| super::frames::place_ref_box(plan, p))
                 .collect();
+            // spec-0148 §5.3, the Performable arm: a block the story acts on
+            // inside a frame may be gone, and every block the engine placed
+            // and keeps is one the story's proofs read as it left it.
+            for (a, b) in &boxes {
+                let lo = [0, 1, 2].map(|i| a[i].min(b[i]));
+                let hi = [0, 1, 2].map(|i| a[i].max(b[i]));
+                if let Some(cell) = kept
+                    .keys()
+                    .find(|c| (0..3).all(|i| lo[i] <= c[i] && c[i] <= hi[i]))
+                {
+                    return Err(BuildFailure::Diagnostic {
+                        code: DW_AUTHORED_ENGINE_STATE,
+                        message: format!(
+                            "the frame declared for `{}` (`frames[{index}]`) holds [{}, {}, {}], \
+                             which holds {}: a block the engine placed and keeps, which the \
+                             story acts on as the engine left it, and a computed write inside \
+                             the frame may take it away. Move the frame's places off the cell",
+                            file.rel, cell[0], cell[1], cell[2], kept[cell]
+                        ),
+                    });
+                }
+            }
             acc.declared.push(DeclaredFrame {
                 index: *index,
                 function: path.to_string(),
@@ -599,6 +626,56 @@ fn point(plan: &Plan, r: &WriteReading<'_>, i: usize) -> Option<[i32; 3]> {
 }
 
 /// The cells of an inclusive box.
+/// **`DW1176` for a computed box of known size** (spec-0148 §4.1): a `fill`
+/// or `clone` whose two corners are each written `~x ~y ~z` of whole numbers
+/// (offsets from wherever the line runs, `^` excluded, since a rotation turns
+/// the box) writes a box of the size the offsets state; past one command's
+/// reach it is refused as a named box is.
+fn relative_too_large(r: &WriteReading<'_>, text: &str) -> Result<(), BuildFailure> {
+    let Some(row) = r.row else { return Ok(()) };
+    if !row.forms.iter().any(|f| {
+        matches!(
+            f,
+            Form::Fill | Form::FillShell | Form::FillFiltered | Form::Clone
+        )
+    }) {
+        return Ok(());
+    }
+    let rel = |tokens: &[String]| -> Option<[i32; 3]> {
+        let [x, y, z] = tokens else { return None };
+        let one = |t: &String| -> Option<i32> {
+            let rest = t.strip_prefix('~')?;
+            if rest.is_empty() {
+                Some(0)
+            } else {
+                rest.parse().ok()
+            }
+        };
+        Some([one(x)?, one(y)?, one(z)?])
+    };
+    let (Some(a), Some(b)) = (
+        r.targets.first().and_then(|t| rel(&t.tokens)),
+        r.targets.get(1).and_then(|t| rel(&t.tokens)),
+    ) else {
+        return Ok(());
+    };
+    let n = volume(a, b);
+    if n > MAX_BLOCK_MODIFICATIONS {
+        return Err(BuildFailure::Diagnostic {
+            code: DW_WRITE_TOO_LARGE,
+            message: format!(
+                "the content line `{}` writes a box of {n} cell(s) wherever it runs — its \
+                 corners are offsets from where the line runs — and one command may write at \
+                 most {MAX_BLOCK_MODIFICATIONS} (`max_block_modifications`): the game refuses \
+                 the whole command and the line writes nothing. Split the box into parts of at \
+                 most {MAX_BLOCK_MODIFICATIONS} cells, one line each",
+                text.trim()
+            ),
+        });
+    }
+    Ok(())
+}
+
 fn volume(a: [i32; 3], b: [i32; 3]) -> i64 {
     (0..3).map(|i| i64::from((a[i] - b[i]).abs()) + 1).product()
 }

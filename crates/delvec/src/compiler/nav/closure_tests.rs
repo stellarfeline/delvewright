@@ -126,3 +126,158 @@ fn a_lily_pad_a_member_may_place_frames_the_cell_over_the_water() {
             .contains(&cell)
     );
 }
+
+/// A stone floor 21 long and 3 wide at y = 64, open above.
+fn floor_21x3() -> BlockMap {
+    let mut cells = Vec::new();
+    for x in 0..21 {
+        for z in 0..3 {
+            cells.push(([x, 64, z], "minecraft:stone"));
+        }
+    }
+    blocks(&cells)
+}
+
+/// **A derived frame is dated by the write that causes it** (spec-0148 §5.1):
+/// a forced fill of water at story step 2 floods the floor beside it. The
+/// party crosses the floor on the leg that arrives at step 2, before the
+/// write fires, and the crossing builds; a crossing demanded on the leg after
+/// it is refused, naming the write. Undated (the closure as it stood before
+/// this reading), the spread walls the floor from world load and the first
+/// crossing is refused too.
+#[test]
+fn a_floor_the_story_floods_is_crossed_before_and_refused_after() {
+    let b = floor_21x3();
+    let w = world(&b);
+    let source = [10, 65, 0];
+    let writes = vec![wr(source, "minecraft:water")];
+    let own = || {
+        vec![RegionEvent::forced((source, source), RegionWrite::Flood, 2).laying("minecraft:water")]
+    };
+    let dated: std::collections::BTreeMap<_, _> =
+        [(((source, source), "minecraft:water".to_string()), 2usize)].into();
+    let (a, z) = ([0, 65, 1], [20, 65, 1]);
+    let before = [at_step(a, 1), at_step(z, 2)];
+    let after = [at_step(a, 1), at_step(z, 2), at_step(a, 3)];
+
+    let closure = crate::compiler::mayhold::close_dated(&b, &writes, &[], &dated);
+    assert!(
+        closure
+            .derived
+            .iter()
+            .filter(|d| d.behaviour == Behaviour::Flows)
+            .all(|d| d.causes.is_some()),
+        "every cell the written source floods is caused by it"
+    );
+    route_visited(&w, &before, &events(&closure, own()), &linear)
+        .expect("before the story floods it, the floor is crossed");
+    let err = route_visited(&w, &after, &events(&closure, own()), &linear)
+        .expect_err("after the story floods it, the floor is no floor and no way");
+    assert!(
+        err.message
+            .contains("once a test write of `minecraft:water` has fired"),
+        "the refusal names the write that floods the floor: {}",
+        err.message
+    );
+
+    // The perturbation toward the shape this reading replaces: undated, the
+    // spread stands from world load and the crossing before is refused.
+    let undated = close_without(&b, &writes, &[], &[]);
+    route_visited(&w, &before, &events(&undated, own()), &linear)
+        .expect_err("an undated spread walls the floor before the write");
+}
+
+/// **And the reverse**: the story's water recedes. A forced fill of water at
+/// step 1 floods the floor; a forced clear of its source at step 3 takes the
+/// water away again, since flowing water with no source left does not stay.
+/// The crossing on a leg between the two is refused; the crossing after the
+/// clear builds. With the frame read as standing once caused, whatever a
+/// later write leaves in its cause's box, the crossing after is refused too.
+#[test]
+fn water_the_story_clears_uncovers_a_way_after_and_not_before() {
+    let b = floor_21x3();
+    let w = world(&b);
+    let source = [10, 65, 0];
+    let writes = vec![wr(source, "minecraft:water"), wr(source, "minecraft:air")];
+    let fill =
+        RegionEvent::forced((source, source), RegionWrite::Flood, 1).laying("minecraft:water");
+    let clear = RegionEvent::forced((source, source), RegionWrite::Clear, 3);
+    let dated: std::collections::BTreeMap<_, _> =
+        [(((source, source), "minecraft:water".to_string()), 1usize)].into();
+    let closure = crate::compiler::mayhold::close_dated(&b, &writes, &[], &dated);
+    let ev = events(&closure, vec![fill.clone(), clear]);
+    let (a, z) = ([0, 65, 1], [20, 65, 1]);
+    let err = route_visited(&w, &[at_step(a, 1), at_step(z, 2)], &ev, &linear)
+        .expect_err("while the story's water stands, the floor is no way");
+    assert!(
+        err.message
+            .contains("once a test write of `minecraft:water` has fired"),
+        "{}",
+        err.message
+    );
+    route_visited(&w, &[at_step(a, 3), at_step(z, 4)], &ev, &linear)
+        .expect("once the story clears the source, the floor is a way again");
+    // The perturbation: the fill alone, never cleared — the water stays.
+    route_visited(
+        &w,
+        &[at_step(a, 3), at_step(z, 4)],
+        &events(&closure, vec![fill]),
+        &linear,
+    )
+    .expect_err("water the story never clears still stands after step 3");
+}
+
+/// **Rising water as a way up** (spec-0148 §5.1, the nav model's own
+/// reading of the water a forced write lays): two ledges five blocks above
+/// the floor of a walled shaft, too far apart to jump between, and the
+/// shaft filled with water to the ledges' feet at step 2. Before the fill a
+/// body that drops into the shaft cannot climb out to the far ledge; after
+/// it the party swims across the surface and climbs out. The filled cells
+/// are the write's own and swum, and the walls leave the water nowhere to
+/// spread, so no frame walls them.
+#[test]
+fn water_the_story_raises_carries_the_party_up_to_a_ledge() {
+    let mut cells = Vec::new();
+    for x in -1..=11 {
+        for z in -1..=3 {
+            cells.push(([x, 64, z], "minecraft:stone"));
+            let wall = x == -1 || x == 11 || z == -1 || z == 3;
+            let ledge = x <= 1 || x >= 8;
+            if wall || ledge {
+                for y in 65..=69 {
+                    cells.push(([x, y, z], "minecraft:stone"));
+                }
+            }
+            if wall {
+                for y in 70..=72 {
+                    cells.push(([x, y, z], "minecraft:stone"));
+                }
+            }
+        }
+    }
+    let b = blocks(&cells);
+    let w = world(&b);
+    let shaft = ([2, 65, 0], [7, 69, 2]);
+    let writes = vec![Write {
+        region: shaft,
+        block: "minecraft:water".to_string(),
+        label: "a test fill of the shaft".to_string(),
+    }];
+    let dated: std::collections::BTreeMap<_, _> =
+        [((shaft, "minecraft:water".to_string()), 2usize)].into();
+    let closure = crate::compiler::mayhold::close_dated(&b, &writes, &[], &dated);
+    let ev = events(
+        &closure,
+        vec![RegionEvent::forced(shaft, RegionWrite::Flood, 2).laying("minecraft:water")],
+    );
+    assert!(
+        ev.frames.is_empty(),
+        "the walled shaft leaves the water nowhere to flow: {:?}",
+        ev.frames
+    );
+    let (near, far) = ([0, 70, 1], [10, 70, 1]);
+    route_visited(&w, &[at_step(near, 1), at_step(far, 2)], &ev, &linear)
+        .expect_err("before the water rises, the far ledge is out of reach");
+    route_visited(&w, &[at_step(near, 2), at_step(far, 3)], &ev, &linear)
+        .expect("once the water rises, the party swims across to the far ledge");
+}

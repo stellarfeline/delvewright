@@ -75,6 +75,20 @@ pub(in crate::compiler::nav) struct RegionState {
     pub(in crate::compiler::nav) framed: BTreeSet<[i32; 3]>,
     /// The frames behind `framed`, each in words.
     pub(in crate::compiler::nav) framed_regions: Vec<UnforcedBox>,
+    /// The cells of `framed` whose frame may lay a thin floor — a block a
+    /// body stands on at its own top and still fits above
+    /// ([`delvewright_dsl::blockshape::measured_thin_floor_16`]: a lily pad, a
+    /// carpet) — with the lowest such top: what a proof of closure lays
+    /// there ([`RegionState::frames_open`]).
+    pub(in crate::compiler::nav) framed_floors: BTreeMap<[i32; 3], u8>,
+    /// The thin floors a proof of closure reads as laid, each with its top
+    /// in sixteenths ([`RegionState::frames_open`]); empty to every other
+    /// proof.
+    pub(in crate::compiler::nav) floors_laid: BTreeMap<[i32; 3], u8>,
+    /// The cells of every opening a line of the campaign's own would make
+    /// that no proof leans on (spec-0148 §3.1, `RegionEvents::unleaned`): to
+    /// a proof of closure, open ([`RegionState::frames_open`]).
+    pub(in crate::compiler::nav) may_open: BTreeSet<[i32; 3]>,
     /// Cells of every **staged** lethal volume that may be live at this point
     /// (spec-0088, [`World::staged_liveness`]) — impassable, widened by the
     /// walker's body, never floor, exactly as a volume live from world-load.
@@ -153,6 +167,7 @@ impl RegionState {
             && self.unforced.is_empty()
             && self.held.is_empty()
             && self.framed.is_empty()
+            && self.may_open.is_empty()
             && self.lethal.is_empty()
             && self.keep_out.is_empty()
     }
@@ -180,17 +195,46 @@ impl RegionState {
         st
     }
 
-    /// **This state as a proof of closure reads it** (spec-0148 §5.3): every
-    /// frame's cells taken out of every fill and laid open, since a write
-    /// inside a frame may clear any of them. What the shut model judges
+    /// **This state as a proof of closure reads it** (spec-0148 §5.3): a
+    /// frame's cell may hold any block the frame lays, or be open. One rule
+    /// reads both: where the frame may lay a thin floor — a block a body
+    /// stands on at its own top with room above it still, a lily pad or a
+    /// carpet — and nothing in this configuration walls the cell, the floor
+    /// is laid, since a body can then step onto it and pass over it as it
+    /// passed through the open cell; every other cell of a frame is taken out
+    /// of every fill and laid open, since a write inside the frame may clear
+    /// it. An opening a line of the campaign's own would make and no proof
+    /// leans on is open too (spec-0148 §11). What the shut model judges
     /// (`nav::shutmodel`).
     pub(in crate::compiler::nav) fn frames_open(&self) -> RegionState {
-        if self.framed.is_empty() {
+        if self.framed.is_empty() && self.may_open.is_empty() {
             return self.clone();
         }
-        let mut st = self.with_opened(&self.framed);
+        let walled = |c: &[i32; 3]| {
+            self.solid.contains(c)
+                || self.unforced.contains(c)
+                || self.held.contains(c)
+                || self.flooded.contains(c)
+        };
+        let floors: BTreeMap<[i32; 3], u8> = self
+            .framed_floors
+            .iter()
+            .filter(|(c, _)| !walled(c))
+            .map(|(c, t)| (*c, *t))
+            .collect();
+        let opened: BTreeSet<[i32; 3]> = self
+            .framed
+            .iter()
+            .filter(|c| !floors.contains_key(*c))
+            .chain(&self.may_open)
+            .copied()
+            .collect();
+        let mut st = self.with_opened(&opened);
         st.framed.clear();
         st.framed_regions.clear();
+        st.framed_floors.clear();
+        st.may_open.clear();
+        st.floors_laid = floors;
         st
     }
 
@@ -578,10 +622,31 @@ impl World {
                 ));
             }
         }
-        // spec-0148 §5: every frame, at every step, at its worst for a walk.
+        // spec-0148 §5: every frame standing at this arrival — one with no
+        // dated cause at every step, one a write causes once that write has
+        // fired, by the rule every write above takes — at its worst for a walk.
         for f in &region_events.frames {
+            if !f.stands(region_events, &|step| ancestor(step, arrival)) {
+                continue;
+            }
+            if let Some(top) = f
+                .blocks
+                .iter()
+                .filter_map(|b| delvewright_dsl::blockshape::measured_thin_floor_16(b))
+                .min()
+            {
+                for c in f.cells() {
+                    let e = st.framed_floors.entry(c).or_insert(top);
+                    *e = (*e).min(top);
+                }
+            }
             st.framed.extend(f.cells());
             st.framed_regions.push((f.region, f.label.clone()));
+        }
+        // spec-0148 §3.1: an opening of the campaign's own no proof leans on.
+        for ((lo, hi), _) in &region_events.unleaned {
+            st.may_open
+                .extend(crate::compiler::assembled::region_cells(*lo, *hi));
         }
         // spec-0088: every staged lethal volume that may be live here.
         for (v, live) in

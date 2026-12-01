@@ -1863,6 +1863,27 @@ impl World {
             .with_staged_lethal(&st.lethal, &st.lethal_regions)
             .with_keep_out(&st.keep_out)
             .with_laid_hurting(&st.laid)
+            .with_thin_floors(&st.floors_laid)
+    }
+
+    /// This world with a thin floor laid in each cell of `floors`, at its top
+    /// in sixteenths: solid, stood on at that top, the proof's premise from
+    /// here on ([`RegionState::frames_open`]). A world with none is returned
+    /// unchanged.
+    fn with_thin_floors(self, floors: &BTreeMap<[i32; 3], u8>) -> World {
+        if floors.is_empty() {
+            return self;
+        }
+        let mut w = self.clone_world();
+        for (c, top) in floors {
+            w.solid.insert(*c);
+            w.partial.insert(*c, *top);
+            w.tall.remove(c);
+            w.use_gates.remove(c);
+            w.flooded.remove(c);
+            w.pinned.insert(*c);
+        }
+        w
     }
 
     /// This world with what each laid write leaves in its cells joined to the

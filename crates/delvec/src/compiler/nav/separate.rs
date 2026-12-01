@@ -373,30 +373,38 @@ pub fn check_gates_separate(
     let judged = configurations.judged(plan, world, &regions);
     // spec-0148 §5.3: a gate shut in some configuration whose cells lie in a
     // frame may be opened at any time by a write inside it.
+    // A frame dated by its cause counts only in a configuration it stands in.
+    let standing = configurations.frames();
     let framed: Vec<String> = gates
         .iter()
         .enumerate()
         .filter_map(|(gi, g)| {
             let (lo, hi) = g.region;
-            let frame = plan.region_events.frames.iter().find(|f| {
+            let inside = |(a, b): &([i32; 3], [i32; 3])| {
                 crate::compiler::assembled::region_cells(
                     [0, 1, 2].map(|i| lo[i].min(hi[i])),
                     [0, 1, 2].map(|i| lo[i].max(hi[i])),
                 )
-                .any(|c| f.contains(c))
-            })?;
-            let (_, when, _, _) = judged.iter().find(|(_, _, _, shut)| shut.contains(&gi))?;
-            Some(format!(
-                "{} is shut {when}, and its cells lie in {} ([{}, {}, {}]..[{}, {}, {}])",
-                g.label,
-                frame.label,
-                frame.region.0[0],
-                frame.region.0[1],
-                frame.region.0[2],
-                frame.region.1[0],
-                frame.region.1[1],
-                frame.region.1[2]
-            ))
+                .any(|c| (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i])))
+            };
+            judged
+                .iter()
+                .zip(&standing)
+                .filter(|((_, _, _, shut), _)| shut.contains(&gi))
+                .find_map(|((_, when, _, _), frames)| {
+                    let (region, label) = frames.iter().find(|(r, _)| inside(r))?;
+                    Some(format!(
+                        "{} is shut {when}, and its cells lie in {label} ([{}, {}, {}]..[{}, {}, \
+                         {}])",
+                        g.label,
+                        region.0[0],
+                        region.0[1],
+                        region.0[2],
+                        region.1[0],
+                        region.1[1],
+                        region.1[2]
+                    ))
+                })
         })
         .collect();
     let (core, verdict) = verify_gates_separate(&gates, &others, world, &judged);
@@ -1055,5 +1063,94 @@ mod separate_tests {
         }
         let base = World::from_solid_cells(solid);
         assert!(faces_of(&base, ([5, 1, 5], [5, 2, 5]), None).is_none());
+    }
+
+    /// A chasm five wide runs through the wall's east end (x = 9..13,
+    /// z = 4..16), open to the void, too wide to jump.
+    fn chasm(shut: bool) -> World {
+        let (mut solid, _) = walled_yards(shut);
+        for z in 4..=16 {
+            for x in 9..=13 {
+                solid.remove(&[x, 0, z]);
+                if z == 10 {
+                    for y in 1..=4 {
+                        solid.remove(&[x, y, z]);
+                    }
+                }
+            }
+        }
+        World::from_solid_cells(solid)
+    }
+
+    /// **A thin floor a frame may lay is a way round a shut door**
+    /// (spec-0148 §5.3; acceptance 10): the chasm cannot be crossed, so the
+    /// shut door keeps its yards apart; a frame that may lay lily pads over the
+    /// chasm — a thin floor, as a member may place on water
+    /// (`a_lily_pad_a_member_may_place_frames_the_cell_over_the_water`) — is
+    /// read by the shut model as laid where nothing walls the cell, so the
+    /// chasm is a way round and the build is `DW1011`. Read open instead (the
+    /// cell cleared, no floor), the frame is no way and the door is taken to
+    /// hold.
+    #[test]
+    fn a_body_pads_round_a_shut_door_dw1011() {
+        use crate::compiler::plan::{Frame, FrameOrigin, RegionEvents};
+        let base = chasm(false);
+        let shut = chasm(true);
+        let (_, held) = judge(&base, &shut);
+        held.expect("the chasm cannot be crossed: the door holds");
+        let mut events = RegionEvents::default();
+        for z in 4..=16 {
+            for x in 9..=13 {
+                events.frames.push(Frame {
+                    region: ([x, 0, z], [x, 0, z]),
+                    blocks: vec!["minecraft:lily_pad".to_string()],
+                    label: "a lily pad a frame may lay".to_string(),
+                    origin: FrameOrigin::Declared,
+                    causes: None,
+                });
+            }
+        }
+        let st = shut.region_state_at(&events, 1, &|g, s| g < s);
+        let read = st.frames_open();
+        assert_eq!(read.floors_laid.len(), 65, "every pad is laid to closure");
+        let padded = shut.with_region_state(&read);
+        let (b, verdict) = judge(&base, &padded);
+        let err = verdict.expect_err("the pads are a way round the shut door");
+        assert_eq!(err.code.id(), "DW1011");
+        assert_eq!(b.bypassed, 1);
+        // The reading this replaces: the frame's cells only opened.
+        let mut open = st.clone();
+        open.framed_floors.clear();
+        let opened = shut.with_region_state(&open.frames_open());
+        judge(&base, &opened)
+            .1
+            .expect("read open with no floor, the frame is no way round");
+    }
+
+    /// **A door laid open is read open by the shut model** (spec-0148 §6.2;
+    /// acceptance 10): a second doorway in the wall (x = 2) is walled as
+    /// built; a forced write lays an oak door there. Laid open — a state no
+    /// signal takes back — it is a block a body passes through, and the shut
+    /// door at x = 6 keeps nothing apart: `DW1011`. Laid shut, it is the wall
+    /// it was, and the door at x = 6 holds.
+    #[test]
+    fn a_door_laid_open_is_a_way_round_a_shut_door_dw1011() {
+        use crate::compiler::plan::{RegionEvent, RegionEvents, RegionWrite};
+        let (_, base) = walled_yards(false);
+        let (_, shut) = walled_yards(true);
+        let gap = ([2, 1, 10], [2, 2, 10]);
+        let laid = |block: &str| {
+            let ev = RegionEvent::forced(gap, RegionWrite::of_block(block), 0).laying(block);
+            let st = shut.region_state_at(&RegionEvents::from(vec![ev]), 1, &|g, s| g < s);
+            judge(&base, &shut.with_region_state(&st.frames_open())).1
+        };
+        assert_eq!(
+            RegionWrite::of_block("minecraft:oak_door[open=true]"),
+            RegionWrite::Pass
+        );
+        let err = laid("minecraft:oak_door[open=true]")
+            .expect_err("a door laid open is a way round the shut door");
+        assert_eq!(err.code.id(), "DW1011");
+        laid("minecraft:stone").expect("a wall laid in the gap holds");
     }
 }

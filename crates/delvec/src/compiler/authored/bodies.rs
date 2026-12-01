@@ -23,9 +23,11 @@
 //! `strike-here` or `affect-party` that is not dated (`DW1149`); a body that
 //! runs commands, and a falling block that lays a block the admission audit
 //! forbids or carries a block entity's data (`DW0731`). A body whose row
-//! changes blocks or is solid is `DW1149` in this step: the frame its row
-//! states enters the account of what a cell may hold, which this step does not
-//! write.
+//! changes blocks is `DW1149` in this step: the frame its row states enters
+//! the account of what a cell may hold, which this step does not write. A
+//! solid body is admitted: where it may stand is a frame, derived once the
+//! world is walked (`sculk::solid_body_frames`), and one whose reach nothing
+//! bounds is `DW1149` there.
 
 use delvewright_dsl::{DwCode, ExitTier};
 
@@ -138,7 +140,7 @@ pub(super) fn judge(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Optio
     }
     if reached.party {
         if row.forms.contains(&Form::AffectParty) && reached.players_only {
-            return affect_party(r, said, cx);
+            return affect_party(r, said);
         }
         if row.forms.contains(&Form::TurnParty) && reached.players_only {
             return None;
@@ -168,7 +170,7 @@ pub(super) fn judge(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Optio
 
 /// **`affect-party`** (spec-0148 §8.3): the effect and its seconds literal, on
 /// a line that is dated.
-fn affect_party(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Finding> {
+fn affect_party(r: &WriteReading<'_>, said: &Said<'_>) -> Option<Finding> {
     if !r.value_literal() {
         return Some(not_read(said, "its effect or numbers are not literal"));
     }
@@ -180,16 +182,9 @@ fn affect_party(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Fi
              `give-effect` effect writes it",
         ));
     }
-    if !dated(cx) {
-        return Some(not_read(
-            said,
-            &format!(
-                "an effect given to the party is read as the story's `give-effect` at the `run` \
-                 that reaches it, and this line may run at another time, so where and when it \
-                 lands is nowhere a proof can say. {DATE_IT}"
-            ),
-        ));
-    }
+    // Undated, it is bounded: taken as given anywhere the party can stand and
+    // at any time by the proofs it can only hurt (`compiler::blind`), and
+    // leaned on by no claim (spec-0148 §8.3, [`read_effect`]).
     None
 }
 
@@ -217,15 +212,9 @@ fn make(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Finding> {
                  under `execute positioned {{pos:…}} run`",
             ));
         }
-        if !dated(cx) {
-            return Some(not_read(
-                said,
-                &format!(
-                    "a lightning strike is read as the story's `lightning` effect at the `run` \
-                     that reaches it, and this line may run at another time. {DATE_IT}"
-                ),
-            ));
-        }
+        // Undated, it is bounded: taken as striking at its place at any time
+        // by the proofs it can only hurt (`compiler::lightning`), and leaned
+        // on by no claim (spec-0148 §8.3, [`read_effect`]).
         return None;
     }
     if body_class(&ty).harms == Harms::Strikes {
@@ -261,16 +250,6 @@ fn make(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Finding> {
                 ),
             ));
         }
-        if class.solid {
-            return Some(not_read(
-                said,
-                &format!(
-                    "the body table says a `{ty}` is solid, and the frame of the way it may block \
-                     is not entered in the account of what a cell may hold. Make a body whose \
-                     row is not solid"
-                ),
-            ));
-        }
     }
     None
 }
@@ -282,10 +261,39 @@ fn make(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Finding> {
 /// proof reads nothing of (`make`, `put-body`, `turn-party`, `change-own`,
 /// `take`, a `hand` of an item no story names), and every bounded one.
 pub(super) fn read_as(r: &WriteReading<'_>, cx: &Cx<'_>) -> Option<delvewright_dsl::QuestEffect> {
-    use serde_json::json;
     if !dated(cx) {
         return None;
     }
+    read_effect(r, cx)
+}
+
+/// **The stack a `hand` judged clean may put in a member's hands**, as a
+/// `give-item` of it, whatever its date and whomever it addresses
+/// (spec-0148 §9): the bounded reading of a `hand` [`read_as`] does not read,
+/// which no claim leans on and which the account of what a member may hold
+/// takes as possibly held. `None` for any other clause.
+pub(super) fn possibly_handed(r: &WriteReading<'_>) -> Option<delvewright_dsl::QuestEffect> {
+    if !r.row?.forms.contains(&Form::Hand) {
+        return None;
+    }
+    let v = r.values.iter().find(|v| v.arg == "item")?;
+    if !v.literal {
+        return None;
+    }
+    let (item, _) = super::holdings::stack_of(v.tokens.first()?);
+    serde_json::from_value(serde_json::json!({"type": "give-item", "item": item, "count": 1})).ok()
+}
+
+/// **The story effect a clause judged clean stands for, dated or not**: what
+/// [`read_as`] reads a dated line as. For an undated `strike-here` or
+/// `affect-party` it is the bounded reading (spec-0148 §8.3), never installed
+/// under the `run`: the proofs it can only hurt take it as fired anywhere the
+/// party can stand and at any time (`Campaign::bounded_effects`).
+pub(super) fn read_effect(
+    r: &WriteReading<'_>,
+    cx: &Cx<'_>,
+) -> Option<delvewright_dsl::QuestEffect> {
+    use serde_json::json;
     let row = r.row?;
     let value = |arg: &str| {
         r.values

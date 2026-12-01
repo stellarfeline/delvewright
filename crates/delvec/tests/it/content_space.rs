@@ -497,3 +497,154 @@ fn a_write_is_held_loaded_and_counted() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// --- a derived frame dated by the write that causes it ------------------------
+
+/// **Water the story lays floods the floor from the step its line fires,
+/// not before** (spec-0148 §5.1): a source of water set beside the keeper
+/// spreads over the room's floor. Laid when the quest completes — after the
+/// party has crossed the floor to the exit — the build stands: the spread is
+/// a frame dated by the line that causes it. Laid at the keeper's talk, the
+/// party stands in the water after it, and the build is refused. Undated, the first case is refused too: the spread walled the floor
+/// from world load on.
+#[test]
+fn water_laid_by_the_story_floods_the_floor_only_after_its_line() {
+    let dir = prefabs_with("flood", &[("anchor/well", [5, 1, 3])]);
+    let line = "setblock {{pos:anchor/well}} minecraft:water\n";
+    let at_end = quests_doc(OPEN, "anchor/exit", "").replace(
+        r#""on_complete": [ { "type": "campaign-complete" } ]"#,
+        &format!(r#""on_complete": [ {RUN}, {{ "type": "campaign-complete" }} ]"#),
+    );
+    assert!(at_end.contains(RUN), "the run is spliced into on_complete");
+    let c = parse_hw(&at_end);
+    try_build(&c, &dir, &inputs(line))
+        .expect("water laid once the party is through floods nothing it crosses");
+    let c = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    let (code, msg) = message(try_build(&c, &dir, &inputs(line)));
+    assert!(
+        msg.contains(FILE) || msg.contains("FLUID"),
+        "{code}: the refusal is the water's: {msg}"
+    );
+    eprintln!("{code}: {msg}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// --- a solid body the content makes ---------------------------------------------
+
+/// **A solid body the content makes is admitted, bounded by where it may
+/// stand** (spec-0148 §8.4): a boat — `solid` in the body table — made in
+/// the doorway is a frame over every cell its free-body reach covers, the
+/// only way to the exit among them, so the build is refused, naming the line
+/// that makes it; the same
+/// boat made on the roof, off every way the party walks, builds. Before this
+/// reading the line was refused as `DW1149` wherever it stood.
+#[test]
+fn a_solid_body_the_content_makes_is_bounded_by_where_it_may_stand() {
+    let dir = prefabs_with(
+        "boat",
+        &[("anchor/doorway", [4, 1, 6]), ("anchor/roof", [5, 5, 5])],
+    );
+    let base = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    // What the loader reads of the content: the bodies its lines make.
+    let loaded = |body: &str| {
+        let mut c = base.clone();
+        content::install_reads(&mut c, &content::from_inputs(&inputs(body)));
+        c
+    };
+    let in_room = "summon minecraft:oak_boat {{pos:anchor/doorway}}\n";
+    let c = loaded(in_room);
+    assert_eq!(c.made_bodies.len(), 1, "{:?}", c.made_bodies);
+    let checked = content::check(
+        &c,
+        &PrefabRegistry::load_dir(&dir).unwrap(),
+        &content::from_inputs(&inputs(in_room)),
+    )
+    .0;
+    assert!(
+        checked.iter().all(|d| d.code.as_str() != "DW1149"),
+        "a solid body is admitted at its line: {checked:?}"
+    );
+    let (code, msg) = message(try_build(&c, &dir, &inputs(in_room)));
+    assert!(
+        msg.contains("the solid `minecraft:oak_boat`") && msg.contains(FILE),
+        "{code}: the walk is refused naming the boat's line: {msg}"
+    );
+    eprintln!("{code}: {msg}");
+    let on_roof = "summon minecraft:oak_boat {{pos:anchor/roof}}\n";
+    let r = try_build(&loaded(on_roof), &dir, &inputs(on_roof));
+    assert_eq!(verdict(&r), "ok", "{:?}", r.err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// --- an undated effect on the party, or strike ------------------------------------
+
+/// **An undated `affect-party` or `strike-here` is admitted and bounded**
+/// (spec-0148 §8.3): behind a guard, each line is no longer `DW1149`; the
+/// loader carries each as a bounded effect, never as a read under its `run`;
+/// and the proof a strike can only hurt takes it as striking at its place at
+/// any time — beside the keeper's post it is `DW0958`, naming the line,
+/// although nothing dates it.
+#[test]
+fn an_undated_effect_or_strike_is_bounded_and_judged_where_it_can_hurt() {
+    let dir = prefabs_with("bolt", &[("anchor/well", [5, 1, 3])]);
+    let base = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    let blind = "execute if entity @a run effect give @a minecraft:blindness 10 1\n";
+    let bolt = "execute if entity @a run summon minecraft:lightning_bolt {{pos:anchor/well}}\n";
+    for body in [blind, bolt] {
+        let d = content::check(
+            &base,
+            &PrefabRegistry::load_dir(&dir).unwrap(),
+            &content::from_inputs(&inputs(body)),
+        )
+        .0;
+        assert!(d.is_empty(), "`{body}` is admitted: {d:?}");
+        let mut c = base.clone();
+        content::install_reads(&mut c, &content::from_inputs(&inputs(body)));
+        assert_eq!(
+            c.bounded_effects
+                .iter()
+                .map(|b| b.line.as_str())
+                .collect::<Vec<_>>(),
+            [format!("{FILE}:1")],
+            "`{body}` is carried bounded"
+        );
+        let mut read = false;
+        delvewright_dsl::for_each_effect_root(&c, &mut |_, list| {
+            read |= list.iter().any(
+                |e| matches!(&e.verb, delvewright_dsl::Verb::Run { read, .. } if !read.is_empty()),
+            );
+        });
+        assert!(!read, "`{body}` is installed under no `run`");
+    }
+    let mut c = base.clone();
+    content::install_reads(&mut c, &content::from_inputs(&inputs(bolt)));
+    let (code, msg) = message(try_build(&c, &dir, &inputs(bolt)));
+    assert_eq!(code, "DW0958", "{msg}");
+    assert!(msg.contains(&format!("{FILE}:1")), "{msg}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// --- an uncertain hand -----------------------------------------------------------
+
+/// **An uncertain `hand` reaches the blocks a member may place** (spec-0148
+/// §5.1, §9): a lily pad the content may hand, behind a guard, is a block a
+/// member may place on water — a derived frame — although no proof leans on
+/// the stack being held. The same stack never handed is not.
+#[test]
+fn a_lily_pad_an_uncertain_hand_may_give_is_one_a_member_may_place() {
+    let base = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    let placed = |body: &str| {
+        let mut c = base.clone();
+        content::install_reads(&mut c, &content::from_inputs(&inputs(body)));
+        delvec::compiler::mayhold::member_placed_blocks(&c)
+    };
+    assert!(placed("say nothing\n").is_empty());
+    assert_eq!(
+        placed("execute if entity @a run give @a minecraft:lily_pad\n"),
+        ["minecraft:lily_pad"]
+    );
+    assert_eq!(
+        placed("give @a minecraft:frogspawn 2\n"),
+        ["minecraft:frogspawn"]
+    );
+}

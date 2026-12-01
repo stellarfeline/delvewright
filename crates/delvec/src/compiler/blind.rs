@@ -154,7 +154,9 @@ struct Found<'a> {
     stage: &'static str,
     path: String,
     eff: &'a QuestEffect,
-    root: EffectRoot<'a>,
+    /// The root it fires from; `None` for an undated line of the content's
+    /// own (spec-0148 §8.3), which fires from nowhere the model dates.
+    root: Option<EffectRoot<'a>>,
     seat: Seat<'a>,
     delay_ticks: u32,
     /// Whether, absent an `audience`, the bundle addresses its actor (`@s`)
@@ -182,7 +184,7 @@ fn grants<'a>(plan: &Plan<'a>) -> Vec<Found<'a>> {
                 stage: ctx.stage,
                 path: path.clone(),
                 eff,
-                root: ctx.root,
+                root: Some(ctx.root),
                 seat: ctx.seat,
                 delay_ticks: ctx.delay,
                 solo: ctx.solo,
@@ -265,6 +267,24 @@ fn grants<'a>(plan: &Plan<'a>) -> Vec<Found<'a>> {
             descend(ctx, format!("{}/{i}", site.path), eff, &mut out);
         }
     });
+    // spec-0148 §8.3: an undated line of the campaign's own that gives the
+    // party a blinding, taken as landing anywhere the party can stand and at
+    // any time.
+    for b in &plan.campaign.bounded_effects {
+        if let Some((effect, _, _, _, _)) = b.effect.give_effect()
+            && delvewright_dsl::perception::blinding(effect).is_some()
+        {
+            out.push(Found {
+                stage: "content",
+                path: b.line.clone(),
+                eff: &b.effect,
+                root: None,
+                seat: Seat::Anywhere,
+                delay_ticks: 0,
+                solo: false,
+            });
+        }
+    }
     out
 }
 
@@ -383,7 +403,10 @@ fn standing_set(
         }
         Seat::Root => {}
     }
-    match f.root {
+    let Some(root) = f.root else {
+        return population.clone();
+    };
+    match root {
         EffectRoot::Trigger(t) => match (&t.on, &t.at) {
             (TriggerOn::Approach { range }, Some(at)) => plan
                 .point_any(at.as_str())

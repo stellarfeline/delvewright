@@ -723,6 +723,10 @@ pub fn at_door_pieces(
 // The model covers what the emitter lays (spec-0146 §4)
 // ---------------------------------------------------------------------------
 
+/// An authored line a frame bounds: its authored file, the line, and the
+/// frame in words where one is declared.
+pub type BoundedLine = (String, String, Option<String>);
+
 /// What [`emitted_coverage`] enumerated over an emitted tree.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EmittedCoverage {
@@ -746,9 +750,26 @@ pub struct EmittedCoverage {
     pub authored_covered: usize,
     /// Of those, excluded for a reason the measure states.
     pub authored_excluded: usize,
+    /// The authored lines excluded as laying at a cell that is not literal —
+    /// the lines a frame bounds (spec-0148 §4.2) — each as its authored file,
+    /// the line, and the frame that bounds it in words, `None` where no frame
+    /// is declared for its function ([`EmittedCoverage::with_frames`]).
+    pub bounded: Vec<BoundedLine>,
 }
 
 impl EmittedCoverage {
+    /// This coverage with each bounded line's frame named: the declared
+    /// frame of the function its authored file is (spec-0148 §4.2).
+    pub fn with_frames(
+        mut self,
+        frames: &[crate::compiler::authored::space::DeclaredFrame],
+    ) -> Self {
+        for (file, _, frame) in &mut self.bounded {
+            *frame = frames.iter().find(|f| &f.file == file).map(|f| f.words());
+        }
+        self
+    }
+
     /// The counts, as the test prints them.
     pub fn line(&self) -> String {
         let ex: Vec<String> = self
@@ -773,9 +794,18 @@ impl EmittedCoverage {
                 ),
             )
         };
+        let bounded = if self.bounded.is_empty() {
+            String::new()
+        } else {
+            let framed = self.bounded.iter().filter(|(_, _, f)| f.is_some()).count();
+            format!(
+                "; {} authored line(s) bounded, {framed} of them by a declared frame",
+                self.bounded.len()
+            )
+        };
         format!(
             "emitted lines: {} vanilla function line(s), {} with a `space` clause{space}; {} \
-             covered by the signal model{covered}, {} uncovered; excluded: {}",
+             covered by the signal model{covered}, {} uncovered; excluded: {}{bounded}",
             self.lines,
             self.space_lines,
             self.covered,
@@ -806,6 +836,14 @@ impl EmittedCoverage {
             v["authored_space_lines"] = json!(self.authored_space_lines);
             v["authored_covered"] = json!(self.authored_covered);
             v["authored_excluded"] = json!(self.authored_excluded);
+        }
+        if !self.bounded.is_empty() {
+            v["bounded"] = json!(
+                self.bounded
+                    .iter()
+                    .map(|(f, l, frame)| json!({"file": f, "line": l, "frame": frame}))
+                    .collect::<Vec<_>>()
+            );
         }
         v
     }
@@ -903,6 +941,9 @@ pub fn emitted_coverage(
             // for the first reason one of its clauses gave.
             let mut why: Option<&'static str> = None;
             let mut miss: Option<[i32; 3]> = None;
+            // spec-0148 §4.2: an authored line that lays at a cell the build
+            // does not know is a bounded line, listed with its frame.
+            let mut nonliteral = false;
             for clause in space {
                 let step = |name: &str| clause.steps.iter().find(|s| s.name == name);
                 let path = clause.path();
@@ -934,6 +975,7 @@ pub fn emitted_coverage(
                     why.get_or_insert(NO_BLOCK);
                     continue;
                 };
+                nonliteral |= cells.is_none();
                 if !matters(&block) {
                     why.get_or_insert(INERT);
                     continue;
@@ -952,6 +994,9 @@ pub fn emitted_coverage(
                 // A literal clause the model covers decides the line.
                 why = None;
                 break;
+            }
+            if nonliteral && let Some(src) = authored.file(file) {
+                cov.bounded.push((src.to_string(), line.to_string(), None));
             }
             match (miss, why) {
                 (Some(c), _) => cov.uncovered.push((file.clone(), line.to_string(), c)),

@@ -291,6 +291,9 @@ pub(super) struct Configurations {
     worlds: Vec<Option<World>>,
 }
 
+/// A frame standing in a configuration: its box and its words.
+pub(super) type FramedBox = (([i32; 3], [i32; 3]), String);
+
 impl Configurations {
     /// The configurations of `plan` over `world`.
     pub(super) fn of(plan: &Plan, world: &World) -> Self {
@@ -313,6 +316,16 @@ impl Configurations {
             .map(|(st, _, _)| (!st.is_empty()).then(|| world.with_region_state(&st.frames_open())))
             .collect();
         Configurations { states, worlds }
+    }
+
+    /// The frames standing in each configuration, in [`Self::judged`]'s
+    /// order, each as its box and its words (spec-0148 §5.1: a frame dated
+    /// by its cause stands only once the cause has fired).
+    pub(super) fn frames(&self) -> Vec<&[FramedBox]> {
+        self.states
+            .iter()
+            .map(|(st, _, _)| st.framed_regions.as_slice())
+            .collect()
     }
 
     /// Each configuration as a proof judges it: its world, the configuration
