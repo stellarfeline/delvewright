@@ -29,8 +29,8 @@ import {
   markersAt,
   expectedForfeit,
   inBox,
-  lethalTrialFailures,
-  openLethalTrial,
+  lethalCaseFailures,
+  openLethalCase,
   openWager,
   promisedForfeit,
   overFootprint,
@@ -49,7 +49,7 @@ import {
   type Box,
   type DeathPlan,
   type GateTerm,
-  type LethalTrial,
+  type LethalCase,
   type LethalVolume,
   type StakeRule,
   volumeGateVerdict,
@@ -190,9 +190,9 @@ function relicsRule(): StakeRule {
   });
 }
 
-/** A trial in which everything the campaign promised actually happened. */
-function goodTrial(stakes: readonly StakeRule[] = [stakeRule()]): LethalTrial {
-  const t = openLethalTrial(VOLUME, [5, 65, 8], stakes);
+/** A case in which everything the campaign promised actually happened. */
+function goodCase(stakes: readonly StakeRule[] = [stakeRule()]): LethalCase {
+  const t = openLethalCase(VOLUME, [5, 65, 8], stakes);
   t.enteredVolume = true;
   t.died = true;
   t.deathPos = [5, 65, 8];
@@ -215,10 +215,10 @@ function goodTrial(stakes: readonly StakeRule[] = [stakeRule()]): LethalTrial {
   return t;
 }
 
-/** The wager for `stake`, in a trial that carries several. */
-function wager(t: LethalTrial, stake: string) {
+/** The wager for `stake`, in a case that carries several. */
+function wager(t: LethalCase, stake: string) {
   const w = t.wagers.find((x) => x.stake === stake);
-  assert.ok(w, `the trial carries a wager for ${stake}`);
+  assert.ok(w, `the case carries a wager for ${stake}`);
   return w;
 }
 
@@ -511,7 +511,7 @@ test("volumeReachesCell agrees with a swept body box, and with the compiler's co
  * The pathfinder's lethal exclusion asked `inBox`, so it kept the bot out of the
  * cells inside a volume and left the shell of cells the volume can still reach a
  * body in wide open. The gallery measured it three runs out of three: the
- * east-pit trial opened with the bot parked at the west pit's own stake anchor
+ * east-pit case opened with the bot parked at the west pit's own stake anchor
  * `[1, 65, 5]` and it was killed at `[3.85, 65.00, 5.14]`, `[3.70, 65.00, 5.29]`
  * and `[3.63, 65.00, 5.30]` — all cell `[3, 65, 5]`, all outside the declared
  * box, all inside the reach — and the east pit was reported unexercised every
@@ -654,87 +654,87 @@ test("the placement table answers per (seat, volume), and says nothing it was no
 // --- the verdicts ----------------------------------------------------------
 
 test("a loop in which every promise was kept produces no failures", () => {
-  assert.deepEqual(lethalTrialFailures(goodTrial()), []);
+  assert.deepEqual(lethalCaseFailures(goodCase()), []);
 });
 
 test("standing in a lethal volume and surviving is the first and loudest failure", () => {
-  const t = goodTrial();
+  const t = goodCase();
   t.died = false;
-  const out = lethalTrialFailures(t);
+  const out = lethalCaseFailures(t);
   assert.equal(out.length, 1, "nothing downstream of the death edge is even reported");
   assert.match(out[0]!, /did NOT die/);
 });
 
-test("a trial that never got the bot inside says THAT, and never that it stood there", () => {
+test("a case that never got the bot inside says THAT, and never that it stood there", () => {
   // The gallery's east pit reported `the bot stood inside the declared lethal
   // volume at [21, 65, 20] and did NOT die` over a cell filled by a block. The
   // volume kills a real player at every one of the seventy-five cells of that
   // box, measured live; what the run had established was that a walk did not
   // arrive, and the verdict said something else entirely.
-  const t = goodTrial();
+  const t = goodCase();
   t.died = false;
   t.enteredVolume = false;
-  const out = lethalTrialFailures(t);
+  const out = lethalCaseFailures(t);
   assert.equal(out.length, 1);
   assert.doesNotMatch(
     out[0]!,
     /stood inside/,
-    "a verdict may not assert a position the trial never observed the bot at",
+    "a verdict may not assert a position the case never observed the bot at",
   );
   assert.match(out[0]!, /never OBSERVED inside/);
   assert.match(out[0]!, /the fault is the walk in, not the volume/);
 });
 
 test("a death with the volume's own wording withheld is a failure", () => {
-  const t = goodTrial();
+  const t = goodCase();
   t.wordingSeen = false;
-  assert.match(lethalTrialFailures(t).join("\n"), /never reached them/);
+  assert.match(lethalCaseFailures(t).join("\n"), /never reached them/);
 });
 
 test("the forfeit is judged against the DECLARED rule, and names all three numbers", () => {
-  const t = goodTrial();
+  const t = goodCase();
   wager(t, "stake/embers").balanceAfterDeath = 5; // the engine took nothing
-  const out = lethalTrialFailures(t).join("\n");
+  const out = lethalCaseFailures(t).join("\n");
   assert.match(out, /was 5 before and 5 after/);
   assert.match(out, /should be 0/);
 });
 
 test("a respawn at no declared seat is a failure, and says why it matters", () => {
-  const t = goodTrial();
+  const t = goodCase();
   t.respawnSeat = undefined;
   t.respawnPos = [0.5, 65, 0.5];
-  assert.match(lethalTrialFailures(t).join("\n"), /not at any respawn seat/);
+  assert.match(lethalCaseFailures(t).join("\n"), /not at any respawn seat/);
 });
 
 test("a missing stake at the table's anchor is a failure", () => {
-  const t = goodTrial();
+  const t = goodCase();
   t.markerPos = undefined;
-  assert.match(lethalTrialFailures(t).join("\n"), /no recovery stake stands at \[4, 65, 8\]/);
+  assert.match(lethalCaseFailures(t).join("\n"), /no recovery stake stands at \[4, 65, 8\]/);
 });
 
 test("a stake standing somewhere other than the proven anchor is a failure", () => {
-  const t = goodTrial();
+  const t = goodCase();
   t.markerPos = [9.5, 65, 9.5];
-  assert.match(lethalTrialFailures(t).join("\n"), /blocks from \[4, 65, 8\]/);
+  assert.match(lethalCaseFailures(t).join("\n"), /blocks from \[4, 65, 8\]/);
 });
 
 test("a double click that credits the purse twice is caught by the amount, not by a race", () => {
-  const t = goodTrial();
+  const t = goodCase();
   wager(t, "stake/embers").balanceAfterCollect = 10; // both clicks paid out
-  const out = lethalTrialFailures(t).join("\n");
+  const out = lethalCaseFailures(t).join("\n");
   assert.match(out, /not idempotent/);
 });
 
 test("a stake that short-changes the player is caught by the same clause", () => {
-  const t = goodTrial();
+  const t = goodCase();
   wager(t, "stake/embers").balanceAfterCollect = 3;
-  assert.match(lethalTrialFailures(t).join("\n"), /short-changed/);
+  assert.match(lethalCaseFailures(t).join("\n"), /short-changed/);
 });
 
 test("a collected stake whose hardware still stands is a failure", () => {
-  const t = goodTrial();
+  const t = goodCase();
   t.markerRetired = false;
-  assert.match(lethalTrialFailures(t).join("\n"), /still standing/);
+  assert.match(lethalCaseFailures(t).join("\n"), /still standing/);
 });
 
 // --- one death, every datum, one place --------------------------------------
@@ -744,27 +744,27 @@ test("a death that forfeits two datums is asserted on BOTH, never on the first d
   // asserted the first stake the plan happened to list and reported on the whole
   // death. On a campaign whose death forfeits four datums that is a quarter of the
   // promise, and WHICH quarter is not decidable from the campaign at all.
-  const t = goodTrial([stakeRule(), relicsRule()]);
+  const t = goodCase([stakeRule(), relicsRule()]);
   assert.deepEqual(
     t.wagers.map((w) => w.stake),
     ["stake/embers", "stake/relics"],
     "one wager per stake the death drops, in the plan's own order",
   );
-  assert.deepEqual(lethalTrialFailures(t), [], "both promises kept is no finding");
+  assert.deepEqual(lethalCaseFailures(t), [], "both promises kept is no finding");
 
   // The second datum's forfeit is judged, not merely carried.
-  const wrong = goodTrial([stakeRule(), relicsRule()]);
+  const wrong = goodCase([stakeRule(), relicsRule()]);
   wager(wrong, "stake/relics").balanceAfterDeath = 3; // fixed: 2 → should be 1
-  const out = lethalTrialFailures(wrong).join("\n");
+  const out = lethalCaseFailures(wrong).join("\n");
   assert.match(out, /wrong amount for `stake\/relics`/);
   assert.match(out, /dw\.s_relics/);
   assert.doesNotMatch(out, /stake\/embers/, "the first datum was correct and is not accused");
 
   // …and so is the second datum's restoration: one press at one place gives back
   // every datum that death forfeited there.
-  const short = goodTrial([stakeRule(), relicsRule()]);
+  const short = goodCase([stakeRule(), relicsRule()]);
   wager(short, "stake/relics").balanceAfterCollect = 1;
-  const back = lethalTrialFailures(short).join("\n");
+  const back = lethalCaseFailures(short).join("\n");
   assert.match(back, /short-changed/);
   assert.match(back, /`stake\/relics`/);
 });
@@ -775,18 +775,18 @@ test("two markers at one anchor is a finding, and the count is what states it", 
   // at the same distance and the client resolves the tie by entity iteration
   // order, so which one answers a right-click is not decidable from the campaign.
   // A reading that took "the nearest interaction" could never state it — a tie
-  // has no nearest — which is why the trial records how many stood there.
-  const t = goodTrial([stakeRule(), relicsRule()]);
+  // has no nearest — which is why the case records how many stood there.
+  const t = goodCase([stakeRule(), relicsRule()]);
   t.markersFound = 2;
-  const out = lethalTrialFailures(t).join("\n");
+  const out = lethalCaseFailures(t).join("\n");
   assert.match(out, /2 recovery-stake markers stand at \[4, 65, 8\]/);
   assert.match(out, /one death\s+leaves ONE place/);
   assert.match(out, /iteration order/);
 
   // One is the whole population, and it is silent.
-  const one = goodTrial([stakeRule(), relicsRule()]);
+  const one = goodCase([stakeRule(), relicsRule()]);
   assert.equal(one.markersFound, 1);
-  assert.deepEqual(lethalTrialFailures(one), []);
+  assert.deepEqual(lethalCaseFailures(one), []);
 });
 
 test("markersAt returns every paired interaction at the anchor, nearest first", () => {
@@ -826,15 +826,15 @@ test("the datums a run promises to examine are counted from the plan, not from t
   );
   assert.equal(datumsPromised(p), 1, "one volume x one dropped stake");
 
-  const b = deathLoopBinding(p, [goodTrial([stakeRule(), relicsRule()])]);
+  const b = deathLoopBinding(p, [goodCase([stakeRule(), relicsRule()])]);
   assert.equal(b.stakesExamined, 1, "one PLACE");
   assert.equal(b.datumsExamined, 2, "…holding two DATUMS, which is a different number");
 });
 
-test("a trial that could not be exercised is a failure, never a quiet pass", () => {
-  const t = openLethalTrial(VOLUME, [5, 65, 8], [stakeRule()]);
+test("a case that could not be exercised is a failure, never a quiet pass", () => {
+  const t = openLethalCase(VOLUME, [5, 65, 8], [stakeRule()]);
   t.abandoned = "the near lip could not be reached";
-  const out = lethalTrialFailures(t);
+  const out = lethalCaseFailures(t);
   assert.equal(out.length, 1);
   assert.match(out[0]!, /could not be exercised/);
 });
@@ -843,10 +843,10 @@ test("a death on the approach is reported as the approach's, never as a verdict 
   // vesperhold: `wave/unremembered-guard` killed the bot on the walk to
   // `lethal/undertide`'s lip, and the stage reported a death "outside the reach of
   // the declared volume" — a sentence about the volume.
-  const t = openLethalTrial(VOLUME, [5, 65, 8], [stakeRule()]);
+  const t = openLethalCase(VOLUME, [5, 65, 8], [stakeRule()]);
   t.approachFailure =
     "the bot died at [60.20, 80.00, 70.10] on its way to the near lip [31, 68, 78]";
-  const out = lethalTrialFailures(t);
+  const out = lethalCaseFailures(t);
   assert.equal(out.length, 1);
   assert.match(out[0]!, /APPROACH to the volume failed/);
   assert.match(out[0]!, /never on the volume/);
@@ -854,11 +854,11 @@ test("a death on the approach is reported as the approach's, never as a verdict 
 });
 
 test("a death on the walk back is the walk's, never a verdict on where the stake was placed", () => {
-  const t = goodTrial([stakeRule()]);
+  const t = goodCase([stakeRule()]);
   t.walkedBack = false;
   t.walkBackFailure =
     "the bot died at [60.20, 80.00, 70.10] on the walk back from the respawn seat to [7, 65, 18]";
-  const out = lethalTrialFailures(t);
+  const out = lethalCaseFailures(t);
   assert.equal(out.length, 1, out.join(" | "));
   assert.match(out[0]!, /WALK BACK to the stake .* failed on what it met/);
   assert.match(out[0]!, /never on where the stake was placed/);
@@ -878,7 +878,7 @@ test("a stage that entered no volume reports VACUOUS, not pass", () => {
 
 test("a stage that entered a volume and saw no death is unbound downstream", () => {
   const p = plan();
-  const t = openLethalTrial(VOLUME, [5, 65, 8], [stakeRule()]);
+  const t = openLethalCase(VOLUME, [5, 65, 8], [stakeRule()]);
   const b = deathLoopBinding(p, [t]);
   assert.equal(b.deathsObserved, 0);
   assert.match(deathLoopBindingFailures(b).join("\n"), /ZERO\s+player deaths/);
@@ -886,7 +886,7 @@ test("a stage that entered a volume and saw no death is unbound downstream", () 
 
 test("the binding counts what was really examined", () => {
   const p = plan();
-  const b = deathLoopBinding(p, [goodTrial()]);
+  const b = deathLoopBinding(p, [goodCase()]);
   assert.deepEqual(b, {
     declaredVolumes: 1,
     volumesEntered: 1,
@@ -899,7 +899,7 @@ test("the binding counts what was really examined", () => {
     seatsMatched: 1,
     walksBack: 1,
     stagedVolumes: 0,
-    stagedLiveAtTrial: 0,
+    stagedLiveAtCase: 0,
   });
   assert.deepEqual(deathLoopBindingFailures(b), []);
 });
@@ -991,10 +991,10 @@ test("…but an alternative that is plainly open settles it, whatever else went 
   assert.equal(gateVerdict(drop, () => undefined).kind, "open");
 });
 
-test("a gate nobody could read is a FAILING trial, not a quieter one", () => {
-  const t = openLethalTrial(VOLUME, [5, 65, 8], []);
+test("a gate nobody could read is a FAILING case, not a quieter one", () => {
+  const t = openLethalCase(VOLUME, [5, 65, 8], []);
   t.gateUnread.push({ stake: "stake/embers", why: "the ledger could not be read" });
-  const out = lethalTrialFailures(t);
+  const out = lethalCaseFailures(t);
   assert.match(out.join("\n"), /could not be established/);
 });
 
@@ -1003,7 +1003,7 @@ test("a death-loop that examined ZERO forfeits is a finding, however many keeps 
   // every `drop-stake` is gated shut by the time this stage runs declares a
   // recovery loop the bot tier never exercises. Its keeps are asserted, and they
   // prove nothing about placement, the walk back or the collection.
-  const t = goodTrial();
+  const t = goodCase();
   t.wagers.length = 0;
   t.wagers.push(keptWager(stakeRule()));
   const b = deathLoopBinding(plan(), [t]);
@@ -1041,7 +1041,7 @@ test("the promised forfeit is the rule under an open gate and nothing under a sh
 });
 
 test("a kept datum left whole is a pass, and a death that keeps everything needs no stake", () => {
-  const t = goodTrial();
+  const t = goodCase();
   t.wagers.length = 0;
   t.wagers.push(keptWager(relicsRule()));
   // Nothing was forfeited, so nothing stands anywhere and nothing is walked to.
@@ -1050,18 +1050,18 @@ test("a kept datum left whole is a pass, and a death that keeps everything needs
   t.walkedBack = false;
   t.markerRetired = false;
   t.expectedAnchor = undefined;
-  assert.deepEqual(lethalTrialFailures(t), []);
+  assert.deepEqual(lethalCaseFailures(t), []);
 });
 
 test("a death that takes a datum its gate keeps is a failure, naming the gate", () => {
   // The direction a skip could never see: the engine forfeits `stake/relics`
   // although `hall-sealed` shuts its `drop-stake`.
-  const t = goodTrial();
+  const t = goodCase();
   t.wagers.length = 0;
   const w = keptWager(relicsRule());
   w.balanceAfterDeath = 0;
   t.wagers.push(w);
-  const out = lethalTrialFailures(t).join("\n");
+  const out = lethalCaseFailures(t).join("\n");
   assert.match(out, /the death took from `stake\/relics`, which its `on_death` gate keeps/);
   assert.match(out, /dw\.f_hall_sealed/);
   assert.match(out, /was 10 before and 0 after/);
@@ -1069,16 +1069,16 @@ test("a death that takes a datum its gate keeps is a failure, naming the gate", 
 });
 
 test("a kept datum beside a forfeited one is asserted on both sides of the collection", () => {
-  const t = goodTrial([stakeRule()]);
+  const t = goodCase([stakeRule()]);
   t.wagers.push(keptWager(relicsRule()));
   wager(t, "stake/relics").balanceAfterCollect = 10;
-  assert.deepEqual(lethalTrialFailures(t), [], "one forfeit and one keep, both kept");
+  assert.deepEqual(lethalCaseFailures(t), [], "one forfeit and one keep, both kept");
 
   // The collection may not hand back what was never taken.
-  const paid = goodTrial([stakeRule()]);
+  const paid = goodCase([stakeRule()]);
   paid.wagers.push(keptWager(relicsRule()));
   wager(paid, "stake/relics").balanceAfterCollect = 12;
-  assert.match(lethalTrialFailures(paid).join("\n"), /`stake\/relics`/);
+  assert.match(lethalCaseFailures(paid).join("\n"), /`stake\/relics`/);
 
   const b = deathLoopBinding(plan(), [t]);
   assert.equal(b.datumsKept, 1);
@@ -1087,14 +1087,14 @@ test("a kept datum beside a forfeited one is asserted on both sides of the colle
 });
 
 test("a keep asserted over an empty purse is UNBOUND, as a forfeit is", () => {
-  const t = goodTrial();
+  const t = goodCase();
   t.wagers.length = 0;
   const w = keptWager(relicsRule());
   w.balanceBefore = 0;
   w.expectedForfeit = 0;
   w.balanceAfterDeath = 0;
   t.wagers.push(w);
-  assert.match(lethalTrialFailures(t).join("\n"), /`stake\/relics` was UNBOUND/);
+  assert.match(lethalCaseFailures(t).join("\n"), /`stake\/relics` was UNBOUND/);
 });
 
 test("the plan's drops are addressed by stake, and an undropped stake has no gate", () => {
@@ -1211,16 +1211,16 @@ test("a loaded cell the volume reaches is walled, and one it does not is free", 
 
 /** The death-loop stage's input for a run whose path was proven. */
 function stageInput(over: Partial<Parameters<typeof deathLoopStage>[0]> = {}) {
-  const trials = [goodTrial()];
+  const cases = [goodCase()];
   return {
     enabled: true,
     disabledReason: "skipped via DELVEWRIGHT_DEATH_LOOP=0",
     pathProven: true,
     interruption: undefined,
     skipReason: undefined,
-    binding: deathLoopBinding(plan(), trials),
-    trials,
-    trialsFinished: trials.length,
+    binding: deathLoopBinding(plan(), cases),
+    cases,
+    casesFinished: cases.length,
     volumes: plan().volumes.map((v) => v.id),
     ...over,
   };
@@ -1228,16 +1228,16 @@ function stageInput(over: Partial<Parameters<typeof deathLoopStage>[0]> = {}) {
 
 test("a death loop the run's budget cut off is reported as entered and unfinished, never as unreached", () => {
   // The local ladder that motivated this: the critical path passed, the stage
-  // walked the bot to the well, and the wall-clock budget expired mid-trial. The
+  // walked the bot to the well, and the wall-clock budget expired in the middle of a case. The
   // report then said the critical path had failed and the stage was never
   // reached, beside its own `death_loop` block recording `volumes_entered: 1`.
-  const t = openLethalTrial(VOLUME, [5, 65, 8], [stakeRule()]);
+  const t = openLethalCase(VOLUME, [5, 65, 8], [stakeRule()]);
   const row = deathLoopStage(
     stageInput({
       interruption: "run exceeded wall-clock budget of 2700000ms",
-      trials: [t],
+      cases: [t],
       binding: deathLoopBinding(plan(), [t]),
-      trialsFinished: 0,
+      casesFinished: 0,
     }),
   );
   assert.equal(row.ran, true, "the stage was entered, so it ran");
@@ -1253,26 +1253,26 @@ test("a death loop the run's budget cut off is reported as entered and unfinishe
   assert.match(row.failures[0]!, /1 of 1 declared lethal volume/);
 });
 
-test("an interrupted stage still judges the trials it finished, and only those", () => {
-  const finished = goodTrial();
-  finished.markerRetired = false; // a real verdict the finished trial owes
-  const cut = openLethalTrial(VOLUME, [5, 65, 8], [stakeRule()]);
+test("an interrupted stage still judges the cases it finished, and only those", () => {
+  const finished = goodCase();
+  finished.markerRetired = false; // a real verdict the finished case owes
+  const cut = openLethalCase(VOLUME, [5, 65, 8], [stakeRule()]);
   const row = deathLoopStage(
     stageInput({
       interruption: "run exceeded wall-clock budget of 2700000ms",
-      trials: [finished, cut],
+      cases: [finished, cut],
       binding: deathLoopBinding(plan(), [finished, cut]),
-      trialsFinished: 1,
+      casesFinished: 1,
     }),
   );
   assert.equal(row.failures.length, 2, JSON.stringify(row.failures));
   assert.match(row.failures[1]!, /still standing/);
-  assert.ok(!row.failures.some((f) => /never OBSERVED/.test(f)), "the cut trial is not judged");
+  assert.ok(!row.failures.some((f) => /never OBSERVED/.test(f)), "the cut case is not judged");
 });
 
 test("a critical path that failed leaves the stage unreached, and says exactly that", () => {
   const row = deathLoopStage(
-    stageInput({ pathProven: false, trials: [], binding: deathLoopBinding(plan(), []), trialsFinished: 0 }),
+    stageInput({ pathProven: false, cases: [], binding: deathLoopBinding(plan(), []), casesFinished: 0 }),
   );
   assert.equal(row.ran, false);
   assert.equal(row.passed, false);
@@ -1324,23 +1324,23 @@ test("the sink budget is the measured descent, and it covers the descents that w
 
 // --- a forfeit is asserted over a purse that holds something ------------------
 
-test("a trial whose forfeit could only be observed at zero is refused as unbound", () => {
+test("a case whose forfeit could only be observed at zero is refused as unbound", () => {
   // vesperhold, every branch: tallow 0 before, 0 after the death, 0 after the
   // collection — and the stage passed, over an assertion a missing forfeit
   // satisfies exactly as well as a working one.
-  const t = goodTrial();
+  const t = goodCase();
   const w = wager(t, "stake/embers");
   w.balanceBefore = 0;
   w.expectedForfeit = 0;
   w.balanceAfterDeath = 0;
   w.balanceAfterCollect = 0;
-  const failures = lethalTrialFailures(t);
+  const failures = lethalCaseFailures(t);
   assert.ok(
     failures.some((f) => /forfeit of `stake\/embers` was UNBOUND/.test(f)),
     JSON.stringify(failures),
   );
-  // The same trial over a purse of 5 is bound and passes.
-  assert.deepEqual(lethalTrialFailures(goodTrial()), []);
+  // The same case over a purse of 5 is bound and passes.
+  assert.deepEqual(lethalCaseFailures(goodCase()), []);
 });
 
 test("the staged balance makes every rule's forfeit observable, and none's too", () => {
@@ -1404,18 +1404,18 @@ test("a volume's gate reads as the conjunction of its terms, and an empty gate i
   assert.equal(volumeGateVerdict(always, () => undefined).kind, "open");
 });
 
-test("a staged volume shut at its trial is stated, counted apart, and exercises nothing", () => {
+test("a staged volume shut at its case is stated, counted apart, and exercises nothing", () => {
   const doc = planDoc();
   const volumes = doc["lethal_volumes"] as Record<string, unknown>[];
   volumes[0]!["gate"] = {
     terms: [{ objective: "dw.f_cold", holder: "#party", min: 1, max: 1, negate: true }],
   };
   const plan = parseDeathPlan(doc);
-  const t = openLethalTrial(plan.volumes[0]!, plan.volumes[0]!.region.lo, []);
-  t.notLiveAtTrial = "its gate reads `dw.f_cold` for #party NOT in 1, which does not hold";
+  const t = openLethalCase(plan.volumes[0]!, plan.volumes[0]!.region.lo, []);
+  t.notLiveAtCase = "its gate reads `dw.f_cold` for #party NOT in 1, which does not hold";
   const binding = deathLoopBinding(plan, [t]);
   assert.equal(binding.stagedVolumes, 1);
-  assert.equal(binding.stagedLiveAtTrial, 0);
+  assert.equal(binding.stagedLiveAtCase, 0);
   assert.equal(binding.volumesEntered, 0);
   const stage = deathLoopStage({
     enabled: true,
@@ -1424,13 +1424,13 @@ test("a staged volume shut at its trial is stated, counted apart, and exercises 
     interruption: undefined,
     skipReason: undefined,
     binding,
-    trials: [t],
-    trialsFinished: 1,
+    cases: [t],
+    casesFinished: 1,
     volumes: plan.volumes.map((v) => v.id),
   });
   assert.equal(stage.passed, false, "a run that exercised none of its volumes is never a pass");
   assert.ok(
-    stage.findings.some((f) => /was not live at its trial/.test(f) && /dw\.f_cold/.test(f)),
+    stage.findings.some((f) => /was not live at its deathCase/.test(f) && /dw\.f_cold/.test(f)),
     JSON.stringify(stage.findings),
   );
 });
@@ -1549,10 +1549,10 @@ test("the lidded pit's rim, three courses up, is still found and walked to", asy
 });
 
 test("the coverage line counts the volumes exercised over the volumes declared, and says where", () => {
-  const early = goodTrial();
+  const early = goodCase();
   early.at = "after step 1 (talk-to `obj/hear-the-curator`)";
-  const shut = openLethalTrial({ ...VOLUME, id: "lethal/lid" }, [8, 67, 5], []);
-  shut.notLiveAtTrial = "its gate reads `dw.f_lid_fell` for #party in 1, which does not hold";
+  const shut = openLethalCase({ ...VOLUME, id: "lethal/lid" }, [8, 67, 5], []);
+  shut.notLiveAtCase = "its gate reads `dw.f_lid_fell` for #party in 1, which does not hold";
   shut.at = "after the critical path";
   const c = deathLoopCoverage(["lethal/the-drop", "lethal/lid", "lethal/never"], [early, shut]);
   assert.equal(c.exercised, 1);
@@ -1593,15 +1593,15 @@ test("a crush gate row parses, and a binding that miscounts crush gates is refus
   const p = parseDeathPlan(doc);
   assert.equal(p.crushGates.length, 1);
   assert.equal(p.crushGates[0]!.crossedAt, 1);
-  assert.equal(p.crushGates[0]!.trialAt, 0);
-  assert.deepEqual(p.crushGates[0]!.trialMouth, [0, 64, 32]);
+  assert.equal(p.crushGates[0]!.caseAt, 0);
+  assert.deepEqual(p.crushGates[0]!.caseMouth, [0, 64, 32]);
   assert.deepEqual(p.crushGates[0]!.approaches[0]!.stand, [0, 64, 33]);
   assert.equal(p.seats[0]!.inForceAfter, -1);
   (doc["binding"] as Record<string, unknown>)["crush_gates"] = 0;
   assert.throws(() => parseDeathPlan(doc), DeathPlanParseError);
 });
 
-test("a crush gate's trial boundary comes with a mouth of its own approaches, or neither comes", () => {
+test("a crush gate's case boundary comes with a mouth of its own approaches, or neither comes", () => {
   const row = (over: Record<string, unknown>): Record<string, unknown> => {
     const doc = planDoc();
     doc["crush_gates"] = [
@@ -1622,10 +1622,10 @@ test("a crush gate's trial boundary comes with a mouth of its own approaches, or
     (doc["binding"] as Record<string, unknown>)["crush_gates"] = 1;
     return doc;
   };
-  assert.equal(parseDeathPlan(row({})).crushGates[0]!.trialAt, 4);
+  assert.equal(parseDeathPlan(row({})).crushGates[0]!.caseAt, 4);
   const none = parseDeathPlan(row({ trial_at: null, trial_mouth: null })).crushGates[0]!;
-  assert.equal(none.trialAt, undefined);
-  assert.equal(none.trialMouth, undefined);
+  assert.equal(none.caseAt, undefined);
+  assert.equal(none.caseMouth, undefined);
   assert.throws(() => parseDeathPlan(row({ trial_mouth: null })), /given together/);
   assert.throws(() => parseDeathPlan(row({ trial_at: null })), /given together/);
   assert.throws(() => parseDeathPlan(row({ trial_mouth: [9, 64, 9] })), /names no mouth/);

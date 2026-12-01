@@ -566,7 +566,7 @@ long. `delvec grammar show --program <id>` prints the program that runs, and tha
 is the one to copy.
 
 **The index is not the corpus.** The index is a curated set of *techniques* and
-grows only when an authoring trial fails for want of one (spec-0033 §4.6, §4.8).
+grows only when an authoring study fails for want of one (spec-0033 §4.6, §4.8).
 The corpus is every program `delvec grammar list` names, and every IR construct
 owes it at least one example — which is why `negated-guard` is in the library
 and not in the table above: `none_of` is negation of guards, a language feature
@@ -1623,7 +1623,7 @@ delvec grammar expand --program idiom-mirror --region 15x11x2 --seed 1 \
 ## 4d. Reachability — how much of the floor a body can get to
 
 `traversable` proves one thing: a body gets between the piece's ways in and out. They are at ground level, so a piece passes it with every storey above the
-floor stranded. The Notre-Dame zone of `docs/trials/trial-0001-notre-dame.md`
+floor stranded. The Notre-Dame zone of `docs/studies/study-0001-notre-dame.md`
 passes it at 31 × 64 × 93 with **2267 of 4982** standable cells reachable and
 **zero** reachable above the ground band: five levels of aisle, gallery, belfry
 and tower deck that no body can walk to.

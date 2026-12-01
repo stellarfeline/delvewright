@@ -13,8 +13,8 @@ import type { AssertCompleteStep, ExpireStep } from "../src/critical-path.ts";
 import {
   SUPPORTED_DEATH_PLAN_FORMAT,
   deathLoopBinding,
-  lethalTrialFailures,
-  openLethalTrial,
+  lethalCaseFailures,
+  openLethalCase,
   parseDeathPlan,
 } from "../src/death-loop.ts";
 
@@ -2214,7 +2214,7 @@ import type { KillStep, SelectClassStep } from "../src/critical-path.ts";
 import {
   dieRetryCoverageFailures,
   dieRetryFindings,
-  trialVerdict,
+  caseVerdict,
   type CombatPlan,
 } from "../src/combat.ts";
 
@@ -2309,7 +2309,7 @@ class CombatFakeBot extends InteractFakeBot {
    * `gamerule keep_inventory true` seal). */
   loseKitOnDeath = false;
   /** The wave kills the bot the first time it swings, mid-trade — before the
-   * harness gets to script the death this trial asked for. */
+   * harness gets to script the death this case asked for. */
   killBotOnTrade = false;
   /** How the respawn re-seats the wave. `undefined` = do not re-seat at all. */
   reSeat: ReseatSpec | undefined = { count: 1 };
@@ -2955,15 +2955,15 @@ test("a cutscene's spectator window cannot eat a scripted death", async () => {
 
   await within("executor.kill({ ...KILL_STEP, cutsceneSeconds: 1 })", executor.kill({ ...KILL_STEP, cutsceneSeconds: 1 }));
 
-  const trials = executor.deathTrials();
-  assert.equal(trials.length, 2, "both scripted deaths were taken");
+  const cases = executor.deathCases();
+  assert.equal(cases.length, 2, "both scripted deaths were taken");
   assert.deepEqual(
-    trials.map((t) => t.abortedWith),
+    cases.map((t) => t.abortedWith),
     [undefined, undefined],
     "and neither was abandoned",
   );
   assert.ok(
-    trials.every((t) => t.completed),
+    cases.every((t) => t.completed),
     "both loops reached a verdict",
   );
 });
@@ -2982,8 +2982,8 @@ test("a death that never lands says what it SAW, not what it assumed", async () 
   // ending the run here would suppress the muster of every wave behind this one.
   await within("executor.kill({ ...KILL_STEP, cutsceneSeconds: 1 })", executor.kill({ ...KILL_STEP, cutsceneSeconds: 1 }));
 
-  const t = executor.deathTrials()[0]!;
-  assert.equal(t.completed, false, "the trial says its loop reached no verdict");
+  const t = executor.deathCases()[0]!;
+  assert.equal(t.completed, false, "the case says its loop reached no verdict");
   assert.match(t.abortedWith ?? "", /spectator/);
   assert.match(t.abortedWith ?? "", /This entity cannot be damaged/);
   assert.doesNotMatch(t.abortedWith ?? "", /is the bot opped\?/);
@@ -2991,43 +2991,43 @@ test("a death that never lands says what it SAW, not what it assumed", async () 
     dieRetryCoverageFailures(
       combatPlan().encounters,
       executor.dieRetryEngagements(),
-      executor.deathTrials(),
+      executor.deathCases(),
     ).length > 0,
-    "and the stage reds for an encounter it engaged without completing a trial",
+    "and the stage reds for an encounter it engaged without completing a case",
   );
 });
 
 
-test("the die-retry stage survives its OWN scripted death and records both trials", async () => {
+test("the die-retry stage survives its OWN scripted death and records both cases", async () => {
   // The shipped defect (the-drowned-bell round 3): the stage waited for its
   // scripted death with the harness's death-AWARE poll, which throws the recorded
   // BotDeathError the instant one exists. So the wait threw on the very death it
   // was asked for, `kill` aborted, the run blamed the content ("bot died … likely
   // cause: Hollow Gate-Warder") and the artifact shipped `die_retry: []` with
-  // `passed: true`. No die-retry trial could EVER complete.
+  // `passed: true`. No die-retry case could EVER complete.
   const bot = new CombatFakeBot();
   const executor = attach(bot);
   executor.useCampaign("the-drowned-bell");
   executor.useCombatPlan(combatPlan(), true);
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  const trials = executor.deathTrials();
-  assert.equal(trials.length, 2, "spec-0023 takes two scripted deaths per encounter");
+  const cases = executor.deathCases();
+  assert.equal(cases.length, 2, "spec-0023 takes two scripted deaths per encounter");
   assert.deepEqual(
-    trials.map((t) => t.phase),
+    cases.map((t) => t.phase),
     ["first-contact", "mid-fight"],
   );
   assert.ok(
-    trials.every((t) => t.completed),
+    cases.every((t) => t.completed),
     "both loops reached a verdict",
   );
-  assert.deepEqual(dieRetryFindings(trials), [], "and every verdict was clean");
+  assert.deepEqual(dieRetryFindings(cases), [], "and every verdict was clean");
   assert.deepEqual(
-    trials.map((t) => t.outcome),
+    cases.map((t) => t.outcome),
     ["re-engaged", "re-engaged"],
     "hostiles were standing there again both times",
   );
-  assert.equal(trials[0]!.cause, "delve-bot was slain by Vindicator");
+  assert.equal(cases[0]!.cause, "delve-bot was slain by Vindicator");
   // The bot really did chat the death command, twice — not a bookkeeping-only pass.
   assert.equal(bot.calls.filter((c) => c === "chat(/damage @s 1000 minecraft:generic)").length, 2);
 });
@@ -3067,12 +3067,12 @@ test("a scripted death re-arms the bot WITHOUT re-selecting the class", async ()
     `the kit goes back on after each of the two deaths: ${bot.calls.join(",")}`,
   );
   assert.ok(
-    executor.deathTrials().every((t) => t.kitKept),
+    executor.deathCases().every((t) => t.kitKept),
     "and the kit survived every death",
   );
 });
 
-test("a kit lost across a death reds the trial — keep_inventory is the seal", async () => {
+test("a kit lost across a death reds the case — keep_inventory is the seal", async () => {
   const bot = new CombatFakeBot();
   bot.carried = [{ name: "iron_sword", type: 1 }];
   bot.loseKitOnDeath = true;
@@ -3082,14 +3082,14 @@ test("a kit lost across a death reds the trial — keep_inventory is the seal", 
   await within("executor.selectClass(SELECT_CLASS_STEP)", executor.selectClass(SELECT_CLASS_STEP));
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  const trials = executor.deathTrials();
-  assert.ok(trials.length > 0);
-  assert.equal(trials[0]!.kitKept, false);
-  assert.match(String(trialVerdict(trials[0]!)), /EMPTY-HANDED/);
+  const cases = executor.deathCases();
+  assert.ok(cases.length > 0);
+  assert.equal(cases[0]!.kitKept, false);
+  assert.match(String(caseVerdict(cases[0]!)), /EMPTY-HANDED/);
 });
 
-test("a trial that never walked back reports NO re-engagement observation", async () => {
-  // The run-five artifact carried, in ONE trial: `returned: false` ("the route from
+test("a case that never walked back reports NO re-engagement observation", async () => {
+  // The run-five artifact carried, in ONE case: `returned: false` ("the route from
   // the respawn back to the encounter is not walkable"), `re_engaged: true` and
   // `completed: true`. The probe reads the entities the CLIENT tracks, so a bot
   // stuck 150 blocks away was reporting on wherever it stood, not on the fight.
@@ -3108,9 +3108,9 @@ test("a trial that never walked back reports NO re-engagement observation", asyn
   executor.useCombatPlan({ ...plan, encounters: [encounter] }, true);
   await within("executor.kill(KILL_STEP) to reject", assert.rejects(() => executor.kill(KILL_STEP)));
 
-  const trials = executor.deathTrials();
-  assert.ok(trials.length > 0);
-  for (const t of trials) {
+  const cases = executor.deathCases();
+  assert.ok(cases.length > 0);
+  for (const t of cases) {
     assert.deepEqual(t.respawnPos, [60, 64, 0], "the respawn point is MEASURED, not assumed");
     assert.equal(t.atCheckpoint, true);
     assert.equal(t.returned, false);
@@ -3118,17 +3118,17 @@ test("a trial that never walked back reports NO re-engagement observation", asyn
     assert.equal(t.reengage, undefined, "and no observation is fabricated for the artifact");
     assert.equal(t.outcome, "unproven");
   }
-  assert.match(String(trialVerdict(trials[0]!)), /not walkable/);
+  assert.match(String(caseVerdict(cases[0]!)), /not walkable/);
 });
 
 test("a loop abandoned after the death still carries the death in the artifact", async () => {
   // The integrity rule: a scripted death that HAPPENED is in the report the moment
-  // it happens, however the run ends. Before this, the trial was appended only
+  // it happens, however the run ends. Before this, the case was appended only
   // after the whole loop succeeded, so an abort discarded it — and the stage, with
   // nothing recorded and therefore no findings, read `passed: true`.
   //
   // The fault is now a census that never answers — the shape a refused
-  // `/function` takes on an unopped bot. It must abort the trial, never return an
+  // `/function` takes on an unopped bot. It must abort the case, never return an
   // empty count: a silent zero would read as `stranded` and blame the delve for
   // the harness's own broken probe.
   const bot = new CombatFakeBot();
@@ -3142,18 +3142,18 @@ test("a loop abandoned after the death still carries the death in the artifact",
   // never answered is not a cleared wave.
   await within("executor.kill(KILL_STEP) to reject", assert.rejects(() => executor.kill(KILL_STEP), /did not answer/));
 
-  const trials = executor.deathTrials();
-  assert.equal(trials.length, 1, "the death that happened is recorded");
-  assert.equal(trials[0]!.completed, false);
-  assert.match(String(trials[0]!.abortedWith), /census .* never answered/);
-  // …and it reads RED, not silent: an unfinished trial is never a passed one.
-  assert.match(String(trialVerdict(trials[0]!)), /ABANDONED/);
+  const cases = executor.deathCases();
+  assert.equal(cases.length, 1, "the death that happened is recorded");
+  assert.equal(cases[0]!.completed, false);
+  assert.match(String(cases[0]!.abortedWith), /census .* never answered/);
+  // …and it reads RED, not silent: an unfinished case is never a passed one.
+  assert.match(String(caseVerdict(cases[0]!)), /ABANDONED/);
   const failures = [
-    ...dieRetryFindings(trials),
+    ...dieRetryFindings(cases),
     ...dieRetryCoverageFailures(
       combatPlan().encounters,
       executor.dieRetryEngagements(),
-      trials,
+      cases,
     ),
   ];
   assert.ok(failures.length > 0, "the stage cannot report a pass");
@@ -3174,12 +3174,12 @@ test("an encounter the stage entered but never died at is engaged, not silent", 
 
   await within("executor.kill(far) to reject", assert.rejects(() => executor.kill(far)));
 
-  assert.equal(executor.deathTrials().length, 0);
+  assert.equal(executor.deathCases().length, 0);
   assert.ok(executor.dieRetryEngagements().has("wave/gate-assault"));
   const failures = dieRetryCoverageFailures(
     plan.encounters,
     executor.dieRetryEngagements(),
-    executor.deathTrials(),
+    executor.deathCases(),
   );
   assert.equal(failures.length, 1);
   assert.match(failures[0]!, /ENGAGED this encounter but proved only 0\/2/);
@@ -3203,22 +3203,22 @@ test("a wave already beaten before the death records cleared-before-retry, and p
 
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  const trials = executor.deathTrials();
-  assert.equal(trials.length, 2);
+  const cases = executor.deathCases();
+  assert.equal(cases.length, 2);
   assert.deepEqual(
-    trials.map((t) => t.outcome),
+    cases.map((t) => t.outcome),
     ["cleared-before-retry", "cleared-before-retry"],
   );
-  assert.ok(trials.every((t) => t.objectiveComplete && !t.reEngaged));
-  assert.deepEqual(dieRetryFindings(trials), [], "a won fight staying won is not a finding");
+  assert.ok(cases.every((t) => t.objectiveComplete && !t.reEngaged));
+  assert.deepEqual(dieRetryFindings(cases), [], "a won fight staying won is not a finding");
   assert.deepEqual(
     dieRetryCoverageFailures(
       combatPlan(1, false).encounters,
       executor.dieRetryEngagements(),
-      trials,
+      cases,
     ),
     [],
-    "and it counts as full coverage — these are proved trials, not skipped ones",
+    "and it counts as full coverage — these are proved cases, not skipped ones",
   );
 });
 
@@ -3236,14 +3236,14 @@ test("a wave that vanishes with its objective UNFINISHED is a soft lock, loudly"
 
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  const trials = executor.deathTrials();
+  const cases = executor.deathCases();
   assert.deepEqual(
-    trials.map((t) => t.outcome),
+    cases.map((t) => t.outcome),
     ["stranded", "stranded"],
   );
-  assert.ok(trials.every((t) => !t.objectiveComplete && !t.reEngaged));
-  const findings = dieRetryFindings(trials);
-  assert.equal(findings.length, 2, "every stranded trial is a red finding");
+  assert.ok(cases.every((t) => !t.objectiveComplete && !t.reEngaged));
+  const findings = dieRetryFindings(cases);
+  assert.equal(findings.length, 2, "every stranded case is a red finding");
   assert.match(findings[0]!, /STRANDED/);
   assert.match(findings[0]!, /obj\/hold-the-gate/);
 });
@@ -3276,21 +3276,21 @@ test("a stranded verdict reads the objective the server settled when the world c
 
   await within("executor.kill(CASTLE_YARD)", executor.kill(CASTLE_YARD));
 
-  const trials = executor.deathTrials();
-  assert.equal(trials.length, 2);
-  assert.equal(trials[0]!.outcome, "re-engaged", "death 1 found the body standing");
+  const cases = executor.deathCases();
+  assert.equal(cases.length, 2);
+  assert.equal(cases[0]!.outcome, "re-engaged", "death 1 found the body standing");
   assert.deepEqual(bot.stagedBlows, [], "no harness act took the body; the world did");
-  const t = trials[1]!;
+  const t = cases[1]!;
   assert.equal(t.reengage!.present, 0, "the probe's last census read the wave empty");
   assert.equal(t.objectiveComplete, true, "the objective is read after that census");
   assert.equal(t.outcome, "cleared-before-retry");
-  assert.deepEqual(dieRetryFindings(trials), [], "a completed objective is not a soft lock");
+  assert.deepEqual(dieRetryFindings(cases), [], "a completed objective is not a soft lock");
 });
 
 test("the same order with an objective the server never completes is still stranded", async () => {
   // The perturbation: everything as above, except no completion marker ever
   // comes. Nothing is left to fight and the objective is incomplete on the
-  // server, so the trial reds.
+  // server, so the case reds.
   const bot = castleYardBot(false);
   const executor = attach(bot);
   executor.useCampaign("the-drowned-bell");
@@ -3298,10 +3298,10 @@ test("the same order with an objective the server never completes is still stran
 
   await within("executor.kill(CASTLE_YARD)", executor.kill(CASTLE_YARD));
 
-  const trials = executor.deathTrials();
+  const cases = executor.deathCases();
   assert.deepEqual(bot.stagedBlows, []);
-  assert.equal(trials[1]!.outcome, "stranded");
-  const findings = dieRetryFindings(trials);
+  assert.equal(cases[1]!.outcome, "stranded");
+  const findings = dieRetryFindings(cases);
   assert.equal(findings.length, 1);
   assert.match(findings[0]!, /death 2 \(mid-fight\)[\s\S]*STRANDED/);
 });
@@ -3339,11 +3339,11 @@ test("a body of the protected wave is held by its tag, wherever the census puts 
     ),
     "the hold asked the server about the body by UUID and tag",
   );
-  const trials = executor.deathTrials();
-  assert.equal(trials.length, 2);
+  const cases = executor.deathCases();
+  assert.equal(cases.length, 2);
   // Nothing was staged inside the die-retry stage: the only blow is the step's
   // own clear after it.
-  const t = trials[1]!;
+  const t = cases[1]!;
   assert.equal(t.reengage!.present, 1, "the body the stage is proving still stands at death 2");
   assert.equal(t.outcome, "re-engaged");
   assert.ok(
@@ -3371,7 +3371,7 @@ test("a body of no wave standing among the protected one is still removed when i
   const removed = executor.stagedBodies().filter((r) => /it hit the bot/.test(r.why));
   assert.equal(removed.length, 1);
   assert.equal(removed[0]!.performed, true);
-  const t = executor.deathTrials()[1]!;
+  const t = executor.deathCases()[1]!;
   assert.equal(t.reengage!.present, 1, "the wave's own body still stands");
   assert.equal(t.outcome, "re-engaged");
 });
@@ -3392,13 +3392,13 @@ test("a wave that re-seats whole — fresh entities, full health, authored count
   bot.reSeat = { count: 3 };
   const executor = await within("dieRetryAgainst(bot, 3)", dieRetryAgainst(bot, 3));
 
-  const trials = executor.deathTrials();
+  const cases = executor.deathCases();
   assert.deepEqual(
-    trials.map((t) => t.outcome),
+    cases.map((t) => t.outcome),
     ["re-engaged", "re-engaged"],
   );
-  assert.deepEqual(dieRetryFindings(trials), [], "a faithful re-seat is silent");
-  for (const t of trials) {
+  assert.deepEqual(dieRetryFindings(cases), [], "a faithful re-seat is silent");
+  for (const t of cases) {
     assert.equal(t.reengage!.present, 3);
     assert.equal(t.reengage!.carriedOver, 0, "every mob is a NEW entity");
     assert.equal(t.reengage!.damaged, 0);
@@ -3412,10 +3412,10 @@ test("a re-seat that comes back SHORT is red", async () => {
   bot.reSeat = { count: 2 }; // one mob never came back
   const executor = await within("dieRetryAgainst(bot, 3)", dieRetryAgainst(bot, 3));
 
-  const findings = dieRetryFindings(executor.deathTrials());
+  const findings = dieRetryFindings(executor.deathCases());
   assert.equal(findings.length, 2);
   assert.match(findings[0]!, /came back SHORT — 2 mob\(s\) standing, 3 declared/);
-  assert.equal(executor.deathTrials()[0]!.reengage!.present, 2);
+  assert.equal(executor.deathCases()[0]!.reengage!.present, 2);
 });
 
 test("a cohort the world thins AFTER a whole re-seat is the encounter's finding, not a short re-seat", async () => {
@@ -3424,10 +3424,10 @@ test("a cohort the world thins AFTER a whole re-seat is the encounter's finding,
   bot.reSeat = { count: 4, worldKillsOnReturn: 2 };
   const executor = await within("dieRetryAgainst(bot, 4)", dieRetryAgainst(bot, 4));
 
-  const t = executor.deathTrials()[0]!;
+  const t = executor.deathCases()[0]!;
   assert.equal(t.reseat!.present, 4, "the re-seat was read whole the moment it landed");
   assert.equal(t.reengage!.present, 2);
-  const [finding] = dieRetryFindings(executor.deathTrials());
+  const [finding] = dieRetryFindings(executor.deathCases());
   assert.match(String(finding), /re-seat brought back 4 of 4/);
   assert.match(String(finding), /kills its own wave/);
   assert.doesNotMatch(String(finding), /came back SHORT/);
@@ -3465,13 +3465,13 @@ test("a damaged survivor carried across a life is red — the owner's grind rule
   bot.reSeat = { count: 3, keepIds: [survivor], survivorHealth: 6 };
   const executor = await within("dieRetryAgainst(bot, 3)", dieRetryAgainst(bot, 3));
 
-  const trials = executor.deathTrials();
-  const findings = dieRetryFindings(trials);
+  const cases = executor.deathCases();
+  const findings = dieRetryFindings(cases);
   assert.equal(findings.length, 2);
   assert.match(findings[0]!, /the bot already\s+fought in a previous life/);
   assert.match(findings[0]!, /never topped up around its survivors/);
-  assert.equal(trials[0]!.reengage!.carriedOver, 1);
-  assert.equal(trials[0]!.reengage!.damaged, 1, "exactly the survivor is the wounded one");
+  assert.equal(cases[0]!.reengage!.carriedOver, 1);
+  assert.equal(cases[0]!.reengage!.damaged, 1, "exactly the survivor is the wounded one");
 });
 
 test("a wave that comes back whole but WOUNDED is red", async () => {
@@ -3482,16 +3482,16 @@ test("a wave that comes back whole but WOUNDED is red", async () => {
   bot.reSeat = { count: 3, health: 11 };
   const executor = await within("dieRetryAgainst(bot, 3)", dieRetryAgainst(bot, 3));
 
-  const findings = dieRetryFindings(executor.deathTrials());
+  const findings = dieRetryFindings(executor.deathCases());
   assert.equal(findings.length, 2);
   assert.match(findings[0]!, /came back BELOW full/);
-  assert.equal(executor.deathTrials()[0]!.reengage!.damaged, 3);
+  assert.equal(executor.deathCases()[0]!.reengage!.damaged, 3);
 });
 
 test("wave mobs that WANDERED off the anchor are re-engaged, never stranded", async () => {
   // The island-r14 false negative: three feral drowned (follow_range 48) wander
   // off the anchor after killing the bot. They are alive and will come — the bot
-  // cleared 3/3 moments later — but both trials reported "no hostile was there to
+  // cleared 3/3 moments later — but both cases reported "no hostile was there to
   // fight" and went red. There is no distance filter: anything the client tracks
   // is inside vanilla's 128-block monster range, well beyond any follow_range.
   const bot = new CombatFakeBot();
@@ -3499,14 +3499,14 @@ test("wave mobs that WANDERED off the anchor are re-engaged, never stranded", as
   bot.reSeat = { count: 3, distance: 60 };
   const executor = await within("dieRetryAgainst(bot, 3)", dieRetryAgainst(bot, 3));
 
-  const trials = executor.deathTrials();
+  const cases = executor.deathCases();
   assert.deepEqual(
-    trials.map((t) => t.outcome),
+    cases.map((t) => t.outcome),
     ["re-engaged", "re-engaged"],
     "alive-but-wandered is the fight still existing",
   );
-  assert.deepEqual(dieRetryFindings(trials), []);
-  assert.ok(trials[0]!.reengage!.farthest! > 48, "and how far they had strayed is recorded");
+  assert.deepEqual(dieRetryFindings(cases), []);
+  assert.ok(cases[0]!.reengage!.farthest! > 48, "and how far they had strayed is recorded");
 });
 
 // --- outside a scripted death, a body never kills the bot ------------------
@@ -3819,7 +3819,7 @@ test("which wave a body is of is the server's tag, not a radius around the ancho
 
 test("a re-seated body that meets the bot on the way back is removed, and is the fight re-engaging", async () => {
   // vesperhold, released+ring: the re-seated Guard came out to meet the bot on the
-  // die-retry return leg and, left standing as "the subject", killed it; the trial
+  // die-retry return leg and, left standing as "the subject", killed it; the case
   // then reported the route back as unwalkable. A wave that re-seats is brought
   // back whole by the next death and read at that landing, so removing what hits
   // the bot costs the stage nothing — and a body the party fells after the landing
@@ -3838,20 +3838,20 @@ test("a re-seated body that meets the bot on the way back is removed, and is the
   executor.useCombatPlan({ ...plan, encounters: [encounter] }, true);
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  const trials = executor.deathTrials();
+  const cases = executor.deathCases();
   assert.ok(bot.stagedBlows.length >= 2, `each return's attacker was removed: ${bot.stagedBlows}`);
-  assert.deepEqual(trials.map((t) => t.outcome), ["re-engaged", "re-engaged"]);
-  for (const t of trials) {
+  assert.deepEqual(cases.map((t) => t.outcome), ["re-engaged", "re-engaged"]);
+  for (const t of cases) {
     assert.equal(t.reseat!.present, 2, "the re-seat was read whole at the landing");
     assert.equal(t.reengage!.present, 1, "one of the two had been felled on the way back");
     assert.equal(t.reengage!.credited, 1, "…by the party, which the census credits");
   }
-  assert.deepEqual(dieRetryFindings(trials), []);
+  assert.deepEqual(dieRetryFindings(cases), []);
 });
 
 test("the last body of a re-seated wave that meets the bot on the way back is held, not cleared", async () => {
   // Clearing it on the return leg fires the encounter's completion too, and the
-  // next trial's re-seat lands into whatever that completion does at the anchor.
+  // next case's re-seat lands into whatever that completion does at the anchor.
   const bot = new CombatFakeBot();
   bot.seat(1);
   bot.reSeat = { count: 1 };
@@ -3866,10 +3866,10 @@ test("the last body of a re-seated wave that meets the bot on the way back is he
   executor.useCombatPlan({ ...plan, encounters: [encounter] }, true);
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  const trials = executor.deathTrials();
-  assert.deepEqual(trials.map((t) => t.outcome), ["re-engaged", "re-engaged"]);
-  for (const t of trials) assert.equal(t.reengage!.present, 1, "the striker still stood");
-  assert.deepEqual(dieRetryFindings(trials), []);
+  const cases = executor.deathCases();
+  assert.deepEqual(cases.map((t) => t.outcome), ["re-engaged", "re-engaged"]);
+  for (const t of cases) assert.equal(t.reengage!.present, 1, "the striker still stood");
+  assert.deepEqual(dieRetryFindings(cases), []);
 });
 
 /** The gallery's die-retry red, as a fake: the last standing body of a
@@ -3903,13 +3903,13 @@ test("the last body of a re-seating wave is not staged away, so the harness neve
   executor.useCombatPlan({ ...plan, encounters: [encounter] }, true);
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  const trials = executor.deathTrials();
-  assert.equal(trials.length, 2);
-  for (const t of trials) {
+  const cases = executor.deathCases();
+  assert.equal(cases.length, 2);
+  for (const t of cases) {
     assert.equal(t.reseat!.present, 1, "the re-seat was read");
     assert.equal(t.reseat!.damaged, 0, `the re-seat landed whole: ${JSON.stringify(t.reseat)}`);
   }
-  assert.deepEqual(dieRetryFindings(trials), []);
+  assert.deepEqual(dieRetryFindings(cases), []);
 });
 
 test("a body that is not the last of a re-seating wave is still staged away", async () => {
@@ -3924,7 +3924,7 @@ test("a body that is not the last of a re-seating wave is still staged away", as
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
   assert.ok(bot.stagedBlows.length >= 1, `the striker was removed: ${bot.stagedBlows}`);
-  assert.deepEqual(dieRetryFindings(executor.deathTrials()), []);
+  assert.deepEqual(dieRetryFindings(executor.deathCases()), []);
 });
 
 test("a re-seat that genuinely lands wounded still reds, with the last body held", async () => {
@@ -3937,14 +3937,14 @@ test("a re-seat that genuinely lands wounded still reds, with the last body held
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
   assert.deepEqual(bot.stagedBlows, [], "the last body was held, so nothing cleared the wave");
-  const findings = dieRetryFindings(executor.deathTrials());
+  const findings = dieRetryFindings(executor.deathCases());
   assert.ok(findings.length >= 1, "a wounded re-seat is red");
   for (const f of findings) assert.match(f, /came back BELOW full/);
 });
 
 test("a wave that does not re-seat keeps its bodies through the die-retry stage", async () => {
   // Its bodies persist across both lives and are the fight the second life must
-  // find again; removing one would change what the next trial proves.
+  // find again; removing one would change what the next case proves.
   const bot = new CombatFakeBot();
   bot.seat(1);
   // The fake server clears its entity table on a respawn, so it stands the body
@@ -3963,14 +3963,14 @@ test("a wave that does not re-seat keeps its bodies through the die-retry stage"
 
   assert.deepEqual(bot.stagedBlows, [], "no body of the subject was staged during the stage");
   assert.deepEqual(
-    executor.deathTrials().map((t) => t.outcome),
+    executor.deathCases().map((t) => t.outcome),
     ["re-engaged", "re-engaged"],
   );
 });
 
 test("a walk back that ends in a death reads as one, and the next death waits out respawn protection at the fight", async () => {
   // vesperhold, released+ring, the Guard: the bot was slain on the return leg;
-  // the trial said the route was "not walkable"; the stage then recovered and
+  // the case said the route was "not walkable"; the stage then recovered and
   // scripted the next death one second after that respawn, from the checkpoint,
   // and the server answered "Target is invulnerable to the given damage type" —
   // vanilla's 60-tick respawn protection.
@@ -3997,8 +3997,8 @@ test("a walk back that ends in a death reads as one, and the next death waits ou
   };
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  const [first, second] = executor.deathTrials();
-  const verdict = String(trialVerdict(first!));
+  const [first, second] = executor.deathCases();
+  const verdict = String(caseVerdict(first!));
   assert.match(verdict, /KILLED on the way back/);
   assert.doesNotMatch(verdict, /not walkable/, "a death on the leg is not a verdict on its geometry");
   assert.equal(first!.returnFailure?.killed, true);
@@ -4017,17 +4017,17 @@ test("the re-engage probe SETTLES instead of sampling the instant it arrives", a
   bot.reSeatVisibleAfterMs = 900; // tracking catches up well after the walk back
   const executor = await within("dieRetryAgainst(bot, 2)", dieRetryAgainst(bot, 2));
 
-  const trials = executor.deathTrials();
+  const cases = executor.deathCases();
   assert.deepEqual(
-    trials.map((t) => t.outcome),
+    cases.map((t) => t.outcome),
     ["re-engaged", "re-engaged"],
   );
   // The fake's census answers from the same table the delay gates, so the first
   // reading to meet the late cohort is the one taken at the re-seat: that is the
   // probe that must wait rather than guess, and the return probe then finds it.
-  assert.ok(trials[0]!.reseat!.settleMs >= 500, "the probe waited rather than guessed");
-  assert.equal(trials[0]!.reseat!.present, 2);
-  assert.equal(trials[0]!.reengage!.present, 2);
+  assert.ok(cases[0]!.reseat!.settleMs >= 500, "the probe waited rather than guessed");
+  assert.equal(cases[0]!.reseat!.present, 2);
+  assert.equal(cases[0]!.reengage!.present, 2);
 });
 
 // --- bonfire rest steps + the die-retry precondition -------------------------
@@ -4134,13 +4134,13 @@ test("the die-retry precondition proceeds once the governing bonfire has been re
   executor.beginStep(9);
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP)); // …so the death loop measures something real
 
-  assert.equal(executor.deathTrials().length, 2, "both scripted deaths were taken");
+  assert.equal(executor.deathCases().length, 2, "both scripted deaths were taken");
   assert.deepEqual(executor.dieRetryPreconditionFindings(), []);
   assert.equal(executor.performedRests().length, 1);
 });
 
 test("an unrested bonfire skips the scripted death and reports the gap", async () => {
-  // Bell round 3: every fire walked past, both trials respawned at world spawn on
+  // Bell round 3: every fire walked past, both cases respawned at world spawn on
   // the far beach, and a 60s walk-back budget judged the CAMPAIGN for a proof that
   // never performed the player loop. No death is taken now — the run still goes
   // red, but on the harness's gap rather than the delve's difficulty.
@@ -4159,7 +4159,7 @@ test("an unrested bonfire skips the scripted death and reports the gap", async (
   executor.beginStep(9); // …and the rest step at index 2 was never performed
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  assert.equal(executor.deathTrials().length, 0, "no death was scripted");
+  assert.equal(executor.deathCases().length, 0, "no death was scripted");
   assert.equal(
     bot.calls.filter((c) => c === "chat(/damage @s 1000 minecraft:generic)").length,
     0,
@@ -4205,7 +4205,7 @@ test("i18n v2: a translate-component name is read through its fallback", () => {
   assert.equal(displayNameOf({ customName: { translate: "x", fallback: "" } }), undefined);
 });
 
-/** A combat bot whose server answers the trial's held-body count with `held`. */
+/** A combat bot whose server answers the case's held-body count with `held`. */
 function holdingBot(held: number): CombatFakeBot {
   const bot = new CombatFakeBot();
   const chat = bot.chat.bind(bot);
@@ -4230,7 +4230,7 @@ test("a fight whose own bodies may fire a story trigger this world never perform
   // census of pillagers fires `trigger/cake-taken`. A die-retry death sent the
   // bot to the inn for ~40 s, a pillager reached the cake, and the run left the
   // world it was judged against. The compiler names that trigger on the kill
-  // step (`unattended`, format 13); the trial now holds every body the census
+  // step (`unattended`, format 13); the case now holds every body the census
   // may count still from its first death to its end, and takes both deaths.
   const bot = holdingBot(3);
   const executor = attach(bot);
@@ -4240,8 +4240,8 @@ test("a fight whose own bodies may fire a story trigger this world never perform
   const step: KillStep = { ...KILL_STEP, unattended: ["trigger/cake-taken"] };
   await within("executor.kill(step)", executor.kill(step));
 
-  assert.equal(executor.deathTrials().length, 2, "both deaths were scripted");
-  assert.ok(executor.deathTrials().every((t) => t.completed), "and both trials completed");
+  assert.equal(executor.deathCases().length, 2, "both deaths were scripted");
+  assert.ok(executor.deathCases().every((t) => t.completed), "and both cases completed");
   const deaths = bot.calls.flatMap((c, i) => (c === SCRIPTED_DEATH ? [i] : []));
   const held = bot.calls.indexOf(HOLD);
   const released = bot.calls.lastIndexOf(RELEASE);
@@ -4262,16 +4262,16 @@ test("a fight whose trigger names no body to hold takes no death, and reds by na
   executor.useCombatPlan(combatPlan(), true);
   const step: KillStep = { ...KILL_STEP, unattended: ["trigger/cake-taken"] };
   await within("executor.kill(step)", executor.kill(step));
-  assert.equal(executor.deathTrials().length, 0);
+  assert.equal(executor.deathCases().length, 0);
   const red = executor.dieRetryUnholdableFindings();
   assert.equal(red.length, 1);
   assert.match(red[0]!, /`trigger\/cake-taken`/);
   assert.equal(executor.dieRetryPreconditionWaves().has(KILL_STEP.wave), true);
 });
 
-test("a hold that stands on no body ends the trial before its first death", async () => {
+test("a hold that stands on no body ends the case before its first death", async () => {
   // The vacuous shape: a hold that binds nothing proves nothing about the
-  // world the trial stays in. The stage engaged, so its coverage reds.
+  // world the case stays in. The stage engaged, so its coverage reds.
   const bot = holdingBot(0);
   const executor = attach(bot);
   executor.useStoryBodies(RAID_ROWS);
@@ -4305,7 +4305,7 @@ test("an encounter with NO governing checkpoint takes its deaths, the world spaw
   executor.beginStep(9);
   await within("executor.kill(KILL_STEP)", executor.kill(KILL_STEP));
 
-  assert.equal(executor.deathTrials().length, 2, "both deaths were scripted");
+  assert.equal(executor.deathCases().length, 2, "both deaths were scripted");
   assert.deepEqual([...executor.dieRetryPreconditionFindings()], []);
   assert.equal(executor.dieRetryPreconditionWaves().has(KILL_STEP.wave), false);
   assert.equal(executor.encounterPhase(KILL_STEP.wave), "cleared");
@@ -4724,7 +4724,7 @@ class RealGotoCombatBot extends CombatFakeBot {
 
 
 
-// --- the death loop: a trial that opens over a corpse -----------------------
+// --- the death loop: a case that opens over a corpse -----------------------
 
 /** A body that can be driven: the walk in uses raw controls, never the pathfinder. */
 class DrivableFakeBot extends FakeBot {
@@ -4810,21 +4810,21 @@ function westPitPlan(): ReturnType<typeof parseDeathPlan> {
   });
 }
 
-test("a lethal trial that opens over an unrecovered death is not credited to the volume", async () => {
-  // The previous trial's walk back killed the bot and nothing recovered from it.
+test("a lethal case that opens over an unrecovered death is not credited to the volume", async () => {
+  // The previous case's walk back killed the bot and nothing recovered from it.
   // `stepInto` rethrows the death latch on its first line, so the bot never takes
   // a step; the wait for a NEW death then runs out, and `deathPos` is read off the
   // OLD death — which is how a volume that kills a real player at every cell of
   // its box (measured live, 75 of 75) was reported as one the bot stood in and
-  // survived. The repair recovers first, so the trial is a trial.
+  // survived. The repair recovers first, so the case is a case.
   const bot = new DrivableFakeBot();
   bot.entity.position = new FakeVec3(0.5, 65, 0.5); // nowhere near the volume
   const executor = attach(bot);
   executor.useDeathPlan(oneVolumePlan());
-  bot.emit("death"); // the corpse the previous trial left behind
+  bot.emit("death"); // the corpse the previous case left behind
   bot.emit("spawn"); // …and the respawn nobody consumed
 
-  // The death this trial is actually about, delivered while the walk in is
+  // The death this case is actually about, delivered while the walk in is
   // driving. Recorded only if the latch was cleared first — `recordDeath` returns
   // early while a death is already held.
   setTimeout(() => {
@@ -4835,9 +4835,9 @@ test("a lethal trial that opens over an unrecovered death is not credited to the
 
   await within("executor.runDeathLoop()", executor.runDeathLoop());
 
-  const trials = executor.deathLoopTrials();
-  assert.equal(trials.length, 1);
-  const t = trials[0]!;
+  const cases = executor.deathLoopCases();
+  assert.equal(cases.length, 1);
+  const t = cases[0]!;
   assert.equal(t.died, true, "the death inside the volume is this volume's kill");
   assert.deepEqual(
     t.deathPos,
@@ -4851,7 +4851,7 @@ test("a lethal trial that opens over an unrecovered death is not credited to the
 test("a volume whose every cell is filled by a block is a finding, not a ten-second drive", async () => {
   // `FakeBot.blockAt` answers with a solid block everywhere, which is the shape of
   // the gallery's east-pit corner: the cell nearest the approach, and one no body
-  // can be in. Before, the walk drove at it until its deadline and the trial then
+  // can be in. Before, the walk drove at it until its deadline and the case then
   // said the bot had stood there.
   const bot = new DrivableFakeBot();
   bot.entity.position = new FakeVec3(0.5, 65, 0.5);
@@ -4861,7 +4861,7 @@ test("a volume whose every cell is filled by a block is a finding, not a ten-sec
 
   await within("executor.runDeathLoop()", executor.runDeathLoop());
 
-  const t = executor.deathLoopTrials()[0]!;
+  const t = executor.deathLoopCases()[0]!;
   assert.equal(t.enteredVolume, false);
   assert.equal(t.died, false);
   assert.match(t.abandoned ?? "", /can hold a body/);
@@ -4890,12 +4890,12 @@ test("a kill the volume's own selector made is credited, whatever cell the body'
 
   await within("executor.runDeathLoop()", executor.runDeathLoop());
 
-  const t = executor.deathLoopTrials()[0]!;
-  assert.equal(t.abandoned, undefined, "a kill by this volume is not an abandoned trial");
+  const t = executor.deathLoopCases()[0]!;
+  assert.equal(t.abandoned, undefined, "a kill by this volume is not an abandoned case");
   assert.equal(t.died, true);
   assert.deepEqual(t.deathPos, [3.5, 65, 5.1], "recorded exactly, never rounded to a cell");
   assert.equal(t.enteredVolume, true);
-  assert.deepEqual(lethalTrialFailures(t).filter((f) => /did NOT die|never OBSERVED/.test(f)), []);
+  assert.deepEqual(lethalCaseFailures(t).filter((f) => /did NOT die|never OBSERVED/.test(f)), []);
 });
 
 test("a death beyond the volume's reach is still refused, and the refusal says reach", async () => {
@@ -4915,7 +4915,7 @@ test("a death beyond the volume's reach is still refused, and the refusal says r
 
   await within("executor.runDeathLoop()", executor.runDeathLoop());
 
-  const t = executor.deathLoopTrials()[0]!;
+  const t = executor.deathLoopCases()[0]!;
   assert.equal(t.died, false);
   assert.match(t.abandoned ?? "", /OUTSIDE the reach of the declared volume/);
   assert.match(t.abandoned ?? "", /\[3\.50, 65\.00, 5\.40\]/);
@@ -5106,12 +5106,12 @@ test("a walk with NO proven leg waits out a shut declared gate instead of failin
 
   await within("executor.runDeathLoop()", executor.runDeathLoop());
 
-  const t = executor.deathLoopTrials()[0]!;
+  const t = executor.deathLoopCases()[0]!;
   assert.ok(
     !(t.abandoned ?? "").includes("could not be reached"),
     `the approach crossed the door: ${t.abandoned ?? "(no fault)"}`,
   );
-  assert.equal(t.enteredVolume, true, "and the trial got to make its measurement");
+  assert.equal(t.enteredVolume, true, "and the case got to make its measurement");
   // The proof it was the GATE rule that carried it: the walk failed while the door
   // was filled and was retried only after the region read clear.
   assert.ok(bot.gotoStates.includes("shut"), bot.gotoStates.join(","));
@@ -5139,7 +5139,7 @@ test("a walk that reaches a leg's destination from somewhere else takes the decl
 
   await within("executor.runDeathLoop()", executor.runDeathLoop());
 
-  const t = executor.deathLoopTrials()[0]!;
+  const t = executor.deathLoopCases()[0]!;
   assert.ok(
     !(t.abandoned ?? "").includes("could not be reached"),
     `the approach crossed the door: ${t.abandoned ?? "(no fault)"}`,
@@ -6013,7 +6013,7 @@ test("a respawn that put nothing back is not read as a seating on the approach",
 });
 
 test("the death-loop walk back stages away a wave the death put back, before it walks", async () => {
-  // vesperhold: the trial's own death respawns the bot at `anchor/throne-fire` and
+  // vesperhold: the case's own death respawns the bot at `anchor/throne-fire` and
   // re-seats the Guard and the choir; the walk back to the stake met them as a
   // bare body and was hit to 6.3 health. The fake walk dies to any standing wave
   // body, so a walk back that does not meet the wave first dies here.
@@ -6036,7 +6036,7 @@ test("the death-loop walk back stages away a wave the death put back, before it 
     }
     await walk(goal);
   };
-  const trial = openLethalTrial(
+  const deathCase = openLethalCase(
     {
       id: "lethal/undertide",
       region: { lo: [35, 58, 79], hi: [37, 60, 81] },
@@ -6054,17 +6054,17 @@ test("the death-loop walk back stages away a wave the death put back, before it 
       walkBackToStake: (
         plan: unknown,
         volume: string,
-        trial: unknown,
+        deathCase: unknown,
         anchor: readonly [number, number, number],
       ) => Promise<boolean>;
     }
   ).walkBackToStake.bind(executor);
-  const arrived = await walkBack({ stakes: [] }, "lethal/undertide", trial, [31, 68, 78]);
+  const arrived = await walkBack({ stakes: [] }, "lethal/undertide", deathCase, [31, 68, 78]);
 
   assert.equal(executor.deathDiagnostic(), undefined, "the walk back did not die");
-  assert.equal(arrived, true, trial.walkBackFailure);
-  assert.equal(trial.walkedBack, true);
-  assert.equal(trial.walkBackFailure, undefined);
+  assert.equal(arrived, true, deathCase.walkBackFailure);
+  assert.equal(deathCase.walkedBack, true);
+  assert.equal(deathCase.walkBackFailure, undefined);
   assert.deepEqual(bot.waveIds(), [], "the re-seated wave was staged away");
 });
 
@@ -6081,7 +6081,7 @@ test("the bounties a staged clear pays into a wagered purse are taken back befor
     const set = /^\/scoreboard players set @s (\S+) (-?\d+)$/.exec(message);
     if (set) scores.get(set[1]!)!.set("delve-bot", Number(set[2]));
   };
-  const trial = openLethalTrial(
+  const deathCase = openLethalCase(
     {
       id: "lethal/undertide",
       region: { lo: [35, 58, 79], hi: [37, 60, 81] },
@@ -6116,14 +6116,14 @@ test("the bounties a staged clear pays into a wagered purse are taken back befor
     executor as unknown as {
       takeBackBounties: (
         plan: unknown,
-        trial: unknown,
+        deathCase: unknown,
         before: ReadonlyMap<string, number | undefined>,
       ) => Promise<void>;
     }
   ).takeBackBounties.bind(executor);
   await takeBack(
     { stakes: [{ id: "stake/tallow", currency: { scope: "player" } }] },
-    trial,
+    deathCase,
     new Map([["dw.s_tallow", 0]]),
   );
   assert.ok(bot.calls.includes("chat(/scoreboard players set @s dw.s_tallow 0)"), bot.calls.join(" | "));
@@ -6469,22 +6469,22 @@ test("a staged volume whose gate the server does not answer is excluded as if li
   );
 });
 
-test("the death-loop trial of a staged volume whose gate reads shut records not_live_at_trial", async () => {
+test("the death-loop case of a staged volume whose gate reads shut records not_live_at_case", async () => {
   const bot = new GateAnsweringBot(new Map([["dw.f_lid_fell", 0]]));
   bot.entity.position = new FakeVec3(0.5, 65, 0.5);
   const executor = attach(bot);
   const plan = stagedVolumePlan();
   executor.useDeathPlan(plan);
   await within("executor.runDeathLoop()", executor.runDeathLoop());
-  const trials = executor.deathLoopTrials();
-  assert.equal(trials.length, 1);
-  const t = trials[0]!;
-  assert.match(t.notLiveAtTrial ?? "", /dw\.f_lid_fell/, "the term that shut it");
+  const cases = executor.deathLoopCases();
+  assert.equal(cases.length, 1);
+  const t = cases[0]!;
+  assert.match(t.notLiveAtCase ?? "", /dw\.f_lid_fell/, "the term that shut it");
   assert.equal(t.enteredVolume, false, "a shut volume is not entered");
-  assert.deepEqual(lethalTrialFailures(t), [], "not live is a stated fact, not a failure");
-  const binding = deathLoopBinding(plan, trials);
+  assert.deepEqual(lethalCaseFailures(t), [], "not live is a stated fact, not a failure");
+  const binding = deathLoopBinding(plan, cases);
   assert.equal(binding.stagedVolumes, 1);
-  assert.equal(binding.stagedLiveAtTrial, 0);
+  assert.equal(binding.stagedLiveAtCase, 0);
   assert.equal(binding.volumesEntered, 0);
 });
 
@@ -7138,7 +7138,7 @@ test("a shot holds the bow for a full draw counted in the server's game ticks, h
 
 test("the census keeps where a wave's bodies last stood, through the empty census after they fall", async () => {
   // A `dropped_by` collect searches around these positions: the gallery's hen,
-  // left alone through a die-retry trial, was struck 38.5 blocks from its
+  // left alone through a die-retry case, was struck 38.5 blocks from its
   // anchor and its feather lay there.
   const bot = new CombatFakeBot();
   bot.seat(1, { distance: 40 });
