@@ -1,0 +1,63 @@
+{
+  "code": "DW1168",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/conditions/-",
+      "value": {
+        "id": "condition/creature-in-the-long-hall",
+        "note": "An axolotl is somewhere in the long hall.",
+        "subject": "party",
+        "test": [
+          "if entity @e[type=minecraft:axolotl,{{within:area/long-hall}}]"
+        ]
+      }
+    },
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/1/steps",
+      "value": [
+        {
+          "body": "actor/bay-axolotl",
+          "do": "use-body",
+          "note": "The axolotl scooped in a bucket of water.",
+          "with": "minecraft:water_bucket",
+          "yields": {
+            "count": 1,
+            "item": "minecraft:axolotl_bucket"
+          }
+        },
+        {
+          "do": "go",
+          "note": "Down to the basin's slip.",
+          "to": "anchor/long-hall-slip"
+        },
+        {
+          "do": "use-item",
+          "item": "minecraft:axolotl_bucket",
+          "note": "The creature poured out by hand."
+        }
+      ]
+    },
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/1/then/condition",
+      "value": "condition/creature-in-the-long-hall"
+    },
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/triggers/26/on/condition",
+      "value": "condition/creature-in-the-long-hall"
+    }
+  ],
+  "trial": {
+    "arm": "then did not hold in its window; the game did not take this step's input",
+    "step": 2
+  },
+  "units": [],
+  "why": "The pond carry: the count's play made to scoop the bay's axolotl, carry it to the long hall's basin and pour it out, awaiting the creature in the long hall. A player in adventure mode pours no bucket that carries no `can_place_on`, so the trial is red at the pour, the game not taking the input."
+}

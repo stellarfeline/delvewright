@@ -397,6 +397,27 @@ def points(langs: list[str] | None = None, overlay_names: list[str] | None = Non
     return out
 
 
+def trial_codes(tree: Path) -> set[str]:
+    """The codes a build's trials can end in: every `code` of every line table
+    of `<tree>/validation/trial-plan.json` (spec-0149 §8), the empty set where
+    the build wrote no plan or no trial.
+
+    The one answer to "is this probe's code a trial verdict", asked by the
+    coverage gate of a probe's own build and by `check-gallery-trials.py` of
+    the primary's: the object determines the kind.
+    """
+    plan = Path(tree) / "validation" / "trial-plan.json"
+    if not plan.is_file():
+        return set()
+    doc = json.loads(plan.read_text())
+    return {
+        line["code"]
+        for row in doc.get("trials", [])
+        for line in row.get("lines", [])
+        if isinstance(line.get("code"), str)
+    }
+
+
 def probes() -> list[str]:
     """The refusal probes' names, derived from the directory."""
     d = GALLERY / "probes"

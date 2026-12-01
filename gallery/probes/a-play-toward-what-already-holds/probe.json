@@ -1,0 +1,19 @@
+{
+  "code": "DW1170",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/conditions/8/test",
+      "value": [
+        "if score #marks gallery.count matches 1.."
+      ]
+    }
+  ],
+  "trial": {
+    "arm": "condition/count-kept holds before the first step",
+    "step": null
+  },
+  "units": [],
+  "why": "The count's condition loosened to one mark. The Count already stands at one where the play begins, so the play is not what brings it about: the trial is red before the first step."
+}
