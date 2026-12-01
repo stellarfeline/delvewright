@@ -26,6 +26,7 @@ use delvewright_dsl::DSL_VERSION;
 
 /// The local cells the blocks are planted at (world = local + `[0, 64, 0]`).
 const LEVER: [i32; 3] = [2, 1, 5];
+const LEVER_B: [i32; 3] = [3, 1, 3];
 const PLATE: [i32; 3] = [2, 1, 2];
 const PLATE_B: [i32; 3] = [8, 1, 2];
 const TARGET: [i32; 3] = [9, 3, 1];
@@ -39,6 +40,7 @@ fn library(name: &str, plant: impl FnOnce(&mut Structure)) -> std::path::PathBuf
         &format!("entry-{name}"),
         &[
             ("lever-a", LEVER),
+            ("lever-b", LEVER_B),
             ("plate-a", PLATE),
             ("plate-b", PLATE_B),
             ("target-a", TARGET),
@@ -586,4 +588,31 @@ fn a_when_trigger_that_opens_the_way_by_a_content_line_is_performed() {
     ));
     println!("{code}: {m}");
     assert_eq!(code, "DW0317");
+}
+
+/// spec-0148 §7.1: **an atom that holds as the cell stands at its step owes
+/// no act.** Lever `a` is to be thrown and lever `b` left down; `b` is
+/// assembled down, and nothing on the path throws it, so the exported step
+/// carries `a`'s row alone — a row for `b` would send the bot to throw it,
+/// breaking the condition it waits on. Asked of every input alike.
+#[test]
+fn a_lever_left_as_it_stands_owes_no_row() {
+    let dir = library("lever-left", |s| {
+        lever(s);
+        s.set_cell(
+            LEVER_B,
+            PaletteEntry::with_props(
+                "minecraft:lever",
+                &[("face", "floor"), ("facing", "north"), ("powered", "false")],
+            ),
+            None,
+        );
+    });
+    let left = "unless block {{pos:lever-b}} minecraft:lever[powered=true]";
+    let r = build(&dir, &campaign(&[THROWN, left], OPEN));
+    let sets = sets_of(&json(&r, "critical-path.json"));
+    println!("the rows: {sets:#?}");
+    assert_eq!(sets.len(), 1, "lever `b` stands as asked: {sets:#?}");
+    assert_eq!(sets[0]["cell"], serde_json::json!([2, 65, 5]));
+    assert_eq!(sets[0]["value"], "true");
 }
