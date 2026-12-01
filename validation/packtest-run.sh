@@ -217,10 +217,15 @@ echo "==> packtest: seeding the server bootstrap into '$project' world volume"
 # trial` compares both with the plan's, and a run that observed anything else
 # keeps no verdict. `unobserved` when a member cannot be read.
 if [ -n "$trial" ]; then
-  image_ref="$("${COMPOSE[@]}" config --images "$service" 2>/dev/null | head -n 1)"
+  # Each list is captured whole and its first line taken by expansion: a
+  # `head` on the right of a pipe would end its producer early under pipefail.
+  image_ref="$("${COMPOSE[@]}" config --images "$service" 2>/dev/null || true)"
+  image_ref="${image_ref%%$'\n'*}"
   image_digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image_ref" 2>/dev/null \
-    | sed -n 's/^.*@\(sha256:[0-9a-f]\{64\}\)$/\1/p' | head -n 1)"
-  jar="$(find "$cache" -maxdepth 1 -type f -name 'minecraft_server.*.jar' | head -n 1)"
+    | sed -n 's/^.*@\(sha256:[0-9a-f]\{64\}\)$/\1/p' || true)"
+  image_digest="${image_digest%%$'\n'*}"
+  jar="$(find "$cache" -maxdepth 1 -type f -name 'minecraft_server.*.jar' || true)"
+  jar="${jar%%$'\n'*}"
   jar_sha=""
   if [ -n "$jar" ]; then
     if command -v sha256sum >/dev/null 2>&1; then jar_sha="$(sha256sum "$jar")"; else jar_sha="$(shasum -a 256 "$jar")"; fi
