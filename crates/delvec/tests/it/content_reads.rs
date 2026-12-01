@@ -281,10 +281,7 @@ fn the_verb_and_the_line_agree() {
         ));
         assert_eq!(a, b, "`{name}`: the verb and the line `{line}`");
         let rows = if a.0 {
-            ledgers_agree(
-                &format!("{name}-verb"),
-                &format!("{name}-line"),
-            )
+            ledgers_agree(&format!("{name}-verb"), &format!("{name}-line"))
         } else {
             0
         };
@@ -329,6 +326,55 @@ fn ledgers_agree(verb: &str, line: &str) -> usize {
         "the same ledgers"
     );
     let differ: Vec<&String> = a.keys().filter(|k| a[*k] != b[*k]).collect();
-    assert!(differ.is_empty(), "`{verb}` and `{line}`: ledgers that differ: {differ:?}");
+    assert!(
+        differ.is_empty(),
+        "`{verb}` and `{line}`: ledgers that differ: {differ:?}"
+    );
     a.len()
+}
+
+/// **Space and the three facts date a line by one answer** (spec-0148 §3):
+/// round 4 dates a Space write through the path's `run` firings and the
+/// account, round 6 carries a story effect on the `run`; both ask
+/// `Certainty::dated_under`. In one function, a `setblock` and a `give` on
+/// lines of each shape — plain, behind a guard, after a `return` — stand alike
+/// in `validation/world-writes.json`: read on the plain line, bounded on the
+/// others.
+#[test]
+fn space_and_the_three_facts_date_a_line_alike() {
+    let text = "setblock {{pos:anchor/exit}} minecraft:air\n\
+                give @a minecraft:dead_bush\n\
+                execute if entity @a run setblock {{pos:anchor/exit}} minecraft:air\n\
+                execute if entity @a run give @a minecraft:dead_bush\n\
+                return 0\n\
+                setblock {{pos:anchor/exit}} minecraft:air\n\
+                give @a minecraft:dead_bush\n";
+    let dir = dir_with(
+        "dated-alike",
+        serde_json::json!({"type": "run", "function": "dated"}),
+        &[("content/function/dated.mcfunction", text)],
+    );
+    let (ok, codes) = verdict(&dir);
+    assert!(ok, "{codes:?}");
+    let ledger: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(dir.join("out/validation/world-writes.json")).unwrap(),
+    )
+    .unwrap();
+    let rows = ledger["rows"].as_array().unwrap();
+    let standing = |line: u64| -> String {
+        rows.iter()
+            .find(|r| r["line"] == line)
+            .unwrap_or_else(|| panic!("no row for line {line}: {rows:#?}"))["standing"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    for (space, held, want) in [(1, 2, "read"), (3, 4, "bounded"), (6, 7, "bounded")] {
+        assert_eq!(standing(space), want, "the setblock on line {space}");
+        assert_eq!(standing(held), want, "the give on line {held}");
+    }
+    println!(
+        "dated alike: {} row(s) — lines 1/2 read, 3/4 and 6/7 bounded, Space and holdings each",
+        rows.len()
+    );
 }
