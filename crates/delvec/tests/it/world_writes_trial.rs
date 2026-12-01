@@ -25,9 +25,8 @@ use std::collections::BTreeMap;
 use delvec::compiler::trial::pack;
 use serde_json::{Value, json};
 
-/// One build's tree and printed text.
+/// One build's tree.
 struct Built {
-    text: String,
     files: BTreeMap<String, Vec<u8>>,
 }
 
@@ -79,7 +78,7 @@ fn built(name: &str, at: &str, function: &str, body: &str) -> Built {
     let files = tree(&out);
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&out);
-    Built { text, files }
+    Built { files }
 }
 
 /// Every function a line of `body` calls, as `ns:path`.
@@ -188,10 +187,7 @@ fn a_write_that_answers_the_play_is_the_engines_own_either_way() {
             "{}",
             String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr)
         );
-        let b = Built {
-            text: String::new(),
-            files: tree(&out),
-        };
+        let b = Built { files: tree(&out) };
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&out);
         b.row()
