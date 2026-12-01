@@ -60,7 +60,7 @@
     }
   ],
   "trial": {
-    "arm": "then did not hold in its window; the game did not take this step's input",
+    "arm": "then did not hold in its window after this step; the game did not take every input",
     "step": 2
   },
   "units": [],

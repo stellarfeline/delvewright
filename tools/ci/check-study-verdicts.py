@@ -150,8 +150,14 @@ def audit(path):
 
 def main():
     if not STUDIES.is_dir():
-        print("check-study-verdicts: docs/studies/ absent — nothing to bind to")
-        return 0
+        # The gate is bound to a path, and a path that moved leaves it bound to
+        # nothing: absence is a refusal, never a pass.
+        print(
+            "check-study-verdicts: docs/studies/ absent — the gate binds to "
+            "nothing; restore the directory or point the gate at where the "
+            "study records now live"
+        )
+        return 1
 
     files = sorted(STUDIES.glob("study-*.md"))
     problems, verdicts, artifact, instrument = [], 0, 0, 0

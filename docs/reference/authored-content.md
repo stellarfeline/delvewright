@@ -865,7 +865,7 @@ A **trial** runs one play on the pinned game: `delvec build` writes a test from 
 
 | Red | What it means | Repair |
 |---|---|---|
-| `DW1168` | the outcome, or a stated `yields`, did not follow; or a `mount` did not seat the body, a `dismount` did not unseat it, a stack named was in no slot, the body died | make the content answer this input; or restate the steps as a player makes them; or raise `within`; or grant a step that takes skill, luck or a creature's choice; or rest the claim on a condition the engine derives |
+| `DW1168` | the outcome, or a stated `yields`, did not follow; or a `mount` did not seat the body, a `dismount` did not unseat it, a stack named was in no slot, the body died | make the content answer the input the outcome rests on (the row names the step its window followed, and the first input the game did not take only as an observation); or restate the steps as a player makes them; or raise `within`; or grant a step that takes skill, luck or a creature's choice; or rest the claim on a condition the engine derives |
 | `DW1169` | a cell near the play changed that no input sets | move what the play does away from the world, or make the change the story's own effect |
 | `DW1170` | the condition already held before the first step | tighten the condition, or the `given`, until the play is what makes it true |
 
@@ -950,6 +950,8 @@ A play's trial (spec-0149) runs one PackTest test, by one test body, on the inst
 | `carry-notest` | `DW1178`, no test of the pack loaded: PackTest's own extra test passed (`All 1 required tests passed`), and only the load check (`0 of the 1 shipped test(s)`) refuses | 1 |
 | `carry-hang` | `DW1178`, a run stopped by the watch (`--timeout 60`) | 124 |
 | `carry-nostart` | `DW1178`, a server that never started (a heap ceiling under the image's initial heap) | 1 |
+
+One log is a gallery play's, not the scratch trial's: `spark-strike-unanswered` (exit 1) is the spark play tried with the Tide Spark's strike function taken out of a scratch copy of the gallery's content, its record holding the play's own line table. It shows what a red outcome row names: `DW1168` at the play's last step, after which the window opened (`then did not hold in its window after this step; the game did not take every input`), with the first input the game did not take, a carrot wave no run consumes, said in PackTest's sentence and not named as the cause.
 
 No log of a server that ran out of heap is recorded: the gallery ran its trial at a 1G ceiling, and a ceiling under 1G stops the JVM before it starts (`carry-nostart`).
 

@@ -1464,20 +1464,29 @@ fn pack(
     for (j, _) in &stated {
         t.raw(format!("await score #ylatch_{j} {SCORE} matches 1..2"));
     }
+    // What the trial observed when the outcome did not follow: `then` not
+    // held in the window that opens after the play's last step, which is the
+    // step the row names. Whether the game took each input is recorded beside
+    // it, the first input not taken by its step in PackTest's sentence, and
+    // never named as the cause: an input the game did not consume may be one
+    // the outcome never rested on (spec-0149 §4, §11).
+    let last = play.steps.len().saturating_sub(1);
     for j in &inputs {
         t.check(
             &format!("if score #latch {SCORE} matches 2 unless score #in_{j} {SCORE} matches 1"),
             &format!(
-                "fail \"step {j}: the game did not take the input, and {then_id} did not hold in \
-                 its window\""
+                "fail \"{then_id} did not hold within {} tick(s) of step {last}; the first input \
+                 the game did not take was step {j}'s\"",
+                play.within
             ),
             (
                 OUTCOME,
                 dw1168,
-                "then did not hold in its window; the game did not take this step's input"
+                "then did not hold in its window after this step; the game did not take every \
+                 input"
                     .to_string(),
             ),
-            Some(*j),
+            Some(last),
             None,
         );
     }
@@ -1487,9 +1496,10 @@ fn pack(
         (
             OUTCOME,
             dw1168,
-            "then did not hold in its window".to_string(),
+            "then did not hold in its window after this step; the game took every input"
+                .to_string(),
         ),
-        None,
+        Some(last),
         None,
     );
     for (j, _) in &stated {

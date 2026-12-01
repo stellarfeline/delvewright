@@ -198,6 +198,39 @@ fn a_play_has_a_trial_pack() {
     assert!(line.contains("trial packs: 1 of 1 play(s)"));
 }
 
+/// **An outcome not held names what the trial observed** (spec-0149 §11):
+/// every line of the outcome phase that refuses `then` names the step after
+/// which its window opened, the play's last, and never an input step the
+/// outcome may not rest on; whether the game took each input is recorded in
+/// PackTest's sentence, never as the step the row names.
+#[test]
+fn an_outcome_not_held_names_the_step_its_window_follows() {
+    let b = green("outcome", the_play(), |_| {});
+    let row = b.row();
+    let last = row["steps"].as_array().unwrap().len() - 1;
+    let outcome: Vec<&Value> = row["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["arm"].as_str().unwrap().starts_with("then did not hold"))
+        .collect();
+    println!(
+        "outcome lines: {} over {} step(s), the last {last}",
+        outcome.len(),
+        last + 1
+    );
+    // One line per input not taken, and one with every input taken.
+    assert!(outcome.len() >= 2, "{outcome:?}");
+    for l in &outcome {
+        assert_eq!(l["code"], "DW1168", "{l}");
+        assert_eq!(
+            l["step"],
+            json!(last),
+            "an outcome line names another step: {l}"
+        );
+    }
+}
+
 /// **Determinism**: two builds write the same packs and the same plan.
 #[test]
 fn two_builds_write_one_pack() {

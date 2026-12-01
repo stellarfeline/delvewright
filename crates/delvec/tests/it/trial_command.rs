@@ -146,6 +146,51 @@ fn the_reader_classes_every_recorded_log() {
     }
 }
 
+/// **A red outcome names what the trial observed** (spec-0149 §11): the
+/// gallery's spark play tried with the Tide Spark's strike function taken out
+/// of its content (`spark-strike-unanswered`, recorded on the pinned image).
+/// The outcome rests on the blow; the carrot wave the game never consumes,
+/// green run or red, is not it. The row names the step after which the
+/// window opened, the play's last, and PackTest's sentence says which input
+/// the game did not take, as an observation.
+#[test]
+fn a_red_outcome_names_the_step_its_window_follows() {
+    let rec: Value = serde_json::from_slice(
+        &std::fs::read(fixtures().join("spark-strike-unanswered.json")).unwrap(),
+    )
+    .unwrap();
+    let log_bytes = std::fs::read(fixtures().join(rec["log"].as_str().unwrap())).unwrap();
+    assert_eq!(sha256(&log_bytes), rec["log_sha256"].as_str().unwrap());
+    let log = String::from_utf8_lossy(&log_bytes);
+    let status = i32::try_from(rec["exit"].as_i64().unwrap()).unwrap();
+    let v = reader::read(
+        &log,
+        status,
+        rec["test"].as_str().unwrap(),
+        rec["lines"].as_array().unwrap(),
+    );
+    let f = v.finding().expect("the run is red");
+    let shows = &rec["shows"];
+    let last = rec["steps"].as_u64().unwrap() as usize - 1;
+    println!(
+        "spark-strike-unanswered: {} {} at step {:?} of {} — {}",
+        v.name(),
+        f.code,
+        f.step,
+        last + 1,
+        f.message.as_deref().unwrap_or("")
+    );
+    assert_eq!(v.name(), "red");
+    assert_eq!(f.code, shows["code"].as_str().unwrap());
+    assert_eq!(f.arm, shows["arm"].as_str().unwrap());
+    assert_eq!(
+        f.step,
+        Some(last),
+        "the row names another step than the window's"
+    );
+    assert_eq!(Some(last as u64), shows["step"].as_u64());
+}
+
 // ------------------------------------------------------- a stand-in tree --
 
 const KEBAB: &str = "carry";
