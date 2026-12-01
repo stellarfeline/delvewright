@@ -898,7 +898,9 @@ fn read_all(
 ) -> (
     BTreeMap<String, Vec<QuestEffect>>,
     Vec<delvewright_dsl::MadeBody>,
+    ThreeFacts,
 ) {
+    let mut counts = ThreeFacts::default();
     let (files, _) = readable(content);
     let own = own_of(&files);
     let ns = crate::compiler::plan::namespace_of(c);
@@ -949,6 +951,25 @@ fn read_all(
                 line,
             };
             for r in super::reading::read_parse(parse, line, super::forms::FormTable::pinned()) {
+                let fact = match r.class {
+                    super::WriteClass::Bodies => Some(&mut counts.bodies),
+                    super::WriteClass::Holdings => Some(&mut counts.holdings),
+                    super::WriteClass::Harm => Some(&mut counts.harm),
+                    _ => None,
+                };
+                let redirect = r
+                    .row
+                    .is_some_and(|row| row.forms == [super::forms::Form::Redirect]);
+                if let Some(n) = fact
+                    && !redirect
+                {
+                    *n += 1;
+                    if super::bodies::dated(&cx) {
+                        counts.dated += 1;
+                    } else {
+                        counts.bounded += 1;
+                    }
+                }
                 if !matches!(scope.when(at), super::certainty::When::Unreached)
                     && let Some((entity, mark)) = super::bodies::made(&r)
                 {
@@ -968,6 +989,7 @@ fn read_all(
                     }
                 }
                 if let Some(e) = super::bodies::read_as(&r, &cx) {
+                    counts.carried += 1;
                     own_reads.entry(f.path.as_str()).or_default().push(e);
                 }
             }
@@ -997,7 +1019,83 @@ fn read_all(
             out.entry(door.function.clone()).or_insert(effects);
         }
     }
-    (out, made)
+    for m in &made {
+        let class = crate::compiler::bodyclass::body_class(&m.entity);
+        use crate::compiler::bodyclass::{Harms, Moves};
+        match class.moves {
+            Moves::Still => counts.made_still += 1,
+            Moves::Falls => counts.made_falls += 1,
+            Moves::Itself => counts.made_self += 1,
+        }
+        if class.harms == Harms::Fights {
+            counts.made_fights += 1;
+        }
+    }
+    counts.hazards = c
+        .quests
+        .content
+        .lethal_volumes
+        .iter()
+        .filter(|v| v.dealt_by == delvewright_dsl::DealtBy::Content)
+        .count();
+    (out, made, counts)
+}
+
+/// **What the content writes of bodies, holdings and harm, counted**
+/// (spec-0148 §13): the parts of the `world-write binding` line and of
+/// `validation/world-writes.json` this round answers, zeroes included. Every
+/// count is of a clause judged clean; a refused clause is a diagnostic, not a
+/// row.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ThreeFacts {
+    /// Clauses of bodies read or bounded.
+    pub bodies: usize,
+    /// Clauses of holdings read or bounded.
+    pub holdings: usize,
+    /// Clauses of harm read or bounded.
+    pub harm: usize,
+    /// Of those, on a dated line.
+    pub dated: usize,
+    /// Of those, on a line taken to fire or not.
+    pub bounded: usize,
+    /// Story effects carried on a `run` (`give-item`, `give-effect`,
+    /// `lightning`).
+    pub carried: usize,
+    /// Bodies made, by `moves`.
+    pub made_still: usize,
+    /// Bodies made that fall.
+    pub made_falls: usize,
+    /// Bodies made that move by themselves.
+    pub made_self: usize,
+    /// Bodies made whose row `fights`.
+    pub made_fights: usize,
+    /// Lethal volumes the content deals.
+    pub hazards: usize,
+}
+
+impl ThreeFacts {
+    /// The counts as a JSON object, for a ledger.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "read": {"bodies": self.bodies, "holdings": self.holdings, "harm": self.harm},
+            "dated": self.dated,
+            "bounded": self.bounded,
+            "carried": self.carried,
+            "bodies_made": {
+                "still": self.made_still,
+                "falls": self.made_falls,
+                "self": self.made_self,
+                "fights": self.made_fights,
+            },
+            "hazards_dealt_by_content": self.hazards,
+        })
+    }
+}
+
+/// **The counts of the three facts a campaign's content writes** ([`ThreeFacts`]),
+/// for the binding line and the ledger of spec-0148 §13.
+pub fn three_facts(c: &Campaign, content: &Content) -> ThreeFacts {
+    read_all(c, content).2
 }
 
 /// `reached`, in the order a walk of bare calls from `root` meets them.
@@ -1038,7 +1136,7 @@ fn order_of_calls<'p>(
 /// as ([`reads`]), so every proof that walks nested effects reads them at
 /// the run's own place. The loader calls it.
 pub fn install_reads(c: &mut Campaign, content: &Content) {
-    let (reads, made) = read_all(c, content);
+    let (reads, made, _) = read_all(c, content);
     c.made_bodies = made;
     if reads.is_empty() {
         return;

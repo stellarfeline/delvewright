@@ -78,8 +78,21 @@ fn reads_of(c: &Campaign) -> Vec<serde_json::Value> {
 /// party's bodies one by one, carry nothing.
 #[test]
 fn a_run_carries_what_its_lines_are_read_as() {
-    let (c, _) = with_run(LINES);
+    let (c, inputs) = with_run(LINES);
     let got = reads_of(&c);
+    let counts = content::three_facts(&c, &content::from_inputs(&inputs));
+    assert_eq!(
+        (
+            counts.bodies,
+            counts.holdings,
+            counts.harm,
+            counts.dated,
+            counts.carried
+        ),
+        (2, 1, 0, 3, 3),
+        "{counts:?}"
+    );
+    println!("three facts counted: {}", counts.to_json());
     let want: Vec<serde_json::Value> = verbs()
         .into_iter()
         .map(|v| serde_json::to_value(serde_json::from_value::<QuestEffect>(v).unwrap()).unwrap())

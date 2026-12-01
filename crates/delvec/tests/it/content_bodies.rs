@@ -115,11 +115,15 @@ fn each_form_is_read_or_refused_at_its_line() {
             &["DW0731"],
         ),
         // put-body, and the engine's bodies.
-        ("tp {{body:npc/keeper}} {{pos:anchor/exit}}", none, none),
+        (
+            "tp {{body:npc/keeper}} {{pos:anchor/exit}}",
+            &["DW1149"],
+            &["DW1149"],
+        ),
         (
             "execute positioned {{pos:anchor/exit}} run teleport {{body:npc/keeper}} ~ ~1 ~",
-            none,
-            none,
+            &["DW1149"],
+            &["DW1149"],
         ),
         ("tp {{body:npc/keeper}} ~ ~ ~", &["DW1149"], &["DW1149"]),
         (

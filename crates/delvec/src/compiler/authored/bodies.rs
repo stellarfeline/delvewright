@@ -8,7 +8,7 @@
 //! | `make` | `summon <type> <pos> [<data>]`, the position named or offset, the data literal | read: a body of that type, of the class its row gives (spec-0148 §8.4) |
 //! | `strike-here` | `summon minecraft:lightning_bolt <pos>`, no data, a dated line | read as the `lightning` effect at that place |
 //! | `strike` | a `make` of a type whose row `strikes` | [`super::harm::strike`] |
-//! | `put-body` | `teleport` of one NPC's or actor's `{{body:…}}` to a named or offset place | read: the body's post from the write's date |
+//! | `put-body` | `teleport` of one NPC's or actor's `{{body:…}}` to a named or offset place | the form is recognised and refused (`DW1149`) until the account of where an engine body stands takes a post with no walked leg |
 //! | `affect-party` | `effect give` to players only, the effect and its seconds literal, a dated line | read as the `give-effect` effect |
 //! | `turn-party` | `rotate` of players only | nothing a proof reads |
 //! | `change-own` | any row's clause on a selector that reaches only bodies the content made | the content's bodies are its own |
@@ -117,7 +117,18 @@ pub(super) fn judge(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Optio
         Engine::Named(id) => {
             let put = row.forms.contains(&Form::PutBody) && cx.scope.one_body.contains(id);
             if put && placed(place) {
-                return None;
+                // `put-body` is the form's reading (spec-0148 §8.3), and the one
+                // account of where an engine body stands (`compiler::presence`,
+                // the posts `DW0896` reads) does not take a post with no walked
+                // leg yet: until it does, a proof resting on the body's place
+                // would read the place it no longer stands at.
+                return Some(not_read(
+                    said,
+                    "an NPC or an actor put somewhere by a line is not yet entered in the \
+                     account of where an engine body stands, and the proofs that read the \
+                     body's place would read the one it left. Move it with the story's own \
+                     `move-npc` or `move-actor`",
+                ));
             }
             if put {
                 return Some(not_read(
