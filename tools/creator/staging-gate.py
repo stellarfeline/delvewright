@@ -1909,7 +1909,29 @@ def _rests_on(row: dict) -> str:
     return ", ".join(r if isinstance(r, str) else json.dumps(r, sort_keys=True) for r in rests)
 
 
-def premise_refusals(build: pathlib.Path, campaign: pathlib.Path | None = None) -> tuple[list[str], dict | None]:
+def read_plays_record(build: pathlib.Path) -> tuple[list[dict] | None, bytes | None, str | None]:
+    """**The one reader of the build's `validation/plays.json`** (spec-0147
+    §6): its rows, its bytes, and why it could not be read (`None` when it
+    could). A record whose `stated` disagrees with its rows is unreadable."""
+    path = build / PLAYS_RECORD
+    try:
+        raw = path.read_bytes()
+        doc = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError) as e:
+        return None, None, f"premises: {PLAYS_RECORD} is not readable JSON ({e})"
+    rows = doc.get("plays") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        return None, None, f"premises: {PLAYS_RECORD} has no `plays` list of rows — its count of premises is unreadable"
+    stated = doc.get("stated")
+    if stated != len(rows):
+        return None, None, (
+            f"premises: {PLAYS_RECORD} states {stated!r} play(s) and lists {len(rows)} row(s) — "
+            "a count that disagrees with its rows is unreadable"
+        )
+    return rows, raw, None
+
+
+def premise_refusals(build: pathlib.Path, campaign: pathlib.Path | None = None, bot: dict[str, str] | None = None) -> tuple[list[str], dict | None]:
     """Every reason the premises a build states do not admit it, and what the
     record established (carried into the token as `proven.premises`).
 
@@ -1917,6 +1939,10 @@ def premise_refusals(build: pathlib.Path, campaign: pathlib.Path | None = None) 
     build's manifest does not list the code set of the spec (an engine that never
     wrote one) and `validation/plays.json` is absent. A record that is present is
     always read, whatever engine wrote it.
+
+    `bot` is the bot's verdict by play (`bot_play_refusals`); a premise it
+    performed that is red or untried says so, because a performance clears no
+    red and tries no premise (spec-0150 §6.2).
     """
     path = build / PLAYS_RECORD
     engine = BuildingEngine(build)
@@ -1929,22 +1955,12 @@ def premise_refusals(build: pathlib.Path, campaign: pathlib.Path | None = None) 
             "set of spec-0147 — the build's count of premises is unreadable, and an "
             "unreadable count is never read as zero premises"
         ], None
-    try:
-        raw = path.read_bytes()
-        doc = json.loads(raw.decode("utf-8"))
-    except (OSError, ValueError) as e:
-        return [f"premises: {PLAYS_RECORD} is not readable JSON ({e})"], None
-    rows = doc.get("plays") if isinstance(doc, dict) else None
-    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
-        return [f"premises: {PLAYS_RECORD} has no `plays` list of rows — its count of premises is unreadable"], None
-    stated = doc.get("stated")
-    if stated != len(rows):
-        return [
-            f"premises: {PLAYS_RECORD} states {stated!r} play(s) and lists {len(rows)} row(s) — "
-            "a count that disagrees with its rows is unreadable"
-        ], None
+    rows, raw, why = read_plays_record(build)
+    if rows is None:
+        return [why], None
     reasons: list[str] = []
     seen: set[str] = set()
+    bot = bot or {}
     states, read = premise_states(build, campaign, [r for r in rows if isinstance(r.get("id"), str)])
     counts = {"tried": 0, "red": 0, "untried": 0}
     for i, row in enumerate(rows):
@@ -1967,12 +1983,14 @@ def premise_refusals(build: pathlib.Path, campaign: pathlib.Path | None = None) 
                 f"{verdict.get('arm', '?')} (the server said: {verdict.get('message', 'nothing')}); "
                 "the play did not do on the pinned game what it states, and it is repaired in the "
                 "campaign, never by running the trial again"
+                + ("; the bot performed it, and a performance clears no red" if bot.get(pid) == "performed" else "")
             )
         elif state == "untried":
             reasons.append(
                 f"premise untried: `{pid}` (premise {premise}) rests on {_rests_on(row)} — "
                 "no trial has held it at this build; it is taken as true by the build and by "
                 "nothing else"
+                + ("; the bot performed it, and a performance tries no premise" if bot.get(pid) == "performed" else "")
             )
     if read["ledger_unreadable"]:
         reasons.append(
@@ -1989,6 +2007,221 @@ def premise_refusals(build: pathlib.Path, campaign: pathlib.Path | None = None) 
         "ledger_sha256": read["ledger_sha256"],
     }
     return reasons, proven
+
+
+# spec-0150 §6, §6.2: what the bot performed, joined to the premises' states.
+# The run report's `plays` record, the keys read (and no other):
+#   plays.on_path, plays.performed, plays.failed          (counts)
+#   plays.rows[].play, .premise, .verdict                 ("performed" | "failed")
+#   plays.rows[].finding.class, .step, .says              (a failed row's finding)
+# The critical path's record is `plays` of the run report; a world's is `plays`
+# of its row in `branch-runs.json`. `on_path` is checked against the path the
+# record names: the `perform` steps `of` a play that the exported file holds.
+BOT_COMPILER_CLASSES = frozenset({"given", "leg", "target", "pick", "input"})
+BOT_CONTENT_CLASSES = frozenset({"yield", "outcome"})
+
+
+def _perform_count(path: pathlib.Path) -> tuple[int | None, str | None]:
+    """The `perform` steps `of` a play that an exported path holds, and why
+    the path could not be read."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return None, f"{path.name} is not readable JSON ({e})"
+    steps = doc.get("steps") if isinstance(doc, dict) else None
+    if not isinstance(steps, list):
+        return None, f"{path.name} has no `steps` list"
+    n = sum(
+        1
+        for s in steps
+        if isinstance(s, dict) and s.get("action") == "perform" and isinstance(s.get("of"), dict) and "play" in s["of"]
+    )
+    return n, None
+
+
+def _read_plays_section(
+    label: str, record, premises: dict[str, str], on_path: int | None, why: str | None
+) -> tuple[list[dict] | None, str | None]:
+    """A run's `plays` record as rows, or why it is unreadable. `on_path` is
+    what the path the run names holds, counted from the path itself."""
+    if why is not None:
+        return None, f"bot plays: {label}: {why}"
+    if not isinstance(record, dict):
+        return None, f"bot plays: {label}: the `plays` record is not an object — unreadable"
+    counts = {k: record.get(k) for k in ("on_path", "performed", "failed")}
+    if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in counts.values()):
+        return None, (
+            f"bot plays: {label}: `plays` states {counts} — each of on_path, performed and failed is a "
+            "count, and a missing one is unreadable, never zero"
+        )
+    rows = record.get("rows")
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        return None, f"bot plays: {label}: `plays` has no `rows` list — unreadable"
+    if counts["performed"] + counts["failed"] != counts["on_path"]:
+        return None, (
+            f"bot plays: {label}: {counts['performed']} performed and {counts['failed']} failed "
+            f"of {counts['on_path']} on the path — a run that did not reach every play is untraversed"
+        )
+    if counts["on_path"] != on_path:
+        return None, (
+            f"bot plays: {label}: the run states {counts['on_path']} play(s) on its path and the "
+            f"path holds {on_path} `perform` step(s) of a play — unreadable"
+        )
+    tally = {"performed": 0, "failed": 0}
+    for r in rows:
+        play, v = r.get("play"), r.get("verdict")
+        if v not in tally or not isinstance(play, str):
+            return None, f"bot plays: {label}: a row names play {play!r} with verdict {v!r} — unreadable"
+        if play not in premises:
+            return None, f"bot plays: {label}: row `{play}` is a play this build does not state — unreadable"
+        if r.get("premise") != premises[play]:
+            return None, (
+                f"bot plays: {label}: row `{play}` carries premise {str(r.get('premise'))[:12]}…, "
+                f"this build's is {premises[play][:12]}… — the run is of another build's play, unreadable"
+            )
+        if v == "failed" and not (isinstance(r.get("finding"), dict) and isinstance(r["finding"].get("class"), str)):
+            return None, f"bot plays: {label}: failed row `{play}` carries no finding with a class — unreadable"
+        tally[v] += 1
+    if tally != {"performed": counts["performed"], "failed": counts["failed"]} or len(rows) != counts["on_path"]:
+        return None, (
+            f"bot plays: {label}: its {len(rows)} row(s) say {tally['performed']} performed and "
+            f"{tally['failed']} failed, its counts {counts['performed']} and {counts['failed']} — unreadable"
+        )
+    return rows, None
+
+
+def _finding_says(finding: dict) -> str:
+    cls = finding.get("class")
+    step = finding.get("step")
+    where = f"at step {step}" if isinstance(step, int) else "at no step"
+    if cls in BOT_COMPILER_CLASSES:
+        owner = "a class of the compiler's output: the engine's defect"
+    elif cls in BOT_CONTENT_CLASSES:
+        owner = (
+            "a class of the campaign's content: it differs in the state the walk leaves, "
+            "the input a client makes, or the server that ships"
+        )
+    elif cls == "refused":
+        owner = "a class of the toolchain"
+    else:
+        owner = "a class the gate does not know"
+    return f"{cls} {where} ({owner}): {finding.get('says') or 'no sentence given'}"
+
+
+def bot_play_refusals(
+    fingerprint: str | None,
+    build: pathlib.Path,
+    run_report: pathlib.Path | None,
+    branch_runs: pathlib.Path | None,
+) -> tuple[list[str], dict | None, dict[str, str]]:
+    """What the bot performed of the plays the build states, joined to the
+    premises (spec-0150 §6.2): the refusals, what was counted (carried into
+    the token as `proven.bot_plays`; `None` when the build holds no readable
+    record of plays), and the bot's verdict by play id (`failed` when any
+    report that reached it failed it, else `performed`). A report of another
+    build is refused where `proof_refusals` refuses it and is not joined."""
+    premise_rows, _, _ = read_plays_record(build)
+    if premise_rows is None:
+        return [], None, {}
+    premises = {
+        r["id"]: r["premise"]
+        for r in premise_rows
+        if isinstance(r.get("id"), str) and isinstance(r.get("premise"), str)
+    }
+    reasons: list[str] = []
+    reports: list[tuple[str, list[dict]]] = []
+
+    def take(label: str, path: pathlib.Path | None, record, present: bool) -> None:
+        on_path, why = (None, "its path is not named") if path is None else _perform_count(path)
+        if not present:
+            # No record at all: nothing is owed only when the path holds no play.
+            if on_path:
+                reasons.append(
+                    f"bot plays: {label}: the run carries no `plays` record and its path holds "
+                    f"{on_path} `perform` step(s) of a play — the report is unreadable, never read as zero plays"
+                )
+            return
+        rows, bad = _read_plays_section(label, record, premises, on_path, why)
+        if bad:
+            reasons.append(bad)
+            return
+        reports.append((label, rows))
+
+    if run_report is not None and run_report.is_file():
+        try:
+            doc = json.loads(run_report.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            doc = None
+        if isinstance(doc, dict) and (doc.get("build") or {}).get("manifest_sha256") == fingerprint:
+            take("critical path", build / "critical-path.json", doc.get("plays"), "plays" in doc)
+    plan_rows: dict[str, dict] = {}
+    planned: list[str] = []
+    try:
+        plan = json.loads((build / "validation" / "branch-plan.json").read_text(encoding="utf-8"))
+        for b in plan.get("branches") or []:
+            if isinstance(b, dict) and isinstance(b.get("id"), str):
+                plan_rows[b["id"]] = b
+                planned.append(b["id"])
+    except (OSError, ValueError, AttributeError):
+        pass
+    if branch_runs is not None and branch_runs.is_file():
+        try:
+            bdoc = json.loads(branch_runs.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            bdoc = None
+        for row in (bdoc.get("branches") if isinstance(bdoc, dict) else None) or []:
+            if not isinstance(row, dict) or not row.get("ran") or row.get("manifest_sha256") != fingerprint:
+                continue
+            bid = row.get("branch")
+            if bid not in plan_rows:
+                continue
+            rel = plan_rows[bid].get("path")
+            path = build / "validation" / rel if isinstance(rel, str) else None
+            take(f"world run `{bid}`", path, row.get("plays"), "plays" in row)
+
+    covered = {label for label, _ in reports}
+    verdicts: dict[str, str] = {}
+    failures: list[tuple[str, dict, str]] = []
+    for label, rows in reports:
+        for r in rows:
+            if r["verdict"] == "failed":
+                verdicts[r["play"]] = "failed"
+                failures.append((r["play"], r["finding"], label))
+            else:
+                verdicts.setdefault(r["play"], "performed")
+    for play, finding, label in failures:
+        reasons.append(
+            f"bot failed: `{play}` in the {label} — {_finding_says(finding)}; the play held when a test "
+            "body made its steps by the server's own functions from the state the build established, "
+            "and did not when a client made them after walking there"
+        )
+    k = sum(1 for v in verdicts.values() if v == "performed")
+    f = sum(1 for v in verdicts.values() if v == "failed")
+    unreached = sorted(p for p in premises if p not in verdicts)
+    every_path = {"critical path"} | {f"world run `{b}`" for b in planned}
+    covers = every_path <= covered
+    print(f"plays: {k} performed, {f} failed of {len(premises)} stated, over {len(reports)} report(s)", file=sys.stderr)
+    print(
+        f"plays: {len(unreached)} of {len(premises)} stated reached by no report; the reports "
+        f"{'cover' if covers else 'do not cover'} every exported path "
+        f"({len(every_path & covered)} of {len(every_path)})",
+        file=sys.stderr,
+    )
+    if covers and unreached:
+        reasons.append(
+            f"bot plays: {len(unreached)} play(s) stated by the build and reached by no report though "
+            f"the reports cover every exported path ({', '.join('`' + p + '`' for p in unreached)}) — "
+            "no path performs them"
+        )
+    proven = {
+        "stated": len(premises),
+        "performed": k,
+        "failed": f,
+        "unreached": len(unreached),
+        "reports": len(reports),
+        "covers_every_path": covers,
+    }
+    return reasons, proven, verdicts
 
 
 def proof_refusals(
@@ -2108,10 +2341,14 @@ def proof_refusals(
         reasons.extend(branch_reasons)
         if branch_proven is not None:
             proven["branch_runs"] = branch_proven
-        premise_reasons, premise_proven = premise_refusals(build_tree, campaign)
+        bot_reasons, bot_proven, verdicts = bot_play_refusals(fingerprint, build_tree, run_report, branch_runs)
+        premise_reasons, premise_proven = premise_refusals(build_tree, campaign, verdicts)
         reasons.extend(premise_reasons)
         if premise_proven is not None:
             proven["premises"] = premise_proven
+        reasons.extend(bot_reasons)
+        if bot_proven is not None:
+            proven["bot_plays"] = bot_proven
     return reasons, proven
 
 
