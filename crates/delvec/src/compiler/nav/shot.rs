@@ -234,6 +234,15 @@ fn stance_walk(
     if targets.is_empty() {
         return BTreeSet::new();
     }
+    start_walk(plan, world)
+}
+
+/// **The walk region from where the party begins** ([`Plan::campaign_start`],
+/// [`World::walk_region`]); from the anchors for a campaign with no start.
+/// The one domain every act stance chosen with no leg of its own is chosen
+/// among: a shot's, a `when` step's where its leg gives none, and a block a
+/// `when` step sets (spec-0148 §7.2).
+fn start_walk(plan: &Plan, world: &World) -> BTreeSet<[i32; 3]> {
     match plan.campaign_start() {
         Some((_, pos)) => world.walk_region(&[pos]),
         None => world.walk_region_rooted(&crate::compiler::edit::anchor_starts(plan)),
@@ -322,10 +331,7 @@ pub fn entry_stances(plan: &Plan, world: &World) -> std::collections::BTreeMap<S
     if rows.is_empty() {
         return out;
     }
-    let walk = match plan.campaign_start() {
-        Some((_, pos)) => world.walk_region(&[pos]),
-        None => world.walk_region_rooted(&crate::compiler::edit::anchor_starts(plan)),
-    };
+    let walk = start_walk(plan, world);
     for (key, e) in rows {
         let at = match e.input {
             PlayerInput::Shot => shot_stance(world, &walk, e.cell).map(|s| s.cell),
@@ -397,10 +403,7 @@ pub fn when_stances(
     if whens.is_empty() {
         return std::collections::BTreeMap::new();
     }
-    let walk = match plan.campaign_start() {
-        Some((_, pos)) => world.walk_region(&[pos]),
-        None => world.walk_region_rooted(&crate::compiler::edit::anchor_starts(plan)),
-    };
+    let walk = start_walk(plan, world);
     let positions = super::route::walked_positions_of(
         plan.campaign_start().map(|(_, pos)| pos),
         &plan.critical_path,

@@ -59,6 +59,7 @@
 //! - [`emit`]: build the `<out>/` output tree (bytes), deterministically.
 //! - [`ending`]: an ending reads the run — its inputs, their writers and kinds, its aftermath, and the story worlds that reach it (spec-0108; `DW1029`, `DW1030`).
 //! - [`engage`]: a body staged as a fight is one its own vanilla AI will fight under the delve's hour, weather and footing (`DW0920`).
+//! - [`entry`]: a condition reads the state of a block a member acts on — the cell holds it as assembled, nothing else writes it, and the party can reach and work it (spec-0148 §7; `DW0426`, `DW0850`, `DW1090`, `DW1091`, `DW1157`).
 //! - [`faces`]: does the piece next to this one answer the way out it declares?
 //! - [`failure`]: the one type a compiler pass fails with — a DW code and the message that goes with it.
 //! - [`finished`]: the checks over the finished tree, each with the kind that says whether it reads emitted files only or authored files too (spec-0144 §2).
