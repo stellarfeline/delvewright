@@ -850,7 +850,7 @@ pub fn ship(
             (&text, &refused, &placed),
             &judge,
             tree,
-            &mut b,
+            (&mut b, &mut super::harm::Dealt::default()),
             &mut diags,
         );
         if let Some(d) = diags.into_iter().next() {
