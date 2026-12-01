@@ -696,8 +696,13 @@ pub fn check(
     entry: Option<[i32; 3]>,
     wave_seats: &BTreeMap<String, Vec<[i32; 3]>>,
 ) -> Result<SculkBinding, Failure> {
+    // The rest rule judges what a write lays — a block saved mid-click — and
+    // so reads the runtime writes; a state a block comes to hold by itself
+    // (`mayhold::close`) is no block a write saves, and every other proof
+    // here reads it.
+    let laid = crate::compiler::mayhold::runtime_writes(plan);
+    let (rest, refused) = check_rest(blocks, &laid);
     let writes = crate::compiler::mayhold::account(plan);
-    let (rest, refused) = check_rest(blocks, &writes);
     crate::note!(
         "sculk rest: {} acting sculk cell(s) of the assembled world and {} runtime write(s) \
          judged by the one rest rule",
