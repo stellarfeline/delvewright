@@ -59,8 +59,8 @@
   ],
   "trial": {
     "arm": "a watched cell changed that no input sets",
-    "step": 12
+    "step": 0
   },
   "units": [],
-  "why": "The count's slip dropped facing east, over two oak pressure plates no step names. The slip lands on them and powers them: a watched cell changed that no input sets, so the trial is red, naming the plate."
+  "why": "The count's slip dropped facing east, over two oak pressure plates no step names. The slip lands on them and powers them: a watched cell changed that no input sets, so the trial is red, naming the plate and the first step whose watched box holds it."
 }
