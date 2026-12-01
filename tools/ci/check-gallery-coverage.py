@@ -297,7 +297,11 @@ def _codes(r: subprocess.CompletedProcess) -> list[str]:
 
 
 def run_probe(
-    delvec: Path, campaign: Path, prefabs: Path, cache: Path | None = None
+    delvec: Path,
+    campaign: Path,
+    prefabs: Path,
+    cache: Path | None = None,
+    code: str | None = None,
 ) -> tuple[int, list[str], str]:
     """Put a probe through the engine and report how it was refused.
 
@@ -321,6 +325,16 @@ def run_probe(
     A campaign `validate` already refuses never reaches the build, so the
     fifteen probes that predate this pay nothing. The phase that produced the
     refusal is returned with it, so the index says which one looked.
+
+    **A trial probe** (spec-0149 §14) is accepted by every phase here: its code
+    is a verdict of `delvec trial`, which judges the play on a running server.
+    Which it is, is read from the object, never from what the probe declares:
+    a build that accepts the probe and whose own `validation/trial-plan.json`
+    names `code` in a line table is returned as phase `trial`, with the code,
+    and its verdict is the `gallery trials` job's (`check-gallery-trials.py`,
+    which asks the same question of the same file through
+    `gallery_domain.trial_codes`). An unwritten unit writes no plan line, so it
+    cannot supply this.
     """
     env = {**os.environ, "DELVEC_REACH_CACHE": str(cache)} if cache else None
     # **A probe that ships a program is refused where the program is entered.**
@@ -371,6 +385,8 @@ def run_probe(
             kind="delvec build",
             env=env,
         )
+        if b.returncode == 0 and code and code in gallery_domain.trial_codes(out / "delve"):
+            return 0, [code], TRIAL
         return b.returncode, _codes(b), "build"
     finally:
         shutil.rmtree(out, ignore_errors=True)
@@ -380,6 +396,10 @@ def run_probe(
 # here so that every site — this tool, its tests, the report — spells them once.
 EXEMPTION = "exemption"
 DEMONSTRATION = "demonstration"
+# A trial probe is no third kind of the coverage contract: it discharges
+# nothing, like a demonstration, and the phase that judged it is `delvec trial`
+# in the `gallery trials` job. This is the phase name `run_probe` returns.
+TRIAL = "trial"
 
 
 def probe_kind(name: str, manifest: dict) -> tuple[str, str, list[str], str]:
@@ -524,6 +544,27 @@ def assert_refused(
         )
 
 
+def assert_trial_probe(name: str, kind: str, code: str, trial) -> None:
+    """A probe the build accepts and whose code its own trial plan names.
+
+    It is held to the shape `check-gallery-trials.py` judges it by: a `trial`
+    naming the arm (and the step, or `null`) its trial is red at, and no unit
+    claimed — a verdict on a running server proves no unit unwritable.
+    """
+    if kind != DEMONSTRATION:
+        die(
+            f"probe `{name}` is a trial probe (`{code}` is a verdict of `delvec trial`) and "
+            "claims units. A trial judges a play on a running server, which proves no unit "
+            "unwritable: claim none"
+        )
+    if not isinstance(trial, dict) or not isinstance(trial.get("arm"), str) or "step" not in trial:
+        die(
+            f"probe `{name}` is a trial probe (`{code}` is a verdict of `delvec trial`, and the "
+            "build accepts it) and declares no `trial: {arm, step}`: the `gallery trials` job "
+            "holds it to the arm and the step its trial is red at, and has nothing to hold"
+        )
+
+
 def probe_discharges(
     name: str, kind: str, code: str, claimed: list[str], why: str, units: dict, bound: dict
 ) -> dict[str, dict]:
@@ -593,6 +634,7 @@ def prepare_probe(pd: Path, tmp: Path) -> dict:
         "ops": ops,
         "own": own,
         "dest": dest,
+        "trial": manifest.get("trial"),
     }
 
 
@@ -853,7 +895,7 @@ def main() -> int:
                 break
         cache = tmp / "reach-cache"
         runs = parallel.ordered(
-            lambda p: run_probe(delvec, p["dest"], prefabs, cache), prepared
+            lambda p: run_probe(delvec, p["dest"], prefabs, cache, p["code"]), prepared
         )
         with contextlib.closing(runs):
             for p, outcome in zip(prepared, runs):
@@ -866,7 +908,16 @@ def main() -> int:
                 except ProbeRefusal as e:
                     die(str(e))
                 name, kind, code = p["name"], p["kind"], p["code"]
-                assert_refused(name, kind, code, rc, codes, phase)
+                if phase == TRIAL:
+                    assert_trial_probe(name, kind, code, p["trial"])
+                else:
+                    assert_refused(name, kind, code, rc, codes, phase)
+                    if p["trial"] is not None:
+                        die(
+                            f"probe `{name}` declares `trial`, and `delvec {phase}` refused it: "
+                            "a trial probe is accepted by the build and judged by `delvec "
+                            "trial`. Take `trial` out, or make the edit one the build accepts"
+                        )
                 examined_records.append(
                     {
                         "name": name,

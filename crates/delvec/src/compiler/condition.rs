@@ -951,6 +951,7 @@ pub fn table_of(c: &delvewright_dsl::Campaign) -> delvewright_dsl::Conditions {
     delvewright_dsl::Conditions::read(&c.quests.content.conditions, |d, _, text| {
         clause_atom(c, d.subject, text)
     })
+    .stating(delvewright_dsl::Conditions::named_by_plays(c))
 }
 
 /// **Install the reading on the campaign** ([`table_of`]), which
@@ -1000,9 +1001,10 @@ delvewright_dsl::dw_code! {
 const STAGE: &str = "quests";
 
 /// The number of gate sites the schema declares (`gate_consumers.rs`): the
-/// six objective kinds, the `when` of an effect, a lethal volume and a pulse,
-/// and the trigger, the trap, the dialogue option, the cast placement, the
-/// shop offer and the loop.
+/// six objective kinds, the one `Guard` — the `when` of an effect, a lethal
+/// volume and a pulse, and a play's `given` (spec-0147 §1) — and the trigger,
+/// the trap, the dialogue option, the cast placement, the shop offer and the
+/// loop.
 pub const GATE_SITES: usize = 13;
 
 /// The gate site a gate's pointer and consumer name, as the schema declares
@@ -1024,7 +1026,8 @@ fn site_of(c: &delvewright_dsl::Campaign, site: &delvewright_dsl::GateSite) -> S
                 .map_or("objective", |o| o.kind());
             format!("objective {kind}")
         }
-        G::Effect | G::LethalVolume | G::Pulse => "when".to_string(),
+        // The one `Guard` schema, whichever field holds it.
+        G::Effect | G::LethalVolume | G::Pulse | G::Play => "when".to_string(),
         k => k.label().to_string(),
     }
 }
@@ -1073,7 +1076,8 @@ impl Binding {
         let n = |m: &BTreeMap<&'static str, usize>, k: &str| m.get(k).copied().unwrap_or(0);
         format!(
             "condition binding: {} condition(s) — {} party, {} player; {} atom(s): {} story, {} \
-             place, {} holding, {} opaque; standing: {} story-only, {} derived, {} opaque; {} gate \
+             place, {} holding, {} opaque; standing: {} story-only, {} derived, {} opaque, {} \
+             stated; {} gate \
              term(s) at {} of {GATE_SITES} gate sites, {} when objective(s), {} when trigger(s) \
              ({} consequence, {} act, {} free), {} read(s) by name from content; leaned on at {} \
              site(s), read at worst at {}; tick: {} line(s); atom table: {}/{} clause ends read{}",
@@ -1088,6 +1092,7 @@ impl Binding {
             n(&self.standing, "story-only"),
             n(&self.standing, "derived"),
             n(&self.standing, "opaque"),
+            n(&self.standing, "stated"),
             self.gate_terms,
             self.sites.len(),
             self.when_objectives,
@@ -1153,7 +1158,8 @@ pub fn binding(
         for (_, a) in &r.clauses {
             *b.atoms.entry(a.word()).or_default() += 1;
         }
-        *b.standing.entry(r.standing().word()).or_default() += 1;
+        let st = t.standing(&r.id).unwrap_or(r.standing());
+        *b.standing.entry(st.word()).or_default() += 1;
     }
     delvewright_dsl::for_each_gate(c, &mut |site, gate| {
         let w = gate.written();
@@ -1360,6 +1366,15 @@ pub fn check(
             if r.lowered().is_some() {
                 continue;
             }
+            // spec-0147 §4.1: a play shows a condition comes true, never that
+            // it stays true while something else is done.
+            let stated = if table.is_stated(id) {
+                ". A play states it, and a play shows only that it comes true, never that it \
+                 stays true while the party does something else: wait on it with a `when` \
+                 objective in front of this one, and gate on a flag that objective sets"
+            } else {
+                ""
+            };
             d.push(Diagnostic::error(
                 DW_OBJECTIVE_ON_UNLEANED_CONDITION,
                 STAGE,
@@ -1371,7 +1386,7 @@ pub fn check(
                      terms the completability proof can derive, and a task the story must be \
                      able to finish rests only on what the proof derives. Gate the objective on \
                      the flags and data themselves, or let a beat before it set a flag when the \
-                     condition comes true and gate on that flag",
+                     condition comes true and gate on that flag{stated}",
                     r.cause()
                 ),
             ));
@@ -1388,7 +1403,9 @@ pub fn check(
             let Some(r) = table.get(id) else {
                 continue;
             };
-            if r.standing() != delvewright_dsl::Standing::Opaque {
+            // spec-0147 §4.1: a stated condition is leaned on here, on the
+            // word of the play that states it — the loosening §15 names.
+            if table.standing(id) != Some(delvewright_dsl::Standing::Opaque) {
                 continue;
             }
             d.push(Diagnostic::error(
@@ -1396,16 +1413,18 @@ pub fn check(
                 STAGE,
                 format!("/content/quests/{qi}/objectives/{oi}/condition"),
                 format!(
-                    "`when` objective `{}` waits on {}, which the engine cannot derive: a task \
-                     the story must be able to finish completes only on a condition whose every \
-                     clause reads a flag or a datum by its score, a member in a named place \
-                     (`if entity @a[{{{{within:<place>}}}}]`) or an item a member holds (`if \
-                     items entity @a container.* <item>`), since nothing the party does is \
-                     proven to bring any other clause about. Rewrite the clause in one of those \
-                     forms, or let a script's own score drive a trigger instead, which the story \
-                     need not wait on",
+                    "`when` objective `{}` waits on {}, which the engine cannot derive and no \
+                     play states: a task the story must be able to finish completes only on a \
+                     condition whose every clause reads a flag or a datum by its score, a member \
+                     in a named place (`if entity @a[{{{{within:<place>}}}}]`) or an item a \
+                     member holds (`if items entity @a container.* <item>`), or on one a play \
+                     states. Rewrite the clause in one of those forms, or state the play that \
+                     brings it about — the player's inputs, from a `given` the story attains, \
+                     with `then: {{\"condition\": \"{}\"}}` — which the build takes on the \
+                     author's word and counts as an untried premise",
                     o.id(),
-                    r.cause()
+                    r.cause(),
+                    r.id
                 ),
             ));
         }
@@ -1427,10 +1446,22 @@ pub fn check(
             format!(
                 "condition `{}` is declared and nothing reads it: no gate's \
                  `requires_conditions` names it, no `when` objective waits on it, no `when` \
-                 trigger watches it and no function reads `{{{{score:{}}}}}`. A \
+                 trigger watches it and no function reads `{{{{score:{}}}}}`{}. A \
                  declared thing that does nothing has not worked. Gate something on it, or take \
                  it out",
-                cd.id, cd.id
+                cd.id,
+                cd.id,
+                if c.quests
+                    .content
+                    .plays
+                    .iter()
+                    .any(|p| p.then.condition == cd.id)
+                {
+                    "; a play's `then` names it, and a play states what comes true, which is \
+                     no reading of it"
+                } else {
+                    ""
+                }
             ),
         ));
     }
@@ -1467,7 +1498,7 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
                     .push(json!({
                         "site": format!("/content/quests/{qi}/objectives/{oi}/condition"),
                         "consumer": "when objective",
-                        "leans": t.awaited_terms(id).is_some(),
+                        "leans": t.awaited_terms(id).is_some() || t.is_stated(id),
                     }));
             }
         }
@@ -1490,7 +1521,6 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
         .conditions
         .iter()
         .map(|d| {
-            let r = t.get(&d.id);
             let clauses: Vec<serde_json::Value> = d
                 .test
                 .iter()
@@ -1516,7 +1546,7 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
                 "id": d.id.as_str(),
                 "subject": d.subject.token(),
                 "clauses": clauses,
-                "standing": r.map_or("opaque", |r| r.standing().word()),
+                "standing": t.standing(&d.id).map_or("opaque", delvewright_dsl::Standing::word),
                 "read_by": readers.get(d.id.as_str()).cloned().unwrap_or_default(),
             });
             let canonical = serde_json::to_vec(&row).expect("a row serializes");
@@ -1543,6 +1573,7 @@ pub fn ledger(c: &delvewright_dsl::Campaign, b: &Binding) -> serde_json::Value {
             "story-only": n(&b.standing, "story-only"),
             "derived": n(&b.standing, "derived"),
             "opaque": n(&b.standing, "opaque"),
+            "stated": n(&b.standing, "stated"),
         },
         "gate_terms": b.gate_terms,
         "gate_sites": { "with_a_term": b.sites.iter().collect::<Vec<_>>(), "of": GATE_SITES },
@@ -1701,7 +1732,72 @@ pub fn shut_cause_of_quests(
     all.extend(shut_sites(c, &|site| {
         prefixes.iter().any(|p| site.path.starts_with(p.as_str()))
     }));
-    shut_sentence(&all)
+    let mut waits = needs;
+    for (qi, q) in c.quests.content.quests.iter().enumerate() {
+        if prefixes.contains(&format!("/content/quests/{qi}/")) {
+            waits.extend(q.objectives.iter().filter_map(|o| {
+                o.when_condition()
+                    .filter(|id| t.is_stated(id))
+                    .map(|id| delvewright_dsl::stated_term(id).as_str().to_string())
+            }));
+        }
+    }
+    format!("{}{}", shut_sentence(&all), stated_sentence(c, &waits))
+}
+
+/// **The sentence a completability message ends with when what it misses
+/// waits on a stated condition** (spec-0147 §11, the widened `DW0201`,
+/// `DW0202` and `DW0203`), or nothing: for each stated term among `needs`,
+/// the condition and the plays that state it with what each `given`
+/// requires; for each `when` trigger over a stated condition that would set
+/// a flag of `needs`, the trigger, its condition and the plays.
+pub fn stated_sentence(
+    c: &delvewright_dsl::Campaign,
+    needs: &std::collections::BTreeSet<String>,
+) -> String {
+    let t = delvewright_dsl::Conditions::of(c);
+    let mut out: Vec<String> = Vec::new();
+    for n in needs {
+        if let Some(cid) = delvewright_dsl::stated_condition(n) {
+            out.push(format!(
+                "a step waits on `{cid}`, which {}",
+                crate::compiler::play::stated_words(c, cid)
+            ));
+        }
+    }
+    for tr in &c.quests.content.triggers {
+        let Some(cid) = tr.on.when_condition().filter(|id| t.is_stated(id)) else {
+            continue;
+        };
+        let mut sets: Vec<String> = Vec::new();
+        delvewright_dsl::for_each_campaign_effect(c, &mut |_, site, e| {
+            if let (
+                delvewright_dsl::EffectSite::Trigger { trigger },
+                delvewright_dsl::Verb::SetFlag { flag, .. },
+            ) = (site, &e.verb)
+                && trigger == tr.id.as_str()
+                && needs.contains(flag.as_str())
+                && !sets.iter().any(|f| f == flag.as_str())
+            {
+                sets.push(flag.as_str().to_string());
+            }
+        });
+        for f in sets {
+            out.push(format!(
+                "the `when` trigger `{}` sets `{f}` once `{cid}` holds, which {}",
+                tr.id,
+                crate::compiler::play::stated_words(c, cid.as_str())
+            ));
+        }
+    }
+    if out.is_empty() {
+        return String::new();
+    }
+    format!(
+        ". Waiting on a condition only a play states, so it is attained only where a play's \
+         `given` holds: {}",
+        out.join("; ")
+    )
 }
 
 /// The sentence a completability message ends with when consumers that would
@@ -1803,9 +1899,12 @@ pub enum TriggerStanding {
     Consequence,
     /// Its condition is derived and needs the party to do something — stand
     /// in a place, hold a thing, or bring bodies into a counted box: an
-    /// ambient act the path performs with a `when` step.
+    /// ambient act the path performs with a `when` step. Or its condition is
+    /// stated (spec-0147 §4.1): the party performs it by performing a play
+    /// and waiting.
     Act,
-    /// Its condition is opaque: not leaned on, read at its worst.
+    /// Its condition is opaque and no play states it: not leaned on, read at
+    /// its worst.
     Free,
 }
 
@@ -1850,16 +1949,17 @@ pub fn trigger_censuses<'c>(
 /// **The standing of trigger `t`**, when it is a `when` (spec-0145 §5.3):
 /// a consequence where its condition is story-only and reads no census; an
 /// act where it is derived otherwise — a place, a held thing or a census the
-/// party must bring about; free where it is opaque or undeclared.
+/// party must bring about, or stated by a play (spec-0147 §4.1); free where
+/// it is opaque and no play states it, or undeclared.
 pub fn trigger_standing(
     c: &delvewright_dsl::Campaign,
     t: &delvewright_dsl::EnvTrigger,
 ) -> Option<TriggerStanding> {
     let id = t.on.when_condition()?;
-    let Some(r) = delvewright_dsl::Conditions::of(c).get(id) else {
+    let Some(st) = delvewright_dsl::Conditions::of(c).standing(id) else {
         return Some(TriggerStanding::Free);
     };
-    Some(match r.standing() {
+    Some(match st {
         delvewright_dsl::Standing::Opaque => TriggerStanding::Free,
         delvewright_dsl::Standing::StoryOnly if trigger_censuses(c, t).is_empty() => {
             TriggerStanding::Consequence

@@ -1,0 +1,13 @@
+{
+  "code": "DW1159",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/0/within",
+      "value": 0
+    }
+  ],
+  "units": [],
+  "why": "The blade's play given no tick for its condition to come true in. `within` is at least 1; refused at the play's `within`. It declares no unit."
+}

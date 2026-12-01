@@ -406,6 +406,42 @@ services:
       # (a local checkout that never ran the script) = the ordinary live bootstrap.
       - ${DW_SERVER_CACHE:-./server-cache}:/seed:ro
 
+  # A play's trial (spec-0149): the same tool server over the shipped `datapack`
+  # and ONE trial pack, `trials/<DW_TRIAL>` of the same build tree, and nothing
+  # else — no PackTest suite and no creator overlay, so the trial's one test is
+  # alone on a server of its own. `validation/packtest-run.sh --trial <name>`
+  # is the entry: it sets `DW_TRIAL`, refuses a name the tree does not hold,
+  # and applies the bootstrap seed, the heap rule, the watch, the budget and
+  # the load check to the two packs mounted. Its image, entrypoint and every
+  # environment key but `DATAPACKS` are the `packtest` service's, written out
+  # because the repository's YAML reader takes no anchors, and held equal to
+  # them by `tools/tests/test_server_heap.py`
+  # (`test_the_trial_runner_is_the_packtest_runner_but_its_packs`).
+  trial:
+    profiles: ["trial"]
+    image: ghcr.io/stellarfeline/delvewright-toolserver@sha256:31ed5d5a5c50158470bfee8c7197a75e6f586a25c950bf25b69b533f88e0ba0b
+    environment:
+      EULA: ${EULA:?set EULA=TRUE in your environment to accept Mojang's EULA (https://aka.ms/MinecraftEULA)}
+      DATAPACKS: "/packs/datapack,/packs/trial"
+      ONLINE_MODE: "FALSE"
+      DELVE_SERVER_PROPERTIES: "/packs/server/server.properties"
+      FABRIC_LAUNCHER_VERSION: "1.1.2"
+      MODE: "adventure"
+      FORCE_GAMEMODE: "true"
+      GENERATE_STRUCTURES: "false"
+      SPAWN_MONSTERS: "false"
+      SPAWN_PROTECTION: "0"
+      ALLOW_NETHER: "false"
+      PVP: "false"
+    entrypoint: ["/bin/bash", "/packs/world-settings-entrypoint.sh"]
+    volumes:
+      - trial-data:/data
+      - ${DELVE_OUTPUT:-./delve-output}/datapack:/packs/datapack:ro
+      - ${DELVE_OUTPUT:-./delve-output}/trials/${DW_TRIAL:-}:/packs/trial:ro
+      - ${DELVE_OUTPUT:-./delve-output}/server:/packs/server:ro
+      - ./world-settings-entrypoint.sh:/packs/world-settings-entrypoint.sh:ro
+      - ${DW_SERVER_CACHE:-./server-cache}:/seed:ro
+
 # Named world volumes for the itzg `/data` mounts above. Declared so
 # `docker compose -f validation/compose.yaml down -v` removes them — otherwise the
 # itzg base's anonymous `/data` volume persists a stale world between runs (wrong
@@ -415,3 +451,4 @@ volumes:
   server-data:
   playtest-data:
   packtest-data:
+  trial-data:

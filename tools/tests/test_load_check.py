@@ -188,6 +188,39 @@ def test_the_binding_counts_what_the_tree_ships_by_kind(tmp_path):
     print(res.stdout.strip())
 
 
+def test_a_trial_binds_to_the_packs_it_mounted_and_nothing_else(tmp_path):
+    """`packtest-run.sh --trial <name>` mounts `datapack` and `trials/<name>`
+    alone; the check enumerates those two and states them. The suite's own
+    packs in the same tree are not counted, and a test the trial pack ships
+    that the server did not load is still a refusal."""
+    tree = make_tree(tmp_path / "t", {
+        "datapack/data/c/function/a.mcfunction": "say a\n",
+        "packtest-datapack/data/c/test/x.mcfunction": "# @dummy\n",
+        "packtest-datapack/data/c/test/y.mcfunction": "# @dummy\n",
+        "creator-datapack/data/cr/function/c.mcfunction": "say c\n",
+        "trials/pour/data/dw_trial/test/pour.mcfunction": "# @dummy\n",
+        "trials/pour/data/dw_trial/function/establish.mcfunction": "say e\n",
+        "trials/other/data/dw_trial/test/other.mcfunction": "# @dummy\n",
+    })
+    logfile = tmp_path / "run.out"
+    logfile.write_text(LOADED)
+    res = sh(f'dw_load_bound "{tree}" "{logfile}" datapack trials/pour')
+    assert res.returncode == 0, res.stderr
+    assert "bound to 3 shipped resource(s) of 2 kind(s) in datapack trials/pour" in res.stdout
+    assert "function 2, test 1" in res.stdout
+    assert "1 of the 1 shipped test(s)" in res.stdout
+    # The suite's default, over the same tree, binds the three suite packs.
+    suite = sh(f'dw_load_bound "{tree}" "{logfile}"')
+    assert "in datapack packtest-datapack creator-datapack" in suite.stdout
+    assert suite.returncode == 1 and "ships 2 test file(s)" in suite.stderr
+    # A trial pack the server loaded no test of is red.
+    none = tmp_path / "none.out"
+    none.write_text("[00:00:00] [main/INFO]: Loaded 7 advancements\n[00:00:00] [x/INFO]: Loaded 0 tests\n")
+    red = sh(f'dw_load_check "{tree}" "{none}" datapack trials/pour')
+    assert red.returncode == 1 and "ships 1 test file(s) and the server reports loading 0" in red.stderr
+    print(res.stdout.strip())
+
+
 @pytest.mark.parametrize(
     "files, log, reason",
     [
@@ -251,3 +284,6 @@ def test_the_runner_reads_every_ladder_through_the_rule():
     assert re.search(r'dw_load_check "\$build_dir" "\$runlog"', runner)
     # A run that did not end by itself has no complete log to judge.
     assert re.search(r'if \[ "\$verdict" -eq 0 \]; then\n  if ! dw_load_check', runner)
+    # A trial is read over the two packs it mounted, the suite over its three.
+    assert 'load_packs="datapack trials/$trial"' in runner
+    assert 'dw_load_check "$build_dir" "$runlog" $load_packs' in runner

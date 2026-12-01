@@ -14,7 +14,7 @@
 - **Method**: web research across four areas (pipeline stages, metrics and
   modular kits, large-world assembly, procedural generation and
   Minecraft-specific practice), each finding cited with its source and an
-  evidence-strength rating; the three trials and the void documents were read
+  evidence-strength rating; the three studies and the void documents were read
   **after** the research, and only for §4. The three most load-bearing sources
   were verified by a second independent read (the Shaver GDC 2018 slides, the
   Dormans 2010 paper, the Burgess/Purkeypile GDC 2013 transcript — exact
@@ -665,17 +665,17 @@ them never, which §4 prices.
 
 ## 4. Where the old method went wrong, checked against the research
 
-Read for this section, after the research was in: the three trials
-(`docs/trials/`), spec-0040, ADR-0020, ADR-0004.
+Read for this section, after the research was in: the three studies
+(`docs/studies/`), spec-0040, ADR-0020, ADR-0004.
 
-**The failures the trials measured are the ones the research predicts —
+**The failures the studies measured are the ones the research predicts —
 specifically, they are §1's named failure modes, arriving on schedule.**
 
 - *No stage at which the whole existed cheaply.* The industry's central
   artifact — the blockout of the entire level, walked before detail
   (§1.1) — had no equivalent. The first time the whole of the composed
-  campaign existed in any form was trial-0003, after all eight parts were
-  finished and reviewed. The trial's own headline — a 1:5.5 site against a
+  campaign existed in any form was study-0003, after all eight parts were
+  finished and reviewed. The study's own headline — a 1:5.5 site against a
   compact brief, the crown subtending 6.7° against a derived 27°,
   "computable from the manifest alone before any composition ran" — is
   §1.1's "the most common problem is scale," discovered at the most
@@ -687,11 +687,11 @@ specifically, they are §1's named failure modes, arriving on schedule.**
   art expensive, "premature art pass locks in early design mistakes") is
   exactly the bill now being paid in §3.
 - *Extent flowed up.* The map's region was set to the arithmetic sum of the
-  parts' pre-existing depths (trial-0003, verified on the manifest). Every
+  parts' pre-existing depths (study-0003, verified on the manifest). Every
   whole-owns-space source in §1.4, and every top-down generation source in
   §1.5, forbids precisely this; Dormans' "random feel… lack of overall
   structure" is a mild description of the measured outcome.
-- *Fit by measurement, not by construction.* Trial-0003's R5: of ten seams,
+- *Fit by measurement, not by construction.* Study-0003's R5: of ten seams,
   **zero** aligned by construction; the three that held rested on offsets
   read out of the parts' bytes and guarded after the fact. §1.3 is an
   entire discipline built so that this number is total: matching
@@ -702,7 +702,7 @@ specifically, they are §1's named failure modes, arriving on schedule.**
 - *Parts owed the whole nothing, because nothing existed to be owed.* Five
   of eight parts carried no contract; no part declared a datum as a
   bindable parameter; two fixed as arithmetic the offsets the whole needed
-  to set (trial-0003 R6). In kit terms (§1.3): pieces with no footprint
+  to set (study-0003 R6). In kit terms (§1.3): pieces with no footprint
   discipline, no standard transitions, pivots chosen per piece.
 
 **What the old method got right, and the research confirms it** — this list
@@ -721,7 +721,7 @@ matters because §2 keeps all of it:
   new pipeline leans on hardest.
 - *Playable scale.* Build-team practice chooses scale from the finest
   detail that must survive (§1.6); choosing player scale and dropping the
-  detail is the same decision made deliberately, and trial-0001's re-judged
+  detail is the same decision made deliberately, and study-0001's re-judged
   west front shows it can carry identity.
 - *The last document had the right rule and could not hold it.* spec-0040
   §3c ("extent flows down, never up") and its ordering sentence ("the map
@@ -733,9 +733,9 @@ matters because §2 keeps all of it:
   by the practice, first, with the ordering structural (§2.8). That
   difference is the reason this document exists: established practice is
   read before it is re-derived by trial and error.
-- *The trials themselves.* Frozen briefs, claim audits, attribution
+- *The studies themselves.* Frozen briefs, claim audits, attribution
   ladders, instrument bounds — the measurement discipline is sound and
-  §2's gym and walks inherit it. What the trials measured was true; the
+  §2's gym and walks inherit it. What the studies measured was true; the
   method they measured was the problem.
 
 One honest disagreement with the void documents' framing: spec-0040 §2

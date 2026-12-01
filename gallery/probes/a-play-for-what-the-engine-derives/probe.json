@@ -1,0 +1,13 @@
+{
+  "code": "DW1163",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/0/then/condition",
+      "value": "condition/hall-opened"
+    }
+  ],
+  "units": [],
+  "why": "The blade's play made to state that the hall is open, which the engine reads from its own flag. A premise never stands where a derivation exists; refused at the play's `then`. It declares no unit."
+}

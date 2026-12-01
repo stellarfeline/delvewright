@@ -16,7 +16,7 @@ test("a drop beside the anchor is found from the anchor", () => {
 });
 
 test("a body that fled past the anchor's reach is found where the server last read it standing", () => {
-  // The gallery's hen, chipped in a die-retry trial and left alone through the
+  // The gallery's hen, chipped in a die-retry case and left alone through the
   // walk back, was struck 38.5 blocks from its anchor: its feather lay outside
   // every radius drawn around the anchor.
   const fled: [number, number, number] = [517.3, 65, 178.4];

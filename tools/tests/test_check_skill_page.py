@@ -429,7 +429,7 @@ def test_a_piece_free_subcommand_owes_nothing(mod, tree, engine):
     baseline test above is what says that is a pass. This one says the set is
     the one the source names and not whatever a page happens to write.
     """
-    assert mod.PIECE_FREE == {"fmt", "schema", "metrics"}
+    assert mod.PIECE_FREE == {"fmt", "schema", "metrics", "trial"}
     assert mod.PIECE_FREE_GROUP_VERBS == {("grammar", "list")}
 
 

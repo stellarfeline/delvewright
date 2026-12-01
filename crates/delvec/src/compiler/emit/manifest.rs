@@ -58,44 +58,99 @@ pub(super) fn scheduled_tail(
     actor_moves: &[crate::compiler::nav::ActorMovePlan],
     pick: &dyn Fn(&QuestEffect) -> bool,
 ) -> Option<u32> {
+    scheduled_end(effs, moves, actor_moves, &|e| pick(e).then_some(0))
+}
+
+/// **The tick, counted from firing `effs`, by which everything it schedules
+/// has run out** (spec-0149 §3, the settle): every effect on the bundle's own
+/// timeline counts, and one that runs a timeline of its own counts to that
+/// timeline's end — a cutscene to the tick its `cs_end` runs (the camera
+/// returned and the body out of the cutscene), a `move-npc` / `move-actor` to
+/// its planned walk's arrival. Reaction bundles are skipped, as
+/// [`scheduled_tail`] skips them; gates are not read, so the answer is an
+/// upper bound. `0` for an empty bundle.
+pub(super) fn settled_tail(
+    effs: &[QuestEffect],
+    moves: &[crate::compiler::nav::MovePlan],
+    actor_moves: &[crate::compiler::nav::ActorMovePlan],
+) -> u32 {
+    scheduled_end(effs, moves, actor_moves, &|e| {
+        Some(match &e.verb {
+            Verb::Cutscene { .. } => crate::compiler::link::cutscene_end_offset(e).unwrap_or(0),
+            Verb::MoveNpc { npc, to, .. } => npc_walk_ticks(moves, npc.as_str(), to),
+            Verb::MoveActor { actor, to, .. } => actor_walk_ticks(actor_moves, actor.as_str(), to),
+            _ => 0,
+        })
+    })
+    .unwrap_or(0)
+}
+
+/// The planned walk of `npc` to `to`, in ticks; `0` when none is planned.
+fn npc_walk_ticks(
+    moves: &[crate::compiler::nav::MovePlan],
+    npc: &str,
+    to: &delvewright_dsl::Mark,
+) -> u32 {
+    moves
+        .iter()
+        .find(|m| m.npc == npc && m.to == *to)
+        .map(|m| m.ticks() as u32)
+        .unwrap_or(0)
+}
+
+/// The planned walk of `actor` to `to`, in ticks; `0` when none is planned.
+fn actor_walk_ticks(
+    actor_moves: &[crate::compiler::nav::ActorMovePlan],
+    actor: &str,
+    to: &delvewright_dsl::Mark,
+) -> u32 {
+    actor_moves
+        .iter()
+        .find(|m| m.actor == actor && m.to == *to)
+        .map(|m| m.ticks() as u32)
+        .unwrap_or(0)
+}
+
+/// The one walk of a bundle's schedule: the latest tick, counted from firing
+/// `effs`, at which an effect is still running, where `own` says how long an
+/// effect runs from the tick it fires (`None`: it does not count). `sequence`
+/// steps play `at_ticks` after the sequence, an `on_arrive` bundle when the
+/// planned walk arrives, a cutscene's `then` one tick past its `cs_end`;
+/// reaction bundles are skipped.
+fn scheduled_end(
+    effs: &[QuestEffect],
+    moves: &[crate::compiler::nav::MovePlan],
+    actor_moves: &[crate::compiler::nav::ActorMovePlan],
+    own: &dyn Fn(&QuestEffect) -> Option<u32>,
+) -> Option<u32> {
     effs.iter()
         .filter_map(|e| {
-            let own = pick(e).then_some(0);
+            let own_end = own(e);
             let nested = match &e.verb {
                 Verb::Sequence { steps } => steps
                     .iter()
                     .filter_map(|s| {
-                        scheduled_tail(&s.effects, moves, actor_moves, pick).map(|t| s.at_ticks + t)
+                        scheduled_end(&s.effects, moves, actor_moves, own).map(|t| s.at_ticks + t)
                     })
                     .max(),
                 Verb::MoveNpc {
                     npc, to, on_arrive, ..
-                } => scheduled_tail(on_arrive, moves, actor_moves, pick).map(|t| {
-                    t + moves
-                        .iter()
-                        .find(|m| m.npc == npc.as_str() && m.to == *to)
-                        .map(|m| m.ticks() as u32)
-                        .unwrap_or(0)
-                }),
+                } => scheduled_end(on_arrive, moves, actor_moves, own)
+                    .map(|t| t + npc_walk_ticks(moves, npc.as_str(), to)),
                 Verb::MoveActor {
                     actor,
                     to,
                     on_arrive,
                     ..
-                } => scheduled_tail(on_arrive, moves, actor_moves, pick).map(|t| {
-                    t + actor_moves
-                        .iter()
-                        .find(|m| m.actor == actor.as_str() && m.to == *to)
-                        .map(|m| m.ticks() as u32)
-                        .unwrap_or(0)
-                }),
+                } => scheduled_end(on_arrive, moves, actor_moves, own)
+                    .map(|t| t + actor_walk_ticks(actor_moves, actor.as_str(), to)),
                 Verb::Cutscene { then, .. } => {
                     let end = crate::compiler::link::cutscene_end_offset(e).unwrap_or(0);
-                    scheduled_tail(then, moves, actor_moves, pick).map(|t| end + 1 + t)
+                    scheduled_end(then, moves, actor_moves, own).map(|t| end + 1 + t)
                 }
                 _ => None,
             };
-            match (own, nested) {
+            match (own_end, nested) {
                 (Some(a), Some(b)) => Some(a.max(b)),
                 (a, b) => a.or(b),
             }
@@ -192,6 +247,15 @@ fn laid_out(
                     rest["cutscene_seconds"] = json!(secs);
                 }
                 out.push(rest);
+            }
+            // spec-0147 §9: the play performed in front of a `when` step.
+            // The build proves it over the world once the campaign's content
+            // has shipped, and writes the step into this slot then
+            // (`play::record::fill`).
+            plan::Exported::Play(i) => {
+                let mut slot = json!({ "action": "play" });
+                slot[crate::compiler::play::record::SLOT] = json!(i);
+                out.push(slot);
             }
             plan::Exported::Witness { assembly, k } => {
                 let ws = witnesses

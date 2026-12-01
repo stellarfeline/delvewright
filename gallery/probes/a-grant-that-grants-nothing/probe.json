@@ -1,0 +1,12 @@
+{
+  "code": "DW1160",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "remove",
+      "path": "/content/plays/1/steps/3/yields"
+    }
+  ],
+  "units": [],
+  "why": "The count's granted bow draw with its yielded slip taken away. A granted act's result is its `yields`; one that yields nothing grants nothing. Refused at the step. It declares no unit."
+}

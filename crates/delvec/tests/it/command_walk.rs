@@ -141,7 +141,13 @@ fn the_emitters_check_and_the_walk_agree_on_every_gallery_line() {
     let (mut lines, mut parsed, mut ambiguous, mut functions) = (0usize, 0usize, 0usize, 0usize);
     let mut disagree = Vec::new();
     for (path, bytes) in &out {
-        if !path.ends_with(".mcfunction") || path.starts_with("packtest-datapack/") {
+        // The PackTest suite and the trial packs are not vanilla functions:
+        // the emitter's check exempts both, and a trial pack is walked by its
+        // own stand-ins (`trial::pack::walk`, `trial_pack.rs`).
+        if !path.ends_with(".mcfunction")
+            || path.starts_with("packtest-datapack/")
+            || path.starts_with(&format!("{}/", delvec::compiler::trial::pack::TRIALS))
+        {
             continue;
         }
         functions += 1;

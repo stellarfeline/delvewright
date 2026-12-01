@@ -6,10 +6,10 @@ import {
   crushBinding,
   crushDueAt,
   crushStage,
-  crushTrialFailures,
+  crushCaseFailures,
   governingSeats,
-  openCrushTrial,
-  type CrushTrial,
+  openCrushCase,
+  type CrushCase,
 } from "../src/crush-death.ts";
 import type { CrushGate, DeathPlan, Seat } from "../src/death-loop.ts";
 
@@ -20,8 +20,8 @@ const SEATS: Seat[] = [
   { cp: 1, label: "pound-2", cell: [0, 64, 20], inForceAfter: 2 },
 ];
 
-/** A gate whose death the build names the boundary after step `trialAt` for. */
-function gate(id: string, trialAt: number | undefined): CrushGate {
+/** A gate whose death the build names the boundary after step `caseAt` for. */
+function gate(id: string, caseAt: number | undefined): CrushGate {
   return {
     id,
     region: { lo: [0, 64, 33], hi: [2, 66, 33] },
@@ -30,8 +30,8 @@ function gate(id: string, trialAt: number | undefined): CrushGate {
     phase: 0,
     approaches: [{ mouth: [0, 64, 32], stand: [0, 64, 33] }],
     crossedAt: undefined,
-    trialAt,
-    trialMouth: trialAt === undefined ? undefined : [0, 64, 32],
+    caseAt,
+    caseMouth: caseAt === undefined ? undefined : [0, 64, 32],
     gate: { terms: [] },
   };
 }
@@ -62,8 +62,8 @@ function plan(gates: CrushGate[]): DeathPlan {
   };
 }
 
-function walked(g: CrushGate, boundary: number, respawnedAtGoverning: boolean): CrushTrial {
-  const t = openCrushTrial(g, boundary, `after step ${boundary}`);
+function walked(g: CrushGate, boundary: number, respawnedAtGoverning: boolean): CrushCase {
+  const t = openCrushCase(g, boundary, `after step ${boundary}`);
   t.enteredRegion = true;
   t.died = true;
   t.credited = true;
@@ -99,38 +99,38 @@ test("a gate is due at exactly the boundary the build names, and at no other", (
   );
 });
 
-test("a trial walked at a boundary other than the one the build names is red", () => {
+test("a case walked at a boundary other than the one the build names is red", () => {
   const t = walked(gate("g", 18), 17, true);
-  const f = crushTrialFailures(t);
+  const f = crushCaseFailures(t);
   assert.equal(f.length, 1, JSON.stringify(f));
   assert.match(f[0]!, /boundary 17\), and the build names the boundary after step 18/);
-  assert.deepEqual(crushTrialFailures(walked(gate("g", 18), 18, true)), []);
+  assert.deepEqual(crushCaseFailures(walked(gate("g", 18), 18, true)), []);
   assert.deepEqual(
-    crushTrialFailures(walked(gate("g", undefined), 30, true)),
+    crushCaseFailures(walked(gate("g", undefined), 30, true)),
     [],
     "a gate the build names no boundary for is judged wherever the after-path walk took it",
   );
 });
 
 test("a crush that did not kill a body standing in it is red", () => {
-  const t = openCrushTrial(gate("g", 0), 0, "after step 0");
+  const t = openCrushCase(gate("g", 0), 0, "after step 0");
   t.enteredRegion = true;
-  assert.match(crushTrialFailures(t)[0]!, /did NOT die/);
-  const never = openCrushTrial(gate("g", 0), 0, "after step 0");
-  assert.match(crushTrialFailures(never)[0]!, /never got its feet/);
+  assert.match(crushCaseFailures(t)[0]!, /did NOT die/);
+  const never = openCrushCase(gate("g", 0), 0, "after step 0");
+  assert.match(crushCaseFailures(never)[0]!, /never got its feet/);
 });
 
 test("a respawn away from the governing seat is red, and names the seat", () => {
   const t = walked(gate("g", 0), 0, false);
   t.expectedSeats = ["entry [0, 64, 40]"];
-  assert.match(crushTrialFailures(t)[0]!, /not at the seat that governs.*entry/);
-  assert.deepEqual(crushTrialFailures(walked(gate("g", 0), 0, true)), []);
+  assert.match(crushCaseFailures(t)[0]!, /not at the seat that governs.*entry/);
+  assert.deepEqual(crushCaseFailures(walked(gate("g", 0), 0, true)), []);
 });
 
 test("the stage counts crush deaths walked over the declared gates", () => {
   const gs = [gate("a", 0), gate("b", 1)];
-  const trials = [walked(gs[0]!, 0, true), walked(gs[1]!, 1, true)];
-  assert.deepEqual(crushBinding(plan(gs), trials), {
+  const cases = [walked(gs[0]!, 0, true), walked(gs[1]!, 1, true)];
+  assert.deepEqual(crushBinding(plan(gs), cases), {
     declared: 2,
     entered: 2,
     deathsWalked: 2,
@@ -143,13 +143,13 @@ test("the stage counts crush deaths walked over the declared gates", () => {
     pathProven: true,
     interruption: undefined,
     plan: plan(gs),
-    trials,
+    cases,
   });
   assert.equal(row.passed, true, row.failures.join("; "));
   assert.match(row.findings[0]!, /walked 2 of 2/);
 });
 
-test("a declared crush gate no trial walked is red, and so is an empty walk", () => {
+test("a declared crush gate no case walked is red, and so is an empty walk", () => {
   const gs = [gate("a", 1), gate("b", 2)];
   const row = crushStage({
     enabled: true,
@@ -157,16 +157,16 @@ test("a declared crush gate no trial walked is red, and so is an empty walk", ()
     pathProven: true,
     interruption: undefined,
     plan: plan(gs),
-    trials: [],
+    cases: [],
   });
   assert.equal(row.passed, false);
   assert.ok(row.failures.some((f) => f.includes("a is a declared crush gate")));
   assert.ok(row.failures.some((f) => f.includes("ZERO of 2")));
 });
 
-test("a crush trial taken before the path failed is still judged", () => {
+test("a crush case taken before the path failed is still judged", () => {
   const gs = [gate("a", 0), gate("b", 1)];
-  const spared = openCrushTrial(gs[0]!, 0, "after step 0");
+  const spared = openCrushCase(gs[0]!, 0, "after step 0");
   spared.enteredRegion = true;
   const row = crushStage({
     enabled: true,
@@ -174,7 +174,7 @@ test("a crush trial taken before the path failed is still judged", () => {
     pathProven: false,
     interruption: undefined,
     plan: plan(gs),
-    trials: [spared],
+    cases: [spared],
   });
   assert.equal(row.ran, true);
   assert.equal(row.passed, false);

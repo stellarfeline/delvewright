@@ -25,6 +25,27 @@
         ],
         "id": "branch-point/label",
         "opens_at": "quest/near-hall"
+      },
+      {
+        "branches": [
+          {
+            "flags": [
+              "flag/count-reached"
+            ],
+            "id": "branch/counted",
+            "leads_to": "quest/far-hall"
+          },
+          {
+            "flags": [],
+            "id": "branch/uncounted",
+            "leads_to": "quest/far-hall"
+          }
+        ],
+        "forks_on": [
+          "flag/count-reached"
+        ],
+        "id": "branch-point/count",
+        "opens_at": "quest/near-hall"
       }
     ],
     "endings_read": {
@@ -105,6 +126,6 @@
       }
     ]
   },
-  "dsl_version": "0.91.0",
+  "dsl_version": "0.92.0",
   "stage": "quest-plan"
 }

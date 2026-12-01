@@ -134,6 +134,22 @@ derivation's binding line and the places it massed — counts a place no piece
 fills, names one, or is missing from a site-plan build. See `Subject.pre_detail`
 and `Subject.stand_ins`.
 
+**A premise no trial has held, or one a trial held red, is a proof refusal**
+(spec-0147 §6, spec-0149 §9). A play a campaign states is one premise the build
+counts and takes as true; the build's `validation/plays.json` lists each by id
+and hash, its `validation/trial-plan.json` the key a verdict of its trial is
+kept against, and the campaign's `.out/trial-ledger.json` (written by `delvec
+trial`) the verdict of each play's last judged run. A premise is tried when the
+ledger holds a green row at the plan's key, red when it holds a red one there,
+untried otherwise (`premise_state`: the one comparison, the same one `delvec
+trial` makes, held to it by an agreement test). This gate refuses a build that
+holds an untried or a red premise, one reason per premise, in the place it
+refuses a build not proven completable. `--stage-anyway` overrides each on its
+own `OVERRODE` line and the token's `proven.premises` records the count of
+each state with the digests of the record, the plan and the ledger it read. A build whose manifest lists the code set of the spec and holds
+no readable record is refused too, never read as zero premises. `--coverage-only`
+does not ask: it judges the ledger of findings alone.
+
 **A campaign that took no reference pictures carries no design record**, and
 the design-record rows measure it zero: the pictures are an optional step of
 the design gate. Each row names its class by what the campaign source carries
@@ -1779,12 +1795,209 @@ def branch_run_refusals(
     return reasons, proven
 
 
+# spec-0147 §6, §8: the build's record of the premises its plays state.
+PLAYS_RECORD = "validation/plays.json"
+# The code set of the spec: a manifest that lists all five was built by an engine
+# that writes the record, so a build of it without one is unreadable, not empty.
+PLAYS_CODES = frozenset({"DW1159", "DW1160", "DW1161", "DW1162", "DW1163"})
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+# spec-0149 §8: the build's trial plan and the campaign's ledger of verdicts.
+TRIAL_PLAN = "validation/trial-plan.json"
+TRIAL_LEDGER = ".out/trial-ledger.json"
+
+
+def _canonical_sha(value) -> str:
+    """The SHA-256 of `value`'s canonical form: `delvec fmt`'s (keys sorted,
+    two-space indent, non-ASCII raw, one trailing newline), the form
+    `dsl::canonical` writes."""
+    text = json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _self_hash_holds(row) -> bool:
+    """Whether a record's `sha256` is the SHA-256 of its canonical form
+    without that member."""
+    if not isinstance(row, dict) or not isinstance(row.get("sha256"), str):
+        return False
+    rest = {k: v for k, v in row.items() if k != "sha256"}
+    return _canonical_sha(rest) == row["sha256"]
+
+
+def read_trial_ledger(campaign: pathlib.Path | None) -> tuple[dict[str, dict], str | None, str | None]:
+    """The campaign's trial ledger: every row whose own hash holds, by play
+    (the first of a play's rows), the SHA-256 of the file (`None` when there
+    is none), and why it could not be read (`None` when it could). An
+    unreadable ledger is read as empty."""
+    if campaign is None:
+        return {}, None, None
+    path = campaign / TRIAL_LEDGER
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return {}, None, None
+    except OSError as e:
+        return {}, None, f"{path}: {e}"
+    sha = hashlib.sha256(raw).hexdigest()
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except ValueError as e:
+        return {}, sha, f"not JSON ({e})"
+    rows = doc.get("rows") if isinstance(doc, dict) else None
+    if not isinstance(rows, list):
+        return {}, sha, "no `rows` list"
+    kept: dict[str, dict] = {}
+    for r in rows:
+        play = r.get("play") if isinstance(r, dict) else None
+        if isinstance(play, str) and _self_hash_holds(r) and play not in kept:
+            kept[play] = r
+    return kept, sha, None
+
+
+def premise_state(plan_key: str | None, row: dict | None) -> str:
+    """**The one answer to "what is the state of this premise"** (spec-0149
+    §8): the plan's key for the play against the ledger's row for it — the
+    comparison `delvec::trial::state_of` makes, held to it by an agreement
+    test. `row` is a row whose own hash holds."""
+    if plan_key is None or row is None or row.get("key") != plan_key:
+        return "untried"
+    return {"green": "tried", "red": "red"}.get(row.get("verdict"), "untried")
+
+
+def premise_states(build: pathlib.Path, campaign: pathlib.Path | None, plays: list[dict]) -> tuple[dict, dict]:
+    """The state of each play of `plays` (rows of `validation/plays.json`),
+    by id, with its plan row and its ledger row; and what was read (the
+    digests of the plan and the ledger, and why the ledger is unreadable)."""
+    plan_path = build / TRIAL_PLAN
+    plan_rows: dict[str, dict] = {}
+    plan_sha = None
+    try:
+        raw = plan_path.read_bytes()
+        plan_sha = hashlib.sha256(raw).hexdigest()
+        plan = json.loads(raw.decode("utf-8"))
+        for r in plan.get("trials") or []:
+            if isinstance(r, dict) and isinstance(r.get("play"), str):
+                plan_rows.setdefault(r["play"], r)
+    except (OSError, ValueError, AttributeError):
+        pass
+    ledger, ledger_sha, unreadable = read_trial_ledger(campaign)
+    states = {}
+    for row in plays:
+        pid, premise = row.get("id"), row.get("premise")
+        trial = plan_rows.get(pid)
+        key = trial.get("key") if trial and trial.get("premise") == premise else None
+        states[pid] = (premise_state(key, ledger.get(pid)), trial, ledger.get(pid))
+    return states, {"plan_sha256": plan_sha, "ledger_sha256": ledger_sha, "ledger_unreadable": unreadable}
+
+
+def _step_says(trial: dict | None, step) -> str:
+    """A step as the document writes it, from the plan (`steps/<j>: <says>`)."""
+    if not isinstance(step, int):
+        return "no step"
+    steps = (trial or {}).get("steps") or []
+    says = steps[step].get("says") if 0 <= step < len(steps) and isinstance(steps[step], dict) else None
+    return f"steps/{step}: {says or '?'}"
+
+
+def _rests_on(row: dict) -> str:
+    """What rests on a play's premise, as the row lists it (pointers to the
+    objectives, triggers and steps that read the condition it leaves true)."""
+    rests = row.get("rests_on")
+    if not isinstance(rests, list) or not rests:
+        return "nothing the row lists"
+    return ", ".join(r if isinstance(r, str) else json.dumps(r, sort_keys=True) for r in rests)
+
+
+def premise_refusals(build: pathlib.Path, campaign: pathlib.Path | None = None) -> tuple[list[str], dict | None]:
+    """Every reason the premises a build states do not admit it, and what the
+    record established (carried into the token as `proven.premises`).
+
+    `None` for the second member means no record was owed and none was read: the
+    build's manifest does not list the code set of the spec (an engine that never
+    wrote one) and `validation/plays.json` is absent. A record that is present is
+    always read, whatever engine wrote it.
+    """
+    path = build / PLAYS_RECORD
+    engine = BuildingEngine(build)
+    owed = engine.codes is not None and PLAYS_CODES <= engine.codes
+    if not path.is_file():
+        if not owed:
+            return [], None
+        return [
+            f"premises: {PLAYS_RECORD} is absent from a build whose manifest lists the code "
+            "set of spec-0147 — the build's count of premises is unreadable, and an "
+            "unreadable count is never read as zero premises"
+        ], None
+    try:
+        raw = path.read_bytes()
+        doc = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError) as e:
+        return [f"premises: {PLAYS_RECORD} is not readable JSON ({e})"], None
+    rows = doc.get("plays") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        return [f"premises: {PLAYS_RECORD} has no `plays` list of rows — its count of premises is unreadable"], None
+    stated = doc.get("stated")
+    if stated != len(rows):
+        return [
+            f"premises: {PLAYS_RECORD} states {stated!r} play(s) and lists {len(rows)} row(s) — "
+            "a count that disagrees with its rows is unreadable"
+        ], None
+    reasons: list[str] = []
+    seen: set[str] = set()
+    states, read = premise_states(build, campaign, [r for r in rows if isinstance(r.get("id"), str)])
+    counts = {"tried": 0, "red": 0, "untried": 0}
+    for i, row in enumerate(rows):
+        pid, premise = row.get("id"), row.get("premise")
+        if not isinstance(pid, str) or not isinstance(premise, str) or not _HEX64.match(premise):
+            reasons.append(
+                f"premises: row {i} of {PLAYS_RECORD} names no play id with a 64-digit premise hash — unreadable"
+            )
+            continue
+        if pid in seen:
+            reasons.append(f"premises: {PLAYS_RECORD} lists `{pid}` twice — unreadable")
+            continue
+        seen.add(pid)
+        state, trial, verdict = states[pid]
+        counts[state] += 1
+        if state == "red":
+            reasons.append(
+                f"premise red: `{pid}` (premise {premise}) rests on {_rests_on(row)} — its trial "
+                f"is {verdict.get('code', '?')} at {_step_says(trial, verdict.get('step'))}: "
+                f"{verdict.get('arm', '?')} (the server said: {verdict.get('message', 'nothing')}); "
+                "the play did not do on the pinned game what it states, and it is repaired in the "
+                "campaign, never by running the trial again"
+            )
+        elif state == "untried":
+            reasons.append(
+                f"premise untried: `{pid}` (premise {premise}) rests on {_rests_on(row)} — "
+                "no trial has held it at this build; it is taken as true by the build and by "
+                "nothing else"
+            )
+    if read["ledger_unreadable"]:
+        reasons.append(
+            f"premises: the trial ledger {TRIAL_LEDGER} is unreadable ({read['ledger_unreadable']}) "
+            "and is read as empty"
+        )
+    proven = {
+        "stated": len(rows),
+        "tried": counts["tried"],
+        "red": counts["red"],
+        "untried": counts["untried"],
+        "plays_sha256": hashlib.sha256(raw).hexdigest(),
+        "plan_sha256": read["plan_sha256"],
+        "ledger_sha256": read["ledger_sha256"],
+    }
+    return reasons, proven
+
+
 def proof_refusals(
     fingerprint: str | None,
     run_report: pathlib.Path | None,
     written_world: pathlib.Path | None,
     build_tree: pathlib.Path | None = None,
     branch_runs: pathlib.Path | None = None,
+    campaign: pathlib.Path | None = None,
 ) -> tuple[list[str], dict]:
     """Every reason the machine proofs do not admit this build, and what they
     established (carried into the token). Empty list = all proven. The branch
@@ -1895,6 +2108,10 @@ def proof_refusals(
         reasons.extend(branch_reasons)
         if branch_proven is not None:
             proven["branch_runs"] = branch_proven
+        premise_reasons, premise_proven = premise_refusals(build_tree, campaign)
+        reasons.extend(premise_reasons)
+        if premise_proven is not None:
+            proven["premises"] = premise_proven
     return reasons, proven
 
 
@@ -1910,6 +2127,13 @@ def refuse_unproven(reasons: list[str], subj: Subject, report: pathlib.Path | No
         "build that plans story worlds) and present the records, or "
         'override deliberately with `--stage-anyway "<reason>"`.',
     ]
+    if any(r.startswith("premise") for r in reasons):
+        lines.append(
+            "  A premise is a play's word the build takes as true: it is cleared by a green trial at "
+            "this build (`delvec trial <campaign> --build <tree>`). A red trial is repaired in the "
+            "campaign, never by running it again, editing the ledger or the override above; a "
+            "tried premise is tested from one state, not proven."
+        )
     if report is not None and report.is_file():
         with report.open("a", encoding="utf-8") as f:
             f.write("\n## REFUSED — not proven completable\n\n" + "\n".join(f"- {r}" for r in reasons) + "\n")
@@ -2311,7 +2535,7 @@ def main() -> int:
         return 2
 
     unproven, proven = proof_refusals(
-        fingerprint, args.run_report, args.written_world, args.build, args.branch_runs
+        fingerprint, args.run_report, args.written_world, args.build, args.branch_runs, args.campaign
     )
     if unproven:
         if override_reason is None:

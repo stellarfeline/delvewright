@@ -288,8 +288,8 @@ export interface CrushGate {
    * when no proven leg's start reaches a mouth; the death is then walked after
    * the path.
    */
-  readonly trialAt: number | undefined;
-  readonly trialMouth: Vec3Tuple | undefined;
+  readonly caseAt: number | undefined;
+  readonly caseMouth: Vec3Tuple | undefined;
   /** What keeps the closing edge live (a disarm's flag, unset); empty = always. */
   readonly gate: StakeGate;
 }
@@ -533,7 +533,7 @@ export function volumeIsStaged(v: LethalVolume): boolean {
  * the one alternative a volume has. A volume live from world-load is open. A term
  * the server answered neither way leaves the question `unread`, which the
  * navigator treats as live (the conservative direction) and the death loop as a
- * trial that established nothing.
+ * case that established nothing.
  */
 export function volumeGateVerdict(
   v: LethalVolume,
@@ -696,16 +696,16 @@ export function parseDeathPlan(raw: unknown): DeathPlan {
     if (crossed !== null && !Number.isInteger(crossed)) {
       throw new DeathPlanParseError(`${p}/crossed_at`, "expected an integer step index or null");
     }
-    const trialAt = g["trial_at"];
-    if (trialAt !== null && !Number.isInteger(trialAt)) {
+    const caseAt = g["trial_at"];
+    if (caseAt !== null && !Number.isInteger(caseAt)) {
       throw new DeathPlanParseError(`${p}/trial_at`, "expected an integer step index or null");
     }
-    const trialMouth =
+    const caseMouth =
       g["trial_mouth"] === null ? undefined : requireCell(g["trial_mouth"], `${p}/trial_mouth`);
-    if ((trialAt === null) !== (trialMouth === undefined)) {
+    if ((caseAt === null) !== (caseMouth === undefined)) {
       throw new DeathPlanParseError(
         `${p}/trial_mouth`,
-        "a trial boundary and its mouth are given together or not at all",
+        "a case boundary and its mouth are given together or not at all",
       );
     }
     const approaches = approachesRaw.map((a, k): GateApproach => {
@@ -716,7 +716,7 @@ export function parseDeathPlan(raw: unknown): DeathPlan {
         stand: requireCell(a["stand"], `${ap}/stand`),
       };
     });
-    if (trialMouth !== undefined && !approaches.some((a) => sameCell(a.mouth, trialMouth))) {
+    if (caseMouth !== undefined && !approaches.some((a) => sameCell(a.mouth, caseMouth))) {
       throw new DeathPlanParseError(`${p}/trial_mouth`, "names no mouth of the gate's approaches");
     }
     return {
@@ -727,8 +727,8 @@ export function parseDeathPlan(raw: unknown): DeathPlan {
       phase: requireInteger(g["phase"], `${p}/phase`),
       approaches,
       crossedAt: crossed === null ? undefined : (crossed as number),
-      trialAt: trialAt === null ? undefined : (trialAt as number),
-      trialMouth,
+      caseAt: caseAt === null ? undefined : (caseAt as number),
+      caseMouth,
       gate: parseVolumeGate(g["gate"], `${p}/gate`),
     };
   });
@@ -834,7 +834,7 @@ export function stagedBalance(rule: ForfeitRule): number {
  * too — the campaign said this death KEEPS the purse — so a kept datum is asserted
  * against a forfeit of zero, never left out of the assertion.
  */
-export function promisedForfeit(w: TrialWager, balance: number): number {
+export function promisedForfeit(w: CaseWager, balance: number): number {
   return w.forfeits ? expectedForfeit(w.forfeit, balance) : 0;
 }
 
@@ -846,7 +846,7 @@ export function promisedForfeit(w: TrialWager, balance: number): number {
  * `none`: it is observable over any non-empty purse. Any other wager is UNBOUND:
  * an outcome asserted at zero cannot tell a working engine from a broken one.
  */
-export function forfeitObservable(w: TrialWager): boolean {
+export function forfeitObservable(w: CaseWager): boolean {
   if (w.balanceBefore === undefined || w.balanceBefore <= 0) return false;
   if (!w.forfeits) return true;
   return w.forfeit.kind === "none" || expectedForfeit(w.forfeit, w.balanceBefore) > 0;
@@ -1012,7 +1012,7 @@ export async function firstWayIn<R extends string>(
  * Measured, not derived: a bot placed with its feet in the top block of
  * vesperhold's well (`lethal/undertide`, a still column y=58..67) with every
  * control released descended at 0.0250 blocks/tick on the client in every one of
- * six trials over two runs, and at 0.493–0.502 blocks/s by the server's own
+ * six cases over two runs, and at 0.493–0.502 blocks/s by the server's own
  * `Pos[1]` read back over the same descents (`harness/probe/water-sink.ts`, pinned server 1.21.11,
  * mineflayer 4.37.1 / prismarine-physics 1.11.1). It is also what the fluid
  * branch of vanilla's movement gives from its constants — `0.8` drag per tick and
@@ -1057,7 +1057,7 @@ export function sinkBudgetMs(depth: number): number {
  * a third of a block past its face. On the gallery, `lethal/west-pit`
  * `[1,63,2]..[3,67,4]` therefore killed the bot at `[3.85, 65.00, 5.14]` — cell
  * `[3,65,5]`, one outside the box and inside the reach — on a walk that had
- * nothing to do with the west pit, and the trial that was open at the time (the
+ * nothing to do with the west pit, and the case that was open at the time (the
  * EAST pit's) had to report a death outside its own volume.
  *
  * Kept out is the safe direction to be generous in: a cell this reports is one
@@ -1164,7 +1164,7 @@ export function boxCells(box: Box): Vec3Tuple[] {
  * declares `[21,63,20]..[23,67,24]` and a 4x4x2 structure stands in the corner
  * cell `[21,65,20]`, which is therefore the cell nearest every approach and the
  * one cell of the seventy-five no player can ever stand in. Picked, the walk in
- * drives at a solid block, gives up, and the trial reports that the bot stood in
+ * drives at a solid block, gives up, and the case reports that the bot stood in
  * the volume and did not die — a sentence about a place a body cannot be.
  */
 export function entryCellOf(
@@ -1306,17 +1306,17 @@ export function tableAnchor(
  * **One datum this death names**, and the ledger read across the whole loop.
  *
  * There is one of these per stake the campaign's own `on_death` drops, not one
- * per trial: a death that forfeits four datums promises four things, and asserting
+ * per case: a death that forfeits four datums promises four things, and asserting
  * the first stake declared is asserting a quarter of the promise while reporting
  * on all of it. Which quarter is not even decidable from the campaign — it is
  * whichever the plan happens to list first.
  *
  * A stake whose `drop-stake` gate read SHUT is a wager too, with
- * {@link TrialWager.forfeits} false: the campaign promised this death keeps it,
+ * {@link CaseWager.forfeits} false: the campaign promised this death keeps it,
  * and that promise is asserted (the ledger is unchanged across the death) exactly
  * as a forfeit is. Neither half of a conditional promise is a skip.
  */
-export interface TrialWager {
+export interface CaseWager {
   /** The stake id, as the campaign declares it. */
   readonly stake: string;
   /** The currency objective this datum's ledger is kept in. */
@@ -1340,7 +1340,7 @@ export interface TrialWager {
  * A fresh wager record for one stake the death names. `keptBecause` is the shut
  * gate's reason when the death keeps it; absent, the death forfeits it.
  */
-export function openWager(stake: StakeRule, keptBecause?: string): TrialWager {
+export function openWager(stake: StakeRule, keptBecause?: string): CaseWager {
   return {
     stake: stake.id,
     objective: stake.currency.objective,
@@ -1355,7 +1355,7 @@ export function openWager(stake: StakeRule, keptBecause?: string): TrialWager {
 }
 
 /** One walk into one lethal volume, and everything that was observed of it. */
-export interface LethalTrial {
+export interface LethalCase {
   readonly volume: string;
   /** The cell the bot walked into. */
   readonly entryCell: Vec3Tuple;
@@ -1364,7 +1364,7 @@ export interface LethalTrial {
    * drops whose gate could be read, in the plan's own order, each forfeited or
    * kept as its gate read. Empty for a death that names no stake.
    */
-  readonly wagers: TrialWager[];
+  readonly wagers: CaseWager[];
   /**
    * Whether the body was ever OBSERVED with its feet inside the declared volume.
    *
@@ -1408,7 +1408,7 @@ export interface LethalTrial {
   /** A step that could not be attempted at all, with the reason. */
   abandoned: string | undefined;
   /**
-   * **Why the walk TO the volume ended the trial before the volume was judged** —
+   * **Why the walk TO the volume ended the case before the volume was judged** —
    * a death on the way, or a wave met on the way that could not be staged away.
    *
    * Its own field because it is its own finding: a death on the approach is a
@@ -1425,12 +1425,12 @@ export interface LethalTrial {
   walkBackFailure: string | undefined;
   /**
    * **Why a staged volume was not entered** (spec-0088 §8): its gate read shut
-   * when the trial opened, with the term that shut it. Not a failure and never a
+   * when the case opened, with the term that shut it. Not a failure and never a
    * pass — the volume was not exercised, and the binding says so.
    */
-  notLiveAtTrial: string | undefined;
+  notLiveAtCase: string | undefined;
   /**
-   * **Where in the run the trial ran**: after which critical-path step, or
+   * **Where in the run the case ran**: after which critical-path step, or
    * after the whole path. A volume is tried at the earliest step boundary from
    * which it is live and its near lip can be walked to, so a volume the story
    * later closes off is still exercised where the party can reach it.
@@ -1438,12 +1438,12 @@ export interface LethalTrial {
   at: string | undefined;
 }
 
-/** A fresh trial record for a walk into `volume`. */
-export function openLethalTrial(
+/** A fresh case record for a walk into `volume`. */
+export function openLethalCase(
   volume: LethalVolume,
   entryCell: Vec3Tuple,
   stakes: readonly StakeRule[],
-): LethalTrial {
+): LethalCase {
   return {
     volume: volume.id,
     entryCell,
@@ -1464,7 +1464,7 @@ export function openLethalTrial(
     abandoned: undefined,
     approachFailure: undefined,
     walkBackFailure: undefined,
-    notLiveAtTrial: undefined,
+    notLiveAtCase: undefined,
     at: undefined,
   };
 }
@@ -1538,18 +1538,18 @@ function distToCell(pos: Vec3Tuple, cell: Vec3Tuple): number {
 }
 
 /**
- * Turn one trial's observations into the failures they represent.
+ * Turn one case's observations into the failures they represent.
  *
  * Every clause is a promise the DSL made, stated as the reader will have to act on
  * it. Nothing here consults the emitter, and nothing is conditional on a feature
- * being "wired": a trial that was abandoned says so and is a failure, because a
+ * being "wired": a case that was abandoned says so and is a failure, because a
  * stage that cannot run is not a stage that passed.
  */
-export function lethalTrialFailures(t: LethalTrial, markerTolerance = 0.75): string[] {
+export function lethalCaseFailures(t: LethalCase, markerTolerance = 0.75): string[] {
   const out: string[] = [];
   // A staged volume whose gate read shut was not entered: nothing was observed,
   // so nothing is asserted. The binding counts it apart, and the stage states it.
-  if (t.notLiveAtTrial !== undefined) return out;
+  if (t.notLiveAtCase !== undefined) return out;
   const where = `[${t.entryCell.join(", ")}]`;
   // Before anything about the death: a gate nobody could read leaves the whole
   // question of what this death promised unestablished, and an unestablished
@@ -1602,7 +1602,7 @@ export function lethalTrialFailures(t: LethalTrial, markerTolerance = 0.75): str
           `(${w.forfeits ? w.forfeit.kind : "kept"}) could only be observed as ${promisedForfeit(w, w.balanceBefore)}. ` +
           `A forfeit, a stake and a collection asserted over an empty purse read the same ` +
           `whether the engine took anything or not; the stage stages a known balance before ` +
-          `the death, and a trial where that did not hold is not a pass`,
+          `the death, and a case where that did not hold is not a pass`,
       );
     }
     if (w.balanceBefore === undefined || w.balanceAfterDeath === undefined) {
@@ -1749,7 +1749,7 @@ export interface DeathLoopBinding {
   /** Player deaths this run OBSERVED. */
   readonly deathsObserved: number;
   /**
-   * **Datums the campaign promised across these trials** — one per stake every
+   * **Datums the campaign promised across these cases** — one per stake every
    * declared volume's death can drop, before any gate is read. The denominator
    * {@link DeathLoopBinding.datumsExamined} and
    * {@link DeathLoopBinding.datumsKept} are read against.
@@ -1769,7 +1769,7 @@ export interface DeathLoopBinding {
    */
   readonly datumsExamined: number;
   /**
-   * **Datums the campaign's own `on_death` gate KEPT** across these trials — a
+   * **Datums the campaign's own `on_death` gate KEPT** across these cases — a
    * conditional `drop-stake` whose gate read shut. Each is asserted unchanged
    * across its death; counted apart so a reader can tell "four forfeits proved"
    * from "two forfeits and two keeps proved".
@@ -1787,40 +1787,40 @@ export interface DeathLoopBinding {
   readonly walksBack: number;
   /** Declared volumes live from a story stage (spec-0088). */
   readonly stagedVolumes: number;
-  /** Of those, the ones whose gate read open when their trial opened. */
-  readonly stagedLiveAtTrial: number;
+  /** Of those, the ones whose gate read open when their case opened. */
+  readonly stagedLiveAtCase: number;
 }
 
 /**
  * Whether a wager's promise was read through: a forfeited datum across the death
  * AND the collection, a kept one across the death (nothing was left to collect).
  */
-export function wagerExamined(w: TrialWager): boolean {
+export function wagerExamined(w: CaseWager): boolean {
   if (w.balanceAfterDeath === undefined) return false;
   return !w.forfeits || w.balanceAfterCollect !== undefined;
 }
 
-/** Count what a set of trials examined. */
+/** Count what a set of cases examined. */
 export function deathLoopBinding(
   plan: DeathPlan,
-  trials: readonly LethalTrial[],
+  cases: readonly LethalCase[],
 ): DeathLoopBinding {
   const staged = new Set(plan.volumes.filter(volumeIsStaged).map((v) => v.id));
   return {
     declaredVolumes: plan.volumes.length,
-    volumesEntered: trials.filter((t) => t.notLiveAtTrial === undefined).length,
-    deathsObserved: trials.filter((t) => t.died).length,
+    volumesEntered: cases.filter((t) => t.notLiveAtCase === undefined).length,
+    deathsObserved: cases.filter((t) => t.died).length,
     datumsPromised: datumsPromised(plan),
-    stakesExamined: trials.filter((t) => t.markerPos !== undefined).length,
-    datumsExamined: trials.flatMap((t) => t.wagers).filter(wagerExamined).length,
-    datumsKept: trials.flatMap((t) => t.wagers).filter((w) => !w.forfeits).length,
-    forfeitsExamined: trials
+    stakesExamined: cases.filter((t) => t.markerPos !== undefined).length,
+    datumsExamined: cases.flatMap((t) => t.wagers).filter(wagerExamined).length,
+    datumsKept: cases.flatMap((t) => t.wagers).filter((w) => !w.forfeits).length,
+    forfeitsExamined: cases
       .flatMap((t) => t.wagers)
       .filter((w) => w.forfeits && wagerExamined(w)).length,
-    seatsMatched: trials.filter((t) => t.respawnSeat !== undefined).length,
-    walksBack: trials.filter((t) => t.walkedBack).length,
+    seatsMatched: cases.filter((t) => t.respawnSeat !== undefined).length,
+    walksBack: cases.filter((t) => t.walkedBack).length,
     stagedVolumes: staged.size,
-    stagedLiveAtTrial: trials.filter((t) => staged.has(t.volume) && t.notLiveAtTrial === undefined)
+    stagedLiveAtCase: cases.filter((t) => staged.has(t.volume) && t.notLiveAtCase === undefined)
       .length,
   };
 }
@@ -1852,7 +1852,7 @@ export function deathLoopBindingFailures(b: DeathLoopBinding): string[] {
   // is gated shut by the time this stage runs declares a recovery loop the bot
   // tier never exercises — the unrun vacuity mode, and it is a finding about the
   // campaign, never a quiet pass. The gate that withheld each one is named in the
-  // trials, so the reader is not left to guess which.
+  // cases, so the reader is not left to guess which.
   if (b.datumsPromised > 0 && b.forfeitsExamined === 0) {
     out.push(
       `the death-loop stage examined ZERO of the ${b.datumsPromised} datum(s) this campaign's ` +
@@ -1877,10 +1877,10 @@ export function datumsPromised(plan: DeathPlan): number {
 }
 
 /**
- * **How many of the declared lethal volumes the stage exercised** — a trial
+ * **How many of the declared lethal volumes the stage exercised** — a case
  * that saw the bot die inside the volume — over how many the build declares,
- * with where each trial ran and why each other volume was not exercised. A
- * declared volume with no trial at all is named in `untried`: the stage never
+ * with where each case ran and why each other volume was not exercised. A
+ * declared volume with no case at all is named in `untried`: the stage never
  * skips a volume silently.
  */
 export interface DeathLoopCoverage {
@@ -1890,18 +1890,18 @@ export interface DeathLoopCoverage {
   readonly line: string;
 }
 
-/** {@link DeathLoopCoverage} of `trials` against the volumes `volumes` names. */
+/** {@link DeathLoopCoverage} of `cases` against the volumes `volumes` names. */
 export function deathLoopCoverage(
   volumes: readonly string[],
-  trials: readonly LethalTrial[],
+  cases: readonly LethalCase[],
 ): DeathLoopCoverage {
-  const byVolume = new Map<string, LethalTrial>();
-  for (const t of trials) if (!byVolume.has(t.volume)) byVolume.set(t.volume, t);
+  const byVolume = new Map<string, LethalCase>();
+  for (const t of cases) if (!byVolume.has(t.volume)) byVolume.set(t.volume, t);
   const exercisedIds = volumes.filter((v) => byVolume.get(v)?.died === true);
   const untried = volumes.filter((v) => !byVolume.has(v));
-  const why = (t: LethalTrial): string =>
-    t.notLiveAtTrial !== undefined
-      ? `not live (${t.notLiveAtTrial})`
+  const why = (t: LethalCase): string =>
+    t.notLiveAtCase !== undefined
+      ? `not live (${t.notLiveAtCase})`
       : (t.abandoned ?? t.approachFailure ?? (t.enteredVolume ? "entered and survived" : "never entered"));
   const notExercised = volumes
     .filter((v) => byVolume.has(v) && !exercisedIds.includes(v))
@@ -1943,9 +1943,9 @@ export interface DeathLoopStageInput {
   /** {@link Executor.deathLoopSkipReason}: why the stage entered nothing. */
   readonly skipReason: string | undefined;
   readonly binding: DeathLoopBinding | undefined;
-  readonly trials: readonly LethalTrial[];
-  /** How many of {@link trials} ran to their own end. */
-  readonly trialsFinished: number;
+  readonly cases: readonly LethalCase[];
+  /** How many of {@link cases} ran to their own end. */
+  readonly casesFinished: number;
   /** The declared lethal volumes, by id, in the plan's order. */
   readonly volumes: readonly string[];
 }
@@ -1959,9 +1959,9 @@ export interface DeathLoopStageInput {
  *     never reached, and nothing about dying is proven either way;
  *   * the path completed and something ended the run DURING the stage — the
  *     wall-clock budget, a crash. The stage was entered, so it ran, and it did
- *     not finish: that is its failure, stated with how far it had got. The trials
+ *     not finish: that is its failure, stated with how far it had got. The cases
  *     it finished are judged; the one the interruption cut off is not, because a
- *     verdict about a trial that was stopped halfway (the bot "never got in", the
+ *     verdict about a case that was stopped halfway (the bot "never got in", the
  *     stake "was never walked back to") is a verdict about the interruption.
  *     Reporting this run as "the critical path failed" put a sentence in the
  *     report its own `death_loop` block contradicted;
@@ -1977,21 +1977,21 @@ export function deathLoopStage(i: DeathLoopStageInput): StageResult {
       ran: false,
       passed: false,
       findings: [
-        i.trials.length === 0
+        i.cases.length === 0
           ? "the critical path failed, so the death loop was never reached — nothing " +
             "about dying is proven or disproven by this run"
           : `the critical path failed, so the death loop was never finished — ` +
-            `${i.trials.length} trial(s) ran at step boundaries before it did and are not ` +
+            `${i.cases.length} case(s) ran at step boundaries before it did and are not ` +
             `judged; nothing about dying is proven or disproven by this run`,
       ],
       failures: [],
     };
   }
-  const finished = i.interruption === undefined ? i.trials : i.trials.slice(0, i.trialsFinished);
-  const coverage = deathLoopCoverage(i.volumes, i.trials);
+  const finished = i.interruption === undefined ? i.cases : i.cases.slice(0, i.casesFinished);
+  const coverage = deathLoopCoverage(i.volumes, i.cases);
   const failures = [
     // Every declared volume is tried once, at a step boundary or after the
-    // path; one with no trial was skipped, and a skip is never silent.
+    // path; one with no case was skipped, and a skip is never silent.
     ...(i.interruption === undefined
       ? coverage.untried.map(
           (v) => `${v} is a declared lethal volume and the stage never tried it`,
@@ -2003,22 +2003,22 @@ export function deathLoopStage(i: DeathLoopStageInput): StageResult {
         : []
       : [
           `the death-loop stage was entered and did not finish: ${i.interruption}. It had ` +
-            `entered ${i.binding?.volumesEntered ?? i.trials.length} of ` +
+            `entered ${i.binding?.volumesEntered ?? i.cases.length} of ` +
             `${i.binding?.declaredVolumes ?? "?"} declared lethal volume(s) and finished ` +
-            `${finished.length} trial(s) when it stopped; nothing about a trial it did not ` +
+            `${finished.length} case(s) when it stopped; nothing about a case it did not ` +
             `finish is asserted either way`,
         ]),
-    ...finished.flatMap((t) => lethalTrialFailures(t)),
+    ...finished.flatMap((t) => lethalCaseFailures(t)),
   ];
-  // A staged volume shut at its trial was not exercised. Stated per volume —
+  // A staged volume shut at its case was not exercised. Stated per volume —
   // a `forbids_flags` volume is the common case, its flag set by the time the
   // path completes — and never counted as a pass.
-  const notLive = i.trials
-    .filter((t) => t.notLiveAtTrial !== undefined)
+  const notLive = i.cases
+    .filter((t) => t.notLiveAtCase !== undefined)
     .map(
       (t) =>
-        `${t.volume} is live from a story stage and was not live at its trial — ` +
-        `${t.notLiveAtTrial}; it was not entered, so this run exercised none of it`,
+        `${t.volume} is live from a story stage and was not live at its case — ` +
+        `${t.notLiveAtCase}; it was not entered, so this run exercised none of it`,
     );
   return {
     stage: "death-loop",

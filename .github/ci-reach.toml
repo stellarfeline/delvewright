@@ -242,6 +242,16 @@ inputs = [
 ]
 
 [[group]]
+name = "gallery-trials"
+inputs = [
+  { glob = "crates/**", why = "`delvec-binary` (which also reads this group) builds `delvec`, which builds the gallery and its probes and runs `delvec trial`" },
+  { glob = "Cargo.toml", why = "the workspace manifest `delvec-binary`'s build resolves" },
+  { glob = "gallery/**", why = "the gallery campaign, its plays and content, and the trial probes" },
+  { glob = "tools/**", why = "`check-gallery-trials.py`, `gallery_domain.py`, `tools/lib/*` (`delvec_bin.py`, `packtest-budget.sh`, `load-check.sh`)" },
+  { glob = "validation/**", why = "`packtest-run.sh --trial`, `compose.yaml`'s `packtest` service, `server-bootstrap-cache.sh`, `fresh-volumes.sh`" },
+]
+
+[[group]]
 name = "gallery-bot"
 inputs = [
   { glob = "crates/**", why = "builds `delvec`, which builds the gallery the bot walks and writes the critical path it reads" },

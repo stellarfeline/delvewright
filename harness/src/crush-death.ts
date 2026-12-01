@@ -52,24 +52,24 @@ export function atSeat(pos: Vec3Tuple, seat: Seat, tolerance = SEAT_TOLERANCE): 
 
 /**
  * Whether a crush gate's death is walked at the boundary after exported step
- * `boundary`: exactly at the one boundary the build names (`trialAt`), the
+ * `boundary`: exactly at the one boundary the build names (`caseAt`), the
  * first proven leg whose start reaches a mouth, and at no other. A gate the
  * build names no boundary for is walked after the path. The run never chooses
  * the boundary by what its own pathfinder finds live: that answer moves with
  * the clock of every timed gate in the way and with the client's timing.
  */
 export function crushDueAt(gate: CrushGate, boundary: number): boolean {
-  return gate.trialAt !== undefined && boundary === gate.trialAt;
+  return gate.caseAt !== undefined && boundary === gate.caseAt;
 }
 
 /** One walk into one crush gate's closing cells, and what was observed of it. */
-export interface CrushTrial {
+export interface CrushCase {
   readonly gate: string;
-  /** Where in the run the trial ran: after which exported step, or after the path. */
+  /** Where in the run the case ran: after which exported step, or after the path. */
   readonly at: string;
   /** The exported step after which it ran. */
   readonly boundary: number;
-  /** The exported step after which the build says it runs (`trialAt`), if it names one. */
+  /** The exported step after which the build says it runs (`caseAt`), if it names one. */
   readonly named: number | undefined;
   /** The side the bot stepped in from. */
   approach: GateApproach | undefined;
@@ -87,18 +87,18 @@ export interface CrushTrial {
   /** Whether the respawn matched one of {@link expectedSeats}. */
   respawnedAtGoverning: boolean;
   /** Why the gate was not entered: its disarm had stopped the clock. */
-  notLiveAtTrial: string | undefined;
+  notLiveAtCase: string | undefined;
   /** A step that could not be attempted at all, with the reason. */
   abandoned: string | undefined;
 }
 
-/** A fresh trial record. */
-export function openCrushTrial(gate: CrushGate, boundary: number, at: string): CrushTrial {
+/** A fresh case record. */
+export function openCrushCase(gate: CrushGate, boundary: number, at: string): CrushCase {
   return {
     gate: gate.id,
     at,
     boundary,
-    named: gate.trialAt,
+    named: gate.caseAt,
     approach: undefined,
     expectedSeats: [],
     enteredRegion: false,
@@ -108,7 +108,7 @@ export function openCrushTrial(gate: CrushGate, boundary: number, at: string): C
     respawnPos: undefined,
     respawnSeat: undefined,
     respawnedAtGoverning: false,
-    notLiveAtTrial: undefined,
+    notLiveAtCase: undefined,
     abandoned: undefined,
   };
 }
@@ -116,16 +116,16 @@ export function openCrushTrial(gate: CrushGate, boundary: number, at: string): C
 const fmtPos = (p: Vec3Tuple | undefined): string =>
   p === undefined ? "an unknown position" : `[${p.map((n) => n.toFixed(2)).join(", ")}]`;
 
-/** One trial's observations, turned into the failures they represent. */
-export function crushTrialFailures(t: CrushTrial): string[] {
+/** One case's observations, turned into the failures they represent. */
+export function crushCaseFailures(t: CrushCase): string[] {
   if (t.named !== undefined && t.boundary !== t.named) {
     return [
-      `${t.gate}: the trial ran ${t.at} (boundary ${t.boundary}), and the build names the ` +
+      `${t.gate}: the case ran ${t.at} (boundary ${t.boundary}), and the build names the ` +
         `boundary after step ${t.named}: the seat a death returns to is judged at the boundary ` +
         `the build names, never at one the run found`,
     ];
   }
-  if (t.notLiveAtTrial !== undefined) return [];
+  if (t.notLiveAtCase !== undefined) return [];
   if (t.abandoned !== undefined) {
     return [`${t.gate}: the crush death could not be walked — ${t.abandoned}`];
   }
@@ -160,25 +160,25 @@ export function crushTrialFailures(t: CrushTrial): string[] {
 export interface CrushBinding {
   /** Crush gates the build declares. */
   readonly declared: number;
-  /** Trials opened over a live gate. */
+  /** Cases opened over a live gate. */
   readonly entered: number;
   /** Crush deaths walked: a death the closing tick's selector credits. */
   readonly deathsWalked: number;
   /** Of those, respawns at the governing seat. */
   readonly respawnsAtGoverning: number;
-  /** Gates whose disarm had stopped the clock when their trial opened. */
+  /** Gates whose disarm had stopped the clock when their case opened. */
   readonly notLive: number;
 }
 
-/** Count what a set of trials examined. */
-export function crushBinding(plan: DeathPlan, trials: readonly CrushTrial[]): CrushBinding {
+/** Count what a set of cases examined. */
+export function crushBinding(plan: DeathPlan, cases: readonly CrushCase[]): CrushBinding {
   return {
     declared: plan.crushGates.length,
-    entered: trials.filter((t) => t.notLiveAtTrial === undefined).length,
-    deathsWalked: trials.filter((t) => t.died && t.credited).length,
-    respawnsAtGoverning: trials.filter((t) => t.died && t.credited && t.respawnedAtGoverning)
+    entered: cases.filter((t) => t.notLiveAtCase === undefined).length,
+    deathsWalked: cases.filter((t) => t.died && t.credited).length,
+    respawnsAtGoverning: cases.filter((t) => t.died && t.credited && t.respawnedAtGoverning)
       .length,
-    notLive: trials.filter((t) => t.notLiveAtTrial !== undefined).length,
+    notLive: cases.filter((t) => t.notLiveAtCase !== undefined).length,
   };
 }
 
@@ -187,7 +187,7 @@ export function crushLine(b: CrushBinding): string {
   return (
     `[crush] walked ${b.deathsWalked} of ${b.declared} declared crush death(s); ` +
     `${b.respawnsAtGoverning} of ${b.deathsWalked} respawned at the governing seat` +
-    (b.notLive > 0 ? `; ${b.notLive} not live at trial (disarmed)` : "")
+    (b.notLive > 0 ? `; ${b.notLive} not live at case (disarmed)` : "")
   );
 }
 
@@ -198,7 +198,7 @@ export interface CrushStageInput {
   readonly pathProven: boolean;
   readonly interruption: string | undefined;
   readonly plan: DeathPlan | undefined;
-  readonly trials: readonly CrushTrial[];
+  readonly cases: readonly CrushCase[];
 }
 
 /** **The crush stage's row of the run report.** */
@@ -207,28 +207,28 @@ export function crushStage(i: CrushStageInput): StageResult {
     return { stage: "crush-death", ran: false, passed: false, findings: [i.disabledReason], failures: [] };
   }
   if (!i.pathProven) {
-    // A trial is a whole observation the moment it ends: the body stood in the
+    // A case is a whole observation the moment it ends: the body stood in the
     // span on the closing tick and died or did not. Those are judged; coverage
     // is not, because the path's failure ended the run before every gate's turn.
-    const failures = i.trials.flatMap((t) => crushTrialFailures(t));
+    const failures = i.cases.flatMap((t) => crushCaseFailures(t));
     return {
       stage: "crush-death",
-      ran: i.trials.length > 0,
+      ran: i.cases.length > 0,
       passed: false,
       findings: [
-        `the critical path failed, so the crush stage did not finish: ${i.trials.length} of ` +
+        `the critical path failed, so the crush stage did not finish: ${i.cases.length} of ` +
           `${i.plan.crushGates.length} declared crush gate(s) were tried before it did, and each ` +
-          `trial is judged; the gates not reached are not`,
+          `case is judged; the gates not reached are not`,
       ],
       failures,
     };
   }
-  const b = crushBinding(i.plan, i.trials);
-  const tried = new Set(i.trials.map((t) => t.gate));
+  const b = crushBinding(i.plan, i.cases);
+  const tried = new Set(i.cases.map((t) => t.gate));
   const failures = [
     ...i.plan.crushGates
       .filter((g) => !tried.has(g.id))
-      .map((g) => `${g.id} is a declared crush gate and no trial walked its death`),
+      .map((g) => `${g.id} is a declared crush gate and no case walked its death`),
     ...(i.interruption === undefined
       ? []
       : [`the crush stage was interrupted: ${i.interruption}`]),
@@ -238,11 +238,11 @@ export function crushStage(i: CrushStageInput): StageResult {
             `finding, never a pass`,
         ]
       : []),
-    ...i.trials.flatMap((t) => crushTrialFailures(t)),
+    ...i.cases.flatMap((t) => crushCaseFailures(t)),
   ];
-  const notLive = i.trials
-    .filter((t) => t.notLiveAtTrial !== undefined)
-    .map((t) => `${t.gate} was not live at its trial — ${t.notLiveAtTrial}; it was not entered`);
+  const notLive = i.cases
+    .filter((t) => t.notLiveAtCase !== undefined)
+    .map((t) => `${t.gate} was not live at its case — ${t.notLiveAtCase}; it was not entered`);
   return {
     stage: "crush-death",
     ran: true,

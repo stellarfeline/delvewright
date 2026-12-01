@@ -1,0 +1,25 @@
+{
+  "code": "DW1161",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/plays/-",
+      "value": {
+        "id": "play/strike-again",
+        "steps": [
+          {
+            "do": "wait",
+            "ticks": 5
+          }
+        ],
+        "then": {
+          "condition": "condition/spark-landed"
+        },
+        "within": 5
+      }
+    }
+  ],
+  "units": [],
+  "why": "A second play stating the Tide Spark's blow. The blade's play pays the one step that waits on it everywhere it is owed, so no exported path performs this one; a declared thing that does nothing has not worked. Refused at the play. It declares no unit."
+}

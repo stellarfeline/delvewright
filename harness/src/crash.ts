@@ -4,7 +4,7 @@
 // CRASHES is not a verdict, and before this existed it left nothing at all: the
 // process exited, no report was written, and the shell could say only "NO run
 // report — a validation-infrastructure fault". Everything the run had already
-// established — the legs it walked, the assists it opened, the trials it
+// established — the legs it walked, the assists it opened, the cases it
 // completed — went with it, and a reader of the stage was left with a red that
 // looked exactly like content.
 //

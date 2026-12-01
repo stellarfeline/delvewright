@@ -9,6 +9,7 @@ import type { Step } from "../src/critical-path.ts";
 import {
   IDLER,
   MEMBERS,
+  crossingLandings,
   judgeArrival,
   judgeCarried,
   judgeIdler,
@@ -210,4 +211,18 @@ test("a crossing carries the idler onto a seat by its landing, and a member owed
   // A late member after a crossing arrives on its landing.
   assert.equal(judgeArrival(reading({ pos: [300.5, 65, 4.5] }), seats, crossing).ok, true);
   assert.equal(judgeArrival(reading({ pos: [40.5, 70, 8.5] }), seats, crossing).ok, false);
+});
+
+// spec-0147 §9: the harness moves only itself to a play's `transport`; a party
+// crossing at a play step is its grant's, the completion of the step after it.
+test("a crossing at a play step lands where the step it is for lands", () => {
+  const path = [
+    { action: "reach", transport: [1, 64, 1] },
+    { action: "play", transport: [517, 66, 145] },
+    { action: "when", objective: "obj/land-the-spark", transport: [15, 67, 2] },
+    { action: "reach" },
+  ] as unknown as Step[];
+  assert.deepEqual(crossingLandings(path), [[1, 64, 1], [15, 67, 2], [15, 67, 2], undefined]);
+  // Driven red: the play's own transport is not where its grant carries the party.
+  assert.notDeepEqual(crossingLandings(path)[1], [517, 66, 145]);
 });

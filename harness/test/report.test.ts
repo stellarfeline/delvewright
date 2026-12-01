@@ -13,7 +13,7 @@ import {
 } from "../src/report.ts";
 import {
   waveAttribution,
-  type DeathTrial,
+  type DeathCase,
   type Encounter,
 } from "../src/combat.ts";
 
@@ -62,7 +62,7 @@ const ENC: Encounter = {
   },
 };
 
-const TRIAL: DeathTrial = {
+const DeathCase: DeathCase = {
   encounter: "obj/the-keeper",
   wave: "wave/bellkeeper",
   attempt: 1,
@@ -90,7 +90,7 @@ test("the ladder's labelled stages: spec-0023's two, framed by spec-0025's branc
   // are about — a passed critical path means something different on each branch.
   // `death-loop` comes last because it deliberately kills the player:
   // it is the one stage that must not run until everything else is proven.
-  // `crush-death` follows it: its last trials also run after the proven path.
+  // `crush-death` follows it: its last cases also run after the proven path.
   // `pursuit` follows the critical path: it judges steps of that walk
   // (spec-0132 §5). `party` is judged over the whole walk, once it is over
   // (spec-0141 §6).
@@ -206,9 +206,9 @@ test("stages appear in ladder order regardless of the order they were recorded",
   );
 });
 
-test("death trials and muster findings reach the artifact", () => {
+test("death cases and muster findings reach the artifact", () => {
   const report = new RunReport("the-drowned-bell", "normal");
-  report.recordTrials([TRIAL]);
+  report.recordCases([DeathCase]);
   report.recordMusterFinding(
     "wave/bellkeeper: `max_health` is declared 30 and the body's own attribute reads 20",
   );
@@ -292,8 +292,8 @@ test("an encounter row states who felled its bodies, and says so when nobody can
 
 test("a die-retry entry says whether its loop ever reached a verdict", () => {
   const report = new RunReport("the-drowned-bell", "normal");
-  report.recordTrials([
-    { ...TRIAL, completed: false, abortedWith: "the run ended at the scripted death" },
+  report.recordCases([
+    { ...DeathCase, completed: false, abortedWith: "the run ended at the scripted death" },
   ]);
   const json = report.toJSON() as { die_retry: Record<string, unknown>[] };
   assert.equal(json["die_retry"].length, 1, "a death that happened is in the artifact");
@@ -306,8 +306,8 @@ test("a die-retry entry states what was waiting at the end of the loop", () => {
   // `re_engaged: false` alone cannot distinguish a won fight from a soft lock;
   // `outcome` does, and it is the field a reader (and the ladder) judges on.
   const report = new RunReport("keep-trial", "easy");
-  report.recordTrials([
-    { ...TRIAL, outcome: "cleared-before-retry", reEngaged: false, objectiveComplete: true },
+  report.recordCases([
+    { ...DeathCase, outcome: "cleared-before-retry", reEngaged: false, objectiveComplete: true },
   ]);
   const json = report.toJSON() as { die_retry: Record<string, unknown>[] };
   assert.equal(json["die_retry"][0]!["outcome"], "cleared-before-retry");
@@ -320,9 +320,9 @@ test("a die-retry entry publishes what the settled re-engage probe saw", () => {
   // instantly saw an empty room, one that spent its budget waited for a room that
   // never filled (the island-r14 false negative was the former).
   const report = new RunReport("nobodys-cave-island", "normal");
-  report.recordTrials([
+  report.recordCases([
     {
-      ...TRIAL,
+      ...DeathCase,
       reseats: true,
       reseat: {
         present: 3,
@@ -363,7 +363,7 @@ test("a die-retry entry publishes what the settled re-engage probe saw", () => {
 
 test("a wave that does not re-seat publishes no re-seat reading", () => {
   const report = new RunReport("nobodys-cave-island", "normal");
-  report.recordTrials([TRIAL]);
+  report.recordCases([DeathCase]);
   const json = report.toJSON() as { die_retry: Record<string, unknown>[] };
   assert.equal(json["die_retry"][0]!["reseat"], null);
 });

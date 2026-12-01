@@ -19,6 +19,11 @@ output tree (`validation/delve-output`):
   running the profile over a campaign that has one. CI does exactly that for
   spec-0020's cast-ledger templates; see "Running a second campaign through
   `packtest`" below.
+- **`trial`** (spec-0149) — one play's trial: `validation/packtest-run.sh
+  --project <id> --output <tree> --trial <name>` mounts the shipped `datapack/`
+  and the one trial pack `<tree>/trials/<name>/` on a fresh server of its own, and
+  prints the instrument it observed (`==> packtest: instrument: …`). `delvec trial`
+  is what calls it, once a trial, and reads the verdict from its log.
 
 The tooling-mod overlay (PackTest + Fabric) and the creator overlay are layered on
 at compose time only and never leak into the shipped delve image; CI asserts their
