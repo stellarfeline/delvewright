@@ -80,6 +80,19 @@ pub fn settle_ticks(
         + SETTLE_MARGIN_TICKS
 }
 
+/// **Whether the body rides `on`**, read into `#ride_<j>`: 1 when its
+/// vehicle is `on` (`@s` there is the vehicle), 0 when it is on foot or on
+/// another. The score is set to 0 first and raised under the fork: an
+/// `execute store` across `on vehicle` stores nothing when the body has no
+/// vehicle (read on the pinned server: a dismount that unseated the body
+/// left `#ride_<j>` with no score), so a store alone cannot say "on foot".
+fn riding(j: usize, on: &str) -> [String; 2] {
+    [
+        format!("scoreboard players set #ride_{j} {SCORE} 0"),
+        format!("execute on vehicle if entity {on} run scoreboard players set #ride_{j} {SCORE} 1"),
+    ]
+}
+
 /// How far the watched box is grown round a step's stance and target.
 pub const WATCH_GROW: i32 = 2;
 
@@ -1371,9 +1384,9 @@ fn pack(
                             _ => None,
                         })
                         .unwrap_or_else(|| "@s".to_string());
-                    t.guarded(&format!(
-                        "execute store success score #ride_{j} {SCORE} on vehicle if entity {on}"
-                    ));
+                    for line in riding(j, &on) {
+                        t.guarded(&line);
+                    }
                     t.check(
                         &format!("unless score #ride_{j} {SCORE} matches 1"),
                         &format!("assert score #ride_{j} {SCORE} matches 1"),
@@ -1388,9 +1401,9 @@ fn pack(
                 inputs.push(j);
                 t.raw("await delay 1t".to_string());
                 t.guarded("dummy @s sneak false");
-                t.guarded(&format!(
-                    "execute store success score #ride_{j} {SCORE} on vehicle if entity @s"
-                ));
+                for line in riding(j, "@s") {
+                    t.guarded(&line);
+                }
                 t.check(
                     &format!("unless score #ride_{j} {SCORE} matches 0"),
                     &format!("assert score #ride_{j} {SCORE} matches 0"),
@@ -1852,6 +1865,27 @@ pub fn performed_kinds(steps: &[PlayStep]) -> BTreeMap<&'static str, usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A body on foot reads 0, not "no score": the read is set before the
+    /// fork that may run nowhere, and nothing is stored across that fork.
+    #[test]
+    fn the_ride_read_says_on_foot_when_there_is_no_vehicle() {
+        let lines = riding(4, "@s");
+        assert_eq!(
+            lines[0],
+            format!("scoreboard players set #ride_4 {SCORE} 0")
+        );
+        assert!(
+            lines[1].starts_with("execute on vehicle ")
+                && lines[1].ends_with(&format!("run scoreboard players set #ride_4 {SCORE} 1")),
+            "{}",
+            lines[1]
+        );
+        assert!(
+            lines.iter().all(|l| !l.contains("execute store")),
+            "a store across `on vehicle` leaves the score unset on foot: {lines:?}"
+        );
+    }
 
     #[test]
     fn a_use_block_is_made_inside_the_cell_on_the_face_it_was_aimed_at() {
