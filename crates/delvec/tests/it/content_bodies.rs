@@ -139,13 +139,15 @@ fn each_form_is_read_or_refused_at_its_line() {
         ("teleport @a {{pos:anchor/exit}}", &["DW1149"], &["DW1149"]),
         ("tp @p {{pos:anchor/exit}}", &["DW1149"], &["DW1149"]),
         ("rotate @p 0 0", none, none),
-        ("effect give @a minecraft:speed 10 1", none, &["DW1149"]),
+        // Undated (in a function nothing runs), an `affect-party` and a
+        // `strike-here` are bounded, no longer refused (spec-0148 §8.3).
+        ("effect give @a minecraft:speed 10 1", none, none),
         ("effect give @a minecraft:speed", &["DW1149"], &["DW1149"]),
         ("effect clear @a", &["DW1149"], &["DW1149"]),
         (
             "summon minecraft:lightning_bolt {{pos:anchor/exit}}",
             none,
-            &["DW1149"],
+            none,
         ),
         // holdings.
         ("give @a minecraft:dead_bush", none, none),

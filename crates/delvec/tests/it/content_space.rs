@@ -544,8 +544,16 @@ fn a_solid_body_the_content_makes_is_bounded_by_where_it_may_stand() {
         "boat",
         &[("anchor/well", [5, 1, 3]), ("anchor/roof", [5, 5, 5])],
     );
-    let c = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    let base = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    // What the loader reads of the content: the bodies its lines make.
+    let loaded = |body: &str| {
+        let mut c = base.clone();
+        content::install_reads(&mut c, &content::from_inputs(&inputs(body)));
+        c
+    };
     let in_room = "summon minecraft:oak_boat {{pos:anchor/well}}\n";
+    let c = loaded(in_room);
+    assert_eq!(c.made_bodies.len(), 1, "{:?}", c.made_bodies);
     let checked = content::check(
         &c,
         &PrefabRegistry::load_dir(&dir).unwrap(),
@@ -563,7 +571,55 @@ fn a_solid_body_the_content_makes_is_bounded_by_where_it_may_stand() {
     );
     eprintln!("{code}: {msg}");
     let on_roof = "summon minecraft:oak_boat {{pos:anchor/roof}}\n";
-    let r = try_build(&c, &dir, &inputs(on_roof));
+    let r = try_build(&loaded(on_roof), &dir, &inputs(on_roof));
     assert_eq!(verdict(&r), "ok", "{:?}", r.err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// --- an undated effect on the party, or strike ------------------------------------
+
+/// **An undated `affect-party` or `strike-here` is admitted and bounded**
+/// (spec-0148 §8.3): behind a guard, each line is no longer `DW1149`; the
+/// loader carries each as a bounded effect, never as a read under its `run`;
+/// and the proof a strike can only hurt takes it as striking at its place at
+/// any time — beside the keeper's post it is `DW0958`, naming the line,
+/// although nothing dates it.
+#[test]
+fn an_undated_effect_or_strike_is_bounded_and_judged_where_it_can_hurt() {
+    let dir = prefabs_with("bolt", &[("anchor/well", [5, 1, 3])]);
+    let base = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    let blind = "execute if entity @a run effect give @a minecraft:blindness 10 1\n";
+    let bolt = "execute if entity @a run summon minecraft:lightning_bolt {{pos:anchor/well}}\n";
+    for body in [blind, bolt] {
+        let d = content::check(
+            &base,
+            &PrefabRegistry::load_dir(&dir).unwrap(),
+            &content::from_inputs(&inputs(body)),
+        )
+        .0;
+        assert!(d.is_empty(), "`{body}` is admitted: {d:?}");
+        let mut c = base.clone();
+        content::install_reads(&mut c, &content::from_inputs(&inputs(body)));
+        assert_eq!(
+            c.bounded_effects
+                .iter()
+                .map(|b| b.line.as_str())
+                .collect::<Vec<_>>(),
+            [format!("{FILE}:1")],
+            "`{body}` is carried bounded"
+        );
+        let mut read = false;
+        delvewright_dsl::for_each_effect_root(&c, &mut |_, list| {
+            read |= list.iter().any(
+                |e| matches!(&e.verb, delvewright_dsl::Verb::Run { read, .. } if !read.is_empty()),
+            );
+        });
+        assert!(!read, "`{body}` is installed under no `run`");
+    }
+    let mut c = base.clone();
+    content::install_reads(&mut c, &content::from_inputs(&inputs(bolt)));
+    let (code, msg) = message(try_build(&c, &dir, &inputs(bolt)));
+    assert_eq!(code, "DW0958", "{msg}");
+    assert!(msg.contains(&format!("{FILE}:1")), "{msg}");
     let _ = std::fs::remove_dir_all(&dir);
 }
