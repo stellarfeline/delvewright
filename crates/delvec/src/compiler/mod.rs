@@ -25,6 +25,7 @@
 //! - [`blockout`]: the derived blockout — the map pipeline's stage nobody authors.
 //! - [`blockstate`]: interned block states — the assembled world's block map holds one handle per cell, not one string.
 //! - [`bodies`]: a harmless body says what it is — its answers, its answer box, and `DW1055` (spec-0119).
+//! - [`bodyclass`]: what a body of every entity type does — solid, how it moves, whom it harms, whether it changes blocks or runs commands — read from `body-classes-1.21.11.tsv` (spec-0148 §8.1).
 //! - [`bound`]: `DW0960` — the boundary and the world agree: every place a body is put lies inside a region that returns, and a region that does not return encloses a world nobody can leave (spec-0092 §10).
 //! - [`branch`]: branch-complete narrative verification (`DW0480`–`DW0485`).
 //! - [`burial`]: is a placed piece's outward solid boundary buried, or declared (`DW0885`)?
@@ -85,6 +86,7 @@
 //! - [`loss`]: a task the story loses — where a `fail-objective` stands so the story worlds date it, an elective act that fails a task as a world of its own, and `DW1112` where no world can.
 //! - [`mark`]: a mark stays in the room its anchor names — an offset that leaves its anchor's piece is refused (`DW0897`).
 //! - [`massing`]: the L2 massing verbs — declarative control of a pool area's solved jigsaw layout.
+//! - [`mayhold`]: what a cell may hold — every block the engine's own writes may lay there, read by the signal rule, the sculk proofs and the light fixtures (spec-0146, spec-0148 §4.2).
 //! - [`mode`]: a mode over the path — a step that performs an objective the mode then on holds (`DW1124`), and the mode binding (spec-0140).
 //! - [`music`]: what every biome a camera can stand in plays, what each cutscene hears and what each `stop-sound` cuts — the music ledger and `DW1032`.
 //! - [`muster`]: what a wave declares, phrased as questions the live bodies are asked.
