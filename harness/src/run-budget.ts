@@ -142,7 +142,7 @@ export function runBudget(i: BudgetInputs): RunBudget {
       ms: i.dieRetryEncounters * DIE_RETRY_DEATHS * (DEATH_MS + KILL_TIMEOUT_MS),
     },
     {
-      what: `${i.lethalVolumes} death-loop trial(s)`,
+      what: `${i.lethalVolumes} death-loop case(s)`,
       ms: i.lethalVolumes * (DEATH_MS + LETHAL_DEATH_TIMEOUT_MS),
     },
     { what: `${i.crushGates} crush death(s)`, ms: i.crushGates * (DEATH_MS + LETHAL_DEATH_TIMEOUT_MS) },

@@ -3404,7 +3404,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   (`flow::Walk::unattended_triggers`, `PathFiring::unattended`,
   `combat::fight_may_fire`); present only when there is one. A death takes the
   party off the fight and leaves those bodies free to fire one, which would carry
-  the run out of the world the path walks, so the die-retry trial there holds
+  the run out of the world the path walks, so the die-retry case there holds
   still every body of each `story_bodies` row whose `waves` names the fight's
   wave from its first death to its end (`held` in the run report's
   `die_retry_binding`; a step with no such row is red, `skipped_unholdable`). **A `census` row
@@ -3751,7 +3751,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   **`rest` steps** (spec-0016 §1). A bonfire arms
   an affordance and moves nothing until the party rests — souls-correct, and also
   invisible to a ladder that walks past every fire without touching one: the
-  checkpoint never moves, so a die-retry trial respawns at world spawn and blows
+  checkpoint never moves, so a die-retry case respawns at world spawn and blows
   the walk-back budget, judging the *campaign* for a *proof* that never performed
   the player loop. Resting is the intended loop, so the proven path
   performs it. After the step that arms bonfire `<i>` — or, when a crossing
@@ -4209,7 +4209,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
     max: null, negate: true}`; empty otherwise). A plan is emitted for a
     campaign whose only death is a crush gate. The bot's `crush-death` stage
     stands in each gate's closing cells once — at the boundary after step
-    `trial_at`, walking to `trial_mouth`, and at no other boundary (a trial
+    `trial_at`, walking to `trial_mouth`, and at no other boundary (a case
     run elsewhere is red); after the path when `trial_at` is `null` — and
     asserts the death is the gate's and the respawn is at the governing seat.
   - every `placement.seats[]` row carries `in_force_after`: the
@@ -4735,7 +4735,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
     `combat-plan.json`, over the main path; a per-branch path is laid out by its
     own `exported_layout`, whose rests `Plan::rest_after` finds through the
     objective the arming beat names.
-    A story world's run is owed die-retry trials for the entries whose `kill`
+    A story world's run is owed die-retry cases for the entries whose `kill`
     step (same `objective`, same `wave`) its own path carries
     (`fieldedEncounters`, `harness/src/combat.ts`): a world whose story takes a
     fight off its path — despawned, its objective failed — carries no `kill`

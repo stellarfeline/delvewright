@@ -267,7 +267,7 @@ export const methods = {
    * {@link BotDeathError} the instant one exists. That is right everywhere else
    * in the harness (a death mid-step is a failure to surface fast) and fatal
    * here, where the death IS the step: `waitFor(() => this.death !== undefined)`
-   * threw on the very condition it was asked to wait for, so no die-retry trial
+   * threw on the very condition it was asked to wait for, so no die-retry case
    * could ever complete and the harness's own scripted death was reported as the
    * content killing the bot (the-drowned-bell round 3).
    */
@@ -299,7 +299,7 @@ export const methods = {
    *     teleported the bot off the checkpoint it had just respawned on, back to the
    *     start of the delve — 150 blocks and eight levels away on the bell — and the
    *     "walk back to the encounter" leg then measured a route no dying player ever
-   *     walks. Every trial recorded a truthful `respawn_pos` at the bonfire and then
+   *     walks. Every case recorded a truthful `respawn_pos` at the bonfire and then
    *     immediately made it a lie.
    *
    * The compiler now seals that warp shut: the class trigger is armed only

@@ -12,13 +12,13 @@ import {
   retryReleaseCommands,
   RETRY_HELD_COUNT_COMMANDS,
   observationOf,
-  openTrial,
+  openCase,
   describeStanding,
   respawnedAtEncounterSeat,
   retryOutcome,
   scriptedDeathCommand,
   scriptedDeathRefusal,
-  type DeathTrial,
+  type DeathCase,
   type Encounter,
   type ReengageObservation,
   type RunBack,
@@ -51,7 +51,7 @@ export const RESPAWN_PROTECTION_TIMEOUT_MS = 15_000;
  * `fightWave` has always slept a second on arrival for exactly this reason. On
  * nobodys-cave-island r14 three demonstrably-alive drowned (feral, follow_range
  * 48, wandered off the anchor after killing the bot) read as "no hostile was
- * there to fight" and reddened both trials of a healthy encounter.
+ * there to fight" and reddened both cases of a healthy encounter.
  *
  * Generous on purpose, and it costs nothing on a healthy run: the probe returns
  * the instant the declared wave is standing. The probe asks the SERVER, by tag,
@@ -69,7 +69,7 @@ export const REENGAGE_SETTLE_MS = 6_000;
 const RESEAT_SETTLE_MS = 3_000;
 
 /**
- * How often a held trial takes the bodies the story seated since its last
+ * How often a held case takes the bodies the story seated since its last
  * turn ({@link methods.beginRetryHold}): one second, twenty ticks — a body
  * seated inside it walks for at most that long before it is held.
  */
@@ -86,11 +86,11 @@ export interface RetryHolding {
 export const methods = {
   /** Every scripted death of the die-retry stage — including the ones whose loop
    * the run abandoned half-way, which is the whole point of recording on death. */
-  deathTrials(this: MineflayerExecutor): readonly DeathTrial[] {
-    return this.trials;
+  deathCases(this: MineflayerExecutor): readonly DeathCase[] {
+    return this.cases;
   },
 
-  /** Waves the die-retry stage entered. A wave here with no completed trial is an
+  /** Waves the die-retry stage entered. A wave here with no completed case is an
    * unproven retry loop, not a silent pass. */
   dieRetryEngagements(this: MineflayerExecutor): ReadonlySet<string> {
     return this.dieRetryEngaged;
@@ -113,7 +113,7 @@ export const methods = {
     const bot = this.requireBot();
     // Recorded BEFORE the approach walk: from here on, silence about this
     // encounter is a finding. `dieRetryCoverageFailures` turns an engagement with
-    // no completed trial into a red stage, so a run that dies on the way in can
+    // no completed case into a red stage, so a run that dies on the way in can
     // never report a passed die-retry.
     // PRECONDITION: the loop this stage proves is
     // "death → respawn at the governing checkpoint → walk back". Where that
@@ -136,8 +136,8 @@ export const methods = {
     }
     // The run stays in the world it is judged against: where the compiler shows
     // the fight's own bodies may fire a story trigger this world never performs,
-    // the trial holds still every body a census may count among them
-    // (`retryHold`). One it cannot hold is a trial it cannot take: red.
+    // the case holds still every body a census may count among them
+    // (`retryHold`). One it cannot hold is a case it cannot take: red.
     const hold = retryHold(enc.wave, step.unattended, this.requireStoryBodies());
     if (hold?.kind === "unholdable") {
       this.unholdableFindings.push(hold.finding);
@@ -158,7 +158,7 @@ export const methods = {
         // A death on the way in is not a verdict on the retry loop, and it is not
         // one this stage may be stopped by: the encounter is live and lethal
         // BECAUSE that is what is being proved safe. Recover and walk it again,
-        // twice at most, then let the trial record the abort.
+        // twice at most, then let the case record the abort.
         if (!(err instanceof BotDeathError) || attempt >= 3) throw err;
         process.stderr.write(
           `[die-retry] the approach to ${step.wave} ended in a death; recovering and walking ` +
@@ -168,16 +168,16 @@ export const methods = {
       }
     }
     const phases = deathPhases();
-    // The hold stands from before the first scripted death to the trial's end,
+    // The hold stands from before the first scripted death to the case's end,
     // however it ends: every body a census may count stays where it stood, and
-    // one the story seats while the trial runs is taken at the next period.
+    // one the story seats while the case runs is taken at the next period.
     const holding = hold === undefined ? undefined : await this.beginRetryHold(enc.wave, hold.triggers, hold.selects);
     try {
       for (const [i, phase] of phases.entries()) {
         const attempt = i + 1;
         // A death still latched from the last loop (the bot was killed for real on
         // the way back) would make the next scripted death resolve instantly and
-        // credit a trial that never happened. Clear it first, honestly.
+        // credit a case that never happened. Clear it first, honestly.
         if (this.death) {
           process.stderr.write(
             `[die-retry] an unscripted death is still pending — recovering from it and walking ` +
@@ -185,21 +185,21 @@ export const methods = {
           );
           await this.respawnAndRearm();
           // The respawn put the bot at the checkpoint. A death scripted THERE is not a
-          // death at this encounter, and the trial would measure the checkpoint.
+          // death at this encounter, and the case would measure the checkpoint.
           await this.walkTo(step.pos, 3, `die-retry re-approach ${step.wave}`, step.sneak);
         }
         // "mid-fight" is a state of the WAVE, not of the bot: bodies below their own
         // `max_health`, which a faithful re-seat must replace. One attributed point
         // of damage to every body puts the wave in exactly that state, with no
         // fencing in it — and, unlike a traded exchange, it does so deterministically
-        // and without ever risking the unscripted death that would credit this trial
+        // and without ever risking the unscripted death that would credit this case
         // to a life the harness never opened.
         if (phase === "mid-fight") {
           await this.chipWave(enc);
           if (this.death) {
             process.stderr.write(
               `[die-retry] the wave killed the bot while it stood there — recovering before ` +
-                `taking the scripted death, so the death this trial records is the one it asked for\n`,
+                `taking the scripted death, so the death this case records is the one it asked for\n`,
             );
             await this.respawnAndRearm();
             await this.walkTo(step.pos, 3, `die-retry re-approach ${step.wave}`, step.sneak);
@@ -219,8 +219,8 @@ export const methods = {
         // The record exists from the moment the harness commits to dying. Everything
         // below MUTATES it, so however the run ends the artifact still says a death
         // was taken here and what was (and was not) learned from it.
-        const trial = openTrial(enc, attempt, phase);
-        this.trials.push(trial);
+        const deathCase = openCase(enc, attempt, phase);
+        this.cases.push(deathCase);
         try {
           // A cutscene cannot be allowed to eat this death. The encounter's own
           // objective completion may start one, and a cutscene's first act is
@@ -240,24 +240,24 @@ export const methods = {
           const chatFrom = this.chatMark();
           bot.chat(scriptedDeathCommand());
           if (!(await this.awaitDeathAfter(seq, RESPAWN_TIMEOUT_MS))) {
-            // No death followed, so the stage proves nothing and the trial fails —
+            // No death followed, so the stage proves nothing and the case fails —
             // but it fails saying what it SAW. The bot is opped and receives the
             // server's own answer on the chat stream, and its gamemode decides
             // whether the command could ever have worked.
-            trial.abortedWith = scriptedDeathRefusal(
+            deathCase.abortedWith = scriptedDeathRefusal(
               scriptedDeathCommand(),
               RESPAWN_TIMEOUT_MS,
               this.gameModeNow(),
               this.chatSince(chatFrom).lines,
             );
-            throw new Error(`die-retry: ${trial.abortedWith}`);
+            throw new Error(`die-retry: ${deathCase.abortedWith}`);
           }
-          trial.cause = this.death?.likelyCause;
+          deathCase.cause = this.death?.likelyCause;
           const respawn = await this.respawnAndRearm();
-          trial.respawnPos = respawn.pos;
-          trial.kitKept = respawn.kitKept;
-          trial.atCheckpoint = respawnedAtEncounterSeat(
-            trial.respawnPos ?? [0, 0, 0],
+          deathCase.respawnPos = respawn.pos;
+          deathCase.kitKept = respawn.kitKept;
+          deathCase.atCheckpoint = respawnedAtEncounterSeat(
+            deathCase.respawnPos ?? [0, 0, 0],
             enc,
             clearedBeforeDeath,
             this.deathPlan?.seats,
@@ -268,8 +268,8 @@ export const methods = {
               : `the governing checkpoint ${enc.checkpoint?.join(",") ?? "(none)"}`;
           process.stderr.write(
             `[die-retry] ${step.wave} death ${attempt}: respawned at ` +
-              `${trial.respawnPos ? trial.respawnPos.join(",") : "an unknown position"}` +
-              `${trial.atCheckpoint ? (clearedBeforeDeath ? ` — ${governing}` : "") : ` — NOT ${governing}`}\n`,
+              `${deathCase.respawnPos ? deathCase.respawnPos.join(",") : "an unknown position"}` +
+              `${deathCase.atCheckpoint ? (clearedBeforeDeath ? ` — ${governing}` : "") : ` — NOT ${governing}`}\n`,
           );
           // Fidelity is read HERE, at the event it guards: the re-seat has just
           // landed (`cp_respawn_fire` runs on the first tick after the respawn) and
@@ -279,7 +279,7 @@ export const methods = {
           // drowned in a lethal well) — and blamed the re-seat for both.
           if (enc.respawnsOnRest) {
             const at = await this.awaitReseat(enc);
-            trial.reseat = at;
+            deathCase.reseat = at;
             process.stderr.write(
               `[die-retry] ${step.wave} death ${attempt}: re-seat read ${at.present}/${at.declared} ` +
                 `wave mob(s) after ${at.settleMs}ms` +
@@ -291,24 +291,24 @@ export const methods = {
           // is the measurement, and anything that hits the bot on it is staged away.
           try {
             await this.walkTo(step.pos, 3, `die-retry return ${step.wave}`, step.sneak);
-            trial.returned = true;
+            deathCase.returned = true;
           } catch (err) {
             const detail = err instanceof Error ? err.message : String(err);
             // A leg that ended in a death has said nothing about the ROUTE: the bot
             // was killed on it. Recorded as what it was, so the verdict never reads a
             // death on the way back as unwalkable geometry.
-            trial.returnFailure = {
+            deathCase.returnFailure = {
               killed: err instanceof BotDeathError,
               detail,
             };
             process.stderr.write(`[die-retry] return leg failed: ${detail}\n`);
           }
           const after = new Set(this.completedObjectives.keys());
-          trial.lostObjectives = [...before].filter((o) => !after.has(o));
-          trial.objectivesIntact = trial.lostObjectives.length === 0;
-          // Provisional: a trial that never got back keeps this reading; one that
+          deathCase.lostObjectives = [...before].filter((o) => !after.has(o));
+          deathCase.objectivesIntact = deathCase.lostObjectives.length === 0;
+          // Provisional: a case that never got back keeps this reading; one that
           // did reads it again with the census it is judged by (below).
-          trial.objectiveComplete = this.completedObjectives.has(enc.objective);
+          deathCase.objectiveComplete = this.completedObjectives.has(enc.objective);
           // Two observations, one verdict (see RetryOutcome). A wave mob standing
           // here again means the fight is retriable. Nothing left to fight is only
           // a failure if the encounter's objective is ALSO unfinished — then the
@@ -319,11 +319,11 @@ export const methods = {
           // entities the CLIENT tracks, so a bot standing 150 blocks from the fight
           // is not observing the encounter at all — it is observing wherever it is
           // stuck. Reporting that as `re_engaged` produced the run-five artifact in
-          // which one trial said "the route back is not walkable" and "the fight
-          // re-engaged" at once. A trial that never returned leaves `re_engaged`
+          // which one case said "the route back is not walkable" and "the fight
+          // re-engaged" at once. A case that never returned leaves `re_engaged`
           // false, `reengage` null and its outcome `unproven`: not looked at is not
           // the same fact as looked at and empty, and neither is a pass.
-          if (trial.returned) {
+          if (deathCase.returned) {
             // What the party had felled of this seating when it landed: the bodies
             // it fells from here on met it on the way back, and that IS the fight
             // re-engaging — a re-seating wave's bodies are removed when they hit
@@ -331,10 +331,10 @@ export const methods = {
             // re-seating wave has a landing reading to count from; a wave that does
             // not re-seat is never removed during the stage, so only what stands
             // answers for it.
-            const landed = trial.reseat?.credited;
+            const landed = deathCase.reseat?.credited;
             const obs = await this.awaitReengage(enc, landed);
-            trial.reengage = obs;
-            trial.reEngaged = obs.present > 0 || (landed !== undefined && obs.credited > landed);
+            deathCase.reengage = obs;
+            deathCase.reEngaged = obs.present > 0 || (landed !== undefined && obs.credited > landed);
             // The objective is read AFTER the census, never before it: the two
             // observations make one verdict, so they are taken of one server state.
             // The probe settles for seconds, and a body that comes to the bot inside
@@ -344,11 +344,11 @@ export const methods = {
             // reads the wave empty (a census counts a body through its death
             // animation, so its empty answer comes ticks after the completion). Read
             // before the probe, the objective was paired with a wave the harness
-            // had emptied after that read, and the trial called the encounter
+            // had emptied after that read, and the case called the encounter
             // stranded (the town's castle yard). Incomplete here is incomplete on
             // the server.
-            trial.objectiveComplete = this.completedObjectives.has(enc.objective);
-            trial.outcome = retryOutcome(trial.reEngaged, trial.objectiveComplete);
+            deathCase.objectiveComplete = this.completedObjectives.has(enc.objective);
+            deathCase.outcome = retryOutcome(deathCase.reEngaged, deathCase.objectiveComplete);
             process.stderr.write(
               `[die-retry] ${step.wave} death ${attempt}: ${obs.present}/${obs.declared} wave mob(s) ` +
                 `after ${obs.settleMs}ms` +
@@ -363,11 +363,11 @@ export const methods = {
             );
           }
           process.stderr.write(
-            `[die-retry] ${step.wave} death ${attempt}: ${trial.outcome}` +
-              `${trial.outcome === "cleared-before-retry" ? ` (\`${enc.objective}\` was already complete — the death cost no progress)` : ""}\n`,
+            `[die-retry] ${step.wave} death ${attempt}: ${deathCase.outcome}` +
+              `${deathCase.outcome === "cleared-before-retry" ? ` (\`${enc.objective}\` was already complete — the death cost no progress)` : ""}\n`,
           );
           const reading = await respawn.reading;
-          trial.respawnReading = reading;
+          deathCase.respawnReading = reading;
           process.stderr.write(
             `[die-retry] ${step.wave} death ${attempt}: respawn readings — client ` +
               `${JSON.stringify(reading.client.pos)} at world age ` +
@@ -379,17 +379,17 @@ export const methods = {
                 : `unread (${reading.server.unread})`) +
               `\n`,
           );
-          trial.completed = true;
+          deathCase.completed = true;
         } catch (err) {
-          trial.abortedWith ??= err instanceof Error ? err.message : String(err);
+          deathCase.abortedWith ??= err instanceof Error ? err.message : String(err);
           process.stderr.write(
-            `[die-retry] ${step.wave} death ${attempt} loop abandoned: ${trial.abortedWith}\n`,
+            `[die-retry] ${step.wave} death ${attempt} loop abandoned: ${deathCase.abortedWith}\n`,
           );
           throw err;
         } finally {
-          // Clear the brand however the trial ended, so the NEXT death brands a
+          // Clear the brand however the case ended, so the NEXT death brands a
           // clean slate and a stale stamp can never be read as a survivor. In the
-          // `finally` because an abandoned trial leaves mobs standing too.
+          // `finally` because an abandoned case leaves mobs standing too.
           this.unbrandWave(enc);
         }
       }
@@ -497,12 +497,12 @@ export const methods = {
    * fells afterwards is counted as re-engagement by the census's own credit. So
    * nothing the stage measures is lost, and the bot is not killed by the subject of
    * a proof about dying safely — which is what happened on vesperhold's return leg,
-   * where a re-seated Guard slew the bot and the trial reported the route back as
+   * where a re-seated Guard slew the bot and the case reported the route back as
    * unwalkable.
    *
    * A wave that does NOT re-seat is different: its bodies persist across both
    * lives, and they are the fight the second life must find again. Removing one
-   * would change what the next trial proves, so it stays — the one place a body
+   * would change what the next case proves, so it stays — the one place a body
    * may still land hits on the bot outside a scripted death, and the log says so
    * every time.
    *
@@ -643,18 +643,18 @@ export const methods = {
     return this.preconditionWaves;
   },
 
-  /** Every trial run under a hold, with the bodies it stood on. */
+  /** Every case run under a hold, with the bodies it stood on. */
   dieRetryHeldBodies(this: MineflayerExecutor): readonly { wave: string; triggers: readonly string[]; held: number }[] {
     return this.retryHolds;
   },
 
   /**
-   * Start holding still every body of `selects` for a die-retry trial at
+   * Start holding still every body of `selects` for a die-retry case at
    * `wave` ({@link retryHold}), and keep taking any the story seats while it
    * runs, once a {@link RETRY_HOLD_PERIOD_MS}. The first turn is read back: a
    * refusal, or a hold that stands on no body at all — the fight's own bodies
    * are standing at its first contact, so a census that may count one of them
-   * finds it — ends the trial before its first death, by name.
+   * finds it — ends the case before its first death, by name.
    */
   async beginRetryHold(
     this: MineflayerExecutor,
@@ -672,20 +672,20 @@ export const methods = {
     if (refused !== undefined || held === undefined || held === 0) {
       await this.bracketed(retryReleaseCommands());
       const finding =
-        `${wave}: the trial holds still every body a census may count among this fight's ` +
+        `${wave}: the case holds still every body a census may count among this fight's ` +
           `(${selects.join(" | ")}), because they may fire ${named} while the party is away — ` +
           (refused !== undefined
             ? `and the hold was refused: ${refused}`
             : held === undefined
               ? `and the server never said how many it held`
-              : `and it held no body: the hold binds nothing, so the trial would prove nothing ` +
+              : `and it held no body: the hold binds nothing, so the case would prove nothing ` +
                 `about the world it is judged against`);
       this.unholdableFindings.push(finding);
       throw new Error(finding);
     }
     process.stderr.write(
       `[die-retry] ${wave}: the fight's bodies may fire ${named} while the party is away; ` +
-        `the trial holds ${held} body(ies) of ${selects.join(" | ")} still until it ends\n`,
+        `the case holds ${held} body(ies) of ${selects.join(" | ")} still until it ends\n`,
     );
     const holding: RetryHolding = { stop: false, refused: undefined, loop: Promise.resolve() };
     holding.loop = (async () => {
@@ -701,7 +701,7 @@ export const methods = {
   },
 
   /** Let every held body go, and say how many the hold stood on at its end. A
-   * re-hold the server refused while the trial ran is the trial's failure. */
+   * re-hold the server refused while the case ran is the case's failure. */
   async endRetryHold(this: MineflayerExecutor, wave: string, holding: RetryHolding): Promise<void> {
     holding.stop = true;
     await holding.loop;
@@ -715,8 +715,8 @@ export const methods = {
     );
     const failure = holding.refused ?? refused;
     if (failure !== undefined) {
-      // Red whatever the trials found: the run may have left its world.
-      const finding = `${wave}: the trial's hold was refused by the server — ${failure}`;
+      // Red whatever the cases found: the run may have left its world.
+      const finding = `${wave}: the case's hold was refused by the server — ${failure}`;
       this.unholdableFindings.push(finding);
       throw new Error(finding);
     }

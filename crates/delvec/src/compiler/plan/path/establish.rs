@@ -165,6 +165,43 @@ pub fn drives_of_path(
     out
 }
 
+/// **Every authored bundle the establishment of `steps[..at]` fires**, over
+/// the same steps [`drives_of_path`] drives: an objective's completion bundle
+/// and, when it is its quest's last objective, the quest's `on_complete`; a
+/// trigger's bundle, performed or granted (`crate::compiler::hold`'s
+/// `completion_bundles`, the one answer to what a step's completion fires);
+/// an expired objective's `on_expire`; a mock's act's bundle
+/// ([`super::mock::mock_bundle`]). A granted earlier play applies the step it
+/// stands on, so it fires that step's bundles. What the bundles schedule is
+/// what the settle waits out (spec-0149 §3). A class's apply and a choice's
+/// terms fire no authored bundle.
+pub fn bundles_of_path<'c>(
+    campaign: &'c Campaign,
+    steps: &[Step],
+    at: usize,
+) -> Vec<&'c [QuestEffect]> {
+    let mut out = Vec::new();
+    for s in steps.iter().take(at) {
+        out.extend(crate::compiler::hold::completion_bundles(campaign, s));
+        match s {
+            Step::Expire { objective_id, .. } => out.extend(
+                campaign
+                    .quests
+                    .content
+                    .quests
+                    .iter()
+                    .flat_map(|q| &q.objectives)
+                    .filter(|o| o.id().as_str() == objective_id)
+                    .filter_map(|o| o.limit())
+                    .map(|l| l.on_expire()),
+            ),
+            Step::Mock { act, kind, .. } => out.push(super::mock::mock_bundle(campaign, kind, act)),
+            _ => {}
+        }
+    }
+    out
+}
+
 /// The `obj/<id>`s `drives` complete, in order.
 pub fn completed_objectives(drives: &[Drive]) -> Vec<&str> {
     drives

@@ -86,7 +86,7 @@ const ACTOR_FIGHT_TIMEOUT_MS = 45_000;
  * scripted death (spec-0023 §1). Short on purpose: the point is that the wave has
  * been ENGAGED — some mobs hurt, the fight's state dirty — when the death lands,
  * because that is the state a respawn has to restore. Winning the fight here would
- * defeat the trial.
+ * defeat the case.
  */
 const MID_FIGHT_MS = 6_000;
 
@@ -581,11 +581,11 @@ export const methods = {
           await this.dieRetryAt(step, enc);
         } catch (err) {
           // The die-retry stage has its OWN verdict, and an encounter it engaged
-          // without completing its trials already reds it
+          // without completing its cases already reds it
           // (`dieRetryCoverageFailures`). Letting that failure end the RUN as well
           // suppresses every measurement behind this encounter — the muster of
           // every later wave, the endings, the whole death loop — over a stage
-          // that has already said what it found. The trial carries the abort; the
+          // that has already said what it found. The case carries the abort; the
           // run carries on.
           const detail = err instanceof Error ? err.message : String(err);
           process.stderr.write(
@@ -907,7 +907,7 @@ export const methods = {
     this.requireBot().chat(`/function ${enc.census.brand}`);
   },
 
-  /** Clear the stamp, so the next trial brands a clean slate. */
+  /** Clear the stamp, so the next case brands a clean slate. */
   unbrandWave(this: MineflayerExecutor, enc: Encounter): void {
     this.requireBot().chat(`/function ${enc.census.unbrand}`);
   },

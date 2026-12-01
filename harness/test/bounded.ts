@@ -16,7 +16,7 @@
  *   per-test bound at or below it is refused when this module loads.
  *
  * The wait bound is a generous multiple of the slowest legitimate test (about
- * 31 s, a die-retry trial sitting out its settle windows); it is a hang detector,
+ * 31 s, a die-retry case sitting out its settle windows); it is a hang detector,
  * never a performance budget.
  */
 

@@ -2376,8 +2376,8 @@ fn emit_all(
                         .collect()
                 })
                 .unwrap_or_default();
-            let tail = |q: &BTreeSet<&str>| {
-                manifest::quests_ending_tail(plan.campaign, q, &moves, &actor_moves)
+            let settled = |b: &[delvewright_dsl::QuestEffect]| {
+                manifest::settled_tail(b, &moves, &actor_moves)
             };
             let load_ticks = u32::try_from(
                 out.keys()
@@ -2397,7 +2397,7 @@ fn emit_all(
                 block_at: &block_at,
                 extent,
                 clocked: &clocked,
-                tail: &tail,
+                settled: &settled,
                 load_ticks,
                 pack_meta: &meta,
             })
