@@ -76,6 +76,7 @@ fn property_of<'s>(state: &'s str, property: &str) -> Option<&'s str> {
 /// where no act attains the value, the cell is assembled with it.
 pub fn judge(plan: &Plan, blocks: &BlockMap) -> Vec<Judged> {
     let mut out = Vec::new();
+    let mut assembled = std::collections::BTreeMap::new();
     for r in Conditions::of(plan.campaign).iter() {
         for (k, (text, a)) in r.clauses.iter().enumerate() {
             let ClauseAtom::Entry(e) = a else { continue };
@@ -87,6 +88,7 @@ pub fn judge(plan: &Plan, blocks: &BlockMap) -> Vec<Judged> {
                 )),
                 Some(c) => {
                     let state = blocks.get(&c).map_or("minecraft:air", |s| s.as_str());
+                    assembled.insert(c, state.to_string());
                     let writers = crate::compiler::mayhold::writers_of(plan, c);
                     if id_of(state) != e.block {
                         Some(format!(
@@ -125,7 +127,50 @@ pub fn judge(plan: &Plan, blocks: &BlockMap) -> Vec<Judged> {
             });
         }
     }
+    let _ = plan.entry_assembled.set(assembled);
     out
+}
+
+/// **Which rows of a path's `when` steps owe an act** (spec-0148 §7.1: an
+/// atom that holds as the cell stands owes none), aligned with `steps` and
+/// each step's `sets`. A row is owed unless its cell already holds the value
+/// when the party reaches the step: as assembled (`assembled`, the build's
+/// reading, [`Plan::entry_assembled`]), then as each earlier row the path
+/// performs leaves it — a value that `stays` stands, one that holds only
+/// while a body is there or for its ticks does not. Every input is asked the
+/// same question; nothing but the party's acts writes such a cell
+/// ([`judge`]). A cell the build has not read owes its act.
+pub fn owed(
+    steps: &[Step],
+    assembled: Option<&std::collections::BTreeMap<[i32; 3], String>>,
+) -> Vec<Vec<bool>> {
+    let mut now: std::collections::BTreeMap<([i32; 3], String), String> =
+        std::collections::BTreeMap::new();
+    steps
+        .iter()
+        .map(|s| {
+            let Step::When { sets, .. } = s else {
+                return Vec::new();
+            };
+            sets.iter()
+                .map(|e| {
+                    let key = (e.cell, e.property.clone());
+                    let holds = now.get(&key).map(String::as_str).or_else(|| {
+                        assembled
+                            .and_then(|a| a.get(&e.cell))
+                            .and_then(|st| property_of(st, &e.property))
+                    }) == Some(e.value.as_str());
+                    if holds {
+                        return false;
+                    }
+                    if matches!(e.hold, Hold::Stays) {
+                        now.insert(key, e.value.clone());
+                    }
+                    true
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// What the entry atoms bound, zeroes included (spec-0148 §13, the binding
@@ -241,6 +286,7 @@ impl Binding {
 pub fn check(plan: &Plan, world: &World, judged: &[Judged]) -> Result<Binding, Failure> {
     use crate::compiler::crosshair::BLOCK_INTERACTION_REACH;
     let stances = crate::compiler::nav::fix_stances(plan, world);
+    let owes = owed(&plan.critical_path, plan.entry_assembled.get());
     let mut b = Binding::default();
     for (step, s) in plan.critical_path.iter().enumerate() {
         let Step::When {
@@ -268,12 +314,15 @@ pub fn check(plan: &Plan, world: &World, judged: &[Judged]) -> Result<Binding, F
                 ),
             ));
         }
-        if sets.is_empty() {
+        if !owes[step].iter().any(|o| *o) {
             continue;
         }
         b.steps += 1;
         let stand = place.and(stances.get(of.id()).copied());
         for (k, e) in sets.iter().enumerate() {
+            if !owes[step][k] {
+                continue;
+            }
             let at = match e.input {
                 PlayerInput::Touch => None,
                 PlayerInput::Use | PlayerInput::Shot if e.lapses() && stand.is_some() => {
@@ -371,6 +420,65 @@ mod tests {
         assert_eq!(property_of(s, "open"), None);
         assert_eq!(id_of("minecraft:stone"), "minecraft:stone");
         assert_eq!(property_of("minecraft:stone", "powered"), None);
+    }
+
+    /// spec-0148 §7.1: a row owes its act unless the cell holds the value
+    /// when the step comes — as assembled, or as an earlier row that stays
+    /// left it; a value that lapses or holds only while a body is there
+    /// never stands for a later step; a cell the build has not read owes.
+    #[test]
+    fn a_row_owes_its_act_unless_the_cell_holds_the_value_when_the_step_comes() {
+        use crate::compiler::plan::{EntrySet, Step, WhenOf};
+        let row = |cell: [i32; 3], input, value: &str, hold| EntrySet {
+            anchor: "a".into(),
+            cell,
+            block: "minecraft:lever".into(),
+            input,
+            property: "powered".into(),
+            value: value.into(),
+            hold,
+        };
+        let when = |id: &str, sets| Step::When {
+            of: WhenOf::Objective(id.into()),
+            place: None,
+            pos: None,
+            items: Vec::new(),
+            hand: None,
+            sets,
+        };
+        let (a, b, t) = ([0, 0, 0], [1, 0, 0], [2, 0, 0]);
+        let steps = vec![
+            when(
+                "one",
+                vec![
+                    row(a, PlayerInput::Use, "true", Hold::Stays),
+                    row(b, PlayerInput::Use, "false", Hold::Stays),
+                    row(t, PlayerInput::Shot, "true", Hold::Lapses(8)),
+                ],
+            ),
+            when(
+                "two",
+                vec![
+                    row(a, PlayerInput::Use, "true", Hold::Stays),
+                    row(t, PlayerInput::Shot, "true", Hold::Lapses(8)),
+                ],
+            ),
+        ];
+        let assembled: std::collections::BTreeMap<[i32; 3], String> = [
+            (a, "minecraft:lever[powered=false]".to_string()),
+            (b, "minecraft:lever[powered=false]".to_string()),
+            (t, "minecraft:lever[powered=false]".to_string()),
+        ]
+        .into();
+        assert_eq!(
+            owed(&steps, Some(&assembled)),
+            vec![vec![true, false, true], vec![false, true]]
+        );
+        assert_eq!(
+            owed(&steps, None),
+            vec![vec![true, true, true], vec![false, true]],
+            "unread cells owe their act; a stayed value still stands"
+        );
     }
 
     #[test]

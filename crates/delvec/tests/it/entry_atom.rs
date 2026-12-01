@@ -616,3 +616,95 @@ fn a_lever_left_as_it_stands_owes_no_row() {
     assert_eq!(sets[0]["cell"], serde_json::json!([2, 65, 5]));
     assert_eq!(sets[0]["value"], "true");
 }
+
+/// **The entry bot fixture** (`crates/delvec/tests/fixtures/entry-bot`):
+/// hello-world with a target shot (`obj/hit`), a plate stood on
+/// (`obj/stand`), and a `when` trigger over a lever thrown and a lever left
+/// down whose `run` opens the keeper's door by the campaign's own `fill`.
+/// Built by the binary over the test library with the four blocks planted;
+/// the exported path carries one row per act owed, and none for the lever
+/// left as it stands.
+///
+/// It is also how the run against the pinned server is made: with
+/// `DW_ENTRY_BOT_OUT=<dir>` the build is written to `<dir>` (relative to
+/// `validation/`, or absolute), and
+/// `EULA=TRUE validation/bot-run.sh --project <id> --output <dir>` walks it.
+#[test]
+fn the_entry_bot_fixture_builds_with_one_row_per_act_owed() {
+    let dir = library("bot", |s| {
+        lever(s);
+        s.set_cell(
+            LEVER_B,
+            PaletteEntry::with_props(
+                "minecraft:lever",
+                &[("face", "floor"), ("facing", "north"), ("powered", "false")],
+            ),
+            None,
+        );
+        plate(s, PLATE);
+        target(s);
+    });
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let fixture = root.join("tests/fixtures/entry-bot");
+    let out = match std::env::var("DW_ENTRY_BOT_OUT") {
+        Ok(d) if Path::new(&d).is_absolute() => std::path::PathBuf::from(d),
+        Ok(d) => root.join("../../validation").join(d),
+        Err(_) => Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("entry-bot-out-{}", std::process::id())),
+    };
+    let _ = std::fs::remove_dir_all(&out);
+    let r = std::process::Command::new(env!("CARGO_BIN_EXE_delvec"))
+        .arg("build")
+        .arg(&fixture)
+        .arg("-o")
+        .arg(&out)
+        .arg("--prefabs")
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let path: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("critical-path.json")).unwrap()).unwrap();
+    let steps = path["steps"].as_array().unwrap();
+    let rows = |w: &serde_json::Value| -> Vec<(String, serde_json::Value)> {
+        w["sets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| (r["input"].as_str().unwrap().to_string(), r["cell"].clone()))
+            .collect()
+    };
+    let whens: Vec<(String, Vec<(String, serde_json::Value)>)> = steps
+        .iter()
+        .filter(|s| s["action"] == "when")
+        .map(|s| {
+            let of = s["objective"].as_str().or(s["trigger"].as_str()).unwrap();
+            (of.to_string(), rows(s))
+        })
+        .collect();
+    println!("when steps: {whens:?}");
+    use serde_json::json;
+    assert_eq!(
+        whens,
+        vec![
+            (
+                "obj/hit".to_string(),
+                vec![("shot".to_string(), json!([9, 67, 1]))]
+            ),
+            (
+                "obj/stand".to_string(),
+                vec![("touch".to_string(), json!([2, 65, 2]))]
+            ),
+            (
+                "trigger/levers".to_string(),
+                vec![("use".to_string(), json!([2, 65, 5]))]
+            ),
+        ]
+    );
+    let at = |f: &dyn Fn(&serde_json::Value) -> bool| steps.iter().position(f).unwrap();
+    assert!(
+        at(&|s| s["trigger"] == "trigger/levers") < at(&|s| s["objective"] == "obj/exit"),
+        "the door is opened before the exit is walked"
+    );
+    println!("built at {}", out.display());
+}
