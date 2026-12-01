@@ -185,8 +185,8 @@ pub struct Binding {
     pub stated: usize,
     /// Trial packs written.
     pub packs: usize,
-    /// Steps performed, by the form that makes them.
-    pub performed: BTreeMap<&'static str, usize>,
+    /// Steps performed, by kind and whether made mounted.
+    pub performed: BTreeMap<(&'static str, bool), usize>,
     /// Steps granted.
     pub granted: usize,
     /// Cells in the watched boxes.
@@ -206,11 +206,6 @@ pub struct Binding {
 impl Binding {
     /// The line `delvec build` prints.
     pub fn line(&self) -> String {
-        let kinds: Vec<String> = self
-            .performed
-            .iter()
-            .map(|(k, v)| format!("{k} {v}"))
-            .collect();
         format!(
             "trial packs: {} of {} play(s) — steps: {} performed ({}), {} granted; cells: {} \
              compared of {} in the boxes ({} an entry's own, {} the engine's own, {} a block \
@@ -218,7 +213,7 @@ impl Binding {
             self.packs,
             self.stated,
             self.performed.values().sum::<usize>(),
-            kinds.join(", "),
+            kinds_words(&self.performed),
             self.granted,
             self.compared,
             self.cells,
@@ -1455,7 +1450,10 @@ fn pack(
             None,
         );
         if form.performed() {
-            *binding.performed.entry(form.by()).or_default() += 1;
+            *binding
+                .performed
+                .entry((s.kind.tag(), mounted[j]))
+                .or_default() += 1;
         } else {
             binding.granted += 1;
         }
@@ -1625,10 +1623,11 @@ fn pack(
     let steps_json: Vec<Value> = play
         .steps
         .iter()
-        .zip(&forms)
-        .map(|(s, form)| {
+        .zip(forms.iter().zip(&mounted))
+        .map(|(s, (form, aboard))| {
             json!({
                 "do": s.kind.tag(),
+                "mounted": aboard,
                 "how": if form.performed() { "performed" } else if s.kind == StepKind::Go { "granted" } else { "applied" },
                 "by": form.by(),
                 "says": says(s),
@@ -1848,18 +1847,28 @@ pub fn walk(files: &BTreeMap<String, Vec<u8>>) -> Result<usize, String> {
     Ok(n)
 }
 
-/// The steps of a play kept for the binding's per-kind count.
-pub fn performed_kinds(steps: &[PlayStep]) -> BTreeMap<&'static str, usize> {
-    let mounted = mounted_steps(steps);
-    let mut out = BTreeMap::new();
-    for (s, m) in steps.iter().zip(mounted) {
-        if let Ok(f) = form_of(s, m)
-            && f.performed()
-        {
-            *out.entry(f.by()).or_default() += 1;
+/// **The performed steps, by kind, in words** — the one wording both binding
+/// lines (`trial packs:` at the build, `trial binding:` at the command) use:
+/// `<kind> <n>`, and ` (<m> mounted)` where any of them was made in the saddle.
+pub fn kinds_words<K: AsRef<str> + Ord>(performed: &BTreeMap<(K, bool), usize>) -> String {
+    let mut by: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for ((k, aboard), n) in performed {
+        let e = by.entry(k.as_ref()).or_default();
+        e.0 += n;
+        if *aboard {
+            e.1 += n;
         }
     }
-    out
+    by.iter()
+        .map(|(k, (n, m))| {
+            if *m > 0 {
+                format!("{k} {n} ({m} mounted)")
+            } else {
+                format!("{k} {n}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[cfg(test)]
@@ -1884,6 +1893,21 @@ mod tests {
         assert!(
             lines.iter().all(|l| !l.contains("execute store")),
             "a store across `on vehicle` leaves the score unset on foot: {lines:?}"
+        );
+    }
+
+    /// Both binding lines count a kind once, with how many of its steps
+    /// were made mounted.
+    #[test]
+    fn the_performed_kinds_say_which_were_mounted() {
+        let mut m: BTreeMap<(&str, bool), usize> = BTreeMap::new();
+        m.insert(("drop", false), 1);
+        m.insert(("drop", true), 1);
+        m.insert(("jump", false), 1);
+        m.insert(("dismount", true), 1);
+        assert_eq!(
+            kinds_words(&m),
+            "dismount 1 (1 mounted), drop 2 (1 mounted), jump 1"
         );
     }
 

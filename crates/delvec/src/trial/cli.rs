@@ -408,7 +408,7 @@ pub fn run(args: &TrialArgs, json_out: bool) -> ExitCode {
         .iter()
         .filter_map(|o| tree.trial(&o.play))
         .collect();
-    let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
+    let mut by_kind: BTreeMap<(String, bool), usize> = BTreeMap::new();
     let (mut granted, mut applied) = (0, 0);
     let (mut w, mut c, mut e, mut o_, mut b) = (0, 0, 0, 0, 0);
     for t in &ran {
@@ -416,7 +416,10 @@ pub fn run(args: &TrialArgs, json_out: bool) -> ExitCode {
             match s["how"].as_str() {
                 Some("performed") => {
                     *by_kind
-                        .entry(s["by"].as_str().unwrap_or("?").to_string())
+                        .entry((
+                            s["do"].as_str().unwrap_or("?").to_string(),
+                            s["mounted"].as_bool().unwrap_or(false),
+                        ))
                         .or_default() += 1;
                 }
                 Some("granted") => granted += 1,
@@ -446,11 +449,7 @@ pub fn run(args: &TrialArgs, json_out: bool) -> ExitCode {
         count("red"),
         not_judged,
         by_kind.values().sum::<usize>(),
-        by_kind
-            .iter()
-            .map(|(k, v)| format!("{k} {v}"))
-            .collect::<Vec<_>>()
-            .join(", "),
+        crate::compiler::trial::pack::kinds_words(&by_kind),
         started.elapsed().as_secs_f64(),
     );
     eprintln!("{}", after.line());
