@@ -257,9 +257,9 @@ pub fn ns_item(id: &str) -> String {
 /// they picked** — the class-blind half of the provenance question `DW0849`
 /// asks.
 ///
-/// The five ways an item enters a player's inventory are the class kit
+/// The six ways an item enters a player's inventory are the class kit
 /// ([`crate::Class::kit`], which is class-BOUND and therefore
-/// deliberately absent here) and these four. They are gathered from the closed
+/// deliberately absent here) and these five. They are gathered from the closed
 /// enumerations rather than from a walk of the sites this function's author
 /// happened to remember: effects come through
 /// [`crate::for_each_campaign_effect`], which is
@@ -305,6 +305,17 @@ fn class_blind_item_sources(c: &Campaign) -> BTreeSet<String> {
 
     for w in &quests.waves {
         src.extend(wave_drop_items(w));
+    }
+
+    // A play's `yields` (spec-0147 §4.2): the stack an act of a play leaves in
+    // the hands of whoever performs it, whatever class they picked. Whether a
+    // path performs the play is the flow model's (`Flow::item_debts`).
+    for p in &quests.plays {
+        for s in &p.steps {
+            if let Some(y) = &s.yields {
+                src.insert(ns_item(&y.item));
+            }
+        }
     }
 
     src

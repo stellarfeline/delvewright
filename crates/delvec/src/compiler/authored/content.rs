@@ -585,7 +585,7 @@ fn judge_file(
     (text, refused, placed): (&str, &BTreeSet<usize>, &[names::Placed]),
     judge: &Judge<'_>,
     tree: &CommandTree,
-    b: &mut Binding,
+    (b, dealt): (&mut Binding, &mut super::harm::Dealt),
     diags: &mut Vec<Diagnostic>,
 ) {
     if f.kind.dir == "function" {
@@ -605,6 +605,16 @@ fn judge_file(
                 names: &names,
             };
             let (findings, Counts { stores, calls }) = judge.written(tree, &written);
+            if let Ok(parses) = tree.parse_line(line) {
+                for parse in &parses {
+                    let readings = super::reading::read_parse(
+                        parse,
+                        &written,
+                        super::forms::FormTable::pinned(),
+                    );
+                    dealt.add(parse, &readings, &written);
+                }
+            }
             b.stores += stores;
             b.calls += calls;
             for fd in findings {
@@ -719,6 +729,7 @@ pub fn check(
         files: content.files.len() + content.unheld.len(),
         ..Binding::default()
     };
+    let mut dealt = super::harm::Dealt::default();
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
         let (text, refused, placed) = named_text(
@@ -733,11 +744,12 @@ pub fn check(
             (&text, &refused, &placed),
             &judge,
             tree,
-            &mut b,
+            (&mut b, &mut dealt),
             &mut diags,
         );
     }
     judge_runs(c, &own, &mut b, &mut diags);
+    diags.extend(super::harm::nothing_harms(c, &dealt));
     (diags, b)
 }
 
@@ -838,7 +850,7 @@ pub fn ship(
             (&text, &refused, &placed),
             &judge,
             tree,
-            &mut b,
+            (&mut b, &mut super::harm::Dealt::default()),
             &mut diags,
         );
         if let Some(d) = diags.into_iter().next() {

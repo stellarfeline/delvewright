@@ -275,6 +275,21 @@
           -2
         ],
         "outrun": true
+      },
+      {
+        "anchor": "anchor/east-bay",
+        "answers": {
+          "struck": "The axolotl curls away from the blow.",
+          "touched": "The axolotl blinks up at you."
+        },
+        "entity": "minecraft:axolotl",
+        "facing": "west",
+        "id": "actor/bay-axolotl",
+        "offset": [
+          0,
+          0,
+          2
+        ]
       }
     ],
     "ambushes": [
@@ -567,6 +582,14 @@
         "subject": "party",
         "test": [
           "if score #marks gallery.count matches 3.."
+        ]
+      },
+      {
+        "id": "condition/spark-landed",
+        "note": "The Tide Spark has landed a blow: a score the campaign's own function keeps.",
+        "subject": "party",
+        "test": [
+          "if score #strikes gallery.strikes matches 1.."
         ]
       }
     ],
@@ -978,6 +1001,169 @@
         },
         "function": "count/bow",
         "type": "run"
+      }
+    ],
+    "plays": [
+      {
+        "given": {
+          "forbids_flags": [
+            "flag/hall-sealed"
+          ],
+          "requires_conditions": [
+            "condition/hall-unsealed"
+          ],
+          "requires_flags": [
+            "flag/mark-struck"
+          ],
+          "requires_state": [
+            {
+              "op": "at-most",
+              "state": "state/labels-read",
+              "value": 9
+            }
+          ]
+        },
+        "id": "play/land-the-spark",
+        "note": "Take the blade with the Tide Spark on it and land a blow on the yard's hen; then row out to the crate and come ashore.",
+        "steps": [
+          {
+            "do": "hold",
+            "item": "minecraft:iron_sword",
+            "note": "The Gallery Blade, the Tide Spark on it."
+          },
+          {
+            "body": "wave/yard-hen",
+            "do": "strike-body",
+            "granted": true,
+            "note": "Landing the hen takes a quick hand: the blow is granted, and the feather it knocks loose is handed over.",
+            "with": "minecraft:iron_sword",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:feather"
+            }
+          },
+          {
+            "do": "mount",
+            "note": "Into the Gull at her mooring.",
+            "vehicle": "vehicle/yard-skiff"
+          },
+          {
+            "do": "go",
+            "note": "Rowed half-way down the basin.",
+            "to": "anchor/long-hall-mid-basin"
+          },
+          {
+            "do": "dismount",
+            "note": "Ashore again."
+          },
+          {
+            "do": "wait",
+            "note": "The spark's count settles.",
+            "ticks": 10
+          }
+        ],
+        "then": {
+          "condition": "condition/spark-landed"
+        },
+        "within": 20
+      },
+      {
+        "id": "play/keep-the-count",
+        "note": "In the east bay: look up at the canopy, draw the bow and let the count slip be handed over, scoop the axolotl, lay a hand on the canopy stone, crouch and hop, and leave the count slip on the floor.",
+        "steps": [
+          {
+            "do": "go",
+            "granted": true,
+            "note": "Into the east bay, wherever the party stands.",
+            "to": "anchor/east-bay"
+          },
+          {
+            "at": "anchor/east-vault",
+            "do": "look",
+            "note": "Up at the stone canopy."
+          },
+          {
+            "do": "use-item",
+            "for": 20,
+            "granted": true,
+            "item": "minecraft:bow",
+            "note": "The bow drawn a full second; the count slip is handed over.",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:paper"
+            }
+          },
+          {
+            "body": "actor/bay-axolotl",
+            "do": "use-body",
+            "note": "The bucket of water over the bay's axolotl.",
+            "with": "minecraft:water_bucket",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:axolotl_bucket"
+            }
+          },
+          {
+            "body": "actor/hall-moth",
+            "do": "use-body",
+            "granted": true,
+            "note": "The moth takes the arrow's fletching and gives back a feather: granted, for it is the moth's choice.",
+            "with": "minecraft:arrow",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:feather"
+            }
+          },
+          {
+            "at": "anchor/east-vault",
+            "do": "use-block",
+            "note": "A hand laid on the canopy stone.",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:stone"
+            }
+          },
+          {
+            "at": "anchor/east-vault",
+            "do": "use-block",
+            "granted": true,
+            "note": "A chip prised off the canopy with an arrow's head: granted, the flint handed over.",
+            "with": "minecraft:arrow",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:flint"
+            }
+          },
+          {
+            "do": "sneak",
+            "held": true,
+            "note": "Down into a crouch, and up again."
+          },
+          {
+            "do": "jump",
+            "note": "A hop where the body stands."
+          },
+          {
+            "do": "sneak",
+            "held": false,
+            "note": "Down into a crouch, and up again."
+          },
+          {
+            "all": true,
+            "do": "drop",
+            "item": "minecraft:paper",
+            "note": "The count slip left on the floor."
+          },
+          {
+            "do": "wait",
+            "note": "The Count marks its third.",
+            "ticks": 20
+          }
+        ],
+        "then": {
+          "condition": "condition/count-kept"
+        },
+        "within": 40
       }
     ],
     "pulses": [
@@ -4380,6 +4566,9 @@
             "hint": "The other arch, on the far side of the ferry's deck.",
             "id": "obj/look-in-the-west-bay",
             "radius": 1,
+            "requires_flags": [
+              "flag/count-reached"
+            ],
             "title": "Look into the other side bay",
             "type": "reach-anchor"
           },
@@ -4493,6 +4682,24 @@
             },
             "title": "Lift the reliquary lid",
             "type": "interact"
+          },
+          {
+            "after": [
+              "obj/look-in-the-east-bay"
+            ],
+            "anchor": "anchor/east-bay",
+            "count": 1,
+            "gathered": true,
+            "happening": {
+              "subject": "anchor/east-bay",
+              "text": "the party scoops the bay's axolotl into a bucket",
+              "verb": "gains"
+            },
+            "hint": "The axolotl on the side bay's floor goes into a bucket of water.",
+            "id": "obj/scoop-the-axolotl",
+            "item": "minecraft:axolotl_bucket",
+            "title": "Collect the bay's axolotl in a bucket",
+            "type": "collect"
           }
         ],
         "on_complete": [
@@ -4516,6 +4723,21 @@
                   "flag/hall-sealed"
                 ]
               }
+            },
+            {
+              "actor": "actor/bay-axolotl",
+              "happening": {
+                "subject": "actor/bay-axolotl",
+                "text": "An axolotl is set down on the east bay's floor.",
+                "verb": "arrives"
+              },
+              "type": "spawn-actor"
+            },
+            {
+              "carrier": "one",
+              "count": 1,
+              "item": "minecraft:water_bucket",
+              "type": "give-item"
             }
           ],
           "obj/look-in-the-west-bay": [
@@ -4833,6 +5055,21 @@
             "radius": 1,
             "ride": "vehicle/hall-cart",
             "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/ride-the-line"
+            ],
+            "announcement": "shown",
+            "condition": "condition/spark-landed",
+            "happening": {
+              "text": "the Tide Spark lands its first blow",
+              "verb": "learns"
+            },
+            "hint": "The blade the Tide Spark is on answers a blow it lands.",
+            "id": "obj/land-the-spark",
+            "title": "Hit the yard's hen with the Tide Spark",
+            "type": "when"
           }
         ],
         "on_complete": [],
@@ -6733,6 +6970,10 @@
             "style": "actionbar",
             "text": "The Curator's Count reaches its third mark.",
             "type": "narrate"
+          },
+          {
+            "flag": "flag/count-reached",
+            "type": "set-flag"
           }
         ],
         "id": "trigger/the-count-reaches-three",
@@ -7147,6 +7388,6 @@
       }
     ]
   },
-  "dsl_version": "0.91.0",
+  "dsl_version": "0.93.0",
   "stage": "quests"
 }

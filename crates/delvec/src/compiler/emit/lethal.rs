@@ -89,9 +89,33 @@ pub(super) fn lethal_box(v: &crate::compiler::plan::LethalVolumePlan) -> String 
     box_selector_args(lo, hi)
 }
 
-/// The per-tick driver lines for the campaign's lethal volumes (spec-0031), in
-/// declaration order. Empty for a campaign that declares none, so the emitted
-/// `tick` is byte-identical for everybody who has not opted in.
+/// **The members a volume catches**: the one selector the engine's kill
+/// re-binds a member by and the membership of a volume the content deals
+/// tags a member by (spec-0148 §10), so the two cannot disagree about who is
+/// inside. `@a` in the volume's box, less a member watching a cutscene or
+/// waiting to respawn ([`CUTSCENE_TAG`]): the only members the engine puts in
+/// spectator, and observers, not bodies in the place.
+pub(crate) fn caught_members(v: &crate::compiler::plan::LethalVolumePlan) -> String {
+    format!("@a[{},tag=!{CUTSCENE_TAG}]", lethal_box(v))
+}
+
+/// The tag a volume the content deals puts on each member it has caught
+/// (spec-0148 §10). Under the engine's prefix, so no authored line can add it
+/// (`DW1150`).
+pub(crate) fn caught_tag(safe: &str) -> String {
+    format!("dw_caught_{safe}")
+}
+
+/// What `{{caught:<id>}}` expands to: every member carrying the tag.
+pub(crate) fn caught_selector(safe: &str) -> String {
+    format!("@a[tag={}]", caught_tag(safe))
+}
+
+/// The per-tick driver lines for the campaign's lethal volumes the engine
+/// deals (spec-0031), in declaration order. Empty for a campaign that declares
+/// none, so the emitted `tick` is byte-identical for everybody who has not
+/// opted in. A volume the content deals has no driver here: its membership is
+/// [`caught_tick`]'s.
 ///
 /// A volume live from a story stage (spec-0088) is driven through its own
 /// `lethal_<id>_tick`, whose one line guards the volume on its gate; a volume
@@ -100,6 +124,7 @@ pub(super) fn lethal_tick(plan: &Plan) -> Vec<String> {
     let ns = &plan.namespace;
     plan.lethal_volumes
         .iter()
+        .filter(|v| !v.dealt_by_content())
         .map(|v| match v.staged {
             Some(_) => format!("function {ns}:lethal_{}_tick", v.safe),
             None => format!("function {ns}:lethal_{}", v.safe),
@@ -107,21 +132,56 @@ pub(super) fn lethal_tick(plan: &Plan) -> Vec<String> {
         .collect()
 }
 
+/// **The membership lines of the volumes the content deals** (spec-0148 §10),
+/// one call per volume, in declaration order. `tick` runs them straight after
+/// the condition tick, which a volume's gate may read, and before every other
+/// line, so no function the story runs in a tick reads a membership a tick
+/// older than its gate. Empty for a campaign that declares none.
+pub(super) fn caught_tick(plan: &Plan) -> Vec<String> {
+    let ns = &plan.namespace;
+    plan.lethal_volumes
+        .iter()
+        .filter(|v| v.dealt_by_content())
+        .map(|v| format!("function {ns}:lethal_{}_caught", v.safe))
+        .collect()
+}
+
+/// A staged volume's gate as the `execute` subcommands that guard it
+/// (spec-0088 §7): the gate's [`crate::compiler::plan::GateTerm`]s each
+/// rendered by `clause(false)` — the formatter every effect guard and every
+/// trigger gate is written by, so the volume cannot disagree with them about
+/// what a term means.
+fn stage_terms(gate: &crate::compiler::plan::StagedGate) -> String {
+    let terms: Vec<String> = gate.terms.iter().map(|t| t.clause(false)).collect();
+    terms.join(" ")
+}
+
 /// The one line of a staged volume's `lethal_<id>_tick` (spec-0088 §7):
-/// `execute <terms> run function <ns>:lethal_<id>`, with `<terms>` the gate's
-/// [`crate::compiler::plan::GateTerm`]s each rendered by `clause(false)` — the
-/// formatter every effect guard and every trigger gate is written by, so the
-/// volume cannot disagree with them about what a term means.
+/// `execute <terms> run function <ns>:lethal_<id>`.
 pub(super) fn lethal_stage_line(
     ns: &str,
     safe: &str,
     gate: &crate::compiler::plan::StagedGate,
 ) -> String {
-    let terms: Vec<String> = gate.terms.iter().map(|t| t.clause(false)).collect();
     format!(
         "execute {} run function {ns}:lethal_{safe}",
-        terms.join(" ")
+        stage_terms(gate)
     )
+}
+
+/// The body of a content-dealt volume's `lethal_<id>_caught` (spec-0148 §10):
+/// every member loses the volume's tag, then each member the volume catches
+/// while its gate holds takes it.
+pub(super) fn caught_lines(v: &crate::compiler::plan::LethalVolumePlan) -> Vec<String> {
+    let tag = caught_tag(&v.safe);
+    let add = format!("tag {} add {tag}", caught_members(v));
+    vec![
+        format!("tag @a remove {tag}"),
+        match &v.staged {
+            Some(gate) => format!("execute {} run {add}", stage_terms(gate)),
+            None => add,
+        },
+    ]
 }
 
 /// The scoreboard lines that put a staged volume's gate **open** (`open`) or
@@ -211,7 +271,19 @@ pub(super) fn lethal_gate_reset(gate: &crate::compiler::plan::StagedGate) -> Vec
     out
 }
 
-/// Generate one function per lethal volume (spec-0031).
+/// The kill's first line: each member the volume catches, re-bound to run the
+/// volume's own kill (spec-0031).
+pub(super) fn kill_rebind_line(ns: &str, v: &crate::compiler::plan::LethalVolumePlan) -> String {
+    format!(
+        "execute as {} run function {ns}:lethal_{}_kill",
+        caught_members(v),
+        v.safe
+    )
+}
+
+/// Generate the functions of every lethal volume (spec-0031). A volume the
+/// content deals gets one, its membership ([`caught_lines`], spec-0148 §10),
+/// and nothing below.
 ///
 /// Two lines, and the split is the whole design:
 ///
@@ -246,6 +318,10 @@ pub(super) fn emit_lethal_functions(plan: &Plan) -> Vec<(String, String)> {
     let ns = &plan.namespace;
     let mut fns: Vec<(String, String)> = Vec::new();
     for v in &plan.lethal_volumes {
+        if v.dealt_by_content() {
+            fns.push((format!("lethal_{}_caught", v.safe), lines(&caught_lines(v))));
+            continue;
+        }
         let bx = lethal_box(v);
         let kind = v.damage_type.id();
         if let Some(gate) = &v.staged {
@@ -261,10 +337,7 @@ pub(super) fn emit_lethal_functions(plan: &Plan) -> Vec<(String, String)> {
         fns.push((
             format!("lethal_{}", v.safe),
             lines(&[
-                format!(
-                    "execute as @a[{bx},tag=!{CUTSCENE_TAG}] run function {ns}:lethal_{}_kill",
-                    v.safe
-                ),
+                kill_rebind_line(ns, v),
                 format!(
                     "execute as @e[{bx},{},type=!minecraft:player{exempt}] run damage @s \
                      {LETHAL_DAMAGE} {kind}",
@@ -286,4 +359,82 @@ pub(super) fn emit_lethal_functions(plan: &Plan) -> Vec<(String, String)> {
         ));
     }
     fns
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compiler::commands::CommandTree;
+    use crate::compiler::plan::{LethalVolumePlan, StagedGate};
+    use delvewright_dsl::DealtBy;
+
+    /// The `targets` argument of the first clause at `path` in `line`, as the
+    /// pinned command tree parses it.
+    fn targets(line: &str, path: &[&str]) -> String {
+        let parses = CommandTree::pinned()
+            .parse_line(line)
+            .expect("the line parses");
+        parses[0]
+            .clauses
+            .iter()
+            .find(|c| c.starts_with(path))
+            .and_then(|c| c.arg("targets"))
+            .unwrap_or_else(|| panic!("`{line}` has a `{}` clause", path.join(" ")))
+            .to_string()
+    }
+
+    /// **The membership tags a member by the selector the engine's kill
+    /// re-binds a member by** (spec-0148 §10), over every lethal volume the
+    /// gallery declares, read off each line by the pinned command tree: the
+    /// `execute as` of the kill's first line and the `tag` of the membership's
+    /// second, for the volume dealt by the engine and the same volume dealt by
+    /// the content, staged or not as the gallery declares it.
+    #[test]
+    fn the_membership_catches_by_the_kills_own_selector_over_every_gallery_volume() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery");
+        let loaded = crate::compiler::load::load_campaign_dir(&dir).expect("the gallery loads");
+        let c = crate::compiler::load::parse_loaded(&loaded).expect("the gallery parses");
+        let mut compared = 0;
+        let mut staged = 0;
+        for (i, v) in c.quests.content.lethal_volumes.iter().enumerate() {
+            let k = i as i32;
+            let mut plan = LethalVolumePlan {
+                id: v.id.as_str().to_string(),
+                safe: crate::compiler::plan::safe_local(v.id.as_str()),
+                region: ([k, 60, -k], [k + v.region.extent[0] as i32, 62, 3]),
+                message: v.message.clone(),
+                damage_type: v
+                    .damage_type
+                    .unwrap_or(delvewright_dsl::DamageKind::Generic),
+                shown_by: v.shown_by.clone(),
+                staged: v.when.as_ref().map(|_| StagedGate::of(&c, v.gate())),
+                dealt_by: DealtBy::Engine,
+            };
+            staged += usize::from(plan.staged.is_some());
+            let kill = targets(&kill_rebind_line("gallery", &plan), &["execute", "as"]);
+            plan.dealt_by = DealtBy::Content;
+            let lines = caught_lines(&plan);
+            assert_eq!(
+                lines[0],
+                format!("tag @a remove {}", caught_tag(&plan.safe))
+            );
+            let held = targets(&lines[1], &["tag"]);
+            assert_eq!(kill, held, "volume `{}`", plan.id);
+            assert!(kill.contains("tag=!dw_cutscene"), "{kill}");
+            compared += 1;
+        }
+        eprintln!(
+            "the membership's selector agrees with the kill's: {compared} of {} gallery \
+             volume(s), {staged} staged",
+            c.quests.content.lethal_volumes.len()
+        );
+        assert!(
+            compared > 0,
+            "the gallery declares no lethal volume: nothing was compared"
+        );
+        assert!(
+            staged > 0,
+            "the gallery declares no staged volume: the guard was not compared"
+        );
+    }
 }

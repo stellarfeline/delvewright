@@ -1173,7 +1173,7 @@ impl LegRoute {
     /// The one way to obtain a leg's world. It exists so that "which world does
     /// this route mean" has exactly one answer, held by the value that carries the
     /// route, rather than one answer per caller.
-    pub(in crate::compiler::nav) fn proven_world(&self, world: &World) -> Option<World> {
+    pub(crate) fn proven_world(&self, world: &World) -> Option<World> {
         (!self.region_state.is_empty()).then(|| world.with_region_state(&self.region_state))
     }
 

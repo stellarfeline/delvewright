@@ -2942,7 +2942,10 @@ impl Footprints {
                 }
             }
             Some(Blocked::Requires(f)) => or(&Var::Flag(f)),
-            Some(Blocked::Option(_)) => open(&self.legal[t], &mut or),
+            // spec-0147 §4.2: a play performable here pays it, so the
+            // writers of every input its `given` reads, which the step's
+            // legality reads name.
+            Some(Blocked::Option(_) | Blocked::Unplayed { .. }) => open(&self.legal[t], &mut or),
         }
         out
     }

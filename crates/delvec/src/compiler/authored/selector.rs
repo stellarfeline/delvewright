@@ -154,11 +154,16 @@ pub fn reach_token(token: &str, executor: &BTreeSet<Who>, born: &BTreeSet<String
 }
 
 /// **Whom a target reaches** (spec-0148 §8.2): a `body` name exactly that
-/// body; a selector by [`reach_token`]; anything else (a computed one) may
+/// body; a `caught` name as the selector it expands to; a selector by [`reach_token`]; anything else (a computed one) may
 /// reach anything.
 pub fn reach(target: &Target, executor: &BTreeSet<Who>, born: &BTreeSet<String>) -> Reach {
     if let Some((NameKind::Body, id)) = &target.name {
         return Reach::body(id);
+    }
+    // A `caught` name is the members a volume holds: read as the selector it
+    // expands to, which reaches players only (spec-0148 §10).
+    if let (Some((NameKind::Caught, _)), [token]) = (&target.name, target.tokens.as_slice()) {
+        return reach_token(token, executor, born);
     }
     match (target.kind, target.tokens.as_slice()) {
         (TargetKind::Selected, [token]) => reach_token(token, executor, born),

@@ -181,6 +181,16 @@
         "node": "node/far-hall",
         "objective": "obj/hear-the-hall-fall-quiet",
         "quest": "quest/far-hall"
+      },
+      {
+        "node": "node/near-hall",
+        "objective": "obj/scoop-the-axolotl",
+        "quest": "quest/the-reliquary"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/land-the-spark",
+        "quest": "quest/long-hall"
       }
     ],
     "critical_path": [
@@ -424,6 +434,6 @@
       }
     ]
   },
-  "dsl_version": "0.91.0",
+  "dsl_version": "0.93.0",
   "stage": "layout-graph"
 }

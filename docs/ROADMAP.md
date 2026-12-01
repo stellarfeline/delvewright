@@ -12,7 +12,7 @@ Where Delvewright is going. This page records direction, not the next fix; the i
 
 ## How it grows
 
-Delvewright grows by making maps. Each new map tries a theme or a way of playing that the earlier ones did not, and what it needs becomes part of the engine for every map after it.
+Delvewright grows by making maps. Each new map tries a theme or a way of playing that the earlier ones did not. A map can carry things of its own that the engine has never seen, and what maps turn out to share becomes part of the engine for every map after them.
 
 ## Further out
 

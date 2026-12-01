@@ -880,6 +880,10 @@ pub(super) fn emit_functions(
     // spec-0145 §3: the condition tick first, before every other reader of
     // the tick. Empty for a campaign that declares no condition.
     let mut tick: Vec<String> = condition::condition_tick_call(plan);
+    // spec-0148 §10: the membership of every volume the content deals, after
+    // the condition tick its gate may read and before every function the story
+    // runs. Empty for a campaign that declares none.
+    tick.extend(caught_tick(plan));
     // The ground's chunk gate first, while `#placed` is 3 (only a campaign with
     // mass sets it). Then the placement retry loop: until every sentinel
     // verifies, re-place and re-check each tick (idempotent). Gated on

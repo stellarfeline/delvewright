@@ -585,13 +585,17 @@ pub(crate) fn state_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                             stage,
                             path,
                             format!(
-                                "`{}` is `player`-scoped, but emission evaluates a {}'s gate \
-                                 against the party holder — there is no acting player to read it \
-                                 from. Declare the datum `party`-scoped, or move the comparison \
-                                 onto a site a player drives (a dialogue option, a cast \
-                                 placement, or an effect on a beat a player completes)",
+                                "`{}` is `player`-scoped, but {} against the party holder — there \
+                                 is no acting player to read it from. Declare the datum \
+                                 `party`-scoped, or move the comparison onto a site a player \
+                                 drives (a dialogue option, a cast placement, or an effect on a \
+                                 beat a player completes)",
                                 cmp.state.as_str(),
-                                site.consumer.label()
+                                if site.consumer == crate::gate::GateConsumer::Play {
+                                    "a play's `given` is read".to_string()
+                                } else {
+                                    format!("emission evaluates a {}'s gate", site.consumer.label())
+                                }
                             ),
                         ));
                     }

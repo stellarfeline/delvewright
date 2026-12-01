@@ -25,6 +25,7 @@
 //! - [`blockout`]: the derived blockout — the map pipeline's stage nobody authors.
 //! - [`blockstate`]: interned block states — the assembled world's block map holds one handle per cell, not one string.
 //! - [`bodies`]: a harmless body says what it is — its answers, its answer box, and `DW1055` (spec-0119).
+//! - [`bodyclass`]: what a body of every entity type does — solid, how it moves, whom it harms, whether it changes blocks or runs commands — read from `body-classes-1.21.11.tsv` (spec-0148 §8.1).
 //! - [`bound`]: `DW0960` — the boundary and the world agree: every place a body is put lies inside a region that returns, and a region that does not return encloses a world nobody can leave (spec-0092 §10).
 //! - [`branch`]: branch-complete narrative verification (`DW0480`–`DW0485`).
 //! - [`burial`]: is a placed piece's outward solid boundary buried, or declared (`DW0885`)?
@@ -35,6 +36,7 @@
 //! - [`chain`]: a tick's command chain stays under the game's limit, and one-shot work is split across ticks (`DW0984`).
 //! - [`claims`]: a prefab document says nothing its own bytes deny — every byte-asserting key of the document, one rule (`DW0888`).
 //! - [`clearance`]: the body-vs-block proof — no body occupies the same space as block geometry (`DW0450`/`DW0451`).
+//! - [`click`]: what a click meets first — a use or a blow aimed from an eye at a block, an area, a body or a box the engine stands, answered by one question every consumer asks (spec-0147 §5.3).
 //! - [`clickbox`]: the one rule every compiler-placed click box is built by — each face near the block grid pushed one margin past it — and its proof over the shipped bytes that a box is strictly nearer than any block it stands in (`DW1013`).
 //! - [`clock`]: the clock binding line — every time value the campaign states, as the clock it resolves to (spec-0081 §5.5).
 //! - [`clue`]: a step's stated clue is presented before the step on the main line (`DW1137`, `DW1136`; spec-0143).
@@ -84,6 +86,7 @@
 //! - [`loss`]: a task the story loses — where a `fail-objective` stands so the story worlds date it, an elective act that fails a task as a world of its own, and `DW1112` where no world can.
 //! - [`mark`]: a mark stays in the room its anchor names — an offset that leaves its anchor's piece is refused (`DW0897`).
 //! - [`massing`]: the L2 massing verbs — declarative control of a pool area's solved jigsaw layout.
+//! - [`mayhold`]: what a cell may hold — every block the engine's own writes may lay there, read by the signal rule, the sculk proofs and the light fixtures (spec-0146, spec-0148 §4.2).
 //! - [`mode`]: a mode over the path — a step that performs an objective the mode then on holds (`DW1124`), and the mode binding (spec-0140).
 //! - [`music`]: what every biome a camera can stand in plays, what each cutscene hears and what each `stop-sound` cuts — the music ledger and `DW1032`.
 //! - [`muster`]: what a wave declares, phrased as questions the live bodies are asked.
@@ -94,6 +97,7 @@
 //! - [`owncells`]: a generated PackTest template lays down every world container it reads before it reads it.
 //! - [`placed`]: the placements ledger — every block, container item and body the datapack places outside the templates, and every removal, one record each, the command written from the record (spec-0112 §4).
 //! - [`plan`]: resolve a validated campaign into the placement + naming model emission reads.
+//! - [`play`]: a play as the compiler reads it — its names resolved, the binding line that needs no world, `DW1161` and the `DW0204` a trigger no play pays, and the record `validation/plays.json` (spec-0147).
 //! - [`plot`]: a plot is built as it was planned — its parts bound, judged (`DW1074`) and measured into `validation/plot-program.json` (spec-0125).
 //! - [`png`]: the deterministic hand-rolled PNG writer.
 //! - [`pool`]: a pool draw that seats the same anchored prefab twice (`DW0498`).
@@ -173,6 +177,7 @@ pub mod cellset;
 pub mod chain;
 pub mod claims;
 pub mod clearance;
+pub mod click;
 pub mod clickbox;
 pub mod clock;
 pub mod clue;
@@ -233,6 +238,7 @@ pub mod onkill;
 pub mod owncells;
 pub mod placed;
 pub mod plan;
+pub mod play;
 pub mod plot;
 pub mod png;
 pub mod pool;

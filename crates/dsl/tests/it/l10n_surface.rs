@@ -304,6 +304,26 @@ const SURFACE: &[(&str, &str, Kind)] = &[
         ),
     ),
     ("ConditionDecl", "test", Machine),
+    (
+        "Play",
+        "note",
+        NotPlayerVisible(
+            "what a play is for, written for the author; no check reads it and no player \
+                          sees it (spec-0147 §1)",
+        ),
+    ),
+    ("PlayStep", "to", Reference),
+    ("PlayStep", "at", Reference),
+    ("PlayStep", "body", Reference),
+    ("PlayStep", "item", Reference),
+    ("PlayStep", "with", Reference),
+    (
+        "PlayStep",
+        "note",
+        NotPlayerVisible(
+            "a step's note, written for the author; a play emits nothing (spec-0147 §2.1)",
+        ),
+    ),
     ("SoundAt", "at", Machine),
     ("StateDecl", "name", Inventoried),
     (
