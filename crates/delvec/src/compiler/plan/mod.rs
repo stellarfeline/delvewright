@@ -680,14 +680,26 @@ impl<'a> Plan<'a> {
     /// **This plan with what the campaign's own functions write**
     /// (spec-0148 §4.2): every read write of Space each `run` firing reaches,
     /// dated by the region model's rule ([`authored_events`]), joins
-    /// [`Self::region_events`]; `None` when the content writes no block, so
-    /// such a campaign keeps the plan it was handed.
+    /// [`Self::region_events`]. A content that writes no block and declares
+    /// no frame leaves the region model as it was and is still carried, for
+    /// the certainty the ledger dates its other clauses by; `None` when the
+    /// campaign holds no function, so such a campaign keeps the plan it was
+    /// handed.
     pub fn with_authored(
         &self,
         account: std::sync::Arc<crate::compiler::authored::space::Account>,
     ) -> Option<Plan<'a>> {
         if account.is_empty() {
-            return None;
+            // No block written and no frame: the region model is untouched,
+            // but the account's certainty and counts are still what the
+            // world-write ledger dates a clause of the other three facts by
+            // (a dated `summon` in a function that lays no block).
+            if account.functions == 0 {
+                return None;
+            }
+            let mut p = self.clone();
+            p.authored = account;
+            return Some(p);
         }
         let regions = crate::compiler::authored::space::known_regions(self);
         let (events, unleaned) = authored_events(&self.run_firings, &account, &regions);

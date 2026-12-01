@@ -648,3 +648,26 @@ fn a_lily_pad_an_uncertain_hand_may_give_is_one_a_member_may_place() {
         ["minecraft:frogspawn"]
     );
 }
+
+// --- a content that writes no block ---------------------------------------------
+
+/// **A dated `summon` in a function that lays no block is read and counted**
+/// (spec-0148 §13): the account of the content's functions is carried even
+/// when no line writes Space, so the ledger dates the clause by the `run`
+/// that reaches it and counts the function — it was `1 unreached` in
+/// `0 function(s)` while the account was dropped with the region model's
+/// writes.
+#[test]
+fn a_dated_summon_with_no_block_written_is_read_and_its_function_counted() {
+    let dir = prefabs_with("summon-only", &[("anchor/well", [5, 1, 3])]);
+    let mut c = parse_hw(&quests_doc(&format!("{OPEN}, {RUN}"), "anchor/exit", ""));
+    let body = "summon minecraft:marker {{pos:anchor/well}} {Tags:[\"well_mark\"]}\n";
+    content::install_reads(&mut c, &content::from_inputs(&inputs(body)));
+    let out = try_build(&c, &dir, &inputs(body)).expect("builds");
+    let ledger: serde_json::Value =
+        serde_json::from_slice(&out["validation/world-writes.json"]).unwrap();
+    eprintln!("{}", ledger["line"].as_str().unwrap());
+    assert_eq!(ledger["functions"], 1, "{ledger:#}");
+    assert_eq!(ledger["rows"][0]["standing"], "read", "{ledger:#}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
