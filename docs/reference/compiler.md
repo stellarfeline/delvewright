@@ -508,6 +508,9 @@ lockstep, in both directions:
 | `DW0342` | the trap's placement or `rearm`, or a disarm the party can reach first |
 | `DW0879` | where the write sits relative to the gate that reads it — the path clears the datum before the beat that needs it |
 | `DW1161` | the play's `given`, or what waits on its condition — no exported path performs the play |
+| `DW1168` | the content the play acts on, its steps or its `within` — the play did not do on the pinned game what it states (a verdict of `delvec trial`) |
+| `DW1169` | what the play does to the world — a watched cell changed that no input sets (a verdict of `delvec trial`) |
+| `DW1170` | the play's condition or its `given` — the condition held before the first step (a verdict of `delvec trial`) |
 | `DW1029` | the ending's final scene — gate a line on a flag or datum a deed in another quest writes — or the campaign's `endings_read` |
 | `DW1030` | the ending's gate, or an elective writer of what it reads — no story world reaches the ending |
 

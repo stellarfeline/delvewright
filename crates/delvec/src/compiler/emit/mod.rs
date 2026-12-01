@@ -2341,6 +2341,91 @@ fn emit_all(
             })?;
             put_json(&mut out, &file, &path);
         }
+        // ---- spec-0149 §3, §8: a trial pack per play, and the plan ----
+        // From each play's first performance, the path in front of it and
+        // the world the build holds there. `delvec build` starts no process:
+        // the packs are bytes of this tree, and running them is `delvec
+        // trial`'s.
+        {
+            use crate::compiler::trial::pack;
+            let paths: Vec<(String, Vec<plan::Step>)> = path_legs
+                .iter()
+                .map(|(slug, steps, _)| (slug.clone(), steps.clone()))
+                .collect();
+            let block_at = |c: [i32; 3]| assembled.blocks.get(&c).map(|b| b.as_str().to_string());
+            let extent = assembled
+                .blocks
+                .section_bounds()
+                .unwrap_or(([0, 0, 0], [0, 0, 0]));
+            let clocked: Vec<([i32; 3], [i32; 3])> = out
+                .get("validation/gate-seal.json")
+                .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+                .map(|v| {
+                    v["gates"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|g| g["clocked"].as_bool() == Some(true))
+                        .filter_map(|g| {
+                            let cell = |k: &str| -> Option<[i32; 3]> {
+                                serde_json::from_value(g[k].clone()).ok()
+                            };
+                            Some((cell("from")?, cell("to")?))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let tail = |q: &BTreeSet<&str>| {
+                manifest::quests_ending_tail(plan.campaign, q, &moves, &actor_moves)
+            };
+            let load_ticks = u32::try_from(
+                out.keys()
+                    .filter(|p| p.starts_with("datapack/"))
+                    .filter(|p| crate::compiler::chain::is_build_step_path(p))
+                    .count(),
+            )
+            .unwrap_or(u32::MAX)
+            .saturating_add(pack::LOAD_MARGIN_TICKS);
+            let meta = out.get("datapack/pack.mcmeta").cloned().unwrap_or_default();
+            let written = pack::write(&pack::Inputs {
+                plan,
+                performances: &plays,
+                supplies: &play_supplies,
+                premises: &hashes,
+                paths: &paths,
+                block_at: &block_at,
+                extent,
+                clocked: &clocked,
+                tail: &tail,
+                load_ticks,
+                pack_meta: &meta,
+            })
+            .map_err(|why| BuildFailure::Diagnostic {
+                code: plan::DW_BUILD,
+                message: format!(
+                    "internal invariant violation writing the trial packs: {why}. This is a \
+                     compiler bug; stop and escalate"
+                ),
+            })?;
+            // DW0984, widened (spec-0149 §13): each trial pack's helpers run
+            // in the delve's own contexts, so their chains are measured over
+            // the shipped datapack with the packs beside it.
+            let mut view: BuildOutput = out
+                .iter()
+                .filter(|(k, _)| k.starts_with("datapack/"))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            view.extend(written.files.iter().map(|(k, v)| (k.clone(), v.clone())));
+            crate::compiler::chain::check(&view, &authored).map_err(|e| {
+                BuildFailure::Diagnostic {
+                    code: e.code,
+                    message: e.message,
+                }
+            })?;
+            crate::note!("{}", written.binding.line());
+            out.extend(written.files);
+            put_json(&mut out, pack::PLAN, &written.plan);
+        }
         crate::note!("{}", built.line());
         crate::note!(
             "{}",
@@ -2420,6 +2505,13 @@ fn signal_writes(
         });
     }
     out
+}
+
+/// **A stack's item argument tail as `give` reads it** (`[name=…,…]`, `""`
+/// for none): the one stack writer, for a writer outside the emitter — a
+/// trial pack's hand-over (spec-0149 §3).
+pub(crate) fn stack_command_suffix(s: &delvewright_dsl::Stack) -> String {
+    stack::command_suffix(s, vec![])
 }
 
 /// Re-validate every emitted vanilla `.mcfunction` in a built tree (used by

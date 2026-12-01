@@ -135,6 +135,14 @@ pub fn ground_step_fn(k: usize) -> String {
 
 /// Is `name` (a function path) a step of the world's one-shot build — a
 /// ground step or a world-build step?
+/// Whether a function's path in a tree is one of the build's placement
+/// steps (a `build_step` or `ground_step`, numbered or not): each runs on a
+/// tick of its own on a fresh server, so their count bounds the ticks the
+/// placement chain takes (spec-0149 §3, a trial's load allowance).
+pub(crate) fn is_build_step_path(path: &str) -> bool {
+    function_id(path).is_some_and(|id| id.split_once(':').is_some_and(|(_, n)| is_build_step(n)))
+}
+
 fn is_build_step(name: &str) -> bool {
     [BUILD_STEP_FN, GROUND_STEP_FN].iter().any(|stem| {
         name == *stem

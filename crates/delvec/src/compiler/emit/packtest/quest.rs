@@ -72,14 +72,18 @@ pub(super) fn emit_campaign_packtest(
         // which is exactly the multiplayer claim — one player's action advances
         // the party.
         let mut drive: Vec<String> = campaign_progression_baseline(c, &comp_obj);
-        for q in &c.quests.content.quests {
-            for o in &q.objectives {
-                drive.push(format!(
-                    "execute as {sel} run function {ns}:complete_{}",
-                    safe_obj_fn(o.id().as_str())
-                ));
-            }
-        }
+        let drives: Vec<plan::Drive> = c
+            .quests
+            .content
+            .quests
+            .iter()
+            .flat_map(|q| &q.objectives)
+            .map(|o| plan::Drive::Objective {
+                id: o.id().as_str().to_string(),
+                flags: Vec::new(),
+            })
+            .collect();
+        drive.extend(plan::establish(ns, &sel, &drives));
         let mut body: Vec<String> = Vec::new();
         body.push(format!(
             "#> {}: objective completions set {comp_obj} (Delvewright mechanism test)",
@@ -354,20 +358,18 @@ fn emit_branch_campaign_packtest(
         );
         run.push("# those options set, at their real path positions).".to_string());
         run.extend(campaign_progression_baseline(c, comp_obj));
-        for step in &r.path {
-            if let Some(opt) = step.talk_option {
-                for f in option_sets_flags(plan, &step.objective, opt) {
-                    run.push(format!(
-                        "scoreboard players set {party} {} 1",
-                        plan::flag_score(f)
-                    ));
-                }
-            }
-            run.push(format!(
-                "execute as {sel} run function {ns}:complete_{}",
-                safe_obj_fn(&step.objective)
-            ));
-        }
+        let drives: Vec<plan::Drive> = r
+            .path
+            .iter()
+            .map(|step| plan::Drive::Objective {
+                id: step.objective.clone(),
+                flags: step
+                    .talk_option
+                    .map(|opt| option_sets_flags(plan, &step.objective, opt).to_vec())
+                    .unwrap_or_default(),
+            })
+            .collect();
+        run.extend(plan::establish(ns, sel, &drives));
         run.push(format!("schedule function {ns}:pt_camp_check_{i} {wait}t"));
         out.insert(
             format!("packtest-datapack/data/{ns}/function/pt_camp_run_{i}.mcfunction"),

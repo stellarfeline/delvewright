@@ -1,0 +1,177 @@
+//! **The story state in front of a step, put on a fresh server by the
+//! engine's own functions** (spec-0149 §3, phase 2).
+//!
+//! A path is a sequence of what the party does; each thing it does has a
+//! function of the engine's own that applies its result: a class's apply, an
+//! objective's completion, a trigger's bundle, a mock's act, a play's grant.
+//! [`establish`] is the one writer of those lines. The campaign mechanism
+//! test drives a whole branch's path through it, and a play's trial drives
+//! the prefix of the path in front of the play through it
+//! ([`drives_of_path`]), so the two cannot drift apart.
+
+use super::*;
+
+/// **One thing a path does, as the establishment applies it.**
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Drive {
+    /// The class the path selects: its apply function (bare), run as the
+    /// body.
+    Class(String),
+    /// An objective's completion, run as the body, with the flags a
+    /// branch-scripted dialogue option sets set in front of it.
+    Objective {
+        /// The `obj/<id>`.
+        id: String,
+        /// The `flag/<id>`s the option the path takes sets.
+        flags: Vec<String>,
+    },
+    /// The scoreboard terms a story world's choice sets, each written to the
+    /// value it holds once taken.
+    Terms(Vec<GateTerm>),
+    /// A function of the engine's own (bare), run as the body: a trigger's
+    /// bundle, a mock's act, an expiry, a play's grant.
+    Function(String),
+    /// A stack handed to the body: `give`'s item argument and count.
+    Give(String),
+}
+
+/// **The lines that apply `drives`, in order, as `sel`** (the body the
+/// test drives with). The one writer of the establishment.
+pub fn establish(ns: &str, sel: &str, drives: &[Drive]) -> Vec<String> {
+    let mut out = Vec::new();
+    for d in drives {
+        match d {
+            Drive::Class(f) | Drive::Function(f) => {
+                out.push(format!("execute as {sel} run function {ns}:{f}"));
+            }
+            Drive::Objective { id, flags } => {
+                for f in flags {
+                    out.push(format!(
+                        "scoreboard players set {PARTY} {} 1",
+                        flag_score(f)
+                    ));
+                }
+                out.push(format!(
+                    "execute as {sel} run function {ns}:complete_o_{}",
+                    safe_local(id)
+                ));
+            }
+            Drive::Terms(terms) => {
+                for t in terms {
+                    out.push(format!(
+                        "scoreboard players set {} {} {}",
+                        t.holder(),
+                        t.objective,
+                        t.min.or(t.max).unwrap_or(1)
+                    ));
+                }
+            }
+            Drive::Give(arg) => out.push(format!("give {sel} {arg}")),
+        }
+    }
+    out
+}
+
+/// **The flags the dialogue option that completes `objective` sets**, on
+/// the NPC whose option it is: what a path that takes the option sets in
+/// front of its talk. Empty when no option completes it, or none sets one.
+pub fn option_flags_completing<'p>(plan: &'p Plan, objective: &str) -> &'p [String] {
+    plan.npcs
+        .iter()
+        .flat_map(|n| &n.options)
+        .find(|o| o.completes.iter().any(|c| c == objective))
+        .map_or(&[], |o| o.sets_flags.as_slice())
+}
+
+/// **A play performed earlier on the same path, as the establishment
+/// applies it**: its grant's function (bare) and the `give` argument of each
+/// `yields` its steps state, in step order — what the harness applies when
+/// it grants a play whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Granted {
+    /// The grant's function, bare.
+    pub function: String,
+    /// Each `yields`, as `give` takes it.
+    pub gives: Vec<String>,
+}
+
+/// **The drives of `steps[..at]`** — everything the path does in front of
+/// walked step `at`, the step a play is performed in front of. `granted`
+/// holds the plays the path performs earlier, by the walked step each is
+/// performed in front of: there the grant stands for the play and the step
+/// it is for, which the grant completes.
+pub fn drives_of_path(
+    plan: &Plan,
+    steps: &[Step],
+    at: usize,
+    granted: &BTreeMap<usize, Granted>,
+) -> Vec<Drive> {
+    let mut out = Vec::new();
+    for (i, s) in steps.iter().take(at).enumerate() {
+        if let Some(g) = granted.get(&i) {
+            out.push(Drive::Function(g.function.clone()));
+            out.extend(g.gives.iter().cloned().map(Drive::Give));
+            continue;
+        }
+        match s {
+            Step::SelectClass { class_id, .. } => {
+                if let Some(cl) = plan.classes.iter().find(|c| &c.class_id == class_id) {
+                    out.push(Drive::Class(format!("class_apply_{}", cl.safe)));
+                }
+            }
+            Step::TalkTo {
+                objective_id: Some(o),
+                ..
+            } => out.push(Drive::Objective {
+                id: o.clone(),
+                flags: option_flags_completing(plan, o).to_vec(),
+            }),
+            Step::TalkTo {
+                objective_id: None,
+                sets,
+                ..
+            } => out.push(Drive::Terms(sets.clone())),
+            Step::Reach { objective_id, .. }
+            | Step::Kill { objective_id, .. }
+            | Step::Collect { objective_id, .. }
+            | Step::Interact { objective_id, .. } => out.push(Drive::Objective {
+                id: objective_id.clone(),
+                flags: Vec::new(),
+            }),
+            Step::When {
+                of: WhenOf::Objective(o),
+                ..
+            } => out.push(Drive::Objective {
+                id: o.clone(),
+                flags: Vec::new(),
+            }),
+            Step::When {
+                of: WhenOf::Trigger(t),
+                ..
+            } => out.push(Drive::Function(format!("when_{}", safe_local(t)))),
+            Step::Trigger { trigger_id, .. } => {
+                out.push(Drive::Function(format!("trig_{}", safe_local(trigger_id))));
+            }
+            Step::Mock { function, .. } => out.push(Drive::Function(function.clone())),
+            Step::Expire { objective_id, .. } => {
+                out.push(Drive::Function(format!(
+                    "expire_o_{}",
+                    safe_local(objective_id)
+                )));
+            }
+            Step::Loop { .. } | Step::Ride { .. } | Step::AssertComplete { .. } => {}
+        }
+    }
+    out
+}
+
+/// The `obj/<id>`s `drives` complete, in order.
+pub fn completed_objectives(drives: &[Drive]) -> Vec<&str> {
+    drives
+        .iter()
+        .filter_map(|d| match d {
+            Drive::Objective { id, .. } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect()
+}

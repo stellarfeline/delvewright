@@ -27,11 +27,11 @@ fn raced(clause: &str) -> Value {
 }
 
 /// The clause [`raced`] holds by default.
-const CLAUSE: &str = "if score #laps own.race matches 3..";
+pub(crate) const CLAUSE: &str = "if score #laps own.race matches 3..";
 
 /// The green play: walk to the latch, look at the keeper, take the blade,
 /// use the floor of the keep with it, wait.
-fn the_play() -> Value {
+pub(crate) fn the_play() -> Value {
     json!({
         "id": "play/run-the-laps",
         "given": {"requires_flags": ["flag/talked"]},
@@ -49,7 +49,12 @@ fn the_play() -> Value {
 
 /// The hello-world campaign whose exit waits on `condition/raced` (`clause`)
 /// that `play` states, with `edit` applied to the quests document.
-fn campaign(name: &str, play: Value, clause: &str, edit: impl FnOnce(&mut Value)) -> PathBuf {
+pub(crate) fn campaign(
+    name: &str,
+    play: Value,
+    clause: &str,
+    edit: impl FnOnce(&mut Value),
+) -> PathBuf {
     let dir = cond_campaign(&format!("proof-{name}"), raced(clause), |q| {
         q["content"]["plays"] = json!([play]);
         q["content"]["quests"][0]["objectives"][1] = json!({

@@ -277,6 +277,7 @@ pub mod textures;
 pub mod timeline;
 pub mod trap_trigger;
 pub mod traversal;
+pub mod trial;
 pub mod view;
 pub mod watch;
 pub mod watching;

@@ -4,12 +4,16 @@ use super::*;
 
 mod ancestors;
 mod drive;
+mod establish;
 mod mock;
 mod pursuers;
 mod region;
 mod triggers;
 
 pub(in crate::compiler::plan) use ancestors::*;
+pub use establish::{
+    Drive, Granted, completed_objectives, drives_of_path, establish, option_flags_completing,
+};
 pub use mock::mock_function;
 pub(crate) use mock::path_mocks;
 pub use pursuers::{DW_DESPAWN_BEFORE_ARRIVAL, DespawnBinding, FreeBodyKey, Pursuer};
