@@ -64,13 +64,9 @@ pub enum RegionWrite {
     /// never standable — is precisely the set that already says otherwise, so this
     /// is a classification the model was missing, not a capability.
     ///
-    /// **What it does not model**: the fluid's spread beyond the written region.
-    /// Vanilla flows a source outward at world-tick; this marks the written cells
-    /// and no more, so the model can under-mark the wet set exactly as
-    /// [`crate::compiler::nav::World::with_cleared`] documents for a clear that opens a dry
-    /// region into adjacent water. Both are the same missing input — a runtime
-    /// block map to re-derive the flood from — and both are stated in
-    /// `docs/reference/compiler.md` rather than left to be discovered.
+    /// This marks the written cells; the fluid's spread beyond them, and the
+    /// water a clear lets in, are frames the closure of what a cell may hold
+    /// derives (`mayhold::close`, [`frame_events`], spec-0148 §6.2).
     Flood,
     /// Every cell becomes empty: `clear-region`, whose emitted
     /// `fill … minecraft:air` carries no `replace` filter and so removes whatever
@@ -268,6 +264,11 @@ pub struct RegionEvent {
     /// until then. Read by [`RegionEvent::is_pressed`] only; the walk's own
     /// reading of the event is unchanged.
     pressed: bool,
+    /// **A frame the engine derives** (spec-0148 §5.1, §6.2): what a block
+    /// does by itself, read to a proof that needs passage as a write that may
+    /// never happen. [`RegionEvents::closure_reading`] sets it aside for the
+    /// closure's own reading.
+    frame: bool,
 }
 
 impl RegionEvent {
@@ -282,6 +283,7 @@ impl RegionEvent {
             blame: String::new(),
             block: None,
             pressed: false,
+            frame: false,
         }
     }
 
@@ -301,6 +303,7 @@ impl RegionEvent {
             blame: blame.into(),
             block: None,
             pressed: false,
+            frame: false,
         }
     }
 
@@ -316,6 +319,12 @@ impl RegionEvent {
     /// cause and which therefore stands in no world's bytes.
     pub fn is_pressed(&self) -> bool {
         self.pressed
+    }
+
+    /// Whether this event is a frame the engine derives (spec-0148 §5.1):
+    /// what a block does by itself, never a write a command makes.
+    pub fn is_frame(&self) -> bool {
+        self.frame
     }
 
     /// This write, stating the block its command lays (see [`Self::block`]).
@@ -449,9 +458,31 @@ pub struct RegionEvents {
     /// Every opening an authored line would make that no proof leans on
     /// (spec-0148 §3.1), kept so a refusal can name the line and its remedy.
     pub unleaned: Vec<UnleanedOpening>,
+    /// **What a block does by itself, to a proof that needs closure**
+    /// (spec-0148 §5.3): every derived frame as a write that has happened —
+    /// a cell a block may leave empty open, a cell a block may come to hold
+    /// holding it — in place of the frames among the writes, which a proof
+    /// that needs passage reads as writes that may never happen
+    /// ([`Self::closure_reading`]).
+    pub closure_frames: Vec<RegionEvent>,
 }
 
 impl RegionEvents {
+    /// **These events as a proof that needs closure reads them** (spec-0148
+    /// §5.3): every frame the engine derives taken as having happened, from
+    /// world load on ([`Self::closure_frames`]) — the shut model's reading.
+    /// The events themselves when no frame is derived.
+    pub fn closure_reading(&self) -> std::borrow::Cow<'_, RegionEvents> {
+        if self.closure_frames.is_empty() && !self.writes.iter().any(RegionEvent::is_frame) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut out = self.clone();
+        out.writes.retain(|e| !e.is_frame());
+        out.writes.extend(self.closure_frames.iter().cloned());
+        out.closure_frames.clear();
+        std::borrow::Cow::Owned(out)
+    }
+
     /// The volumes a leg arriving at step `step` keeps out of.
     pub fn keep_out_at(&self, step: usize) -> &[crate::compiler::reach::KeepOut] {
         self.keep_out.get(step).map(Vec::as_slice).unwrap_or(&[])
@@ -771,6 +802,53 @@ pub(crate) fn authored_events(
         );
     }
     (out, dropped)
+}
+
+/// **The frames the engine derives, as region events** (spec-0148 §5.1,
+/// §5.3, §6.2): for each cell of `closure`, the write a proof that needs
+/// passage reads — unforced from world load on, so it may wall a leg and
+/// never floors one — and the write a proof that needs closure reads,
+/// forced from world load on. A cell a fluid may flow into floods; a cell a
+/// falling block or a member's placing may lay a block in holds it; a cell a
+/// block may leave empty is a wall that is no floor where the block it leaves
+/// is one, and open to the closure.
+pub(crate) fn frame_events(
+    closure: &crate::compiler::mayhold::Closure,
+) -> (Vec<RegionEvent>, Vec<RegionEvent>) {
+    use crate::compiler::mayhold::Behaviour;
+    let mut passage = Vec::new();
+    let mut closing = Vec::new();
+    for d in &closure.derived {
+        let w = &d.write;
+        let region = w.region;
+        let blame = format!("{} (spec-0148 §6.2)", w.label);
+        match d.behaviour {
+            Behaviour::Kept => {}
+            Behaviour::Flows | Behaviour::Falls | Behaviour::Placed if d.leaves.is_none() => {
+                let write = RegionWrite::of_block(&w.block);
+                if write.closes() {
+                    let mut e = RegionEvent::unforced(region, write, 0, blame).laying(&w.block);
+                    e.frame = true;
+                    passage.push(e);
+                }
+                closing.push(RegionEvent::forced(region, write, 0).laying(&w.block));
+            }
+            Behaviour::Flows | Behaviour::Falls | Behaviour::Placed | Behaviour::Breaks => {
+                let Some(left) = d.leaves.as_deref() else {
+                    continue;
+                };
+                let write = RegionWrite::of_block(left);
+                if write.closes() {
+                    let mut e =
+                        RegionEvent::unforced(region, RegionWrite::Fill, 0, blame).laying(left);
+                    e.frame = true;
+                    passage.push(e);
+                    closing.push(RegionEvent::forced(region, RegionWrite::Clear, 0));
+                }
+            }
+        }
+    }
+    (passage, closing)
 }
 
 pub(in crate::compiler::plan) fn collect_region_events(
@@ -1128,6 +1206,7 @@ pub(crate) fn region_events_of(
         keep_out: path.keep_out.clone(),
         armed: path.armed.clone(),
         unleaned: Vec::new(),
+        closure_frames: Vec::new(),
     }
 }
 

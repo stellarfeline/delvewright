@@ -264,6 +264,11 @@ pub struct Plan<'a> {
     /// read at the build ([`Plan::with_authored`]); empty before, and for a
     /// campaign whose content writes no block.
     pub authored: std::sync::Arc<crate::compiler::authored::space::Account>,
+    /// **What the world's blocks do by themselves** (spec-0148 §6.2): the
+    /// closure of the world as placed under every runtime write, derived at
+    /// the build once the world is assembled ([`Plan::with_frames`]); empty
+    /// before.
+    pub frames: std::sync::Arc<crate::compiler::mayhold::Closure>,
     /// The cells of every by-effect batch, batch id → cell → block, once the
     /// edit replay has resolved them ([`Plan::with_edit_writes`]); empty before.
     pub edit_writes: BTreeMap<String, BTreeMap<[i32; 3], String>>,
@@ -690,6 +695,29 @@ impl<'a> Plan<'a> {
 }
 
 impl<'a> Plan<'a> {
+    /// **This plan with what the world's blocks do by themselves**
+    /// (spec-0148 §5.1, §6.2): every frame `closure` derives joins
+    /// [`Self::region_events`] — unforced from world load on, to a proof that
+    /// needs passage, and in [`RegionEvents::closure_frames`] as having
+    /// happened, to one that needs closure. `None` when the closure derives
+    /// nothing, so such a campaign keeps the plan it was handed.
+    pub fn with_frames(
+        &self,
+        closure: std::sync::Arc<crate::compiler::mayhold::Closure>,
+    ) -> Option<Plan<'a>> {
+        if closure.derived.is_empty() {
+            return None;
+        }
+        let (passage, closing) = frame_events(&closure);
+        let mut p = self.clone();
+        p.region_events.extend(passage);
+        p.region_events.closure_frames.extend(closing);
+        p.frames = closure;
+        Some(p)
+    }
+}
+
+impl<'a> Plan<'a> {
     /// Build the plan. Requires a validated campaign and loaded prefab metadata.
     pub fn build(campaign: &'a Campaign, prefabs: &PrefabRegistry) -> Result<Self, PlanError> {
         Self::build_with(campaign, prefabs, Perturb::none())
@@ -725,7 +753,13 @@ impl<'a> Plan<'a> {
             .with_design_files(self.design_files.clone());
         // What the content writes is read once, at the build; the relinked
         // path dates it again at its own steps.
-        Ok(match p.with_authored(self.authored.clone()) {
+        let p = match p.with_authored(self.authored.clone()) {
+            Some(q) => q,
+            None => p,
+        };
+        // What the world's blocks do by themselves is derived once, at the
+        // build; the relinked path carries the same frames.
+        Ok(match p.with_frames(self.frames.clone()) {
             Some(q) => q,
             None => p,
         })
@@ -1480,6 +1514,7 @@ impl<'a> Plan<'a> {
             edit_firings,
             run_firings,
             authored: std::sync::Arc::default(),
+            frames: std::sync::Arc::default(),
             edit_writes: BTreeMap::new(),
             clock_events,
             ways,

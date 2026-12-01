@@ -2360,11 +2360,20 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
         if k.waterloggable {
             waterloggable.insert(cell);
         }
-        // A waterlogged block's cell holds a real water source that spreads into
-        // its air neighbours — seed the flood from it, then classify
-        // the host block normally below (the cell itself stays occupied).
-        if k.waterlogged {
+        // What the block does to a flood ([`StateClass::flood_role`], the one
+        // reading the closure of a written fluid takes too, `mayhold::close`):
+        // a waterlogged block's cell holds a real water source that spreads
+        // into its air neighbours, and its host block is classified normally
+        // below (the cell itself stays occupied).
+        let role = k.flood_role();
+        if role.dams {
+            barriers.insert(cell);
+        }
+        if let Some(lava) = role.source {
             sources.insert(cell);
+            if lava {
+                lava_sources.insert(cell);
+            }
         }
         if k.material != delvewright_dsl::metrics::body::Material::Plain {
             material.insert(cell, k.material);
@@ -2378,22 +2387,16 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
             Collision::Fluid => {
                 // Water AND lava: a body stands on neither, so neither is `solid`.
                 // A water-only test dropped lava through to the default and made
-                // a lava surface into floor a route proof walks.
-                sources.insert(cell);
-                if k.lava {
-                    lava_sources.insert(cell);
-                }
+                // a lava surface into floor a route proof walks. Both are flood
+                // sources (`flood_role`, above).
             }
             // A climbable's cell is empty to a body (spec-0099); whether a body in
             // it climbs is `climb_holds`'s to say, below. A ladder dams water —
             // the pinned `FlowingFluid.canHoldAnyFluid` lists `LADDER` among the
             // blocks no fluid enters — and a vine does not: water flows into its
             // cell, and the flooded cell is then no climb.
-            Collision::Climbable => {
-                if k.ladder {
-                    barriers.insert(cell);
-                }
-            }
+            // (`flood_role`, above).
+            Collision::Climbable => {}
             // A pressure plate / tripwire / carpet / candle / torch / thin snow
             // drift is walkable floor decoration, not an obstacle — leave its
             // cell passable so the trap-trigger cell stays on the walkable path
@@ -2401,25 +2404,21 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
             // Air reaches this arm too, and its cell is likewise not a floor.
             Collision::Air | Collision::Thin(_) => {}
             Collision::OpensByHand => {
-                barriers.insert(cell);
                 if !open_gates.contains(&cell) {
                     use_gates.insert(cell); // closed: passable-with-use
                 } // open: a passable threshold (still dams water)
             }
             Collision::TallBarrier => {
-                barriers.insert(cell);
                 tall.insert(cell);
             }
             // A leaf that tips a body off stops a body and catches a fall, as a
             // full cube does; whether a body rests on it is the nav model's
             // standing rule, which reads `tipping`.
             Collision::Tips => {
-                barriers.insert(cell);
                 solid.insert(cell);
                 tipping.insert(cell);
             }
             class @ (Collision::PartialFloor(_) | Collision::FullCube) => {
-                barriers.insert(cell);
                 solid.insert(cell);
                 if let Collision::PartialFloor(h) = class {
                     partial.insert(cell, h);
@@ -2496,7 +2495,50 @@ struct StateClass {
     footprint: Option<delvewright_dsl::blockshape::Footprint16>,
 }
 
+/// **What a block state does to a flood**: whether it dams one (water never
+/// enters its cell), and whether its cell is a flood source — `Some(true)` for
+/// lava, `Some(false)` for water or a waterlogged block. The one reading the
+/// assembled occupancy ([`occupancy_over`]) and the closure of what a cell
+/// may hold (`mayhold::close`, spec-0148 §6.2) take, so the two cannot
+/// disagree about which blocks a fluid passes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FloodRole {
+    /// Water does not enter the cell: every block that occupies its cell —
+    /// a full cube, a partial floor, a fence or wall, a gate (open or
+    /// closed), a tipping leaf — and a ladder (`FlowingFluid.canHoldAnyFluid`
+    /// lists `LADDER`).
+    pub(crate) dams: bool,
+    /// The cell holds a fluid that flows: `Some(true)` for lava.
+    pub(crate) source: Option<bool>,
+}
+
+/// [`FloodRole`] of one block state.
+pub(crate) fn flood_role(name: &str) -> FloodRole {
+    StateClass::of(name).flood_role()
+}
+
 impl StateClass {
+    /// [`FloodRole`] of the state.
+    fn flood_role(&self) -> FloodRole {
+        let dams = match self.collision {
+            Collision::Climbable => self.ladder,
+            Collision::OpensByHand
+            | Collision::TallBarrier
+            | Collision::Tips
+            | Collision::PartialFloor(_)
+            | Collision::FullCube => true,
+            Collision::Air | Collision::Thin(_) | Collision::Fluid => false,
+        };
+        let source = if self.collision == Collision::Fluid {
+            Some(self.lava)
+        } else if self.waterlogged {
+            Some(false)
+        } else {
+            None
+        };
+        FloodRole { dams, source }
+    }
+
     fn of(name: &str) -> StateClass {
         use delvewright_dsl::blockshape as bs;
         let collision = collision_class(name);

@@ -38,7 +38,7 @@ use delvewright_dsl::{DwCode, ExitTier};
 
 use crate::compiler::blockstate::BlockMap;
 use crate::compiler::failure::Failure;
-use crate::compiler::mayhold::{Write, runtime_writes};
+use crate::compiler::mayhold::Write;
 use crate::compiler::nav::{Footprint, World};
 use crate::compiler::plan::Plan;
 
@@ -696,7 +696,7 @@ pub fn check(
     entry: Option<[i32; 3]>,
     wave_seats: &BTreeMap<String, Vec<[i32; 3]>>,
 ) -> Result<SculkBinding, Failure> {
-    let writes = runtime_writes(plan);
+    let writes = crate::compiler::mayhold::account(plan);
     let (rest, refused) = check_rest(blocks, &writes);
     crate::note!(
         "sculk rest: {} acting sculk cell(s) of the assembled world and {} runtime write(s) \

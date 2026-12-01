@@ -886,6 +886,10 @@ impl<'a> Plan<'a> {
             )
         };
         region_events.extend(authored);
+        // spec-0148 §6.2: what the world's blocks do by themselves, derived
+        // once at the build, read on this branch as on every path.
+        let (frames, closing) = frame_events(&self.frames);
+        region_events.extend(frames);
         region_events.extend(self.shortcuts.iter().map(|sc| {
             RegionEvent::forced(sc.gate_region, RegionWrite::of_block(&sc.gate_block), 0)
         }));
@@ -905,6 +909,7 @@ impl<'a> Plan<'a> {
             &cp.loops,
         );
         events.unleaned = unleaned;
+        events.closure_frames = closing;
         (events, ancestors)
     }
 
