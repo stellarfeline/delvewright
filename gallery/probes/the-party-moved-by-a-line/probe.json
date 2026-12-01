@@ -8,7 +8,7 @@
     }
   ],
   "units": [
-    "put-party"
+    "Content.forms::put-party"
   ],
   "why": "A function moves the whole party into the vault. The story's own `teleport` seats each member on a cell of their own and keeps a member under a cutscene's camera; the line does neither, so it is refused and the story's verb is named. It refusal-proves the `put-party` form."
 }
