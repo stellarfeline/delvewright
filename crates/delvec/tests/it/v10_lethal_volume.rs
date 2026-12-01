@@ -1029,14 +1029,16 @@ const DEALT: &str = r#"{
   "dealt_by": "content"
 }"#;
 
-/// [`DEALT`], live once the keeper has been talked to.
+/// [`DEALT`], live until the keeper has been talked to: live while the door
+/// is shut, so the side door stays the only way past it and no way round the
+/// shut door opens (`DW1011`), as it would with the volume not yet live.
 const DEALT_STAGED: &str = r#"{
   "id": "lethal/the-burn",
   "region": { "anchor": "anchor/exit", "extent": [0, 0, 0] },
   "message": "The road ends at a floor of molten stone.",
   "damage_type": "fire",
   "shown_by": ["minecraft:magma_block"],
-  "when": { "requires_flags": ["flag/lit"] },
+  "when": { "forbids_flags": ["flag/lit"] },
   "dealt_by": "content"
 }"#;
 
@@ -1151,7 +1153,9 @@ fn a_staged_volume_the_content_deals_tags_under_its_gate() {
     let lines: Vec<&str> = caught.lines().collect();
     assert_eq!(lines[0], "tag @a remove dw_caught_the_burn");
     assert!(
-        lines[1].starts_with("execute if score ") && lines[1].contains(" run tag @a["),
+        lines[1].starts_with("execute unless score ")
+            && lines[1].contains(" dw.f_lit ")
+            && lines[1].contains(" run tag @a["),
         "the tag is given under the gate: {caught}"
     );
     let tpl = text(
