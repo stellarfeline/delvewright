@@ -728,6 +728,11 @@ pub struct EmittedCoverage {
     /// Lines that lay a block the model does not hold possible: the file,
     /// the line and the first such cell.
     pub uncovered: Vec<(String, String, [i32; 3])>,
+    /// Of the lines with a `space` clause, those a campaign's `content/`
+    /// shipped (spec-0148 §4.2), counted apart.
+    pub authored_space_lines: usize,
+    /// Of those, covered.
+    pub authored_covered: usize,
 }
 
 impl EmittedCoverage {
@@ -739,11 +744,16 @@ impl EmittedCoverage {
             .map(|(why, n)| format!("{n} {why}"))
             .collect();
         format!(
-            "emitted lines: {} vanilla function line(s), {} with a `space` clause; {} covered by \
-             the signal model, {} uncovered; excluded: {}",
+            "emitted lines: {} vanilla function line(s), {} with a `space` clause ({} emitted, {} \
+             authored); {} covered by the signal model ({} emitted, {} authored), {} uncovered; \
+             excluded: {}",
             self.lines,
             self.space_lines,
+            self.space_lines - self.authored_space_lines,
+            self.authored_space_lines,
             self.covered,
+            self.covered - self.authored_covered,
+            self.authored_covered,
             self.uncovered.len(),
             if ex.is_empty() {
                 "none".to_string()
@@ -760,6 +770,8 @@ impl EmittedCoverage {
             "lines": self.lines,
             "space_lines": self.space_lines,
             "covered": self.covered,
+            "authored_space_lines": self.authored_space_lines,
+            "authored_covered": self.authored_covered,
             "excluded": self.excluded,
             "uncovered": self.uncovered.iter().map(|(f, l, c)| json!({
                 "file": f, "line": l, "cell": c,
@@ -827,11 +839,13 @@ pub fn emitted_coverage(
     use crate::compiler::writes::{WriteClass, WriteTable};
     let table = WriteTable::pinned();
     let may = MayHold::new(blocks, writes);
+    let authored = crate::compiler::finished::Authored::of(out);
     let mut cov = EmittedCoverage::default();
     for (file, bytes) in out {
         if !file.ends_with(".mcfunction") || file.starts_with("packtest-datapack/") {
             continue;
         }
+        let by_content = authored.file(file).is_some();
         let Ok(text) = std::str::from_utf8(bytes) else {
             continue;
         };
@@ -853,6 +867,7 @@ pub fn emitted_coverage(
                 continue;
             }
             cov.space_lines += 1;
+            cov.authored_space_lines += usize::from(by_content);
             // The line's verdict: covered, uncovered at a cell, or excluded
             // for the first reason one of its clauses gave.
             let mut why: Option<&'static str> = None;
@@ -910,7 +925,10 @@ pub fn emitted_coverage(
             match (miss, why) {
                 (Some(c), _) => cov.uncovered.push((file.clone(), line.to_string(), c)),
                 (None, Some(w)) => *cov.excluded.entry(w).or_insert(0) += 1,
-                (None, None) => cov.covered += 1,
+                (None, None) => {
+                    cov.covered += 1;
+                    cov.authored_covered += usize::from(by_content);
+                }
             }
         }
     }

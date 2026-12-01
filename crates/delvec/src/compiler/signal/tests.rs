@@ -582,3 +582,40 @@ fn a_lever_planted_in_an_emitted_function_with_no_write_behind_it_reds() {
     assert!(cov.uncovered.is_empty(), "{}", cov.line());
     assert_eq!(cov.covered, 1);
 }
+
+/// **The model covers what ships, authored lines apart** (spec-0148 §4.2,
+/// acceptance criterion 7): a lever an authored function lays with no write
+/// behind it is uncovered and counted as authored; with the write the
+/// account reads behind it, it is covered and counted as authored.
+#[test]
+fn a_lever_planted_in_an_authored_function_with_no_write_behind_it_reds() {
+    let tree = crate::compiler::commands::CommandTree::pinned();
+    let blocks = map(&[([1, 2, 3], "minecraft:stone")]);
+    let mut out = tree_of("fill 0 0 0 1 1 1 minecraft:air\n");
+    let at = "datapack/data/x/function/open.mcfunction";
+    out.insert(
+        at.to_string(),
+        format!("setblock 1 2 3 {FLOOR_LEVER}\n").into_bytes(),
+    );
+    out.insert(
+        crate::compiler::authored::content::LEDGER.to_string(),
+        serde_json::to_vec(&serde_json::json!({
+            "rows": [{ "ships_at": at, "file": "content/function/open.mcfunction" }]
+        }))
+        .unwrap(),
+    );
+    let cov = emitted_coverage(&out, tree, &blocks, &[]);
+    eprintln!("{}", cov.line());
+    assert_eq!((cov.space_lines, cov.authored_space_lines), (2, 1));
+    assert_eq!(cov.uncovered.len(), 1, "{}", cov.line());
+    assert_eq!(cov.uncovered[0].0, at);
+    assert_eq!(cov.authored_covered, 0);
+    let w = Write {
+        region: ([1, 2, 3], [1, 2, 3]),
+        block: FLOOR_LEVER.to_string(),
+        label: "the content line".to_string(),
+    };
+    let cov = emitted_coverage(&out, tree, &blocks, std::slice::from_ref(&w));
+    assert!(cov.uncovered.is_empty(), "{}", cov.line());
+    assert_eq!((cov.covered, cov.authored_covered), (1, 1));
+}

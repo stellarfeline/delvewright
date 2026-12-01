@@ -71,6 +71,7 @@ mod content_copy;
 mod content_gallery;
 mod content_hazard;
 mod content_kinds;
+mod content_space;
 mod continuity;
 mod crosshair;
 mod cutscene_rejoin;

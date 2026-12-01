@@ -858,57 +858,83 @@ fn check_batch_invariants(
     Ok(())
 }
 
-/// Every cell whose **block** a trap's hardware depends on, mapped to
-/// `(trap id, role)`. Content order (`plan.traps`) decides ties, so the message
-/// a colliding edit gets is deterministic.
-fn trap_hardware<'p>(plan: &'p Plan) -> BTreeMap<[i32; 3], (&'p str, &'static str)> {
-    let mut out: BTreeMap<[i32; 3], (&'p str, &'static str)> = BTreeMap::new();
+/// **Every cell whose block the engine placed and keeps** (spec-0148 §4.3),
+/// mapped to what it holds, in words: a trap's hardware (its trigger or hazard
+/// cell, its dispenser socket, its disarm affordance), a timed gate's region,
+/// a bonfire's rest object and every press block the compiler places. Content
+/// order decides ties, so a message is deterministic.
+///
+/// The one enumeration two doors read: the edit replay keeps a batch off these
+/// cells (`DW0352`), and an authored write over one is a write to the engine's
+/// own state (`DW1150`, `compiler::authored::space`).
+pub fn engine_kept(plan: &Plan) -> BTreeMap<[i32; 3], String> {
+    let mut out: BTreeMap<[i32; 3], String> = BTreeMap::new();
     for t in &plan.traps {
         out.entry(t.trigger_cell)
-            .or_insert((t.id.as_str(), "trigger/hazard"));
+            .or_insert_with(|| format!("trap `{}`'s trigger/hazard", t.id));
         if let Some(d) = t.dispenser {
-            out.entry(d).or_insert((t.id.as_str(), "dispenser socket"));
+            out.entry(d)
+                .or_insert_with(|| format!("trap `{}`'s dispenser socket", t.id));
         }
         if let Some(dis) = &t.disarm {
             out.entry(dis.via_cell)
-                .or_insert((t.id.as_str(), "disarm affordance"));
+                .or_insert_with(|| format!("trap `{}`'s disarm affordance", t.id));
         }
+    }
+    for g in &plan.timed_gates {
+        let (a, b) = g.gate_region;
+        let lo = [0, 1, 2].map(|i| a[i].min(b[i]));
+        let hi = [0, 1, 2].map(|i| a[i].max(b[i]));
+        for c in crate::compiler::assembled::region_cells(lo, hi) {
+            out.entry(c)
+                .or_insert_with(|| format!("timed gate `{}`'s region", g.id));
+        }
+    }
+    for cp in plan.checkpoints.iter().filter(|c| c.rest) {
+        out.entry(cp.at)
+            .or_insert_with(|| format!("the rest object of the bonfire at `{}`", cp.anchor));
+    }
+    for p in plan.presses().iter().filter(|p| p.places_block) {
+        out.entry(p.cell)
+            .or_insert_with(|| format!("the press block `{}` at `{}`", p.block, p.anchor));
     }
     out
 }
 
-/// **Trap-hardware integrity** (`DW0352`, map-editor audit). The runtime order
+/// **Engine-kept integrity** (`DW0352`, map-editor audit). The runtime order
 /// inside `setup_finish` is `world_edits` → … → `trap_setup`: an edit that
 /// filled or carved a trap's trigger, dispenser socket or disarm cell lands
 /// FIRST, and `trap_setup`'s `item replace block … container.0` then addresses
 /// a block that is no longer a container — which vanilla fails **silently**.
 /// The trap ships dead, its `DW0342` completability proof still green (that
 /// proof reasons about the *planned* hazard, not the surviving hardware). No
-/// geometry proof can see this, so it gets its own structural check.
+/// geometry proof can see this, so it gets its own structural check, over
+/// every cell the engine placed and keeps ([`engine_kept`]): a timed gate, a
+/// bonfire and a press block are the engine's in the same way.
 fn check_trap_hardware(
     plan: &Plan,
     bid: &str,
     batch_writes: &BTreeMap<[i32; 3], String>,
 ) -> Result<(), Failure> {
-    if plan.traps.is_empty() {
+    let kept = engine_kept(plan);
+    if kept.is_empty() {
         return Ok(());
     }
-    let hardware = trap_hardware(plan);
     for (cell, block) in batch_writes {
-        let Some((trap, role)) = hardware.get(cell) else {
+        let Some(what) = kept.get(cell) else {
             continue;
         };
         return Err(Failure {
             code: DW_EDIT_TRAP_HARDWARE,
             message: format!(
-                "world-edits batch `{bid}` writes `{block}` at [{}, {}, {}] — that cell is trap \
-                 `{trap}`'s {role}. `setup_finish` runs `world_edits` BEFORE `trap_setup`, so \
-                 this edit lands first and the trap is then wired into a block that is no \
-                 longer there: `item replace block … container.0` on a non-container fails \
-                 SILENTLY, and the delve ships a dead trap with every proof green (`DW0342` \
-                 proves the planned hazard, not the surviving hardware). Move the region off \
-                 the trap's trigger/dispenser/disarm cells, or re-anchor the trap; do NOT \
-                 assume the edit leaves the redstone intact",
+                "world-edits batch `{bid}` writes `{block}` at [{}, {}, {}] — that cell holds \
+                 {what}, a block the engine placed and keeps. `setup_finish` runs `world_edits` \
+                 BEFORE the engine sets its own blocks, so this edit lands first and the \
+                 engine's block then replaces it, or is wired into a block that is no longer \
+                 there: `item replace block … container.0` on a non-container fails SILENTLY, \
+                 and the delve ships a dead trap with every proof green (`DW0342` proves the \
+                 planned hazard, not the surviving hardware). Move the region off the cell, or \
+                 re-anchor the thing that keeps it; do NOT assume the edit leaves it intact",
                 cell[0], cell[1], cell[2]
             ),
         });

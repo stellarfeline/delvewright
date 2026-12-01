@@ -6,7 +6,8 @@
 //! source of a write enters it here.
 //!
 //! A cell a runtime write may lay a block in — a `fill-region`, a `set-block`,
-//! a `close-gate`, a timed gate, a laid way, a shortcut seal — can hold its
+//! a `close-gate`, a timed gate, a laid way, a shortcut seal, a line of the
+//! campaign's own content (spec-0148 §4.2) — can hold its
 //! as-placed block or any block any write lays there ([`possible`]). A proof
 //! that reads it judges every one of them at once: that is every configuration
 //! the derived-world sequence passes through and every order of its unforced
@@ -74,6 +75,20 @@ pub fn runtime_writes(plan: &Plan) -> Vec<Write> {
                     ev.fire_step
                 ),
             });
+        }
+    }
+    // spec-0148 §4.2: every block a campaign's own line may lay, read or
+    // bounded, whatever its certainty — a write that may never fire may still
+    // have fired.
+    for w in &plan.authored.writes {
+        for (region, _, block) in &w.writes {
+            if let Some(block) = block {
+                out.insert(Write {
+                    region: *region,
+                    block: block.clone(),
+                    label: format!("the content line {}", w.words()),
+                });
+            }
         }
     }
     for g in &plan.timed_gates {

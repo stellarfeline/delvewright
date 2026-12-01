@@ -753,6 +753,85 @@ pub fn check(
     (diags, b)
 }
 
+/// One authored function as the build reads it (spec-0148 §2): every line
+/// with its names expanded in the built world and where each expansion lies.
+#[derive(Clone, Debug)]
+pub struct ExpandedFunction {
+    /// The campaign-relative file.
+    pub rel: String,
+    /// The path under `content/function/`, with no extension.
+    pub path: String,
+    /// Every line, 1-based, expanded, with its names.
+    pub lines: Vec<(usize, String, Vec<names::Placed>)>,
+    /// Every line as written, in order.
+    pub raw_lines: Vec<String>,
+}
+
+/// **Everything a campaign's functions are entered by, expanded** in the
+/// built world: the functions, the function tags' values, and the
+/// advancements' and enchantments' calls ([`super::resources::calls`]). What
+/// the account of authored writes reads (`super::space::Account::read`).
+#[derive(Clone, Debug, Default)]
+pub struct Expanded {
+    /// Every function, in path order.
+    pub functions: Vec<ExpandedFunction>,
+    /// Every function tag, by its path, with its values as written.
+    pub tags: BTreeMap<String, Vec<String>>,
+    /// Every advancement's reward, as `(file, function id)`.
+    pub rewards: Vec<(String, String)>,
+    /// Every enchantment's `run_function`, as `(file, function id)`.
+    pub enchantments: Vec<(String, String)>,
+}
+
+/// **Read `content`'s functions and their doors at the build**, each name
+/// replaced by its expansion in `plan`'s world. A name that does not resolve
+/// is left as written: its refusal is the judgement's.
+pub fn expanded_functions(plan: &Plan, content: &Content) -> Expanded {
+    let (files, _) = readable(content);
+    let mut out = Expanded::default();
+    for f in &files {
+        let mut seen = BTreeMap::new();
+        let mut diags = Vec::new();
+        let (text, _, placed) = named_text(
+            f,
+            |k, id| names::expand(plan, k, id),
+            &mut seen,
+            &mut diags,
+            |_, _| String::new(),
+        );
+        match f.kind.dir {
+            "function" => out.functions.push(ExpandedFunction {
+                rel: f.rel.clone(),
+                path: f.path.clone(),
+                lines: placed_lines(&text, &placed)
+                    .into_iter()
+                    .map(|(n, l, p)| (n, l.to_string(), p))
+                    .collect(),
+                raw_lines: f.text.lines().map(str::to_string).collect(),
+            }),
+            kind @ ("tags/function" | "advancement" | "enchantment") => {
+                let Ok(v) = serde_json::from_str::<Value>(&text) else {
+                    continue;
+                };
+                let calls = super::resources::calls(kind, &v);
+                match kind {
+                    "tags/function" => {
+                        out.tags.insert(f.path.clone(), calls);
+                    }
+                    "advancement" => out
+                        .rewards
+                        .extend(calls.into_iter().map(|c| (f.rel.clone(), c))),
+                    _ => out
+                        .enchantments
+                        .extend(calls.into_iter().map(|c| (f.rel.clone(), c))),
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// **One line judged as a function line of `c`'s content** (spec-0144 §5),
 /// the engine's prefixes as its reserved names: what a condition's clause is
 /// judged by (spec-0145 §2), so one rule keeps one code whichever door raised
