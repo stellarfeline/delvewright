@@ -292,7 +292,7 @@ pub fn fix_stances<'p>(
         // spec-0148 §7.2: each block a `when` step sets by a use or a shot
         // is set from a stance of its own, except a value that lapses where
         // the step has a stand: that one is pressed from the stand.
-        let entries = entry_stances(plan, world);
+        let entries = entry_stances(plan, world, &m);
         m.extend(entries);
         m
     })
@@ -300,44 +300,79 @@ pub fn fix_stances<'p>(
 
 /// **Where each block a `when` step sets is set from** (spec-0148 §7.2),
 /// keyed by [`crate::compiler::plan::EntrySet::stance_key`]: for a `use`, the
-/// cell of the walk region from where the party begins whose eye reaches the
-/// block within a block's interaction reach and sees it
-/// ([`super::stance_cells`], the one question a press is judged by), nearest
-/// the block, ties by cell; for a `shot`, the [`shot_stance`]. A row with no
-/// such cell has none, for `compiler::entry::check` to name.
-pub fn entry_stances(plan: &Plan, world: &World) -> std::collections::BTreeMap<String, [i32; 3]> {
+/// cell whose eye reaches the block within a block's interaction reach and
+/// sees it ([`super::stance_cells`], the one question a press is judged by),
+/// nearest the block, ties by cell; for a `shot`, the [`shot_stance`]. The
+/// cells are the ones the party walks to on the leg the route proof walks
+/// into the step, in that leg's world, as a `when`'s place is waited on
+/// ([`when_stances`]): a block in an area the party is carried to is set from
+/// where it stands there. Where the step has no such leg (it is carried to),
+/// the walk region from where the party begins decides. A row with no such
+/// cell has none, for `compiler::entry::check` to name.
+pub fn entry_stances(
+    plan: &Plan,
+    world: &World,
+    stances: &std::collections::BTreeMap<String, [i32; 3]>,
+) -> std::collections::BTreeMap<String, [i32; 3]> {
     use crate::compiler::plan::{EntrySet, Step};
     use delvewright_dsl::blockshape::PlayerInput;
     let mut out = std::collections::BTreeMap::new();
-    let rows: Vec<(String, &EntrySet)> = plan
+    let rows: Vec<(usize, String, &EntrySet)> = plan
         .critical_path
         .iter()
-        .filter_map(|s| match s {
+        .enumerate()
+        .filter_map(|(i, s)| match s {
             Step::When {
                 of, place, sets, ..
-            } => Some((of, place, sets)),
+            } => Some((i, of, place, sets)),
             _ => None,
         })
-        .flat_map(|(of, place, sets)| {
+        .flat_map(|(i, of, place, sets)| {
             sets.iter().enumerate().filter_map(move |(k, e)| {
                 let own = match e.input {
                     PlayerInput::Use | PlayerInput::Shot => !(e.lapses() && place.is_some()),
                     _ => false,
                 };
-                own.then(|| (EntrySet::stance_key(of, k), e))
+                own.then(|| (i, EntrySet::stance_key(of, k), e))
             })
         })
         .collect();
     if rows.is_empty() {
         return out;
     }
-    let walk = start_walk(plan, world);
-    for (key, e) in rows {
-        let at = match e.input {
-            PlayerInput::Shot => shot_stance(world, &walk, e.cell).map(|s| s.cell),
-            _ => entry_use_stance(world, &walk, e.cell),
+    let start = start_walk(plan, world);
+    let positions = super::route::walked_positions_of(
+        plan.campaign_start().map(|(_, pos)| pos),
+        &plan.critical_path,
+        &plan.critical_path_transport,
+        Some(stances),
+    );
+    for (step, key, e) in rows {
+        // The leg the route proof walks into this step, in that leg's world.
+        let leg = positions
+            .windows(2)
+            .find(|p| p[1].src_step == step && !p[1].transport_before)
+            .map(|p| {
+                let st = world.walked_leg_region_state(
+                    &plan.region_events,
+                    &|g, s| plan.gate_fired_before(g, s),
+                    p[0].src_step,
+                    step,
+                );
+                let leg_world = (!st.is_empty()).then(|| world.with_region_state(&st));
+                let w = leg_world.as_ref().unwrap_or(world);
+                let walk = w.walk_region(&[p[0].pos]);
+                (leg_world, walk)
+            });
+        let (w, walk): (&World, &BTreeSet<[i32; 3]>) = match &leg {
+            Some((lw, walk)) => (lw.as_ref().unwrap_or(world), walk),
+            None => (world, &start),
         };
-        if let Some(c) = at {
+        let at = |w: &World, walk: &BTreeSet<[i32; 3]>| match e.input {
+            PlayerInput::Shot => shot_stance(w, walk, e.cell).map(|s| s.cell),
+            _ => entry_use_stance(w, walk, e.cell),
+        };
+        if let Some(c) = at(w, walk).or_else(|| at(world, &start)) {
             out.insert(key, c);
         }
     }
