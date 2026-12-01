@@ -2409,12 +2409,10 @@ fn emit_all(
             })?;
             // DW0984, widened (spec-0149 §13): each trial pack's helpers run
             // in the delve's own contexts, so their chains are measured over
-            // the shipped datapack with the packs beside it.
-            let mut view: BuildOutput = out
-                .iter()
-                .filter(|(k, _)| k.starts_with("datapack/"))
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect();
+            // the whole tree with the packs beside it — the tree, not the
+            // datapack alone, since the populations that bound a fork over
+            // the engine's bodies are confirmed from the records beside it.
+            let mut view: BuildOutput = out.clone();
             view.extend(written.files.iter().map(|(k, v)| (k.clone(), v.clone())));
             crate::compiler::chain::check(&view, &authored).map_err(|e| {
                 BuildFailure::Diagnostic {
