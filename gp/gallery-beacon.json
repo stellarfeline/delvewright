@@ -1,0 +1,72 @@
+{
+  "prefab_id": "prefab/gallery-beacon",
+  "structure": {
+    "file": "gallery-beacon.nbt",
+    "id": "gallery-beacon",
+    "size": [
+      10,
+      10,
+      10
+    ],
+    "data_version": 4671,
+    "generator": "crates/delvec/src/grammar"
+  },
+  "anchors": {},
+  "connectors": [],
+  "lighting": {
+    "profile": "unmeasured"
+  },
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset, derived from a grammar program in this repository. No third-party material is ingested at expansion time; the generator itself is a port credited in docs/ACKNOWLEDGEMENTS.md.",
+    "provenance": "Generated deterministically by crates/delvec/src/grammar (spec-0027) from grammar program \"gallery-beacon\" with floor=minecraft:polished_andesite, wall=minecraft:polished_blackstone_bricks, 11 run(s) of cells the place does not own voided (sha256:ef0092b34e3adab6a06005767067e50c84e7433fd069c635352fb0709129622e) at seed 73398202992705766 over a 10x10x10 region; ADR-0006: the inputs in `generated_by` regenerate this NBT byte for byte.",
+    "generated_by": {
+      "generator": "grammar",
+      "program": "gallery-beacon",
+      "program_hash": "sha256:ef0092b34e3adab6a06005767067e50c84e7433fd069c635352fb0709129622e",
+      "seed": 73398202992705766,
+      "region": [
+        10,
+        10,
+        10
+      ],
+      "roles": {
+        "floor": "minecraft:polished_andesite",
+        "wall": "minecraft:polished_blackstone_bricks"
+      }
+    }
+  },
+  "walk_y": 6,
+  "shown_faces": [
+    "east",
+    "north",
+    "south",
+    "up",
+    "west"
+  ],
+  "spatial_contract": {
+    "entry": "room",
+    "spaces": {
+      "room": {
+        "envelope": "enclosed",
+        "boxes": [
+          {
+            "from": [
+              1,
+              6,
+              1
+            ],
+            "to": [
+              8,
+              8,
+              8
+            ]
+          }
+        ]
+      }
+    },
+    "no_body": {},
+    "edges": []
+  }
+}

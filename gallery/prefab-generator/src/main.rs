@@ -5047,8 +5047,18 @@ const LONG_HALL_WORKS_Z: i32 = LONG_HALL_END_Z + LONG_HALL_ROOM_DEPTH;
 /// which only a line of the campaign's own content opens.
 const LONG_HALL_VAULT_Z: i32 = LONG_HALL_WORKS_Z + 17;
 
-/// Extent: the end room's width, its height, and porch to the works' far wall.
-const LONG_HALL_SIZE: [i32; 3] = [11, 7, LONG_HALL_WORKS_Z + LONG_HALL_WORKS_DEPTH + 1];
+/// The cistern (spec-0148): a room past the works' far wall, entered from the
+/// vault, where the story moves water — a trough it floods and drains beside
+/// a culvert the flood covers, and a pit it fills to lift the party to a
+/// ledge. Its near wall is the works' far wall.
+const LONG_HALL_CISTERN_Z: i32 = LONG_HALL_WORKS_Z + LONG_HALL_WORKS_DEPTH;
+
+/// The cistern's far wall is this many courses past its near wall.
+const LONG_HALL_CISTERN_DEPTH: i32 = 18;
+
+/// Extent: the end room's width, its height, and porch to the cistern's far
+/// wall.
+const LONG_HALL_SIZE: [i32; 3] = [11, 7, LONG_HALL_CISTERN_Z + LONG_HALL_CISTERN_DEPTH + 1];
 
 /// The yard's rail line (spec-0135 §7): twelve cells of level plain rail down
 /// the yard's west lane, a stone stop past its far end and one behind its first. The cart rests on
@@ -5411,18 +5421,65 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
         note: "the middle of the vault: the objective past the door the works' levers open",
         role: None,
     },
+    Anchor {
+        name: "anchor/cistern-landing",
+        pos: [5, 3, LONG_HALL_CISTERN_Z + 8],
+        facing: Some("south"),
+        trigger_block: None,
+        note: "the cistern's landing past the trough, at the lip of the pit: the party \
+               crosses the dry trough to stand here, and the story then floods the trough and \
+               fills the pit (spec-0148)",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/cistern-ledge",
+        pos: [5, 3, LONG_HALL_CISTERN_Z + 16],
+        facing: Some("south"),
+        trigger_block: None,
+        note: "the ledge across the pit, two courses over its floor and five cells past its \
+               lip: no body reaches it from the dry pit or the landing, and a body swims to it \
+               once the story has filled the pit",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/cistern-culvert",
+        pos: [1, 2, LONG_HALL_CISTERN_Z + 5],
+        facing: Some("south"),
+        trigger_block: None,
+        note: "the end of the low culvert beside the trough, roofed, open only to the trough: \
+               the trough's flood spreads into it, and only the story's drain uncovers it",
+        role: None,
+    },
 ];
 
 /// The long hall's region anchors: `(name, from, to, block, note)`, inclusive
 /// local corners. A region with a `block` is a gate the world holds shut.
-const LONG_HALL_REGIONS: &[(&str, [i32; 3], [i32; 3], Option<&str>, &str)] = &[(
-    "anchor/works-vault-door",
-    [5, 1, LONG_HALL_VAULT_Z],
-    [5, 2, LONG_HALL_VAULT_Z],
-    Some("minecraft:iron_bars"),
-    "the vault's barred door: no verb of the story opens it — one line of the \
+const LONG_HALL_REGIONS: &[(&str, [i32; 3], [i32; 3], Option<&str>, &str)] = &[
+    (
+        "anchor/works-vault-door",
+        [5, 1, LONG_HALL_VAULT_Z],
+        [5, 2, LONG_HALL_VAULT_Z],
+        Some("minecraft:iron_bars"),
+        "the vault's barred door: no verb of the story opens it — one line of the \
          campaign's own content, run when the levers read right, fills it with air",
-)];
+    ),
+    (
+        "anchor/cistern-trough",
+        [3, 2, LONG_HALL_CISTERN_Z + 4],
+        [9, 2, LONG_HALL_CISTERN_Z + 6],
+        None,
+        "the trough across the cistern, one course under its floor: the party crosses it \
+         dry, a line floods it, and a line drains it",
+    ),
+    (
+        "anchor/cistern-pit",
+        [1, 1, LONG_HALL_CISTERN_Z + 10],
+        [9, 2, LONG_HALL_CISTERN_Z + 14],
+        None,
+        "the pit between the landing and the ledge, two courses deep: a line fills it with \
+         water to the ledge's foot",
+    ),
+];
 
 fn build_long_hall() -> Structure {
     let mut cells: BTreeMap<[i32; 3], &'static str> = BTreeMap::new();
@@ -5579,6 +5636,51 @@ fn build_long_hall() -> Structure {
     );
     // The target in the vault wall, facing the works' length.
     fill([4, 3, vz], [4, 3, vz], "minecraft:target[power=0]");
+    // The cistern (spec-0148): past the works' far wall, entered from the
+    // vault by a doorway and two steps up onto a floor two courses higher.
+    let cz = LONG_HALL_CISTERN_Z;
+    let cistern_end = cz + LONG_HALL_CISTERN_DEPTH;
+    fill(
+        [0, 0, cz],
+        [10, 6, cistern_end],
+        "minecraft:deepslate_bricks",
+    );
+    fill([1, 3, cz + 1], [9, 5, cistern_end - 1], "minecraft:air");
+    fill([5, 1, cz], [5, 2, cz], "minecraft:air");
+    fill([4, 2, cz + 1], [6, 2, cz + 1], "minecraft:air");
+    fill([5, 3, cz], [5, 3, cz], "minecraft:air");
+    // The trough: one course under the floor, across all but the culvert's
+    // two columns, so water laid in it stands in it.
+    fill([3, 2, cz + 4], [9, 2, cz + 6], "minecraft:air");
+    // The culvert beside it: the same course, roofed, walled off from the
+    // floor at both ends, open only to the trough.
+    fill([1, 2, cz + 4], [2, 3, cz + 6], "minecraft:air");
+    fill(
+        [1, 4, cz + 4],
+        [2, 4, cz + 6],
+        "minecraft:polished_deepslate",
+    );
+    fill(
+        [1, 3, cz + 3],
+        [2, 4, cz + 3],
+        "minecraft:polished_deepslate",
+    );
+    fill(
+        [1, 3, cz + 7],
+        [2, 4, cz + 7],
+        "minecraft:polished_deepslate",
+    );
+    // The pit: two courses under the floor, the cistern's whole width, five
+    // cells from its lip to the ledge; one step down into it at its west
+    // corner, so a body that walks in walks out.
+    fill([1, 1, cz + 10], [9, 2, cz + 14], "minecraft:air");
+    fill([1, 2, cz + 9], [1, 2, cz + 9], "minecraft:air");
+    // Lanterns over the landing, the pit and the ledge, and in the culvert.
+    for z in [cz + 2, cz + 8, cz + 12, cz + 16] {
+        for x in [2, 8] {
+            fill([x, 5, z], [x, 5, z], "minecraft:lantern[hanging=true]");
+        }
+    }
     let mut palette = Palette::new();
     let blocks = cells
         .into_iter()

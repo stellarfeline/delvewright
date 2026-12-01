@@ -1,0 +1,56 @@
+{
+  "prefab_id": "prefab/gallery-annex-entry",
+  "structure": {
+    "file": "gallery-annex-entry.nbt",
+    "id": "gallery-annex-entry",
+    "size": [
+      7,
+      8,
+      7
+    ],
+    "data_version": 4671,
+    "generator": "gallery/prefab-generator (gallery-prefab-gen)"
+  },
+  "anchors": {
+    "anchor/annex-threshold": {
+      "pos": [
+        3,
+        3,
+        3
+      ],
+      "note": "where the annex is entered — the entry tile's floor centre",
+      "role": "entry"
+    }
+  },
+  "connectors": [
+    {
+      "name": "gallery:socket",
+      "target": "gallery:socket",
+      "local_pos": [
+        3,
+        3,
+        6
+      ],
+      "facing": "south",
+      "opening": [
+        3,
+        3
+      ],
+      "joint": "aligned"
+    }
+  ],
+  "lighting": {
+    "profile": "lit",
+    "measured_min_light": 8,
+    "measured": "2026-08-20",
+    "method": "derived: two ceiling-hung lanterns on the diagonal of a 5 x 4 x 5 interior, the same mounting as the hall's grid — the darkest floor cell is seven blocks of open air from the nearer of them"
+  },
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset (pipeline-code license per prefabs/LICENSE-ASSETS.md). No third-party material ingested.",
+    "provenance": "Generated deterministically by gallery/prefab-generator (ADR-0006); regenerating yields byte-identical NBT and metadata."
+  },
+  "waterline_y": 2,
+  "walk_y": 3
+}

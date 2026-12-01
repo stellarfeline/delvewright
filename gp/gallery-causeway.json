@@ -1,0 +1,360 @@
+{
+  "prefab_id": "prefab/gallery-causeway",
+  "structure": {
+    "file": "gallery-causeway.nbt",
+    "id": "gallery-causeway",
+    "size": [
+      10,
+      16,
+      25
+    ],
+    "data_version": 4671,
+    "generator": "crates/delvec/src/grammar"
+  },
+  "anchors": {
+    "anchor/causeway-crow": {
+      "pos": [
+        7,
+        13,
+        10
+      ],
+      "facing": "north",
+      "resolves_to": "space:crow"
+    },
+    "anchor/node-causeway": {
+      "pos": [
+        4,
+        9,
+        15
+      ],
+      "facing": "north",
+      "resolves_to": "space:room"
+    }
+  },
+  "connectors": [],
+  "lighting": {
+    "profile": "lit",
+    "measured_min_light": 5,
+    "measured": "",
+    "method": "static light estimate (delvec prefab, the compiler's block+sky flood): min over 227 floor cell(s) reachable on foot from 63 ground-level entry cell(s), of 239 standable in the region box; the piece stands in open air, so sky light enters through its openings. Taken at effective sky 4 (a clear night, the darkest the engine models); under full daylight (sky 15) the same minimum is 8. NOT a live-server probe; dark_threshold=3. Re-probe live for borderline pieces."
+  },
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset, derived from a grammar program in this repository. No third-party material is ingested at expansion time; the generator itself is a port credited in docs/ACKNOWLEDGEMENTS.md.",
+    "provenance": "Generated deterministically by crates/delvec/src/grammar (spec-0027) from grammar program \"gallery-causeway\" with floor=minecraft:polished_andesite, wall=minecraft:polished_blackstone_bricks, 25 run(s) of cells the place does not own voided (sha256:15ad23ad3ca7b4d0b89c2de4434a68de484f8f20fe81ea4b1768ba2bc81a0407) at seed 14831331710683107225 over a 10x16x25 region; ADR-0006: the inputs in `generated_by` regenerate this NBT byte for byte.",
+    "generated_by": {
+      "generator": "grammar",
+      "program": "gallery-causeway",
+      "program_hash": "sha256:15ad23ad3ca7b4d0b89c2de4434a68de484f8f20fe81ea4b1768ba2bc81a0407",
+      "seed": 14831331710683107225,
+      "region": [
+        10,
+        16,
+        25
+      ],
+      "roles": {
+        "floor": "minecraft:polished_andesite",
+        "wall": "minecraft:polished_blackstone_bricks"
+      }
+    }
+  },
+  "walk_y": 9,
+  "shown_faces": [
+    "east",
+    "south",
+    "up",
+    "west"
+  ],
+  "spatial_contract": {
+    "entry": "room",
+    "spaces": {
+      "crow": {
+        "envelope": "open",
+        "boxes": [
+          {
+            "from": [
+              7,
+              13,
+              10
+            ],
+            "to": [
+              7,
+              14,
+              12
+            ]
+          },
+          {
+            "from": [
+              8,
+              13,
+              10
+            ],
+            "to": [
+              8,
+              14,
+              15
+            ]
+          }
+        ]
+      },
+      "lookout": {
+        "envelope": "open",
+        "boxes": [
+          {
+            "from": [
+              7,
+              11,
+              13
+            ],
+            "to": [
+              7,
+              12,
+              14
+            ]
+          },
+          {
+            "from": [
+              7,
+              11,
+              15
+            ],
+            "to": [
+              7,
+              11,
+              15
+            ]
+          }
+        ]
+      },
+      "room": {
+        "envelope": "open",
+        "boxes": [
+          {
+            "from": [
+              1,
+              9,
+              1
+            ],
+            "to": [
+              5,
+              14,
+              23
+            ]
+          },
+          {
+            "from": [
+              6,
+              9,
+              1
+            ],
+            "to": [
+              6,
+              14,
+              14
+            ]
+          },
+          {
+            "from": [
+              6,
+              9,
+              16
+            ],
+            "to": [
+              6,
+              14,
+              23
+            ]
+          },
+          {
+            "from": [
+              6,
+              12,
+              15
+            ],
+            "to": [
+              6,
+              14,
+              15
+            ]
+          },
+          {
+            "from": [
+              7,
+              9,
+              0
+            ],
+            "to": [
+              8,
+              14,
+              9
+            ]
+          },
+          {
+            "from": [
+              7,
+              9,
+              16
+            ],
+            "to": [
+              8,
+              14,
+              18
+            ]
+          },
+          {
+            "from": [
+              7,
+              9,
+              20
+            ],
+            "to": [
+              8,
+              14,
+              23
+            ]
+          },
+          {
+            "from": [
+              8,
+              9,
+              19
+            ],
+            "to": [
+              8,
+              14,
+              19
+            ]
+          }
+        ]
+      }
+    },
+    "no_body": {},
+    "edges": [
+      {
+        "a": "room",
+        "b": "exterior",
+        "class": "walk",
+        "rise": 0,
+        "via": {
+          "region": "causeway-front",
+          "boxes": [
+            {
+              "from": [
+                1,
+                9,
+                0
+              ],
+              "to": [
+                5,
+                14,
+                0
+              ]
+            },
+            {
+              "from": [
+                6,
+                9,
+                0
+              ],
+              "to": [
+                6,
+                14,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "a": "room",
+        "b": "lookout",
+        "class": "climb",
+        "rise": 2,
+        "via": {
+          "region": "lookout-ladder",
+          "boxes": [
+            {
+              "from": [
+                6,
+                9,
+                15
+              ],
+              "to": [
+                6,
+                10,
+                15
+              ]
+            },
+            {
+              "from": [
+                6,
+                11,
+                15
+              ],
+              "to": [
+                6,
+                11,
+                15
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "a": "lookout",
+        "b": "crow",
+        "class": "climb",
+        "rise": 2,
+        "via": {
+          "region": "crow-ladder",
+          "boxes": [
+            {
+              "from": [
+                7,
+                12,
+                15
+              ],
+              "to": [
+                7,
+                12,
+                15
+              ]
+            },
+            {
+              "from": [
+                7,
+                13,
+                15
+              ],
+              "to": [
+                7,
+                13,
+                15
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "faces": [
+      {
+        "space": "room",
+        "class": "walk",
+        "dir": "north",
+        "opening": {
+          "from": [
+            1,
+            9,
+            0
+          ],
+          "to": [
+            6,
+            14,
+            0
+          ]
+        }
+      }
+    ]
+  }
+}

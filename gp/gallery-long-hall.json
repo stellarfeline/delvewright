@@ -1,0 +1,532 @@
+{
+  "prefab_id": "prefab/gallery-long-hall",
+  "structure_set": {
+    "base": "gallery-long-hall",
+    "size": [
+      11,
+      7,
+      207
+    ],
+    "part_max": 48,
+    "grid": [
+      1,
+      1,
+      5
+    ],
+    "data_version": 4671,
+    "generator": "gallery/prefab-generator (gallery-prefab-gen)",
+    "parts": [
+      {
+        "file": "gallery-long-hall.x0y0z0.nbt",
+        "id": "gallery-long-hall.x0y0z0",
+        "grid_index": [
+          0,
+          0,
+          0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "size": [
+          11,
+          7,
+          48
+        ]
+      },
+      {
+        "file": "gallery-long-hall.x0y0z1.nbt",
+        "id": "gallery-long-hall.x0y0z1",
+        "grid_index": [
+          0,
+          0,
+          1
+        ],
+        "offset": [
+          0,
+          0,
+          48
+        ],
+        "size": [
+          11,
+          7,
+          48
+        ]
+      },
+      {
+        "file": "gallery-long-hall.x0y0z2.nbt",
+        "id": "gallery-long-hall.x0y0z2",
+        "grid_index": [
+          0,
+          0,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          96
+        ],
+        "size": [
+          11,
+          7,
+          48
+        ]
+      },
+      {
+        "file": "gallery-long-hall.x0y0z3.nbt",
+        "id": "gallery-long-hall.x0y0z3",
+        "grid_index": [
+          0,
+          0,
+          3
+        ],
+        "offset": [
+          0,
+          0,
+          144
+        ],
+        "size": [
+          11,
+          7,
+          48
+        ]
+      },
+      {
+        "file": "gallery-long-hall.x0y0z4.nbt",
+        "id": "gallery-long-hall.x0y0z4",
+        "grid_index": [
+          0,
+          0,
+          4
+        ],
+        "offset": [
+          0,
+          0,
+          192
+        ],
+        "size": [
+          11,
+          7,
+          15
+        ]
+      }
+    ]
+  },
+  "anchors": {
+    "anchor/long-hall-porch": {
+      "pos": [
+        5,
+        1,
+        4
+      ],
+      "facing": "south",
+      "note": "where the party arrives in the long hall: the porch, the hall's mouth ahead",
+      "role": "entry"
+    },
+    "anchor/long-hall-slab": {
+      "pos": [
+        5,
+        2,
+        74
+      ],
+      "note": "the centre of the loop's slab: a bay's mouth, the passage's whole cross-section at ± [1, 1, 0]"
+    },
+    "anchor/long-hall-landing": {
+      "pos": [
+        5,
+        2,
+        68
+      ],
+      "note": "where the slab's centre lands: the mouth of the bay before it"
+    },
+    "anchor/long-hall-end": {
+      "pos": [
+        5,
+        1,
+        133
+      ],
+      "note": "the middle of the lit end room: the objective the party reaches once the loop lets it go"
+    },
+    "anchor/long-hall-cart": {
+      "pos": [
+        2,
+        1,
+        150
+      ],
+      "note": "the head of the yard's rail line: where the hall's minecart is seated (spec-0135)"
+    },
+    "anchor/long-hall-line-end": {
+      "pos": [
+        5,
+        1,
+        161
+      ],
+      "note": "the yard's middle lane abreast of the rail line's last cell, the groom in sight beyond it: where a rider who took the cart walks to after it (spec-0135)"
+    },
+    "anchor/long-hall-paddock": {
+      "pos": [
+        7,
+        1,
+        133
+      ],
+      "note": "the end room's east floor: where the race pig is seated, the paddock round it its bounds (spec-0135)"
+    },
+    "anchor/long-hall-winning-post": {
+      "pos": [
+        4,
+        1,
+        140
+      ],
+      "note": "the yard's mouth, down the middle lane from the paddock: where the pig's race ends (spec-0135)"
+    },
+    "anchor/long-hall-yard": {
+      "pos": [
+        4,
+        1,
+        146
+      ],
+      "note": "the yard's middle lane, half-way down it: the box the vehicles live in is centred here (spec-0135)"
+    },
+    "anchor/long-hall-slip": {
+      "pos": [
+        5,
+        2,
+        142
+      ],
+      "note": "the top of the basin's west rim at its near end: the boat is moored two cells east of it, on the water (spec-0135)"
+    },
+    "anchor/long-hall-near-rim": {
+      "pos": [
+        7,
+        2,
+        140
+      ],
+      "note": "the air over the basin's near rim, at its middle: the centre of the area a salmon is laid anywhere on (an `interact` over a `region`), `± [2, 0, 0]` the rim's whole top face"
+    },
+    "anchor/long-hall-far-bank": {
+      "pos": [
+        9,
+        1,
+        150
+      ],
+      "note": "the east wall's foot past the basin's far rim: where the sluice lever a rider rows to is set (spec-0135)"
+    },
+    "anchor/long-hall-crate": {
+      "pos": [
+        9,
+        2,
+        147
+      ],
+      "note": "the barrel afloat in the basin's far corner, one block over the water: the crate a rider opens from the boat's seat (spec-0135 §5)"
+    },
+    "anchor/long-hall-crate-alongside": {
+      "pos": [
+        8,
+        1,
+        146
+      ],
+      "note": "the water beside the floating crate: where the boat comes alongside it (spec-0135 §5)"
+    },
+    "anchor/long-hall-mid-basin": {
+      "pos": [
+        7,
+        1,
+        145
+      ],
+      "note": "the open water half-way down the basin, clear of the rims and the crate: where the spark's play rows the boat to before it comes ashore (spec-0147 §13)"
+    },
+    "anchor/long-hall-stable": {
+      "pos": [
+        7,
+        1,
+        154
+      ],
+      "note": "the east yard's floor: where the mare is seated, the stable round it her bounds (spec-0135)"
+    },
+    "anchor/long-hall-groom": {
+      "pos": [
+        9,
+        1,
+        161
+      ],
+      "facing": "west",
+      "note": "the east yard's far end, abreast of the rail line's last cell: where the groom stands, a ride on the mare away, and whom a rider off the cart walks up to (spec-0135)"
+    },
+    "anchor/long-hall-jenny": {
+      "pos": [
+        2,
+        1,
+        131
+      ],
+      "note": "the west lane by the door: where the donkey is seated (spec-0135)"
+    },
+    "anchor/long-hall-hen-run": {
+      "pos": [
+        2,
+        1,
+        138
+      ],
+      "note": "the west lane's middle: where the yard's hen is loosed, a ride on the donkey away (spec-0135)"
+    },
+    "anchor/long-hall-down-the-hall": {
+      "pos": [
+        6,
+        1,
+        90
+      ],
+      "facing": "north",
+      "note": "a cell 16 courses past the slab, past the near field: where a probe posts a figure the jump moves too far"
+    },
+    "anchor/works-entry": {
+      "pos": [
+        5,
+        1,
+        166
+      ],
+      "facing": "south",
+      "note": "just inside the works, past the fence gate in the yard's far wall: where the party arrives and the works' own function first runs (spec-0148)"
+    },
+    "anchor/works-gate": {
+      "pos": [
+        5,
+        1,
+        164
+      ],
+      "facing": "south",
+      "note": "the fence gate in the yard's far wall: a hand opens it, and a line of the campaign's own content lays it open (spec-0148 §6.2, a door laid open)"
+    },
+    "anchor/works-lever-a": {
+      "pos": [
+        2,
+        1,
+        168
+      ],
+      "note": "the first of the works' three floor levers: thrown for the vault"
+    },
+    "anchor/works-lever-b": {
+      "pos": [
+        2,
+        1,
+        170
+      ],
+      "note": "the second of the works' three floor levers: thrown for the vault"
+    },
+    "anchor/works-lever-c": {
+      "pos": [
+        2,
+        1,
+        172
+      ],
+      "note": "the third of the works' three floor levers: left alone for the vault — nothing joins any lever to the door; a condition reads the three"
+    },
+    "anchor/works-target": {
+      "pos": [
+        4,
+        3,
+        181
+      ],
+      "facing": "north",
+      "note": "the target block set in the vault wall beside its door, facing the works' length: hit with an arrow from down the room (spec-0148 §7)"
+    },
+    "anchor/works-plate": {
+      "pos": [
+        5,
+        1,
+        175
+      ],
+      "note": "the stone plate in the middle of the works' floor: stood on, and nothing reads its signal (spec-0148 §7)"
+    },
+    "anchor/works-plate-b": {
+      "pos": [
+        7,
+        1,
+        175
+      ],
+      "note": "a second stone plate two cells east of the first: a probe asks one body to stand on both"
+    },
+    "anchor/works-urn": {
+      "pos": [
+        8,
+        1,
+        166
+      ],
+      "note": "the works' north-east corner: where a line sets a flower pot, another may keep it, and an offset line paves the floor under it"
+    },
+    "anchor/works-spring": {
+      "pos": [
+        2,
+        1,
+        175
+      ],
+      "note": "the head of the works' trough against the west wall: a line lays a water source here and it runs down the trough (spec-0148 §6.2)"
+    },
+    "anchor/works-sand": {
+      "pos": [
+        8,
+        3,
+        178
+      ],
+      "note": "two courses over the works' floor by the east wall: a line lays sand here and it falls to the floor (spec-0148 §6.2)"
+    },
+    "anchor/works-pen": {
+      "pos": [
+        9,
+        1,
+        172
+      ],
+      "note": "the boat pen against the east wall, walled two high: a boat a line makes here is solid and stays in its pen, off the way (spec-0148 §8.4)"
+    },
+    "anchor/works-dais-a": {
+      "pos": [
+        6,
+        1,
+        166
+      ],
+      "note": "one corner of the rug by the urn: lines lay it, re-lay it by a filter, and clone it"
+    },
+    "anchor/works-dais-b": {
+      "pos": [
+        7,
+        1,
+        167
+      ],
+      "note": "the rug's other corner"
+    },
+    "anchor/works-cage-a": {
+      "pos": [
+        7,
+        1,
+        185
+      ],
+      "note": "one corner of the vault's glass case, which a line raises on its faces"
+    },
+    "anchor/works-cage-b": {
+      "pos": [
+        9,
+        3,
+        187
+      ],
+      "note": "the case's other corner"
+    },
+    "anchor/works-moth": {
+      "pos": [
+        8,
+        2,
+        186
+      ],
+      "note": "inside the vault's glass case: a marker a line makes stands here, and a line sets a block wherever the marker is, inside the frame the campaign declares"
+    },
+    "anchor/works-rod": {
+      "pos": [
+        2,
+        1,
+        186
+      ],
+      "note": "the vault's south-west corner, on bare deepslate: where a line calls down lightning before anyone stands in the vault"
+    },
+    "anchor/works-vault": {
+      "pos": [
+        5,
+        1,
+        184
+      ],
+      "facing": "south",
+      "note": "the middle of the vault: the objective past the door the works' levers open"
+    },
+    "anchor/cistern-landing": {
+      "pos": [
+        5,
+        3,
+        196
+      ],
+      "facing": "south",
+      "note": "the cistern's landing past the trough, at the lip of the pit: the party crosses the dry trough to stand here, and the story then floods the trough and fills the pit (spec-0148)"
+    },
+    "anchor/cistern-ledge": {
+      "pos": [
+        5,
+        3,
+        204
+      ],
+      "facing": "south",
+      "note": "the ledge across the pit, two courses over its floor and five cells past its lip: no body reaches it from the dry pit or the landing, and a body swims to it once the story has filled the pit"
+    },
+    "anchor/cistern-culvert": {
+      "pos": [
+        1,
+        2,
+        193
+      ],
+      "facing": "south",
+      "note": "the end of the low culvert beside the trough, roofed, open only to the trough: the trough's flood spreads into it, and only the story's drain uncovers it"
+    },
+    "anchor/works-vault-door": {
+      "region": {
+        "from": [
+          5,
+          1,
+          181
+        ],
+        "to": [
+          5,
+          2,
+          181
+        ]
+      },
+      "block": "minecraft:iron_bars",
+      "note": "the vault's barred door: no verb of the story opens it — one line of the campaign's own content, run when the levers read right, fills it with air"
+    },
+    "anchor/cistern-trough": {
+      "region": {
+        "from": [
+          3,
+          2,
+          192
+        ],
+        "to": [
+          9,
+          2,
+          194
+        ]
+      },
+      "note": "the trough across the cistern, one course under its floor: the party crosses it dry, a line floods it, and a line drains it"
+    },
+    "anchor/cistern-pit": {
+      "region": {
+        "from": [
+          1,
+          1,
+          198
+        ],
+        "to": [
+          9,
+          2,
+          202
+        ]
+      },
+      "note": "the pit between the landing and the ledge, two courses deep: a line fills it with water to the ledge's foot"
+    }
+  },
+  "shown_faces": [
+    "down",
+    "east",
+    "north",
+    "south",
+    "up",
+    "west"
+  ],
+  "lighting": {
+    "profile": "lit",
+    "measured_min_light": 3,
+    "measured": "2026-10-06",
+    "method": "derived: a hanging soul lantern every 6-block bay, lanterns in the porch and the end room, a glowstone lintel over the exit"
+  },
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset (pipeline-code license per prefabs/LICENSE-ASSETS.md). No third-party material ingested.",
+    "provenance": "Generated deterministically by gallery/prefab-generator (ADR-0006), after the eldritch spike's station 4."
+  },
+  "walk_y": 1
+}

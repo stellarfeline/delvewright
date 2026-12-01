@@ -1,0 +1,152 @@
+{
+  "verdict": "pass",
+  "gates": [
+    {
+      "id": "blocks-exist",
+      "state": "pass",
+      "bound": 6,
+      "undecided": 0,
+      "detail": "6 block state(s), all present in Minecraft 1.21.11"
+    },
+    {
+      "id": "shape-complete",
+      "state": "pass",
+      "bound": 6,
+      "undecided": 0,
+      "detail": "6 placed block state(s), every shape-carrying (multipart) property written"
+    },
+    {
+      "id": "states-complete",
+      "state": "pass",
+      "bound": 6,
+      "undecided": 0,
+      "detail": "6 placed block state(s), every property of every block written"
+    },
+    {
+      "id": "oriented-fills",
+      "state": "pass",
+      "bound": 25,
+      "undecided": 0,
+      "detail": "25 fill(s) examined, 0 carrying block-state properties, 0 of those resolved out of the scope's own axis frame; every remaining orientation-sensitive one was judged against a turned frame, was under an `orientation` guard, or stands in a scope no rule reorients"
+    },
+    {
+      "id": "non-empty",
+      "state": "pass",
+      "bound": 1000,
+      "undecided": 0,
+      "detail": "808 filled cell(s) of 1000 in the region"
+    },
+    {
+      "id": "contract-well-formed",
+      "state": "pass",
+      "bound": 1,
+      "undecided": 0,
+      "detail": "1 space(s), 0 out-of-walk region(s) and 0 edge(s) hold together: no overlap, every opening on the boundary it claims"
+    },
+    {
+      "id": "contract-coverage",
+      "state": "pass",
+      "bound": 64,
+      "undecided": 0,
+      "detail": "every one of 64 standable cell(s) lies in a declared space, an out-of-walk region or a traversal edge's transit volume",
+      "empty_ok": "the place is scenery (`reached: false`), built to be seen and never entered, and none of the piece's 64 standable cell(s) is stood in: there is no floor for this gate to judge, and none is owed"
+    },
+    {
+      "id": "contract-closure",
+      "state": "pass",
+      "bound": 224,
+      "undecided": 0,
+      "detail": "224 boundary cell(s) examined; every one is accounted for"
+    },
+    {
+      "id": "contract-reachability",
+      "state": "pass",
+      "bound": 64,
+      "undecided": 0,
+      "detail": "every one of 64 standable cell(s) in declared space is reached from every standable cell of the entry space \"room\", which declares no way in through declared edges only"
+    },
+    {
+      "id": "contract-no-body-majority",
+      "state": "pass",
+      "bound": 64,
+      "undecided": 0,
+      "detail": "0 of 64 standable cell(s) are out of walk — the piece is mostly play space",
+      "empty_ok": "the place is scenery (`reached: false`), built to be seen and never entered, and none of the piece's 64 standable cell(s) is stood in: there is no floor for this gate to judge, and none is owed"
+    }
+  ],
+  "measurements": {
+    "filled_cells": 808,
+    "region_cells": 1000,
+    "distinct_states": 6,
+    "standable_cells": 64,
+    "footprint_area": 100,
+    "footprint_perimeter": 40,
+    "silhouette_complexity": 1.0,
+    "top_blocks": [
+      [
+        "minecraft:polished_blackstone_bricks",
+        0.6732673267326733
+      ],
+      [
+        "minecraft:structure_void",
+        0.16831683168316833
+      ],
+      [
+        "minecraft:polished_andesite",
+        0.07920792079207921
+      ],
+      [
+        "minecraft:spruce_planks",
+        0.06435643564356436
+      ],
+      [
+        "minecraft:sea_lantern",
+        0.01485148514851485
+      ]
+    ],
+    "stairs": 0,
+    "fluid_cells": 0,
+    "fluid_held_cells": 0,
+    "fluid_at_edge": 0,
+    "local_frame_fills": 0,
+    "reachability": {
+      "standable": 64,
+      "sheltered": 64,
+      "entry_cells": 0,
+      "reachable": 0,
+      "reachable_share": 0.0,
+      "unreachable_sheltered": 64,
+      "unreachable_open": 0,
+      "pockets": 1,
+      "largest_pockets": [
+        {
+          "cells": 64,
+          "sheltered": 64,
+          "min": [
+            1,
+            6,
+            1
+          ],
+          "max": [
+            8,
+            6,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "anchors": {},
+  "findings": [
+    "the contract declares one space and no edges: nothing about how a body moves through this piece is being claimed, so the edge and reachability obligations have almost nothing to prove",
+    "the reachability measurement found ZERO entry cells — no standable cell touches a side face of the region at grade, so there is nowhere for a body to walk in from and the measurement binds to nothing. The piece's 64 standable cell(s) form 1 component(s)",
+    "the program declared no anchors: nothing in a campaign can name a place inside this piece"
+  ],
+  "enumeration": [
+    "fall-in pockets (reach graph): 0 space(s) spanning more than two levels judged (none), 0 standable cell(s) reached in them, 0 pocket(s) a body cannot leave",
+    "gate `contract-edge-proof` is not emitted over this piece: the contract declares one space, so there is no interior edge that could have been proved: a room with a door makes no claim about moving BETWEEN spaces",
+    "gate `contract-no-body` is not emitted over this piece: the contract declares no out-of-walk region, and it does not need one: all 64 standable cell(s) lie in a declared space or a traversal edge's transit volume, so every piece of floor here is play space and §2.5 must walk a body to it",
+    "gate `contract-anchors` is not emitted over this piece: the piece declares no anchor, so no anchor can sit outside a declared element. Nothing in a campaign can name a place inside this piece either, which is a fact about the piece rather than a gate's verdict",
+    "gate `contract-exterior-faces` is not emitted over this piece: 0 exterior edge(s): the place is scenery, built to be seen and never entered, so the piece claims no way in"
+  ]
+}

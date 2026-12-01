@@ -1,0 +1,138 @@
+{
+  "verdict": "pass",
+  "gates": [
+    {
+      "id": "blocks-exist",
+      "state": "pass",
+      "bound": 4,
+      "undecided": 0,
+      "detail": "4 block state(s), all present in Minecraft 1.21.11"
+    },
+    {
+      "id": "shape-complete",
+      "state": "pass",
+      "bound": 4,
+      "undecided": 0,
+      "detail": "4 placed block state(s), every shape-carrying (multipart) property written"
+    },
+    {
+      "id": "states-complete",
+      "state": "pass",
+      "bound": 4,
+      "undecided": 0,
+      "detail": "4 placed block state(s), every property of every block written"
+    },
+    {
+      "id": "oriented-fills",
+      "state": "pass",
+      "bound": 9,
+      "undecided": 0,
+      "detail": "9 fill(s) examined, 4 carrying block-state properties, 0 of those resolved out of the scope's own axis frame; every remaining orientation-sensitive one was judged against a turned frame, was under an `orientation` guard, or stands in a scope no rule reorients"
+    },
+    {
+      "id": "non-empty",
+      "state": "pass",
+      "bound": 312,
+      "undecided": 0,
+      "detail": "107 filled cell(s) of 312 in the region"
+    },
+    {
+      "id": "contract-well-formed",
+      "state": "pass",
+      "bound": 3,
+      "undecided": 0,
+      "detail": "1 space(s), 0 out-of-walk region(s) and 2 edge(s) hold together: no overlap, every opening on the boundary it claims"
+    },
+    {
+      "id": "contract-coverage",
+      "state": "pass",
+      "bound": 46,
+      "undecided": 0,
+      "detail": "every one of 46 standable cell(s) lies in a declared space, an out-of-walk region or a traversal edge's transit volume"
+    },
+    {
+      "id": "contract-reachability",
+      "state": "pass",
+      "bound": 46,
+      "undecided": 0,
+      "detail": "every one of 46 standable cell(s) in declared space is reached from the mouth(s) of the entry space \"deck\"'s 2 way(s) in (38 cell(s)) through declared edges only"
+    },
+    {
+      "id": "contract-anchors",
+      "state": "pass",
+      "bound": 1,
+      "undecided": 0,
+      "detail": "1 anchor(s), every one landing in a contract element: 1 in a space"
+    },
+    {
+      "id": "contract-exterior-faces",
+      "state": "pass",
+      "bound": 2,
+      "undecided": 0,
+      "detail": "2 exterior edge(s) export 2 face(s): down walk, south walk"
+    },
+    {
+      "id": "contract-no-body-majority",
+      "state": "pass",
+      "bound": 46,
+      "undecided": 0,
+      "detail": "0 of 46 standable cell(s) are out of walk — the piece is mostly play space"
+    }
+  ],
+  "measurements": {
+    "filled_cells": 107,
+    "region_cells": 312,
+    "distinct_states": 4,
+    "standable_cells": 46,
+    "footprint_area": 77,
+    "footprint_perimeter": 42,
+    "silhouette_complexity": 1.1965860528261985,
+    "top_blocks": [
+      [
+        "minecraft:spruce_planks",
+        0.7102803738317757
+      ],
+      [
+        "minecraft:spruce_fence[east=false,north=false,south=false,waterlogged=false,west=false]",
+        0.2803738317757009
+      ],
+      [
+        "minecraft:ladder[facing=south,waterlogged=false]",
+        0.009345794392523364
+      ]
+    ],
+    "stairs": 0,
+    "fluid_cells": 0,
+    "fluid_held_cells": 0,
+    "fluid_at_edge": 0,
+    "local_frame_fills": 0,
+    "reachability": {
+      "standable": 46,
+      "sheltered": 0,
+      "entry_cells": 4,
+      "reachable": 46,
+      "reachable_share": 1.0,
+      "unreachable_sheltered": 0,
+      "unreachable_open": 0,
+      "pockets": 0,
+      "largest_pockets": []
+    }
+  },
+  "anchors": {
+    "anchor/node-gantry": [
+      2,
+      1,
+      8
+    ]
+  },
+  "findings": [],
+  "enumeration": [
+    "envelope: space \"deck\" is declared `open` — no boundary claim, 138 cell(s)",
+    "fall-in pockets (reach graph): 0 space(s) spanning more than two levels judged (none), 0 standable cell(s) reached in them, 0 pocket(s) a body cannot leave",
+    "exterior face: walk on the down side, via space \"deck\", 2 cell(s)",
+    "exterior face: walk on the south side, via space \"deck\", 6 cell(s)",
+    "gate `contract-closure` is not emitted over this piece: 0 of 1 space(s) declare an envelope closure examines; every space is open",
+    "gate `contract-edge-proof` is not emitted over this piece: the contract declares one space, so there is no interior edge that could have been proved: a room with a door makes no claim about moving BETWEEN spaces",
+    "gate `contract-no-body` is not emitted over this piece: the contract declares no out-of-walk region, and it does not need one: all 46 standable cell(s) lie in a declared space or a traversal edge's transit volume, so every piece of floor here is play space and §2.5 must walk a body to it"
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "prefab_id": "prefab/gallery-quay",
+  "structure": {
+    "file": "gallery-quay.nbt",
+    "id": "gallery-quay",
+    "size": [
+      8,
+      6,
+      8
+    ],
+    "data_version": 4671,
+    "generator": "gallery/prefab-generator (gallery-prefab-gen)"
+  },
+  "anchors": {
+    "quay-mooring": {
+      "pos": [
+        4,
+        3,
+        4
+      ],
+      "facing": "north",
+      "note": "where a body stands on the quay, clear of the tide pool"
+    }
+  },
+  "shown_faces": [
+    "east",
+    "north",
+    "south",
+    "west"
+  ],
+  "lighting": {
+    "profile": "lit",
+    "measured_min_light": 15,
+    "measured": "2026-09-07",
+    "method": "derived: four sea lanterns in the parapet corners, over a court open to the sky"
+  },
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset (pipeline-code license per prefabs/LICENSE-ASSETS.md). No third-party material ingested.",
+    "provenance": "Generated deterministically by gallery/prefab-generator (ADR-0006)."
+  },
+  "waterline_y": 2,
+  "walk_y": 3
+}

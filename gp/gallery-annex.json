@@ -1,0 +1,248 @@
+{
+  "prefab_id": "prefab/gallery-annex",
+  "structure": {
+    "file": "gallery-annex.nbt",
+    "id": "gallery-annex",
+    "size": [
+      20,
+      15,
+      20
+    ],
+    "data_version": 4671,
+    "generator": "crates/delvec/src/grammar"
+  },
+  "anchors": {
+    "anchor/annex-bench": {
+      "pos": [
+        14,
+        1,
+        14
+      ],
+      "facing": "west",
+      "resolves_to": "space:hall"
+    },
+    "anchor/annex-chute-leaf": {
+      "pos": [
+        18,
+        1,
+        11
+      ],
+      "facing": "north",
+      "resolves_to": "bar:seam-annex-chute"
+    },
+    "anchor/node-annex": {
+      "pos": [
+        4,
+        1,
+        8
+      ],
+      "facing": "east",
+      "resolves_to": "space:hall"
+    },
+    "anchor/seam-annex-chute": {
+      "region": {
+        "from": [
+          18,
+          1,
+          11
+        ],
+        "to": [
+          18,
+          3,
+          12
+        ]
+      },
+      "block": "minecraft:iron_bars[east=false,north=false,south=false,waterlogged=false,west=false]",
+      "resolves_to": "bar:seam-annex-chute"
+    }
+  },
+  "connectors": [],
+  "lighting": {
+    "profile": "dark",
+    "measured_min_light": 0,
+    "measured": "",
+    "method": "static light estimate (delvec prefab, the compiler's block+sky flood): min over 256 floor cell(s) reachable on foot from 15 ground-level entry cell(s), of 797 standable in the region box; every space this piece's spatial contract declares is `enclosed`, so no sky reaches it and the figure is its own block light. Taken at effective sky 0, which is the sky at every hour here, so there is no second and brighter figure to state. NOT a live-server probe; dark_threshold=3. Re-probe live for borderline pieces."
+  },
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset, derived from a grammar program in this repository. No third-party material is ingested at expansion time; the generator itself is a port credited in docs/ACKNOWLEDGEMENTS.md.",
+    "provenance": "Generated deterministically by crates/delvec/src/grammar (spec-0027) from grammar program \"gallery-annex\" with handed/datum-y=1, handed/roof/eaves=1, handed/roof/lid-y=5, handed/roof/top-y=14, handed/seam/annex-arch/y0=1, handed/seam/annex-arch/y1=3, handed/seam/annex-arch/z0=3, handed/seam/annex-arch/z1=4, handed/seam/annex-chute/y0=1, handed/seam/annex-chute/y1=3, handed/seam/annex-chute/z0=11, handed/seam/annex-chute/z1=12, floor=minecraft:polished_andesite, furniture=minecraft:chiseled_stone_bricks, wall=minecraft:polished_blackstone_bricks, 15 run(s) of cells the place does not own voided (sha256:aabaa589c242363c4bc8615f2fd24c16cc4f6a9ad7e5c4188db68f9a48e279b1) at seed 11385675255756777667 over a 20x15x20 region; ADR-0006: the inputs in `generated_by` regenerate this NBT byte for byte.",
+    "generated_by": {
+      "generator": "grammar",
+      "program": "gallery-annex",
+      "program_hash": "sha256:aabaa589c242363c4bc8615f2fd24c16cc4f6a9ad7e5c4188db68f9a48e279b1",
+      "seed": 11385675255756777667,
+      "region": [
+        20,
+        15,
+        20
+      ],
+      "params": {
+        "handed/datum-y": 1,
+        "handed/roof/eaves": 1,
+        "handed/roof/lid-y": 5,
+        "handed/roof/top-y": 14,
+        "handed/seam/annex-arch/y0": 1,
+        "handed/seam/annex-arch/y1": 3,
+        "handed/seam/annex-arch/z0": 3,
+        "handed/seam/annex-arch/z1": 4,
+        "handed/seam/annex-chute/y0": 1,
+        "handed/seam/annex-chute/y1": 3,
+        "handed/seam/annex-chute/z0": 11,
+        "handed/seam/annex-chute/z1": 12
+      },
+      "roles": {
+        "floor": "minecraft:polished_andesite",
+        "furniture": "minecraft:chiseled_stone_bricks",
+        "wall": "minecraft:polished_blackstone_bricks"
+      }
+    }
+  },
+  "walk_y": 1,
+  "shown_faces": [
+    "north",
+    "south",
+    "up",
+    "west"
+  ],
+  "spatial_contract": {
+    "entry": "hall",
+    "spaces": {
+      "hall": {
+        "envelope": "enclosed",
+        "boxes": [
+          {
+            "from": [
+              2,
+              1,
+              2
+            ],
+            "to": [
+              16,
+              3,
+              17
+            ]
+          },
+          {
+            "from": [
+              17,
+              1,
+              11
+            ],
+            "to": [
+              17,
+              3,
+              12
+            ]
+          }
+        ]
+      }
+    },
+    "no_body": {
+      "roof": {
+        "reason": "the roof and the loft under it, which no one is meant to walk",
+        "boxes": [
+          {
+            "from": [
+              0,
+              5,
+              0
+            ],
+            "to": [
+              19,
+              14,
+              19
+            ]
+          }
+        ]
+      }
+    },
+    "edges": [
+      {
+        "a": "exterior",
+        "b": "hall",
+        "class": "walk",
+        "rise": 0,
+        "via": {
+          "region": "arch-way",
+          "boxes": [
+            {
+              "from": [
+                17,
+                1,
+                3
+              ],
+              "to": [
+                17,
+                3,
+                4
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "a": "hall",
+        "b": "exterior",
+        "class": "barred",
+        "rise": 0,
+        "bar": {
+          "region": "seam-annex-chute",
+          "boxes": [
+            {
+              "from": [
+                18,
+                1,
+                11
+              ],
+              "to": [
+                18,
+                3,
+                12
+              ]
+            }
+          ],
+          "block": "minecraft:iron_bars[east=false,north=false,south=false,waterlogged=false,west=false]"
+        }
+      }
+    ],
+    "faces": [
+      {
+        "space": "hall",
+        "class": "barred",
+        "dir": "east",
+        "opening": {
+          "from": [
+            18,
+            1,
+            11
+          ],
+          "to": [
+            18,
+            3,
+            12
+          ]
+        }
+      },
+      {
+        "space": "hall",
+        "class": "walk",
+        "dir": "east",
+        "opening": {
+          "from": [
+            17,
+            1,
+            3
+          ],
+          "to": [
+            17,
+            3,
+            4
+          ]
+        }
+      }
+    ],
+    "no_body_majority_ack": "a building that owns its outside owns its roof, and a pitched roof is more standable surface than the room under it; nobody walks it"
+  }
+}

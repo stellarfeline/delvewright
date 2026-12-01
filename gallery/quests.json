@@ -656,6 +656,15 @@
             }
           }
         ]
+      },
+      {
+        "function": "annex/drift",
+        "note": "The annex is a place nobody must walk: the frame is the whole place, by its id.",
+        "within": [
+          {
+            "place": "area/annex"
+          }
+        ]
       }
     ],
     "guidance": {
@@ -1849,6 +1858,10 @@
               "actor": "actor/hall-usher"
             },
             "function": "count/bow",
+            "type": "run"
+          },
+          {
+            "function": "annex/drift",
             "type": "run"
           }
         ],
@@ -5273,6 +5286,51 @@
             "radius": 1,
             "title": "Reach the vault",
             "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/enter-the-vault"
+            ],
+            "anchor": "anchor/cistern-landing",
+            "happening": {
+              "text": "the party crosses the dry trough to the lip of the cistern's pit",
+              "verb": "arrives"
+            },
+            "hint": "A doorway in the vault's far wall opens on the cistern.",
+            "id": "obj/enter-the-cistern",
+            "radius": 1,
+            "title": "Enter the cistern",
+            "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/enter-the-cistern"
+            ],
+            "anchor": "anchor/cistern-ledge",
+            "happening": {
+              "text": "the party swims the filled pit and climbs onto the ledge",
+              "verb": "arrives"
+            },
+            "hint": "The water has risen to the foot of the ledge across the pit.",
+            "id": "obj/climb-to-the-ledge",
+            "radius": 1,
+            "title": "Swim to the ledge",
+            "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/climb-to-the-ledge"
+            ],
+            "anchor": "anchor/cistern-culvert",
+            "happening": {
+              "text": "the party walks into the culvert the drained trough uncovered",
+              "verb": "arrives"
+            },
+            "hint": "The trough has drained, and the low culvert beside it is clear.",
+            "id": "obj/walk-the-culvert",
+            "radius": 1,
+            "title": "Walk the culvert",
+            "type": "reach-anchor"
           }
         ],
         "on_complete": [],
@@ -5351,6 +5409,22 @@
             {
               "race": "race/round-the-paddock",
               "type": "start-race"
+            }
+          ],
+          "obj/climb-to-the-ledge": [
+            {
+              "function": "cistern/drain",
+              "type": "run"
+            }
+          ],
+          "obj/enter-the-cistern": [
+            {
+              "function": "cistern/flood",
+              "type": "run"
+            },
+            {
+              "function": "cistern/tide",
+              "type": "run"
             }
           ],
           "obj/enter-the-vault": [

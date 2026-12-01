@@ -1,0 +1,27 @@
+{
+  "prefab_id": "prefab/gallery-shard",
+  "structure": {
+    "file": "gallery-shard.nbt",
+    "id": "gallery-shard",
+    "size": [
+      3,
+      3,
+      3
+    ],
+    "data_version": 4671,
+    "generator": "gallery/prefab-generator (gallery-prefab-gen)"
+  },
+  "anchors": {},
+  "lighting": {
+    "profile": "lit",
+    "measured_min_light": 8,
+    "measured": "2026-08-20",
+    "method": "derived: a lantern on a solid 3-cube; never entered, only stamped"
+  },
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset (pipeline-code license per prefabs/LICENSE-ASSETS.md). No third-party material ingested.",
+    "provenance": "Generated deterministically by gallery/prefab-generator (ADR-0006)."
+  }
+}

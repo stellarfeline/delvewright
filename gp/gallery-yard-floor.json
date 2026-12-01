@@ -1,0 +1,21 @@
+{
+  "prefab_id": "prefab/gallery-yard-floor",
+  "structure": {
+    "file": "gallery-yard-floor.nbt",
+    "id": "gallery-yard-floor",
+    "size": [
+      8,
+      4,
+      8
+    ],
+    "data_version": 4671,
+    "generator": "gallery/prefab-generator (gallery-prefab-gen)"
+  },
+  "anchors": {},
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset (pipeline-code license per prefabs/LICENSE-ASSETS.md). No third-party material ingested.",
+    "provenance": "Generated deterministically by gallery/prefab-generator (ADR-0006)."
+  }
+}

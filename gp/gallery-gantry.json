@@ -1,0 +1,250 @@
+{
+  "prefab_id": "prefab/gallery-gantry",
+  "structure": {
+    "file": "gallery-gantry.nbt",
+    "id": "gallery-gantry",
+    "size": [
+      6,
+      4,
+      13
+    ],
+    "data_version": 4671,
+    "generator": "crates/delvec/src/grammar"
+  },
+  "anchors": {
+    "anchor/node-gantry": {
+      "pos": [
+        2,
+        1,
+        8
+      ],
+      "facing": "south",
+      "resolves_to": "space:deck"
+    }
+  },
+  "connectors": [],
+  "lighting": {
+    "profile": "lit",
+    "measured_min_light": 4,
+    "measured": "",
+    "method": "static light estimate (delvec prefab, the compiler's block+sky flood): min over 46 floor cell(s) reachable on foot from 18 ground-level entry cell(s), of 46 standable in the region box; the piece stands in open air, so sky light enters through its openings. Taken at effective sky 4 (a clear night, the darkest the engine models); under full daylight (sky 15) the same minimum is 15. NOT a live-server probe; dark_threshold=3. Re-probe live for borderline pieces."
+  },
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset, derived from a grammar program in this repository. No third-party material is ingested at expansion time; the generator itself is a port credited in docs/ACKNOWLEDGEMENTS.md.",
+    "provenance": "Generated deterministically by crates/delvec/src/grammar (spec-0027) from grammar program \"gallery-gantry\" with handed/datum-y=1 (sha256:627e9b22524dc0be21325b616778a8b7aecf6d24844abb2768dc3e7391ca4727) at seed 17691305255070695713 over a 6x4x13 region; ADR-0006: the inputs in `generated_by` regenerate this NBT byte for byte.",
+    "generated_by": {
+      "generator": "grammar",
+      "program": "gallery-gantry",
+      "program_hash": "sha256:627e9b22524dc0be21325b616778a8b7aecf6d24844abb2768dc3e7391ca4727",
+      "seed": 17691305255070695713,
+      "region": [
+        6,
+        4,
+        13
+      ],
+      "params": {
+        "handed/datum-y": 1
+      }
+    }
+  },
+  "walk_y": 1,
+  "shown_faces": [
+    "down",
+    "east",
+    "north",
+    "west"
+  ],
+  "spatial_contract": {
+    "entry": "deck",
+    "spaces": {
+      "deck": {
+        "envelope": "open",
+        "boxes": [
+          {
+            "from": [
+              1,
+              1,
+              1
+            ],
+            "to": [
+              4,
+              1,
+              11
+            ]
+          },
+          {
+            "from": [
+              1,
+              1,
+              12
+            ],
+            "to": [
+              1,
+              1,
+              12
+            ]
+          },
+          {
+            "from": [
+              1,
+              2,
+              1
+            ],
+            "to": [
+              4,
+              3,
+              11
+            ]
+          },
+          {
+            "from": [
+              1,
+              2,
+              12
+            ],
+            "to": [
+              1,
+              3,
+              12
+            ]
+          },
+          {
+            "from": [
+              4,
+              1,
+              12
+            ],
+            "to": [
+              4,
+              1,
+              12
+            ]
+          },
+          {
+            "from": [
+              4,
+              2,
+              12
+            ],
+            "to": [
+              4,
+              3,
+              12
+            ]
+          }
+        ]
+      }
+    },
+    "no_body": {},
+    "edges": [
+      {
+        "a": "deck",
+        "b": "exterior",
+        "class": "walk",
+        "rise": 0,
+        "via": {
+          "region": "gantry-ladder",
+          "boxes": [
+            {
+              "from": [
+                2,
+                0,
+                2
+              ],
+              "to": [
+                2,
+                0,
+                2
+              ]
+            },
+            {
+              "from": [
+                2,
+                0,
+                3
+              ],
+              "to": [
+                2,
+                0,
+                3
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "a": "deck",
+        "b": "exterior",
+        "class": "walk",
+        "rise": 0,
+        "via": {
+          "region": "perch-walk",
+          "boxes": [
+            {
+              "from": [
+                2,
+                1,
+                12
+              ],
+              "to": [
+                3,
+                1,
+                12
+              ]
+            },
+            {
+              "from": [
+                2,
+                2,
+                12
+              ],
+              "to": [
+                3,
+                3,
+                12
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "faces": [
+      {
+        "space": "deck",
+        "class": "walk",
+        "dir": "down",
+        "opening": {
+          "from": [
+            2,
+            0,
+            2
+          ],
+          "to": [
+            2,
+            0,
+            3
+          ]
+        }
+      },
+      {
+        "space": "deck",
+        "class": "walk",
+        "dir": "south",
+        "opening": {
+          "from": [
+            2,
+            1,
+            12
+          ],
+          "to": [
+            3,
+            3,
+            12
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "prefab_id": "prefab/gallery-dais",
+  "structure": {
+    "file": "gallery-dais.nbt",
+    "id": "gallery-dais",
+    "size": [
+      6,
+      7,
+      6
+    ],
+    "data_version": 4671,
+    "generator": "crates/delvec/src/grammar"
+  },
+  "anchors": {},
+  "connectors": [],
+  "lighting": {
+    "profile": "lit",
+    "measured_min_light": 4,
+    "measured": "",
+    "method": "static light estimate (delvec prefab, the compiler's block+sky flood): min over 36 floor cell(s) reachable on foot from 20 ground-level entry cell(s), of 36 standable in the region box; the piece stands in open air, so sky light enters through its openings. Taken at effective sky 4 (a clear night, the darkest the engine models); under full daylight (sky 15) the same minimum is 15. NOT a live-server probe; dark_threshold=3. Re-probe live for borderline pieces."
+  },
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset, derived from a grammar program in this repository. No third-party material is ingested at expansion time; the generator itself is a port credited in docs/ACKNOWLEDGEMENTS.md.",
+    "provenance": "Generated deterministically by crates/delvec/src/grammar (spec-0027) from grammar program \"gallery-dais\" with floor=minecraft:polished_andesite, 4 run(s) of cells the place does not own voided (sha256:11ad0a092bfce6c3cb302288153a5840374bb0aa09eecb129824f401ba953a1c) at seed 3895464123871647803 over a 6x7x6 region; ADR-0006: the inputs in `generated_by` regenerate this NBT byte for byte.",
+    "generated_by": {
+      "generator": "grammar",
+      "program": "gallery-dais",
+      "program_hash": "sha256:11ad0a092bfce6c3cb302288153a5840374bb0aa09eecb129824f401ba953a1c",
+      "seed": 3895464123871647803,
+      "region": [
+        6,
+        7,
+        6
+      ],
+      "roles": {
+        "floor": "minecraft:polished_andesite"
+      }
+    }
+  },
+  "walk_y": 4,
+  "shown_faces": [
+    "east",
+    "north",
+    "south",
+    "west"
+  ],
+  "spatial_contract": {
+    "entry": "room",
+    "spaces": {
+      "room": {
+        "envelope": "open",
+        "boxes": [
+          {
+            "from": [
+              0,
+              4,
+              0
+            ],
+            "to": [
+              5,
+              6,
+              5
+            ]
+          }
+        ]
+      }
+    },
+    "no_body": {},
+    "edges": []
+  }
+}

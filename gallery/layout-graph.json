@@ -216,6 +216,21 @@
         "node": "node/long-hall",
         "objective": "obj/hit-the-target",
         "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/enter-the-cistern",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/climb-to-the-ledge",
+        "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/walk-the-culvert",
+        "quest": "quest/long-hall"
       }
     ],
     "critical_path": [

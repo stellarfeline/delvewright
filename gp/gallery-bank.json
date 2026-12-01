@@ -1,0 +1,63 @@
+{
+  "prefab_id": "prefab/gallery-bank",
+  "structure": {
+    "file": "gallery-bank.nbt",
+    "id": "gallery-bank",
+    "size": [
+      24,
+      12,
+      24
+    ],
+    "data_version": 4671,
+    "generator": "gallery/prefab-generator (gallery-prefab-gen)"
+  },
+  "anchors": {
+    "anchor/bank-arrival": {
+      "pos": [
+        11,
+        4,
+        2
+      ],
+      "facing": "south",
+      "role": "entry",
+      "note": "just inside the way through the parapet — the cell a body arrives at"
+    },
+    "anchor/bank-court": {
+      "pos": [
+        11,
+        4,
+        11
+      ],
+      "facing": "north",
+      "note": "the middle of the court, where the warden of the bank stands"
+    },
+    "anchor/bank-corner": {
+      "pos": [
+        20,
+        4,
+        20
+      ],
+      "facing": "north",
+      "note": "the far corner of the bank, inside the parapet"
+    }
+  },
+  "shown_faces": [
+    "east",
+    "north",
+    "south",
+    "west"
+  ],
+  "lighting": {
+    "profile": "lit",
+    "measured_min_light": 15,
+    "measured": "2026-09-10",
+    "method": "derived: seven sea lanterns set in the parapet, over a court open to the sky"
+  },
+  "license": {
+    "source": "original",
+    "spdx": "GPL-3.0-or-later",
+    "note": "Original Delvewright project asset (pipeline-code license per prefabs/LICENSE-ASSETS.md). No third-party material ingested.",
+    "provenance": "Generated deterministically by gallery/prefab-generator (ADR-0006)."
+  },
+  "walk_y": 4
+}

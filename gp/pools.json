@@ -1,0 +1,42 @@
+{
+  "pools": {
+    "pool/gallery-annex": {
+      "members": [
+        {
+          "prefab": "prefab/gallery-annex-entry",
+          "weight": 1,
+          "role": "entry"
+        },
+        {
+          "prefab": "prefab/gallery-annex-cell",
+          "weight": 2,
+          "role": "connector"
+        },
+        {
+          "prefab": "prefab/gallery-annex-cell-b",
+          "weight": 1,
+          "role": "connector"
+        },
+        {
+          "prefab": "prefab/gallery-annex-end",
+          "weight": 1,
+          "role": "terminal"
+        }
+      ]
+    },
+    "pool/gallery-two-planes": {
+      "members": [
+        {
+          "prefab": "prefab/gallery-quay",
+          "weight": 1,
+          "role": "entry"
+        },
+        {
+          "prefab": "prefab/gallery-yard",
+          "weight": 1,
+          "role": "terminal"
+        }
+      ]
+    }
+  }
+}

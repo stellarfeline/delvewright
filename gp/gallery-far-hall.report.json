@@ -1,0 +1,245 @@
+{
+  "verdict": "pass",
+  "gates": [
+    {
+      "id": "blocks-exist",
+      "state": "pass",
+      "bound": 11,
+      "undecided": 0,
+      "detail": "11 block state(s), all present in Minecraft 1.21.11"
+    },
+    {
+      "id": "shape-complete",
+      "state": "pass",
+      "bound": 11,
+      "undecided": 0,
+      "detail": "11 placed block state(s), every shape-carrying (multipart) property written"
+    },
+    {
+      "id": "states-complete",
+      "state": "pass",
+      "bound": 11,
+      "undecided": 0,
+      "detail": "11 placed block state(s), every property of every block written"
+    },
+    {
+      "id": "oriented-fills",
+      "state": "pass",
+      "bound": 241,
+      "undecided": 0,
+      "detail": "241 fill(s) examined, 5 carrying block-state properties, 0 of those resolved out of the scope's own axis frame; every remaining orientation-sensitive one was judged against a turned frame, was under an `orientation` guard, or stands in a scope no rule reorients"
+    },
+    {
+      "id": "non-empty",
+      "state": "pass",
+      "bound": 6120,
+      "undecided": 0,
+      "detail": "2139 filled cell(s) of 6120 in the region"
+    },
+    {
+      "id": "contract-well-formed",
+      "state": "pass",
+      "bound": 15,
+      "undecided": 0,
+      "detail": "3 space(s), 1 out-of-walk region(s) and 11 edge(s) hold together: no overlap, every opening on the boundary it claims"
+    },
+    {
+      "id": "contract-coverage",
+      "state": "pass",
+      "bound": 488,
+      "undecided": 0,
+      "detail": "every one of 488 standable cell(s) lies in a declared space, an out-of-walk region or a traversal edge's transit volume"
+    },
+    {
+      "id": "contract-edge-proof",
+      "state": "pass",
+      "bound": 2,
+      "undecided": 0,
+      "detail": "2 interior edge(s) proved, each against its class and its declared rise"
+    },
+    {
+      "id": "contract-no-body",
+      "state": "pass",
+      "bound": 1,
+      "undecided": 0,
+      "detail": "1 out-of-walk region(s), every standable cell of every one earning a computed kind: 32 cell(s) facade"
+    },
+    {
+      "id": "contract-reachability",
+      "state": "pass",
+      "bound": 456,
+      "undecided": 0,
+      "detail": "every one of 456 standable cell(s) in declared space is reached from the mouth(s) of the entry space \"room\"'s 6 way(s) in (145 cell(s)) through declared edges only"
+    },
+    {
+      "id": "contract-anchors",
+      "state": "pass",
+      "bound": 4,
+      "undecided": 0,
+      "detail": "4 anchor(s), every one landing in a contract element: 1 in a bar, 3 in a space"
+    },
+    {
+      "id": "contract-exterior-faces",
+      "state": "pass",
+      "bound": 9,
+      "undecided": 0,
+      "detail": "9 exterior edge(s) export 9 face(s): west walk, down walk, north barred, north barred, north walk, north walk, north walk, south walk, south walk"
+    },
+    {
+      "id": "contract-no-body-majority",
+      "state": "pass",
+      "bound": 488,
+      "undecided": 0,
+      "detail": "32 of 488 standable cell(s) are out of walk — the piece is mostly play space"
+    }
+  ],
+  "measurements": {
+    "filled_cells": 2139,
+    "region_cells": 6120,
+    "distinct_states": 11,
+    "standable_cells": 488,
+    "footprint_area": 612,
+    "footprint_perimeter": 104,
+    "silhouette_complexity": 1.0509877084907764,
+    "top_blocks": [
+      [
+        "minecraft:polished_blackstone_bricks",
+        0.34315100514259
+      ],
+      [
+        "minecraft:polished_andesite",
+        0.22767648433847593
+      ],
+      [
+        "minecraft:spruce_planks",
+        0.18700327255726976
+      ],
+      [
+        "minecraft:structure_void",
+        0.16035530621785882
+      ],
+      [
+        "minecraft:sea_lantern",
+        0.05236091631603553
+      ]
+    ],
+    "stairs": 0,
+    "fluid_cells": 0,
+    "fluid_held_cells": 0,
+    "fluid_at_edge": 0,
+    "local_frame_fills": 0,
+    "reachability": {
+      "standable": 488,
+      "sheltered": 488,
+      "entry_cells": 0,
+      "reachable": 0,
+      "reachable_share": 0.0,
+      "unreachable_sheltered": 488,
+      "unreachable_open": 0,
+      "pockets": 4,
+      "largest_pockets": [
+        {
+          "cells": 441,
+          "sheltered": 441,
+          "min": [
+            1,
+            1,
+            1
+          ],
+          "max": [
+            32,
+            6,
+            16
+          ]
+        },
+        {
+          "cells": 32,
+          "sheltered": 32,
+          "min": [
+            1,
+            5,
+            7
+          ],
+          "max": [
+            32,
+            5,
+            7
+          ]
+        },
+        {
+          "cells": 12,
+          "sheltered": 12,
+          "min": [
+            8,
+            1,
+            1
+          ],
+          "max": [
+            11,
+            1,
+            3
+          ]
+        },
+        {
+          "cells": 3,
+          "sheltered": 3,
+          "min": [
+            4,
+            1,
+            1
+          ],
+          "max": [
+            4,
+            1,
+            3
+          ]
+        }
+      ]
+    }
+  },
+  "anchors": {
+    "anchor/loft-stair-leaf": [
+      22,
+      6,
+      0
+    ],
+    "anchor/node-far-hall": [
+      20,
+      1,
+      8
+    ],
+    "anchor/unlock-east-door": [
+      13,
+      1,
+      3
+    ],
+    "anchor/unlock-loft-stair": [
+      20,
+      1,
+      6
+    ]
+  },
+  "findings": [
+    "the reachability measurement found ZERO entry cells — no standable cell touches a side face of the region at grade, so there is nowhere for a body to walk in from and the measurement binds to nothing. The piece's 488 standable cell(s) form 4 component(s)"
+  ],
+  "enumeration": [
+    "envelope: space \"loft-landing\" is declared `open` — no boundary claim, 9 cell(s)",
+    "envelope: space \"loft-landing\" is declared `open` and 3 of its standable cell(s) have this piece's own blocks overhead ([21,6,1] [22,6,1] [23,6,1]) — a covered space, taken as declared; closure examines only the spaces declared `enclosed` or `open_top`",
+    "envelope: space \"room\" is declared `open` — no boundary claim, 1505 cell(s)",
+    "envelope: space \"room\" is declared `open` and 147 of its standable cell(s) have this piece's own blocks overhead ([1,1,1] [1,1,4] [1,1,5] [1,1,6] [2,1,1] [2,1,2] [2,1,3] [2,1,4] … (147 in all)) — a covered space, taken as declared; closure examines only the spaces declared `enclosed` or `open_top`",
+    "envelope: space \"south\" is declared `open` — no boundary claim, 2304 cell(s)",
+    "envelope: space \"south\" is declared `open` and 288 of its standable cell(s) have this piece's own blocks overhead ([1,1,8] [1,1,9] [1,1,10] [1,1,11] [1,1,12] [1,1,13] [1,1,14] [1,1,15] … (288 in all)) — a covered space, taken as declared; closure examines only the spaces declared `enclosed` or `open_top`",
+    "no_body \"screen-top\": facade — 32 standable cell(s), every one reached by the air outside the piece",
+    "fall-in pockets (reach graph): 0 space(s) spanning more than two levels judged (none), 0 standable cell(s) reached in them, 0 pocket(s) a body cannot leave",
+    "exterior face: walk on the west side, via space \"room\", 6 cell(s)",
+    "exterior face: walk on the down side, via space \"room\", 9 cell(s)",
+    "exterior face: barred on the north side, via space \"loft-landing\", 9 cell(s)",
+    "exterior face: barred on the north side, via space \"room\", 6 cell(s)",
+    "exterior face: walk on the north side, via space \"room\", 2 cell(s)",
+    "exterior face: walk on the north side, via space \"room\", 2 cell(s)",
+    "exterior face: walk on the north side, via space \"room\", 6 cell(s)",
+    "exterior face: walk on the south side, via space \"south\", 6 cell(s)",
+    "exterior face: walk on the south side, via space \"south\", 36 cell(s)",
+    "gate `contract-closure` is not emitted over this piece: 0 of 3 space(s) declare an envelope closure examines; every space is open"
+  ]
+}
