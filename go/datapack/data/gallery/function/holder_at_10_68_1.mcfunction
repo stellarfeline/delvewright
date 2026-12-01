@@ -1,1 +1,0 @@
-execute unless entity @e[tag=dw_holder_at_10_68_1] run summon minecraft:item_frame 10.5 68.5 1.5 {Facing:3b,Pos:[10.5d,68.5d,1.5d],block_pos:[I;10,68,1],Fixed:1b,Invulnerable:1b,ItemDropChance:1.0f,Tags:["dw_fixture","dw_holder","dw_holder_at_10_68_1"]}

@@ -1,2 +1,0 @@
-schedule function gallery:seq_trig_ferry_tiller_0_0 23t
-schedule function gallery:seq_trig_ferry_tiller_0_1 22t

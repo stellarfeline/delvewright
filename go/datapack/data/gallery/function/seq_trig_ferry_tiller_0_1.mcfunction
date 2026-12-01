@@ -1,1 +1,0 @@
-function gallery:teleport_3bdd9629936873ea

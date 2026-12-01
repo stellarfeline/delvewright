@@ -1,5 +1,0 @@
-execute if score @s dw.kl0_tokens matches 1 if score @s dw.kx0_tokens = #stk_x dw.sys if score @s dw.ky0_tokens = #stk_y dw.sys if score @s dw.kz0_tokens = #stk_z dw.sys run scoreboard players add #stk_ref dw.sys 1
-execute if score @s dw.kl1_tokens matches 1 if score @s dw.kx1_tokens = #stk_x dw.sys if score @s dw.ky1_tokens = #stk_y dw.sys if score @s dw.kz1_tokens = #stk_z dw.sys run scoreboard players add #stk_ref dw.sys 1
-execute if score @s dw.kl0_relics matches 1 if score @s dw.kx0_relics = #stk_x dw.sys if score @s dw.ky0_relics = #stk_y dw.sys if score @s dw.kz0_relics = #stk_z dw.sys run scoreboard players add #stk_ref dw.sys 1
-execute if score @s dw.kl0_toll matches 1 if score @s dw.kx0_toll = #stk_x dw.sys if score @s dw.ky0_toll = #stk_y dw.sys if score @s dw.kz0_toll = #stk_z dw.sys run scoreboard players add #stk_ref dw.sys 1
-execute if score @s dw.kl0_keepsake matches 1 if score @s dw.kx0_keepsake = #stk_x dw.sys if score @s dw.ky0_keepsake = #stk_y dw.sys if score @s dw.kz0_keepsake = #stk_z dw.sys run scoreboard players add #stk_ref dw.sys 1

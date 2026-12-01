@@ -1,2 +1,0 @@
-execute if score #party dw.qa_far_hall matches 1 unless score #party dw.mode matches 1 if score #party dw.o_clear_the_muster matches 1 if score #party dw.f_muster_cleared matches 1 unless score #party dw.f_hall_sealed matches 1 if score #party dw.s_labels_read matches ..9 unless score #party dw.o_take_the_bone matches 1 run function gallery:complete_o_take_the_bone
-advancement revoke @s only gallery:c_take_the_bone

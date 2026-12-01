@@ -1,1 +1,0 @@
-execute if score #party dw.f_hall_open matches 1 unless score #party dw.f_hall_sealed matches 1 if score #party dw.s_gallery_crossings matches ..1 unless score #party dw.f_hall_sealed matches 1 as @e[x=27,dx=2,y=74,dy=2,z=14,dz=0,tag=!dw_fixture,tag=!dw_cutscene] at @s run function gallery:loop_long_gallery

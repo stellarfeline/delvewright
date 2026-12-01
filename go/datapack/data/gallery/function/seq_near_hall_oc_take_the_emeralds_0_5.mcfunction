@@ -1,1 +1,0 @@
-function gallery:spawn_actor_hall_sentry

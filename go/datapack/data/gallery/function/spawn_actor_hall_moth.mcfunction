@@ -1,2 +1,0 @@
-execute unless entity @e[tag=dw_actor_hall_moth] run summon minecraft:bat 25.5 67.0 22.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:0b,DeathLootTable:"gallery:dw_drop/actor_hall_moth",Rotation:[90f,0f],Tags:["dw_actor","dw_actor_hall_moth","dw_pup_hall_moth"],CustomName:{fallback:"The Hall Moth",translate:"delve.gallery.actor.hall-moth.name"},CustomNameVisible:1b,attributes:[{id:"minecraft:knockback_resistance",base:1.0}]}
-function gallery:hb_max_actor_hall_moth

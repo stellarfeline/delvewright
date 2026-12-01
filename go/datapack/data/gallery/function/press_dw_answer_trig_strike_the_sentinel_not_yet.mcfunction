@@ -1,3 +1,0 @@
-advancement revoke @s only gallery:press_dw_answer_trig_strike_the_sentinel_not_yet
-function gallery:pst_trig_strike_the_sentinel
-execute if score #pst_trig_strike_the_sentinel dw.sys matches 0 unless entity @s[tag=dw_acted_trig_strike_the_sentinel] run function gallery:trig_dw_answer_trig_strike_the_sentinel_not_yet

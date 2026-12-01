@@ -1,5 +1,0 @@
-clear @s minecraft:glass_bottle[custom_data={dw_flask_empty:1b}]
-execute if entity @s[tag=dw_class_wanderer] run clear @s minecraft:potion[potion_contents={potion:"minecraft:water",custom_effects:[{id:"minecraft:night_vision",duration:200,amplifier:0}],custom_color:4159204}]
-execute if entity @s[tag=dw_class_wanderer] run give @s minecraft:potion[custom_name={"fallback":"Curator's Draught","italic":false,"translate":"delve.gallery.class.wanderer.kit.3.name"},potion_contents={potion:"minecraft:water",custom_effects:[{id:"minecraft:night_vision",duration:200,amplifier:0}],custom_color:4159204},use_remainder={id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{dw_flask_empty:1b}}}] 1
-execute if entity @s[tag=dw_class_warder] run clear @s minecraft:potion[potion_contents={potion:"minecraft:healing"}]
-execute if entity @s[tag=dw_class_warder] run give @s minecraft:potion[custom_name={"fallback":"Warder's Flask","italic":false,"translate":"delve.gallery.class.warder.kit.2.name"},potion_contents={potion:"minecraft:healing"},use_remainder={id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{dw_flask_empty:1b}}}] 2

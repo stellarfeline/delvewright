@@ -1,4 +1,0 @@
-execute if score @s dw.kl0_toll matches 1 if score @s dw.kx0_toll = #stk_x dw.sys if score @s dw.ky0_toll = #stk_y dw.sys if score @s dw.kz0_toll = #stk_z dw.sys run scoreboard players operation #stk_amt dw.sys += @s dw.kv0_toll
-execute if score @s dw.kl0_toll matches 1 if score @s dw.kx0_toll = #stk_x dw.sys if score @s dw.ky0_toll = #stk_y dw.sys if score @s dw.kz0_toll = #stk_z dw.sys run scoreboard players set #stk_got dw.sys 1
-execute if score @s dw.kl0_toll matches 1 if score @s dw.kx0_toll = #stk_x dw.sys if score @s dw.ky0_toll = #stk_y dw.sys if score @s dw.kz0_toll = #stk_z dw.sys run scoreboard players set @s dw.kv0_toll 0
-execute if score @s dw.kl0_toll matches 1 if score @s dw.kx0_toll = #stk_x dw.sys if score @s dw.ky0_toll = #stk_y dw.sys if score @s dw.kz0_toll = #stk_z dw.sys run scoreboard players set @s dw.kl0_toll 0

@@ -1,1 +1,0 @@
-function gallery:cs_stall_6_2_0002f4de_m02639136

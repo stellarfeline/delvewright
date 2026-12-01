@@ -1,4 +1,0 @@
-tag @s add dw_seq_near_hall_oc_press_the_case_0
-function gallery:seq_near_hall_oc_press_the_case_0_0_as
-schedule function gallery:seq_near_hall_oc_press_the_case_0_1_as 30t
-schedule function gallery:seq_near_hall_oc_press_the_case_0_2_as 60t

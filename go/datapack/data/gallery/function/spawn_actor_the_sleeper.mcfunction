@@ -1,1 +1,0 @@
-execute unless entity @e[tag=dw_actor_the_sleeper] run summon minecraft:warden 517.5 65.0 2.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,Invulnerable:1b,DeathLootTable:"minecraft:empty",Rotation:[0f,0f],Tags:["dw_actor","dw_actor_the_sleeper","dw_pup_the_sleeper"]}

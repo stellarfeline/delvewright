@@ -1,2 +1,0 @@
-scoreboard players set #cad_near_hall_oc_hear_the_curator_2_0 dw.sys 3
-function gallery:cad_near_hall_oc_hear_the_curator_2_0

@@ -1,3 +1,0 @@
-advancement revoke @s only gallery:press_dw_answer_obj_open_the_bay_door_not_yet
-function gallery:pst_obj_open_the_bay_door
-execute if score #pst_obj_open_the_bay_door dw.sys matches 0 unless entity @s[tag=dw_acted_obj_open_the_bay_door] run function gallery:trig_dw_answer_obj_open_the_bay_door_not_yet

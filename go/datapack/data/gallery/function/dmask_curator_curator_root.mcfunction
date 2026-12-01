@@ -1,3 +1,0 @@
-scoreboard players set @s dw.dmask 0
-execute if score #party dw.s_labels_read matches ..5 if score #party dw.s_labels_read matches ..9 if score #party dw.qa_near_hall matches 1 unless score #party dw.mode matches 1 unless score #party dw.f_hall_sealed matches 1 if score #party dw.s_labels_read matches ..9 unless score #party dw.f_hall_sealed matches 1 unless score #party dw.o_hear_the_curator matches 1 run scoreboard players add @s dw.dmask 1
-execute if score #party dw.qa_near_hall matches 1 unless score #party dw.mode matches 1 unless score #party dw.f_hall_sealed matches 1 if score #party dw.s_labels_read matches ..9 unless score #party dw.f_hall_sealed matches 1 unless score #party dw.o_hear_the_curator matches 1 run scoreboard players add @s dw.dmask 2

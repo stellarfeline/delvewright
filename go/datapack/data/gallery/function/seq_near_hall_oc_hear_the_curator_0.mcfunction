@@ -1,8 +1,0 @@
-function gallery:seq_near_hall_oc_hear_the_curator_0_0
-schedule function gallery:seq_near_hall_oc_hear_the_curator_0_1 60t
-schedule function gallery:seq_near_hall_oc_hear_the_curator_0_2 64t
-schedule function gallery:seq_near_hall_oc_hear_the_curator_0_3 90t
-schedule function gallery:seq_near_hall_oc_hear_the_curator_0_4 100t
-schedule function gallery:seq_near_hall_oc_hear_the_curator_0_5 110t
-schedule function gallery:seq_near_hall_oc_hear_the_curator_0_6 120t
-schedule function gallery:seq_near_hall_oc_hear_the_curator_0_7 130t

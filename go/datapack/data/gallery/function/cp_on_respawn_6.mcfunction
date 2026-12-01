@@ -1,1 +1,0 @@
-execute unless score #party dw.f_hall_sealed matches 1 if score #party dw.s_labels_read matches ..9 run tellraw @s {"fallback":"You come to at the hearth.","translate":"delve.gallery.fx.dlg.curator.curator-root.2.3.respawn.0.narrate"}

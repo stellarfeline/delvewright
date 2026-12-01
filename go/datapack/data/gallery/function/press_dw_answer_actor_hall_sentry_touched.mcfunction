@@ -1,2 +1,0 @@
-advancement revoke @s only gallery:press_dw_answer_actor_hall_sentry_touched
-function gallery:trig_dw_answer_actor_hall_sentry_touched
