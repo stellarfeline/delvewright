@@ -5291,10 +5291,11 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
     },
     Anchor {
         name: "anchor/works-target",
-        pos: [9, 2, LONG_HALL_WORKS_Z + 5],
-        facing: Some("west"),
+        pos: [4, 3, LONG_HALL_VAULT_Z],
+        facing: Some("north"),
         trigger_block: None,
-        note: "the target block on the works' east wall: hit with an arrow (spec-0148 §7)",
+        note: "the target block set in the vault wall beside its door, facing the works' \
+               length: hit with an arrow from down the room (spec-0148 §7)",
         role: None,
     },
     Anchor {
@@ -5543,7 +5544,6 @@ fn build_long_hall() -> Structure {
         );
     }
     // The target on the east wall, and the two plates.
-    fill([9, 2, wz + 5], [9, 2, wz + 5], "minecraft:target[power=0]");
     for x in [5, 7] {
         fill(
             [x, 1, wz + 11],
@@ -5584,6 +5584,8 @@ fn build_long_hall() -> Structure {
         [5, 5, vz + 3],
         "minecraft:lantern[hanging=true]",
     );
+    // The target in the vault wall, facing the works' length.
+    fill([4, 3, vz], [4, 3, vz], "minecraft:target[power=0]");
     let mut palette = Palette::new();
     let blocks = cells
         .into_iter()
@@ -5640,8 +5642,13 @@ fn write_long_hall(out: &Path) {
                 "minecraft:barrel" | "minecraft:water" | "minecraft:target"
             )
         });
+        // A target is set in a wall and is hit, never stood on.
+        let set_in_wall = cells
+            .get(&[x, y, z])
+            .is_some_and(|(name, _)| name == "minecraft:target");
         assert!(
-            (holds || !solid.contains(&[x, y, z])) && !solid.contains(&[x, y + 1, z]),
+            (holds || !solid.contains(&[x, y, z]))
+                && (set_in_wall || !solid.contains(&[x, y + 1, z])),
             "{LONG_HALL_ID}: `{}` at {:?} is not a clear cell",
             a.name,
             a.pos

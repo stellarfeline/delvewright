@@ -5147,7 +5147,7 @@
               "text": "an arrow strikes the works' target dead centre",
               "verb": "learns"
             },
-            "hint": "A target is set in the works' wall beside the boat pen; put an arrow in its centre.",
+            "hint": "A target is set in the vault wall beside its barred door; put an arrow in its centre.",
             "id": "obj/hit-the-target",
             "title": "Hit the target",
             "type": "when"
