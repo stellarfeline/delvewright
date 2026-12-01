@@ -306,11 +306,12 @@ def bundled_paths(text: str) -> list[str]:
 
 # The subcommands that read no piece, so `--prefabs` is not owed. Kept here,
 # beside the rule, with the reason: `fmt` rewrites documents, `schema` and
-# `metrics` print the engine's own tables, `grammar list` enumerates a corpus
-# compiled into the binary, and `--version`/`--help` are the binary answering
-# about itself. Everything else may open the library, so everything else names
-# the directory it opens.
-PIECE_FREE = {"fmt", "schema", "metrics"}
+# `metrics` print the engine's own tables, `trial` reads only the tree a build
+# wrote and the campaign's ledger (spec-0149 §7), `grammar list` enumerates a
+# corpus compiled into the binary, and `--version`/`--help` are the binary
+# answering about itself. Everything else may open the library, so everything
+# else names the directory it opens.
+PIECE_FREE = {"fmt", "schema", "metrics", "trial"}
 PIECE_FREE_GROUP_VERBS = {("grammar", "list")}
 PREFABS_ARGUMENT = '"$DELVEWRIGHT_PREFABS"'
 # Rule 9's second arm: a build writes the session's own tree (spec-0122 §7.5).

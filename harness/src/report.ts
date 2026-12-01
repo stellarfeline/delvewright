@@ -21,7 +21,7 @@ import { pursuitBinding, pursuitLine } from "./pursuit.ts";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import type {
-  DeathTrial,
+  DeathCase,
   DieRetryBinding,
   EncounterPhase,
   EncounterTier,
@@ -31,8 +31,8 @@ import type {
 } from "./combat.ts";
 import type { MusterVerdict } from "./muster.ts";
 import type { StagedRemoval } from "./executor.ts";
-import type { DeathLoopBinding, LethalTrial } from "./death-loop.ts";
-import type { CrushBinding, CrushTrial } from "./crush-death.ts";
+import type { DeathLoopBinding, LethalCase } from "./death-loop.ts";
+import type { CrushBinding, CrushCase } from "./crush-death.ts";
 import type { ClassifiedDeath } from "./teardown.ts";
 import { loadWindowSummary, type LoadWindowRecord } from "./load-window.ts";
 import type { NamePreference } from "./executor.ts";
@@ -141,7 +141,7 @@ export class RunReport {
   readonly difficulty: string;
   private readonly stages = new Map<StageName, StageResult>();
   private readonly staged: StagedRemoval[] = [];
-  private readonly trials: DeathTrial[] = [];
+  private readonly cases: DeathCase[] = [];
   private readonly muster: string[] = [];
   private readonly pulseStations: import("./pulse.ts").StationRecord[] = [];
   private readonly rides: import("./executor/ride.ts").RideRecord[] = [];
@@ -161,10 +161,10 @@ export class RunReport {
   private branchTier: string | undefined;
   private drivenBranch: string | undefined;
   /** Every walk into a lethal volume, and what the stage examined. */
-  private readonly lethalTrials: LethalTrial[] = [];
+  private readonly lethalCases: LethalCase[] = [];
   private deathLoopBinding: DeathLoopBinding | undefined;
   private crushBinding: CrushBinding | undefined;
-  private readonly crushTrials: CrushTrial[] = [];
+  private readonly crushCases: CrushCase[] = [];
   /** What the die-retry stage examined — recorded on EVERY run, zero included. */
   private dieRetryBinding: DieRetryBinding | undefined;
   /** Set only when the harness itself died; `null` in the artifact otherwise. */
@@ -286,8 +286,8 @@ export class RunReport {
     this.staged.push(...entries);
   }
 
-  recordTrials(trials: readonly DeathTrial[]): void {
-    this.trials.push(...trials);
+  recordCases(cases: readonly DeathCase[]): void {
+    this.cases.push(...cases);
   }
 
   /** A declared fact the live bodies did not carry. */
@@ -353,20 +353,20 @@ export class RunReport {
    * The binding is recorded even when it is all zeros — especially then. This is
    * the one mechanic a souls-shaped delve is entirely made of, and a stage that
    * examined nothing must be legible as such from the artifact alone rather than
-   * inferred from an empty trial list.
+   * inferred from an empty case list.
    */
   /**
    * Record what the crush stage walked: every declared crush gate's death, the
-   * denominator beside it, and each trial's respawn against the governing seat.
+   * denominator beside it, and each case's respawn against the governing seat.
    */
-  recordCrush(binding: CrushBinding, trials: readonly CrushTrial[]): void {
+  recordCrush(binding: CrushBinding, cases: readonly CrushCase[]): void {
     this.crushBinding = binding;
-    this.crushTrials.push(...trials);
+    this.crushCases.push(...cases);
   }
 
-  recordDeathLoop(binding: DeathLoopBinding, trials: readonly LethalTrial[]): void {
+  recordDeathLoop(binding: DeathLoopBinding, cases: readonly LethalCase[]): void {
     this.deathLoopBinding = binding;
-    this.lethalTrials.push(...trials);
+    this.lethalCases.push(...cases);
   }
 
   /**
@@ -738,7 +738,7 @@ export class RunReport {
                 respawns_at_governing: this.crushBinding.respawnsAtGoverning,
                 not_live: this.crushBinding.notLive,
               },
-        trials: this.crushTrials.map((t) => ({
+        cases: this.crushCases.map((t) => ({
           gate: t.gate,
           at: t.at,
           boundary: t.boundary,
@@ -753,7 +753,7 @@ export class RunReport {
           respawn_seat: t.respawnSeat ?? null,
           expected_seats: [...t.expectedSeats],
           respawned_at_governing: t.respawnedAtGoverning,
-          not_live_at_trial: t.notLiveAtTrial ?? null,
+          not_live_at_case: t.notLiveAtCase ?? null,
           abandoned: t.abandoned ?? null,
         })),
       },
@@ -781,13 +781,13 @@ export class RunReport {
                 seats_matched: this.deathLoopBinding.seatsMatched,
                 walks_back: this.deathLoopBinding.walksBack,
                 // spec-0088: volumes live from a story stage, and how many read
-                // live when their trial opened — a staged volume shut at trial
+                // live when their case opened — a staged volume shut at case
                 // was not exercised.
                 staged_volumes: this.deathLoopBinding.stagedVolumes,
-                staged_live_at_trial: this.deathLoopBinding.stagedLiveAtTrial,
+                staged_live_at_case: this.deathLoopBinding.stagedLiveAtCase,
                 unbound: this.deathLoopBinding.deathsObserved === 0,
               },
-        trials: this.lethalTrials.map((t) => ({
+        cases: this.lethalCases.map((t) => ({
           volume: t.volume,
           entry_cell: [...t.entryCell],
           // One row per datum this death forfeits, because a death that takes four
@@ -829,7 +829,7 @@ export class RunReport {
           abandoned: t.abandoned ?? null,
           approach_failure: t.approachFailure ?? null,
           walk_back_failure: t.walkBackFailure ?? null,
-          not_live_at_trial: t.notLiveAtTrial ?? null,
+          not_live_at_case: t.notLiveAtCase ?? null,
         })),
       },
       // What the die-retry stage EXAMINED, beside what it found. `unbound: true`
@@ -925,14 +925,14 @@ export class RunReport {
               declared_encounters: this.dieRetryBinding.declared,
               engaged: this.dieRetryBinding.engaged,
               deaths_scripted: this.dieRetryBinding.deathsScripted,
-              trials_completed: this.dieRetryBinding.trialsCompleted,
+              cases_completed: this.dieRetryBinding.casesCompleted,
               skipped_unarmed_checkpoint: this.dieRetryBinding.skippedUnarmed,
               skipped_unholdable: this.dieRetryBinding.skippedUnholdable,
               held: this.dieRetryBinding.held,
               unbound: this.dieRetryBinding.unbound,
               reason: this.dieRetryBinding.reason ?? null,
             },
-      die_retry: this.trials.map((t) => ({
+      die_retry: this.cases.map((t) => ({
         encounter: t.encounter,
         wave: t.wave,
         attempt: t.attempt,
@@ -954,7 +954,7 @@ export class RunReport {
         return_failure: t.returnFailure
           ? { killed: t.returnFailure.killed, detail: t.returnFailure.detail }
           : null,
-        // Observed ONLY when `returned`. A trial that never walked back reports
+        // Observed ONLY when `returned`. A case that never walked back reports
         // `re_engaged: false`, `reengage: null` and `outcome: "unproven"` — it did
         // not look, which is not the same as looking and finding nothing.
         re_engaged: t.reEngaged,
@@ -969,7 +969,7 @@ export class RunReport {
         reengage: observationJson(t.reengage),
         objectives_intact: t.objectivesIntact,
         lost_objectives: [...t.lostObjectives],
-        // A trial the run abandoned half-way is still IN this array — that is the
+        // A case the run abandoned half-way is still IN this array — that is the
         // point of recording on death — so every entry says whether its loop
         // actually reached a verdict.
         completed: t.completed,

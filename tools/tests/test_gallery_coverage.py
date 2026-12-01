@@ -947,3 +947,39 @@ def test_a_ledgered_stage_is_bound_from_the_build_and_unbound_without_it(tmp_pat
         mod.ledger_document(out, "validation/content.json", "/nothing")
     with pytest.raises(SystemExit):
         mod.ledger_document(tmp_path / "elsewhere", "validation/content.json", "/binds")
+
+
+def test_a_trial_probe_is_held_to_its_declaration_and_claims_nothing():
+    """spec-0149 §14: a probe the build accepts and whose own trial plan names
+    its code is handed to `gallery trials`; here it must declare the arm and
+    step it is red at, and claim no unit."""
+    mod = _load_checker()
+    mod.assert_trial_probe("p", mod.DEMONSTRATION, "DW1168", {"arm": "a", "step": 2})  # green
+    mod.assert_trial_probe("p", mod.DEMONSTRATION, "DW1170", {"arm": "a", "step": None})  # green
+    for kind, trial in (
+        (mod.EXEMPTION, {"arm": "a", "step": 2}),
+        (mod.DEMONSTRATION, None),
+        (mod.DEMONSTRATION, {"step": 2}),
+        (mod.DEMONSTRATION, {"arm": "a"}),
+    ):
+        with pytest.raises(SystemExit):
+            mod.assert_trial_probe("p", kind, "DW1168", trial)
+
+
+def test_trial_codes_reads_the_line_tables_of_the_plan(tmp_path):
+    mod = _load_checker()
+    assert mod.gallery_domain.trial_codes(tmp_path) == set()
+    (tmp_path / "validation").mkdir()
+    (tmp_path / "validation" / "trial-plan.json").write_text(
+        json.dumps(
+            {
+                "trials": [
+                    {"lines": [{"code": "DW1168"}, {"code": "DW1177"}]},
+                    {"lines": [{"code": "DW1169"}]},
+                ]
+            }
+        )
+    )
+    assert mod.gallery_domain.trial_codes(tmp_path) == {"DW1168", "DW1169", "DW1177"}
+    (tmp_path / "validation" / "trial-plan.json").write_text(json.dumps({"trials": []}))
+    assert mod.gallery_domain.trial_codes(tmp_path) == set(), "a plan with no trial names no code"

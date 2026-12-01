@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Every judged verdict in a trial record declares what bounded it.
+"""Every judged verdict in a study record declares what bounded it.
 
-A trial's rubric answers are judgements, and a judgement is only as good as the
-instrument that took the picture. Trial 0001 answered R1 `partial` for run 1 and
+A study's rubric answers are judgements, and a judgement is only as good as the
+instrument that took the picture. Study 0001 answered R1 `partial` for run 1 and
 said, in the same section, that the renderer had no camera an author could aim
 and that this "alone is the whole of R1's `partial`". The disclaimer was three
 paragraphs away from the verdict; the verdict is what later rounds cite. When an
 aimable camera arrived and the same delivered bytes were re-photographed
-square-on, the answer was `yes` — the trial had understated its own result for
+square-on, the answer was `yes` — the study had understated its own result for
 as long as the record existed, and nothing in the toolchain could say so.
 
 So: a verdict is `artifact-bound` (the instrument could frame the thing being
@@ -17,13 +17,13 @@ named, so it can be fixed and the verdict re-taken). The declaration lives besid
 the verdict, in the same file, and this gate is what makes it exist.
 
 Why a check and not a line in the methodology doc: a doc line is not an
-invocation (CLAUDE.md). The event guarded here is "a trial record states a
-judged verdict", and its entry points are enumerable — every `trial-*.md` under
-docs/trials/, every `## Run N — result` section in it, every rubric row that
+invocation (CLAUDE.md). The event guarded here is "a study record states a
+judged verdict", and its entry points are enumerable — every `study-*.md` under
+docs/studies/, every `## Run N — result` section in it, every rubric row that
 carries a bolded verdict. A record cannot gain a run, or a rubric answer,
 without gaining the declaration.
 
-Deterministic, offline, stdlib-only python3. States its binding counts; a trial
+Deterministic, offline, stdlib-only python3. States its binding counts; a study
 record that yields zero verdicts is a finding, not a pass, because the most
 likely cause is that the rubric table was reformatted out from under this
 parser.
@@ -38,7 +38,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from lib import mdtable  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TRIALS = ROOT / "docs" / "trials"
+STUDIES = ROOT / "docs" / "studies"
 
 RUN_HEADING = re.compile(r"^##\s+Run\s+(\d+)\s+—\s+result\s*$")
 BOUNDS_HEADING = re.compile(r"^##\s+Instrument bounds\b")
@@ -52,7 +52,7 @@ ROW_SHAPED = re.compile(r"^\s{0,3}\|")
 
 
 def table_rows(text):
-    """`(line number -> cells, detached rows)` for one trial record.
+    """`(line number -> cells, detached rows)` for one study record.
 
     A verdict and the declaration that bounds it are both read off tables, and a
     blank line ends a pipe table — so a row under one renders as a paragraph of
@@ -67,7 +67,7 @@ def table_rows(text):
 
 
 def audit(path):
-    """(problems, verdict_pairs, bounds_rows) for one trial record."""
+    """(problems, verdict_pairs, bounds_rows) for one study record."""
     problems = []
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
@@ -130,7 +130,7 @@ def audit(path):
         problems.append(f"{path.name}: no `## Run <n> — result` section")
     if not judged:
         problems.append(
-            f"{path.name}: zero rubric verdicts found — a trial record with no "
+            f"{path.name}: zero rubric verdicts found — a study record with no "
             f"judged verdict is a finding, not a pass"
         )
 
@@ -149,11 +149,17 @@ def audit(path):
 
 
 def main():
-    if not TRIALS.is_dir():
-        print("check-trial-verdicts: docs/trials/ absent — nothing to bind to")
-        return 0
+    if not STUDIES.is_dir():
+        # The gate is bound to a path, and a path that moved leaves it bound to
+        # nothing: absence is a refusal, never a pass.
+        print(
+            "check-study-verdicts: docs/studies/ absent — the gate binds to "
+            "nothing; restore the directory or point the gate at where the "
+            "study records now live"
+        )
+        return 1
 
-    files = sorted(TRIALS.glob("trial-*.md"))
+    files = sorted(STUDIES.glob("study-*.md"))
     problems, verdicts, artifact, instrument = [], 0, 0, 0
     for path in files:
         p, required, bounds = audit(path)
@@ -166,13 +172,13 @@ def main():
         instrument += sum(1 for b in bounds.values() if INSTRUMENT_BOUND.match(b))
 
     print(
-        f"check-trial-verdicts: {len(files)} trial record(s), {verdicts} judged "
+        f"check-study-verdicts: {len(files)} study record(s), {verdicts} judged "
         f"verdict(s), {artifact} artifact-bound + {instrument} instrument-bound "
         f"declaration(s)"
     )
     if files and not verdicts:
         problems.append(
-            "no judged verdict was found in any trial record — this gate is "
+            "no judged verdict was found in any study record — this gate is "
             "bound to nothing"
         )
     for line in problems:

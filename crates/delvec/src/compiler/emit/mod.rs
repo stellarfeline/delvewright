@@ -2268,9 +2268,10 @@ fn emit_all(
     // ---- spec-0147 §6 to §9: the premises, named and counted ----
     // After the campaign's `content/` has shipped (the premise's `content`
     // member is what shipped) and every exported path is written: each play's
-    // hash, `validation/plays.json`, the build's binding line and the
-    // `premises:` line, last of the binding lines, and the `play` step written
-    // into each slot the paths' layout left in front of a `when` step.
+    // hash, `validation/plays.json`, the build's binding line, and the `play`
+    // step written into each slot the paths' layout left in front of a `when`
+    // step. The `premises:` line, which reads the campaign's trial ledger, is
+    // the caller's (`delvec::trial::build_line`): no byte written here reads it.
     {
         use crate::compiler::play::record;
         let content = out
@@ -2341,11 +2342,90 @@ fn emit_all(
             })?;
             put_json(&mut out, &file, &path);
         }
+        // ---- spec-0149 §3, §8: a trial pack per play, and the plan ----
+        // From each play's first performance, the path in front of it and
+        // the world the build holds there. `delvec build` starts no process:
+        // the packs are bytes of this tree, and running them is `delvec
+        // trial`'s.
+        {
+            use crate::compiler::trial::pack;
+            let paths: Vec<(String, Vec<plan::Step>)> = path_legs
+                .iter()
+                .map(|(slug, steps, _)| (slug.clone(), steps.clone()))
+                .collect();
+            let block_at = |c: [i32; 3]| assembled.blocks.get(&c).map(|b| b.as_str().to_string());
+            let extent = assembled
+                .blocks
+                .section_bounds()
+                .unwrap_or(([0, 0, 0], [0, 0, 0]));
+            let clocked: Vec<([i32; 3], [i32; 3])> = out
+                .get("validation/gate-seal.json")
+                .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+                .map(|v| {
+                    v["gates"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|g| g["clocked"].as_bool() == Some(true))
+                        .filter_map(|g| {
+                            let cell = |k: &str| -> Option<[i32; 3]> {
+                                serde_json::from_value(g[k].clone()).ok()
+                            };
+                            Some((cell("from")?, cell("to")?))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let settled = |b: &[delvewright_dsl::QuestEffect]| {
+                manifest::settled_tail(b, &moves, &actor_moves)
+            };
+            let load_ticks = u32::try_from(
+                out.keys()
+                    .filter(|p| p.starts_with("datapack/"))
+                    .filter(|p| crate::compiler::chain::is_build_step_path(p))
+                    .count(),
+            )
+            .unwrap_or(u32::MAX)
+            .saturating_add(pack::LOAD_MARGIN_TICKS);
+            let meta = out.get("datapack/pack.mcmeta").cloned().unwrap_or_default();
+            let written = pack::write(&pack::Inputs {
+                plan,
+                performances: &plays,
+                supplies: &play_supplies,
+                premises: &hashes,
+                paths: &paths,
+                block_at: &block_at,
+                extent,
+                clocked: &clocked,
+                settled: &settled,
+                load_ticks,
+                pack_meta: &meta,
+            })
+            .map_err(|why| BuildFailure::Diagnostic {
+                code: plan::DW_BUILD,
+                message: format!(
+                    "internal invariant violation writing the trial packs: {why}. This is a \
+                     compiler bug; stop and escalate"
+                ),
+            })?;
+            // DW0984, widened (spec-0149 §13): each trial pack's helpers run
+            // in the delve's own contexts, so their chains are measured over
+            // the whole tree with the packs beside it — the tree, not the
+            // datapack alone, since the populations that bound a fork over
+            // the engine's bodies are confirmed from the records beside it.
+            let mut view: BuildOutput = out.clone();
+            view.extend(written.files.iter().map(|(k, v)| (k.clone(), v.clone())));
+            crate::compiler::chain::check(&view, &authored).map_err(|e| {
+                BuildFailure::Diagnostic {
+                    code: e.code,
+                    message: e.message,
+                }
+            })?;
+            crate::note!("{}", written.binding.line());
+            out.extend(written.files);
+            put_json(&mut out, pack::PLAN, &written.plan);
+        }
         crate::note!("{}", built.line());
-        crate::note!(
-            "{}",
-            record::premises_line(doc["stated"].as_u64().unwrap_or(0) as usize)
-        );
     }
 
     // ---- manifest (hashes of inputs + all other outputs) ----
@@ -2422,6 +2502,13 @@ fn signal_writes(
     out
 }
 
+/// **A stack's item argument tail as `give` reads it** (`[name=…,…]`, `""`
+/// for none): the one stack writer, for a writer outside the emitter — a
+/// trial pack's hand-over (spec-0149 §3).
+pub(crate) fn stack_command_suffix(s: &delvewright_dsl::Stack) -> String {
+    stack::command_suffix(s, vec![])
+}
+
 /// Re-validate every emitted vanilla `.mcfunction` in a built tree (used by
 /// tests). PackTest functions are excluded — see [`is_vanilla_function`].
 pub fn validate_emitted(out: &BuildOutput, tree: &CommandTree) -> Vec<CommandError> {
@@ -2437,11 +2524,15 @@ pub fn validate_emitted(out: &BuildOutput, tree: &CommandTree) -> Vec<CommandErr
 }
 
 /// A `.mcfunction` that must pass the vanilla 1.21.11 command-tree validator.
-/// The `packtest-datapack/` suite uses PackTest-only commands (`assert`, …) and
-/// runs on the modded validation server, so it is exempt (spec-0003/ADR-0003:
-/// mods are tooling-only, never the player-facing datapack).
+/// The `packtest-datapack/` suite and the trial packs under `trials/` use
+/// PackTest-only commands (`assert`, `dummy`, …) and run on the modded
+/// validation server, so they are exempt (spec-0003/ADR-0003: mods are
+/// tooling-only, never the player-facing datapack); a trial pack's every line
+/// is walked by its own stand-in walk instead (`compiler::trial::pack::walk`).
 fn is_vanilla_function(path: &str) -> bool {
-    path.ends_with(".mcfunction") && !path.starts_with("packtest-datapack/")
+    path.ends_with(".mcfunction")
+        && !path.starts_with("packtest-datapack/")
+        && !path.starts_with(&format!("{}/", crate::compiler::trial::pack::TRIALS))
 }
 
 delvewright_dsl::dw_code! {

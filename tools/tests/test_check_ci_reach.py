@@ -377,8 +377,8 @@ def test_a_pieces_job_that_skips_a_consumers_group_is_refused(tmp_path, capsys):
     would skip `gallery-pieces`, so Actions would skip `gallery-baseline` with it."""
     wf = perturbed(
         tmp_path,
-        " || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true'\n    runs-on",
-        " || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true'\n    runs-on",
+        " || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-baseline == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'\n    runs-on",
+        " || needs.changes.outputs.gallery-views == 'true' || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'\n    runs-on",
     )
     code, out = run_gate(capsys, wf)
     assert code == 1
@@ -403,8 +403,8 @@ def test_a_pieces_job_that_skips_the_rust_group_is_refused(tmp_path, capsys):
     a rust-only pull request that skipped the pieces would skip that comparison."""
     wf = perturbed(
         tmp_path,
-        " || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true'\n    runs-on",
-        " || needs.changes.outputs.gallery-bot == 'true'\n    runs-on",
+        " || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.gallery-trials == 'true'\n    runs-on",
+        " || needs.changes.outputs.gallery-bot == 'true' || needs.changes.outputs.gallery-trials == 'true'\n    runs-on",
     )
     code, out = run_gate(capsys, wf)
     assert code == 1

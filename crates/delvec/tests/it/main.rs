@@ -304,6 +304,8 @@ mod tiled_zone;
 mod timeline_effect_roots;
 mod tooltips_meet_respawn_wait;
 mod traversal;
+mod trial_command;
+mod trial_pack;
 mod trigger_path_step;
 mod unseen_removal;
 mod v04;

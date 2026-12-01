@@ -535,7 +535,7 @@ async function main(): Promise<number> {
   try {
     let failure: unknown;
     // Whether the critical path completed. A failure after it is the death-loop
-    // stage's — the budget running out mid-trial, a crash inside it — and must be
+    // stage's — the budget running out in the middle of a case, a crash inside it — and must be
     // reported there, never as the path that had already passed.
     let pathProven = false;
     try {
@@ -597,7 +597,7 @@ async function main(): Promise<number> {
           // The watch binding counts the proven path's walks only.
           executor.watchLedger().armed = false;
           // The volumes no step boundary admitted, after the path is proven.
-          // A trial at a boundary recovers the bot and walks it back to where
+          // A case at a boundary recovers the bot and walks it back to where
           // the path left off, so no later step walks out of a grave.
           if (deathLoop) await executor.runDeathLoop();
           // The crush gates no step boundary walked, from where the path ended.
@@ -633,12 +633,12 @@ async function main(): Promise<number> {
     const describe = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
     // The report is written whether the run passed or failed: a red run's assist
-    // windows and death trials are exactly what a reader needs to see.
-    const trials = executor.deathTrials();
-    // Two independent ways the stage can be red: a trial that reached a verdict
-    // and failed it, and a trial (or a whole encounter) the run never proved at
+    // windows and death cases are exactly what a reader needs to see.
+    const cases = executor.deathCases();
+    // Two independent ways the stage can be red: a case that reached a verdict
+    // and failed it, and a case (or a whole encounter) the run never proved at
     // all. The second is the one an empty `die_retry` array used to hide.
-    // A precondition gap comes FIRST: it explains why the trials below are
+    // A precondition gap comes FIRST: it explains why the cases below are
     // missing, and reading the coverage failure without it sends a reader
     // hunting a content bug that is not there.
     const dieRetryFailures = dieRetryStageFailures({
@@ -646,7 +646,7 @@ async function main(): Promise<number> {
       fielded,
       engaged: executor.dieRetryEngagements(),
       declined: executor.dieRetryPreconditionWaves(),
-      trials,
+      cases,
       preconditionFindings: executor.dieRetryPreconditionFindings(),
       unholdableFindings: executor.dieRetryUnholdableFindings(),
     });
@@ -660,7 +660,7 @@ async function main(): Promise<number> {
       dieRetry,
       fielded.length,
       executor.dieRetryEngagements(),
-      trials,
+      cases,
       executor.dieRetryPreconditionFindings().length,
       executor.dieRetryUnholdableFindings().length,
       executor.dieRetryHeldBodies().length,
@@ -671,7 +671,7 @@ async function main(): Promise<number> {
           `encounter(s)) — ${retryBinding.reason ?? "no reason given"}\n`,
       );
     }
-    report.recordTrials(trials);
+    report.recordCases(cases);
     // One row per encounter this world fields: what the muster read off its live bodies,
     // how far the step got, and who was credited with felling them. A wave the
     // run never reached says so rather than leaving a gap a reader fills in.
@@ -844,8 +844,8 @@ async function main(): Promise<number> {
     // did not run carries the reason: a skipped stage must never be readable as a
     // passed one, and this stage is the ONLY runtime proof of the mechanic the
     // whole souls shape rests on.
-    const lethalTrials = executor.deathLoopTrials();
-    const deathBinding = deathPlan ? deathLoopBinding(deathPlan, lethalTrials) : undefined;
+    const lethalCases = executor.deathLoopCases();
+    const deathBinding = deathPlan ? deathLoopBinding(deathPlan, lethalCases) : undefined;
     // The stage runs only AFTER the path is proven, so a run that died on the path
     // never reached it — and a run whose path was proven and that then ended
     // mid-stage DID reach it. Each is reported as what it was; see `deathLoopStage`.
@@ -863,23 +863,23 @@ async function main(): Promise<number> {
       interruption: pathProven && failure !== undefined ? describe(failure) : undefined,
       skipReason: executor.deathLoopSkipReason(),
       binding: deathBinding,
-      trials: lethalTrials,
-      trialsFinished: executor.deathLoopTrialsFinished(),
+      cases: lethalCases,
+      casesFinished: executor.deathLoopCasesFinished(),
       volumes: deathPlan?.volumes.map((v) => v.id) ?? [],
     });
     if (deathPlan && deathLoop) {
       process.stderr.write(
-        `${deathLoopCoverage(deathPlan.volumes.map((v) => v.id), lethalTrials).line}\n`,
+        `${deathLoopCoverage(deathPlan.volumes.map((v) => v.id), lethalCases).line}\n`,
       );
     }
-    if (deathBinding) report.recordDeathLoop(deathBinding, lethalTrials);
+    if (deathBinding) report.recordDeathLoop(deathBinding, lethalCases);
     report.stage(deathStage);
     // The crush deaths, over the crush gates the build declares.
-    const crushTrials = executor.crushTrialsMade();
+    const crushCases = executor.crushCasesMade();
     if (deathPlan && deathPlan.crushGates.length > 0) {
-      const b = crushBinding(deathPlan, crushTrials);
+      const b = crushBinding(deathPlan, crushCases);
       process.stderr.write(`${crushLine(b)}\n`);
-      report.recordCrush(b, crushTrials);
+      report.recordCrush(b, crushCases);
     }
     report.stage(
       crushStage({
@@ -891,7 +891,7 @@ async function main(): Promise<number> {
         pathProven,
         interruption: pathProven && failure !== undefined ? describe(failure) : undefined,
         plan: deathPlan,
-        trials: crushTrials,
+        cases: crushCases,
       }),
     );
     report.recordDieRetryBinding(retryBinding);
@@ -914,7 +914,7 @@ async function main(): Promise<number> {
             // …and every re-seat reading the return leg's own defence confounded.
             // Named here so a stage that judged no health reading can never be
             // read as one that judged them all and found the wave whole.
-            ...dieRetryFidelityGaps(trials),
+            ...dieRetryFidelityGaps(cases),
           ]
         : [
             combatPlan === undefined
@@ -1069,7 +1069,7 @@ async function main(): Promise<number> {
       `${driven === undefined ? "critical path" : `branch ${driven.id}`} ` +
         `'${criticalPath.campaignId}' PASSED (${criticalPath.steps.length} steps` +
         `${handed > 0 ? `, handed, not performed: ${handed} of ${gathered.length} gathered act(s)` : ""}` +
-        `${trials.length > 0 ? `, ${trials.length} scripted death(s) survived` : ""}` +
+        `${cases.length > 0 ? `, ${cases.length} scripted death(s) survived` : ""}` +
         `${report.findings().length > 0 ? `, ${report.findings().length} advisory finding(s)` : ""})\n`,
     );
     return 0;

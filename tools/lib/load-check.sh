@@ -3,9 +3,14 @@
 # for every tool that boots a server over a built datapack and holds its log.
 #
 #   . "$REPO_ROOT/tools/lib/load-check.sh"
-#   dw_load_refusals "$log_file"               # one `<what>|<id>` per refusal
-#   dw_load_bound "$build_dir" "$log_file"     # the binding line; non-zero when vacuous
-#   dw_load_check "$build_dir" "$log_file"     # both, judged: non-zero on a refusal or a zero binding
+#   dw_load_refusals "$log_file"                         # one `<what>|<id>` per refusal
+#   dw_load_bound "$build_dir" "$log_file" [<pack>...]   # the binding line; non-zero when vacuous
+#   dw_load_check "$build_dir" "$log_file" [<pack>...]   # both, judged: non-zero on a refusal or a zero binding
+#
+# `<pack>...` are the datapacks of the build the run mounted, as paths under
+# the build tree; absent, the three the PackTest suite mounts (`DW_LOAD_PACKS`).
+# A trial (`validation/packtest-run.sh --trial <name>`) mounts `datapack` and
+# `trials/<name>` and names both.
 #
 # ## Why the log is read
 #
@@ -32,7 +37,7 @@
 #
 # A gate that binds to nothing is vacuous, so `dw_load_bound` states what the
 # check stood on: the number of shipped resources it enumerated from the tree,
-# by kind, over every datapack the ladder mounts, and the server's own count of
+# by kind, over every datapack the run mounted, and the server's own count of
 # advancements it loaded, and, for the tests a packtest datapack ships, the
 # server's own count of tests it loaded beside the files the tree holds (two
 # observers of one population, which must agree). It is non-zero (and `dw_load_check` with it) when the
@@ -40,7 +45,8 @@
 # file, or when the log never reached the point where the server reports what it
 # loaded: a log that stopped before then proves nothing about the resources.
 
-# The datapacks a ladder mounts (`validation/compose.yaml`, service `packtest`).
+# The datapacks the PackTest suite mounts (`validation/compose.yaml`, service
+# `packtest`): what the check reads when the caller names none.
 DW_LOAD_PACKS="datapack packtest-datapack creator-datapack"
 
 # The ANSI escape the server paints a refusal with.
@@ -67,14 +73,17 @@ dw_load_refusals() {
     awk -F'|' '$1 == "registry values" { n = split($2, v, ", "); for (i = 1; i <= n; i++) print "registry value|" v[i]; next } { print }' | LC_ALL=C sort -u
 }
 
-# dw_load_kinds <build-dir> — `<kind> <count>` for every resource kind the tree
-# ships, over every mounted datapack, in sorted order. A kind is the directory
+# dw_load_kinds <build-dir> [<pack>...] — `<kind> <count>` for every resource
+# kind the tree ships, over the mounted datapacks (`DW_LOAD_PACKS` when none is
+# named), in sorted order. A kind is the directory
 # under `data/<namespace>/` (`tags/<registry>` for a tag, `worldgen/...` joined
 # to `worldgen`); the count is the files under it. A kind directory holding no
 # file counts 0, which is how an empty one is seen.
 dw_load_kinds() {
-  local build="${1:?dw_load_kinds <build-dir>}" pack ns kdir kind
-  for pack in $DW_LOAD_PACKS; do
+  local build="${1:?dw_load_kinds <build-dir> [<pack>...]}" pack ns kdir kind packs
+  shift
+  packs="${*:-$DW_LOAD_PACKS}"
+  for pack in $packs; do
     [ -d "$build/$pack/data" ] || continue
     for ns in "$build/$pack/data"/*/; do
       [ -d "$ns" ] || continue
@@ -94,11 +103,13 @@ dw_load_kinds() {
   done | LC_ALL=C sort | awk '{ n[$1] += $2 } END { for (k in n) print k, n[k] }' | LC_ALL=C sort
 }
 
-# dw_load_bound <build-dir> <log-file> — the binding line on stdout. Returns 1,
-# with the reason on stderr, when the check stood on nothing.
+# dw_load_bound <build-dir> <log-file> [<pack>...] — the binding line on
+# stdout. Returns 1, with the reason on stderr, when the check stood on nothing.
 dw_load_bound() {
-  local build="${1:?dw_load_bound <build-dir> <log-file>}" log="${2:?}" kinds total=0 nkinds=0 empty="" k n line loaded tests_shipped=0 tests_loaded
-  kinds="$(dw_load_kinds "$build")"
+  local build="${1:?dw_load_bound <build-dir> <log-file> [<pack>...]}" log="${2:?}" packs kinds total=0 nkinds=0 empty="" k n line loaded tests_shipped=0 tests_loaded
+  shift 2
+  packs="${*:-$DW_LOAD_PACKS}"
+  kinds="$(dw_load_kinds "$build" "$@")"
   while read -r k n; do
     [ -n "$k" ] || continue
     nkinds=$((nkinds + 1))
@@ -111,8 +122,8 @@ $kinds
 EOF
   loaded="$(dw_load_clean "$log" | sed -n -E 's/^.*Loaded ([0-9]+) advancements.*$/\1/p' | tail -n 1)"
   tests_loaded="$(dw_load_clean "$log" | sed -n -E 's/^.*Loaded ([0-9]+) tests.*$/\1/p' | tail -n 1)"
-  printf 'load check: bound to %s shipped resource(s) of %s kind(s) (%s); the server reported %s advancement(s) loaded and %s of the %s shipped test(s)\n' \
-    "$total" "$nkinds" "${line:-none}" "${loaded:-none}" "${tests_loaded:-none}" "$tests_shipped"
+  printf 'load check: bound to %s shipped resource(s) of %s kind(s) in %s (%s); the server reported %s advancement(s) loaded and %s of the %s shipped test(s)\n' \
+    "$total" "$nkinds" "$packs" "${line:-none}" "${loaded:-none}" "${tests_loaded:-none}" "$tests_shipped"
   if [ "$total" -eq 0 ]; then
     echo "load-check: the tree under $build ships no resource, so a clean log says nothing about it" >&2
     return 1
@@ -132,12 +143,13 @@ EOF
   return 0
 }
 
-# dw_load_check <build-dir> <log-file> — the judgement. Prints the binding line,
-# then every refusal as `load check: REFUSED <what> <id>`; returns 0 only when
-# the binding holds and there is none.
+# dw_load_check <build-dir> <log-file> [<pack>...] — the judgement. Prints the
+# binding line, then every refusal as `load check: REFUSED <what> <id>`; returns
+# 0 only when the binding holds and there is none.
 dw_load_check() {
-  local build="${1:?dw_load_check <build-dir> <log-file>}" log="${2:?}" refusals bound=0 n=0 what id
-  dw_load_bound "$build" "$log" || bound=1
+  local build="${1:?dw_load_check <build-dir> <log-file> [<pack>...]}" log="${2:?}" refusals bound=0 n=0 what id
+  shift 2
+  dw_load_bound "$build" "$log" "$@" || bound=1
   refusals="$(dw_load_refusals "$log")" || return 2
   while IFS='|' read -r what id; do
     [ -n "$what" ] || continue

@@ -567,7 +567,7 @@ export type Vec3Like3 = readonly [number, number, number];
  *
  * A bonfire only ARMS an affordance; the respawn point moves when the party
  * actually rests. A ladder that walked past every fire without touching one left
- * the checkpoint at world spawn, so a die-retry trial respawned on the beach and
+ * the checkpoint at world spawn, so a die-retry case respawned on the beach and
  * blew the walk-back budget — judging the campaign for a proof that never
  * performed the loop (bell round 3).
  */

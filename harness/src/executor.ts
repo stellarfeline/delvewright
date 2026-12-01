@@ -20,7 +20,7 @@ import type { NamedEntityDeath } from "./teardown.ts";
 import type { StageName } from "./report.ts";
 import {
   type CombatPlan,
-  type DeathTrialRecord,
+  type DeathCaseRecord,
   type EncounterPhase,
   type FightAttribution,
   type PerformedRest,
@@ -29,8 +29,8 @@ import {
 import { type MusterBody, type MusterSummary, type MusterVerdict } from "./muster.ts";
 import { ReplyBrackets } from "./command-reply.ts";
 import { DamageTypes } from "./damage-type.ts";
-import { type Box, type DeathPlan, type LethalTrial } from "./death-loop.ts";
-import type { CrushTrial } from "./crush-death.ts";
+import { type Box, type DeathPlan, type LethalCase } from "./death-loop.ts";
+import type { CrushCase } from "./crush-death.ts";
 import { type ClientLoadedState } from "./client-loaded.ts";
 import type { ResourcePackState } from "./resource-pack.ts";
 import { type LoadWindowTracer } from "./load-window.ts";
@@ -287,7 +287,7 @@ export class MineflayerExecutor implements StepExecutor {
    * How many deaths this run has observed. The die-retry stage waits for a FRESH
    * death rather than for `this.death` to be set, so a leftover latch (the bot
    * died on the way back from the last one) can never be mistaken for the next
-   * scripted death and credited as a trial that never happened.
+   * scripted death and credited as a case that never happened.
    */
   deathSeq = 0;
   /** The most recent death, kept after its recovery clears {@link death}: what a
@@ -399,18 +399,18 @@ export class MineflayerExecutor implements StepExecutor {
   /** Suspended for exactly one walk: the deliberate step INTO a volume. */
   lethalExclusionSuspended = false;
   /** Every walk into a lethal volume this run made, and what it observed. */
-  readonly lethalTrials: LethalTrial[] = [];
+  readonly lethalCases: LethalCase[] = [];
   /** Why the death-loop stage did not run, when it did not. */
   deathLoopSkip: string | undefined;
-  /** Trials of the death loop that ran to their own end — not cut off mid-way. */
-  lethalTrialsFinished = 0;
+  /** Cases of the death loop that ran to their own end — not cut off mid-way. */
+  lethalCasesFinished = 0;
   /** Whether the death loop tries volumes at the critical path's step boundaries. */
   deathLoopOnPath = false;
-  /** The declared volumes a trial has been opened for, at a boundary or after the path. */
+  /** The declared volumes a case has been opened for, at a boundary or after the path. */
   readonly deathLoopTried = new Set<string>();
   /** Every walk into a crush gate's closing cells this run made. */
-  readonly crushTrials: CrushTrial[] = [];
-  /** The declared crush gates a trial has been opened for. */
+  readonly crushCases: CrushCase[] = [];
+  /** The declared crush gates a case has been opened for. */
   readonly crushTried = new Set<string>();
   /** Whether crush gates are tried at the critical path's step boundaries. */
   crushOnPath = false;
@@ -508,7 +508,7 @@ export class MineflayerExecutor implements StepExecutor {
   /** Every scripted death and what it proved about the retry loop. Entries are
    * appended when the death is TAKEN and mutated as the loop yields facts, so an
    * aborted run still carries the death it took. */
-  readonly trials: DeathTrialRecord[] = [];
+  readonly cases: DeathCaseRecord[] = [];
   /** Waves the die-retry stage entered, whether or not it finished with them.
    * Engagement without records is the silence the run report must not keep. */
   readonly dieRetryEngaged = new Set<string>();
@@ -532,7 +532,7 @@ export class MineflayerExecutor implements StepExecutor {
   readonly unholdableFindings: string[] = [];
   /** Waves whose scripted deaths the stage declined, for either reason above. */
   readonly preconditionWaves = new Set<string>();
-  /** Every die-retry trial run under a hold, and how many bodies it stood on. */
+  /** Every die-retry case run under a hold, and how many bodies it stood on. */
   readonly retryHolds: { wave: string; triggers: readonly string[]; held: number }[] = [];
   /** The newest census summary the chat channel has delivered FOR EACH WAVE, and
    * the mob lines that closed each census, keyed by the server's own sequence
@@ -637,7 +637,7 @@ export class MineflayerExecutor implements StepExecutor {
   /** Set by {@link settleStaging}: the stages are over, and no new staging starts. */
   stagingClosed = false;
   /** Gates the walk into a lethal volume opened, with the state each stood in. */
-  readonly gatesOpenedByTrial: { pos: Vec3Tuple; state: string }[] = [];
+  readonly gatesOpenedByCase: { pos: Vec3Tuple; state: string }[] = [];
   /** When the latest respawn landed: wall clock, and the server's world age as the
    * last time packet before it reported it. The respawn-protection wait reads both. */
   lastSpawnAt: number | undefined;
@@ -648,7 +648,7 @@ export class MineflayerExecutor implements StepExecutor {
    * That stage's whole subject is a LIVE encounter: death, respawn, the route
    * back, and a fight still there to re-engage. Staging its bodies away would
    * delete the thing being measured — measured on the gallery, where the damage
-   * handlers cleared `wave/muster` mid-stage and the trial then reported the
+   * handlers cleared `wave/muster` mid-stage and the case then reported the
    * campaign soft-locked. Anything that is NOT of this wave is still removed:
    * an ambusher from three rooms back is interference, not the subject.
    */

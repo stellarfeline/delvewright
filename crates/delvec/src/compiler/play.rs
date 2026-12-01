@@ -475,6 +475,13 @@ pub struct Resolved {
     /// The cells the stance and the target occupy, each with its block
     /// state in the step's world (`air` for none), in cell order.
     pub cells: BTreeMap<[i32; 3], String>,
+    /// The point the proven click is aimed at, in thousandths of a block
+    /// (spec-0149 §4: where a trial's `use block` is made). Read by no
+    /// premise.
+    pub aim: Option<[i64; 3]>,
+    /// The cells the target's box meets — a block's, an area's, a body's at
+    /// its mark (spec-0149 §5: the watched box). Read by no premise.
+    pub target_cells: Vec<[i32; 3]>,
 }
 
 /// **One performance of a play, proven** (spec-0147 §5): on which path, in

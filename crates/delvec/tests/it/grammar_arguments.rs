@@ -1,7 +1,7 @@
 //! **A call's callee reads the frame it is called under** — `bind`, the
 //! construct that lets one rule be called with different content.
 //!
-//! Trial 0001 named this the language's one clearly missing primitive, twice,
+//! Study 0001 named this the language's one clearly missing primitive, twice,
 //! with a cost that grew with scale: 29 of 113 rules in run 0 were byte-identical
 //! to another once role names and call targets were erased, 44 of 145 in run 1.
 //! Its worst single case is the one this file is built on — **one pointed-arch
