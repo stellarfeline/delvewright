@@ -40,8 +40,8 @@ pub struct Dealt {
     /// the target is `@s`.
     pub hurts: std::collections::BTreeSet<String>,
     /// Whether some clause makes a body the body table classes `strikes`.
-    /// Which volume holds it is a fact of the built world (`DW1174`'s build
-    /// arm), so it is counted for the campaign, not per volume.
+    /// Which volume holds it is a fact of the built world (spec-0148 §10),
+    /// so it is counted for the campaign, not per volume.
     pub strikes: bool,
 }
 
