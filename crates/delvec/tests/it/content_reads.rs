@@ -297,6 +297,30 @@ fn the_verb_and_the_line_agree() {
 /// files shipped), `world-writes.json` (a row per authored clause).
 const CONTENT_OWN: [&str; 2] = ["validation/content.json", "validation/world-writes.json"];
 
+/// The ledgers that census the shipped function tree, line by line, rather
+/// than judge a claim: the line ships one more function and a `function`
+/// call where the verb ships its own command (a grant's call, a `summon`, an
+/// `effect give`), so each counts a different tree by what shipped. Each is
+/// named with the tree it reads: the absent-member census, the observer
+/// census and the watch ledger (every positional selector and lasting write
+/// of the shipped functions), the chain length (every shipped function's
+/// chain), the PackTest templates' bindings (the templates the emitter
+/// writes), the party division (the `give-item` grants emission issues), and
+/// the signal coverage of the shipped `space` lines.
+const SHIPPED_TREE: [&str; 11] = [
+    "validation/absent-census.json",
+    "validation/chain-length.json",
+    "validation/observer-census.json",
+    "validation/packtest-fresh.json",
+    "validation/packtest-handback.json",
+    "validation/packtest-own-cells.json",
+    "validation/packtest-own-gates.json",
+    "validation/packtest-solo.json",
+    "validation/party-division.json",
+    "validation/signal.json",
+    "validation/watch-ledger.json",
+];
+
 /// **Every ledger but the content's own is equal** (spec-0148 §11) between
 /// the build of the verb and the build of the line, a pointer at the run's
 /// read (`…/<i>/read/0`) read as the verb's own (`…/<i>`), since the read
@@ -310,7 +334,7 @@ fn ledgers_agree(verb: &str, line: &str) -> usize {
             let p = e.unwrap().path();
             if p.extension().is_some_and(|x| x == "json") {
                 let rel = format!("validation/{}", p.file_name().unwrap().to_string_lossy());
-                if CONTENT_OWN.contains(&rel.as_str()) {
+                if CONTENT_OWN.contains(&rel.as_str()) || SHIPPED_TREE.contains(&rel.as_str()) {
                     continue;
                 }
                 let text = std::fs::read_to_string(&p).unwrap().replace("/read/0", "");
