@@ -98,9 +98,11 @@ GALLERY = REPO / "gallery"
 
 # Beside the stage documents, and never part of a campaign: the committed
 # expected-warnings ledger, the sculpt forms (library assets `gallery-prefabs.py` sculpts into the
-# prefab directory), the overlay set, the refusal probes. A point is the gallery MINUS
-# these, plus at most one of the points inside them.
-NOT_CAMPAIGN = ("baseline", "forms", "overlays", "prefab-generator", "probes")
+# prefab directory), the overlay set, the refusal probes, and `.out/`, where a
+# `delvec trial gallery` run leaves its ledger and logs (gitignored, never a stage
+# document: a copied ledger would be read by a probe's own trial). A point is the
+# gallery MINUS these, plus at most one of the points inside them.
+NOT_CAMPAIGN = (".out", "baseline", "forms", "overlays", "prefab-generator", "probes")
 
 # A point's own manifest — what it declares it binds, or which refusal it
 # demonstrates — is tooling metadata, never a stage document.
