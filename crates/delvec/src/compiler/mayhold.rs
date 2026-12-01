@@ -85,13 +85,14 @@ pub fn writers_of(plan: &Plan, c: [i32; 3]) -> Vec<String> {
     out.into_iter().collect()
 }
 
+/// What [`each_write`] calls for each write: its box, the block it lays
+/// (`None` for a clear) and its words, made only when asked.
+type Visit<'a> = dyn FnMut(([i32; 3], [i32; 3]), Option<&str>, &dyn Fn() -> String) + 'a;
+
 /// The one enumeration of the account's sources: every runtime write, with
 /// its box, the block it lays (`None` for a clear) and its words, made only
 /// when asked.
-fn each_write(
-    plan: &Plan,
-    f: &mut dyn FnMut(([i32; 3], [i32; 3]), Option<&str>, &dyn Fn() -> String),
-) {
+fn each_write(plan: &Plan, f: &mut Visit<'_>) {
     crate::compiler::plan::for_each_gate_effect(plan.campaign, &mut |site, e| {
         for (region, _, block) in crate::compiler::plan::effect_writes(e, &plan.anchors, &plan.ways)
         {

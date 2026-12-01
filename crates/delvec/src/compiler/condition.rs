@@ -751,7 +751,7 @@ fn entry_form(clause: &Clause, polarity: Polarity, names: &dyn Names) -> Form {
         );
     };
     let values = delvewright_dsl::blocks::BlockRegistry::v1_21_11().values(&block, &property);
-    if !values.iter().any(|v| *v == asked) {
+    if !values.contains(&asked) {
         return opaque("the block has no such property, or the property no such value");
     }
     let value = match polarity {
@@ -2942,7 +2942,8 @@ mod tests {
     #[test]
     fn a_lever_a_plate_and_a_target_are_entry_atoms() {
         use delvewright_dsl::blockshape::{Hold, PlayerInput as I};
-        let cases: [(&str, &str, &str, Vec<(I, Hold)>); 5] = [
+        type Case<'a> = (&'a str, &'a str, &'a str, Vec<(I, Hold)>);
+        let cases: [Case; 5] = [
             (
                 "if block 0 0 0 minecraft:lever[powered=true]",
                 "powered",

@@ -205,8 +205,11 @@ pub struct Binding {
     pub steps: usize,
     /// Each row: the step, the input, the cell and the stance it is set from
     /// (a touch's is the step's own place).
-    pub rows: Vec<(String, &'static str, [i32; 3], Option<[i32; 3]>)>,
+    pub rows: Vec<Row>,
 }
+
+/// One block a step sets: the step, the input, the cell and the stance.
+pub type Row = (String, &'static str, [i32; 3], Option<[i32; 3]>);
 
 impl Binding {
     /// The binding line.
