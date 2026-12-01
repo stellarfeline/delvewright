@@ -1,0 +1,13 @@
+{
+  "code": "DW0204",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/0/steps/1/with",
+      "value": "minecraft:diamond_sword"
+    }
+  ],
+  "units": [],
+  "why": "The Tide Spark's blow made with a diamond sword no kit, collect or gift hands the party. Refused on the path, naming the step and the item. It declares no unit."
+}

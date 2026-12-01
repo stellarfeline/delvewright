@@ -16,10 +16,10 @@ and every renderer sees it as prose. To those seven gates it was still a row.
 
 That gap is not cosmetic, because those gates are what makes obligations bite.
 A detached row still documented a diagnostic, still indexed a spec, still
-declared what bounded a trial's verdict, still fenced a schema field — in the
+declared what bounded a study's verdict, still fenced a schema field — in the
 letter, and for nobody who reads the page. Measured by perturbation on the live
 documents: detaching the last row of its table left `check-dw-codes`,
-`check-numbered-doc-index`, `check-trial-verdicts`, `check-grammar-ir-compat`,
+`check-numbered-doc-index`, `check-study-verdicts`, `check-grammar-ir-compat`,
 `check-capability-ownership`, `check-stated-counts` and `check-reference-versions`
 green, and pandoc's GFM reader drew the same row as a paragraph.
 

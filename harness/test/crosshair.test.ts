@@ -262,6 +262,26 @@ test("rayBlocks meets the first block face along the ray", () => {
   assert.deepEqual(hit.cell, [0, 64, 0]);
 });
 
+test("rayBlocks names the face the ray enters by, on each of the six", () => {
+  const cube = cubes([0, 64, 0]);
+  const cases: [Vec3Like, Vec3Like, string][] = [
+    [{ x: -1.5, y: 64.5, z: 0.5 }, { x: 1, y: 0, z: 0 }, "west"],
+    [{ x: 2.5, y: 64.5, z: 0.5 }, { x: -1, y: 0, z: 0 }, "east"],
+    [{ x: 0.5, y: 66.5, z: 0.5 }, { x: 0, y: -1, z: 0 }, "up"],
+    [{ x: 0.5, y: 62.5, z: 0.5 }, { x: 0, y: 1, z: 0 }, "down"],
+    [{ x: 0.5, y: 64.5, z: -1.5 }, { x: 0, y: 0, z: 1 }, "north"],
+    [{ x: 0.5, y: 64.5, z: 2.5 }, { x: 0, y: 0, z: -1 }, "south"],
+  ];
+  for (const [eye, dir, face] of cases) {
+    const hit = rayBlocks(eye, dir, 3, cube);
+    assert.ok(hit !== null);
+    assert.equal(hit.face, face);
+  }
+  // A slanted ray takes the face whose plane it crosses last: down from above-west onto the top.
+  const top = rayBlocks({ x: -0.5, y: 66.62, z: 0.5 }, direction({ x: -0.5, y: 66.62, z: 0.5 }, { x: 0.25, y: 65, z: 0.5 })!, 4.5, cube);
+  assert.equal(top?.face, "up");
+});
+
 test("an unknown cell is a full block: inventing air would let an occlusion pass", () => {
   const hit = rayBlocks({ x: -1.5, y: 64.5, z: 0.5 }, { x: 1, y: 0, z: 0 }, 3, () => null);
   assert.ok(hit !== null, "the unknown cell the eye stands in stops the ray");

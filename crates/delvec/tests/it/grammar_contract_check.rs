@@ -207,7 +207,7 @@ fn hall() -> (Build, SpatialContract) {
     (b, c)
 }
 
-/// **Closure, both ways.** The motivating defect of trial-0001 at fixture scale:
+/// **Closure, both ways.** The motivating defect of study-0001 at fixture scale:
 /// a wall that is simply not there. The contract does not change; the blocks do.
 #[test]
 fn a_missing_wall_course_reds_closure_and_the_same_hall_with_it_is_green() {
@@ -217,7 +217,7 @@ fn a_missing_wall_course_reds_closure_and_the_same_hall_with_it_is_green() {
     assert!(g.passed(), "{}", g.detail);
     assert_eq!(g.bound, 254, "boundary cells examined");
 
-    // Strip the top course of the south wall — the shape trial-0001 shipped
+    // Strip the top course of the south wall — the shape study-0001 shipped
     // twice, at eleven courses and both flanks.
     let (mut broken, c) = hall();
     broken.air([1, 4, 0], [9, 4, 0]);

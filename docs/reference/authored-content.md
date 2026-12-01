@@ -89,7 +89,7 @@ A function reads one with `{{score:condition/<id>}}`. Take every name in a claus
 
 A condition whose every clause is a `story` clause is **story-only**; one with no opaque clause is **derived**; any other is **opaque**.
 
-**Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume or a pulse may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on.
+**Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume or a pulse may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on — unless a play states it (*Plays*, below), which makes it **stated**: a `when` objective may then wait on it and a `when` trigger over it is an act. A gate never leans on a stated condition.
 
 **A script's own score.** A score nothing has written is false to every `if` and true to every `unless`. So a condition over a score a campaign's function keeps is false until the function first writes it, and the function should create its objective (`scoreboard objectives add`) before anything reads it.
 
@@ -105,11 +105,61 @@ A condition whose every clause is a `story` clause is **story-only**; one with n
 | is `party` and reads `@s`, `~`/`^`, `@p`, `@n`, a sorted limit, `distance=` or `dx=` with no `x=` | `DW1155` | name the place, anchor the selector with `x=`, `y=`, `z=`, or declare it `player` |
 | reads a flag by a range other than `matches 1` | `DW1158` | `if … matches 1` for set, `unless … matches 1` for not set |
 | is read by nothing — no gate, no `when`, no function | `DW1156` | gate something on it, or remove it |
-| is what a `when` objective waits on and is opaque, or is required by an objective's gate and is not story-only | `DW1157` | rewrite the clause in a read form; or let a trigger set a flag when it comes true and gate on that flag |
+| is what a `when` objective waits on and is opaque with no play stating it, or is required by an objective's gate and is not story-only | `DW1157` | rewrite the clause in a read form; state the play that brings it about; or let a trigger set a flag when it comes true and gate on that flag |
 | reads a `player` datum while it is `party`, or is a `player` condition required where no member acts | `DW0503` | declare the subject that has the value |
 | cannot hold together with itself or with the gate that requires it | `DW0847` | make the terms agree |
 
 What the story must be able to finish rests on flags, data, places and held things; a script's own score drives only what the story can do without.
+
+## Plays: what a script does when a player does something
+
+A **play** states what the campaign's own content does: what a player does, in the inputs the game takes from a player, and the condition that then holds. It is one entry of the stage-5 document's `plays[]`:
+
+```
+{"id": "play/<kebab>", "given"?: <gate>, "steps": [<step>, …], "then": {"condition": "condition/<id>"}, "within": <ticks>, "note"?: "…"}
+```
+
+`given` is a gate like any other (`requires_flags`, `forbids_flags`, `requires_state`, `requires_conditions`), read for the whole party; absent, the play may be performed from the story's first state. `then` names the condition the play leaves true, at most `within` ticks after its last step. A play emits nothing: what answers is the campaign's own content.
+
+**When to write one.** Where a task or a flag the story needs rests on what a script does — a `when` objective, or a `when` trigger whose flag a task reads, waiting on an opaque condition — state the play that brings the condition about. Take every place, body and item from `delvec names` and the documents.
+
+**The thirteen inputs.** A step is `{"do": <kind>, …}`, one input each:
+
+| `do` | Fields | The input |
+|---|---|---|
+| `go` | `to`: a place | walk, or ride, to it |
+| `look` | `at`: a place or a body | turn to it |
+| `hold` | `item` | take the stack in the main hand |
+| `use-item` | `item`, `for?`: ticks | use it in the air, held `for` ticks (a drawn bow, food) |
+| `use-block` | `at`: a place, `with?`: an item | right-click a block |
+| `use-body` | `body`, `with?` | right-click a body |
+| `strike-body` | `body`, `with?` | hit a body |
+| `mount` | `vehicle` | board it |
+| `dismount` | | leave the seat |
+| `sneak` | `held`: `true` or `false` | crouch, or stand up |
+| `jump` | | jump where the body stands |
+| `drop` | `item`, `all?` | drop one, or the whole stack |
+| `wait` | `ticks` | let the game run |
+
+A place is an `anchor/`, `area/` or `node/` id; a body an `npc/`, `actor/` or `wave/` id. `with` is what the main hand holds for the act; absent, the hand is empty. Every act walks to a stance of its own from where the step before left the body; a play ends on foot. A blow on a block, breaking and placing are not inputs: in a delve the mode refuses them before the block is asked (*Record: a blow on a block*).
+
+**Performed and granted.** A step is performed unless it says `"granted": true`: a `go`, or an act that states `yields`, whose result is then applied by command and never made. Use it for what takes skill, luck or a creature's behaviour. An act may state `yields`, a stack it leaves in the party's hands; a later step may use it.
+
+**What the build proves, and what it takes on your word.** On every exported path that performs the play, in front of the step that waits on its condition: the `given` holds there; every walk and ride is a route; every act's click reaches its target first from a stance the party reaches (an NPC's dialogue box, an actor's answer box or a block in the way is refused, except an answer box that steps aside for the use a gathered `collect` open there is owed); every item named is in the party's hands. It takes on your word that the condition then holds within `within` ticks, that a `yields` it cannot read is yielded, and that a granted step can be done. That word is a **premise**, and a trial tests it (below). The build counts each premise's state (`premises: N stated — t tried, x red, u untried`), and the staging gate refuses a build that holds an untried or a red one.
+
+**What is refused, and the repair.**
+
+| A play that | Code | Repair |
+|---|---|---|
+| has an id that is not `play/<kebab>` or repeats one, no step, or `within` below 1 | `DW1159` | name it once, give it a step and a tick |
+| has a step with a field its kind does not take or without one it needs, `granted` on a kind with no result or an act with no `yields`, `yields` on no act, a `mount` while mounted, a `dismount` with nothing mounted, an end in the saddle, a `sneak` released that was not held, or a use holding a lily pad or frogspawn | `DW1160` | write the input as the game takes it |
+| leaves true a condition the engine reads itself | `DW1163` | delete the play: the engine needs no word for it |
+| no exported path performs | `DW1161` | let a task or a trigger the story needs wait on its condition, or open its `given` where that step is |
+| acts on a target its click does not reach first | `DW1162` | move what stands in the way, or the target |
+| names an id nothing declares | `DW0112` | take it from `delvec names` |
+| is given a `player` condition | `DW0503` | gate on what holds for the party |
+| leaves a step waiting with no performable play, or names an item nothing hands the party | `DW0204` | open the `given` there, or supply the item before the step |
+| walks a leg no route proves | `DW0311` and its family | open a way, or name a place the party reaches |
 
 ## Record: what each row of the component table rests on
 
@@ -652,3 +702,257 @@ That the box admits a body whose hitbox meets it is also what the census of ride
 So `compiler::condition::party_reads` names `@s` always, and `@p`, `@n`, a sorted limit, `distance=` and any of `dx=`, `dy=`, `dz=` in a selector that does not carry all of `x=`, `y=` and `z=`, and a `~` or `^` coordinate. A `{{within:…}}` name expands to all six arguments and reads neither. `@r` and `sort=random` read neither (`EntitySelectorParser.lambda$static$6`, `Collections.shuffle`).
 
 Two more things the source carries are read by a clause and are not among those forms. **The dimension**: a block position is read in `CommandSourceStack.getLevel` (`if block`, `if biome` and `if loaded` in `ExecuteCommand.lambda$addConditionals$35` to `$37`, `if items block` in `$56`), `if dimension` compares it (`$38`), and a world-limited selector reads its players; a delve plays in one dimension, and `if dimension` is opaque. **A predicate's context**: `if predicate` tests the file with the loot origin at the position and `this` the executor (`ExecuteCommand.checkCustomPredicate`: `LootParams$Builder.withParameter` of `LootContextParams.ORIGIN`, `withOptionalParameter` of `LootContextParams.THIS_ENTITY`), so a predicate whose conditions read `this` or the origin reads where and as whom the clause runs. The clause end is opaque whole and the file is not opened, so `party_reads` does not refuse it.
+
+## Record: what the values of `block_dig`'s `status` and `use_entity`'s `mouse` mean (spec-0147 U1)
+
+The pinned protocol table (`minecraft-data` 3.112.0, `pc/1.21.11/protocol.json`) names the fields and types the values and not what they mean: `block_dig.status` is a `varint`, `use_entity.mouse` a `varint` whose value `2` selects the three position floats and `0` or `2` the `hand`. The values are the ordinals of two enums the server reads with `FriendlyByteBuf.readEnum` and a client writes with `writeEnum`, which is a varint of `Enum.ordinal`.
+
+**Read site**: the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants` from a JDK 21: the static initialisers of `ServerboundPlayerActionPacket$Action` and `ServerboundInteractPacket$ActionType`, the constructors and `write` of both packets, `FriendlyByteBuf.readEnum` and `writeEnum`, and `ServerGamePacketListenerImpl.handlePlayerAction` with its `$SwitchMap` class.
+
+| Packet field | Value | Constant | What the handler does |
+|---|---|---|---|
+| `block_dig.status` | 0 | `START_DESTROY_BLOCK` | the start of a strike on a block: in no step (an adventure-mode player's strike reaches nothing, *Record: a blow on a block*) |
+| | 1 | `ABORT_DESTROY_BLOCK` | the end of a strike with no break |
+| | 2 | `STOP_DESTROY_BLOCK` | the end of a strike that breaks |
+| | 3 | `DROP_ALL_ITEMS` | `ServerPlayer.drop(true)`, unless a spectator: the whole stack leaves the hand (`drop` with `all`) |
+| | 4 | `DROP_ITEM` | `ServerPlayer.drop(false)`, unless a spectator: one of the stack leaves the hand (`drop`) |
+| | 5 | `RELEASE_USE_ITEM` | `ServerPlayer.releaseUsingItem`: the release of a held use (`use-item` with `for`) |
+| | 6 | `SWAP_ITEM_WITH_OFFHAND` | the off hand: in no step |
+| | 7 | `STAB` | the spear's thrust: in no step |
+| `use_entity.mouse` | 0 | `INTERACT` | the body's own interaction, with a `hand` (`use-body`, `mount`) |
+| | 1 | `ATTACK` | the player's attack on the body (`strike-body`) |
+| | 2 | `INTERACT_AT` | an interaction at a point of the body, with the point and a `hand`: in no step |
+
+The ordinals agree with the `mouse` switch of the protocol table (`2` selects the point, `0` and `2` the hand), which is the second reading the table gives of the same enum. The five constants a step uses are the ones above; the others are named and used by no step. The harness executes none of them before the bot performs plays.
+
+## Record: the inputs of the pinned game, each packet classed (spec-0147 §2.2)
+
+**Read site**: `minecraft-data` 3.112.0 as `harness/package-lock.json` pins it, `pc/1.21.11/protocol.json`, `play.toServer`: the packets a 1.21.11 client sends in the play state. `crates/dsl/data/serverbound-play-packets-1.21.11.json` is that list, written by `tools/maintenance/extract-serverbound-play-packets.py` (two methods: the varint id mapper and the codec's params switch, which must name the same packets), and `crates/dsl/tests/it/play_inputs.rs` holds it to the table below in both directions. The test prints the packets classed of the packets enumerated.
+
+A step of a play is one input a player's client sends (`dsl::play::STEP_KINDS`). Every packet is classed once:
+
+| Class | What its packets are | In the alphabet as |
+|---|---|---|
+| `moving` | where the body is and which way it looks | `go`, `look`, `sneak`, `jump`, `dismount`; sprinting is how fast a `go` is made and is no step |
+| `acting` | what the player does to the world with a hand | `use-item`, `use-block`, `use-body`, `strike-body`, `mount`, `hold`, `drop` |
+| `screen` | a click, a choice or a typed value in a container, trade, crafting, enchanting, beacon, book, sign or recipe screen | nothing: a screen is a second alphabet whose answer is Holdings |
+| `words` | a typed line, a command, a dialog's button | nothing: talk is the engine's own surface |
+| `tool` | picking a block, and the tools of creative mode, an operator and a spectator | nothing: a delve's player is none of them |
+| `session` | the connection's own traffic: acknowledgements, keep-alives, settings, resource packs | nothing: no content reads them |
+
+The third column of a row names the kinds of the alphabet the packet carries, or says nothing and why. `wait` is the one kind with no packet: the game runs. A `use-item` held for ticks releases the use with `block_dig`; `drop` is 3 or 4, the release is 5 (the record on the values above); `block_dig` 0, a strike on a block, is in no step. A `jump` on foot is no packet of its own: the client's physics makes it and the movement packets report the body rising, and the server reads the `jump` flag of `player_input` only in an advancement's input predicate (`InputPredicate`, the one reader of `Input.jump` in the pinned server jar). A mount's jump is `entity_action` with START_RIDING_JUMP, which calls the vehicle's `PlayerRideableJumping.handleStartJump` (`ServerGamePacketListenerImpl.handlePlayerCommand`).
+
+| Packet | Class | In the alphabet as |
+|---|---|---|
+| `abilities` | moving | nothing: a delve's player has no flight to toggle |
+| `entity_action` | moving | `jump` made mounted (START_RIDING_JUMP); sprinting is how fast a go is made |
+| `flying` | moving | `go` |
+| `look` | moving | `look` |
+| `player_input` | moving | `go`, `sneak`, `dismount`; the `jump` flag is sent and no step's answer reads it |
+| `position_look` | moving | `go`, `jump` on foot |
+| `position` | moving | `go`, `jump` on foot |
+| `steer_boat` | moving | `go` |
+| `teleport_confirm` | moving | nothing: the answer to a teleport the server sent |
+| `vehicle_move` | moving | `go` |
+| `arm_animation` | acting | `strike-body` |
+| `block_dig` | acting | `drop`, `use-item` |
+| `block_place` | acting | `use-block` |
+| `held_item_slot` | acting | `hold` |
+| `use_entity` | acting | `use-body`, `strike-body`, `mount` |
+| `use_item` | acting | `use-item` |
+| `advancement_tab` | screen | nothing |
+| `close_window` | screen | nothing |
+| `craft_recipe_request` | screen | nothing |
+| `displayed_recipe` | screen | nothing |
+| `edit_book` | screen | nothing |
+| `enchant_item` | screen | nothing |
+| `name_item` | screen | nothing |
+| `recipe_book` | screen | nothing |
+| `select_bundle_item` | screen | nothing |
+| `select_trade` | screen | nothing |
+| `set_beacon_effect` | screen | nothing |
+| `set_slot_state` | screen | nothing |
+| `update_sign` | screen | nothing |
+| `window_click` | screen | nothing |
+| `chat_command_signed` | words | nothing |
+| `chat_command` | words | nothing |
+| `chat_message` | words | nothing |
+| `chat_session_update` | words | nothing |
+| `custom_click_action` | words | nothing |
+| `message_acknowledgement` | words | nothing |
+| `tab_complete` | words | nothing |
+| `change_gamemode` | tool | nothing |
+| `debug_subscription_request` | tool | nothing |
+| `generate_structure` | tool | nothing |
+| `lock_difficulty` | tool | nothing |
+| `pick_item_from_block` | tool | nothing |
+| `pick_item_from_entity` | tool | nothing |
+| `query_block_nbt` | tool | nothing |
+| `query_entity_nbt` | tool | nothing |
+| `set_creative_slot` | tool | nothing |
+| `set_difficulty` | tool | nothing |
+| `set_test_block` | tool | nothing |
+| `spectate` | tool | nothing |
+| `test_instance_block_action` | tool | nothing |
+| `update_command_block_minecart` | tool | nothing |
+| `update_command_block` | tool | nothing |
+| `update_jigsaw_block` | tool | nothing |
+| `update_structure_block` | tool | nothing |
+| `chunk_batch_received` | session | nothing |
+| `client_command` | session | nothing |
+| `configuration_acknowledged` | session | nothing |
+| `cookie_response` | session | nothing |
+| `custom_payload` | session | nothing |
+| `keep_alive` | session | nothing |
+| `ping_request` | session | nothing |
+| `player_loaded` | session | nothing |
+| `pong` | session | nothing |
+| `resource_pack_receive` | session | nothing |
+| `settings` | session | nothing |
+| `tick_end` | session | nothing |
+
+## Record: what a click reaches (spec-0147 U3)
+
+**Read site**: the pinned client jar (sha256 `1473c9489ac50fda3c435049a76a70d61a10b8610db27f5ba9d8756b686cd3bd`) named through the pinned client mappings (sha1 `031a68bebf55d824f66d6573d8c752f0e1bf232a`), and the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`) named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants`.
+
+| What the game does | Read site |
+|---|---|
+| the client picks what a click lands on once a frame, the same pick for a use and a blow | `GameRenderer.pick(float)` → `LocalPlayer.raycastHitResult(float, Entity)`, the result kept as `Minecraft.hitResult` |
+| with no `minecraft:attack_range` on the held stack, the pick is made at `blockInteractionRange()` for a block and `entityInteractionRange()` for an entity | `LocalPlayer.raycastHitResult(float, Entity)`: `DataComponents.ATTACK_RANGE` read off the main hand; absent, or its own pick a miss, `LocalPlayer.pick(Entity, double, double, float)` with `Player.blockInteractionRange` and `Player.entityInteractionRange` |
+| the block ray is cast to the greater of the two ranges and stops at the first block outline; an entity is kept only when its hit is strictly nearer than the block hit | `LocalPlayer.pick(Entity, double, double, float)`: `Math.max`, `Entity.pick(double, float, false)`, `ProjectileUtil.getEntityHitResult` with `EntitySelector.CAN_BE_PICKED`, kept when `distanceToSqr` is below the block hit's |
+| a hit farther from the eye than its own range is a miss: an entity met first beyond the entity range lands on nothing, not on the block behind it | `LocalPlayer.filterHitResult(HitResult, Vec3, double)`: `Vec3.closerThan` fails → `BlockHitResult.miss` |
+| the two ranges default to 4.5 and 3.0 | `Attributes`: `block_interaction_range` registered with default `4.5`, `entity_interaction_range` with `3.0`; `Player.DEFAULT_BLOCK_INTERACTION_RANGE` `4.5f`, `DEFAULT_ENTITY_INTERACTION_RANGE` `3.0f` |
+| the server holds a use and a blow on a block to the block range plus 1.0 from the eye | `ServerGamePacketListenerImpl.handleUseItemOn` and `ServerPlayerGameMode.handleBlockBreakAction`: `Player.isWithinBlockInteractionRange(BlockPos, 1.0)` |
+| the server holds a use on an entity to the entity range plus 3.0, and a blow to the held stack's attack range plus 3.0 | `ServerGamePacketListenerImpl.handleInteract` → `ServerboundInteractPacket.isWithinRange(ServerPlayer, AABB, 3.0)`: `Player.isWithinEntityInteractionRange(AABB, double)` for an interact, `Player.isWithinAttackRange(AABB, double)` for an attack |
+
+So the bound a click is held to is the client's, which is the tighter: 4.5 blocks to a block and 3.0 to an entity, from the eye to the point the ray meets, for a use and a blow alike, standing or seated (`vehicles-animals-and-targets.md` §15). `crosshair::BLOCK_INTERACTION_REACH` and `crosshair::INTERACTION_REACH` are those two defaults, and `compiler::click` measures each from the eye to the box's nearest point, the point an aim through it meets.
+
+**Unsupported, and stated so**: a blow made with a stack that carries `minecraft:attack_range` is picked by that component's own range (`AttackRange`), which is not read here, and the pinned game's spears carry it by default. `compiler::click` proves no reach for such a blow.
+
+## Record: what a step can change in the world (spec-0147 U2)
+
+**Read site**: the pinned server jar and mappings named in the record above, read with `javap -p -c -constants`; the classes overriding `Item.use` enumerated from the mappings (every class with `use(Level, Player, InteractionHand)`: 29).
+
+**A use on a block** — the `block_place` input — **places and breaks nothing for an adventure-mode player whose stack carries no `can_place_on`**, for every item. `ServerPlayerGameMode.useItemOn` runs the block's own `useItemOn` and `useWithoutItem`, then `ItemStack.useOn`, which returns `PASS` before `Item.useOn` runs when the player's `Abilities.mayBuild` is false and `ItemStack.canPlaceOnBlockInAdventureMode` is false. Every item's `useOn` — a block item's placing, a hoe's, an axe's, flint and steel, bone meal, a brush — is behind that one test. What the block's own `useItemOn` and `useWithoutItem` do is the block's own state, an entry.
+
+**A use in the air** — the `use_item` input, which the client also sends after a use on a block or a body that `PASS`es — runs `Item.use`. Of the 29 classes that override it:
+
+| Class | What its `use` does to a block |
+|---|---|
+| `PlaceOnWaterBlockItem` (`minecraft:lily_pad`, `minecraft:frogspawn`, read from `Items`) | **places its block** on the water it is aimed at: it calls `BlockItem.useOn` on the cell above the fluid hit directly, past `ItemStack.useOn`, and `BlockItem.place` reads no ability. An adventure-mode player with no `can_place_on` places it |
+| `BucketItem`, `SpawnEggItem` | acts on the block it is aimed at only when `Player.mayUseItemAt` holds (`Abilities.mayBuild`, or the stack's `can_place_on`) |
+| `BoatItem`, `BottleItem`, `BowItem`, `BundleItem`, `CrossbowItem`, `EggItem`, `EmptyMapItem`, `EnderEyeItem`, `EnderpearlItem`, `ExperienceBottleItem`, `FireworkRocketItem`, `FishingRodItem`, `FoodOnAStickItem`, `InstrumentItem`, `Item`, `ItemStack`, `KnowledgeBookItem`, `LingeringPotionItem`, `SnowballItem`, `SplashPotionItem`, `SpyglassItem`, `ThrowablePotionItem`, `TridentItem`, `WindChargeItem`, `WritableBookItem`, `WrittenBookItem` | calls no write of a block in `use` itself (its `Level` calls are reads, sounds, game events and entity spawns) |
+
+So the statement spec-0147 §2.2 rested on is read for a use on a block, and does not hold for a use in the air: a performed step that uses a lily pad or frogspawn places a block. spec-0147 §2.2 is changed to refuse such a step (`DW1160`). The items are data read from the jar, not a list written here: `crates/dsl/data/item-use-places-block-1.21.11.json`, written by `tools/maintenance/extract-item-use-places-block.py` by two methods that must agree — a dumper that asks every registered item whether it is an instance of `PlaceOnWaterBlockItem` (`minecraft:frogspawn`, `minecraft:lily_pad`, of 1505), and the `javap -v` reading of `Items`' static initialiser for the items registered through a method handle that constructs that class.
+
+**Unsupported, and stated so**: what an entity a use in the air launches does to a block where it lands — a splash potion of water on fire or a candle, a wind charge on a door, a lever or a bell, an arrow or a trident on a button, a target, a pot or a dripstone. None of it is read here.
+
+## Record: a blow on a block
+
+**Read site**: the pinned server jar and mappings named in the records above, read with `javap -p -c -constants`: `ServerPlayerGameMode.handleBlockBreakAction`, `Player.blockActionRestricted`, `GameType.isBlockPlacingRestricted`.
+
+**A blow on a block reaches nothing in a delve.** `handleBlockBreakAction`, for `START_DESTROY_BLOCK` (`block_dig` 0), refuses a cell beyond reach, above the build height or where `mayInteract` fails, breaks at once in creative, and then returns — sending the block back, logged `block action restricted` — when `Player.blockActionRestricted` holds; only after that does it call `BlockState.attack`, the block's own answer to a blow (`BlockBehaviour.attack`, which the block-behaviour table's `strike` rows name). `blockActionRestricted` is false outside adventure and spectator; in adventure it holds unless the player may build or the main hand's stack carries a `can_break` that admits the block, and an empty hand is restricted. A delve's player is in adventure mode, builds nothing, and no stack a campaign writes carries `can_break` (a component of a class other than `none`, `DW1149`). So a strike on a block runs no block's answer, and the alphabet has no step for it: a blow on a block waits, with breaking and placing, for content that writes the world (spec-0147 §2.3).
+
+## Trials: the play run on the game
+
+A **trial** runs one play on the pinned game: `delvec build` writes a test from the play, and `delvec trial` runs it on a server of its own, with one test body that does each input as the document writes it, from the story state the build proved in front of the play. The body is a delve's player (adventure mode, the class the path takes, the items it holds there). The verdict is kept in the campaign's `.out/trial-ledger.json` against the play's premise, the test's bytes and the pinned game; a premise is **tried** when that ledger holds a green verdict for what the build holds now. Tried is tested from one state, never proven: an attempt half made, another order or a second player is the bot's and the playtest's.
+
+**Run it** after a build whose `premises:` line shows an untried premise: `delvec trial <campaign> --build <out>`. It runs only what is due — a play whose verdict still matches is kept — and needs Docker and `EULA=TRUE`. `--status` runs nothing and prints each premise's state; `--all` runs every trial again.
+
+**What the body does for each input.** `go`: it is put at the stance (a mounted `go` moves the vehicle, with the body in it). `look`: it turns to the target. `hold`: the stack is put in the selected slot. `use-item`, `use-block`, `use-body`, `strike-body`, `mount`, `drop`: the game's own input, made with the main hand, the body first turned to what it acts on. `dismount`: a crouch for one tick. `sneak`, `jump`: the body's own. `wait`: the game runs. A granted step makes no input: a granted `go` puts the body there, a granted act hands its `yields`. **Two inputs no trial can make**, refused at `delvec validate` (`DW1164`): a `use-item` held `for` ticks (nothing releases a held use) and a `jump` in the saddle (the body jumps on its own legs, never the vehicle's). Grant the first, or have the content answer an input a trial can make, or rest the claim on a condition the engine derives. **A blow lands at the strength the hand has when it is struck**: the trial strikes in the tick after it sets the hand, so a sword lands at about a fifth of its full blow — content that needs a full blow is not answered.
+
+**Reading a row.** Green: the condition held within `within` ticks of the last step. Red names the play, the step as you wrote it (`steps/2: use-item minecraft:axolotl_bucket`), what was awaited, whether the game took each input, the game's own sentence and the server log's path. Not judged (`DW1177`, `DW1178`) says nothing about the play: the engine or the machine failed, and the next `delvec trial` runs it again.
+
+| Red | What it means | Repair |
+|---|---|---|
+| `DW1168` | the outcome, or a stated `yields`, did not follow; or a `mount` did not seat the body, a `dismount` did not unseat it, a stack named was in no slot, the body died | make the content answer the input the outcome rests on (the row names the step its window followed, and the first input the game did not take only as an observation); or restate the steps as a player makes them; or raise `within`; or grant a step that takes skill, luck or a creature's choice; or rest the claim on a condition the engine derives |
+| `DW1169` | a cell near the play changed that no input sets | move what the play does away from the world, or make the change the story's own effect |
+| `DW1170` | the condition already held before the first step | tighten the condition, or the `given`, until the play is what makes it true |
+
+A red trial is repaired in the campaign, never by running it again, editing the ledger or `--stage-anyway`: a change to what the play reads moves its key, and the next `delvec trial` runs it. Nothing about a trial is a question to a person.
+
+## Record: an `execute store` across a fork that runs nowhere
+
+`execute store success score <h> <o> run execute on vehicle run …` stores nothing when the executing body has no vehicle: the fork `on vehicle` selects no entity, the `run` never executes, and the score is left as it was — unset, if it had no value. Read on the pinned image: the gallery's trial of `play/land-the-spark` read its dismount by that form, and with the body on foot PackTest reported `Expected #ride_4 to have a score on dw.trial on tick 178` on each of three runs. A read whose answer may be "nowhere" sets its score first and raises it under the fork (`trial::pack::riding`; `the_ride_read_says_on_foot_when_there_is_no_vehicle`).
+
+## Record: what a trial's test body can do (spec-0149 §2, U1 to U9)
+
+A play's trial (spec-0149) runs one PackTest test, by one test body, on the instrument the PackTest ladder already uses: the toolserver image `versions.toml` pins (`[images.toolserver]`), which is the pinned 1.21.11 jar under Fabric with PackTest 2.4.0. `validation/packtest-run.sh --trial <name>` runs the trial pack `<tree>/trials/<name>/` alone over the shipped `datapack/`.
+
+**Read site, the source**: PackTest's repository (`misode/packtest`, MIT) at commit `501ed33b326941c2edf62b09a8d154e688448426` (`v2.4.0 for 1.21.11`; `gradle.properties` states `mod_version=2.4.0`, `minecraft_version=1.21.11`): `README.md`, `commands/DummyCommand.java`, `commands/AssertCommand.java`, `dummy/Dummy.java`, `PackTestFunction.java`, `mixin/LogTestReporterMixin.java`, `mixin/GameTestServerMixin.java`, `mixin/PlayerListMixin.java`.
+
+**Read site, the runs**: hand-made trial packs (not kept), each run by `validation/packtest-run.sh --trial` over the gallery build on the pinned image: six runs of readings, whose logs and test texts are kept under `tools/tests/fixtures/trial-logs/readings/`, and one run of each scratch trial below. A reading prints its value with `say`, which the server logs as `[Not Secure] [Dummy<n>] R <key>=<value>`.
+
+**U1 — the pinned jar is the source read.** What ties them, and what does not:
+
+- `versions.toml` `[packtest]` pins the jar by URL and SHA-1 (`7c9f83f1673209abb1d5262dd69583e61c85cbd2`, SHA-256 `1ef60b538052374e2bfbd5232d916c07cf5dd87b778e02e8f817e1d99faa1f0c`); `validation/Dockerfile.toolserver` verifies that SHA-1 when it bakes the image, and the jar inside the pinned image digest reads the same SHA-1 (`docker run --entrypoint sha1sum` of `/opt/delvewright/mods/packtest.jar`).
+- Nothing ties the jar's bytes to the commit: the repository carries no tag for 2.4.0 (its tags pass from `v2.3.0` to `v2.5.0`), and the jar was not rebuilt from the source. Read instead: the jar's 51 top-level classes are exactly the 51 source files at `501ed33` (at `v2.3.0` the source also holds `TestCommandMixin`, which the jar lacks); its `packtest.mixins.json` is byte-identical to the commit's; its `packtest.accesswidener` is the commit's with the names remapped to intermediary; its `fabric.mod.json` is the commit's with `${version}` filled as `2.4.0`; the two commits between `v2.3.0` and `501ed33` that change code are in it (`TagLoaderMixin` carries the shadowed `directory` field, `BlockPredicateArgumentMixin.getCursor` is static and takes a `HolderLookup`); `v2.5.0` is the next commit's port to a 26.1 snapshot. The `DummyCommand` error strings in the jar's constant pool are the source's.
+- Every row below that a trial uses was run once on the pinned image, and each ran as the source reads.
+
+| What | What the source says | Site | Run |
+|---|---|---|---|
+| a test's body | `# @dummy` spawns a fake player and makes it `@s` for every line | `PackTestFunction.run`, `Dummy.tick` | read |
+| its game mode | survival: `Dummy.create` calls `changeGameModeForPlayer(GameType.SURVIVAL)` | `Dummy.create` | read: spawned in survival, not adventure, on a server whose `MODE` is adventure |
+| a line | consecutive lines run in one tick; an `await` is retried every tick until it holds; `await delay <t>` idles | `PackTestFunction.Step.register` | read: two lines in one tick read the same game time; `await delay 5t` moved it by 5; an `await` on a score a function set 7 ticks on passed in the tick it was set |
+| what fails a test | an `assert`, an `await` at its timeout, or `fail`; an ordinary command that errors does not | `PackTestFunction.Step.register` | read (U2) |
+| a failing line does not end the test | — | — | **read, not in the source as read**: the lines after a failing `assert` or `fail` run, in its tick and after an `await delay`; a later failing line replaces the failure that is reported; an `await` that does not hold in the tick after a failure ends the test with the failure already recorded. So a test whose first failure must be the one reported stops itself: every check sets a stop score before it fails, and every later line is skipped while it is set |
+| what a failure prints | `<test id> failed on line <n>! <message> on tick <t>` at `ERROR`; an optional test's as `(optional) … failed on line <n>! …` at `WARN` | `LogTestReporterMixin.onTestFailed` | read: `Expected #u2_never to have a score on dw.trial on tick 0`; an `await` at its timeout: `Expected dwtrial chat probe in chat, but got no messages on tick 902`; `fail`: the message given, then `on tick <t>` |
+| the exit status | failed required tests plus resources that failed to load; 1 when no test loaded | `GameTestServerMixin.onServerExit` | read: one required failure and one optional failure exited 1 |
+| how many tests run | — | — | read: the server runs one test more than the pack ships, with no dummy and no name in the log (`Loaded 3 tests`, then `4 tests are now running`, `All 4 required tests passed`); the summary counts it, the load check's `Loaded N tests` does not |
+| where a test stands | a random column inside the world border | `GameTestServerMixin.startTests` | read (U9) |
+| directives | `@timeout` (default 100), `@skyaccess`, `@environment`, `@optional`, `@template`, `@dummy` | `README.md`, `PackTestFunction.getTestData` | read: `@timeout`, `@skyaccess true`, `@optional`, `@dummy` |
+| `dummy <d> use item` | `useItem` with the main hand's stack, then the off hand's; an error when neither consumes the action | `DummyCommand.useItem` | read: a snowball thrown, one fewer in the hand; an empty hand errors |
+| `dummy <d> use block <pos> [<dir>]` | `useItemOn` at `<pos>` on the face (default `up`), main hand then off hand | `DummyCommand.useBlock` | read: an empty hand pulled a lever |
+| `dummy <d> use entity <e>` | `interactAt` then `interactOn`, main hand then off hand | `DummyCommand.useEntity` | read: a bucket on a cow came back a milk bucket; a boat, a saddled tamed horse and a saddled pig each seated the body |
+| `dummy <d> attack <e>` | `Player.attack`; no reach is asked | `DummyCommand.attackEntity` | read: a fist took 1 of a pig's 10 |
+| `dummy <d> mine <pos>` | `destroyBlock` | `DummyCommand.mineBlock` | read: the block broke |
+| `dummy <d> sneak <bool>` | `setShiftKeyDown`; an error when already so | `DummyCommand.sneak` | read: the `is_sneaking` flag reads true from the next tick, false again after `sneak false` |
+| `dummy <d> jump` | `jumpFromGround`; an error when not on the ground | `DummyCommand.jump` | read: rose a block in 3 ticks |
+| `dummy <d> drop [all]` | drops one, or the stack | `DummyCommand.dropMainhand` | read: 3 sticks left 2, then 0; the item is in the world in the same tick |
+| `dummy <d> selectslot <n>` | an error when already selected | `DummyCommand.selectSlot` | read: `selectslot 3` reads `SelectedItemSlot` 2 |
+| conditions of `assert` and `await` | `block`, `data`, `entity`, `items entity`, `items block`, `predicate`, `score`, `chat` | `AssertCommand.register` | read: each passed once, but `chat`, which no trial uses: an `await chat` for a `say` of the same tick timed out |
+
+**A body cannot be hurt in its first ticks.** `kill @s` and `damage @s 1000 minecraft:out_of_world` five ticks after the body spawned left it at full health with no death counted (`kill` still reads as a success); 125 ticks after, `kill` killed it (`Dummy<n> was killed`, the `deathCount` score 1).
+
+**U2 — an erroring line.** An ordinary command that errors does not fail the test (a `dummy … selectslot 1` on the selected slot, then the next line ran and the test passed). `execute store success` reads 0 for a `dummy` line that errors (preset 7, read 0, for `selectslot` and for `use item` with empty hands), `execute store result` reads 0 for it, and `store success` reads 1 for a `use item` the game took.
+
+**U3 — a teleported body.** A body teleported into a stone pressure plate's cell powers it from the next tick, not the tick of the teleport; into a tripwire's cell, the same; onto redstone ore, lights it the next tick. A teleported body reads `OnGround` and jumps in the tick of the teleport, one and five ticks later — and also when teleported three blocks up into open air: a teleport does not clear the ground flag, so `jump` on foot holds, and a jump straight after a teleport does not prove there is ground under the body.
+
+**U4 — a sneak unseats.** `dummy … sneak true` unseats a rider of a boat, a saddled tamed horse and a saddled pig: still seated in the tick of the sneak, on foot one tick later.
+
+**U5 — a strict copy at rest.** `clone … strict` laid a copy equal to its source in the same tick, and the copy held still for 20 ticks in open air: a floating sand block, a floating water source, a lit lever beside an unlit lamp, a lone door's lower half and a chest stayed as laid, and two strict copies of one source stayed equal to each other. A plain `clone` of the same source did not hold (the sand fell, the water flowed, the lamp lit, the half door broke). The trial's own kind of box — stone, a water pond, air, laid by `fill` — compared equal to its strict copy at 0, 20 and 60 ticks. A source laid by `setblock … strict` did change: its chest, half door and floating water were gone after 20 ticks, which is what the control is for.
+
+**U6 — a blow in the tick after the hand changed.** An iron sword put in the hand after 40 ticks of a stone held, against a husk of 100 health: struck in the same tick, the husk lost 0.95; struck one tick later, 1.15; with the sword held 40 ticks, 5.91. A blow struck right after the hand changes lands at a fifth of its strength.
+
+**U7 — when the first line runs.** Over the gallery: the pack's `load` function ran at game time 0; `#placed dw.sys` read 1 at game time 3; a test's first line ran at game time 6 with `#placed` already 1. The test server runs its ticks unthrottled: twelve tests declaring 9,600 ticks finished in 3 seconds of wall time, so a budget at 20 ticks a second bounds it from above.
+
+**U8 — a wind charge's burst does not set a lever in a delve.** Thrown by the body at a wall lever, at a floor lever, button and trapdoor beside the block it struck, and summoned moving at a block beside a lever (with `mob_griefing` set true for that one): no lever, button or trapdoor changed in 20 ticks. The gallery sets `mob_griefing false`. Read instead: a `dummy … drop` of a stick, the body facing three oak pressure plates in a row, powered the plates two and three cells ahead within 30 ticks, and the plate one cell ahead stayed off. A splash bottle of water thrown at two lit candles put neither out.
+
+**U9 — where a test stands, and what the delve does to its body.** The server logs `<n> tests are now running at position <x>, -59, <z>!`; five runs stood at five random columns millions of blocks from the origin (`7025789, 5512322`; `13316591, -19294748`; `-7118313, -5143616`; `7234843, 1737500` among them), the world border at its default 59,999,968 (no `worldborder` line in the gallery's datapack). A test's origin is air, with a barrier block under it and air under that, at y = -59, so the column is below any layout a delve builds over its void. The delve's own per-player functions act on a test body as on a joining player: the gallery's `tick` runs `join_place` for every player without `dw_joined`, so one tick after it spawned the body stood at the gallery's join point `15 67 2`, tagged; a test that acts at its own column brings the body back in the tick it acts.
+
+**The pour, by a body in survival and in adventure** (spec-0149 §2, criterion 7). One scratch trial, the pond carry's pour in the test's own column: a 3 × 3 pond, the body at its edge facing the pond's floor, an axolotl bucket in the main hand, `dummy @s use item`, and a latch that holds when an axolotl stands in the pond's box within 40 ticks. Left in survival (the pack's `gamemode adventure @s` and its mode assertion absent), the game took the input (`store success` 1) and the creature stood in the pond: the test passed. Put in adventure and asserted there, the game did not take the input (`store success` 0) and the latch lapsed: `failed on line 44! Expected #latch dw.trial to match 1, but got 2 on tick 63`. The bucket reading (`docs/reference/fishing-buckets-and-cat-coats.md` §2) holds for the adventure body and answers the other way for the body PackTest spawns. Logs: `tools/tests/fixtures/trial-logs/carry-survival.out` and `carry-adventure.out`.
+
+**The recorded trial logs.** `tools/tests/fixtures/trial-logs/<name>.out` is the whole output of one `validation/packtest-run.sh --trial` run (the script's own lines and the server's, colour codes kept, the host's engine path written `<engine>`); `<name>.json` beside it holds its provenance: the perturbation, the test's text, its line table (each line that can fail, with its phase, code and arm), the instrument, the engine revision, the command, the exit status, the wall time and the log's SHA-256, and what the log shows. The scratch trial puts §3's phases in the test's own column (the body is not a gallery play's), makes its first failure final by a stop score, and is varied by one named perturbation a log:
+
+| Log | Shows | Exit |
+|---|---|---|
+| `carry-survival` | green | 0 |
+| `carry-adventure` | `DW1168`, `then` did not hold | 1 |
+| `carry-yield` | `DW1168`, a stated yield not held | 1 |
+| `carry-slot` | `DW1168`, a stack in no slot | 1 |
+| `carry-mount` | `DW1168`, a mount did not seat the body | 1 |
+| `carry-dismount` | `DW1168`, a dismount did not unseat it | 1 |
+| `carry-died` | `DW1168`, the body died | 1 |
+| `carry-watch` | `DW1169`, a watched cell changed | 1 |
+| `carry-already` | `DW1170`, `then` held before the first step | 1 |
+| `carry-mode`, `carry-given`, `carry-item`, `carry-stands`, `carry-target`, `carry-control` | `DW1177`, each arm of phases 5, 7 and 8 | 1 |
+| `carry-refused` | `DW1178`, a resource refused at load (`load check: REFUSED function dwtrial:broken`) | 2 |
+| `carry-notest` | `DW1178`, no test of the pack loaded: PackTest's own extra test passed (`All 1 required tests passed`), and only the load check (`0 of the 1 shipped test(s)`) refuses | 1 |
+| `carry-hang` | `DW1178`, a run stopped by the watch (`--timeout 60`) | 124 |
+| `carry-nostart` | `DW1178`, a server that never started (a heap ceiling under the image's initial heap) | 1 |
+
+One log is a gallery play's, not the scratch trial's: `spark-strike-unanswered` (exit 1) is the spark play tried with the Tide Spark's strike function taken out of a scratch copy of the gallery's content, its record holding the play's own line table. It shows what a red outcome row names: `DW1168` at the play's last step, after which the window opened (`then did not hold in its window after this step; the game did not take every input`), with the first input the game did not take, a carrot wave no run consumes, said in PackTest's sentence and not named as the cause.
+
+No log of a server that ran out of heap is recorded: the gallery ran its trial at a 1G ceiling, and a ceiling under 1G stops the JVM before it starts (`carry-nostart`).
+
+A refused trial-pack function named by the pack's `minecraft:tick` tag takes the whole merged tag down (`Failed to load tag minecraft:tick - Missing references`), the delve's own tick with it: `#placed` never reached 1, and every test awaiting it timed out. The load check names both refusals.

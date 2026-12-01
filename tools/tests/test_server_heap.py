@@ -252,6 +252,33 @@ def test_every_compose_server_runs_the_delve_entrypoint():
                for v in pt.get("volumes", [])), pt.get("volumes")
 
 
+def test_the_trial_runner_is_the_packtest_runner_but_its_packs():
+    """spec-0149: a trial runs on the instrument the PackTest ladder uses. The
+    `trial` service is written out beside `packtest` (the repository's YAML
+    reader takes no anchors), so the two are held equal here: the same image,
+    entrypoint and environment, but `DATAPACKS`; the same world volume mounts,
+    but the suite's two packs, which the trial replaces by its one."""
+    services = compose_services()
+    pt, tr = services["packtest"], services["trial"]
+    assert tr["image"] == pt["image"]
+    assert tr["entrypoint"] == pt["entrypoint"] == WORLD_ENTRYPOINT
+    pe = {k: v for k, v in pt["environment"].items() if k != "DATAPACKS"}
+    te = {k: v for k, v in tr["environment"].items() if k != "DATAPACKS"}
+    assert pe == te, (pe, te)
+    assert tr["environment"]["DATAPACKS"] == "/packs/datapack,/packs/trial"
+    suite_only = {
+        "${DELVE_OUTPUT:-./delve-output}/packtest-datapack:/packs/packtest-datapack:ro",
+        "${DELVE_OUTPUT:-./delve-output}/creator-datapack:/packs/creator-datapack:ro",
+    }
+    shared = [v for v in pt["volumes"] if v not in suite_only and v != "packtest-data:/data"]
+    want = ["trial-data:/data"] + shared[:1] + [
+        "${DELVE_OUTPUT:-./delve-output}/trials/${DW_TRIAL:-}:/packs/trial:ro"
+    ] + shared[1:]
+    assert tr["volumes"] == want, tr["volumes"]
+    print(f"trial runner: {len(te) + 1} environment key(s), {len(tr['volumes'])} mount(s), "
+          f"held to the packtest runner's")
+
+
 def test_a_toolserver_service_without_the_entrypoint_is_refused():
     svc = {"image": "ghcr.io/stellarfeline/delvewright-toolserver@sha256:x",
            "environment": {"EULA": "TRUE"}}
@@ -348,14 +375,31 @@ def test_no_server_start_hides_in_another_language():
     pattern = re.compile(
         r"""["']docker["']\s*,\s*\[?\s*["'](?:run|create)["']|Command::new\(\s*"docker"\s*\)"""
     )
-    hits = []
+    # A Rust `Command::new("docker")` whose whole statement (to its `;`) asks
+    # `version` and names no verb that starts anything is a probe of the
+    # daemon, not a server start: `delvec trial` asks `docker compose version`
+    # before it hands a run to the shell entry this suite reads.
+    starts = re.compile(r'"(?:run|create|up|start)"')
+    hits, probes = [], []
     for f in tracked("*.py", "*.mjs", "*.js", "*.ts", "*.rs"):
         rel = f.relative_to(ROOT).as_posix()
         if rel.startswith("tools/tests/") or "/node_modules/" in rel:
             continue
-        for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+        lines = f.read_text(errors="replace").splitlines()
+        for n, line in enumerate(lines, 1):
             if pattern.search(line):
+                if "Command::new" in line:
+                    stmt = []
+                    for rest in lines[n - 1 :]:
+                        stmt.append(rest)
+                        if ";" in rest:
+                            break
+                    stmt = " ".join(stmt)
+                    if '"version"' in stmt and not starts.search(stmt):
+                        probes.append(f"{rel}:{n}")
+                        continue
                 hits.append(f"{rel}:{n}: {line.strip()}")
+    print(f"docker in another language: {len(hits)} start(s), {len(probes)} version probe(s): {probes}")
     assert not hits, hits
 
 

@@ -985,6 +985,8 @@ fn emit_all(
         death_plan,
         pulse_gate,
         census_cells,
+        plays,
+        play_supplies,
     } = prove_world(
         plan,
         &world,
@@ -1563,6 +1565,14 @@ fn emit_all(
         emit_ground_biome(plan, &mut out, &variants);
     }
     emit_server(plan, &mut out);
+
+    // ---- spec-0147 §5.3: what a click meets first, asked of every press a
+    // walked path performs, from the stance its leg ends at. A measurement,
+    // printed on every build, zeroes included; it refuses nothing.
+    crate::note!(
+        "{}",
+        crate::compiler::click::agreement(plan, &world, &path_legs).line()
+    );
 
     // ---- critical path ----
     let exported_routes: &[crate::compiler::nav::LegRoute] = path_legs
@@ -2255,6 +2265,169 @@ fn emit_all(
         put_json(&mut out, "validation/signal.json", &ledger);
     }
 
+    // ---- spec-0147 §6 to §9: the premises, named and counted ----
+    // After the campaign's `content/` has shipped (the premise's `content`
+    // member is what shipped) and every exported path is written: each play's
+    // hash, `validation/plays.json`, the build's binding line, and the `play`
+    // step written into each slot the paths' layout left in front of a `when`
+    // step. The `premises:` line, which reads the campaign's trial ledger, is
+    // the caller's (`delvec::trial::build_line`): no byte written here reads it.
+    {
+        use crate::compiler::play::record;
+        let content = out
+            .get(crate::compiler::authored::content::LEDGER)
+            .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+            .map(|v| record::content_member(&v))
+            .unwrap_or_else(|| record::content_member(&Value::Null));
+        let built = record::Built::of(plan.campaign, &plays, &play_supplies);
+        let (doc, hashes) = record::ledger(plan.campaign, &built, &plays, &play_supplies, &content);
+        put_json(&mut out, record::LEDGER, &doc);
+        // Every path written: the critical path, and each story world's under
+        // the name `branch::world_file` gives it. A file holding a slot no
+        // path's performances name is refused below with the rest.
+        let slugs: BTreeSet<&str> = plays.iter().map(|p| p.path.as_str()).collect();
+        let file_of = |slug: &str| -> String {
+            if slug == "critical-path" {
+                "critical-path.json".to_string()
+            } else {
+                format!("validation/{}.json", world_file(slug, "path"))
+            }
+        };
+        let mut files: BTreeMap<String, Option<&str>> = out
+            .iter()
+            .filter(|(k, b)| {
+                k.ends_with(".json")
+                    && b.windows(record::SLOT.len())
+                        .any(|w| w == record::SLOT.as_bytes())
+            })
+            .map(|(k, _)| (k.clone(), None))
+            .collect();
+        for slug in &slugs {
+            files.insert(file_of(slug), Some(slug));
+        }
+        for (file, slug) in files {
+            let Some(mut path) = out
+                .get(&file)
+                .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+            else {
+                return Err(BuildFailure::Diagnostic {
+                    code: plan::DW_BUILD,
+                    message: format!(
+                        "internal invariant violation: a play is performed on `{}`, and the \
+                         build wrote no `{file}` for it. This is a compiler bug; stop and \
+                         escalate",
+                        slug.unwrap_or("?")
+                    ),
+                });
+            };
+            let mut granted: BTreeSet<String> = BTreeSet::new();
+            let rows: BTreeMap<usize, Value> = plays
+                .iter()
+                .filter(|p| Some(p.path.as_str()) == slug)
+                .map(|p| {
+                    let repeat = match &p.owed {
+                        crate::compiler::flow::Owed::Trigger(t) => !granted.insert(t.clone()),
+                        crate::compiler::flow::Owed::Objective(_) => false,
+                    };
+                    (p.at, record::step_json(plan, p, &hashes[&p.play], repeat))
+                })
+                .collect();
+            record::fill(&mut path, &rows).map_err(|why| BuildFailure::Diagnostic {
+                code: plan::DW_BUILD,
+                message: format!(
+                    "internal invariant violation in `{file}`: {why}. The exported layout and \
+                     the play proof disagree on where a play is performed. This is a compiler \
+                     bug; stop and escalate"
+                ),
+            })?;
+            put_json(&mut out, &file, &path);
+        }
+        // ---- spec-0149 §3, §8: a trial pack per play, and the plan ----
+        // From each play's first performance, the path in front of it and
+        // the world the build holds there. `delvec build` starts no process:
+        // the packs are bytes of this tree, and running them is `delvec
+        // trial`'s.
+        {
+            use crate::compiler::trial::pack;
+            let paths: Vec<(String, Vec<plan::Step>)> = path_legs
+                .iter()
+                .map(|(slug, steps, _)| (slug.clone(), steps.clone()))
+                .collect();
+            let block_at = |c: [i32; 3]| assembled.blocks.get(&c).map(|b| b.as_str().to_string());
+            let extent = assembled
+                .blocks
+                .section_bounds()
+                .unwrap_or(([0, 0, 0], [0, 0, 0]));
+            let clocked: Vec<([i32; 3], [i32; 3])> = out
+                .get("validation/gate-seal.json")
+                .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+                .map(|v| {
+                    v["gates"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|g| g["clocked"].as_bool() == Some(true))
+                        .filter_map(|g| {
+                            let cell = |k: &str| -> Option<[i32; 3]> {
+                                serde_json::from_value(g[k].clone()).ok()
+                            };
+                            Some((cell("from")?, cell("to")?))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let settled = |b: &[delvewright_dsl::QuestEffect]| {
+                manifest::settled_tail(b, &moves, &actor_moves)
+            };
+            let load_ticks = u32::try_from(
+                out.keys()
+                    .filter(|p| p.starts_with("datapack/"))
+                    .filter(|p| crate::compiler::chain::is_build_step_path(p))
+                    .count(),
+            )
+            .unwrap_or(u32::MAX)
+            .saturating_add(pack::LOAD_MARGIN_TICKS);
+            let meta = out.get("datapack/pack.mcmeta").cloned().unwrap_or_default();
+            let written = pack::write(&pack::Inputs {
+                plan,
+                performances: &plays,
+                supplies: &play_supplies,
+                premises: &hashes,
+                paths: &paths,
+                block_at: &block_at,
+                extent,
+                clocked: &clocked,
+                settled: &settled,
+                load_ticks,
+                pack_meta: &meta,
+            })
+            .map_err(|why| BuildFailure::Diagnostic {
+                code: plan::DW_BUILD,
+                message: format!(
+                    "internal invariant violation writing the trial packs: {why}. This is a \
+                     compiler bug; stop and escalate"
+                ),
+            })?;
+            // DW0984, widened (spec-0149 §13): each trial pack's helpers run
+            // in the delve's own contexts, so their chains are measured over
+            // the whole tree with the packs beside it — the tree, not the
+            // datapack alone, since the populations that bound a fork over
+            // the engine's bodies are confirmed from the records beside it.
+            let mut view: BuildOutput = out.clone();
+            view.extend(written.files.iter().map(|(k, v)| (k.clone(), v.clone())));
+            crate::compiler::chain::check(&view, &authored).map_err(|e| {
+                BuildFailure::Diagnostic {
+                    code: e.code,
+                    message: e.message,
+                }
+            })?;
+            crate::note!("{}", written.binding.line());
+            out.extend(written.files);
+            put_json(&mut out, pack::PLAN, &written.plan);
+        }
+        crate::note!("{}", built.line());
+    }
+
     // ---- manifest (hashes of inputs + all other outputs) ----
     let manifest = emit_manifest(plan, input_bytes, &out, language, resource_pack.as_ref());
     put_json(&mut out, "manifest.json", &manifest);
@@ -2329,6 +2502,13 @@ fn signal_writes(
     out
 }
 
+/// **A stack's item argument tail as `give` reads it** (`[name=…,…]`, `""`
+/// for none): the one stack writer, for a writer outside the emitter — a
+/// trial pack's hand-over (spec-0149 §3).
+pub(crate) fn stack_command_suffix(s: &delvewright_dsl::Stack) -> String {
+    stack::command_suffix(s, vec![])
+}
+
 /// Re-validate every emitted vanilla `.mcfunction` in a built tree (used by
 /// tests). PackTest functions are excluded — see [`is_vanilla_function`].
 pub fn validate_emitted(out: &BuildOutput, tree: &CommandTree) -> Vec<CommandError> {
@@ -2344,11 +2524,15 @@ pub fn validate_emitted(out: &BuildOutput, tree: &CommandTree) -> Vec<CommandErr
 }
 
 /// A `.mcfunction` that must pass the vanilla 1.21.11 command-tree validator.
-/// The `packtest-datapack/` suite uses PackTest-only commands (`assert`, …) and
-/// runs on the modded validation server, so it is exempt (spec-0003/ADR-0003:
-/// mods are tooling-only, never the player-facing datapack).
+/// The `packtest-datapack/` suite and the trial packs under `trials/` use
+/// PackTest-only commands (`assert`, `dummy`, …) and run on the modded
+/// validation server, so they are exempt (spec-0003/ADR-0003: mods are
+/// tooling-only, never the player-facing datapack); a trial pack's every line
+/// is walked by its own stand-in walk instead (`compiler::trial::pack::walk`).
 fn is_vanilla_function(path: &str) -> bool {
-    path.ends_with(".mcfunction") && !path.starts_with("packtest-datapack/")
+    path.ends_with(".mcfunction")
+        && !path.starts_with("packtest-datapack/")
+        && !path.starts_with(&format!("{}/", crate::compiler::trial::pack::TRIALS))
 }
 
 delvewright_dsl::dw_code! {

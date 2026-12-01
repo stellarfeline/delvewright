@@ -41,9 +41,7 @@ A record for whoever builds or changes the bot's making of an input. It holds tw
 | every packet below but `player_input` and `held_item_slot` | returns at once unless the client has reported itself loaded (`player_loaded`) | `ServerGamePacketListenerImpl.hasClientLoaded`, first in each handler |
 | `use_item` | acknowledges the packet's `sequence`; returns when the hand's stack is empty or its item is not enabled; turns the body to the packet's own `rotation`; runs `ServerPlayerGameMode.useItem` | `handleUseItem` |
 | `block_place` | acknowledges `sequence`; returns when the item is not enabled, when the cell is beyond the block interaction range plus 1.0, or when the hit point is 1.0000001 or more from the cell's centre on any axis (logged as a rejected packet); then, below the build height, with no teleport awaiting an answer and `mayInteract` holding, runs `ServerPlayerGameMode.useItemOn`, and reports an answer that consumes the action to `minecraft:any_block_use` | `handleUseItemOn` |
-| `block_dig`, `status` 0, 1, 2 | runs `ServerPlayerGameMode.handleBlockBreakAction`, then acknowledges `sequence` | `handlePlayerAction` |
-| `block_dig`, `status` 0, inside that call | refuses beyond reach, above the build height and where `mayInteract` fails; breaks at once in creative; then **returns when `Player.blockActionRestricted` holds**, having sent the block back and logged `block action restricted`; only after that does it call `BlockState.attack` | `ServerPlayerGameMode.handleBlockBreakAction` |
-| | `blockActionRestricted` is false in survival and creative; in adventure it holds unless the player may build, or the main hand holds a stack whose `can_break` admits the block; an empty hand is restricted | `Player.blockActionRestricted`, `GameType.isBlockPlacingRestricted` (adventure and spectator) |
+| `block_dig`, `status` 0, 1, 2 | runs `ServerPlayerGameMode.handleBlockBreakAction`, then acknowledges `sequence`; for a delve's player a strike reaches no block (*Record: a blow on a block*, `docs/reference/authored-content.md`) | `handlePlayerAction` |
 | `block_dig`, `status` 3 and 4 | `ServerPlayer.drop(true)` and `drop(false)`, unless a spectator; no acknowledgement | `handlePlayerAction` |
 | `block_dig`, `status` 5 | `releaseUsingItem`; no acknowledgement | `handlePlayerAction` |
 | `use_entity` | **sets the body's sneak state to the packet's `sneaking`**; returns unless the target exists, is inside the world border and is within the entity interaction range plus 3.0 (an attack: the attack range plus 3.0); then dispatches the interaction or the attack | `handleInteract` |
@@ -51,12 +49,11 @@ A record for whoever builds or changes the bot's making of an input. It holds tw
 | `entity_action`, `start_horse_jump` | where the body controls a vehicle that can jump, and `jumpBoost` is above 0, calls that vehicle's `handleStartJump(jumpBoost)` | `handlePlayerCommand` |
 | `held_item_slot` | selects the slot when it is a hotbar slot, else logs an invalid carried item | `handleSetCarriedItem` |
 
-Four things follow.
+Three things follow.
 
-- **A blow on a block does nothing in a delve.** A delve's player is in adventure mode, and a strike reaches `BlockBehaviour.attack` only for a stack whose `can_break` admits the block. With an empty hand or any other stack the server sends the block back and runs nothing.
 - **An acknowledgement says a packet was handled, never that it was taken.** `use_item` and `block_place` are acknowledged before any of the handler's own tests; a strike after its handling whatever came of it. Nothing acknowledges a use or a blow on a body, a drop or a release.
 - **A use on a body states the sneak, and the server believes it.** A `use_entity` written with `sneaking: false` stands a sneaking body up.
-- **Leaving a seat is `shift`.** The sneak state is what the server reads; `bot.dismount()` writes `jump`.
+- **Leaving a seat is `shift`.** The sneak state is what the server reads, and a rider whose sneak state is set is on foot one tick later (*Record: what a trial's test body can do*, U4, `docs/reference/authored-content.md`); `bot.dismount()` writes `jump`.
 
 ## 3. What a client can read back
 
@@ -69,10 +66,17 @@ Four things follow.
 
 Everything else about the body or the world is read by asking the server through the command channel, as the harness already does for a score, a position and a ride.
 
+## 4. Read on the pinned server, with the pinned bot library (spec-0150 U2, U3, U5)
+
+**Read site**: three runs of the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, `Starting minecraft server version 1.21.11`) under JDK 21, a fresh flat world in adventure mode, offline, one bot of the pinned library (`mineflayer` 4.37.1, `minecraft-protocol` 1.66.2, `prismarine-physics` 1.11.1) connected, and the server's own console asked each question, every reply judged by the shared rejection rule (`tools/lib/rcon.mjs`). The scripts and their whole output are `harness/test/fixtures/input-readings/run-<n>.mjs` and `run-<n>.json`; each output names the instrument it observed.
+
+- **U2 — the sneaking flag is asked by an inline predicate.** `execute as <bot> if predicate {condition:"minecraft:entity_properties",entity:"this",predicate:{flags:{is_sneaking:<b>}}}` parses on the pinned server and answers the sneak `player_input {shift}` set: on an open floor, `is_sneaking:true` passed and `is_sneaking:false` did not while the sneak was held, the other way round before it and after its release, with and without `player_loaded` written (run 3). The flag is the body's crouching pose and not the input: in the first run the body stood at the world's spawn with blocks in the cells its body fills, and the flag read false with the sneak held. A failing test speaks nothing on the server's log. Holds as spec-0150 states it.
+- **U3 — the count of an item on a body, with no change to it.** `clear <bot> minecraft:stick 0` answered `Found 5 matching item(s) on player probe` twice in a row with 5 sticks held, and the client still held 5; for an item the body does not hold it answered `No items were found on player probe` (run 1). Holds as spec-0150 states it; the performer stores the command's result and speaks it, so no reading parses the game's sentence.
+- **U5 — a jump queued for one physics tick is one jump.** On a stone floor in open air, `setControlState("jump", true)`, one physics tick, `false`: the client's body left the ground once, rose to 1.252 blocks and stood again eleven ticks after it left, the server sent no position correction, the server's own jump statistic (`minecraft.custom:minecraft.jump`) rose by exactly one each of three times, and the server held the body back on the floor (run 2). In the first run, at the world's spawn with blocks in the cells the body fills, the jump rose 0.2 blocks and still counted one. Holds as spec-0150 states it.
+
 ## Unsupported, and stated so
 
 - What the pinned **client** sends for one click beyond the one packet: a use in the air after a use on a block or a body that passes, the off hand after the main hand, `use_entity` with `mouse: 2` before `mouse: 0`, the swing of the arm after a use. The client decides each by running the game's own code on its side; the client jar is not read here.
 - Whether the pinned client sends a strike at all for a block the mode restricts. The server's refusal is read; the client's own gate is not.
-- What on the server reads the `jump` flag of `player_input` for a body on foot, and how the server comes to count a jump from the movement packets.
+- What on the server reads the `jump` flag of `player_input` for a body on foot. That the server counts a jump from the movement packets is read in §4 (U5); the code that does it is not read here.
 - What `jumpBoost` the pinned client sends for a mount's jump held for a given time.
-- That the server's own tick unseats a rider whose sneak state is set. The harness's ride relies on it and reads the seat back on the server after every ride; the code that does it is not read here.

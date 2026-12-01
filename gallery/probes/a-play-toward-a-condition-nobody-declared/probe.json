@@ -1,0 +1,13 @@
+{
+  "code": "DW0112",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/0/then/condition",
+      "value": "condition/nobody-declared"
+    }
+  ],
+  "units": [],
+  "why": "The blade's play made to leave true a condition no `conditions[]` entry declares. Refused at the play's `then`. It declares no unit."
+}

@@ -38,7 +38,7 @@ export const methods = {
    * anchor cell, so the nearest `interaction` entity to it is the fire.
    *
    * Actuation only. Nothing here asserts the checkpoint moved — the next die-retry
-   * trial's respawn position is what proves that, and it proves it the way a player
+   * case's respawn position is what proves that, and it proves it the way a player
    * would find out.
    */
   async rest(this: MineflayerExecutor, step: RestStep): Promise<void> {

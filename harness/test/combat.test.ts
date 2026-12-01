@@ -10,7 +10,7 @@ import {
   fieldedEncounters,
   dieRetryFindings,
   scriptedDeathRefusal,
-  openTrial,
+  openCase,
   checkpointPrecondition,
   retryHold,
   retryHoldCommands,
@@ -28,9 +28,9 @@ import {
   respawnedAtEncounterSeat,
   retryOutcome,
   scriptedDeathCommand,
-  trialVerdict,
+  caseVerdict,
   waveAttribution,
-  type DeathTrial,
+  type DeathCase,
   type Encounter,
   dueRunBacks,
   reseatedWaves,
@@ -244,7 +244,7 @@ test("with no death plan the encounter's checkpoint is the only statement there 
   assert.equal(respawnedAtEncounterSeat([6.5, 67, 8.5], enc, true, undefined), true);
 });
 
-function trial(over: Partial<DeathTrial> = {}): DeathTrial {
+function deathCase(over: Partial<DeathCase> = {}): DeathCase {
   return {
     encounter: "obj/the-keeper",
     wave: "wave/bellkeeper",
@@ -270,9 +270,9 @@ function trial(over: Partial<DeathTrial> = {}): DeathTrial {
   };
 }
 
-test("a clean trial is silent", () => {
-  assert.equal(trialVerdict(trial()), undefined);
-  assert.deepEqual(dieRetryFindings([trial(), trial({ attempt: 2 })]), []);
+test("a clean case is silent", () => {
+  assert.equal(caseVerdict(deathCase()), undefined);
+  assert.deepEqual(dieRetryFindings([deathCase(), deathCase({ attempt: 2 })]), []);
 });
 
 test("a scripted death that did not land names the gamemode, never the op seed", () => {
@@ -302,18 +302,18 @@ test("a scripted death that did not land names the gamemode, never the op seed",
   );
 });
 
-test("a respawn away from the checkpoint fails the trial", () => {
-  const v = trialVerdict(trial({ atCheckpoint: false, respawnPos: [0, 64, 0] }));
+test("a respawn away from the checkpoint fails the case", () => {
+  const v = caseVerdict(deathCase({ atCheckpoint: false, respawnPos: [0, 64, 0] }));
   assert.match(String(v), /not the checkpoint/);
 });
 
-test("an unwalkable route back fails the trial", () => {
-  assert.match(String(trialVerdict(trial({ returned: false }))), /not walkable/);
+test("an unwalkable route back fails the case", () => {
+  assert.match(String(caseVerdict(deathCase({ returned: false }))), /not walkable/);
 });
 
 test("losing a completed objective to a death is state corruption, not difficulty", () => {
-  const v = trialVerdict(
-    trial({ objectivesIntact: false, lostObjectives: ["obj/hold-the-gate"] }),
+  const v = caseVerdict(
+    deathCase({ objectivesIntact: false, lostObjectives: ["obj/hold-the-gate"] }),
   );
   assert.match(String(v), /LOST completed progress/);
   assert.match(String(v), /obj\/hold-the-gate/);
@@ -322,7 +322,7 @@ test("losing a completed objective to a death is state corruption, not difficult
 // --- what was waiting at the end of the loop ----------------------------------
 
 test("a re-engaged encounter is the ordinary pass", () => {
-  assert.equal(trialVerdict(trial({ outcome: "re-engaged", reEngaged: true })), undefined);
+  assert.equal(caseVerdict(deathCase({ outcome: "re-engaged", reEngaged: true })), undefined);
 });
 
 test("a fight already won before the death is a PASS, not a broken retry loop", () => {
@@ -331,15 +331,15 @@ test("a fight already won before the death is a PASS, not a broken retry loop", 
   // won; so has the bot. Reading this as red made the verdict depend on whether
   // the bot's timed melee happened to finish the wave — the keep-trial fixture
   // went red then green on consecutive live runs.
-  const v = trialVerdict(
-    trial({ outcome: "cleared-before-retry", reEngaged: false, objectiveComplete: true }),
+  const v = caseVerdict(
+    deathCase({ outcome: "cleared-before-retry", reEngaged: false, objectiveComplete: true }),
   );
   assert.equal(v, undefined);
 });
 
 test("nothing to fight AND an unfinished objective is a soft lock, loudly", () => {
-  const v = trialVerdict(
-    trial({ outcome: "stranded", reEngaged: false, objectiveComplete: false }),
+  const v = caseVerdict(
+    deathCase({ outcome: "stranded", reEngaged: false, objectiveComplete: false }),
   );
   assert.match(String(v), /STRANDED/);
   assert.match(String(v), /soft lock/);
@@ -347,7 +347,7 @@ test("nothing to fight AND an unfinished objective is a soft lock, loudly", () =
 });
 
 test("a loop that never established either is unproven, never a pass", () => {
-  assert.match(String(trialVerdict(trial({ outcome: "unproven" }))), /Nothing was proved/);
+  assert.match(String(caseVerdict(deathCase({ outcome: "unproven" }))), /Nothing was proved/);
 });
 
 test("retryOutcome maps the two observations onto the three outcomes", () => {
@@ -360,28 +360,28 @@ test("retryOutcome maps the two observations onto the three outcomes", () => {
 test("the corruption check outranks the stranded check", () => {
   // Both broken at once: report the one that means the delve ate progress, which
   // is the more serious and the more confusing to debug from the other's message.
-  const v = trialVerdict(
-    trial({ outcome: "stranded", reEngaged: false, objectivesIntact: false, lostObjectives: ["obj/x"] }),
+  const v = caseVerdict(
+    deathCase({ outcome: "stranded", reEngaged: false, objectivesIntact: false, lostObjectives: ["obj/x"] }),
   );
   assert.match(String(v), /LOST completed progress/);
 });
 
 // --- report integrity: a death that happened is never silent -----
 
-test("an opened trial starts at its FAILING values, so an abandoned one reads red", () => {
+test("an opened case starts at its FAILING values, so an abandoned one reads red", () => {
   // The record exists from the moment the harness commits to dying. If the run
   // ends there, every verdict field must still say "not proved" — a half-filled
   // record that defaulted to `true` would be worse than no record at all.
-  const t = openTrial(encounter(), 1, "first-contact");
+  const t = openCase(encounter(), 1, "first-contact");
   assert.equal(t.completed, false);
   assert.equal(t.atCheckpoint, false);
   assert.equal(t.returned, false);
   assert.equal(t.reEngaged, false);
-  assert.match(String(trialVerdict(t)), /ABANDONED/);
+  assert.match(String(caseVerdict(t)), /ABANDONED/);
 });
 
-test("an abandoned trial outranks every other verdict and names why", () => {
-  const v = trialVerdict(trial({ completed: false, abortedWith: "the bot never respawned" }));
+test("an abandoned case outranks every other verdict and names why", () => {
+  const v = caseVerdict(deathCase({ completed: false, abortedWith: "the bot never respawned" }));
   assert.match(String(v), /ABANDONED/);
   assert.match(String(v), /the bot never respawned/);
   // …even though the rest of the record looks clean: nothing downstream of an
@@ -391,7 +391,7 @@ test("an abandoned trial outranks every other verdict and names why", () => {
 test("a stage that engaged an encounter and proved nothing cannot read as passed", () => {
   // The-drowned-bell round 3: `die_retry: []` next to a log line naming the death
   // it had just taken, and the stage reported `passed: true` because an empty
-  // trial list yields an empty finding list.
+  // case list yields an empty finding list.
   const plan = parseCombatPlan(PLAN).encounters;
   const failures = dieRetryCoverageFailures(plan, new Set(["wave/gate-assault"]), []);
   assert.equal(failures.length, 1);
@@ -405,24 +405,24 @@ test("an encounter the run never reached is reported unproven, not passed", () =
   assert.match(failures[0]!, /never reached this encounter/);
 });
 
-test("an incomplete trial does not count toward coverage", () => {
+test("an incomplete case does not count toward coverage", () => {
   const plan = parseCombatPlan(PLAN).encounters;
-  const trials = [
-    trial({ wave: "wave/gate-assault", attempt: 1 }),
-    trial({ wave: "wave/gate-assault", attempt: 2, completed: false, abortedWith: "boom" }),
+  const cases = [
+    deathCase({ wave: "wave/gate-assault", attempt: 1 }),
+    deathCase({ wave: "wave/gate-assault", attempt: 2, completed: false, abortedWith: "boom" }),
   ];
-  const failures = dieRetryCoverageFailures(plan, new Set(["wave/gate-assault"]), trials);
+  const failures = dieRetryCoverageFailures(plan, new Set(["wave/gate-assault"]), cases);
   assert.equal(failures.length, 1);
   assert.match(failures[0]!, /proved only 1\/2 scripted death\(s\) \(2 recorded\)/);
 });
 
-test("two completed trials per encounter is full coverage and says nothing", () => {
+test("two completed cases per encounter is full coverage and says nothing", () => {
   const plan = parseCombatPlan(PLAN).encounters;
-  const trials = [
-    trial({ wave: "wave/gate-assault", attempt: 1 }),
-    trial({ wave: "wave/gate-assault", attempt: 2 }),
+  const cases = [
+    deathCase({ wave: "wave/gate-assault", attempt: 1 }),
+    deathCase({ wave: "wave/gate-assault", attempt: 2 }),
   ];
-  assert.deepEqual(dieRetryCoverageFailures(plan, new Set(["wave/gate-assault"]), trials), []);
+  assert.deepEqual(dieRetryCoverageFailures(plan, new Set(["wave/gate-assault"]), cases), []);
 });
 
 test("an encounter the stage declined in this world reds its coverage by name", () => {
@@ -440,7 +440,7 @@ test("an encounter skipped in every world it is fielded in reds each world's sta
   // The vacuous shape planted: two worlds field the gate; in each the stage
   // declined it (its bodies may fire a trigger with no body to hold). Each
   // world's stage is red with the encounter named — neither reads the other's
-  // claim in place of a trial it ran.
+  // claim in place of a case it ran.
   const plan = parseCombatPlan(PLAN).encounters;
   const finding = "wave/gate-assault: die-retry: no body to hold";
   for (const world of ["world/16", "world/24"]) {
@@ -449,7 +449,7 @@ test("an encounter skipped in every world it is fielded in reds each world's sta
       fielded: plan,
       engaged: new Set(),
       declined: new Set(["wave/gate-assault"]),
-      trials: [],
+      cases: [],
       preconditionFindings: [],
       unholdableFindings: [finding],
     });
@@ -460,13 +460,13 @@ test("an encounter skipped in every world it is fielded in reds each world's sta
     );
     assert.match(failures[1]!, /proven in no world/);
   }
-  // A world that ran the trial is green, and only on the trials it ran.
+  // A world that ran the case is green, and only on the cases it ran.
   const ran = dieRetryStageFailures({
     ran: true,
     fielded: plan,
     engaged: new Set(["wave/gate-assault"]),
     declined: new Set(),
-    trials: [trial({ wave: "wave/gate-assault", attempt: 1 }), trial({ wave: "wave/gate-assault", attempt: 2 })],
+    cases: [deathCase({ wave: "wave/gate-assault", attempt: 1 }), deathCase({ wave: "wave/gate-assault", attempt: 2 })],
     preconditionFindings: [],
     unholdableFindings: [],
   });
@@ -502,24 +502,24 @@ test("a world whose story takes a fight off its path is judged on the fights it 
   ]);
   assert.deepEqual(fielded.map((e) => e.wave), ["wave/gate-assault"]);
   assert.deepEqual(unfielded.map((e) => e.wave), ["wave/the-landing"]);
-  const trials = [
-    trial({ wave: "wave/gate-assault", attempt: 1 }),
-    trial({ wave: "wave/gate-assault", attempt: 2 }),
+  const cases = [
+    deathCase({ wave: "wave/gate-assault", attempt: 1 }),
+    deathCase({ wave: "wave/gate-assault", attempt: 2 }),
   ];
-  assert.deepEqual(dieRetryCoverageFailures(fielded, new Set(["wave/gate-assault"]), trials), []);
+  assert.deepEqual(dieRetryCoverageFailures(fielded, new Set(["wave/gate-assault"]), cases), []);
 });
 
-test("a fight the world's path does field is still owed its trials", () => {
+test("a fight the world's path does field is still owed its cases", () => {
   // Never drop a wave a path really fields: both kills on the path, only one
   // proven, and the other is red.
   const plan = twoFightPlan();
   const { fielded, unfielded } = fieldedEncounters(plan, [KILL_GATE, KILL_DOCK]);
   assert.equal(unfielded.length, 0);
-  const trials = [
-    trial({ wave: "wave/gate-assault", attempt: 1 }),
-    trial({ wave: "wave/gate-assault", attempt: 2 }),
+  const cases = [
+    deathCase({ wave: "wave/gate-assault", attempt: 1 }),
+    deathCase({ wave: "wave/gate-assault", attempt: 2 }),
   ];
-  const failures = dieRetryCoverageFailures(fielded, new Set(["wave/gate-assault"]), trials);
+  const failures = dieRetryCoverageFailures(fielded, new Set(["wave/gate-assault"]), cases);
   assert.equal(failures.length, 1);
   assert.match(failures[0]!, /^wave\/the-landing: the die-retry stage never reached/);
 });
@@ -663,7 +663,7 @@ test("bodies lost between the re-seat and the return are the encounter's, not th
   assert.match(v, /2 died to something that is not the party/);
   assert.doesNotMatch(v, /came back SHORT/);
   const verdict = String(
-    trialVerdict(trial({ reseats: true, reseat, reengage: back, outcome: "re-engaged" })),
+    caseVerdict(deathCase({ reseats: true, reseat, reengage: back, outcome: "re-engaged" })),
   );
   assert.match(verdict, /kills its own wave/);
 });
@@ -680,8 +680,8 @@ test("a body the party felled on the way back is not attrition", () => {
 test("wounds found at the return are stated, never judged, once the re-seat was read whole", () => {
   const reseat = observationOf(census([mob(), mob(), mob()]), 3, [...ANCHOR], 150);
   const back = observationOf(census([mob({ health: 11 }), mob({ health: 14 }), mob()]), 3, [...ANCHOR], 250);
-  const t = trial({ reseats: true, reseat, reengage: back, outcome: "re-engaged" });
-  assert.equal(trialVerdict(t), undefined);
+  const t = deathCase({ reseats: true, reseat, reengage: back, outcome: "re-engaged" });
+  assert.equal(caseVerdict(t), undefined);
   const notes = dieRetryFidelityGaps([t]);
   assert.equal(notes.length, 1);
   assert.match(notes[0]!, /2 of 3 readable wave mob\(s\) stood below full health/);
@@ -691,7 +691,7 @@ test("wounds found at the return are stated, never judged, once the re-seat was 
 test("a re-seating wave whose re-seat was never read is unproven, not passed", () => {
   const back = observationOf(census([mob(), mob()]), 2, [...ANCHOR], 250);
   assert.match(
-    String(trialVerdict(trial({ reseats: true, reengage: back, outcome: "re-engaged" }))),
+    String(caseVerdict(deathCase({ reseats: true, reengage: back, outcome: "re-engaged" }))),
     /never read at the re-seat/,
   );
 });
@@ -699,13 +699,13 @@ test("a re-seating wave whose re-seat was never read is unproven, not passed", (
 test("only a re-seating wave owes fidelity — a persisting wave is judged by outcome alone", () => {
   const wounded = observationOf(census([mob({ health: 4 })], { branded: 1 }), 2, [...ANCHOR], 40);
   assert.equal(
-    trialVerdict(trial({ reseats: false, reengage: wounded, outcome: "re-engaged" })),
+    caseVerdict(deathCase({ reseats: false, reengage: wounded, outcome: "re-engaged" })),
     undefined,
     "survivors ARE the design when the wave does not re-seat",
   );
   assert.match(
     String(
-      trialVerdict(trial({ reseats: true, reseat: wounded, reengage: wounded, outcome: "re-engaged" })),
+      caseVerdict(deathCase({ reseats: true, reseat: wounded, reengage: wounded, outcome: "re-engaged" })),
     ),
     /previous life/,
   );
@@ -721,7 +721,7 @@ test("a governing checkpoint on a bonfire the bot rested at is armed", () => {
 
 test("a bonfire the route walked past leaves the checkpoint unarmed", () => {
   // Bell round 3: a fire only ARMS on arrival; the respawn point moves when the
-  // party RESTS. Every fire walked past, so both trials respawned at world spawn.
+  // party RESTS. Every fire walked past, so both cases respawned at world spawn.
   const v = checkpointPrecondition(encounter(), [FIRE], new Set(), 16);
   // The RUN's own gap, so it reds the stage: every measurement after it would
   // describe the harness's skipped rest rather than the delve.
@@ -762,14 +762,14 @@ const RAID_BODIES = [
   { select: "tag=dw_wave_goat_admiral", waves: ["wave/goat-admiral"] },
 ];
 
-test("a fight that names no unattended trigger is trialled with nothing held", () => {
+test("a fight that names no unattended trigger is run as a case with nothing held", () => {
   assert.equal(retryHold("wave/dock-landing", undefined, RAID_BODIES), undefined);
   assert.equal(retryHold("wave/dock-landing", [], RAID_BODIES), undefined);
 });
 
 test("a fight whose bodies may fire an unperformed trigger holds every census that may count them", () => {
   // The festival town: the raiders march on the cake, and a census of
-  // pillagers at the stage fires `trigger/cake-taken`. The trial holds every
+  // pillagers at the stage fires `trigger/cake-taken`. The case holds every
   // body the census may count — the other landings' pillagers too — and none
   // the census cannot.
   const h = retryHold("wave/dock-landing", ["trigger/cake-taken"], RAID_BODIES);
@@ -837,14 +837,14 @@ test("an encounter the stage declined is counted by its reason", () => {
 });
 
 test("a stage that took deaths is bound, and owes no reason", () => {
-  const t1 = openTrial(encounter(), 1, "first-contact");
+  const t1 = openCase(encounter(), 1, "first-contact");
   t1.completed = true;
-  const t2 = openTrial(encounter(), 2, "mid-fight");
+  const t2 = openCase(encounter(), 2, "mid-fight");
   const b = dieRetryBinding(true, 1, new Set(["wave/bellkeeper"]), [t1, t2], 0, 0, 0);
   assert.equal(b.unbound, false);
   assert.equal(b.reason, undefined);
   assert.equal(b.deathsScripted, 2);
-  assert.equal(b.trialsCompleted, 1, "taken and completed are different counts");
+  assert.equal(b.casesCompleted, 1, "taken and completed are different counts");
   assert.equal(b.engaged, 1);
 });
 

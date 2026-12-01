@@ -1,0 +1,37 @@
+{
+  "code": "DW1156",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/conditions/-",
+      "value": {
+        "id": "condition/only-played",
+        "subject": "party",
+        "test": [
+          "if score #marks gallery.count matches 9.."
+        ]
+      }
+    },
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/plays/-",
+      "value": {
+        "id": "play/play-for-nobody",
+        "steps": [
+          {
+            "do": "wait",
+            "ticks": 5
+          }
+        ],
+        "then": {
+          "condition": "condition/only-played"
+        },
+        "within": 5
+      }
+    }
+  ],
+  "units": [],
+  "why": "A condition only a play's `then` names. The play is no reader: nothing gates on it, waits on it or reads it, so it is declared and inert; refused at the condition. It declares no unit."
+}

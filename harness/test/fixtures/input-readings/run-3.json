@@ -1,0 +1,61 @@
+{
+  "instrument": {
+    "server_jar_sha256": "f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726",
+    "mineflayer": "4.37.1",
+    "minecraft-protocol": "1.66.2",
+    "prismarine-physics": "1.11.1",
+    "server_version_line": "[15:35:58] [Server thread/INFO]: Starting minecraft server version 1.21.11"
+  },
+  "readings": {
+    "on_ground_at_start": true,
+    "U2": {
+      "writes": [
+        [
+          "teleport_confirm",
+          "{\"teleportId\":2}"
+        ],
+        [
+          "player_input",
+          "{\"inputs\":{\"shift\":true}}"
+        ],
+        [
+          "player_input",
+          "{\"inputs\":{\"shift\":false}}"
+        ],
+        [
+          "player_loaded",
+          "{}"
+        ],
+        [
+          "player_input",
+          "{\"inputs\":{\"shift\":true}}"
+        ],
+        [
+          "player_input",
+          "{\"inputs\":{\"shift\":false}}"
+        ]
+      ],
+      "before": {
+        "t": "",
+        "f": "Test passed"
+      },
+      "held_unloaded": {
+        "t": "Test passed",
+        "f": ""
+      },
+      "released_unloaded": {
+        "t": "",
+        "f": "Test passed"
+      },
+      "held_loaded": {
+        "t": "Test passed",
+        "f": ""
+      },
+      "held_loaded_pose": "Found no elements matching Pose",
+      "released_loaded": {
+        "t": "",
+        "f": "Test passed"
+      }
+    }
+  }
+}

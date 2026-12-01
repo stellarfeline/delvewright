@@ -317,6 +317,23 @@ pub fn owed_uses(c: &Campaign) -> Vec<OwedUse<'_>> {
     out
 }
 
+/// **The windows a use on `actor` with `tool` in the hand passes through**:
+/// the gathered collects whose open window ([`owed_uses`]) takes the actor's
+/// answer box aside for exactly that use, in [`owed_uses`] order. The question
+/// a caller that is not the `collect` asks — a play's `use-body` (spec-0147
+/// §5.3): the window belongs to the box, and it is keyed to the collect that
+/// opens it, so a use another caller states passes through the box while one of
+/// these collects is open (activated, not complete) and at no other time.
+/// Empty for a use no window admits: an empty hand, a tool no owed use takes, an
+/// actor that wears no box or that no gathered collect is owed a use on.
+pub fn windows_for<'c>(c: &'c Campaign, actor: &str, tool: &str) -> Vec<&'c str> {
+    owed_uses(c)
+        .into_iter()
+        .filter(|u| u.actor.id.as_str() == actor && u.tool == tool)
+        .map(|u| u.objective)
+        .collect()
+}
+
 /// The build line [`owed_uses`] prints, zeroes included: `G` gathered
 /// collects, `Y` of them got by a use on a body, `U` boxes that step aside.
 pub fn owed_use_line(c: &Campaign) -> String {

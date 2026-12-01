@@ -5181,6 +5181,15 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
         role: None,
     },
     Anchor {
+        name: "anchor/long-hall-mid-basin",
+        pos: [7, 1, LONG_HALL_BASIN_Z.0 + 4],
+        facing: None,
+        trigger_block: None,
+        note: "the open water half-way down the basin, clear of the rims and the crate: where \
+               the spark's play rows the boat to before it comes ashore (spec-0147 §13)",
+        role: None,
+    },
+    Anchor {
         name: "anchor/long-hall-stable",
         pos: [7, 1, LONG_HALL_END_Z + 26],
         facing: None,

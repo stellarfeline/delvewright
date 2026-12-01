@@ -1,0 +1,13 @@
+{
+  "code": "DW1160",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/plays/1/steps/3/item",
+      "value": "minecraft:lily_pad"
+    }
+  ],
+  "units": [],
+  "why": "The count's held use made with a lily pad. The pinned game places a lily pad on the water it is aimed at for any player, with no ability read: a player's write of the world. Refused at the step. It declares no unit."
+}

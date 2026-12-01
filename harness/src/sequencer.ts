@@ -22,6 +22,7 @@ import type {
   ExpireStep,
   RideStep,
   WhenStep,
+  PlayStep,
 } from "./critical-path.ts";
 import { landingCarrier, pursuersOf, censusOf } from "./critical-path.ts";
 import { BotDeathError } from "./death.ts";
@@ -81,6 +82,11 @@ export interface StepExecutor {
    * keep compiling; a path carrying one against an executor without it is a
    * hard failure, never a silent skip. */
   when?(step: WhenStep): Promise<void>;
+  /** Grant a play whole (spec-0147 §9): ask its `given`, move, hand its `yields`,
+   * run the engine's own function for what it is for. Optional so existing fakes
+   * keep compiling; a path carrying one against an executor without it is a hard
+   * failure, never a silent skip. */
+  play?(step: PlayStep): Promise<void>;
   assertComplete(step: AssertCompleteStep): Promise<void>;
   /**
    * Optional (gap 8): after a step whose completion teleports the player to
@@ -144,7 +150,7 @@ export interface StepExecutor {
   performCensus?(step: Step, act: () => Promise<void>): Promise<void>;
   /**
    * Optional: anything the run owes at the boundary AFTER step `index` has
-   * completed and before the next step begins — the death loop's trial of
+   * completed and before the next step begins — the death loop's case of
    * every lethal volume that is live and reachable from here. Outside every
    * step's retry loop: a death it scripts is its own, never a step's. Not
    * called once the campaign's completion is due.
@@ -337,6 +343,15 @@ async function dispatch(executor: StepExecutor, step: Step, next?: Step): Promis
         );
       }
       return executor.when(step);
+    case "play":
+      if (!executor.play) {
+        throw new Error(
+          `critical path grants ${step.play} but this executor cannot grant a play — the ` +
+            `${"objective" in step.for ? step.for.objective : step.for.trigger} it is for would ` +
+            "wait on a condition nothing brought about",
+        );
+      }
+      return executor.play(step);
     case "assert-complete":
       return executor.assertComplete(step);
   }
@@ -364,6 +379,7 @@ export function completionDue(steps: readonly Step[]): number {
         action !== "witness-strike" &&
         action !== "loop" &&
         action !== "mock" &&
+        action !== "play" &&
         action !== "choose" &&
         action !== "ride"
       ) {

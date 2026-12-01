@@ -17,9 +17,10 @@ LIB = ROOT / "tools" / "lib" / "packtest-budget.sh"
 RUNNER = ROOT / "validation" / "packtest-run.sh"
 
 
-def budget(build: pathlib.Path) -> subprocess.CompletedProcess:
+def budget(build: pathlib.Path, pack: str = "") -> subprocess.CompletedProcess:
+    arg = f' "{pack}"' if pack else ""
     return subprocess.run(
-        ["bash", "-c", f'. "{LIB}"; dw_packtest_budget "{build}" || exit $?; '
+        ["bash", "-c", f'. "{LIB}"; dw_packtest_budget "{build}"{arg} || exit $?; '
          'echo "start=$DW_PACKTEST_START_SECONDS default=$DW_PACKTEST_DEFAULT_TIMEOUT_TICKS"'],
         capture_output=True, text=True,
     )
@@ -78,9 +79,24 @@ def test_a_build_with_no_test_has_no_budget(tmp_path):
     assert res.returncode != 0 and "no test under" in res.stderr
 
 
+def test_a_trial_is_given_the_budget_of_its_own_pack(tmp_path):
+    # `packtest-run.sh --trial <name>` runs `trials/<name>/` alone: the budget
+    # counts that pack's test, never the suite's beside it.
+    build = tree(tmp_path, {"suite.mcfunction": "# @timeout 12101\nsay x\n"})
+    t = build / "trials" / "pour" / "data" / "dw_trial" / "test" / "pour.mcfunction"
+    t.parent.mkdir(parents=True)
+    t.write_text("# @dummy\n# @skyaccess true\n# @timeout 640\nsay go\n")
+    res = budget(build, "trials/pour")
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.splitlines()[0] == f"{900 + 32} 1 640"
+    missing = budget(build, "trials/absent")
+    assert missing.returncode != 0 and "trials/absent/data" in missing.stderr
+
+
 def test_the_runner_takes_the_builds_budget_and_prints_any_override():
     text = RUNNER.read_text()
     assert 'budget="$(dw_packtest_budget "$build_dir")" || exit 2' in text
+    assert 'budget="$(dw_packtest_budget "$build_dir" "trials/$trial")" || exit 2' in text
     assert 'timeout=""' in text and "timeout=900" not in text
     assert 'timeout="$budget_s"' in text
     assert "OVERRIDE of the build's budget" in text

@@ -244,8 +244,7 @@ pub fn eye_acts_on(
     body: &crate::compiler::nav::route::BodyBox,
     reach: f64,
 ) -> bool {
-    crate::compiler::nav::route::eye_point_within(eye, body, reach)
-        && crate::compiler::nav::route::eye_point_sees(world, eye, body)
+    crate::compiler::click::reaches(world, crate::compiler::click::Eye::At(eye), body, reach)
 }
 
 /// Every vehicle the campaign declares that the plan can resolve, in
@@ -489,7 +488,7 @@ impl World {
 
     /// [`World::medium_tree_avoiding`] rooted at `root` — the seat, or the
     /// medium cell a rider who stayed aboard is at.
-    fn medium_tree_from(
+    pub(in crate::compiler::nav) fn medium_tree_from(
         &self,
         v: &VehiclePlan,
         root: [i32; 3],

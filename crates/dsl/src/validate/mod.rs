@@ -96,6 +96,10 @@ pub fn validate_campaign_with_enchantments(
     crate::state::state_checks(c, &mut d);
     // spec-0145: the conditions, their references and their subjects.
     crate::condition::condition_checks(c, &mut d);
+    // spec-0147: the plays, their steps and the references they make that
+    // need no world. A `given` is a gate site and a `yields` a stack site, so
+    // the gate's and the stack's own checks reach them where they run.
+    crate::play::play_checks(c, items, &mut d);
     // A gate that contradicts itself can never open (`DW0847`). Unconditional
     // and over the whole closed consumer set — an ungated site contributes no
     // terms and cannot contradict.
