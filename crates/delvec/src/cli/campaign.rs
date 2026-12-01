@@ -1239,6 +1239,10 @@ fn build_as(
             // Printed exactly like the validation-tier warnings, and like them
             // they never change the exit code.
             print_diags(&warnings, json);
+            // The last binding line (spec-0149 §9): the state of each premise,
+            // the one line of the build that reads the campaign's trial ledger.
+            // No byte of the tree depends on it.
+            delvec::compiler::notes::say(delvec::trial::build_line(&o, campaign_dir));
             o
         }
         Err(emit::BuildFailure::Validation(errors)) => {
