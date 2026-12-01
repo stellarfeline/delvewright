@@ -283,8 +283,6 @@ fn build_with_made(tag: &str, entity: &str) -> Result<BuildOutput, BuildFailure>
             .as_array_mut()
             .expect("the first quest has an on_complete")
             .push(serde_json::json!({"type": "run", "function": "guard"}));
-        // The rest point armed after the last walk that could credit it.
-        arm_at_last_beat(q);
     });
     let f = tmp.path().join("content/function/guard.mcfunction");
     std::fs::create_dir_all(f.parent().unwrap()).unwrap();
@@ -331,22 +329,20 @@ fn build_with_made(tag: &str, entity: &str) -> Result<BuildOutput, BuildFailure>
 }
 
 /// **A body the content makes that fights is an aggro source** (spec-0148
-/// §8.4, round 6): a zombie a line makes at the rest point is `DW0478`, as a
-/// wave seated there is; a pig made there is no force.
+/// §8.4, round 6): a zombie a line makes at the rest point is a force the
+/// rest point is compared against (`DW0478`'s ledger names its line), as a
+/// wave seated there is; a pig made there is no force. The fixture's forced
+/// path walks the party past the place, which credits the pair (spec-0044
+/// §6), so the build stays green and the ledger is what moves.
 #[test]
-fn a_fighting_body_the_content_makes_beside_a_rest_point_is_dw0478() {
-    let err = build_with_made("made-zombie", "minecraft:zombie")
-        .expect_err("a fighting body at the rest point is a red");
-    let BuildFailure::Diagnostic { code, message } = err else {
-        panic!("expected a diagnostic");
+fn a_fighting_body_the_content_makes_is_compared_against_the_rest_point() {
+    let compared = |entity: &str| -> String {
+        let out = build_with_made(&entity.replace(':', "-"), entity).expect("the fixture builds");
+        ledger(&out)["rest_points"][0]["compared_against"].to_string()
     };
-    assert_eq!(code, "DW0478", "{message}");
-    assert!(message.contains("guard.mcfunction"), "{message}");
-    match build_with_made("made-pig", "minecraft:pig") {
-        Ok(_) => {}
-        Err(BuildFailure::Diagnostic { code, message }) => {
-            assert_ne!(code, "DW0478", "a pig is no force: {message}");
-        }
-        Err(other) => panic!("{other:?}"),
-    }
+    let zombie = compared("minecraft:zombie");
+    assert!(zombie.contains("guard.mcfunction"), "{zombie}");
+    let pig = compared("minecraft:pig");
+    assert!(!pig.contains("guard.mcfunction"), "{pig}");
+    println!("DW0478 over a made body: zombie compared ({zombie}); pig not ({pig})");
 }

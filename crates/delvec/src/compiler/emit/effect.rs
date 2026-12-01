@@ -1629,6 +1629,10 @@ pub(super) fn push_effect_deep_audience<'a>(
 ) {
     use delvewright_dsl::NestedDispatch;
     out.push((e, aud));
+    // A `run` is not descended, as [`push_effect_deep`] does not.
+    if matches!(e.verb, Verb::Run { .. }) {
+        return;
+    }
     for (list, how) in e.nested_effect_dispatch() {
         let inner: &[Audience] = match how {
             NestedDispatch::Inherit => &[aud],

@@ -372,6 +372,11 @@ impl QuestEffect {
             Verb::MoveActor { on_arrive, .. } | Verb::MoveNpc { on_arrive, .. } => {
                 vec![(on_arrive.as_slice(), NestedDispatch::Server)]
             }
+            // spec-0148 §11: the story effects a `run` is read as, under the
+            // run's own source.
+            Verb::Run { read, .. } if !read.is_empty() => {
+                vec![(read.as_slice(), NestedDispatch::Inherit)]
+            }
             _ => Vec::new(),
         }
     }
