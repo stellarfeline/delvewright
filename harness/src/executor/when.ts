@@ -7,7 +7,7 @@ import type { Item } from "prismarine-item";
 import { delay } from "./connection.ts";
 import { EFFECT_SETTLE_MS, OBJECTIVE_TIMEOUT_MS } from "./objective.ts";
 import { SCORE_POLL_MS } from "./score.ts";
-import { SHOT_DRAW_TICKS, SHOT_FLIGHT_MS, SHOT_TRIES, shotAim, shotOutOfReach, shotSpent } from "../shot.ts";
+import { SHOT_DRAW_TICKS, SHOT_FLIGHT_MS, SHOT_TRIES, shotAim, shotAimThrough, shotOutOfReach, shotSpent } from "../shot.ts";
 import type { MineflayerExecutor } from "../executor.ts";
 
 /** The items of `step` the bot does not carry, by their unnamespaced name. Pure, for its unit test. */
@@ -142,7 +142,8 @@ export const methods = {
       for (let k = 0; ; k++) {
         if (k >= SHOT_TRIES) throw new Error(shotSpent(what, loosed));
         const [x, y, z] = here();
-        const aim = shotAim([x, y + bot.entity.height * 0.9, z], row.cell);
+        const eye: Vec3Tuple = [x, y + bot.entity.height * 0.9, z];
+        const aim = row.aim !== undefined ? shotAimThrough(eye, row.aim) : shotAim(eye, row.cell);
         if (aim === undefined) throw new Error(shotOutOfReach(what));
         await bot.lookAt(bot.entity.position.offset(aim[0] - x, aim[1] - y, aim[2] - z), true);
         bot.activateItem();

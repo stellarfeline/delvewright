@@ -408,6 +408,12 @@ pub struct Plan<'a> {
     /// no world, exported on the step as `stand`, and where the route proof's
     /// leg to the step ends.
     pub act_stances: std::sync::OnceLock<BTreeMap<String, [i32; 3]>>,
+    /// **The state each entry atom's cell is assembled with** (spec-0148
+    /// §7.1), by cell, fixed when the build judges the atoms
+    /// ([`crate::compiler::entry::judge`]) for the readers that hold no
+    /// world: which rows of a `when` step owe an act
+    /// ([`crate::compiler::entry::owed`]).
+    pub entry_assembled: std::sync::OnceLock<BTreeMap<[i32; 3], String>>,
     /// **Each area `interact`'s click**, by objective id: its stance, the cell
     /// of the area's top face it aims at and the aim point, fixed with
     /// [`Self::act_stances`] — what the export hands the bot to click.
@@ -1576,6 +1582,7 @@ impl<'a> Plan<'a> {
             declared_courses: BTreeMap::new(),
             rides_aboard: BTreeSet::new(),
             act_stances: std::sync::OnceLock::new(),
+            entry_assembled: std::sync::OnceLock::new(),
             area_clicks: std::sync::OnceLock::new(),
             party_seats: std::sync::OnceLock::new(),
         };

@@ -1,0 +1,162 @@
+{
+  "campaign_id": "hello-world",
+  "content": {
+    "quests": [
+      {
+        "cast": {
+          "npc/keeper": {
+            "at": "anchor/keeper-stand",
+            "dialogue": "dlg/greeting",
+            "doing": "keeping to anchor/keeper-stand"
+          }
+        },
+        "happening": {
+          "text": "the party takes on quest/open-the-door",
+          "verb": "learns"
+        },
+        "id": "quest/open-the-door",
+        "objectives": [
+          {
+            "type": "talk-to",
+            "id": "obj/talk",
+            "npc": "npc/keeper",
+            "title": "Talk to the keeper",
+            "hint": "He keeps the gate room.",
+            "happening": {
+              "text": "the party completes obj/talk",
+              "verb": "learns"
+            }
+          },
+          {
+            "type": "when",
+            "id": "obj/hit",
+            "after": [
+              "obj/talk"
+            ],
+            "condition": "condition/hit",
+            "title": "Hit the target",
+            "hint": "A target is set high in the wall beyond the keeper; put an arrow in its centre.",
+            "happening": {
+              "text": "an arrow strikes the target dead centre",
+              "verb": "learns"
+            }
+          },
+          {
+            "type": "when",
+            "id": "obj/stand",
+            "after": [
+              "obj/hit"
+            ],
+            "condition": "condition/stood",
+            "title": "Stand on the plate",
+            "hint": "A stone plate lies by the far corner from the keeper; stand on it.",
+            "happening": {
+              "text": "the party stands on the plate",
+              "verb": "learns"
+            }
+          },
+          {
+            "type": "reach-anchor",
+            "id": "obj/exit",
+            "after": [
+              "obj/stand"
+            ],
+            "anchor": "anchor/exit",
+            "radius": 2,
+            "title": "Go through the door",
+            "hint": "Throw the lever by the keeper, and leave the other one down.",
+            "happening": {
+              "text": "the party completes obj/exit",
+              "verb": "arrives"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "happening": {
+              "text": "the delve is complete",
+              "verb": "survives"
+            },
+            "type": "campaign-complete"
+          }
+        ],
+        "on_objective_complete": {
+          "obj/talk": [
+            {
+              "type": "give-item",
+              "item": "minecraft:bow",
+              "count": 1,
+              "happening": {
+                "text": "the keeper hands over a bow",
+                "verb": "learns"
+              }
+            },
+            {
+              "type": "give-item",
+              "item": "minecraft:arrow",
+              "count": 16,
+              "happening": {
+                "text": "the keeper hands over arrows",
+                "verb": "learns"
+              }
+            }
+          ],
+          "obj/stand": [
+            {
+              "type": "set-flag",
+              "flag": "flag/stood"
+            }
+          ]
+        },
+        "trigger": {
+          "type": "campaign-start"
+        }
+      }
+    ],
+    "triggers": [
+      {
+        "id": "trigger/levers",
+        "on": {
+          "on": "when",
+          "condition": "condition/levers"
+        },
+        "once": true,
+        "requires_flags": [
+          "flag/stood"
+        ],
+        "effects": [
+          {
+            "type": "run",
+            "function": "open"
+          }
+        ]
+      }
+    ],
+    "conditions": [
+      {
+        "id": "condition/hit",
+        "subject": "party",
+        "test": [
+          "if block {{pos:target-a}} minecraft:target[power=15]"
+        ]
+      },
+      {
+        "id": "condition/stood",
+        "subject": "party",
+        "test": [
+          "if block {{pos:plate-a}} minecraft:stone_pressure_plate[powered=true]"
+        ]
+      },
+      {
+        "id": "condition/levers",
+        "subject": "party",
+        "test": [
+          "if block {{pos:lever-a}} minecraft:lever[powered=true]",
+          "unless block {{pos:lever-b}} minecraft:lever[powered=true]"
+        ]
+      }
+    ]
+  },
+  "dsl_version": "0.93.0",
+  "stage": "quests"
+}
