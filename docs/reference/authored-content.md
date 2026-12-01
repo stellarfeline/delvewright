@@ -951,6 +951,8 @@ A play's trial (spec-0149) runs one PackTest test, by one test body, on the inst
 | `carry-hang` | `DW1178`, a run stopped by the watch (`--timeout 60`) | 124 |
 | `carry-nostart` | `DW1178`, a server that never started (a heap ceiling under the image's initial heap) | 1 |
 
+One log is a gallery play's, not the scratch trial's: `spark-strike-unanswered` (exit 1) is the spark play tried with the Tide Spark's strike function taken out of a scratch copy of the gallery's content, its record holding the play's own line table. It shows what a red outcome row names: `DW1168` at the play's last step, after which the window opened (`then did not hold in its window after this step; the game did not take every input`), with the first input the game did not take, a carrot wave no run consumes, said in PackTest's sentence and not named as the cause.
+
 No log of a server that ran out of heap is recorded: the gallery ran its trial at a 1G ceiling, and a ceiling under 1G stops the JVM before it starts (`carry-nostart`).
 
 A refused trial-pack function named by the pack's `minecraft:tick` tag takes the whole merged tag down (`Failed to load tag minecraft:tick - Missing references`), the delve's own tick with it: `#placed` never reached 1, and every test awaiting it timed out. The load check names both refusals.
