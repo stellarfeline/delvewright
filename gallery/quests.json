@@ -660,6 +660,7 @@
     "lethal_volumes": [
       {
         "damage_type": "fall",
+        "dealt_by": "engine",
         "id": "lethal/west-pit",
         "message": "The well in the terrace floor has no bottom you would survive.",
         "region": {
