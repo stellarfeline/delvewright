@@ -2524,11 +2524,15 @@ pub fn validate_emitted(out: &BuildOutput, tree: &CommandTree) -> Vec<CommandErr
 }
 
 /// A `.mcfunction` that must pass the vanilla 1.21.11 command-tree validator.
-/// The `packtest-datapack/` suite uses PackTest-only commands (`assert`, …) and
-/// runs on the modded validation server, so it is exempt (spec-0003/ADR-0003:
-/// mods are tooling-only, never the player-facing datapack).
+/// The `packtest-datapack/` suite and the trial packs under `trials/` use
+/// PackTest-only commands (`assert`, `dummy`, …) and run on the modded
+/// validation server, so they are exempt (spec-0003/ADR-0003: mods are
+/// tooling-only, never the player-facing datapack); a trial pack's every line
+/// is walked by its own stand-in walk instead (`compiler::trial::pack::walk`).
 fn is_vanilla_function(path: &str) -> bool {
-    path.ends_with(".mcfunction") && !path.starts_with("packtest-datapack/")
+    path.ends_with(".mcfunction")
+        && !path.starts_with("packtest-datapack/")
+        && !path.starts_with(&format!("{}/", crate::compiler::trial::pack::TRIALS))
 }
 
 delvewright_dsl::dw_code! {

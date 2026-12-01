@@ -138,6 +138,7 @@
 //! - [`timeline`]: per-effect-timeline gate state — the static half of the `close-gate` model (`DW0410`).
 //! - [`trap_trigger`]: a trap's trigger cell holds the block its trigger kind names (`DW0917`).
 //! - [`traversal`]: a walked leg may only contain moves the body walking it can make (`DW0452`/`DW0453`).
+//! - [`trial`]: a trial holds a play to its content — the form each step kind is made by on the pinned server, the refusal of a step no trial can perform (`DW1164`), the instrument, and the trial packs and plan (spec-0149).
 //! - [`view`]: the CPU render surface — the visual channel that ships in the one binary a creator installs.
 //! - [`watch`]: runtime-watch coverage of per-object bodies, in two tiers.
 //! - [`watching`]: a still body that turns to face the nearest player in reach (spec-0101).
