@@ -224,26 +224,28 @@ pub fn is_waterloggable(name: &str) -> bool {
 }
 
 /// Whether a block falls under gravity when the cell below cannot support it
-/// (vanilla `FallingBlock`). In the delve's void world such a block, placed
+/// (vanilla `Fallable`). In the delve's void world such a block, placed
 /// unsupported by `/place template`, drops out of the world and leaves air — so
 /// the assembled-world model must not treat it as permanent floor.
 ///
-/// Deliberately excludes `pointed_dripstone` and `scaffolding`: those attach
-/// upward / by support-distance rather than resting on the block directly below,
-/// so the "supported from below" settling rule here does not model them — a cave
-/// generator hangs dripstone *stalactites* from the ceiling, and this rule must
-/// never mistake a ceiling-hung block for an unsupported one and delete it.
+/// **One answer with the behaviour table**: a block whose measured `self`
+/// row says `falls` (`blockshape::block_self`) and that needs no neighbour to
+/// stand (`support-1.21.11.tsv` reads it `free`). A `falls` block that needs a
+/// support — `pointed_dripstone`, which hangs from a ceiling or stands on a
+/// floor and falls only when that support goes — is the break closure's
+/// (`mayhold`, a supported block may leave its cell when its support goes),
+/// never this settling rule's; `scaffolding` holds no `falls` row. The
+/// archaeology blocks `suspicious_sand` and `suspicious_gravel` are `Fallable`
+/// and `free`, and fall.
 ///
-/// Gravity is a world fact, not a block-shape fact, so it stays here rather than
-/// travelling to [`delvewright_dsl::blockshape`] with the collision table.
+/// Gravity is a world fact, not a block-shape fact, so the rule stays here;
+/// `mayhold`'s fall closure reads it too.
 pub fn is_falling_block(name: &str) -> bool {
-    let id = bare_id(name);
-    // NB: `suspicious_sand`/`suspicious_gravel` are brushable archaeology blocks,
-    // NOT `FallingBlock` — they stay put, so they are deliberately excluded.
-    matches!(
-        id,
-        "sand" | "red_sand" | "gravel" | "anvil" | "chipped_anvil" | "damaged_anvil" | "dragon_egg"
-    ) || id.ends_with("_concrete_powder")
+    delvewright_dsl::blockshape::block_self(name).falls
+        && matches!(
+            delvewright_dsl::support::needs(name),
+            Some(delvewright_dsl::support::Needs::Free)
+        )
 }
 
 /// Inclusive cell iterator over a region given two (possibly unordered) corners.
@@ -3604,6 +3606,39 @@ mod tests {
                 ([2, 0, 0], "minecraft:stone".to_string(), None),
             ]
         );
+    }
+
+    /// **The settling rule and the table's `falls` column are one answer**:
+    /// over every block of the pinned registry, a block settles exactly when
+    /// its `self` row falls and it needs no support; the blocks the table
+    /// reads `falls` and the rule does not settle are named.
+    #[test]
+    fn the_settling_rule_is_the_tables_falls_where_nothing_holds_it() {
+        let reg = delvewright_dsl::blocks::BlockRegistry::v1_21_11();
+        let mut falls = 0;
+        let mut settled = Vec::new();
+        let mut supported = Vec::new();
+        for id in reg.ids() {
+            if !delvewright_dsl::blockshape::block_self(id).falls {
+                assert!(!is_falling_block(id), "{id}");
+                continue;
+            }
+            falls += 1;
+            if is_falling_block(id) {
+                settled.push(id.to_string());
+            } else {
+                supported.push(id.to_string());
+            }
+        }
+        println!(
+            "falls: {falls} block(s) of {}; {} settle, {} held by a support: {supported:?}",
+            reg.ids().count(),
+            settled.len(),
+            supported.len()
+        );
+        assert_eq!(supported, ["minecraft:pointed_dripstone"]);
+        assert!(settled.contains(&"minecraft:suspicious_sand".to_string()));
+        assert!(!is_falling_block("minecraft:scaffolding"));
     }
 
     #[test]

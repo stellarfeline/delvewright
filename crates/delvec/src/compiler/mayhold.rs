@@ -761,7 +761,10 @@ fn falls(
     out: &mut Vec<Derived>,
 ) {
     let mut asked: BTreeSet<([i32; 3], String)> = BTreeSet::new();
-    let falls_block = |b: &str| delvewright_dsl::blockshape::block_self(b).falls;
+    // The one settling rule (`assembled::is_falling_block`): a `falls` block
+    // a support holds falls only when the support goes, which the break
+    // closure reads.
+    let falls_block = crate::compiler::assembled::is_falling_block;
     for w in writes {
         if falls_block(&w.block) {
             for c in w.cells() {

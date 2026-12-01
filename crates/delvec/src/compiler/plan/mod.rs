@@ -775,6 +775,12 @@ impl<'a> Plan<'a> {
             Some(q) => q,
             None => p,
         };
+        // A by-effect batch's cells are resolved once, by the edit replay;
+        // the relinked path dates them again at its own `apply-edits`.
+        let p = match p.with_edit_writes(&self.edit_writes) {
+            Some(q) => q,
+            None => p,
+        };
         // What the world's blocks do by themselves is derived once, at the
         // build; the relinked path carries the same frames.
         let p = match p.with_frames(self.frames.clone()) {
