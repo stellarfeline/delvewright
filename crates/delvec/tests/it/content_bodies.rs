@@ -138,7 +138,7 @@ fn each_form_is_read_or_refused_at_its_line() {
         // the party.
         ("teleport @a {{pos:anchor/exit}}", &["DW1149"], &["DW1149"]),
         ("tp @p {{pos:anchor/exit}}", &["DW1149"], &["DW1149"]),
-        ("rotate @a 0 0", none, none),
+        ("rotate @p 0 0", none, none),
         ("effect give @a minecraft:speed 10 1", none, &["DW1149"]),
         ("effect give @a minecraft:speed", &["DW1149"], &["DW1149"]),
         ("effect clear @a", &["DW1149"], &["DW1149"]),

@@ -150,8 +150,12 @@ fn build_tree(c: &Campaign, inputs: &BTreeMap<String, Vec<u8>>) -> BTreeMap<Stri
 }
 
 /// **Emission does not walk the reads** (spec-0148 §11): the same campaign
-/// built with its run's reads and with them cleared ships the same bytes at
-/// every path outside `validation/`, the proofs' own records.
+/// built with its run's reads and with them cleared ships the same player
+/// datapack, but for the one line the strike owes to setup — its chunk held
+/// loaded, the line every strike gets — and the records that read the reads
+/// as the proofs do: the PackTests of the strike and of the ending's
+/// aftermath (which run the shipped functions, the authored line among
+/// them), the exported path and the manifest that hashes them.
 #[test]
 fn emission_does_not_walk_the_reads() {
     let (with, inputs) = with_run(LINES);
@@ -167,22 +171,39 @@ fn emission_does_not_walk_the_reads() {
     }
     let a = build_tree(&with, &inputs);
     let b = build_tree(&without, &inputs);
-    let shipped = |t: &BTreeMap<String, Vec<u8>>| -> BTreeMap<String, Vec<u8>> {
-        t.iter()
-            .filter(|(p, _)| !p.starts_with("validation/"))
-            .map(|(p, v)| (p.clone(), v.clone()))
+    let differ: std::collections::BTreeSet<&String> = a
+        .keys()
+        .chain(b.keys())
+        .filter(|p| !p.starts_with("validation/") && a.get(*p) != b.get(*p))
+        .collect();
+    let records = |p: &str| {
+        p.starts_with("packtest-datapack/") || p == "critical-path.json" || p == "manifest.json"
+    };
+    let player: Vec<&&String> = differ.iter().filter(|p| !records(p)).collect();
+    let setup = "datapack/data/lethal-volume/function/setup.mcfunction";
+    assert!(
+        player.iter().all(|p| p.as_str() == setup),
+        "player paths that differ: {player:?}"
+    );
+    let lines = |t: &BTreeMap<String, Vec<u8>>| -> Vec<String> {
+        String::from_utf8_lossy(t.get(setup).map_or(&[][..], |v| v.as_slice()))
+            .lines()
+            .map(str::to_string)
             .collect()
     };
-    let (sa, sb) = (shipped(&a), shipped(&b));
-    let differ: Vec<&String> = sa
-        .keys()
-        .chain(sb.keys())
-        .filter(|p| sa.get(*p) != sb.get(*p))
-        .collect();
-    assert!(differ.is_empty(), "shipped paths that differ: {differ:?}");
+    let (la, lb) = (lines(&a), lines(&b));
+    let added: Vec<&String> = la.iter().filter(|l| !lb.contains(l)).collect();
+    let removed: Vec<&String> = lb.iter().filter(|l| !la.contains(l)).collect();
+    assert!(removed.is_empty(), "{removed:?}");
+    assert!(
+        added.iter().all(|l| l.starts_with("forceload add")),
+        "setup gains only the strike's chunk: {added:?}"
+    );
     println!(
-        "emission over the reads: {} shipped path(s) byte-identical with and without them",
-        sa.len()
+        "emission over the reads: {} path(s) built; differing: {:?}; setup gains {:?}",
+        a.len(),
+        differ,
+        added
     );
 }
 

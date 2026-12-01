@@ -283,6 +283,8 @@ fn build_with_made(tag: &str, entity: &str) -> Result<BuildOutput, BuildFailure>
             .as_array_mut()
             .expect("the first quest has an on_complete")
             .push(serde_json::json!({"type": "run", "function": "guard"}));
+        // The rest point armed after the last walk that could credit it.
+        arm_at_last_beat(q);
     });
     let f = tmp.path().join("content/function/guard.mcfunction");
     std::fs::create_dir_all(f.parent().unwrap()).unwrap();

@@ -486,6 +486,41 @@ pub fn movement_items(campaign: &delvewright_dsl::Campaign, path: &[Step]) -> Mo
             r.walk(doc, &v, &mut pointer);
         }
     }
+    // spec-0148 §11: the story effects a `run` is read as are no document's
+    // field, so the serialisation above does not hold them; each is walked at
+    // its run's own pointer.
+    fn reads<'a>(
+        path: String,
+        e: &'a delvewright_dsl::QuestEffect,
+        out: &mut Vec<(String, &'a delvewright_dsl::QuestEffect)>,
+    ) {
+        if let delvewright_dsl::Verb::Run { read, .. } = &e.verb {
+            for (j, x) in read.iter().enumerate() {
+                out.push((format!("{path}/read/{j}"), x));
+            }
+            return;
+        }
+        for (seg, _, list) in e.nested_effect_lists_labeled() {
+            for (j, x) in list.iter().enumerate() {
+                reads(format!("{path}/{seg}/{j}"), x, out);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    delvewright_dsl::for_each_effect_root(campaign, &mut |site, list| {
+        for (i, e) in list.iter().enumerate() {
+            let mut here = Vec::new();
+            reads(format!("{}/{i}", site.path), e, &mut here);
+            found.extend(here.into_iter().map(|(p, x)| (site.stage, p, x)));
+        }
+    });
+    for (stage, path, e) in found {
+        if let Ok(v) = serde_json::to_value(e) {
+            let doc = format!("{stage}.json");
+            let mut pointer = path;
+            r.walk(&doc, &v, &mut pointer);
+        }
+    }
     r.out
 }
 
