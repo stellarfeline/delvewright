@@ -3644,7 +3644,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   waves, actors and censuses the statement was asked of). Each row is a body
   whose death writes something the story reads — a wave's or an actor's
   `on_kill`, a census that counts it (by tag, or by kind: a body killed never
-  walks into the box), and every actor — as `select` (the selector terms the
+  walks into the box), and every actor but one some line unleashes without
+  `outrun` (a fight the player wins, spec-0132 §5.1, story only through its
+  `on_kill` or a census) — as `select` (the selector terms the
   census itself counts by, `emit::census::census_terms`), `of`, `reads` (every
   read, in words) and `waves` (the waves whose bodies it can match), keyed and
   ordered by selector. No act of the harness kills or harms one: a body that

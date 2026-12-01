@@ -1230,3 +1230,72 @@ fn the_path_states_which_bodies_the_story_reads_the_death_of() {
         "a wave whose death nothing reads is no story body: {sb}"
     );
 }
+
+/// spec-0132 §5.1: an actor the campaign looses with a mind of its own and
+/// does not declare `outrun` is a fight the player wins. Being cast does not
+/// make its death story — left standing, an ambusher hunts the bot for the
+/// rest of the run (the gallery's rafter spider, on the ferry deck's jump);
+/// its `on_kill` still does. A puppet, never unleashed, stays a story body,
+/// and so does an `outrun` body the party walks beside.
+#[test]
+fn an_unleashed_actor_is_a_story_body_only_through_what_reads_its_death() {
+    const ACTOR: &str = "actor/lurker";
+    // The reads of the lurker's row, or `None` when the path states none.
+    let reads_of = |unleash: bool, outrun: bool, on_kill: bool| {
+        let tmp = TempCampaign::new();
+        campaign_with(tmp.path(), |quests, _| {
+            let mut actor = serde_json::json!({
+                "id": ACTOR, "entity": "minecraft:cave_spider", "anchor": "anchor/wave",
+                "name": "The Lurker", "vulnerable": true,
+            });
+            if outrun {
+                actor["outrun"] = serde_json::json!(true);
+            }
+            if on_kill {
+                actor["on_kill"] = serde_json::json!({ "effects": [ { "type": "play-sound",
+                    "sound": "minecraft:entity.experience_orb.pickup" } ] });
+            }
+            quests["content"]["actors"] = serde_json::json!([actor]);
+            let talk = quests["content"]["quests"][0]["on_objective_complete"]["obj/talk"]
+                .as_array_mut()
+                .unwrap();
+            talk.push(serde_json::json!({ "type": "spawn-actor", "actor": ACTOR,
+                "happening": { "subject": ACTOR, "text": "the lurker drops in", "verb": "arrives" } }));
+            if unleash {
+                talk.push(serde_json::json!({ "type": "unleash-actor", "actor": ACTOR,
+                    "happening": { "subject": ACTOR, "text": "the lurker wakes", "verb": "gains" } }));
+            }
+        });
+        let (out, _) = build(tmp.path()).expect("the reference campaign builds");
+        let (path, _) = path_and_plan(&out);
+        let sb = path["story_bodies"].clone();
+        assert!(sb["examined"].as_u64().unwrap() >= 1, "{sb}");
+        sb["bodies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["of"] == ACTOR)
+            .map(|r| r["reads"].clone())
+    };
+    let cast = "an actor: a member of the cast the campaign places by name";
+    assert_eq!(
+        reads_of(true, false, false),
+        None,
+        "an unleashed actor nothing reads the death of is a fight the player wins"
+    );
+    assert_eq!(
+        reads_of(true, false, true),
+        Some(serde_json::json!(["its `on_kill`"])),
+        "an unleashed actor's `on_kill` still reads its death"
+    );
+    assert_eq!(
+        reads_of(false, false, false),
+        Some(serde_json::json!([cast])),
+        "a puppet is cast"
+    );
+    assert_eq!(
+        reads_of(true, true, false),
+        Some(serde_json::json!([cast])),
+        "an `outrun` body is walked beside, never fought"
+    );
+}
