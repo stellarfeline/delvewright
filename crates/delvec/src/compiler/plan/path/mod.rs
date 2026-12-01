@@ -1597,7 +1597,7 @@ pub(super) fn build_critical_path(
     }
     // The environment triggers this path performs, keyed by the path step each
     // is performed in front of. See [`path_triggers`].
-    let due = path_triggers(campaign, areas, anchors, flow, path, &flags_at, &begun);
+    let due = path_triggers(campaign, areas, anchors, flow, path, &flags_at, &begun)?;
     // Every flag each trigger is performed to pay, and the objective that
     // reads it: a flag whose `set-flag` waits on a numeric term is credited
     // only once the presses that make the term hold are on the path (`DW1080`).

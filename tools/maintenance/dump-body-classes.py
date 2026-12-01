@@ -144,6 +144,11 @@ _STILL_NOTE = "no method of its class chain below Entity calls Entity.move or ap
 MOVES: dict[str, tuple[str, str]] = {
     **_each("block_display item_display text_display", "still", _STILL_NOTE.format("Display.tick interpolates only")),
     **_each("marker", "still", _STILL_NOTE.format("Marker declares tick as nothing")),
+    **_each(
+        "lightning_bolt",
+        "still",
+        _STILL_NOTE.format("LightningBolt.tick counts its life down, plays its sound and strikes where it stands"),
+    ),
     **_each("interaction", "still", _STILL_NOTE.format("Interaction.tick calls none")),
     **_each(
         "item_frame glow_item_frame",
@@ -175,7 +180,7 @@ MOVES: dict[str, tuple[str, str]] = {
 }
 for _i in (
     "area_effect_cloud chest_minecart command_block_minecart end_crystal evoker_fangs experience_orb eye_of_ender"
-    " furnace_minecart hopper_minecart leash_knot lightning_bolt ominous_item_spawner painting spawner_minecart"
+    " furnace_minecart hopper_minecart leash_knot ominous_item_spawner painting spawner_minecart"
     " tnt tnt_minecart"
 ).split():
     MOVES[f"minecraft:{_i}"] = (UNREAD, "not read at this pin")
@@ -214,6 +219,12 @@ HARMS: dict[str, tuple[str, str]] = {
         " AbstractBoat and AbstractMinecart push another body (Entity.push) and hurt none",
     ),
     **_each(
+        "lightning_bolt",
+        "strikes",
+        "LightningBolt.tick calls Entity.thunderHit on every body in its box (three cells out, three below,"
+        " nine above), which hurts it with the lightning bolt damage source and sets it alight",
+    ),
+    **_each(
         "falling_block",
         "strikes",
         "FallingBlockEntity.causeFallDamage hurts every living body in its box with the block's fall"
@@ -223,7 +234,7 @@ HARMS: dict[str, tuple[str, str]] = {
 for _i in (
     "area_effect_cloud armadillo camel camel_husk chest_minecart command_block_minecart copper_golem cow"
     " end_crystal evoker_fangs experience_orb eye_of_ender furnace_minecart glow_squid happy_ghast"
-    " hopper_minecart leash_knot lightning_bolt llama mooshroom mule ominous_item_spawner painting pufferfish"
+    " hopper_minecart leash_knot llama mooshroom mule ominous_item_spawner painting pufferfish"
     " sheep skeleton_horse sniffer snow_golem spawner_minecart squid strider tadpole tnt tnt_minecart"
     " trader_llama tropical_fish turtle wandering_trader"
 ).split():
@@ -283,6 +294,17 @@ CHANGES: dict[str, tuple[str, str]] = {
         " checkExtraStartConditions returns false unless GameRules.MOB_GRIEFING",
     ),
     **_each(
+        "lightning_bolt",
+        "yes:lightning_rod|weathering_copper:frame+9",
+        "LightningBolt.powerLightningRod calls LightningRodBlock.onLightningStrike, which sets POWERED on a rod"
+        " at its strike position (the cell beneath it, getStrikePosition); clearCopperOnLightningStrike sets a"
+        " WeatheringCopper block there to its first state (WeatheringCopper.getFirst) and walks three to five"
+        " times, each walk one to eight steps from there into BlockPos.randomInCube(random, 10, pos, 1), setting"
+        " each WeatheringCopper block it steps on to its previous state (the randomStepCleaningCopper lambda):"
+        " every cell within eight of the strike position; spawnFire writes nothing unless"
+        " ServerLevel.canSpreadFireAround, which every delve's fire_spread_radius_around_player of 0 answers false",
+    ),
+    **_each(
         "falling_block",
         "yes:carried:column",
         "FallingBlockEntity.tick lays the block it carries (its BlockState) where it lands, in the column"
@@ -311,6 +333,14 @@ CHANGE_SITES: dict[str, frozenset[str]] = {
         "net.minecraft.world.entity.ai.behavior.InteractWithDoor.closeDoorsThatIHaveOpenedOrPassedThrough",
         "net.minecraft.world.entity.ai.behavior.InteractWithDoor.lambda$create$3",
     },
+    "minecraft:lightning_bolt": frozenset(
+        {
+            "net.minecraft.world.entity.LightningBolt.clearCopperOnLightningStrike",
+            "net.minecraft.world.entity.LightningBolt.lambda$randomStepCleaningCopper$2",
+            "net.minecraft.world.entity.LightningBolt.powerLightningRod",
+            "net.minecraft.world.entity.LightningBolt.spawnFire",
+        }
+    ),
     "minecraft:falling_block": frozenset(
         {
             "net.minecraft.world.entity.item.FallingBlockEntity.fall",
@@ -320,7 +350,7 @@ CHANGE_SITES: dict[str, frozenset[str]] = {
 }
 for _i in (
     "bee blaze breeze_wind_charge copper_golem creeper end_crystal ender_dragon enderman fireball fox frog"
-    " lightning_bolt lingering_potion player rabbit ravager sheep silverfish small_fireball snow_golem"
+    " lingering_potion player rabbit ravager sheep silverfish small_fireball snow_golem"
     " splash_potion tnt tnt_minecart turtle wind_charge wither wither_skull evoker illusioner"
     " pillager piglin piglin_brute acacia_chest_boat bamboo_chest_raft birch_chest_boat cherry_chest_boat"
     " chest_minecart dark_oak_chest_boat jungle_chest_boat mangrove_chest_boat oak_chest_boat"

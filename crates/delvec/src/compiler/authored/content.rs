@@ -934,15 +934,18 @@ pub fn reads(c: &Campaign, content: &Content) -> BTreeMap<String, Vec<QuestEffec
 /// [`reads`], and every body a clean `make` of a line something runs brings
 /// into the world (spec-0148 §8.4): a `make` taken to fire wherever that is
 /// worse, so its date is not asked.
-fn read_all(
-    c: &Campaign,
-    content: &Content,
-) -> (
+/// What [`read_all`] reads: each certain `run`'s story effects by function,
+/// the bodies made, the three facts' counts, the bounded effects, and the
+/// functions whose certain `run` reaches a line that writes blocks.
+type AllReads = (
     BTreeMap<String, Vec<QuestEffect>>,
     Vec<delvewright_dsl::MadeBody>,
     ThreeFacts,
     Vec<delvewright_dsl::BoundedEffect>,
-) {
+    BTreeSet<String>,
+);
+
+fn read_all(c: &Campaign, content: &Content) -> AllReads {
     let mut counts = ThreeFacts::default();
     let (files, _) = readable(content);
     let own = own_of(&files);
@@ -974,6 +977,8 @@ fn read_all(
     };
     // Each function's read effects, in line order.
     let mut own_reads: BTreeMap<&str, Vec<(usize, QuestEffect)>> = BTreeMap::new();
+    // Each function's lines that write the world's blocks (spec-0148 §4.2).
+    let mut own_space: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     let mut made = Vec::new();
     let mut bounded = Vec::new();
     for f in &program.functions {
@@ -995,6 +1000,9 @@ fn read_all(
                 line,
             };
             for r in super::reading::read_parse(parse, line, super::forms::FormTable::pinned()) {
+                if r.class == super::WriteClass::Space && r.row.is_some() {
+                    own_space.entry(f.path.as_str()).or_default().push(*n);
+                }
                 let fact = match r.class {
                     super::WriteClass::Bodies => Some(&mut counts.bodies),
                     super::WriteClass::Holdings => Some(&mut counts.holdings),
@@ -1082,6 +1090,7 @@ fn read_all(
     // A run's function and every function reached certainly from it, in the
     // order the calls are written.
     let mut out = BTreeMap::new();
+    let mut space_runs = BTreeSet::new();
     for door in &program.runs {
         if !matches!(
             door.audience,
@@ -1103,6 +1112,14 @@ fn read_all(
             .collect();
         let mut effects = Vec::new();
         for path in order_of_calls(&program, &door.function, &reached) {
+            if own_space
+                .get(path)
+                .into_iter()
+                .flatten()
+                .any(|n| scope.certainty.dated_under(path, *n, &door.at))
+            {
+                space_runs.insert(door.function.clone());
+            }
             effects.extend(
                 own_reads
                     .get(path)
@@ -1141,7 +1158,7 @@ fn read_all(
         .iter()
         .filter(|v| v.dealt_by == delvewright_dsl::DealtBy::Content)
         .count();
-    (out, made, counts, bounded)
+    (out, made, counts, bounded, space_runs)
 }
 
 /// **What the content writes of bodies, holdings and harm, counted**
@@ -1265,11 +1282,14 @@ fn order_of_calls<'p>(
 /// **Install the reads on the campaign** (spec-0148 §11): every `run` whose
 /// audience makes it certain carries the story effects its function is read
 /// as ([`reads`]), so every proof that walks nested effects reads them at
-/// the run's own place. The loader calls it.
+/// the run's own place; and the campaign learns which functions such a
+/// `run` reaches a line of that writes blocks (`Campaign::space_runs`), the
+/// path's reason to perform a trigger that runs one. The loader calls it.
 pub fn install_reads(c: &mut Campaign, content: &Content) {
-    let (reads, made, _, bounded) = read_all(c, content);
+    let (reads, made, _, bounded, space_runs) = read_all(c, content);
     c.made_bodies = made;
     c.bounded_effects = bounded;
+    c.space_runs = space_runs;
     if reads.is_empty() {
         return;
     }
