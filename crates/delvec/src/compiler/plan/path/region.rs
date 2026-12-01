@@ -66,7 +66,7 @@ pub enum RegionWrite {
     ///
     /// This marks the written cells; the fluid's spread beyond them, and the
     /// water a clear lets in, are frames the closure of what a cell may hold
-    /// derives (`mayhold::close`, [`frame_events`], spec-0148 §6.2).
+    /// derives (`mayhold::close`, [`derived_frames`], spec-0148 §6.2).
     Flood,
     /// Every cell becomes empty: `clear-region`, whose emitted
     /// `fill … minecraft:air` carries no `replace` filter and so removes whatever
@@ -264,11 +264,6 @@ pub struct RegionEvent {
     /// until then. Read by [`RegionEvent::is_pressed`] only; the walk's own
     /// reading of the event is unchanged.
     pressed: bool,
-    /// **A frame the engine derives** (spec-0148 §5.1, §6.2): what a block
-    /// does by itself, read to a proof that needs passage as a write that may
-    /// never happen. [`RegionEvents::closure_reading`] sets it aside for the
-    /// closure's own reading.
-    frame: bool,
 }
 
 impl RegionEvent {
@@ -283,7 +278,6 @@ impl RegionEvent {
             blame: String::new(),
             block: None,
             pressed: false,
-            frame: false,
         }
     }
 
@@ -303,7 +297,6 @@ impl RegionEvent {
             blame: blame.into(),
             block: None,
             pressed: false,
-            frame: false,
         }
     }
 
@@ -319,12 +312,6 @@ impl RegionEvent {
     /// cause and which therefore stands in no world's bytes.
     pub fn is_pressed(&self) -> bool {
         self.pressed
-    }
-
-    /// Whether this event is a frame the engine derives (spec-0148 §5.1):
-    /// what a block does by itself, never a write a command makes.
-    pub fn is_frame(&self) -> bool {
-        self.frame
     }
 
     /// This write, stating the block its command lays (see [`Self::block`]).
@@ -458,31 +445,64 @@ pub struct RegionEvents {
     /// Every opening an authored line would make that no proof leans on
     /// (spec-0148 §3.1), kept so a refusal can name the line and its remedy.
     pub unleaned: Vec<UnleanedOpening>,
-    /// **What a block does by itself, to a proof that needs closure**
-    /// (spec-0148 §5.3): every derived frame as a write that has happened —
-    /// a cell a block may leave empty open, a cell a block may come to hold
-    /// holding it — in place of the frames among the writes, which a proof
-    /// that needs passage reads as writes that may never happen
-    /// ([`Self::closure_reading`]).
-    pub closure_frames: Vec<RegionEvent>,
+    /// Every frame of the world (spec-0148 §5): a box whose cells some write
+    /// may change at any time, read at its worst on both sides by every
+    /// proof. Path-independent: the same frames stand at every step.
+    pub frames: Vec<Frame>,
+}
+
+/// **A frame** (spec-0148 §5): a box of the world inside which a write the
+/// engine cannot read exactly may land, at any time from world load on, laying
+/// any of `blocks` or clearing a cell.
+///
+/// One kind of thing, whatever bounds it: a frame the author declares for a
+/// function's computed writes (`frames[]`, [`crate::compiler::authored::frames`])
+/// and a frame the engine derives are both one of these. Every proof reads it
+/// at its worst for its own claim: to passage and footing every cell is
+/// impassable and no floor (`nav::route`); to closure every cell may be open
+/// (`nav::shutmodel`); and every block it lays may stand in every cell of it
+/// (`compiler::mayhold`, read by the signal rule).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Frame {
+    /// The box's inclusive corners (any corner order).
+    pub region: ([i32; 3], [i32; 3]),
+    /// Every block a write inside it may lay, namespaced, sorted.
+    pub blocks: Vec<String>,
+    /// The frame in words, naming what bounds it and the lines it covers.
+    pub label: String,
+    /// What bounds it: the author's declaration, or what a block does by
+    /// itself (spec-0148 §5.1, §6.2).
+    pub origin: FrameOrigin,
+}
+
+/// **What bounds a frame** (spec-0148 §5.1, §5.2): one kind of frame, two
+/// origins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FrameOrigin {
+    /// A `frames[]` entry of the campaign's own.
+    Declared,
+    /// What a block does by itself, derived by the engine
+    /// (`mayhold::close`).
+    Derived(crate::compiler::mayhold::Behaviour),
+}
+
+impl Frame {
+    /// Every cell of the box.
+    pub fn cells(&self) -> impl Iterator<Item = [i32; 3]> {
+        let (a, b) = self.region;
+        let lo = [0, 1, 2].map(|i| a[i].min(b[i]));
+        let hi = [0, 1, 2].map(|i| a[i].max(b[i]));
+        crate::compiler::assembled::region_cells(lo, hi)
+    }
+
+    /// Whether `c` lies in the box.
+    pub fn contains(&self, c: [i32; 3]) -> bool {
+        let (a, b) = self.region;
+        (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i]))
+    }
 }
 
 impl RegionEvents {
-    /// **These events as a proof that needs closure reads them** (spec-0148
-    /// §5.3): every frame the engine derives taken as having happened, from
-    /// world load on ([`Self::closure_frames`]) — the shut model's reading.
-    /// The events themselves when no frame is derived.
-    pub fn closure_reading(&self) -> std::borrow::Cow<'_, RegionEvents> {
-        if self.closure_frames.is_empty() && !self.writes.iter().any(RegionEvent::is_frame) {
-            return std::borrow::Cow::Borrowed(self);
-        }
-        let mut out = self.clone();
-        out.writes.retain(|e| !e.is_frame());
-        out.writes.extend(self.closure_frames.iter().cloned());
-        out.closure_frames.clear();
-        std::borrow::Cow::Owned(out)
-    }
-
     /// The volumes a leg arriving at step `step` keeps out of.
     pub fn keep_out_at(&self, step: usize) -> &[crate::compiler::reach::KeepOut] {
         self.keep_out.get(step).map(Vec::as_slice).unwrap_or(&[])
@@ -804,61 +824,45 @@ pub(crate) fn authored_events(
     (out, dropped)
 }
 
-/// **The frames the engine derives, as region events** (spec-0148 §5.1,
-/// §5.3, §6.2): for each cell of `closure`, the write a proof that needs
-/// passage reads — unforced from world load on, so it may wall a leg and
-/// never floors one — and the write a proof that needs closure reads,
-/// forced from world load on. A cell a fluid may flow into floods; a cell a
-/// falling block or a member's placing may lay a block in holds it; a cell a
-/// floor block may leave empty is no footing (an unforced fill), and open to
-/// the closure.
-pub(crate) fn frame_events(
-    closure: &crate::compiler::mayhold::Closure,
-) -> (Vec<RegionEvent>, Vec<RegionEvent>) {
+/// **The frames the engine derives** (spec-0148 §5.1, §6.2): one frame per
+/// cell of `closure` — a cell a fluid may flow into, a falling block or a
+/// member's placing may lay a block in, or a floor block may leave empty
+/// where no write empties it too — each read by every proof as any frame is
+/// (`RegionEvents::frames`). A reader's other state is no frame: it changes
+/// no cell's passage, and the account of what a cell may hold carries it.
+pub(crate) fn derived_frames(closure: &crate::compiler::mayhold::Closure) -> Vec<Frame> {
     use crate::compiler::mayhold::Behaviour;
-    let mut passage = Vec::new();
-    let mut closing = Vec::new();
+    use delvewright_dsl::blockshape::{Collision, collision_class};
+    let mut out = Vec::new();
     for d in &closure.derived {
-        let w = &d.write;
-        let region = w.region;
-        let blame = format!("{} (spec-0148 §6.2)", w.label);
-        match d.behaviour {
-            Behaviour::Kept => {}
-            Behaviour::Flows | Behaviour::Falls | Behaviour::Placed if d.leaves.is_none() => {
-                let write = RegionWrite::of_block(&w.block);
-                if write.closes() {
-                    let mut e = RegionEvent::unforced(region, write, 0, blame).laying(&w.block);
-                    e.frame = true;
-                    passage.push(e);
-                }
-                closing.push(RegionEvent::forced(region, write, 0).laying(&w.block));
-            }
-            Behaviour::Flows | Behaviour::Falls | Behaviour::Placed | Behaviour::Breaks => {
-                let Some(left) = d.leaves.as_deref() else {
-                    continue;
-                };
-                // Only footing is at stake: the block is the model's where it
-                // stands, and a cell it leaves empty is more open. A block that
-                // is no floor (a door, a fence) adds nothing to passage.
-                use delvewright_dsl::blockshape::{Collision, collision_class};
-                // A cell a write empties as well is the region model's own
-                // to open or keep.
-                if !d.emptied
-                    && matches!(
+        if d.behaviour == Behaviour::Kept {
+            continue;
+        }
+        let block = match d.leaves.as_deref() {
+            None => d.write.block.clone(),
+            Some(left) => {
+                // Only footing is at stake: a cell a block leaves empty is
+                // more open, and one a write empties as well is the region
+                // model's own.
+                if d.emptied
+                    || !matches!(
                         collision_class(left),
                         Collision::FullCube | Collision::PartialFloor(_) | Collision::Tips
                     )
                 {
-                    let mut e =
-                        RegionEvent::unforced(region, RegionWrite::Fill, 0, blame).laying(left);
-                    e.frame = true;
-                    passage.push(e);
-                    closing.push(RegionEvent::forced(region, RegionWrite::Clear, 0));
+                    continue;
                 }
+                left.to_string()
             }
-        }
+        };
+        out.push(Frame {
+            region: d.write.region,
+            blocks: vec![block],
+            label: format!("{} (spec-0148 §6.2)", d.write.label),
+            origin: FrameOrigin::Derived(d.behaviour),
+        });
     }
-    (passage, closing)
+    out
 }
 
 pub(in crate::compiler::plan) fn collect_region_events(
@@ -980,7 +984,7 @@ pub(in crate::compiler::plan) fn collect_region_events(
         // function writes is read from the campaign's content at the build;
         // its firing is dated here, by the same rule as every write, and its
         // writes are added once the content is read ([`authored_events`]).
-        if let Verb::Run { function } = &e.verb {
+        if let Verb::Run { function, .. } = &e.verb {
             run_firings.push(RunFiring {
                 at: site.path.clone(),
                 function: function.clone(),
@@ -1216,7 +1220,7 @@ pub(crate) fn region_events_of(
         keep_out: path.keep_out.clone(),
         armed: path.armed.clone(),
         unleaned: Vec::new(),
-        closure_frames: Vec::new(),
+        frames: Vec::new(),
     }
 }
 

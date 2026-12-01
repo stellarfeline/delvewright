@@ -689,6 +689,7 @@ impl<'a> Plan<'a> {
         let mut p = self.clone();
         p.region_events.extend(events);
         p.region_events.unleaned.extend(unleaned);
+        p.region_events.frames.extend(account.frames());
         p.authored = account;
         Some(p)
     }
@@ -697,10 +698,9 @@ impl<'a> Plan<'a> {
 impl<'a> Plan<'a> {
     /// **This plan with what the world's blocks do by themselves**
     /// (spec-0148 §5.1, §6.2): every frame `closure` derives joins
-    /// [`Self::region_events`] — unforced from world load on, to a proof that
-    /// needs passage, and in [`RegionEvents::closure_frames`] as having
-    /// happened, to one that needs closure. `None` when the closure derives
-    /// nothing, so such a campaign keeps the plan it was handed.
+    /// [`RegionEvents::frames`] beside the declared ones, read by every proof
+    /// as a frame is. `None` when the closure derives nothing, so such a
+    /// campaign keeps the plan it was handed.
     pub fn with_frames(
         &self,
         closure: std::sync::Arc<crate::compiler::mayhold::Closure>,
@@ -708,10 +708,8 @@ impl<'a> Plan<'a> {
         if closure.derived.is_empty() {
             return None;
         }
-        let (passage, closing) = frame_events(&closure);
         let mut p = self.clone();
-        p.region_events.extend(passage);
-        p.region_events.closure_frames.extend(closing);
+        p.region_events.frames.extend(derived_frames(&closure));
         p.frames = closure;
         Some(p)
     }

@@ -12,7 +12,7 @@ mod triggers;
 pub(in crate::compiler::plan) use ancestors::*;
 pub use mock::mock_function;
 pub(crate) use mock::path_mocks;
-pub use pursuers::{DW_DESPAWN_BEFORE_ARRIVAL, DespawnBinding, FreeBodyKey, Pursuer};
+pub use pursuers::{DW_DESPAWN_BEFORE_ARRIVAL, DespawnBinding, FreeBodyKey, Pursuer, made_key};
 pub(crate) use pursuers::{
     check_courses_started, check_despawns_follow_arrivals, check_outrun_loose,
     check_ridden_vehicles_stand, free_bodies_by_step, pursuers_by_step, walk_modes,
@@ -886,10 +886,6 @@ impl<'a> Plan<'a> {
             )
         };
         region_events.extend(authored);
-        // spec-0148 §6.2: what the world's blocks do by themselves, derived
-        // once at the build, read on this branch as on every path.
-        let (frames, closing) = frame_events(&self.frames);
-        region_events.extend(frames);
         region_events.extend(self.shortcuts.iter().map(|sc| {
             RegionEvent::forced(sc.gate_region, RegionWrite::of_block(&sc.gate_block), 0)
         }));
@@ -909,7 +905,10 @@ impl<'a> Plan<'a> {
             &cp.loops,
         );
         events.unleaned = unleaned;
-        events.closure_frames = closing;
+        events.frames = self.authored.frames();
+        // spec-0148 §6.2: what the world's blocks do by themselves, derived
+        // once at the build, framed on this branch as on every path.
+        events.frames.extend(derived_frames(&self.frames));
         (events, ancestors)
     }
 

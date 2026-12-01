@@ -172,6 +172,28 @@ pub struct Campaign {
     /// declares a condition and holds no reading of exactly those
     /// declarations.
     pub condition_reading: Option<crate::Conditions>,
+    /// The bodies the campaign's own functions make (spec-0148 §8.4), as the
+    /// compiler's reading of `content/` found them, or empty when nothing has
+    /// read it. A body the content made is never something a claim needs; it
+    /// is read only for what it can spoil.
+    pub made_bodies: Vec<MadeBody>,
+}
+
+/// **A body an authored `summon` makes** (spec-0148 §8.3 `make`): its type,
+/// the place it is made at, and the line that makes it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MadeBody {
+    /// The entity type, namespaced.
+    pub entity: String,
+    /// The place: a point anchor and the offset from it; `None` for a body
+    /// made at a place computed when the line runs, inside its function's
+    /// frame (`within`).
+    pub at: Option<crate::Mark>,
+    /// For a body made at a computed place: the places of its function's
+    /// frame (spec-0148 §5.2), any cell of which it may be made in.
+    pub within: Vec<crate::PlaceRef>,
+    /// The line, as `content/function/<path>.mcfunction:<line>`.
+    pub line: String,
 }
 
 /// The stage documents as raw JSON strings (compiler input): six required, the
@@ -344,6 +366,7 @@ pub fn parse_campaign(raw: &RawCampaign) -> Result<Campaign, Vec<Diagnostic>> {
                 design,
                 heightmap: None,
                 condition_reading: None,
+                made_bodies: Vec::new(),
             };
             // spec-0016 §3: expand the `ambush` sugar into real environment
             // triggers, ONCE, at the DSL boundary. Every downstream consumer —

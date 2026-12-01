@@ -533,7 +533,7 @@ fn names_expand_and_none_is_left() {
         lines[2]
     );
     assert!(
-        lines[3].contains("@e[tag=dw_npc_keeper,type=!minecraft:interaction]"),
+        lines[3].contains("@e[tag=dw_npc_keeper,type=!minecraft:interaction,limit=1]"),
         "{}",
         lines[3]
     );

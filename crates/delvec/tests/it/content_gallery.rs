@@ -240,7 +240,11 @@ fn delvec_names_lists_every_name_the_gallery_writes_and_body_names_agree_with_th
     assert!(!aimed.is_empty(), "the gallery aims an effect at a body");
     for id in &aimed {
         assert!(bodies.contains(id), "`{{{{body:{id}}}}}` is offered");
-        let sel = offers.stand_in(NameKind::Body, id);
+        // A one-body name carries `limit=1` (spec-0148 §8.2); the emitter's
+        // own lines aim the body by the selector without it.
+        let sel = offers
+            .stand_in(NameKind::Body, id)
+            .replace(",limit=1]", "]");
         let hits = emitted.iter().filter(|l| l.contains(sel.as_str())).count();
         assert!(
             hits > 0,
@@ -407,7 +411,7 @@ fn the_gallery_runs_at_every_root_kind_for_every_audience() {
     delvewright_dsl::for_each_effect_root(&c, &mut |site, list| {
         for e in list {
             e.visit_deep(&mut |e| {
-                let Verb::Run { function } = &e.verb else {
+                let Verb::Run { function, .. } = &e.verb else {
                     return;
                 };
                 let class = match &e.audience {

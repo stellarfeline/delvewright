@@ -275,6 +275,8 @@ pub fn validate_campaign_with_enchantments(
     crate::world::jump_checks(c, anchors, &mut d);
     crate::r#loop::loop_checks(c, anchors, &mut d);
     crate::pulse::pulse_checks(c, anchors, &mut d);
+    // spec-0148 §5.2: a frame bounds one function's computed writes.
+    crate::frame::frame_checks(c, anchors, &mut d);
     // spec-0135: a vehicle carries a rider (`DW1096`) and stands on anchors
     // a prefab provides.
     crate::vehicle::vehicle_checks(c, anchors, entities, &mut d);

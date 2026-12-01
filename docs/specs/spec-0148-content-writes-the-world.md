@@ -72,7 +72,7 @@ A write has a date only through the story. The engine already dates every effect
 | the same line under a root the party can skip — a trap's payload, an elective trigger, a shop offer, a death bundle, a `when` trigger over an opaque condition — or under an envelope gate no proof leans on | **bounded by what it writes** | nothing that needs it to act; it is taken to have fired wherever that is worse (§5.3) |
 | an uncertain line, whatever reaches it: behind a condition the engine does not read, after a `return`, in a function called conditionally, scheduled, tagged, rewarded by an advancement or run by an enchantment | **bounded by what it writes** | the same |
 | a function that schedules itself, so that it runs every tick or on a cadence | every line of it is uncertain | the same; a write it makes is taken to be possible from world load on |
-| a computed target | **bounded by a declared frame** (§5.2), for Space; `DW1149` for the other three facts | nothing; inside the frame the worst is assumed on both sides |
+| a computed target | **bounded by a declared frame** (§5.2), for Space and for a body made (a striking one inside a volume the content deals, §10); `DW1149` for every other write of the three facts | nothing; inside the frame the worst is assumed on both sides |
 | a function nothing reaches | counted and printed as unreached; its lines are still held to the forms | nothing |
 
 ### 3.1 Where the line against plays falls
@@ -148,17 +148,18 @@ Each is `DW1149`, naming the form that would be read and the story's own surface
 
 ### 5.2 A frame the author declares **[authored, under ADR-0041 §4.3]**
 
-Where a function writes blocks at a target computed at run time, its author says how far that goes, in one object of the stage-5 document beside `conditions[]`:
+Where a function writes at a target computed at run time, its author says how far that goes, in one object of the stage-5 document beside `conditions[]`:
 
 ```
-frames[] { function: "<path>", space: { within: [ <place>, … ], lays: [ "<block>", … ] }, note? }
+frames[] { function: "<path>", within: [ <place>, … ], lays?: [ "<block>", … ], note? }
 ```
 
 - `function` is the path of a file under `content/function/`, as `run` names one; a path nothing holds is `DW1148`. One entry per function; a second is `DW1172`.
 - `within` is one or more places, each a `PlaceRef` as a pulse's is; an empty list is `DW1172`.
 - `lays` is the blocks the function's computed writes may lay, each a block of the pinned registry (`DW1172` otherwise). It is taken together with every literal block of those lines, so it is needed only where a line's block is itself not literal; such a line with no `lays` is `DW1149`.
-- The frame covers the function's own Space clauses whose target is computed, and no other: a clause that can be read is read, and a function it calls has its own frame. A frame on a function with no such clause is `DW1173`: a declared thing that binds nothing.
-- A frame is keyed by fact (`space`) so that a second fact is a second key of one object and never a second object; this step defines one.
+- The frame covers the function's own Space clauses in a read form whose target is computed or whose block is not literal, and no other: a clause that can be read is read, and a function it calls has its own frame. A frame on a function with no such clause is `DW1173`: a declared thing that binds nothing. A `clone` whose source is computed stays `DW1149` inside a frame: what it copies is whatever stands there, a block carrying a block entity's data among it, and a frame bounds where blocks land, not what a copy carries.
+- The places resolve at the build through the one resolution a `PlaceRef` takes (`Plan::zone_box`, `horizon::place_bounds`); a place naming neither or both of `region` and `place` is `DW0929`, an anchor no piece provides `DW0142`, an unknown place `DW0112`, as for a pulse.
+- A frame is a region of the world, not a field of one fact: every write of the function whose place is computed lands inside `within` — a block laid or cleared (Space) and a body made (Bodies, a striking body of Harm among them, §8.4, §10). Only Space needs more than the region, the blocks of `lays`; Holdings has no place to bound. So no fact takes a key of its own, and a second fact never takes a second field. (Corrected from a `space` key: the region was the same for every fact, and a key per fact would have repeated it.)
 - `note` is the author's own, read by nothing.
 
 ### 5.3 The worst case, on both sides **[authored]**
@@ -167,7 +168,7 @@ Inside a frame, and for a write taken to fire or not, each proof reads the readi
 
 | Fact | To a proof that needs passage, footing, presence or possession | To a proof that needs closure, concealment, absence or safety |
 |---|---|---|
-| Space | every cell of the frame is impassable and no floor; a block the story acts on there may be gone | every cell of the frame may be open, and may hold any block the frame lays: the shut model takes the way as open, the signal rule takes every block as laid |
+| Space | every cell of the frame is impassable and no floor; a block the story acts on there may be gone | every cell of the frame may be open, and may hold any block the frame lays: the shut model takes the way as open — a gate shut in some configuration whose cells lie in a frame is `DW1011`, since a write inside it may clear the gate — and the signal rule takes every block as laid |
 | Bodies | a body the write brings or moves is not where the story needs it | the body is there: it may block a way it can stand in, press a block a body sets, and harm what its class harms |
 | Holdings | a stack the write hands is not held | the stack is held |
 | Harm | — | the harm is live wherever it can land |
@@ -277,13 +278,13 @@ A write whose selector may reach a body the engine owns, otherwise than by its n
 |---|---|---|
 | `make` | `summon <type> <pos> [<data>]`, the position named or offset, the data literal | a body of that type at that place, of the class its row gives, narrowed by the keys below |
 | `put-body` | `teleport` or `tp` of one NPC's or actor's `{{body:…}}` to a named or offset position | that body stands there from the write's date, in the one account of where an engine body stands that `move-npc`'s arrival writes, with no walked leg |
-| `put-party` | `teleport` or `tp` of `@a`, with no argument, to a named or offset position | the party is there: the model's own reading of the `teleport` effect from the party to a mark |
+| `put-party` | `teleport` or `tp` of `@a`, with no argument, to a named or offset position | not entered (round 6, §11's rule): the `teleport` effect seats each member on a cell of their own and keeps a member watching a cutscene under the camera, the proofs rest on both, and the line has neither; `DW1149` |
 | `strike-here` | `summon minecraft:lightning_bolt <pos>` with no data | the model's own reading of the `lightning` effect at that mark |
 | `change-own` | `teleport`, `tp`, `kill`, `damage`, `effect`, `attribute`, `ride`, `rotate`, `data merge`, `data modify`, `data remove`, `item` — on a selector that reaches only bodies the content made | the content's bodies are its own (§8.4) |
 | `affect-party` | `effect give` to a selector that reaches only players, the effect and its numbers literal | the model's own reading of the `give-effect` effect |
 | `turn-party` | `rotate` of a selector that reaches only players | nothing a proof reads **[read: the row's handler calls `Entity.forceSetRotation`, `docs/reference/authored-content.md`]** |
 
-- **The data of a `make`** is read for five top-level keys and no deeper: `Tags` (the tags it is born with), `NoAI` (a `self` mover that is a mob is read as `falls`), `NoGravity` (a `falls` body is read as `still`), `Passengers` (each is a `make` at the same place), and a falling block's `BlockState` (the block it lays, a Space frame over the column beneath it by §6.2) **[unsupported: each key's effect; U7]**. A falling block carrying block-entity data is `DW0731`'s.
+- **The data of a `make`** is read for five top-level keys and no deeper: `Tags` (the tags it is born with), `NoAI` (a `self` mover that is a mob is read as `falls`), `NoGravity` (a `falls` body is read as `still`), `Passengers` (each is a `make` at the same place), and a falling block's `BlockState` (the block it lays, a Space frame over the column beneath it by §6.2) **[read: U7, `docs/reference/authored-content.md`; the narrowings of `NoAI` and `NoGravity` are not applied by round 6, which reads each body at its row's own, more adverse, `moves`]**. A falling block carrying block-entity data is `DW0731`'s.
 - A `put-body` of a body whose position the engine keeps as its own state — a fixture, in `compiler::affordance`'s class — is `DW1150`. Its destination is a posted place, read by `DW0511` and `DW0896` as any post is.
 - **A member moved alone** — `teleport` of `@s`, of `@p` or of a filtered `@a` — is not read and is `DW1149`: where the party can be is what every reach proof is made of, and one member elsewhere is a state the model does not hold. So are `effect clear` on a player (the engine grants effects of its own), `attribute`, `ride`, `spectate` and `spreadplayers` on a player, and every write of an engine body but `put-body`.
 
@@ -291,7 +292,7 @@ A write whose selector may reach a body the engine owns, otherwise than by its n
 
 Such a body is never something a claim needs: no objective names it and no census counts it (spec-0145 §4.4). It is read only for what it can spoil, by its row.
 
-- **Where it may be** is its frame: for `still`, the cell it is put in; for `falls`, the column beneath that; for `self`, every cell the nav model's own walk of a free body reaches from there (`World::mob_moves`), and everywhere for a type the model does not walk. A body put at a computed position may be anywhere.
+- **Where it may be** is its frame: for `still`, the cell it is put in; for `falls`, the column beneath that; for `self`, every cell the nav model's own walk of a free body reaches from there (`World::mob_moves`), and everywhere for a type the model does not walk. A body made at a computed position is bounded by its function's frame: it may be made in any cell of it, and is read from every one (round 8); with no frame it is `DW1149`.
 - **Its row holds while the content leaves it alone.** A born tag whose bodies some line writes by any `change-own` clause but `kill` and a named or offset `teleport` loses every narrowing: those bodies take their type's own row and may be anywhere.
 - **`solid: yes`**: its frame is read as a Space frame laying a full collider (§5.3) — a way may be blocked, and a step may be offered.
 - **`harms: fights`**: an aggro source at the place it is put, read by `DW0478` beside a wave's seats (`nav::aggro_sources`). Whether the fight is fair is the designer's.
@@ -362,7 +363,7 @@ New, each asserted by a test and by a probe (§13):
 |---|---|---|---|---|
 | `DW1171` | validation | a write whose target is a coordinate written as numbers | every write clause of the four facts, in every authored function | validity |
 | `DW1172` | validation | a frame declared wrongly: a second frame for one function, an empty `within`, a `lays` entry that is no block | every `frames[]` entry | validity |
-| `DW1173` | validation | a frame that covers no clause: its function holds no Space clause with a computed target | every `frames[]` entry | claim (declared and inert) |
+| `DW1173` | validation | a frame that covers no clause: its function holds no Space clause in a read form with a computed target or a block that is not literal | every `frames[]` entry | claim (declared and inert) |
 | `DW1174` | validation; build for the arm that asks whether a named place lies inside a volume | harm written by content that can reach a member outside a hazard the campaign declared (§10) | every `damage` clause and every `make` of a striking type, in every authored function | protection |
 | `DW1175` | validation | a lethal volume the content deals in which nothing harms | every `lethal_volumes[]` entry with `dealt_by: content` | claim (declared and inert) |
 | `DW1176` | build | a `fill` or a `clone` whose box holds more cells than one command may write | every read or bounded `fill` and `clone` | validity |
@@ -423,7 +424,7 @@ Unsupported, each owed by a named round of §16 before the row or rule it carrie
 - **U4** that a fluid spreads only down and to the four sides, a falling block only straight down, and a supported block only on the loss of the supports the support table names — so that the closures of §6.2 can only say more than the game does; and the cells, over which fluid states, an item of `PlaceOnWaterBlockItem` places its block into (§5.1). Owed by round 7.
 - **U5** that `execute positioned <pos>` passes the chain on unchanged; that a `return` ends its function; that a failed command does not end its function. Paid by round 2: `docs/reference/authored-content.md`, the record of when an authored line runs.
 - **U6** who a function runs as from each of the doors of §2.2. Paid by round 2: the same record; a `run` with no audience runs with its bundle's own source, not as nobody.
-- **U7** what each of the five keys of a `summon`'s data does (§8.3). Owed by round 6.
+- **U7** what each of the five keys of a `summon`'s data does (§8.3). Paid by round 6: `docs/reference/authored-content.md`, the record of what a `summon`'s data does, with the comparisons of §11.
 - **U8** that a `damage` with no type is `minecraft:generic`, and that a member in spectator is never caught by the selector the engine's kill uses. Paid by round 3: `docs/reference/authored-content.md`, the record of whom a volume the content deals catches; the selector catches no member the engine puts in spectator, and a spectator it did catch takes no damage of a type `DamageKind` offers.
 - **U9** which hooks of a block class an entity a use launches reaches where it lands (an arrow, a trident, a wind charge's burst), and which of them set a block's own state beside `onProjectileHit` (§7.3). Owed by round 5.
 

@@ -8,7 +8,7 @@ use super::testkit::*;
 use super::*;
 use crate::compiler::blockstate::{BlockMap, BlockState};
 use crate::compiler::mayhold::{Behaviour, Closure, Write, close_without};
-use crate::compiler::plan::{RegionEvent, RegionEvents, RegionWrite, frame_events};
+use crate::compiler::plan::{RegionEvent, RegionEvents, RegionWrite, derived_frames};
 use std::collections::BTreeSet;
 
 fn blocks(cells: &[([i32; 3], &str)]) -> BlockMap {
@@ -35,10 +35,8 @@ fn wr(c: [i32; 3], block: &str) -> Write {
 
 /// The region events of `writes` and of what `closure` derives.
 fn events(closure: &Closure, writes: Vec<RegionEvent>) -> RegionEvents {
-    let (passage, closing) = frame_events(closure);
     let mut e = RegionEvents::from(writes);
-    e.extend(passage);
-    e.closure_frames = closing;
+    e.frames = derived_frames(closure);
     e
 }
 
@@ -93,20 +91,21 @@ fn a_column_a_written_sand_block_may_fall_down_is_closed_to_passage() {
         .expect("with the fall forced empty the corridor routes under the sand");
     let on = close_without(&b, &writes, &[], &[]);
     let ev = events(&on, own());
-    let rest = ev
-        .iter()
-        .find(|e| e.is_frame() && e.region == ([3, 65, 1], [3, 65, 1]))
-        .expect("the corridor's cell under the sand may hold it");
-    assert!(!rest.is_forced(), "a cell a fall may fill is never footing");
+    assert!(
+        ev.frames
+            .iter()
+            .any(|f| f.region == ([3, 65, 1], [3, 65, 1])),
+        "the corridor's cell under the sand is framed: never footing, never a way"
+    );
     route_visited(&w, &legs, &ev, &linear).expect_err("the column is closed to passage");
 }
 
-/// A lily pad a member may place is, to a proof that needs passage, a cell
-/// over the water that may be walled and is never footing; to a proof that
-/// needs closure — the shut model — it is laid. With the member's placing
-/// forced empty, neither reading holds it.
+/// A lily pad a member may place frames the cell over the water: to a proof
+/// that needs passage it is walled and never footing; to a proof that needs
+/// closure the cell is open (`RegionState::frames_open`). With the member's
+/// placing forced empty, neither reading holds it.
 #[test]
-fn a_lily_pad_a_member_may_place_is_laid_to_the_shut_model_and_never_footing() {
+fn a_lily_pad_a_member_may_place_frames_the_cell_over_the_water() {
     let mut cells = Vec::new();
     for x in 0..3 {
         cells.push(([x, 63, 0], "minecraft:stone"));
@@ -117,24 +116,13 @@ fn a_lily_pad_a_member_may_place_is_laid_to_the_shut_model_and_never_footing() {
     let pad = vec!["minecraft:lily_pad".to_string()];
     let cell = [1, 65, 0];
     let on = close_without(&b, &[], &pad, &[]);
-    let ev = events(&on, Vec::new());
-    let passage = w.region_state_at(&ev, 1, &linear);
-    assert!(passage.unforced.contains(&cell), "never footing to passage");
-    assert!(!passage.solid.contains(&cell));
-    let closing = w.region_state_at(&ev.closure_reading(), 1, &linear);
-    assert!(closing.solid.contains(&cell), "laid, to the shut model");
-    assert!(
-        closing
-            .laid
-            .iter()
-            .any(|(r, blk)| r.0 == cell && blk.as_deref() == Some("minecraft:lily_pad"))
-    );
+    let st = w.region_state_at(&events(&on, Vec::new()), 1, &linear);
+    assert!(st.framed.contains(&cell), "never footing to passage");
+    assert!(!st.frames_open().framed.contains(&cell));
     let off = close_without(&b, &[], &pad, &[Behaviour::Placed]);
-    let ev = events(&off, Vec::new());
     assert!(
-        !w.region_state_at(&ev.closure_reading(), 1, &linear)
-            .solid
-            .contains(&cell),
-        "with the placing forced empty the shut model reads open water"
+        !w.region_state_at(&events(&off, Vec::new()), 1, &linear)
+            .framed
+            .contains(&cell)
     );
 }

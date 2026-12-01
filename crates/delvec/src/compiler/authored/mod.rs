@@ -20,6 +20,7 @@ pub mod components;
 pub mod content;
 pub mod enchantment;
 pub mod forms;
+pub mod frames;
 pub mod function;
 pub mod harm;
 pub mod holdings;
@@ -27,6 +28,7 @@ pub mod ledger;
 pub mod names;
 pub mod reading;
 pub mod resources;
+pub mod scope;
 pub mod selector;
 pub mod space;
 
@@ -76,8 +78,11 @@ pub fn code_of(id: &str) -> Option<DwCode> {
         DW_AUTHORED_ENGINE_STATE,
         DW_AUTHORED_SERVER,
         harm::DW_HAZARD_NOTHING_HARMS,
+        harm::DW_HARM_OUTSIDE_HAZARD,
+        bodies::DW_AUTHORED_FORBIDDEN,
         space::DW_WRITE_AT_A_NUMBER,
         space::DW_WRITE_TOO_LARGE,
+        frames::DW_FRAME_BINDS_NOTHING,
     ]
     .into_iter()
     .find(|c| c.id() == id)

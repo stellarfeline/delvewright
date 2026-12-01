@@ -295,13 +295,9 @@ impl Configurations {
     /// The configurations of `plan` over `world`.
     pub(super) fn of(plan: &Plan, world: &World) -> Self {
         let ancestor = |g: usize, s: usize| plan.gate_fired_before(g, s);
-        // A proof of closure reads every frame the engine derives as having
-        // happened (spec-0148 §5.3): a block a member may place is there, a
-        // cell a block may leave is open.
-        let events = plan.region_events.closure_reading();
         let mut states: Vec<(RegionState, usize, BTreeSet<[i32; 3]>)> = Vec::new();
         for (step, cells) in critical_route_cells(plan, world) {
-            let st = world.region_state_at(&events, step, &ancestor);
+            let st = world.region_state_at(&plan.region_events, step, &ancestor);
             match states.iter_mut().find(|(s, _, _)| *s == st) {
                 Some((_, first, seeds)) => {
                     *first = (*first).min(step);
@@ -310,9 +306,11 @@ impl Configurations {
                 None => states.push((st, step, cells.into_iter().collect())),
             }
         }
+        // spec-0148 §5.3: a proof of closure reads every frame open, since a
+        // write inside it may clear any of its cells.
         let worlds = states
             .iter()
-            .map(|(st, _, _)| (!st.is_empty()).then(|| world.with_region_state(st)))
+            .map(|(st, _, _)| (!st.is_empty()).then(|| world.with_region_state(&st.frames_open())))
             .collect();
         Configurations { states, worlds }
     }

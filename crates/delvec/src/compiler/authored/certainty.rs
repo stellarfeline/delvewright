@@ -281,6 +281,32 @@ impl Certainty {
         }
     }
 
+    /// **Whether a write on line `line` of `function` is dated under the `run`
+    /// at pointer `at`** (spec-0148 §3): a certain line in a function that
+    /// `run` reaches certainly, and that nothing else may run. The one answer
+    /// the Space account (`super::space::Account::under_run`) and the three
+    /// facts (`super::bodies::dated`, the reads a `run` carries) both take; a
+    /// line that may also run at another time is not dated, since it may fire
+    /// at any time from world load on.
+    pub fn dated_under(&self, function: &str, line: usize, at: &str) -> bool {
+        matches!(
+            self.when(function, line),
+            When::Certain { runs, possibly: false } if runs.contains(at)
+        )
+    }
+
+    /// Whether line `line` of `function` is dated under some `run`
+    /// ([`Certainty::dated_under`] for any of the `run`s that reach it).
+    pub fn dated(&self, function: &str, line: usize) -> bool {
+        matches!(
+            self.when(function, line),
+            When::Certain {
+                possibly: false,
+                ..
+            }
+        )
+    }
+
     /// **Who `@s` is on a line**: the selector of the line's own `execute as`
     /// clause where it has one, else the function's executor.
     pub fn executor(&self, function: &str, line: usize) -> BTreeSet<Who> {
@@ -292,6 +318,58 @@ impl Certainty {
             .map(|f| f.executor.clone())
             .unwrap_or_default()
     }
+}
+
+/// **Every `run` effect of a campaign, by its pointer, with whom it
+/// addresses** (spec-0148 §2.2): every effect `plan::for_each_gate_effect`
+/// walks, at the pointer the path's firing of it is keyed by
+/// (`plan::RunFiring::at`). The one list of `run` doors every reading of
+/// when a line runs takes.
+pub fn run_doors(c: &delvewright_dsl::Campaign) -> Vec<RunDoor> {
+    let mut out = Vec::new();
+    crate::compiler::plan::for_each_gate_effect(c, &mut |site, e| {
+        let delvewright_dsl::Verb::Run { function, .. } = &e.verb else {
+            return;
+        };
+        out.push(RunDoor {
+            at: site.path.clone(),
+            function: function.clone(),
+            audience: run_audience(e),
+        });
+    });
+    out
+}
+
+/// **Whom a `run` effect addresses** (spec-0144 §9, spec-0148 §2.2): no
+/// `audience` and no `in` runs once with the bundle's own source; the party
+/// with no `in`, once as each member; an `in`, an `actor` audience, once as
+/// each player addressed; a body audience, once as each body named, by its
+/// `body` id.
+pub fn run_audience(e: &delvewright_dsl::QuestEffect) -> RunAudience {
+    use delvewright_dsl::EffectAudience as A;
+    match (&e.audience, &e.within) {
+        (None, None) => RunAudience::Bundle,
+        (Some(A::Party), None) => RunAudience::Party,
+        (None | Some(A::Party | A::Actor), _) => RunAudience::Players,
+        (Some(A::Wave(w)), _) => RunAudience::Bodies(vec![w.as_str().to_string()]),
+        (Some(A::Body(a)), _) => RunAudience::Bodies(vec![a.as_str().to_string()]),
+        (Some(A::Npc(n)), _) => RunAudience::Bodies(vec![n.as_str().to_string()]),
+        (Some(A::Bodies(keys)), _) => RunAudience::Bodies(
+            keys.iter()
+                .map(|k| match k {
+                    delvewright_dsl::BodyKey::Npc(n) => n.npc.as_str().to_string(),
+                    delvewright_dsl::BodyKey::Actor(a) => a.actor.as_str().to_string(),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// Whether a `run` is itself certain (spec-0148 §2.2): no `audience` and no
+/// `in`, or addressed to the party. A `run` addressed to players or bodies
+/// runs once for each one there, and may run for none.
+pub fn run_is_certain(e: &delvewright_dsl::QuestEffect) -> bool {
+    matches!(run_audience(e), RunAudience::Bundle | RunAudience::Party)
 }
 
 /// The function path an id names in the program's namespace.

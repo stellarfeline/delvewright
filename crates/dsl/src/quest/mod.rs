@@ -99,6 +99,12 @@ pub struct QuestsContent {
     /// none of it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<crate::ConditionDecl>,
+    /// Frames (spec-0148 §5.2): for a function whose writes land at a place
+    /// computed when it runs, the places they reach and what they may lay
+    /// there. Inside a frame every proof assumes the worst. A campaign that
+    /// declares none is byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frames: Vec<crate::frame::Frame>,
     /// Plays (spec-0147): what a campaign's own content does, stated as a
     /// sequence in the player's own inputs, from a gate the engine attains to
     /// a condition the engine keeps. A play emits nothing; a campaign that

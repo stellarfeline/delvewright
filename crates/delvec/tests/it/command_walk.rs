@@ -47,6 +47,7 @@ fn authored_valid(tree: &CommandTree, line: &str) -> bool {
         ns: "gallery",
         own: &NoOwn,
         reserved: &reserved,
+        scope: None,
     };
     !judge
         .line(tree, line)

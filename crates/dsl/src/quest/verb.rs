@@ -1106,6 +1106,16 @@ pub enum Verb {
         /// The path of a file under `content/function/`, with no extension
         /// and no namespace (`DW1148` when the campaign ships no such file).
         function: String,
+        /// **The story effects the function's lines are read as** (spec-0148
+        /// §11): a `hand` as a `give-item`, an `affect-party` as a
+        /// `give-effect`, a `strike-here` as a `lightning`, each from a dated
+        /// line the run reaches. Never written in a document and never
+        /// emitted — the authored line is what ships — and installed by the
+        /// compiler where it reads the campaign's `content/`, so every proof
+        /// that walks nested effects reads them at the run's own place.
+        #[serde(skip)]
+        #[schemars(skip)]
+        read: Vec<QuestEffect>,
     },
 }
 
