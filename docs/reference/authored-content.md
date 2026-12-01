@@ -766,8 +766,11 @@ The hold of each `lapses` value (U1): 30 ticks for a wooden button, 20 for a sto
 | Blocks | Reading | Read site |
 |---|---|---|
 | every door, trapdoor and fence gate (54) | `keeps[powered=false]`: a state whose `powered` is false is kept with no signal; one whose `powered` is true closes at its next neighbour update | `DoorBlock.neighborChanged`: signal = `hasNeighborSignal` of its cell or its other half; when the neighbour is no door and the signal differs from `POWERED`, `setBlock` with `POWERED` and `OPEN` set to the signal; otherwise nothing. `TrapDoorBlock.neighborChanged` and `FenceGateBlock.neighborChanged`: the same comparison of `hasNeighborSignal(pos)` with `POWERED`. `OPEN` is compared with nothing |
+| `redstone_wire` | `reverts[power=0]`: with no signal it returns to `power=0`; laid at rest it is kept | `RedStoneWireBlock.neighborChanged` calls `updatePowerStrength`, which sets `POWER` to the strength its neighbours give whenever the two differ |
+| `repeater` | `reverts[powered=false]` | `DiodeBlock.neighborChanged` calls `checkTickOnNeighbor`, which schedules a tick when `shouldTurnOn` differs from `POWERED`; `DiodeBlock.tick` sets `POWERED` to `shouldTurnOn` |
+| `comparator` | `reverts[powered=false]` | `ComparatorBlock.checkTickOnNeighbor` schedules a tick when its output or `shouldTurnOn` differs from what it holds; its `tick` calls `refreshOutputState`, which sets `POWERED` to `shouldTurnOn` |
 
-Every other reader (60 rows over 32 classes) is entered `unread`.
+Every other reader (57 rows over 29 classes) is entered `unread`.
 
 ### `self`: the rows entered as read
 

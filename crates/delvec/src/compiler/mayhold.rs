@@ -781,7 +781,8 @@ fn state_text(id: &str, props: &BTreeMap<String, String>) -> String {
 
 /// **Every other state a reader laid as `name` may come to hold** (spec-0148
 /// §6.2, the `kept` column): none where the block reads no signal or keeps
-/// the state as laid (its unwritten properties at their defaults); else the
+/// the state as laid (its unwritten properties at their defaults); the state
+/// it returns to with no signal where its row reads `reverts[p=v]`; else the
 /// state with any one property at any other value its block takes — every
 /// reading a proof makes of one property of the state, which is how the
 /// signal rule and the light read a reader.
@@ -792,8 +793,16 @@ pub(crate) fn kept_variants(name: &str) -> Vec<String> {
     }
     let (id, props) = full_state(name);
     let full = state_text(&id, &props);
-    if block_kept(&full).keeps(&full) {
+    let kept = block_kept(&full);
+    if kept.keeps(&full) {
         return Vec::new();
+    }
+    // A reader that returns to one state with no signal may come to hold
+    // that state, and no other.
+    if let delvewright_dsl::blockshape::Kept::RevertsTo(p, v) = kept {
+        let mut to = props.clone();
+        to.insert(p.to_string(), v.to_string());
+        return vec![state_text(&id, &to)];
     }
     let Some(values) = delvewright_dsl::blocks::BlockRegistry::v1_21_11().properties(&id) else {
         return Vec::new();
@@ -988,6 +997,21 @@ mod tests {
         );
         let off = close_without(&blocks, &writes, &[], &[Behaviour::Kept]);
         assert!(derived(&off, Behaviour::Kept).is_empty());
+    }
+
+    /// Dust returns to `power=0` with no signal (`reverts[power=0]`): laid at
+    /// rest it is read as laid, a line of dust at rest stays a marking; laid
+    /// lit it may come to rest, and to no other state.
+    #[test]
+    fn dust_laid_at_rest_stays_at_rest_and_dust_laid_lit_may_come_to_rest() {
+        let rest = "minecraft:redstone_wire[east=side,north=none,power=0,south=none,west=side]";
+        let lit = "minecraft:redstone_wire[east=side,north=none,power=15,south=none,west=side]";
+        assert!(kept_variants(rest).is_empty());
+        assert_eq!(kept_variants(lit), vec![rest.to_string()]);
+        assert_eq!(
+            kept_variants("minecraft:repeater[delay=1,facing=north,locked=false,powered=true]"),
+            vec!["minecraft:repeater[delay=1,facing=north,locked=false,powered=false]".to_string()]
+        );
     }
 
     /// A written water source beside an open floor floods it: every cell the
