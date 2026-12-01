@@ -262,3 +262,32 @@ fn the_establishment_lays_none_of_a_when_steps_sets() {
         "the establishment lays a block: {lines:?}"
     );
 }
+
+/// **The path's format beside the trial's reader of the path.** The trial
+/// reads the walked steps the build exports, not the exported file: its
+/// row's `at.position` is the walked step the play is performed in front
+/// of. At format 22 the exported `when` step carries its `sets` and the
+/// `play` step stands in front of it; the row's position is that `play`
+/// step's own index in the exported file less the plays exported before it.
+#[test]
+fn the_trials_position_is_the_exported_paths_at_format_22() {
+    let b = built("format", "obj/talk", "mark", CLEAR_DOOR);
+    let path = b.json("critical-path.json");
+    eprintln!("format {}", path["format_version"]);
+    assert_eq!(path["format_version"], 22);
+    let steps = path["steps"].as_array().unwrap();
+    for (i, s) in steps.iter().enumerate() {
+        eprintln!("{i}: {} {}", s["type"], s.get("play").unwrap_or(&Value::Null));
+    }
+    let row = b.row();
+    eprintln!("at {}", row["at"]);
+    let plays: Vec<usize> = steps
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s["type"] == "play")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(plays.len(), 1, "{path:#}");
+    assert_eq!(row["at"]["position"], json!(plays[0]), "{}", row["at"]);
+    assert_eq!(steps[plays[0] + 1]["type"], "when", "{path:#}");
+}
