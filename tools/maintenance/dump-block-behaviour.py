@@ -403,6 +403,23 @@ KEPT: dict[str, tuple[str, str]] = {
         "keeps[powered=false]",
         "declares no neighborChanged: TrapDoorBlock.neighborChanged, as for TrapDoorBlock",
     ),
+    B + "RedStoneWireBlock": (
+        "reverts[power=0]",
+        "neighborChanged calls updatePowerStrength, which sets POWER to the strength its"
+        " neighbours give whenever the two differ: with no signal, 0",
+    ),
+    B + "RepeaterBlock": (
+        "reverts[powered=false]",
+        "DiodeBlock.neighborChanged calls checkTickOnNeighbor, which schedules a tick when"
+        " shouldTurnOn differs from POWERED; DiodeBlock.tick sets POWERED to shouldTurnOn: with no"
+        " signal, false",
+    ),
+    B + "ComparatorBlock": (
+        "reverts[powered=false]",
+        "checkTickOnNeighbor schedules a tick when the output its inputs give differs from the"
+        " stored one or shouldTurnOn differs from POWERED; tick calls refreshOutputState, which sets"
+        " POWERED to shouldTurnOn: with no signal, false",
+    ),
 }
 
 # Every other reader class: `unread` at this pin.
@@ -411,7 +428,6 @@ KEPT_UNREAD: set[str] = {
     B + "BigDripleafBlock",
     B + "CalibratedSculkSensorBlock",
     B + "CommandBlock",
-    B + "ComparatorBlock",
     B + "CopperBulbBlock",
     B + "CrafterBlock",
     B + "DetectorRailBlock",
@@ -424,11 +440,9 @@ KEPT_UNREAD: set[str] = {
     B + "PlayerWallHeadBlock",
     B + "PoweredRailBlock",
     B + "RailBlock",
-    B + "RedStoneWireBlock",
     B + "RedstoneLampBlock",
     B + "RedstoneTorchBlock",
     B + "RedstoneWallTorchBlock",
-    B + "RepeaterBlock",
     B + "ShelfBlock",
     B + "SkullBlock",
     B + "StructureBlock",
@@ -868,7 +882,7 @@ def generate(work: pathlib.Path) -> tuple[str, str]:
             kept_cell[b] = "-"
             continue
         val = UNREAD if cls_of[b] in KEPT_UNREAD else KEPT[cls_of[b]][0]
-        m = re.fullmatch(r"keeps\[([a-z_]+)=([a-z0-9_]+)\]", val)
+        m = re.fullmatch(r"(?:keeps|reverts)\[([a-z_]+)=([a-z0-9_]+)\]", val)
         if m and not any(p.get(m.group(1)) == m.group(2) for p, _, _ in facts[b]):
             fail(f"{b}: KEPT says {val}, and no state of it has {m.group(1)}={m.group(2)}")
         if val not in ("keeps", "reverts", UNREAD) and not m:
@@ -912,7 +926,8 @@ def generate(work: pathlib.Path) -> tuple[str, str]:
         "#           a randomly ticking state or the tick its onPlace schedules), `unread` where a",
         "#           tick is not read; `rests` when no measure finds the block.",
         "#   kept    for a reader of the redstone table: `keeps`, `keeps[p=v]` (keeps a state whose p",
-        "#           is v; any other may revert), `reverts` or `unread` (the dumper's KEPT); `-` else.",
+        "#           is v; any other may revert), `reverts[p=v]` (with no signal it returns to",
+        "#           p=v), `reverts` or `unread` (the dumper's KEPT); `-` else.",
         f"#   server jar sha256 {jar_sha}",
         f"#   server mappings sha1 {map_sha}",
         "# Regenerate with tools/maintenance/dump-block-behaviour.py; --check diffs against this file.",

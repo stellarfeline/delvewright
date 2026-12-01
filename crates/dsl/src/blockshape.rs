@@ -2128,6 +2128,10 @@ pub enum Kept {
     KeepsWhen(&'static str, &'static str),
     /// It reverts to what its signal says.
     Reverts,
+    /// With no signal it returns to the state whose property holds the value
+    /// (dust to `power=0`, a repeater to `powered=false`): a state laid with
+    /// it is kept, any other may come to hold it.
+    RevertsTo(&'static str, &'static str),
     /// Not read: it may hold any state of its id. The answer for an id no table
     /// holds.
     Unread,
@@ -2140,7 +2144,7 @@ impl Kept {
     pub fn keeps(self, name: &str) -> bool {
         match self {
             Kept::NotReader | Kept::Keeps => true,
-            Kept::KeepsWhen(p, v) => state_value(name, p) == Some(v),
+            Kept::KeepsWhen(p, v) | Kept::RevertsTo(p, v) => state_value(name, p) == Some(v),
             Kept::Reverts | Kept::Unread => false,
         }
     }
@@ -2259,12 +2263,18 @@ fn parse_kept(cell: &'static str, line: &str) -> Kept {
         "reverts" => Kept::Reverts,
         "unread" => Kept::Unread,
         k => {
-            let (p, v) = k
-                .strip_prefix("keeps[")
-                .and_then(|q| q.strip_suffix(']'))
-                .and_then(|q| q.split_once('='))
-                .unwrap_or_else(|| panic!("behaviour `kept` {k:?}: {line:?}"));
-            Kept::KeepsWhen(p, v)
+            let pair = |prefix: &str| {
+                k.strip_prefix(prefix)
+                    .and_then(|q| q.strip_suffix(']'))
+                    .and_then(|q| q.split_once('='))
+            };
+            if let Some((p, v)) = pair("keeps[") {
+                Kept::KeepsWhen(p, v)
+            } else if let Some((p, v)) = pair("reverts[") {
+                Kept::RevertsTo(p, v)
+            } else {
+                panic!("behaviour `kept` {k:?}: {line:?}")
+            }
         }
     }
 }

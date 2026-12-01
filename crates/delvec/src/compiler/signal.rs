@@ -587,10 +587,13 @@ fn refusal(p: &Pair, count: usize) -> Failure {
 /// every block a pressable lays at setup (`pressable::props`), the relight
 /// fixtures, every shut gate's block over its cells ([`shut_gates`]), and the
 /// writes only the build knows (`extra`: a collapse's debris and floor, an edit
-/// batch's block in a cell a later batch overwrites). Sorted and deduplicated
+/// batch's block in a cell a later batch overwrites), and every block what
+/// the world's blocks do by themselves derives from all of them over
+/// `blocks` (`mayhold::close`, spec-0148 §6.2). Sorted and deduplicated
 /// (ADR-0006).
 pub fn model_writes(
     plan: &Plan,
+    blocks: &BlockMap,
     fixtures: &[crate::compiler::light::Placement],
     extra: &[Write],
 ) -> Vec<Write> {
@@ -618,6 +621,14 @@ pub fn model_writes(
             label: format!("the shut gate `{}`, sealed", g.anchor),
         });
     }
+    let mut with_clears = writes.clone();
+    with_clears.extend(crate::compiler::mayhold::runtime_clears(plan));
+    let closure = crate::compiler::mayhold::close(
+        blocks,
+        &with_clears,
+        &crate::compiler::mayhold::member_placed_blocks(plan.campaign),
+    );
+    writes.extend(closure.writes().cloned());
     writes.sort();
     writes.dedup();
     writes
@@ -632,7 +643,7 @@ pub fn check(
     fixtures: &[crate::compiler::light::Placement],
     extra: &[Write],
 ) -> (SignalBinding, Option<Failure>) {
-    let writes = model_writes(plan, fixtures, extra);
+    let writes = model_writes(plan, blocks, fixtures, extra);
     let (mut b, refused) = prove(blocks, &writes);
     let gate_cells: BTreeSet<[i32; 3]> =
         shut_gates(plan).into_iter().flat_map(|g| g.cells).collect();

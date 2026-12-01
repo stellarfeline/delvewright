@@ -552,6 +552,26 @@ fn emit_all(
     crate::compiler::nav::set_bank_cap(cost.bank_cap());
     let assembled: &crate::compiler::assembled::Assembled =
         judged.as_ref().map_or(whole, |(a, _)| a);
+    // spec-0148 §6.2: what the world's blocks do by themselves — a fluid's
+    // flow, a block's fall or break, a block a member places from an item it
+    // holds, a reader's state no signal holds — closed over the judged world
+    // and every runtime write, and joined to the region model as frames every
+    // pass below reads. A campaign whose world derives nothing keeps the plan
+    // it was handed.
+    crate::compiler::notes::mark("closure: start");
+    let framed_plan;
+    let plan = {
+        let closure = crate::compiler::mayhold::closure_of(plan, &assembled.blocks);
+        crate::note!("{}", closure.line());
+        match plan.with_frames(std::sync::Arc::new(closure)) {
+            Some(p) => {
+                framed_plan = p;
+                &framed_plan
+            }
+            None => plan,
+        }
+    };
+    crate::compiler::notes::mark("closure: done");
     // spec-0148 §7.1: each entry atom judged against the world as assembled
     // and the account, once, for the conditions ledger and the binding line.
     let entry_judged = crate::compiler::entry::judge(plan, &assembled.blocks);
@@ -736,7 +756,7 @@ fn emit_all(
     // relight fixtures — what the emitter fires by command. The binding line
     // prints before the verdict, zeroes included.
     let dispense_acts = {
-        let mut writes = crate::compiler::mayhold::runtime_writes(plan);
+        let mut writes = crate::compiler::mayhold::account(plan);
         writes.extend(
             relight
                 .placements
@@ -2286,7 +2306,12 @@ fn emit_all(
             &out,
             tree,
             &assembled.blocks,
-            &crate::compiler::signal::model_writes(plan, &relight.placements, &signal_extra),
+            &crate::compiler::signal::model_writes(
+                plan,
+                &assembled.blocks,
+                &relight.placements,
+                &signal_extra,
+            ),
         );
         crate::note!("{}", cov.line());
         ledger["emitted"] = cov.to_json();

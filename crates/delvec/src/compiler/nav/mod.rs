@@ -109,6 +109,8 @@ pub use view::*;
 use wave::*;
 
 #[cfg(test)]
+mod closure_tests;
+#[cfg(test)]
 mod testkit;
 
 use delvewright_dsl::Verb;

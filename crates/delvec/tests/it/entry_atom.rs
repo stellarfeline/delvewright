@@ -29,6 +29,9 @@ const LEVER: [i32; 3] = [2, 1, 5];
 const PLATE: [i32; 3] = [2, 1, 2];
 const PLATE_B: [i32; 3] = [8, 1, 2];
 const TARGET: [i32; 3] = [9, 3, 1];
+/// A cell beside the lever, and one across the room, a story may pour water into.
+const SPRING: [i32; 3] = [3, 1, 5];
+const FAR_SPRING: [i32; 3] = [8, 4, 1];
 
 /// The library with the four anchors added to `hello-room` and `plant`
 /// applied to its structure.
@@ -40,6 +43,8 @@ fn library(name: &str, plant: impl FnOnce(&mut Structure)) -> std::path::PathBuf
             ("plate-a", PLATE),
             ("plate-b", PLATE_B),
             ("target-a", TARGET),
+            ("spring", SPRING),
+            ("far-spring", FAR_SPRING),
         ],
     );
     let nbt = dir.join("hello-room.nbt");
@@ -271,4 +276,28 @@ fn a_lever_whose_cell_a_write_reaches_is_no_entry() {
     assert_eq!(code, "DW1157");
     assert!(m.contains("may be written by"), "{m}");
     assert!(m.contains("set-block"), "{m}");
+}
+
+/// spec-0148 §7.1 with §6.2: a write that may reach the lever's cell is also
+/// what a block does by itself — water the story pours beside the lever may
+/// flow into its cell, a derived frame, and the clause is no entry, naming
+/// the flow. The same water poured high in the far corner, whose flow the
+/// lever's cell is out of, leaves it an entry.
+#[test]
+fn a_lever_water_may_flow_into_is_no_entry() {
+    let dir = library("lever-flooded", lever);
+    let pour = |at: &str| {
+        format!(
+            r#"{OPEN}, {{ "type": "set-block", "anchor": "{at}", "block": "minecraft:water" }}"#
+        )
+    };
+    let (code, m) = message(build(&dir, &campaign(&[THROWN], &pour("spring"))));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW1157");
+    assert!(m.contains("may flow here"), "{m}");
+    let far = build(&dir, &campaign(&[THROWN], &pour("far-spring")));
+    println!("far: {}", verdict(&far));
+    if let Err(delvec::compiler::emit::BuildFailure::Diagnostic { message, .. }) = &far {
+        assert!(!message.contains("lever-a"), "{message}");
+    }
 }

@@ -23,7 +23,8 @@
 #           a randomly ticking state or the tick its onPlace schedules), `unread` where a
 #           tick is not read; `rests` when no measure finds the block.
 #   kept    for a reader of the redstone table: `keeps`, `keeps[p=v]` (keeps a state whose p
-#           is v; any other may revert), `reverts` or `unread` (the dumper's KEPT); `-` else.
+#           is v; any other may revert), `reverts[p=v]` (with no signal it returns to
+#           p=v), `reverts` or `unread` (the dumper's KEPT); `-` else.
 #   server jar sha256 f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726
 #   server mappings sha1 5621e9253f05fd57872bbe7f8ddf5f9a7d525955
 # Regenerate with tools/maintenance/dump-block-behaviour.py; --check diffs against this file.
@@ -33,7 +34,7 @@
 # sets: 225 blocks found, 86 read, 139 unread; 10 classes read, 45 unread.
 # self: the measures found flows 417, falls 26, breaks 336, random 107, scheduled 59; 61 tick methods, 1 read; 138 rows unread;
 #       rows by class: breaks 336, falls 26, flows 417, rests 476, unread 138.
-# kept: 114 readers found, 54 read, 60 unread; 5 classes read, 32 unread.
+# kept: 114 readers found, 57 read, 57 unread; 8 classes read, 29 unread.
 # Ticks a block schedules whose chain declares no tick method, each its fluid's (`flows`): lava.tick, water.tick.
 #
 # block<TAB>set_by<TAB>sets<TAB>self<TAB>kept
@@ -255,7 +256,7 @@ minecraft:cobblestone_wall	-	-	flows[waterlogged=true]	-
 minecraft:cobweb	-	-	rests	-
 minecraft:cocoa	-	-	breaks,unread	-
 minecraft:command_block	-	-	rests	unread
-minecraft:comparator	use	use=unread	breaks	unread
+minecraft:comparator	use	use=unread	breaks	reverts[powered=false]
 minecraft:composter	use	use=unread	unread	-
 minecraft:conduit	-	-	flows[waterlogged=true]	-
 minecraft:copper_bars	-	-	flows[waterlogged=true],unread	-
@@ -909,9 +910,9 @@ minecraft:redstone_lamp	-	-	rests	unread
 minecraft:redstone_ore	use,touch,strike	use=unread;touch=unread;strike=unread	unread	-
 minecraft:redstone_torch	-	-	breaks	unread
 minecraft:redstone_wall_torch	-	-	breaks	unread
-minecraft:redstone_wire	use	use=unread	breaks	unread
+minecraft:redstone_wire	use	use=unread	breaks	reverts[power=0]
 minecraft:reinforced_deepslate	-	-	rests	-
-minecraft:repeater	use	use=unread	breaks	unread
+minecraft:repeater	use	use=unread	breaks	reverts[powered=false]
 minecraft:repeating_command_block	-	-	rests	unread
 minecraft:resin_block	-	-	rests	-
 minecraft:resin_brick_slab	-	-	flows[waterlogged=true]	-

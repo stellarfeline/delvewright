@@ -123,6 +123,9 @@ pub struct Binding {
     pub space_lines: (usize, usize, usize),
     /// Lethal volumes the content deals.
     pub hazards: usize,
+    /// Cells the closure derives (spec-0148 §6.2, §5.1): a fluid's flow, a
+    /// block's fall, a block's break, a block a member places.
+    pub derived: [usize; 4],
     /// What the three facts' bodies made count (spec-0148 §8.4), from
     /// [`super::content::three_facts`].
     pub made: super::content::ThreeFacts,
@@ -161,8 +164,9 @@ impl Binding {
              {} bodies, {} holdings, {} harm), {bounded} bounded ({uncertain} uncertain, \
              {in_frames} in {} declared frame(s), all unproven), {} unreached; dated: {} at {} \
              forced root(s); space: {} event(s) entered, {} cell(s) laid, {} of {} shipped space \
-             line(s) covered ({} excluded by reason); frames derived: 0 fluid, 0 fall, 0 break, 0 placed by a member \
-             cell(s); entries: {} atom(s) ({} use, {} touch, {} shot), {} block clause(s) opaque; \
+             line(s) covered ({} excluded by reason); frames derived: {} fluid, {} fall, {} break, {} \
+             placed by a member cell(s); entries: {} atom(s) ({} use, {} touch, {} shot), {} block \
+             clause(s) opaque; \
              bodies made: {} ({} still, {} falls, {} self; {} solid, {} fights, {} strikes); \
              hazards dealt by content: {}; tables: forms {}/{} clause ends read, behaviour sets {}/{}, \
              self {}/{}, kept {}/{}, bodies {}/{}",
@@ -181,6 +185,10 @@ impl Binding {
             self.space_lines.0,
             self.space_lines.2,
             self.space_lines.1,
+            self.derived[0],
+            self.derived[1],
+            self.derived[2],
+            self.derived[3],
             self.entries.atoms,
             self.entries.by_use,
             self.entries.by_touch,
@@ -244,7 +252,12 @@ impl Binding {
                 "lines_excluded": self.space_lines.1,
                 "lines_shipped": self.space_lines.2,
             },
-            "frames_derived": { "fluid": 0, "fall": 0, "break": 0, "placed": 0 },
+            "frames_derived": {
+                "fluid": self.derived[0],
+                "fall": self.derived[1],
+                "break": self.derived[2],
+                "placed": self.derived[3],
+            },
             "entries": {
                 "atoms": self.entries.atoms,
                 "use": self.entries.by_use,
@@ -544,6 +557,16 @@ pub fn binding(
             .iter()
             .filter(|v| v.dealt_by == delvewright_dsl::DealtBy::Content)
             .count(),
+        derived: {
+            use crate::compiler::mayhold::Behaviour;
+            [
+                Behaviour::Flows,
+                Behaviour::Falls,
+                Behaviour::Breaks,
+                Behaviour::Placed,
+            ]
+            .map(|b| plan.frames.cells(b))
+        },
         made: three.clone(),
         entries: crate::compiler::entry::Counts::default(),
     }

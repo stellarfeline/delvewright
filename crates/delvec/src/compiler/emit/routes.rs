@@ -1194,7 +1194,7 @@ pub(super) fn prove_world(
                 // the world as placed, carried on the legs that set them off.
                 let listening = crate::compiler::sculk::Listening::of(
                     &assembled.blocks,
-                    &crate::compiler::mayhold::runtime_writes(plan),
+                    &crate::compiler::mayhold::account(plan),
                 )
                 .with_free_bodies(crate::compiler::sculk::free_body_reach(
                     plan,

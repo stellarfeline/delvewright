@@ -954,6 +954,9 @@ impl<'a> Plan<'a> {
         );
         events.unleaned = unleaned;
         events.frames = self.authored.frames();
+        // spec-0148 §6.2: what the world's blocks do by themselves, derived
+        // once at the build, framed on this branch as on every path.
+        events.frames.extend(derived_frames(&self.frames));
         (events, ancestors)
     }
 

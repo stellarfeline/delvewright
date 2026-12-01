@@ -779,8 +779,11 @@ The hold of each `lapses` value (U1): 30 ticks for a wooden button, 20 for a sto
 | Blocks | Reading | Read site |
 |---|---|---|
 | every door, trapdoor and fence gate (54) | `keeps[powered=false]`: a state whose `powered` is false is kept with no signal; one whose `powered` is true closes at its next neighbour update | `DoorBlock.neighborChanged`: signal = `hasNeighborSignal` of its cell or its other half; when the neighbour is no door and the signal differs from `POWERED`, `setBlock` with `POWERED` and `OPEN` set to the signal; otherwise nothing. `TrapDoorBlock.neighborChanged` and `FenceGateBlock.neighborChanged`: the same comparison of `hasNeighborSignal(pos)` with `POWERED`. `OPEN` is compared with nothing |
+| `redstone_wire` | `reverts[power=0]`: with no signal it returns to `power=0`; laid at rest it is kept | `RedStoneWireBlock.neighborChanged` calls `updatePowerStrength`, which sets `POWER` to the strength its neighbours give whenever the two differ |
+| `repeater` | `reverts[powered=false]` | `DiodeBlock.neighborChanged` calls `checkTickOnNeighbor`, which schedules a tick when `shouldTurnOn` differs from `POWERED`; `DiodeBlock.tick` sets `POWERED` to `shouldTurnOn` |
+| `comparator` | `reverts[powered=false]` | `ComparatorBlock.checkTickOnNeighbor` schedules a tick when its output or `shouldTurnOn` differs from what it holds; its `tick` calls `refreshOutputState`, which sets `POWERED` to `shouldTurnOn` |
 
-Every other reader (60 rows over 32 classes) is entered `unread`.
+Every other reader (57 rows over 29 classes) is entered `unread`.
 
 ### `self`: the rows entered as read
 
@@ -833,6 +836,18 @@ A read `changes_blocks` entry names in the dumper every block-write site of the 
 | `clone … move` clears the source | `CloneCommands.clone` for `Mode.MOVE` writes `Blocks.BARRIER` then `Blocks.AIR` over each source cell |
 
 So `destroy` is a write of Holdings whose stacks are the game's own loot, and a clone of a block entity carries data the engine does not read; both stay refused. A box past `max_block_modifications`, which a delve leaves at its default of 32,768, writes nothing (`DW1176`), and a write into a chunk nothing loads writes nothing (the build holds every written column loaded).
+
+## Record: what a block does by itself (spec-0148 U4)
+
+What the closure of what a cell may hold (`compiler::mayhold::close`, `docs/reference/compiler.md`, *What a block does by itself*) rests on.
+
+**Read site** (U4): the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c` (JDK 21).
+
+- **A fluid spreads only down and to the four sides.** `FlowingFluid.spread` asks the cell `BlockPos.below()` and spreads there with `Direction.DOWN` (`spreadTo`); otherwise it calls `spreadToSides`, whose targets `getSpread` takes from `Direction.Plane.HORIZONTAL` alone. No path writes the fluid upward. The closure's reach is the assembled world's flow model (`assembled::flood`), which spreads every horizontal way to the decay range and down without limit, so it says no less than these two moves give.
+- **A fluid also replaces a block it flows into.** A cell `assembled::flood_role` reads as not damming (air, a thin block, a vine) is entered, and the closure lays the fluid there: a torch the water reaches is, in the account, a cell that may hold water.
+- **A falling block falls only straight down.** `FallingBlockEntity.tick` discards an air block, then `applyGravity`, `move(MoverType.SELF, deltaMovement)`, `applyEffectsFromBlocks` and `handlePortal`; it calls neither `Entity.baseTick` nor `updateInWaterStateAndDoFluidPushing`, so no fluid pushes it, and `FallingBlock.tick` starts it from rest (`FallingBlockEntity.fall`). It enters a cell `FallingBlock.isFree` admits (`support-bases-1.21.11.tsv`, flag `f`). A piston or an explosion could move it sideways; neither is a write a delve admits (`DW1047`, `tnt_explodes false`).
+- **A supported block goes on the loss of its supports.** The support table is the game's own `canSurvive` per state (`support-1.21.11.tsv`); a block whose rule fails is replaced at its next shape update. The other way a block of this class goes is the flow above, which the closure lays as the fluid.
+- **The cells a `PlaceOnWaterBlockItem` places into.** `PlaceOnWaterBlockItem.useOn` returns `InteractionResult.PASS`: a use on a block places nothing. `use` clips the player's look with `ClipContext.Fluid.SOURCE_ONLY`, takes the hit with its position moved to `BlockPos.above()`, and hands it to `BlockItem.useOn`: the block goes in the cell above the fluid source looked at. `WaterlilyBlock.mayPlaceOn` keeps a lily pad where the cell below holds `Fluids.WATER` (a water source, a waterlogged block included) or an `IceBlock`, and the cell above that holds no fluid; `FrogspawnBlock`'s own test asks the same water source below and no fluid above. A lava source is clipped and refused by both. The closure lays the block over every cell that may hold water, flowing water included, which says more than the game does.
 
 ## Record: when an authored line runs, and as whom (spec-0148 U5, U6)
 
