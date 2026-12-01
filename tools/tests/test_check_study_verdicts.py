@@ -210,3 +210,9 @@ def test_every_run_of_a_multi_run_record_owes_its_own_declaration(gate):
 def test_an_empty_studies_directory_passes_rather_than_asserting_coverage(gate, capsys):
     assert gate.main() == 0
     assert "0 study record(s)" in capsys.readouterr().out
+
+
+def test_an_absent_studies_directory_is_a_refusal(gate, capsys):
+    gate.STUDIES.rmdir()
+    assert gate.main() == 1
+    assert "docs/studies/ absent" in capsys.readouterr().out
