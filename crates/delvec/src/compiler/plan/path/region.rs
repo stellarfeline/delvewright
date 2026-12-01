@@ -116,6 +116,10 @@ impl RegionWrite {
                     RegionWrite::Pass
                 }
             }
+            // spec-0148 §6.2: a door, trapdoor or fence gate laid open, in a
+            // state no signal takes back, stays open and is read as written —
+            // a block a body passes through.
+            Collision::OpensByHand if laid_open(block) => RegionWrite::Pass,
             Collision::PartialFloor(_)
             | Collision::FullCube
             | Collision::TallBarrier
@@ -145,6 +149,23 @@ impl RegionWrite {
     pub fn closes(&self) -> bool {
         matches!(self, RegionWrite::Fill | RegionWrite::Flood)
     }
+}
+
+/// Whether `block` is laid with `open=true` and no state it may come to hold
+/// with no signal is shut ([`crate::compiler::mayhold::kept_variants`]).
+fn laid_open(block: &str) -> bool {
+    let open = block
+        .split_once('[')
+        .and_then(|(_, r)| r.strip_suffix(']'))
+        .is_some_and(|props| {
+            props.split(',').any(|kv| {
+                kv.split_once('=')
+                    .is_some_and(|(k, v)| k.trim() == "open" && v.trim() == "true")
+            })
+        });
+    open && !crate::compiler::mayhold::kept_variants(block)
+        .iter()
+        .any(|v| v.contains("open=false"))
 }
 
 /// One resolved region write: the inclusive world box, what the write leaves in
