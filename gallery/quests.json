@@ -708,6 +708,20 @@
             "flag/lid-fell"
           ]
         }
+      },
+      {
+        "damage_type": "drown",
+        "dealt_by": "content",
+        "id": "lethal/works-trough",
+        "message": "The works' trough is deeper than it looks.",
+        "region": {
+          "anchor": "anchor/works-spring",
+          "extent": [
+            0,
+            0,
+            0
+          ]
+        }
       }
     ],
     "loops": [
