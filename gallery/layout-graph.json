@@ -199,11 +199,6 @@
       },
       {
         "node": "node/long-hall",
-        "objective": "obj/hit-the-target",
-        "quest": "quest/long-hall"
-      },
-      {
-        "node": "node/long-hall",
         "objective": "obj/stand-on-the-plate",
         "quest": "quest/long-hall"
       },
