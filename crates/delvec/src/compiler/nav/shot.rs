@@ -270,20 +270,17 @@ pub fn fix_stances<'p>(
     world: &World,
 ) -> &'p std::collections::BTreeMap<String, [i32; 3]> {
     plan.act_stances.get_or_init(|| {
-        let targets = plan.shot_targets();
-        let walk = stance_walk(plan, world, &targets);
-        let mut m: std::collections::BTreeMap<String, [i32; 3]> = targets
-            .iter()
-            .filter_map(|(id, cell, _)| {
-                shot_stance(world, &walk, *cell).map(|s| (id.clone(), s.cell))
-            })
-            .collect();
         // An area `interact` is used from its own stance (`nav::area`).
-        m.extend(
+        let mut m: std::collections::BTreeMap<String, [i32; 3]> =
             super::fix_area_clicks(plan, world)
                 .iter()
-                .map(|(id, c)| (id.clone(), c.stance)),
-        );
+                .map(|(id, c)| (id.clone(), c.stance))
+                .collect();
+        // A `shot` trigger is loosed from a stance chosen by the one rule an
+        // act at a block is placed by ([`act_stance`]), in path order, each
+        // leg starting where the one before it ended.
+        let shots = shot_trigger_stances(plan, world, &m);
+        m.extend(shots);
         // A `when` with a place is waited on from a standable cell of the box
         // its places share (spec-0145 §5.2), chosen in the world the leg to
         // it is walked in.
@@ -340,53 +337,146 @@ pub fn entry_stances(
     if rows.is_empty() {
         return out;
     }
-    let positions = super::route::walked_positions_of(
-        plan.campaign_start().map(|(_, pos)| pos),
-        &plan.critical_path,
-        &plan.critical_path_transport,
-        Some(stances),
-    );
-    // Where the step has no leg of its own: the walk region from every cell
-    // the path stands the party in — where it begins, and every place a step
-    // walks or carries it to — so a block in an area the party is carried to
-    // is judged from where the party stands there.
-    let start = {
-        let mut roots: Vec<[i32; 3]> = positions.iter().map(|p| p.pos).collect();
-        roots.sort_unstable();
-        roots.dedup();
-        if roots.is_empty() {
-            start_walk(plan, world)
-        } else {
-            world.walk_region(&roots)
-        }
-    };
+    let domain = ActDomain::new(plan, world, stances, &|_| true);
     for (step, key, e) in rows {
-        // The leg the route proof walks into this step, in that leg's world.
-        let leg = positions
-            .windows(2)
-            .find(|p| p[1].src_step == step && !p[1].transport_before)
-            .map(|p| {
-                let st = world.walked_leg_region_state(
-                    &plan.region_events,
-                    &|g, s| plan.gate_fired_before(g, s),
-                    p[0].src_step,
-                    step,
-                );
-                let leg_world = (!st.is_empty()).then(|| world.with_region_state(&st));
-                let w = leg_world.as_ref().unwrap_or(world);
-                let walk = w.walk_region(&[p[0].pos]);
-                (leg_world, walk)
-            });
-        let (w, walk): (&World, &BTreeSet<[i32; 3]>) = match &leg {
-            Some((lw, walk)) => (lw.as_ref().unwrap_or(world), walk),
-            None => (world, &start),
-        };
         let at = |w: &World, walk: &BTreeSet<[i32; 3]>| match e.input {
             PlayerInput::Shot => shot_stance(w, walk, e.cell).map(|s| s.cell),
             _ => entry_use_stance(w, walk, e.cell),
         };
-        if let Some(c) = at(w, walk).or_else(|| at(world, &start)) {
+        if let Some(c) = domain.stance(plan, world, Some(step), at) {
             out.insert(key, c);
+        }
+    }
+    out
+}
+
+/// **Where a party act at a block is made from** (spec-0148 §7.2): the one
+/// rule a `shot` trigger's stance and each block a `when` step sets by a use
+/// or a shot are chosen by. The cells are the ones the party walks to on the
+/// leg the route proof walks into the step, in that leg's world — every gate
+/// held shut on that leg shut ([`World::walked_leg_region_state`]) — so a
+/// block in an area the party is carried to is set from where it stands
+/// there. Where the step has no such leg, or the leg gives none, the walk
+/// region from every cell the path stands the party in — where it begins,
+/// and every place a step walks or carries it to — in the final world
+/// decides; it holds the walk from where the party begins, so a stance that
+/// rule found is never lost.
+struct ActDomain {
+    /// The path's positions, as the route proof walks them.
+    positions: Vec<super::route::VisitedPos>,
+    /// The walk region from every position the path stands the party in.
+    everywhere: BTreeSet<[i32; 3]>,
+}
+
+impl ActDomain {
+    /// The domain over the path's positions with the act stances fixed so
+    /// far; `root` says which positions may root the walk from everywhere (a
+    /// shot step whose stance is not fixed yet stands at its target, which
+    /// is no place a body stands).
+    fn new(
+        plan: &Plan,
+        world: &World,
+        stances: &std::collections::BTreeMap<String, [i32; 3]>,
+        root: &dyn Fn(usize) -> bool,
+    ) -> Self {
+        let positions = super::route::walked_positions_of(
+            plan.campaign_start().map(|(_, pos)| pos),
+            &plan.critical_path,
+            &plan.critical_path_transport,
+            Some(stances),
+        );
+        let mut roots: Vec<[i32; 3]> = positions
+            .iter()
+            .filter(|p| root(p.src_step))
+            .map(|p| p.pos)
+            .collect();
+        roots.sort_unstable();
+        roots.dedup();
+        let everywhere = if roots.is_empty() {
+            start_walk(plan, world)
+        } else {
+            let mut w = world.walk_region(&roots);
+            w.extend(start_walk(plan, world));
+            w
+        };
+        ActDomain {
+            positions,
+            everywhere,
+        }
+    }
+
+    /// The stance `pick` chooses for an act of walked step `step`: on the
+    /// leg into it first, else from everywhere. `None` for a step not on the
+    /// path is chosen from everywhere.
+    fn stance(
+        &self,
+        plan: &Plan,
+        world: &World,
+        step: Option<usize>,
+        pick: impl Fn(&World, &BTreeSet<[i32; 3]>) -> Option<[i32; 3]>,
+    ) -> Option<[i32; 3]> {
+        let leg = step.and_then(|step| {
+            self.positions
+                .windows(2)
+                .find(|p| p[1].src_step == step && !p[1].transport_before)
+                .map(|p| {
+                    let st = world.walked_leg_region_state(
+                        &plan.region_events,
+                        &|g, s| plan.gate_fired_before(g, s),
+                        p[0].src_step,
+                        step,
+                    );
+                    let leg_world = (!st.is_empty()).then(|| world.with_region_state(&st));
+                    let walk = leg_world.as_ref().unwrap_or(world).walk_region(&[p[0].pos]);
+                    (leg_world, walk)
+                })
+        });
+        leg.and_then(|(lw, walk)| pick(lw.as_ref().unwrap_or(world), &walk))
+            .or_else(|| pick(world, &self.everywhere))
+    }
+}
+
+/// **Every `shot` trigger's stance** (spec-0134 §2, chosen as spec-0148 §7.2
+/// chooses an entry's): by [`ActDomain::stance`], in the order the path
+/// performs the triggers, each one's leg starting from the stance fixed for
+/// the act before it. A trigger the path does not perform is chosen from
+/// everywhere; one with no stance is left out, for `DW1091` to name.
+fn shot_trigger_stances(
+    plan: &Plan,
+    world: &World,
+    fixed: &std::collections::BTreeMap<String, [i32; 3]>,
+) -> std::collections::BTreeMap<String, [i32; 3]> {
+    let mut targets: Vec<(Option<usize>, String, [i32; 3])> = plan
+        .shot_targets()
+        .into_iter()
+        .map(|(id, cell, _)| {
+            let step = plan
+                .critical_path
+                .iter()
+                .position(|s| s.trigger() == Some(id.as_str()));
+            (step, id, cell)
+        })
+        .collect();
+    targets.sort_by(|a, b| (a.0.is_none(), a.0, &a.1).cmp(&(b.0.is_none(), b.0, &b.1)));
+    let mut m = fixed.clone();
+    let mut out = std::collections::BTreeMap::new();
+    for (step, id, cell) in targets {
+        let unfixed: BTreeSet<usize> = plan
+            .critical_path
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| {
+                matches!(s, crate::compiler::plan::Step::Trigger { on: "shot", trigger_id, .. }
+                    if !m.contains_key(trigger_id.as_str()))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        let domain = ActDomain::new(plan, world, &m, &|i| !unfixed.contains(&i));
+        if let Some(c) = domain.stance(plan, world, step, |w, walk| {
+            shot_stance(w, walk, cell).map(|s| s.cell)
+        }) {
+            m.insert(id.clone(), c);
+            out.insert(id, c);
         }
     }
     out
