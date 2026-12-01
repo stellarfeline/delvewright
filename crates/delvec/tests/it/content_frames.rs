@@ -435,3 +435,63 @@ fn a_body_made_at_a_computed_place_is_bounded_by_its_frame() {
         "{msg}"
     );
 }
+
+/// **A frame over a block the engine keeps is `DW1150`** (spec-0148 §5.3,
+/// the Performable arm): the doorway is a timed gate, whose block the engine
+/// sets and the story's proofs read as it left it; a frame over it may take
+/// that block away, and is refused naming the frame and the cell. The same
+/// frame on the shelf builds past it.
+#[test]
+fn a_frame_over_a_block_the_engine_keeps_is_dw1150() {
+    let dir = prefabs_with(
+        "frames-kept",
+        &[("anchor/doorway", [4, 2, 6]), ("anchor/shelf", [1, 4, 1])],
+    );
+    let timed = r#",
+    "timed_gates": [ { "id": "timed-gate/inner-door", "gate": "anchor/door",
+                       "open_ticks": 60, "closed_ticks": 40 } ]"#;
+    let run = r#"{ "type": "run", "function": "f" }"#;
+    let over = parse_hw(&quests_doc(
+        run,
+        "anchor/exit",
+        &format!("{timed}{}", frame("anchor/doorway", [1, 1, 0], "")),
+    ));
+    let (code, msg) = message(try_build(&over, &dir, &f_inputs(COMPUTED)));
+    assert_eq!(code, "DW1150", "{msg}");
+    assert!(
+        msg.contains("`frames[0]`") && msg.contains("timed gate `timed-gate/inner-door`"),
+        "{msg}"
+    );
+    let off = parse_hw(&quests_doc(
+        run,
+        "anchor/exit",
+        &format!("{timed}{}", frame("anchor/shelf", [1, 0, 1], "")),
+    ));
+    assert_ne!(
+        verdict(&try_build(&off, &dir, &f_inputs(COMPUTED))),
+        "DW1150"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **`DW1176` binds a computed box of known size** (spec-0148 §4.1): a
+/// framed `fill` whose corners are offsets from where the line runs writes
+/// a box the build can count; past one command's reach it is refused, naming
+/// the count; cut to the reach it builds past it.
+#[test]
+fn a_computed_fill_too_large_for_one_command_is_dw1176() {
+    let dir = prefabs_with("frames-large", &[("anchor/shelf", [1, 4, 1])]);
+    let c = parse_hw(&quests_doc(
+        TALK,
+        "anchor/exit",
+        &frame("anchor/shelf", [1, 0, 1], ""),
+    ));
+    // 41 × 21 × 41 = 35,301 cells.
+    let big = "execute as @a at @s run fill ~ ~ ~ ~40 ~20 ~40 minecraft:air\n";
+    let (code, msg) = message(try_build(&c, &dir, &f_inputs(big)));
+    assert_eq!(code, "DW1176", "{msg}");
+    assert!(msg.contains("35301") && msg.contains("32768"), "{msg}");
+    let fits = "execute as @a at @s run fill ~ ~ ~ ~40 ~18 ~40 minecraft:air\n";
+    assert_ne!(verdict(&try_build(&c, &dir, &f_inputs(fits))), "DW1176");
+    let _ = std::fs::remove_dir_all(&dir);
+}
