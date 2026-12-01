@@ -305,9 +305,10 @@ const CONTENT_OWN: [&str; 2] = ["validation/content.json", "validation/world-wri
 /// census and the watch ledger (every positional selector and lasting write
 /// of the shipped functions), the chain length (every shipped function's
 /// chain), the PackTest templates' bindings (the templates the emitter
-/// writes), the party division (the `give-item` grants emission issues), and
-/// the signal coverage of the shipped `space` lines.
-const SHIPPED_TREE: [&str; 11] = [
+/// writes), the party division (the `give-item` grants emission issues), the
+/// placements ledger (every placing line of the shipped functions, a strike's
+/// `summon` among them), and the signal coverage of the shipped `space` lines.
+const SHIPPED_TREE: [&str; 12] = [
     "validation/absent-census.json",
     "validation/chain-length.json",
     "validation/observer-census.json",
@@ -317,6 +318,7 @@ const SHIPPED_TREE: [&str; 11] = [
     "validation/packtest-own-gates.json",
     "validation/packtest-solo.json",
     "validation/party-division.json",
+    "validation/placed.json",
     "validation/signal.json",
     "validation/watch-ledger.json",
 ];
