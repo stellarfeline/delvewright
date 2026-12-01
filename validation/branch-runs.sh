@@ -449,6 +449,11 @@ for p in report_paths:
             # The build the run walked, as the bot stamped it: what the staging
             # gate binds this row to (`--branch-runs`).
             row = dict(row, manifest_sha256=(report.get("build") or {}).get("manifest_sha256"))
+            # The plays the world performed (spec-0150 §6), carried whole: the
+            # staging gate joins them to the premises. A report with no `plays`
+            # record leaves the key absent, never an empty one.
+            if "plays" in report:
+                row["plays"] = report["plays"]
         if row["ran"] or (not current["ran"] and not current.get("infra_failed")):
             rows[row["branch"]] = row
 
