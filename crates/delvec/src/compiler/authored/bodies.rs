@@ -140,7 +140,7 @@ pub(super) fn judge(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Optio
     }
     if reached.party {
         if row.forms.contains(&Form::AffectParty) && reached.players_only {
-            return affect_party(r, said, cx);
+            return affect_party(r, said);
         }
         if row.forms.contains(&Form::TurnParty) && reached.players_only {
             return None;
@@ -170,7 +170,7 @@ pub(super) fn judge(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Optio
 
 /// **`affect-party`** (spec-0148 §8.3): the effect and its seconds literal, on
 /// a line that is dated.
-fn affect_party(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Finding> {
+fn affect_party(r: &WriteReading<'_>, said: &Said<'_>) -> Option<Finding> {
     if !r.value_literal() {
         return Some(not_read(said, "its effect or numbers are not literal"));
     }
@@ -182,16 +182,9 @@ fn affect_party(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Fi
              `give-effect` effect writes it",
         ));
     }
-    if !dated(cx) {
-        return Some(not_read(
-            said,
-            &format!(
-                "an effect given to the party is read as the story's `give-effect` at the `run` \
-                 that reaches it, and this line may run at another time, so where and when it \
-                 lands is nowhere a proof can say. {DATE_IT}"
-            ),
-        ));
-    }
+    // Undated, it is bounded: taken as given anywhere the party can stand and
+    // at any time by the proofs it can only hurt (`compiler::blind`), and
+    // leaned on by no claim (spec-0148 §8.3, [`read_effect`]).
     None
 }
 
@@ -219,15 +212,9 @@ fn make(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Finding> {
                  under `execute positioned {{pos:…}} run`",
             ));
         }
-        if !dated(cx) {
-            return Some(not_read(
-                said,
-                &format!(
-                    "a lightning strike is read as the story's `lightning` effect at the `run` \
-                     that reaches it, and this line may run at another time. {DATE_IT}"
-                ),
-            ));
-        }
+        // Undated, it is bounded: taken as striking at its place at any time
+        // by the proofs it can only hurt (`compiler::lightning`), and leaned
+        // on by no claim (spec-0148 §8.3, [`read_effect`]).
         return None;
     }
     if body_class(&ty).harms == Harms::Strikes {
@@ -274,10 +261,22 @@ fn make(r: &WriteReading<'_>, said: &Said<'_>, cx: &Cx<'_>) -> Option<Finding> {
 /// proof reads nothing of (`make`, `put-body`, `turn-party`, `change-own`,
 /// `take`, a `hand` of an item no story names), and every bounded one.
 pub(super) fn read_as(r: &WriteReading<'_>, cx: &Cx<'_>) -> Option<delvewright_dsl::QuestEffect> {
-    use serde_json::json;
     if !dated(cx) {
         return None;
     }
+    read_effect(r, cx)
+}
+
+/// **The story effect a clause judged clean stands for, dated or not**: what
+/// [`read_as`] reads a dated line as. For an undated `strike-here` or
+/// `affect-party` it is the bounded reading (spec-0148 §8.3), never installed
+/// under the `run`: the proofs it can only hurt take it as fired anywhere the
+/// party can stand and at any time (`Campaign::bounded_effects`).
+pub(super) fn read_effect(
+    r: &WriteReading<'_>,
+    cx: &Cx<'_>,
+) -> Option<delvewright_dsl::QuestEffect> {
+    use serde_json::json;
     let row = r.row?;
     let value = |arg: &str| {
         r.values
