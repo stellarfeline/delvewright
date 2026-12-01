@@ -320,7 +320,8 @@ impl Account {
 
     /// **Read the account of a campaign's `content/`** at the build: every
     /// clause of Space in a read form, resolved over `plan`'s anchors, with
-    /// `blocks` (the assembled world) as what a `clone` copies.
+    /// `blocks` (the world as placed, before the edit replay) as what a
+    /// `clone` copies.
     ///
     /// # Errors
     ///
@@ -637,7 +638,12 @@ fn resolve(
             let lo = [0, 1, 2].map(|i| a[i].min(z[i]));
             let hi = [0, 1, 2].map(|i| a[i].max(z[i]));
             let mut writes = Vec::new();
-            let mut sure = !(mode("masked") || mode("filtered"));
+            // The world as placed is read before the edit replay: a batch
+            // may change a source cell, so under an edit script the copy is
+            // not exact.
+            let mut sure = !(mode("masked")
+                || mode("filtered")
+                || crate::compiler::edit::has_edits(plan.campaign));
             for c in crate::compiler::assembled::region_cells(lo, hi) {
                 let held = blocks.get(&c).map_or("minecraft:air", |s| s.as_str());
                 let alternatives: Vec<&str> = engine_writes

@@ -475,6 +475,28 @@ fn emit_all(
         });
     }
 
+    // spec-0148 §4.2: what the campaign's own functions write to Space, read
+    // over the world as placed (a `clone` copies what it holds), joins the
+    // region model as dated runtime writes at every `run` that reaches it —
+    // before the edit replay, whose walkability proofs read the same writes,
+    // and every pass below reads this plan. A campaign whose content writes no
+    // block keeps the plan it was handed.
+    let authored_plan;
+    let plan = {
+        let account = crate::compiler::authored::space::Account::read(
+            plan,
+            &crate::compiler::authored::content::from_inputs(input_bytes),
+            &pristine.as_ref().expect("assembled above").blocks,
+        )?;
+        match plan.with_authored(std::sync::Arc::new(account)) {
+            Some(p) => {
+                authored_plan = p;
+                &authored_plan
+            }
+            None => plan,
+        }
+    };
+
     // Stage-7 edit-script replay (spec-0017): apply the campaign's world edits
     // over the assembled model, re-proving the invariants after every batch
     // (gravity, relight, walkability, boundary safety — each failure names its
@@ -509,26 +531,6 @@ fn emit_all(
         None => pristine
             .as_ref()
             .expect("an assembly the replay did not take"),
-    };
-    // spec-0148 §4.2: what the campaign's own functions write to Space, read
-    // over the world as assembled (a `clone` copies what it holds), joins the
-    // region model as dated runtime writes at every `run` that reaches it —
-    // every pass below reads this plan. A campaign whose content writes no
-    // block keeps the plan it was handed.
-    let authored_plan;
-    let plan = {
-        let account = crate::compiler::authored::space::Account::read(
-            plan,
-            &crate::compiler::authored::content::from_inputs(input_bytes),
-            &assembled.blocks,
-        )?;
-        match plan.with_authored(std::sync::Arc::new(account)) {
-            Some(p) => {
-                authored_plan = p;
-                &authored_plan
-            }
-            None => plan,
-        }
     };
     // Ground past the boundary's playable region is placed and written and
     // judged by nothing (`Assembled::judged_within`): every proof below reads
