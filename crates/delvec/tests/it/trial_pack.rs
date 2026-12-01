@@ -107,14 +107,25 @@ fn a_play_has_a_trial_pack() {
             &delvec::compiler::trial::INSTRUMENT
         )
     );
-    // Nothing of the pack is a path of the delve's datapack.
-    for k in files.keys() {
+    // Nothing of the pack shadows the delve's datapack. Two paths are shared
+    // by every pack and do not shadow: `pack.mcmeta`, each pack's own, and a
+    // function tag, which the game merges unless it says `replace` (the
+    // pack's say nothing of it).
+    let mut shared = Vec::new();
+    for (k, v) in &files {
         let rest = k.strip_prefix("trials/run-the-laps/").unwrap();
-        assert!(
-            !b.files.contains_key(&format!("datapack/{rest}")),
-            "{k} shadows the delve"
-        );
+        if !b.files.contains_key(&format!("datapack/{rest}")) {
+            continue;
+        }
+        let merged = rest.starts_with("data/minecraft/tags/function/")
+            && serde_json::from_slice::<Value>(v)
+                .unwrap()
+                .get("replace")
+                .is_none();
+        assert!(rest == "pack.mcmeta" || merged, "{k} shadows the delve");
+        shared.push(rest.to_string());
     }
+    println!("paths shared with the delve, none shadowing: {shared:?}");
     // The manifest names every file.
     let manifest = b.json("manifest.json");
     for k in files.keys().chain([&pack::PLAN.to_string()]) {
