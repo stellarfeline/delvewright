@@ -33,7 +33,7 @@ A campaign directory may hold `content/` beside its stage documents. A file at `
 | `{{pos:<anchor>}}` | a point anchor | `x y z` |
 | `{{box:<id>}}` | a region anchor, an `area/…`, a `node/…` | `x1 y1 z1 x2 y2 z2`, the low corner then the high (what `fill`, `clone` and `if blocks` take) |
 | `{{within:<id>}}` | the ids `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…`, for inside a selector's brackets |
-| `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies |
+| `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies; an NPC's and an actor's carry `limit=1`, so they stand where a command takes one entity |
 | `{{own:<path>}}` | a path `content/` holds | `<campaign id>:<path>` |
 | `{{score:flag/<id>}}`, `{{score:state/<id>}}`, `{{score:condition/<id>}}` | a flag a campaign sets, a declared datum, a declared condition | a score holder and an objective, two tokens: `if score {{score:flag/gate-open}} matches 1`. Read only: a write through it is `DW1150`. A flag reads 1 once set, and a condition 1 while it holds; test either with `matches 1`, never `matches 0` |
 
@@ -46,7 +46,16 @@ A name is read everywhere in a file, quoted strings included, so `{{` cannot sta
 | does not parse, or needs a level above a function's (`op`, `stop`, `ban`, …), a macro line included | `DW1147` | write a command the game parses at `function-permission-level=2` |
 | names an id no pinned registry holds, or one in the campaign's namespace it does not ship | `DW1148` | name a registered id, or ship the file |
 | calls a function that is not the campaign's own | `DW1148` | call `{{own:<path>}}` of a file under `content/function/` (`#` before a tag) |
-| writes blocks, moves or makes a body, changes what a player holds, or harms (`setblock`, `fill`, `tp`, `summon`, `give`, `kill`, `effect`, …) | `DW1149` | remove the line; the story's documents say it |
+| writes blocks (`setblock`, `fill`, `clone`) | `DW1149` | remove the line; the story's documents say it |
+| makes a body (`summon <type> {{pos:…}} [<data>]`, or offset under `execute positioned {{pos:…}} run`) | read; `DW1149` at a computed or numeric place, of a body whose row is solid or changes blocks; `DW0731` of a body that runs commands | name the place; make a body that stays out of the way |
+| writes the content's own bodies (`kill`, `damage`, `effect`, `attribute`, `ride`, `rotate`, `data`, `item`, `teleport` of a selector carrying a tag only content's own `summon`s give) | read | — |
+| writes a body the engine owns, otherwise than by name, or any way but `put-body` | `DW1150` | select only the bodies the content made, by the tag they are born with |
+| moves an NPC or an actor by its name (`teleport {{body:…}} {{pos:…}}`) | `DW1149` until the account of where an engine body stands takes it | move it with `move-npc` or `move-actor` |
+| moves the party or a member, or writes a player otherwise (`teleport @a`, `tp @p`, `effect clear @a`, `attribute`, `item … entity @a`) | `DW1149` | the story's own `teleport`, `clear-effect` or `give-item` |
+| gives the party an effect (`effect give @a <effect> <seconds> …`) or strikes lightning (`summon minecraft:lightning_bolt {{pos:…}}`) | read as `give-effect` or `lightning` where the line is dated; `DW1149` where it is not | write it plainly, in a function a task's completion or a consequence runs |
+| hands a stack (`give @a <stack> [<count>]`) | read; an item the story names is read as `give-item` where the line is dated, and `DW1149` where it is not or carries components | hand a story item plainly from a dated line, or with `give-item` |
+| takes a stack (`clear @a <item> [<count>]`) | read for one bare item the story never names; `DW1149` otherwise | take back only what content gave |
+| harms a player | read only as `execute as {{caught:<id>}} run damage @s <amount> [<type>]` for a volume the content deals, or a striking body made inside one; `DW1174` otherwise; `kill` of a player is `DW1149` | declare the volume with `dealt_by: content` and aim at its caught members |
 | sets a rule of the world (`gamerule … <value>`, `difficulty <level>`, `time set`, `weather`, `team` writes, …), or writes a store that is the engine's | `DW1150` | remove it, or name the store as the content's own: a literal name, outside `dw.` (objectives) and `dw_` (tags), in the campaign's namespace (storages, bossbars, advancements, stopwatches) |
 | acts on the server (`reload`, `datapack enable`, …) | `DW1151` | remove the line |
 
