@@ -229,15 +229,6 @@ impl Built {
     }
 }
 
-/// **The `premises:` line** (spec-0147 §6): last among the binding lines.
-pub fn premises_line(stated: usize) -> String {
-    if stated == 0 {
-        "premises: 0 stated".to_string()
-    } else {
-        format!("premises: {stated} stated, 0 tried, {stated} untried — staging refuses this build")
-    }
-}
-
 /// One performance's row in the record.
 fn performance_json(c: &Campaign, p: &Performance, supply: Option<&PlaySupply>) -> Value {
     let play = c

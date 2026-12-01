@@ -166,7 +166,12 @@ fn a_play_is_proven_where_it_is_performed() {
         .find(|l| l.starts_with("premises:") || l.contains(" premises: "));
     let premises = premises.unwrap_or_else(|| panic!("no premises line:\n{}", b.text));
     println!("{premises}");
-    assert!(premises.contains("1 stated, 0 tried, 1 untried — staging refuses this build"));
+    assert!(
+        premises.contains(
+            "premises: 1 stated — 0 tried, 0 red, 1 untried — staging refuses this build"
+        ),
+        "{premises}"
+    );
 
     // The record (spec-0147 §8): the layout the staging gate reads.
     let p = &b.plays;

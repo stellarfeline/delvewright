@@ -1610,6 +1610,7 @@ fn pack(
                 "do": s.kind.tag(),
                 "how": if form.performed() { "performed" } else if s.kind == StepKind::Go { "granted" } else { "applied" },
                 "by": form.by(),
+                "says": says(s),
             })
         })
         .collect();
@@ -1622,6 +1623,8 @@ fn pack(
         "key": key,
         "timeout_ticks": timeout,
         "at": { "path": perf.path, "position": perf.at },
+        "then": then_id,
+        "within": play.within,
         "steps": steps_json,
         "watch": {
             "boxes": w.boxes.iter().map(|(lo, hi)| json!({"lo": lo, "hi": hi})).collect::<Vec<_>>(),
@@ -1636,6 +1639,43 @@ fn pack(
     let sha = canonical_sha(&row);
     row["sha256"] = json!(sha);
     Ok(OnePack { files, row })
+}
+
+/// **A step as the document writes it**, in one line (spec-0149 §11): its
+/// kind, then what it names, in the field order the format declares —
+/// `use-item minecraft:axolotl_bucket`, `use-block anchor/lever with
+/// minecraft:stick`, `wait 20`. The plan carries it so `delvec trial` names a
+/// step in the author's own words without reading a stage document.
+pub fn says(s: &PlayStep) -> String {
+    let mut out = s.kind.tag().to_string();
+    for v in [&s.to, &s.at, &s.item, &s.body].into_iter().flatten() {
+        out.push(' ');
+        out.push_str(v);
+    }
+    if let Some(v) = &s.vehicle {
+        out.push(' ');
+        out.push_str(v.as_str());
+    }
+    if let Some(w) = &s.with {
+        out.push_str(" with ");
+        out.push_str(w);
+    }
+    if let Some(h) = s.held {
+        out.push_str(if h { " true" } else { " false" });
+    }
+    if s.all == Some(true) {
+        out.push_str(" all");
+    }
+    if let Some(t) = s.ticks {
+        out.push_str(&format!(" {t}"));
+    }
+    if let Some(t) = s.hold_for {
+        out.push_str(&format!(" for {t}"));
+    }
+    if s.granted {
+        out.push_str(" (granted)");
+    }
+    out
 }
 
 /// The pack's `pack.mcmeta`: the delve's, with its own description.

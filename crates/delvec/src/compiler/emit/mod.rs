@@ -2268,9 +2268,10 @@ fn emit_all(
     // ---- spec-0147 §6 to §9: the premises, named and counted ----
     // After the campaign's `content/` has shipped (the premise's `content`
     // member is what shipped) and every exported path is written: each play's
-    // hash, `validation/plays.json`, the build's binding line and the
-    // `premises:` line, last of the binding lines, and the `play` step written
-    // into each slot the paths' layout left in front of a `when` step.
+    // hash, `validation/plays.json`, the build's binding line, and the `play`
+    // step written into each slot the paths' layout left in front of a `when`
+    // step. The `premises:` line, which reads the campaign's trial ledger, is
+    // the caller's (`delvec::trial::build_line`): no byte written here reads it.
     {
         use crate::compiler::play::record;
         let content = out
@@ -2425,10 +2426,6 @@ fn emit_all(
             put_json(&mut out, pack::PLAN, &written.plan);
         }
         crate::note!("{}", built.line());
-        crate::note!(
-            "{}",
-            record::premises_line(doc["stated"].as_u64().unwrap_or(0) as usize)
-        );
     }
 
     // ---- manifest (hashes of inputs + all other outputs) ----

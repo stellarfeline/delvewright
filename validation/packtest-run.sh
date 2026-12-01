@@ -211,6 +211,24 @@ echo "==> packtest: seeding the server bootstrap into '$project' world volume"
   echo "seeded $n bootstrap files into /data"
 '
 
+# A trial's instrument, as this run observes it (spec-0149 §8): the image the
+# compose service resolves to, by the digest the daemon recorded for it, and
+# the server jar the bootstrap cache holds and seeds, by its SHA-256. `delvec
+# trial` compares both with the plan's, and a run that observed anything else
+# keeps no verdict. `unobserved` when a member cannot be read.
+if [ -n "$trial" ]; then
+  image_ref="$("${COMPOSE[@]}" config --images "$service" 2>/dev/null | head -n 1)"
+  image_digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image_ref" 2>/dev/null \
+    | sed -n 's/^.*@\(sha256:[0-9a-f]\{64\}\)$/\1/p' | head -n 1)"
+  jar="$(find "$cache" -maxdepth 1 -type f -name 'minecraft_server.*.jar' | head -n 1)"
+  jar_sha=""
+  if [ -n "$jar" ]; then
+    if command -v sha256sum >/dev/null 2>&1; then jar_sha="$(sha256sum "$jar")"; else jar_sha="$(shasum -a 256 "$jar")"; fi
+    jar_sha="${jar_sha%% *}"
+  fi
+  echo "==> packtest: instrument: toolserver_image=${image_digest:-unobserved} server_jar_sha256=${jar_sha:-unobserved}"
+fi
+
 runlog="$(mktemp)"
 trap 'rm -f "$runlog"; cleanup' EXIT
 echo "==> packtest: heap ceiling $heap_max; $bound; an OutOfMemoryError ends the run at once"

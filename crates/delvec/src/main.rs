@@ -330,6 +330,14 @@ enum Command {
     /// GPU renders through Nucleation/wgpu: one piece's shot set, a whole
     /// library, or the missing-texture fidelity gate.
     Render(delvec::render::cli::RenderArgs),
+    /// Run the trials of a build that are due (spec-0149): each play's trial
+    /// pack on a server of its own, through `validation/packtest-run.sh
+    /// --trial`; each verdict read from the server's log and kept in the
+    /// campaign's ledger (`<campaign>/.out/trial-ledger.json`), keyed by the
+    /// premise, the test's bytes and the instrument. Exit: `0` every premise
+    /// tried; `2` a premise red; `3` none red and a trial not judged; `4` a
+    /// premise untried; `1` refused before anything ran.
+    Trial(delvec::trial::cli::TrialArgs),
     /// An assembly's rig (spec-0082): the parts and clips a generator wrote
     /// beside the prefab library, at `<prefabs>/rigs/<name>/rig.json`.
     Rig {
@@ -533,6 +541,7 @@ fn main() -> ExitCode {
         Command::Schem(args) => delvec::schem::cli::run(args.clone(), cli.json),
         Command::Harvest(args) => delvec::orchestrator::cli::run(args.clone()),
         Command::Render(args) => delvec::render::cli::run(args.clone(), cli.json),
+        Command::Trial(args) => delvec::trial::cli::run(args, cli.json),
         Command::Rig {
             action: RigAction::Describe { rig, facing },
         } => run_rig_describe(rig, facing.facing(), &cli.prefabs, cli.json),
@@ -638,6 +647,10 @@ mod tests {
         ("rig describe", "prints a rig"),
         ("schema", "prints a schema"),
         ("textures", "writes pictures"),
+        (
+            "trial",
+            "runs a build's trial packs on servers of their own and writes the campaign's ledger",
+        ),
         ("validate", "reads documents and writes nothing"),
         ("viewer", "writes a viewer page"),
         (
