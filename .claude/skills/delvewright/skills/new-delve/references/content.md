@@ -1,7 +1,7 @@
 # Step 5 — quests and dialogue
 
 
-This is the long step. **What the DSL can express is in *Reference: what a quest can do*** — read it before writing, not after a refusal. **How the prose has to be written is in *Reference: writing craft*** — apply its section F as each line is written, and run its section A over every line before calling this step done.
+This is the long step. **What the DSL can express is in *Reference: what a quest can do*** — read it before writing, not after a refusal. **What no field of it holds, you write as the campaign's own content** (the same reference, *The campaign's own content*): that is neither a limit nor a workaround, and the story never waits for the engine to grow a field. A limit is only content the engine refuses; then the design changes, and the hand-over says what the player will see instead. **How the prose has to be written is in *Reference: writing craft*** — apply its section F as each line is written, and run its section A over every line before calling this step done.
 
 The order inside `quests.json` matters: **write the `cast` block first, then the campaign's `guidance` block, then the objectives.** Every quest declares, for every NPC live in it, `{at, doing, dialogue}` — position first, story second. `guidance` is usually omitted: write it only to hide the compass or announcements by default, or to give the journal a `manual`.
 

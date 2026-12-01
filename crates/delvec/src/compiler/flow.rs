@@ -4009,9 +4009,14 @@ fn collect_undated_spawns(effs: &[QuestEffect], all: bool, out: &mut BTreeSet<St
 /// roots alike.
 pub fn gate_flags(c: &Campaign) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
+    // A step that waits on a stated condition reads the play's term
+    // ([`delvewright_dsl::stated_term`]) beside its flags: a term no effect
+    // sets and no emitted line reads, so it is no flag of the story.
     let eat = |fs: &[delvewright_dsl::FlagId], out: &mut BTreeSet<String>| {
         for f in fs {
-            out.insert(f.as_str().to_string());
+            if delvewright_dsl::stated_condition(f.as_str()).is_none() {
+                out.insert(f.as_str().to_string());
+            }
         }
     };
     for q in &c.quests.content.quests {

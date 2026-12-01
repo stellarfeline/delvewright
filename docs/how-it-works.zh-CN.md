@@ -48,7 +48,7 @@ flowchart TD
 
 ## 2 · 设计——摆放、故事与设计关卡
 
-一个 campaign 是一个由 JSON 文档组成的目录，分阶段写成，每一份都以前面的文档为条件（[ADR-0002](adr/0002-staged-dsl.md)）。智能体对照实时的 schema 写每一份文档，从不凭记忆，并用 `delvec validate` 逐份修复，直到只剩下下一阶段会回答的那些拒绝。
+一个 campaign 是一个由 JSON 文档组成的目录，分阶段写成，每一份都以前面的文档为条件（[ADR-0002](adr/0002-staged-dsl.md)）。文档里放不下的、只属于这个 campaign 的东西——一个小游戏自己的计分，一种带独特效果的附魔——就用游戏自己的文件格式放在 `content/` 下，构建时逐行检查后一并发布。智能体对照实时的 schema 写每一份文档，从不凭记忆，并用 `delvec validate` 逐份修复，直到只剩下下一阶段会回答的那些拒绝。
 
 ```mermaid
 flowchart TD

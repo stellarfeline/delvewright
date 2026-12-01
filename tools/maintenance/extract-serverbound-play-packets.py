@@ -84,7 +84,9 @@ def main() -> None:
         "protocol": PROTOCOL_VERSION,
         "packets": sorted(by_id),
     }
-    text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    # The canonical form `delvec fmt` writes and `tools/ci/check-json-canonical.py`
+    # holds every tracked JSON document to: keys sorted, two-space indent.
+    text = json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     if args.check:
         if OUT_JSON.read_text(encoding="utf8") != text:
             fail(f"{OUT_JSON.relative_to(ROOT)} is stale — regenerate it")

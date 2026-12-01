@@ -357,6 +357,7 @@ impl Prover<'_> {
                     };
                     let stance = match body.aboard {
                         None => {
+                            // The bot's own route: the stance the performer is walked to on cue.
                             let walk = leg.walk_region(&[body.cell]);
                             let c = click::stance(&scene, &target, input, &walk, body.cell)
                                 .map_err(|no| self.refuse(&words, &target, no.tried))?;
@@ -467,6 +468,7 @@ impl Prover<'_> {
             return Ok(p);
         }
         let (lo, hi) = self.place(to, words)?;
+        // The bot's own route: the cell of the box the performer is walked to on cue.
         let reached = leg.walk_region(&[from]);
         let centre = [
             (lo[0] + hi[0]).div_euclid(2),
@@ -533,6 +535,7 @@ impl Prover<'_> {
         words: &str,
     ) -> Result<[i32; 3], Failure> {
         let round = leg.with_sealed(&v.body_cells());
+        // The bot's own route: the boarding cell the performer is walked to on cue.
         let reached = round.walk_region(&[from]);
         leg.boarding_cells(v)
             .into_iter()

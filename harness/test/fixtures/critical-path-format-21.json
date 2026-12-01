@@ -1,18 +1,13 @@
 {
-  "version": "0.92.0",
-  "format_version": 21,
   "campaign_id": "gallery",
+  "format_version": 21,
   "non_combatants": {
+    "ambiguous": [],
+    "examined": 1,
     "kinds": [
       "villager"
     ],
-    "ambiguous": [],
-    "examined": 1,
     "unbound": false
-  },
-  "story_bodies": {
-    "bodies": [],
-    "examined": 0
   },
   "steps": [
     {
@@ -23,29 +18,46 @@
     },
     {
       "action": "play",
-      "play": "play/the-blade-strikes",
-      "premise": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
       "for": {
         "objective": "obj/the-blade-strikes"
       },
       "given": [
         {
-          "objective": "dw.f_met_smith",
           "holder": "#party",
-          "min": 1,
           "max": 1,
-          "negate": false
+          "min": 1,
+          "negate": false,
+          "objective": "dw.f_met_smith"
         }
       ],
-      "within": 40,
-      "transport": [
-        10,
-        64,
-        12
-      ],
+      "grant": {
+        "after": [
+          {
+            "holder": "#party",
+            "max": 1,
+            "min": 1,
+            "negate": false,
+            "objective": "dw.o_blade"
+          }
+        ],
+        "before": [
+          {
+            "holder": "#party",
+            "max": 1,
+            "min": 1,
+            "negate": true,
+            "objective": "dw.o_blade"
+          }
+        ],
+        "function": "gallery:complete_the_blade_strikes"
+      },
+      "play": "play/the-blade-strikes",
+      "premise": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+      "pursuers": [],
       "steps": [
         {
           "do": "go",
+          "granted": true,
           "stand": [
             10,
             64,
@@ -57,11 +69,11 @@
               64,
               13
             ]
-          },
-          "granted": true
+          }
         },
         {
           "do": "look",
+          "granted": false,
           "stand": [
             10,
             64,
@@ -69,21 +81,22 @@
           ],
           "target": {
             "body": "@e[tag=dw_actor_smith,limit=1]"
-          },
-          "granted": false
+          }
         },
         {
           "do": "hold",
-          "item": "minecraft:iron_sword",
-          "granted": false
+          "granted": false,
+          "item": "minecraft:iron_sword"
         },
         {
           "do": "sneak",
-          "held": true,
-          "granted": false
+          "granted": false,
+          "held": true
         },
         {
           "do": "use-block",
+          "granted": false,
+          "item": "minecraft:iron_sword",
           "stand": [
             11,
             64,
@@ -91,14 +104,14 @@
           ],
           "target": {
             "area": {
-              "lo": [
-                12,
-                64,
-                12
-              ],
               "hi": [
                 13,
                 65,
+                12
+              ],
+              "lo": [
+                12,
+                64,
                 12
               ]
             },
@@ -107,26 +120,26 @@
               65,
               12
             ]
-          },
-          "item": "minecraft:iron_sword",
-          "granted": false
+          }
         },
         {
           "do": "sneak",
-          "held": false,
-          "granted": false
+          "granted": false,
+          "held": false
         },
         {
           "do": "use-item",
-          "item": "minecraft:bucket",
           "for": 20,
+          "granted": false,
+          "item": "minecraft:bucket",
           "yields": {
             "item": "minecraft:water_bucket"
-          },
-          "granted": false
+          }
         },
         {
+          "aboard": "vehicle/skiff",
           "do": "mount",
+          "granted": false,
           "stand": [
             14,
             64,
@@ -134,28 +147,28 @@
           ],
           "target": {
             "body": "@e[tag=dw_vehicle_skiff,limit=1]"
-          },
-          "aboard": "vehicle/skiff",
-          "granted": false
+          }
         },
         {
+          "aboard": "vehicle/skiff",
           "do": "jump",
-          "aboard": "vehicle/skiff",
           "granted": false
         },
         {
+          "aboard": "vehicle/skiff",
           "do": "wait",
           "for": 10,
-          "aboard": "vehicle/skiff",
           "granted": false
         },
         {
-          "do": "dismount",
           "aboard": "vehicle/skiff",
+          "do": "dismount",
           "granted": false
         },
         {
           "do": "use-body",
+          "granted": true,
+          "item": "minecraft:bucket",
           "stand": [
             15,
             64,
@@ -164,15 +177,15 @@
           "target": {
             "body": "@e[tag=dw_actor_cow,limit=1]"
           },
-          "item": "minecraft:bucket",
           "yields": {
-            "item": "minecraft:milk_bucket",
-            "count": 1
-          },
-          "granted": true
+            "count": 1,
+            "item": "minecraft:milk_bucket"
+          }
         },
         {
           "do": "strike-body",
+          "granted": false,
+          "item": "minecraft:iron_sword",
           "stand": [
             15,
             64,
@@ -180,59 +193,46 @@
           ],
           "target": {
             "body": "@e[tag=dw_wave_goat,limit=1]"
-          },
-          "item": "minecraft:iron_sword",
-          "granted": false
+          }
         },
         {
-          "do": "drop",
-          "item": "minecraft:bucket",
           "all": true,
-          "granted": false
+          "do": "drop",
+          "granted": false,
+          "item": "minecraft:bucket"
         }
       ],
       "then": {
         "condition": "condition/three-blows"
       },
-      "grant": {
-        "function": "gallery:complete_the_blade_strikes",
-        "before": [
-          {
-            "objective": "dw.o_blade",
-            "holder": "#party",
-            "min": 1,
-            "max": 1,
-            "negate": true
-          }
-        ],
-        "after": [
-          {
-            "objective": "dw.o_blade",
-            "holder": "#party",
-            "min": 1,
-            "max": 1,
-            "negate": false
-          }
-        ]
-      },
-      "pursuers": []
+      "transport": [
+        10,
+        64,
+        12
+      ],
+      "within": 40
     },
     {
       "action": "when",
-      "objective": "obj/the-blade-strikes",
+      "hand": "minecraft:iron_sword",
       "items": [
         "minecraft:iron_sword"
       ],
-      "hand": "minecraft:iron_sword",
+      "objective": "obj/the-blade-strikes",
       "pursuers": []
     },
     {
       "action": "assert-complete",
+      "pursuers": [],
       "scoreboard": {
         "objective": "dw.campaign",
         "value": 1
-      },
-      "pursuers": []
+      }
     }
-  ]
+  ],
+  "story_bodies": {
+    "bodies": [],
+    "examined": 0
+  },
+  "version": "dsl_version"
 }

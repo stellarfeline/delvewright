@@ -48,7 +48,7 @@ flowchart TD
 
 ## 2 · Design — placement, story, and the design gate
 
-A campaign is a directory of JSON documents, written in stages, each conditioned on the ones before it ([ADR-0002](adr/0002-staged-dsl.md)). The agent writes every one of them against the live schema, never from memory, and repairs each with `delvec validate` until only the refusals the next stage will answer are left.
+A campaign is a directory of JSON documents, written in stages, each conditioned on the ones before it ([ADR-0002](adr/0002-staged-dsl.md)). Anything of its own that no document holds — a side game's score, an enchantment with an effect of its own — it keeps as files in the game's own form under `content/`, which the build checks line by line and ships. The agent writes every one of them against the live schema, never from memory, and repairs each with `delvec validate` until only the refusals the next stage will answer are left.
 
 ```mermaid
 flowchart TD

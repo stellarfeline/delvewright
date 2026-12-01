@@ -3,7 +3,7 @@
 - **Status**: Draft
 - **Date**: 2026-11-28
 - **Source**: three requirements, taken as the whole specification. **R1** — a creator can freely make everything the pinned game supports; nothing vanilla can do needs an engine change before a campaign may use it. One thing is outside R1 by the product's own definition: a redstone signal that is carried from block to block or that computes (§4.5). **R2** — everything a creator declares is proven to work as intended, at compile time, by a proof that refuses the build when it fails; the reachability proof is kept whole and is not replaced by a bot playing the game, which is the confirmation before a release. **R3** — vanilla behaviour is not re-checked; it is a constant, established once against the pinned jar. The engine tree at `d878f9528`, read; the measurements of §Measurements, taken at that revision.
-- **Supersedes in part**: ADR-0001 (§9 names the sentences). Refines ADR-0015 (§4.7) and answers ADR-0018's first revisit trigger. Nothing of ADR-0003, ADR-0005, ADR-0006 or ADR-0011 is superseded.
+- **Supersedes in part**: ADR-0001 and ADR-0015 (§9 names the sentences of each; §4.7 is how ADR-0015's gates are read). Answers ADR-0018's first revisit trigger. Nothing of ADR-0003, ADR-0005, ADR-0006 or ADR-0011 is superseded.
 - **Related**: ADR-0040 (Proposed, on `refactor/pure-checks`, not in this tree) is what §4.8's reporting rests on.
 
 ## Context
@@ -152,7 +152,26 @@ plays[] { id, given: gate, steps: [ {go: place}, {use-block: place, with?: item}
 
 ### 4.7 A verb is a play the engine already knows
 
-A stage-5 objective or effect of today — `kill`, `talk-to`, `collect`, `interact`, `open-gate`, `spawn-wave`, the race, the vehicles — is content whose facts the engine has by construction: read, with no premise and no trial. Nothing in the format is removed by this record. What changes is ADR-0015's direction of travel. A new mechanic is first written as free content, with conditions and plays; it is promoted to a native surface when a second campaign repeats it or when its premise is worth converting into a derivation. Promotion is an optimisation — it removes a premise and a trial — and is never a precondition for a campaign to ship the mechanic.
+A stage-5 objective or effect of today — `kill`, `talk-to`, `collect`, `interact`, `open-gate`, `spawn-wave`, the race, the vehicles — is content whose facts the engine has by construction: read, with no premise and no trial. Nothing in the format is removed by this record. What changes is ADR-0015's direction of travel. A new mechanic is first written as free content, with conditions and plays; it is promoted to a native surface when a second campaign repeats it or when its premise is worth converting into a derivation. Promotion is an optimisation — it removes a premise and a trial, or a file a second campaign would write again — and is never a precondition for a campaign to ship the mechanic.
+
+**What an agent authoring a campaign does.** When the story wants something the format has no surface for, the agent writes it as the campaign's own content and goes on. It asks nobody, waits for no engine change and records nothing as a blocker; the content, committed with the campaign, is the whole record. What stays an engine limit is only what content cannot hold: content the engine refuses (§4.1, §4.3), and a claim of a kind the engine does not prove (§6, F1 and F2). A "capability gap" names those and nothing else.
+
+**ADR-0015's two gates, as they are read.** A fired gate admits a promotion; it never orders one. A mechanic that stays content for ever is a success case, as ADR-0015 says of a composition.
+
+- **(a) The second-campaign gate** fires when two different campaigns state the same play or carry the same content. Repetition is the whole of the evidence: no campaign has to show that its content is clumsy, and none records a pain.
+- **(b) The machine-proof gate** fires when a premise is worth converting into a derivation: a claim rests on a stated play, on a granted step or on an opaque atom, and a verb would give the proof that fact by construction. The promotion names the premise and the trial it removes. Its evidence is what the build already prints for one campaign — the count of premises, of granted steps and of claims refused inside a frame (§4.3, §4.6). A new kind of claim is not a promotion; it is engine work (§6, F2).
+
+**The same play, the same content.** Two plays are the same when, with every id erased, they agree in the kinds of their steps in order, in the class of the object each step acts on (a place, a block, a body, an item) and in the kinds of their `then`. Two content files are the same when their bytes agree once each campaign's own namespace and the id inside every name are erased. Either is a candidate, never a verdict: whether two candidates are one mechanic, and what verb states it, is a reading made by whoever develops the engine.
+
+**Who detects it, and with what.** Not the agent authoring a campaign, whose campaign needs nothing from a promotion. The engine's developer does, with one instrument over the artifacts of record:
+
+- *Obligation.* For a set of campaigns, report every group of same plays and every group of same content files that spans two or more of them.
+- *Input.* Campaign directories, each read through the engine's own loader (`compiler::load`) and never by a second parse. The gallery is the engine's own campaign and is not one of them.
+- *Output.* One report: each group with the campaigns, ids and paths in it and, for a play, whether its claim rests on a premise and how many of its steps are granted; then the binding, computed from what was read — campaigns, plays and content files, each with its denominator. A candidate does not set the exit status. The instrument refuses only an input it cannot load.
+- *Proof.* Two fixture campaigns that state one play under different ids are reported as one group, and changing the kind of one step dissolves it; the same pair of tests for a content file and one changed line; one campaign alone reports zero groups with its counts stated.
+- *Form and time.* A subcommand of `delvec` (ADR-0023), because it reads through the loader. It is specified when two campaigns carry plays or content; before that it has nothing to bind to, and no gate is built on it at any time.
+
+**What a promotion produces.** A verb: a surface of the format whose content the engine emits and whose facts enter the proof model by construction — read, with no premise and no trial. Its spec names the gate that fired, and the two campaigns or the premise; it owes its gallery element like any surface (spec-0039). A campaign already carrying the mechanic as content is not changed by it.
 
 ### 4.8 What refuses
 
@@ -244,16 +263,16 @@ Each step is useful alone and leaves the tree shippable.
 6. **Content that writes the world.** Exact reading of named writes, frames, the two-sided worst case, the behaviour and body tables, the entry as a readable atom. *Seen:* two levers open a vault by one authored line.
 7. **The bot performs plays.** The executor's step kinds collapse into the alphabet.
 8. **Kinds of check, and reporting** (after ADR-0040). **Proofs keyed by what they read.** Independent of steps 2 to 7 and may run beside them.
-9. **Promotion reversed.** ADR-0015's gates are read as this record states them.
+9. **Promotion reversed.** ADR-0015's gates are read as §4.7 states them. Every live page and skill instruction that tells an author to wait for a surface says to write content, and a capability gap names only what content cannot hold. The step is documents and skill pages: it changes no format, no tool and no gate. What it can say is bounded by the steps on the tree: a page states a play only once step 3 has landed, a trial once step 4 has, and content that writes the world once step 6 has.
 
-Each step needs a spec; steps 1, 2, 3 and 6 change the format and take a `dsl_version`; step 5 changes what a world may hold and what the trap verb emits.
+Each step but the ninth needs a spec; steps 1, 2, 3 and 6 change the format and take a `dsl_version`; step 5 changes what a world may hold and what the trap verb emits.
 
 ## 9. What this supersedes
 
 - **ADR-0001, Decision.** "The LLM writes campaigns in a structured, schema-enforced JSON DSL" stands: the documents are where a campaign's story, claims, plays and world plan are stated, and they remain the artifact of record. "A deterministic compiler translates DSL into a loadable datapack" stands. "The LLM never emits raw mcfunction; every command in a shipped delve is compiler output" is superseded: every command in a shipped delve is compiler output, or a line of the campaign's own content that passed validity and danger and whose every write a claim rests on is read, bounded or stated.
 - **ADR-0001, Context.** "A single place where all game commands originate" is superseded by: a single place where every fact a proof reads originates, the proof model.
 - **ADR-0001, Consequences.** The first three stand. The fourth — a DSL feature and compiler support per mechanic, "the safety property, not overhead" — is superseded. Its revisit clause has fired.
-- **ADR-0015.** Stands, with composition now including free content and promotion read as §4.7 reads it.
+- **ADR-0015, Decision.** "A new mechanic is first expressed as a composition of existing primitives" stands, with a campaign's own content, its conditions and its plays among the things composed. Gate (a) stands in its first half and is superseded in its second: "AND the compositional expression is demonstrably clumsy there" no longer binds, and repetition across two campaigns fires the gate (§4.7). Gate (b) stands, read as §4.7 reads it. "Campaigns blocked on an unpromoted mechanic record the pain in their GENERATION.md — that record is the evidence for gate (a)" is superseded: no campaign is blocked on an unpromoted mechanic, and the evidence is the campaigns' own plays and content. The concurrency rule and the Consequences stand.
 - **ADR-0018 §8** named the campaign-semantics half as having no hatch and set a revisit trigger for it. This record is that revisit.
 - **ADR-0005** is not superseded. Its static layer gains authored lines and the premise count; its dynamic layer gains trials, which are its PackTest assertions "for mechanisms", generated.
 
@@ -328,7 +347,7 @@ The static layer is 27 minutes of the 21 h 33 min; the rest is the dynamic layer
 
 - `CLAUDE.md` changes when this record is Accepted: the Architecture line for ADR-0001, the first Forbidden-zones line, a Forbidden-zones line for signals, and the Methodology lines on hacks, on what a check guards, on emitted commands and on tiered testing.
 - The prefab library's wired pieces are re-cut when step 5 lands: a piece keeps its trigger and its dispenser and loses what joins them.
-- ADR-0001's status line, here and in the index, names this record when it is Accepted.
+- The status lines of ADR-0001 and ADR-0015, here and in the index, name this record when it is Accepted.
 - The skill gains the free-content step and the play, and loses every stop on a finding that only reports. A question to a person stays a design question: names, frames, plays and trials are never asked about.
 - The engine's rate of change is decoupled from a campaign's. A wish is met in the campaign the day it is had; the engine improves afterwards, by converting premises into derivations where it is worth it.
 
@@ -337,7 +356,7 @@ The static layer is 27 minutes of the 21 h 33 min; the rest is the dynamic layer
 - A proof passes a world that free content then falsifies on a server: the table row or the reading that let it through is corrected, and the procedure that produced it re-read.
 - Trials are found flaky: the step kinds that may be performed are narrowed, never the trial re-run.
 - Premises in a real campaign cluster on one unreadable form: reading is deepened for that form alone.
-- Two campaigns state the same play: ADR-0015's second-campaign gate has fired.
+- Two campaigns state the same play or carry the same content: ADR-0015's second-campaign gate has fired, and the instrument of §4.7 is specified.
 - The first measured one-place rebuild: §4.9 is held to that number.
 - A campaign needs a mechanism only a signal can make: it is recorded against §4.5, which is a definition of the product and not a limit of the engine.
 
