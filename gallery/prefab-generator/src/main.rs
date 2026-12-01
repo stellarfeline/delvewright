@@ -5330,8 +5330,8 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
         pos: [8, 3, LONG_HALL_WORKS_Z + 14],
         facing: None,
         trigger_block: None,
-        note: "the mouth of the chute over the works' east bin: a line lays sand here and it \
-               falls into the bin (spec-0148 §6.2)",
+        note: "two courses over the works' floor by the east wall: a line lays sand here and \
+               it falls to the floor (spec-0148 §6.2)",
         role: None,
     },
     Anchor {
@@ -5549,13 +5549,6 @@ fn build_long_hall() -> Structure {
         "minecraft:polished_deepslate",
     );
     fill([2, 1, wz + 11], [2, 1, wz + 13], "minecraft:air");
-    // The bin under the chute on the east wall: walled two high, open above.
-    fill(
-        [7, 1, wz + 13],
-        [9, 2, wz + 15],
-        "minecraft:polished_deepslate",
-    );
-    fill([8, 1, wz + 14], [8, 2, wz + 14], "minecraft:air");
     // The boat pen against the east wall: one cell, walled two high.
     fill(
         [8, 1, wz + 7],

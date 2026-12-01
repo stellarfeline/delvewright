@@ -16,6 +16,8 @@ inherits that for free: the critical path, the checkpoint no-stranding proof
 waypoints. That is the same move `close-gate`'s seal makes, and for the same
 reason: a fourth consumer inherits the proof instead of re-deriving it.
 
+A volume declared `dealt_by: content` (spec-0148 §10) is the same volume to every one of these codes — by their existing quantifier, over every `lethal_volumes[]` entry — and the engine emits no kill for it: it tags each member inside on every tick (`emit::lethal`), and the content's own `execute as {{caught:<id>}} run damage @s …` line harms them ([`authored/harm.md`](authored/harm.md)).
+
 `DW0510` exists because the *fix* for a blocked route differs in kind. A generic
 `DW0311` sends the author to look for a wedged doorway or a void gap; here the
 geometry is walkable and a **declaration** closed it. So the failure is derived

@@ -1068,6 +1068,22 @@ gallery-hall: muster clearance bound — 3 killing volume(s), all across the wal
 gallery-hall: lane clearance bound — the patrol line passes `anchor/muster` at [15, 1, 29], 10.00 block(s) away (floor 10.0)
 ```
 
+## The works, where the campaign's own commands write the world
+
+Past the long hall's yard, through a fence gate in its far wall, is a room whose every changed block is written by the campaign's own functions (spec-0148) — no verb of the story touches it. What it shows is the engine reading those lines, so the build's `world-write binding:` line and `validation/world-writes.json` are where to look.
+
+**The vault.** Three floor levers stand by the west wall, and a barred door stands in the far wall. Nothing joins any lever to the door: `condition/works-levers` reads the three blocks' own states — two thrown, the third left down — `obj/throw-the-levers` waits on it, and its completion runs `works/open-vault`, whose one line fills the door's box with air. The door is shut on the path before that step and the vault beyond it is reached after (`obj/enter-the-vault`). Take the line out and the vault is refused, naming the door (`probes/a-vault-with-no-line`); put it behind a test of the count's score and it is refused the same way, the message naming the function, the line and both remedies (`probes/a-bridge-laid-behind-a-score`).
+
+**A plate that fires nothing.** `obj/stand-on-the-plate` waits on the stone plate in the middle of the floor; nothing reads its signal. Ask one body for both plates and it is `DW0850` (`probes/two-plates-for-one-body`); have a line set the first lever and the levers' clause is no longer the member's act (`probes/a-lever-written-by-a-function`, `DW1157`); set a lamp beside it and the lever would light it (`probes/a-lamp-written-beside-a-lever`, `DW1047`).
+
+**Every form a line of blocks is read in.** `works/dress`, run once the party walks in, lays the fence gate open (a door laid open is a way), sets a flower pot and keeps it, paves the floor under it by an offset from a named point, lays a rug between two named corners, re-lays it by a filter, clones it, raises a glass case on its faces, lays a water source at the head of the trough — it runs down the trough, a derived frame — and lays sand two courses over the floor, which falls — another. Its last line sits behind a test the engine does not read, so it is bounded, never leaned on.
+
+**A frame.** `works/scatter` sets a cobweb wherever the marker the works made stands — a place computed when it runs — and `frames[0]` declares that it lands in the glass case. Inside it every proof assumes the worst, and the build prints the frame as unproven.
+
+**What the works make and hand.** `works/supply` gives arrows and a token, a burst of haste, and calls down a bolt in the vault's corner, each read as the story's own effect; it makes a marker born with its own tag (which `works/close` kills) and a boat in its walled pen, off the way — solid, so its pen is a frame. A slowing and a second bolt behind a test are bounded: the bolt is judged as striking at any time (`probes/a-bolt-beside-the-groom`, `DW0958`). `works/close` takes the token back, an item the story never names.
+
+**A hazard the content deals.** The east pit is `dealt_by: content`: the engine tags whoever it catches, and `hazard/scorch`, which schedules itself, burns them by `execute as {{caught:lethal/east-pit}} run damage @s 4 minecraft:on_fire`; `hazard/kindle` makes an arrow inside it. Take both lines out and the volume harms nobody (`probes/a-hazard-nothing-harms-in`, `DW1175`).
+
 ## Why the jobs gate
 
 The gallery's five jobs — pieces, coverage, views, baseline, bot — are each a required status check. `tools/ci/check-required-contexts.py`
