@@ -268,7 +268,7 @@ export const methods = {
         if (item === undefined) failRide(`the bot holds no ${step.steeringItem} to steer by`);
         await bot.equip(item!, "hand");
       }
-      const boarded = await mountVehicle(ctx, inputs.mount);
+      const boarded = await mountVehicle(ctx, inputs.mount, step.medium[0]!);
       if (!boarded.ok) failRide(boarded.why);
       const b = boarded as Extract<typeof boarded, { ok: true }>;
       clicked = b.clicked;

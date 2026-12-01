@@ -139,7 +139,10 @@ test("mount: the vehicle's body is clicked, never a click box nearer the bot, an
   assert.ok(b.ok, JSON.stringify(b));
   assert.equal(s.clicked.length, 1);
   assert.equal(s.clicked[0]!.id, 9, "the boat, not the click box, the item or the bot");
-  assert.deepEqual(s.looks, [{ point: { x: 4.5, y: 3.28, z: 3.5 }, force: true }], "one forced look at the body's middle");
+  assert.equal(s.looks.length, 1);
+  assert.equal(s.looks[0]!.force, true, "a forced look");
+  assert.deepEqual([s.looks[0]!.point.x, s.looks[0]!.point.z], [4.5, 3.5]);
+  assert.ok(Math.abs(s.looks[0]!.point.y - 3.28) < 1e-9, "at the body's middle");
   assert.deepEqual(s.events, ["look", "click #9", "read vehicle/gull", "read vehicle/gull"], "read after the click, until seated");
   assert.equal(s.written.length, 0, "a mount writes no packet of its own beside the click");
   assert.deepEqual(b.ok && b.seat, { vehicle: "vehicle/gull", kind: "boat" });

@@ -272,11 +272,16 @@ export type Boarded =
  * names, turn to it with a forced look, click it, and read the server until it
  * seats the body on `aboard` or {@link MOUNT_GRACE_MS} runs out. Nothing is read
  * of the server before the click.
+ *
+ * `seatCell` is the seat as a ride step names it, its medium's first cell; the
+ * ride step hands it until it is performed (spec-0150 §15 round 4). Every path
+ * the compiler writes has the two equal (`VehiclePlan::body_cells` is the seat's
+ * column, and a boarding ride's medium starts at the seat).
  */
-export async function mountVehicle(ctx: AboardContext, input: Input): Promise<Boarded> {
+export async function mountVehicle(ctx: AboardContext, input: Input, seatCell?: Vec3Tuple): Promise<Boarded> {
   const vehicle = input.aboard;
   const kind = vehicleKindOf(input);
-  const seat = input.body === undefined ? undefined : seatOfBody(input.body);
+  const seat = seatCell ?? (input.body === undefined ? undefined : seatOfBody(input.body));
   if (input.do !== "mount" || vehicle === undefined || kind === undefined || seat === undefined) {
     return {
       ok: false,
