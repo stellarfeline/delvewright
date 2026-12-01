@@ -391,11 +391,7 @@ fn trigger_campaign(test: &[&str], talk: &str) -> delvewright_dsl::Campaign {
 }
 
 /// [`trigger_campaign`] with `trigger/w`'s bundle `effects`.
-fn trigger_campaign_doing(
-    test: &[&str],
-    talk: &str,
-    effects: &str,
-) -> delvewright_dsl::Campaign {
+fn trigger_campaign_doing(test: &[&str], talk: &str, effects: &str) -> delvewright_dsl::Campaign {
     let test: Vec<String> = test.iter().map(|t| format!("{t:?}")).collect();
     let mut c = parse_hw(&format!(
         r#"{{
@@ -453,7 +449,10 @@ fn trigger_step(path: &serde_json::Value) -> serde_json::Value {
         .iter()
         .position(|s| s["objective"] == "obj/exit")
         .unwrap_or_else(|| panic!("no exit step: {path:#}"));
-    assert!(w < exit, "the trigger is performed before the door it opens is walked: {path:#}");
+    assert!(
+        w < exit,
+        "the trigger is performed before the door it opens is walked: {path:#}"
+    );
     steps[w].clone()
 }
 
@@ -520,6 +519,25 @@ fn a_when_trigger_over_entry_atoms_is_performed_and_refused_as_an_objective_is()
     println!("{code}: {m}");
     assert_eq!(code, "DW1090");
     assert!(m.contains("trigger/w"), "{m}");
+
+    // Two plates for one body: the path's own step cannot be built, and the
+    // plan is refused as for an objective — never a trigger skipped.
+    let dir = library("trigger-two-plates", |s| {
+        plate(s, PLATE);
+        plate(s, PLATE_B);
+    });
+    let prefabs = delvec::compiler::registry::PrefabRegistry::load_dir(&dir).unwrap();
+    let c = trigger_campaign(&[PRESSED, PRESSED_B], SAID);
+    let Err(e) = delvec::compiler::plan::Plan::build(&c, &prefabs) else {
+        panic!("two plates for one body planned");
+    };
+    println!("{}: {}", e.failure.code, e.failure.message);
+    assert_eq!(e.failure.code.to_string(), "DW0850");
+    assert!(
+        e.failure.message.contains("trigger/w"),
+        "{}",
+        e.failure.message
+    );
 }
 
 /// spec-0148 §7.2 with §4.2: **a `when` trigger whose bundle opens the way by
@@ -561,7 +579,11 @@ fn a_when_trigger_that_opens_the_way_by_a_content_line_is_performed() {
     println!("functions announcing `trigger/w`: {fired}");
     assert!(fired > 0, "no fired marker for the performed trigger");
     // The line deleted: nothing opens the door.
-    let (code, m) = message(try_build(&campaign("say nothing\n"), &dir, &inputs("say nothing\n")));
+    let (code, m) = message(try_build(
+        &campaign("say nothing\n"),
+        &dir,
+        &inputs("say nothing\n"),
+    ));
     println!("{code}: {m}");
     assert_eq!(code, "DW0317");
 }

@@ -716,7 +716,7 @@ pub(super) fn env_trigger_fns(
         // id as the token, broadcast before any effect can teleport or end the
         // delve. Only a trigger a path could perform carries one
         // (`plan::trigger_may_be_performed`), so no other bundle moves a byte.
-        if plan::trigger_may_be_performed(t) {
+        if plan::trigger_may_be_performed(plan.campaign, t) {
             body.push(format!(
                 "tellraw @a {}",
                 json!({

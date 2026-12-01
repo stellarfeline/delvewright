@@ -3815,7 +3815,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   `{"action":"trigger","trigger":"trigger/…","on":"strike"|"use"|"approach"|"step"|"strike-npc","pos":[x,y,z]}`
   plus `anchor` (every kind but `strike-npc`), `npc` (`strike-npc` only) and
   `range` (`approach` only). A trigger is performed when its bundle **opens a
-  way** (`open-gate` / `open-way`) — at the first path step where its
+  way** (`open-gate` / `open-way`, or a `run` whose function, run once from the
+  bundle, reaches a line of `content/` that writes blocks — `Campaign::space_runs`,
+  read at load; which cells it opens is read at the build) — at the first path step where its
   `requires_flags` hold, none of its `forbids_flags` is set, and the party is in
   the area its target stands in — or when it **pays a flag debt**
   (`Flow::trigger_debts`) — at that same point if it comes no later than the step
@@ -3831,6 +3833,10 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   range for `approach`, never a command — and passes only on the trigger's fired
   marker `[dw:complete <campaign> trigger/<id>]`, which every trigger whose bundle
   opens a way or sets a flag broadcasts first thing (`plan::trigger_may_be_performed`).
+  A `when` trigger over entry atoms (spec-0148 §7.2) is performed where the
+  party is in the area of its first block, its step carrying `sets` as a `when`
+  objective's does; a step the plan cannot build for it (two plates for one body)
+  is `DW0850`, as for an objective.
   The bot walks onto the anchor cell; a player need not, so a walk-fired trigger
   (`approach`, `step`) performed for a flag debt is proved entered by every walk
   from the position before it to the step that reads the flag (`DW1044`, the
