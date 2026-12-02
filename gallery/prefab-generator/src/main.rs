@@ -5452,9 +5452,19 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
     },
 ];
 
-/// The long hall's region anchors: `(name, from, to, block, note)`, inclusive
-/// local corners. A region with a `block` is a gate the world holds shut.
-const LONG_HALL_REGIONS: &[(&str, [i32; 3], [i32; 3], Option<&str>, &str)] = &[
+/// One region anchor: `(name, from, to, block, note)`, inclusive local
+/// corners.
+type RegionRow = (
+    &'static str,
+    [i32; 3],
+    [i32; 3],
+    Option<&'static str>,
+    &'static str,
+);
+
+/// The long hall's region anchors. A region with a `block` is a gate the world
+/// holds shut.
+const LONG_HALL_REGIONS: &[RegionRow] = &[
     (
         "anchor/works-vault-door",
         [5, 1, LONG_HALL_VAULT_Z],
