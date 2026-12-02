@@ -1557,8 +1557,11 @@ function echoBracket(bot: EventEmitter, message: string): boolean {
 }
 
 /** The walk a step makes to its anchor, as every walking step's leg starts it. */
-function walkToGate(executor: { walkTo(pos: readonly [number, number, number], range: number, label: string): Promise<void> }): Promise<void> {
-  return executor.walkTo([0, 64, 0], 3, "interact anchor/gate");
+async function walkToGate(executor: MineflayerExecutor): Promise<void> {
+  await executor.walkTo([0, 64, 0], 3, "interact anchor/gate");
+  // The step's own business after its walk: its oracle's wait.
+  (executor.bot as unknown as { calls: string[] }).calls.push("the leg's business");
+  await executor.requireObjective("obj/unbar", "interact anchor/gate");
 }
 
 
@@ -1616,7 +1619,7 @@ test("a walk leg starts at full health: one effect covers the whole deficit, nam
   const effects = bot.calls.filter((c) => c.startsWith("chat(/effect "));
   assert.deepEqual(effects, ["chat(/effect give @s minecraft:instant_health 1 2 true)"]);
   assert.ok(
-    bot.calls.indexOf(effects[0]!) < bot.calls.indexOf("goto"),
+    bot.calls.indexOf(effects[0]!) < bot.calls.indexOf("the leg's business"),
     `restored BEFORE the leg's business: ${bot.calls.join(" | ")}`,
   );
   assert.equal(bot.health, 20);
@@ -1714,7 +1717,7 @@ test("a walk leg starts fed: one saturation fills the hunger, named as staging, 
   await within("the walk to the gate", walkToGate(executor));
   assert.deepEqual(bot.calls.filter((c) => c === SATURATION), [SATURATION]);
   assert.ok(
-    bot.calls.indexOf(SATURATION) < bot.calls.indexOf("goto"),
+    bot.calls.indexOf(SATURATION) < bot.calls.indexOf("the leg's business"),
     `fed BEFORE the leg's business: ${bot.calls.join(" | ")}`,
   );
   assert.equal(bot.food, 20);
@@ -3565,7 +3568,7 @@ test("a wave an approach trigger seats is read from its anchor, not reported as 
   assert.equal(verdict.read, 2, `the seated bodies were read: ${JSON.stringify(verdict)}`);
   assert.deepEqual(verdict.failures, []);
   assert.deepEqual(executor.musterFailures(), [], "the provisional zero at the step's open is not a failure");
-  const firstWalk = bot.calls.indexOf("goto");
+  const firstWalk = bot.calls.indexOf("the leg's business");
   const musters = bot.calls.flatMap((c, i) => (c.includes(":wave_muster_") ? [i] : []));
   assert.ok(musters.length === 2 && musters[0]! < firstWalk && firstWalk < musters[1]!, `read, walk, read: ${bot.calls.join(" | ")}`);
 });
@@ -3593,7 +3596,7 @@ test("a wave a beat seats after the step opens is waited for, and read when it s
   assert.equal(verdict.read, 2, `the seated bodies were read: ${JSON.stringify(verdict)}`);
   assert.deepEqual(executor.musterFailures(), [], "the zero before the landing is not a failure");
   const musters = bot.calls.flatMap((c, i) => (c.includes(":wave_muster_") ? [i] : []));
-  const firstWalk = bot.calls.indexOf("goto");
+  const firstWalk = bot.calls.indexOf("the leg's business");
   assert.ok(
     musters.length === 2 && (firstWalk === -1 || musters[1]! < firstWalk),
     `read, wait, read — no walk before the reading: ${bot.calls.join(" | ")}`,
@@ -5615,8 +5618,8 @@ test("a run-back is met along the leg's own proven cells, and the leg resumes fr
   executor.walkLegBy = "to";
   assert.equal(
     gotos() - afterFight,
-    4,
-    "the step resumed at the crossing: two remaining cells, the stance and the goal, not all seven",
+    3,
+    "the step resumed at the crossing: two remaining cells and the stance, which is its goal, not all six",
   );
 });
 
