@@ -354,6 +354,13 @@ impl Verdict {
                 "a block: every line to {} crosses a solid block first",
                 target.thing.describe()
             ),
+            Verdict::NoFace if target.pressed.as_ref().is_some_and(|p| p.boxes.is_empty()) => {
+                format!(
+                    "nothing: {} holds `{}`, which has no outline a click can land on",
+                    target.thing.describe(),
+                    target.pressed.as_ref().map_or("", |p| p.state.as_str())
+                )
+            }
             Verdict::NoFace => {
                 let (state, faces, below) = target.pressed.as_ref().map_or_else(
                     || (String::new(), String::new(), None),
@@ -644,8 +651,8 @@ fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// **The points a use on a pressed block is aimed at**, with the face each
 /// lies on: on every face of every box of the outline that the use takes
 /// effect on and that is turned toward the eye, the interior points of a
-/// [`GRID`] grid over it, centre first, cut at the height the use must be hit
-/// below.
+/// [`GRID`] grid over it, centre first, then its point nearest the eye, cut at
+/// the height the use must be hit below.
 /// The faces are tried most turned toward the eye first (ties in the
 /// protocol's face order, then box order).
 /// The divisions of a face's side [`face_aims`] samples it at.
@@ -712,7 +719,16 @@ fn face_aims(p: &Pressed, e: [f64; 3], floor: f64) -> Vec<([f64; 3], &'static st
                 }
             }
             grid.sort_by_key(|(d, _)| *d);
-            let pts: Vec<[f64; 3]> = grid.into_iter().map(|(_, q)| q).collect();
+            let mut pts: Vec<[f64; 3]> = grid.into_iter().map(|(_, q)| q).collect();
+            // Last, the face's point nearest the eye, a hundredth inside its
+            // edges: a face whose only part within reach is a sliver along
+            // its near edge is met there.
+            let mut near = mid;
+            for i in [a, c] {
+                let m = (0.01f64).min((hi[i] - lo[i]) / 4.0);
+                near[i] = e[i].clamp(lo[i] + m, hi[i] - m);
+            }
+            pts.push(near);
             let to = [0, 1, 2].map(|i| e[i] - mid[i]);
             let cos = out / (to[0] * to[0] + to[1] * to[1] + to[2] * to[2]).sqrt();
             faces.push((cos, fi, k, pts));
