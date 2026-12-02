@@ -6,6 +6,7 @@ mod ancestors;
 mod drive;
 mod establish;
 mod mock;
+pub mod perform;
 mod pursuers;
 mod region;
 mod triggers;
@@ -17,7 +18,7 @@ pub use establish::{
 };
 pub use mock::mock_function;
 pub(crate) use mock::path_mocks;
-pub use pursuers::{DW_DESPAWN_BEFORE_ARRIVAL, DespawnBinding, FreeBodyKey, Pursuer};
+pub use pursuers::{DW_DESPAWN_BEFORE_ARRIVAL, DespawnBinding, FreeBodyKey, Pursuer, made_key};
 pub(crate) use pursuers::{
     check_courses_started, check_despawns_follow_arrivals, check_outrun_loose,
     check_ridden_vehicles_stand, free_bodies_by_step, pursuers_by_step, walk_modes,
@@ -293,6 +294,11 @@ pub enum Step {
         /// The one of them a clause reads in the main hand, where one does:
         /// what the party holds in the hand.
         hand: Option<String>,
+        /// **Each block the party sets for it** (spec-0148 §7.2), in clause
+        /// order: an entry atom whose value an act attains — a use, a shot,
+        /// or a touch the stand's box takes in. An atom that holds as the cell
+        /// is assembled owes no row.
+        sets: Vec<EntrySet>,
     },
     /// Assert a scoreboard objective value.
     AssertComplete {
@@ -301,6 +307,42 @@ pub enum Step {
         /// Expected value.
         value: i32,
     },
+}
+
+/// **One block a `when` step sets** (spec-0148 §7.2): the cell, the block,
+/// the input the party makes there, the property and the value it sets, and
+/// how the value holds. A `use` or a `shot` is made from a stance the build
+/// fixes ([`EntrySet::stance_key`]); a `touch` is made by standing in the
+/// step's place, which the cell's box is part of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntrySet {
+    /// The anchor the clause names.
+    pub anchor: String,
+    /// The block's cell.
+    pub cell: [i32; 3],
+    /// The block id, namespaced.
+    pub block: String,
+    /// The input the party makes.
+    pub input: delvewright_dsl::blockshape::PlayerInput,
+    /// The property set.
+    pub property: String,
+    /// The value it is set to.
+    pub value: String,
+    /// How the value holds.
+    pub hold: delvewright_dsl::blockshape::Hold,
+}
+
+impl EntrySet {
+    /// The key a row's stance is fixed under in [`Plan::act_stances`]: the
+    /// step's own id and the row's index.
+    pub fn stance_key(of: &WhenOf, k: usize) -> String {
+        format!("{}#set-{k}", of.id())
+    }
+
+    /// Whether the value holds only for a stated number of ticks.
+    pub fn lapses(&self) -> bool {
+        matches!(self.hold, delvewright_dsl::blockshape::Hold::Lapses(_))
+    }
 }
 
 /// **What a `when` step waits for** (spec-0145 §5.2, §5.3): one objective
@@ -792,9 +834,25 @@ fn choices_before(
 ///   its steps resolved, and the grant the harness applies whole until it can
 ///   perform one. A format-20 bot would refuse the kind.
 ///
+/// * `22` — a `when` step carries `sets` (spec-0148 §7.2): each block the
+///   party sets for its condition, in order — `{cell, block, input,
+///   property, value, hold, stand?}` — then the cell to stand in. The
+///   harness makes each `use` and `shot` from its `stand` before it goes to
+///   the step's own, and a value that `lapses` from the step's own stand; a
+///   `touch` is the stand. A format-21 bot would refuse the key.
+///
+/// * `23` — the `perform` step (spec-0150 §3, [`perform`]): `{of, given,
+///   steps, passes, tries}`, each of `steps` an input of the alphabet with
+///   its stance, target, point, face and stack resolved. The `play` step
+///   becomes one, with no `grant` and no `transport`; and every step of a
+///   kind whose acts are inputs — `reach`, `interact`, `trigger`, `expire`,
+///   `when` with its rows, `ride`, and a `collect` gathered by a use on a
+///   body — is written as one at its own index, so no exported index moves.
+///   A format-22 bot would refuse the kind.
+///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.
-pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 21;
+pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 23;
 
 impl<'a> Plan<'a> {
     /// The EXECUTABLE critical path of one enumerated branch (spec-0025 §3).
@@ -868,16 +926,29 @@ impl<'a> Plan<'a> {
         cp: &CriticalPath,
     ) -> (RegionEvents, BTreeMap<usize, BTreeSet<usize>>) {
         let mut firings = Vec::new();
+        let mut runs = Vec::new();
         let mut region_events = collect_region_events(
             self.campaign,
             &self.anchors,
             &cp.firing,
             &self.ways,
-            &mut firings,
+            (&mut firings, &mut runs),
         );
         // spec-0134 §6: a by-effect batch's cells, dated at this branch's own
         // `apply-edits` firings.
         region_events.extend(edit_events(&firings, &self.edit_writes));
+        // spec-0148 §4.2: what the content writes, dated at this branch's own
+        // `run` firings.
+        let (authored, unleaned) = if self.authored.is_empty() {
+            (Vec::new(), Vec::new())
+        } else {
+            authored_events(
+                &runs,
+                &self.authored,
+                &crate::compiler::authored::space::known_regions(self),
+            )
+        };
+        region_events.extend(authored);
         region_events.extend(self.shortcuts.iter().map(|sc| {
             RegionEvent::forced(sc.gate_region, RegionWrite::of_block(&sc.gate_block), 0)
         }));
@@ -892,13 +963,18 @@ impl<'a> Plan<'a> {
             &ride_steps(&cp.steps),
             cp.steps.len(),
         );
-        (
-            with_loop_exercises(
-                region_events_of(self.campaign, region_events, &cp.firing, &self.npcs),
-                &cp.loops,
-            ),
-            ancestors,
-        )
+        let mut events = with_loop_exercises(
+            region_events_of(self.campaign, region_events, &cp.firing, &self.npcs),
+            &cp.loops,
+        );
+        events.unleaned = unleaned;
+        events.frames = self.authored.frames();
+        // spec-0148 §6.2: what the world's blocks do by themselves, derived
+        // once at the build, framed on this branch as on every path.
+        events.frames.extend(derived_frames(&self.frames));
+        // spec-0148 §8.4: where a solid body the content makes may stand.
+        events.frames.extend(self.body_frames.iter().cloned());
+        (events, ancestors)
     }
 
     /// Whether a gate firing at critical-path step `g` is guaranteed to have fired
@@ -1249,9 +1325,21 @@ fn when_box(
     anchors: &AnchorTable,
     of: &WhenOf,
     places: &[String],
+    plates: &[(String, [i32; 3])],
 ) -> Result<Option<crate::compiler::region_fill::Region>, PlanError> {
     let what = when_words(of);
     let mut acc: Option<crate::compiler::region_fill::Region> = None;
+    // spec-0148 §7.2: a value that holds only while a body stays in the
+    // block's cell is one more box the one body stands in.
+    for (_, c) in plates {
+        acc = Some(match acc {
+            None => (*c, *c),
+            Some((a, b)) => (
+                std::array::from_fn(|i| a[i].max(c[i])),
+                std::array::from_fn(|i| b[i].min(c[i])),
+            ),
+        });
+    }
     for p in places {
         let (lo, hi) = crate::compiler::authored::names::place_box(campaign, areas, anchors, p)
             .map_err(|why| {
@@ -1284,6 +1372,9 @@ fn when_box(
                 places
                     .iter()
                     .map(|p| format!("`{p}`"))
+                    .chain(plates.iter().map(|(a, c)| {
+                        format!("the cell {c:?} of the block at `{a}`, which holds only while a body stays on it")
+                    }))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -1313,7 +1404,13 @@ pub(super) fn when_step(
     condition: &delvewright_dsl::ConditionId,
 ) -> Result<Step, PlanError> {
     let places = crate::compiler::condition::places_of(campaign, Some(condition));
-    let place = when_box(campaign, areas, anchors, &of, &places)?;
+    let sets = entry_sets(campaign, anchors, &of, condition)?;
+    let plates: Vec<(String, [i32; 3])> = sets
+        .iter()
+        .filter(|s| s.input == delvewright_dsl::blockshape::PlayerInput::Touch)
+        .map(|s| (s.anchor.clone(), s.cell))
+        .collect();
+    let place = when_box(campaign, areas, anchors, &of, &places, &plates)?;
     Ok(Step::When {
         of,
         place,
@@ -1328,7 +1425,75 @@ pub(super) fn when_step(
         hand: crate::compiler::condition::hand_items_of(campaign, Some(condition))
             .into_iter()
             .next(),
+        sets,
     })
+}
+
+/// **The blocks a `when` step sets** (spec-0148 §7.2): each entry atom of
+/// `condition` whose value an act attains, with its cell, in clause order.
+/// The momentary rule: a condition's `while` entries and its places share
+/// one body's cell ([`when_box`]), and at most one of its entries `lapses` —
+/// pressed from that cell — so a second is `DW0850`: one body cannot hold
+/// two such values at once.
+fn entry_sets(
+    campaign: &Campaign,
+    anchors: &AnchorTable,
+    of: &WhenOf,
+    condition: &delvewright_dsl::ConditionId,
+) -> Result<Vec<EntrySet>, PlanError> {
+    let Some(read) = delvewright_dsl::Conditions::of(campaign).get(condition) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for e in read.entries() {
+        let Some((input, hold)) = e.act() else {
+            continue;
+        };
+        let cell = anchors
+            .iter()
+            .find_map(|((_, n), r)| match r {
+                ResolvedAnchor::Point { pos, .. } if *n == e.anchor => Some(*pos),
+                _ => None,
+            })
+            .ok_or_else(|| {
+                PlanError::new(
+                    crate::compiler::authored::DW_NAME_UNRESOLVED,
+                    format!(
+                        "{} waits on the block at `{}`, which no placed piece provides as a point",
+                        when_words(of),
+                        e.anchor
+                    ),
+                )
+            })?;
+        out.push(EntrySet {
+            anchor: e.anchor.clone(),
+            cell,
+            block: e.block.clone(),
+            input,
+            property: e.property.clone(),
+            value: e.value.clone(),
+            hold,
+        });
+    }
+    let lapsing: Vec<&EntrySet> = out.iter().filter(|s| s.lapses()).collect();
+    if lapsing.len() > 1 {
+        return Err(PlanError::new(
+            crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
+            format!(
+                "{} needs {} at once, and each holds its value only for a few ticks after it is \
+                 pressed: one body presses one and stands where it is, so the condition never \
+                 holds for one member. Keep one such block in the condition, or use blocks \
+                 that stay set",
+                when_words(of),
+                lapsing
+                    .iter()
+                    .map(|s| format!("`{}` at `{}`", s.block, s.anchor))
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+            ),
+        ));
+    }
+    Ok(out)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1447,7 +1612,7 @@ pub(super) fn build_critical_path(
     }
     // The environment triggers this path performs, keyed by the path step each
     // is performed in front of. See [`path_triggers`].
-    let due = path_triggers(campaign, areas, anchors, flow, path, &flags_at, &begun);
+    let due = path_triggers(campaign, areas, anchors, flow, path, &flags_at, &begun)?;
     // Every flag each trigger is performed to pay, and the objective that
     // reads it: a flag whose `set-flag` waits on a numeric term is credited
     // only once the presses that make the term hold are on the path (`DW1080`).

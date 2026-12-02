@@ -1,0 +1,13 @@
+{
+  "code": "DW0850",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/conditions/10/test/-",
+      "value": "if block {{pos:anchor/works-plate-b}} minecraft:stone_pressure_plate[powered=true]"
+    }
+  ],
+  "units": [],
+  "why": "The plate objective's condition asks for both plates at once. A plate holds only while a body stands on it, and one body cannot stand on two plates two cells apart. Refused naming both. It declares no unit."
+}

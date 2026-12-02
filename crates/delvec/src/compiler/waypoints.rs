@@ -30,7 +30,9 @@ const PLAYER_OCCUPANCY: i32 = 2;
 /// its destination anchor.
 ///
 /// `listening` is the world's sculk sensors and shriekers and `sneak` the
-/// path's per-step stealth hint (indexed by a leg's `to_step`): a leg that sets
+/// crouch of each leg, one per leg of `routes` (a leg walked to a crouched
+/// step, or a play's leg between a `sneak` held and its release, spec-0150 §3;
+/// [`crate::compiler::nav::exported_legs`]): a leg that sets
 /// a sensor off carries `vibrations` (spec-0100 §4.6).
 /// How much farther than its `range` from an approach trigger's point the
 /// bot's body may stand off a proven route cell and still spring it: the body
@@ -116,6 +118,7 @@ pub fn waypoints_json(
     sneak: &[bool],
     jumps: &[crate::compiler::nav::ProvenJump],
 ) -> Value {
+    debug_assert_eq!(sneak.len(), routes.len(), "one crouch per leg");
     let gates: Vec<([i32; 3], [i32; 3])> = plan
         .timed_gates
         .iter()
@@ -123,7 +126,8 @@ pub fn waypoints_json(
         .collect();
     let legs: Vec<Value> = routes
         .iter()
-        .map(|leg| {
+        .enumerate()
+        .map(|(k, leg)| {
             // Force-keep the gate mouth cells alongside the use-gate cells, so the
             // hop that actually crosses a clocked span is SHORT (see
             // [`gate_mouth_cells`]).
@@ -165,7 +169,7 @@ pub fn waypoints_json(
             keep.extend(leg.water.iter().copied());
             // spec-0132 §5.2: on a sneak leg, the moves a crouched body cannot
             // make — both ends kept, so the hop between them is the move.
-            let sneaking = sneak.get(leg.to_step).copied().unwrap_or(false);
+            let sneaking = sneak.get(k).copied().unwrap_or(false);
             let ups = if sneaking {
                 stand_ups(&leg.cells, &leg.climbs, &taken)
             } else {

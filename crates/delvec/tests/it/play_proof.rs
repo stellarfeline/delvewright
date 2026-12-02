@@ -4,7 +4,7 @@
 //! (`DW1162`), every item in supply (`DW0204`) — and the build names the
 //! premise by its hash, writes `validation/plays.json`, prints the binding
 //! and `premises:` lines, and writes the `play` step of the exported path at
-//! format 21 in front of the `when` step it is for.
+//! the current format in front of the `when` step it is for.
 //!
 //! Every campaign is the hello-world fixture (via `cond_campaign`): the
 //! keeper's room, its barred door the keeper's word opens, the exit past it.
@@ -145,7 +145,7 @@ fn green(name: &str, play: Value, clause: &str, edit: impl FnOnce(&mut Value)) -
 /// **The proofs hold on the green campaign** and the build writes what it
 /// owes: one premise, one performance with a stance and a target per step
 /// that stands, the binding line and the `premises:` line, and the `play`
-/// step in front of the `when` step it is for, at format 21.
+/// step in front of the `when` step it is for, at the current format.
 #[test]
 fn a_play_is_proven_where_it_is_performed() {
     let b = green("green", the_play(), CLAUSE, |_| {});
@@ -204,21 +204,36 @@ fn a_play_is_proven_where_it_is_performed() {
     assert!(items.iter().all(|i| i["source"] == "kit"), "{items:#?}");
     println!("performance: {perf:#}");
 
-    // The export (spec-0147 §9): format 21, the `play` step in front of the
-    // `when` step it is for, its premise the record's.
-    assert_eq!(b.path["format_version"], 21);
+    // The export (spec-0150 §3): the current format, the play's `perform`
+    // step in front of the `when` step it is for — itself a `perform` step of
+    // the verb — its premise the record's, with no grant and no transport.
+    assert_eq!(
+        b.path["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
+    );
     let steps = b.path["steps"].as_array().unwrap();
     let at = steps
         .iter()
-        .position(|s| s["action"] == "play")
+        .position(|s| s["action"] == "perform" && s["of"]["play"].is_string())
         .unwrap_or_else(|| panic!("no play step: {:#}", b.path));
     let s = &steps[at];
-    assert_eq!(steps[at + 1]["action"], "when");
-    assert_eq!(steps[at + 1]["objective"], "obj/exit");
-    assert_eq!(s["premise"], hash);
-    assert_eq!(s["for"], json!({"objective": "obj/exit"}));
-    assert_eq!(s["grant"]["function"], "hello-world:complete_o_exit");
+    assert_eq!(steps[at + 1]["action"], "perform");
+    assert_eq!(
+        steps[at + 1]["of"],
+        json!({"verb": "when", "id": "obj/exit"})
+    );
+    assert_eq!(steps[at + 1]["passes"], json!([{"complete": "obj/exit"}]));
+    assert_eq!(s["of"]["play"], "play/run-the-laps");
+    assert_eq!(s["of"]["premise"], hash);
+    assert_eq!(s["of"]["for"], json!({"objective": "obj/exit"}));
+    assert!(
+        s.get("grant").is_none() && s.get("transport").is_none(),
+        "{s}"
+    );
+    assert_eq!(s["tries"], 1);
     assert_eq!(s["given"][0]["objective"], "dw.f_talked");
+    assert_eq!(s["passes"][0]["within"], 20);
+    assert_eq!(s["passes"][0]["holds"][0]["objective"], "dw.c_raced");
     assert!(s.get("play_slot").is_none(), "{s}");
     assert!(s["pursuers"].is_array(), "{s}");
     let kinds: Vec<&str> = s["steps"]
@@ -228,6 +243,19 @@ fn a_play_is_proven_where_it_is_performed() {
         .map(|x| x["do"].as_str().unwrap())
         .collect();
     assert_eq!(kinds, ["go", "look", "hold", "use-block", "wait"]);
+    // Every act with a target carries the point it lands on, an act on a
+    // block the face, and the item its predicate.
+    let use_block = &s["steps"][3];
+    assert!(
+        use_block["aim"].is_array() && use_block["face"].is_string(),
+        "{use_block}"
+    );
+    assert_eq!(use_block["match"], "minecraft:iron_sword");
+    assert!(s["steps"][1]["aim"].is_array(), "{s}");
+    assert!(
+        s["steps"][1]["target"]["kind"].is_string(),
+        "the look's body: {s}"
+    );
     println!("exported: {s:#}");
 
     // The manifest lists the five codes, so the gate owes the record.
@@ -242,7 +270,7 @@ fn a_play_is_proven_where_it_is_performed() {
     // a site every bump edits by hand (`tools/lib/version_sites.py`), so the
     // fixture holds the echo's name in its place and the echo is asserted here.
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../harness/test/fixtures/critical-path-format-21-built.json");
+        .join("../../harness/test/fixtures/critical-path-format-23-play.json");
     let mut path = b.path.clone();
     assert_eq!(
         path["version"],
@@ -257,7 +285,7 @@ fn a_play_is_proven_where_it_is_performed() {
     let have = std::fs::read_to_string(&fixture).unwrap_or_default();
     assert!(
         have == want,
-        "harness/test/fixtures/critical-path-format-21-built.json is not this build's path; \
+        "harness/test/fixtures/critical-path-format-23-play.json is not this build's path; \
          rebuild it with DELVEC_BLESS=1"
     );
 }
@@ -453,7 +481,7 @@ fn the_premise_moves_on_its_members_only() {
 
 /// **No play, no premise** (spec-0147 §6, §8): the hello-world campaign
 /// prints both lines with zeroes and writes the record with no row; its
-/// critical path is format 21 with no `play` step.
+/// critical path is the current format with no `play` step.
 #[test]
 fn a_campaign_with_no_play_states_zero() {
     let dir = crate::content_copy::campaign("proof-none", &[]);
@@ -477,7 +505,10 @@ fn a_campaign_with_no_play_states_zero() {
         .unwrap();
     println!("{line}");
     assert!(line.contains("0 play(s)") && line.contains("performed at 0 site(s) on 0 path(s)"));
-    assert_eq!(b.path["format_version"], 21);
+    assert_eq!(
+        b.path["format_version"],
+        delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
+    );
     assert!(!b.path.to_string().contains("\"play\""));
 }
 
@@ -552,8 +583,11 @@ fn the_window_belongs_to_the_box() {
     // the `when` step the play is for.
     let steps = open.path["steps"].as_array().unwrap();
     let at = |pred: &dyn Fn(&Value) -> bool| steps.iter().position(pred);
-    let play = at(&|s| s["action"] == "play").expect("a play step");
-    let scoop = at(&|s| s["objective"] == "obj/scoop").expect("the scoop's step");
+    let play =
+        at(&|s| s["action"] == "perform" && s["of"]["play"].is_string()).expect("a play step");
+    let scoop =
+        at(&|s| crate::common::id_of(s) == Some("obj/scoop") || s["of"]["id"] == "obj/scoop")
+            .expect("the scoop's step");
     assert!(
         play < scoop,
         "the scoop is taken after the play: {:#}",

@@ -1,0 +1,12 @@
+{
+  "code": "DW1171",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# A block set at a coordinate written as numbers.\nsetblock 10 64 10 minecraft:stone\n"
+    }
+  ],
+  "units": [],
+  "why": "A function sets a block at a place written as three numbers. A coordinate is the compiler's, so the line is refused where it stands; the repair is a name from `delvec names`. It declares no unit."
+}

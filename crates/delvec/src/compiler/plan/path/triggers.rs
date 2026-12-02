@@ -48,10 +48,10 @@ pub(super) fn path_triggers(
     path: &crate::compiler::flow::Playthrough,
     flags_at: &[BTreeSet<String>],
     begun: &BTreeSet<String>,
-) -> BTreeMap<usize, Vec<Step>> {
+) -> Result<BTreeMap<usize, Vec<Step>>, PlanError> {
     let mut out: BTreeMap<usize, Vec<Step>> = BTreeMap::new();
     if path.steps.is_empty() {
-        return out;
+        return Ok(out);
     }
     // The triggers scheduled for the way they open and nothing else: once
     // each, no flag debt, no entry deed.
@@ -61,7 +61,7 @@ pub(super) fn path_triggers(
     let mut opens: BTreeSet<&str> = BTreeSet::new();
     for_each_gate_effect(campaign, &mut |site, e| {
         if let EffectRoot::Trigger(t) = site.root
-            && opens_a_way(e)
+            && opens_a_way(campaign, e)
         {
             opens.insert(t.id.as_str());
         }
@@ -242,11 +242,12 @@ pub(super) fn path_triggers(
             }
         };
         let last = reader.unwrap_or(path.steps.len() - 1);
-        // A `when` act whose condition names no place and no census is done
-        // wherever the party stands.
+        // A `when` act whose condition names no place, no census and no
+        // block a member sets is done wherever the party stands.
         let anywhere = t.on.when_condition().is_some()
             && crate::compiler::condition::trigger_censuses(campaign, t).is_empty()
-            && crate::compiler::condition::places_of(campaign, t.on.when_condition()).is_empty();
+            && crate::compiler::condition::places_of(campaign, t.on.when_condition()).is_empty()
+            && entry_anchor(campaign, t).is_none();
         let in_area = |si: usize| {
             enabled(si) && (anywhere || target(si).is_some_and(|(a, _)| a == area_of(si)))
         };
@@ -266,15 +267,16 @@ pub(super) fn path_triggers(
             if !anywhere && target(si).is_none() {
                 continue;
             }
-            let Ok(step) = super::when_step(
+            // spec-0148 §7.2: the step the path performs is refused as a
+            // `when` objective's is — two plates for one body, two values
+            // that lapse — never skipped for a refusal nobody reads.
+            let step = super::when_step(
                 campaign,
                 areas,
                 anchors,
                 super::WhenOf::Trigger(t.id.as_str().to_string()),
                 condition,
-            ) else {
-                continue;
-            };
+            )?;
             let times = if deed.is_some() {
                 1
             } else {
@@ -320,7 +322,7 @@ pub(super) fn path_triggers(
             });
         }
     }
-    opening_performed(campaign, flow, path, out, &for_the_way)
+    Ok(opening_performed(campaign, flow, path, out, &for_the_way))
 }
 
 /// **A trigger performed for its way opens it where it is performed**: `due`
@@ -358,7 +360,7 @@ fn opening_performed(
     let mut openings: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for_each_gate_effect(campaign, &mut |site, e| {
         if let EffectRoot::Trigger(t) = site.root
-            && opens_a_way(e)
+            && opens_a_way(campaign, e)
         {
             openings
                 .entry(t.id.as_str())
@@ -408,7 +410,7 @@ fn fires_needed(campaign: &Campaign, t: &delvewright_dsl::EnvTrigger) -> usize {
     (0..t.effects.len())
         .filter(|&i| {
             let e = &t.effects[i];
-            opens_a_way(e) || matches!(e.verb, delvewright_dsl::Verb::SetFlag { .. })
+            opens_a_way(campaign, e) || matches!(e.verb, delvewright_dsl::Verb::SetFlag { .. })
         })
         .filter_map(|i| count_needed(campaign, t, i))
         .fold(1, usize::max)
@@ -468,7 +470,10 @@ pub(super) fn count_needed(
 /// (`super::drive`). The
 /// emitter broadcasts a fired marker from exactly these, so every `trigger`
 /// step has a line to pass on and no other trigger prints one.
-pub(crate) fn trigger_may_be_performed(t: &delvewright_dsl::EnvTrigger) -> bool {
+pub(crate) fn trigger_may_be_performed(
+    campaign: &Campaign,
+    t: &delvewright_dsl::EnvTrigger,
+) -> bool {
     fn carries(effs: &[QuestEffect]) -> bool {
         effs.iter().any(|e| {
             e.teleport().is_some()
@@ -483,21 +488,30 @@ pub(crate) fn trigger_may_be_performed(t: &delvewright_dsl::EnvTrigger) -> bool 
     if super::drive::pressable(t) && super::drive::writes_state_at_top(t) {
         return true;
     }
-    fn deep(effs: &[QuestEffect]) -> bool {
+    fn deep(campaign: &Campaign, effs: &[QuestEffect]) -> bool {
         effs.iter().any(|e| {
-            opens_a_way(e)
+            opens_a_way(campaign, e)
                 || matches!(e.verb, delvewright_dsl::Verb::SetFlag { .. })
                 || e.nested_effect_lists_labeled()
                     .into_iter()
-                    .any(|(_, _, list)| deep(list))
+                    .any(|(_, _, list)| deep(campaign, list))
         })
     }
-    deep(&t.effects)
+    deep(campaign, &t.effects)
 }
 
-/// Whether an effect opens a way on: an `open-gate` or an `open-way`.
-pub(super) fn opens_a_way(e: &QuestEffect) -> bool {
-    matches!(e.gate_region_write(), Some((_, false))) || e.way_write().is_some()
+/// **Whether an effect may open a way on**: an `open-gate` or an `open-way`,
+/// or a `run` whose function, run exactly once from its bundle, reaches a
+/// line of the campaign's own functions that writes the world's blocks
+/// (spec-0148 §4.2, [`Campaign::space_runs`]). Which cells such a line writes,
+/// and whether it opens them, is read at the build: the region model credits
+/// what it reads at the step the path performs the bundle, and nothing where
+/// the path does not.
+pub(crate) fn opens_a_way(campaign: &Campaign, e: &QuestEffect) -> bool {
+    matches!(e.gate_region_write(), Some((_, false)))
+        || e.way_write().is_some()
+        || matches!(&e.verb, delvewright_dsl::Verb::Run { function, .. }
+            if campaign.space_runs.contains(function.as_str()))
 }
 
 /// Where an NPC's body stands for the beat of quest `qid` — the cast ledger's
@@ -591,9 +605,9 @@ pub(in crate::compiler::plan) fn dialogue_fire_step(
 
 /// **Where a `when` trigger is performed** (spec-0145 §5.3): the area and
 /// cell of the box its condition's first census counts — a vehicle's riders
-/// excepted, whom only boarding places — or else of its first place; `None`
-/// for a condition that names neither, which is performed wherever the party
-/// stands.
+/// excepted, whom only boarding places — or else of its first place, or else
+/// of the first block a member sets (spec-0148 §7.2); `None` for a condition
+/// that names none of them, which is performed wherever the party stands.
 fn when_target(
     campaign: &Campaign,
     areas: &[AreaPlacement],
@@ -621,9 +635,18 @@ fn when_target(
         let b = crate::compiler::plan::zone_box_in(anchors, &k.region)?;
         return Some((area, centre(b)));
     }
-    let place = crate::compiler::condition::places_of(campaign, t.on.when_condition())
+    let Some(place) = crate::compiler::condition::places_of(campaign, t.on.when_condition())
         .into_iter()
-        .next()?;
+        .next()
+    else {
+        // spec-0148 §7.2: a block a member sets puts a body at the block —
+        // the area of its first entry atom, at its cell.
+        let a = entry_anchor(campaign, t)?;
+        return anchors.iter().find_map(|((area, n), r)| match r {
+            ResolvedAnchor::Point { pos, .. } if *n == a => Some((area.clone(), *pos)),
+            _ => None,
+        });
+    };
     let b = crate::compiler::authored::names::place_box(campaign, areas, anchors, &place).ok()?;
     let area = if place.starts_with("anchor/") {
         area_of_anchor(&place)?
@@ -631,4 +654,17 @@ fn when_target(
         place
     };
     Some((area, centre(b)))
+}
+
+/// The anchor of the first block a `when` trigger's condition waits on a
+/// member to set (spec-0148 §7.2): an entry atom an act attains, in clause
+/// order. `None` for a trigger of another kind, or a condition with none.
+fn entry_anchor(campaign: &Campaign, t: &delvewright_dsl::EnvTrigger) -> Option<String> {
+    let condition = t.on.when_condition()?;
+    delvewright_dsl::Conditions::of(campaign)
+        .get(condition)?
+        .entries()
+        .into_iter()
+        .find(|e| e.act().is_some())
+        .map(|e| e.anchor.clone())
 }

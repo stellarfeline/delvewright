@@ -160,9 +160,6 @@ function rig(opts: { blocks?: Vec3Tuple[]; bodies?: TrackedBody[]; walkStops?: s
         packets.push({ name: `control_${c}`, params: { state: s } });
       }
     },
-    async waitForTicks(n: number) {
-      packets.push({ name: "tick", params: { n } });
-    },
     _client: {
       write(name: string, params: Record<string, unknown>) {
         packets.push({ name, params });
@@ -392,11 +389,12 @@ test("a held use-item writes use_item with the body's look and its sequence, the
   const result = await run(r, { do: "use-item", granted: false, item: "minecraft:bow", match: "minecraft:bow", for: 21, facing: [5.5, 70, 0.5] });
   assert.equal(result.ends, "received");
   const order = r.packets.filter((p) => ["use_item", "server_ticks", "block_dig"].includes(p.name)).map((p) => p.name);
-  assert.deepEqual(order, ["use_item", "server_ticks", "block_dig"]);
+  // One game tick for the hand set, one for the turn to `facing`, then the use held for `for`.
+  assert.deepEqual(order, ["server_ticks", "server_ticks", "use_item", "server_ticks", "block_dig"]);
   const use = written(r.packets, "use_item")[0]!.params;
   assert.equal(use["hand"], 0);
   assert.equal(use["sequence"], 1);
-  assert.deepEqual(r.waits, [21]);
+  assert.deepEqual(r.waits, [1, 1, 21]);
   assert.deepEqual(written(r.packets, "block_dig")[0]!.params, { status: 5, location: { x: 0, y: 0, z: 0 }, face: 0, sequence: 0 });
   const rot = use["rotation"] as { x: number; y: number };
   assert.ok(rot.y < 0, "turned up toward `facing` before the use");
@@ -427,13 +425,14 @@ test("go walks the proven leg crouched while the sneak is held, and look turns f
   assert.deepEqual(written(r.packets, "look").at(-1)!.params, { force: true });
 });
 
-test("jump queues one jump for one physics tick; wait waits on the server's clock", async () => {
+test("jump holds one jump for one game tick of the server's clock; wait waits on the server's clock", async () => {
   const r = rig();
   assert.equal((await run(r, { do: "jump", granted: false })).ends, "sent");
-  const controls = r.packets.filter((p) => p.name === "control_jump" || p.name === "tick").map((p) => `${p.name}:${JSON.stringify(p.params)}`);
-  assert.deepEqual(controls.slice(0, 3), ['control_jump:{"state":true}', 'tick:{"n":1}', 'control_jump:{"state":false}']);
+  const controls = r.packets.filter((p) => p.name === "control_jump" || p.name === "server_ticks").map((p) => `${p.name}:${JSON.stringify(p.params)}`);
+  assert.deepEqual(controls.slice(0, 3), ['control_jump:{"state":true}', 'server_ticks:{"ticks":1}', 'control_jump:{"state":false}']);
+  assert.deepEqual(r.waits, [1]);
   assert.equal((await run(r, { do: "wait", granted: false, for: 40 })).ends, "performed");
-  assert.deepEqual(r.waits, [40]);
+  assert.deepEqual(r.waits, [1, 40]);
 });
 
 test("a granted go teleports, a granted act gives its stack whole, and neither makes an input", async () => {

@@ -432,6 +432,50 @@ pub fn stance(
     })
 }
 
+/// The six faces of a cell, in the order the protocol numbers them
+/// (`block_place.direction`): the names the exported `face` takes
+/// (spec-0150 §3).
+pub const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+
+/// **Where a click aimed at `aim` lands on `bx`, and the face it lands on**
+/// (spec-0150 §3): the point at which the ray from `eye` through `aim` enters
+/// the box, and the face of the box that point lies on, one of [`FACES`].
+/// `None` when the ray starts inside the box or never enters it — a click
+/// [`meets`] answered with `aim` always enters its target's box.
+pub fn lands(
+    world: &World,
+    eye: Eye,
+    bx: &BodyBox,
+    aim: [f64; 3],
+) -> Option<([f64; 3], &'static str)> {
+    let e = eye.point(world);
+    let t = entry(e, aim, bx)?;
+    if t <= 0.0 {
+        return None;
+    }
+    let d = [aim[0] - e[0], aim[1] - e[1], aim[2] - e[2]];
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    let p = [0, 1, 2].map(|i| e[i] + d[i] / len * t);
+    // The face is the one the point lies on: the axis whose plane it is
+    // nearest, on the side the eye is.
+    let mut best: Option<(f64, &'static str)> = None;
+    for (i, (lo_face, hi_face)) in [("west", "east"), ("down", "up"), ("north", "south")]
+        .into_iter()
+        .enumerate()
+    {
+        for (plane, face, outside) in [
+            (bx.lo[i], lo_face, e[i] < bx.lo[i]),
+            (bx.hi[i], hi_face, e[i] > bx.hi[i]),
+        ] {
+            let gap = (p[i] - plane).abs();
+            if outside && best.is_none_or(|(g, _)| gap < g) {
+                best = Some((gap, face));
+            }
+        }
+    }
+    best.map(|(_, f)| (p, f))
+}
+
 // ---------------------------------------------------------------------------
 // The scene a plan stands, and the agreement with the press proofs.
 // ---------------------------------------------------------------------------
@@ -890,6 +934,23 @@ mod tests {
             lo: [x + 0.5 - w / 2.0, y, z + 0.5 - w / 2.0],
             hi: [x + 0.5 + w / 2.0, y + h, z + 0.5 + w / 2.0],
         }
+    }
+
+    /// A click from the west at a block's centre lands on its west face, on
+    /// the plane of that face; from above, on its top.
+    #[test]
+    fn a_click_lands_on_the_face_toward_the_eye() {
+        let w = hall();
+        let cell = [5, 65, 4];
+        let bx = BodyBox::block(cell);
+        let aim = [5.5, 65.5, 4.5];
+        let (p, face) = lands(&w, Eye::Foot([3, 65, 4]), &bx, aim).unwrap();
+        assert_eq!(face, "west");
+        assert!((p[0] - 5.0).abs() < 1e-9, "{p:?}");
+        let (p, face) = lands(&w, Eye::At([5.5, 67.5, 4.5]), &bx, aim).unwrap();
+        assert_eq!(face, "up");
+        assert!((p[1] - 66.0).abs() < 1e-9, "{p:?}");
+        assert!(lands(&w, Eye::At([5.5, 65.5, 4.5]), &bx, aim).is_none());
     }
 
     #[test]

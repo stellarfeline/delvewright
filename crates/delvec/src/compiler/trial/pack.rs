@@ -457,8 +457,9 @@ fn aimed_cell(a: &Aimed) -> Option<[i32; 3]> {
     }
 }
 
-/// The give argument of a stack, every component included.
-fn give_arg(s: &delvewright_dsl::Stack) -> String {
+/// The give argument of a stack, every component included: the one writer
+/// a trial's hand-over and the exported `yields.give` (spec-0150 §3) share.
+pub(crate) fn give_arg(s: &delvewright_dsl::Stack) -> String {
     format!(
         "{}{} {}",
         delvewright_dsl::ns_item(&s.item),
@@ -633,6 +634,12 @@ pub fn watch(inp: &Inputs<'_>, play: &Play, perf: &Performance) -> Watch {
     for e in bundle {
         for (region, _, _) in plan::effect_writes(e, &plan.anchors, &plan.ways) {
             engine.push(region);
+        }
+        // A `run` is a write's sixth spelling (spec-0148 §4.2): what the
+        // campaign's own lines it reaches can lay is the engine's own here
+        // as the verb's is.
+        if let delvewright_dsl::Verb::Run { function, .. } = &e.verb {
+            engine.extend(plan.authored.boxes_under_run(function));
         }
     }
     let in_engine = |c: [i32; 3]| {

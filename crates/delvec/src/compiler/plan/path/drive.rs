@@ -834,7 +834,7 @@ pub(super) fn drive_presses(
             let opens = {
                 let mut any = false;
                 for e in &t.effects {
-                    e.visit_deep(&mut |x| any |= super::triggers::opens_a_way(x));
+                    e.visit_deep(&mut |x| any |= super::triggers::opens_a_way(campaign, x));
                 }
                 any
             };

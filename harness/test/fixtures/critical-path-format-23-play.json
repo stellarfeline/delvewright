@@ -1,0 +1,220 @@
+{
+  "campaign_id": "hello-world",
+  "format_version": 23,
+  "non_combatants": {
+    "ambiguous": [],
+    "examined": 1,
+    "kinds": [
+      "villager"
+    ],
+    "unbound": false
+  },
+  "steps": [
+    {
+      "action": "select-class",
+      "class": "class/wanderer",
+      "command": "/trigger dw.class set 1",
+      "pursuers": []
+    },
+    {
+      "action": "talk-to",
+      "command": "/trigger dw.dlg_keeper set 2",
+      "npc": "npc/keeper",
+      "objective": "obj/talk",
+      "pos": [
+        5,
+        65,
+        4
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "perform",
+      "given": [
+        {
+          "holder": "#party",
+          "max": 1,
+          "min": 1,
+          "negate": false,
+          "objective": "dw.f_talked"
+        }
+      ],
+      "of": {
+        "for": {
+          "objective": "obj/exit"
+        },
+        "play": "play/run-the-laps",
+        "premise": "189dc0cdc2b7aad9192be597100f2e7b0c598aec69a4b2c04ef23257c874c26d"
+      },
+      "passes": [
+        {
+          "holds": [
+            {
+              "holder": "#party",
+              "max": 1,
+              "min": 1,
+              "negate": false,
+              "objective": "dw.c_raced"
+            }
+          ],
+          "within": 20
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            2,
+            65,
+            5
+          ]
+        },
+        {
+          "aim": [
+            5.2,
+            66.039,
+            4.6
+          ],
+          "do": "look",
+          "granted": false,
+          "stand": [
+            2,
+            65,
+            5
+          ],
+          "target": {
+            "at": [
+              5.5,
+              65.0,
+              4.5
+            ],
+            "body": "@e[tag=dw_npc_keeper,type=!minecraft:interaction,limit=1]",
+            "box": {
+              "hi": [
+                5.8,
+                66.95,
+                4.8
+              ],
+              "lo": [
+                5.2,
+                65.0,
+                4.2
+              ]
+            },
+            "kind": "minecraft:villager"
+          }
+        },
+        {
+          "do": "hold",
+          "granted": false,
+          "item": "minecraft:iron_sword",
+          "match": "minecraft:iron_sword"
+        },
+        {
+          "aim": [
+            5.0,
+            64.966,
+            5.115
+          ],
+          "do": "use-block",
+          "face": "west",
+          "granted": false,
+          "item": "minecraft:iron_sword",
+          "match": "minecraft:iron_sword",
+          "stand": [
+            2,
+            65,
+            5
+          ],
+          "target": {
+            "area": {
+              "hi": [
+                10,
+                69,
+                10
+              ],
+              "lo": [
+                0,
+                64,
+                0
+              ]
+            },
+            "tile": [
+              5,
+              64,
+              5
+            ]
+          }
+        },
+        {
+          "do": "wait",
+          "for": 10,
+          "granted": false
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/exit",
+        "verb": "when"
+      },
+      "passes": [
+        {
+          "complete": "obj/exit"
+        }
+      ],
+      "pursuers": [],
+      "steps": [],
+      "tries": 1
+    },
+    {
+      "action": "assert-complete",
+      "pursuers": [],
+      "scoreboard": {
+        "objective": "dw.campaign",
+        "value": 1
+      }
+    }
+  ],
+  "story_bodies": {
+    "bodies": [],
+    "examined": 0
+  },
+  "version": "dsl_version",
+  "watchers": [
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 74,
+      "feet": [
+        5.5,
+        65.0,
+        4.5
+      ],
+      "home_yaw": -180.0,
+      "id": "npc/keeper",
+      "selector": "tag=dw_npc_keeper,tag=dw_npc",
+      "stands": [
+        [
+          5.5,
+          65.0,
+          4.5
+        ]
+      ],
+      "tag": "dw_npc_keeper",
+      "test_cell": [
+        5,
+        65,
+        5
+      ],
+      "test_yaw": 0.0,
+      "who": "nearest",
+      "within": 8
+    }
+  ]
+}

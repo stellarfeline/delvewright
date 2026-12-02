@@ -153,7 +153,7 @@ fn a_branch_only_crossing_emits_a_flag_gated_teleport() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| s["objective"] == "obj/bolt")
+        .find(|s| crate::common::id_of(s) == Some("obj/bolt"))
         .and_then(|s| s.get("transport").cloned())
         .expect("obj/bolt step exists");
     assert_eq!(
@@ -548,7 +548,7 @@ fn a_door_opened_behind_a_flag_only_an_unperformed_trigger_sets_is_not_credited(
             .as_array()
             .unwrap()
             .iter()
-            .any(|s| s["trigger"] == "trigger/ward-the-door"),
+            .any(|s| crate::common::id_of(s) == Some("trigger/ward-the-door")),
         "the control must actually perform the trigger: {path:#}"
     );
 

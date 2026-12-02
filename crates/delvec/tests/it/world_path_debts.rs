@@ -139,12 +139,18 @@ fn steps(out: &Path, row: &Value) -> Vec<(String, String)> {
         .unwrap()
         .iter()
         .map(|s| {
-            let name = ["objective", "trigger", "act", "command"]
-                .iter()
-                .find_map(|k| s[*k].as_str())
+            // Format 23 (spec-0150 §5): a collapsed step is named by its verb
+            // and what it performs.
+            let name = s["of"]["id"]
+                .as_str()
+                .or_else(|| {
+                    ["objective", "trigger", "act", "command"]
+                        .iter()
+                        .find_map(|k| s[*k].as_str())
+                })
                 .unwrap_or("")
                 .to_string();
-            (s["action"].as_str().unwrap().to_string(), name)
+            (crate::common::kind_of(s).to_string(), name)
         })
         .collect()
 }
@@ -323,7 +329,9 @@ fn a_world_that_leaves_a_trigger_open_and_never_fires_it_walks_round_it() {
             .into_iter()
             .filter(|(key, act, _, _)| key == "trigger" && act == "trigger/key")
             .collect();
-        if i <= chose || s["pos"].is_null() {
+        // A step that stands nowhere: no `pos`, and no stance of a `perform`
+        // step's inputs (format 23).
+        if i <= chose || (s["pos"].is_null() && crate::common::stand_of(s).is_none()) {
             // Before the choice the gate is shut; a step that stands nowhere
             // walks nowhere.
             assert!(rows.is_empty(), "step {i} keeps out of a shut trigger: {s}");

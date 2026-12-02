@@ -69,6 +69,9 @@ impl Nesting {
             "on_rest" => Some(Nesting::Rest),
             "on_respawn" => Some(Nesting::Respawn),
             "on_caught" => Some(Nesting::Caught),
+            // spec-0148 §11: the story effects a `run` is read as fire where
+            // the run does. Never a document's field, so not in `FIELDS`.
+            "read" => Some(Nesting::Timeline(0)),
             _ => None,
         }
     }

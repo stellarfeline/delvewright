@@ -488,15 +488,16 @@ impl Binding {
     }
 }
 
-/// One text, judged: each name resolved (or refused) and the text with each
-/// replaced by `expand`.
+/// One text, judged: each name resolved (or refused), the text with each
+/// replaced by `expand`, the lines whose name was refused, and where each
+/// replacement lies in the text.
 fn named_text(
     f: &Shipped,
     mut resolve: impl FnMut(NameKind, &str) -> Result<String, String>,
     names_seen: &mut BTreeMap<NameKind, usize>,
     diags: &mut Vec<Diagnostic>,
     code_at: impl Fn(usize, usize) -> String,
-) -> (String, BTreeSet<usize>) {
+) -> (String, BTreeSet<usize>, Vec<names::Placed>) {
     let mut refused: BTreeSet<usize> = BTreeSet::new();
     for m in names::scan(&f.text).into_iter().filter_map(Result::err) {
         refused.insert(m.line);
@@ -511,7 +512,7 @@ fn named_text(
             ),
         ));
     }
-    let (text, _) = names::replace(&f.text, |n| {
+    let (text, placed) = names::replace_placed(&f.text, |n| {
         if f.kind.json && n.kind != NameKind::Own {
             refused.insert(n.line);
             diags.push(Diagnostic::error(
@@ -546,7 +547,34 @@ fn named_text(
             }
         }
     });
-    (text, refused)
+    (text, refused, placed)
+}
+
+/// Each line of a replaced text with its 1-based number and the names whose
+/// replacements lie in it, their ranges taken from the line's start, as
+/// [`str::lines`] splits it.
+fn placed_lines<'t>(
+    text: &'t str,
+    placed: &[names::Placed],
+) -> Vec<(usize, &'t str, Vec<names::Placed>)> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, raw) in text.split_inclusive('\n').enumerate() {
+        let line = raw.strip_suffix('\n').unwrap_or(raw);
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let end = start + line.len();
+        let names = placed
+            .iter()
+            .filter(|p| p.at.start >= start && p.at.end <= end)
+            .map(|p| names::Placed {
+                name: p.name.clone(),
+                at: p.at.start - start..p.at.end - start,
+            })
+            .collect();
+        out.push((i + 1, line, names));
+        start += raw.len();
+    }
+    out
 }
 
 /// Judge every line of a function, and the values of a function tag. A line
@@ -554,15 +582,16 @@ fn named_text(
 /// refusal is the name's.
 fn judge_file(
     f: &Shipped,
-    (text, refused): (&str, &BTreeSet<usize>),
+    (text, refused, placed): (&str, &BTreeSet<usize>, &[names::Placed]),
     judge: &Judge<'_>,
     tree: &CommandTree,
-    b: &mut Binding,
+    (b, dealt): (&mut Binding, &mut super::harm::Dealt),
     diags: &mut Vec<Diagnostic>,
 ) {
     if f.kind.dir == "function" {
         b.functions += 1;
-        for (i, line) in text.lines().enumerate() {
+        for (n, line, names) in placed_lines(text, placed) {
+            let i = n - 1;
             let t = line.trim();
             if t.is_empty() || t.starts_with('#') {
                 continue;
@@ -571,7 +600,30 @@ fn judge_file(
             if refused.contains(&(i + 1)) {
                 continue;
             }
-            let (findings, Counts { stores, calls }) = judge.line(tree, line);
+            let written = super::reading::Line {
+                text: line,
+                names: &names,
+            };
+            let at = Some((f.path.as_str(), n));
+            let (findings, Counts { stores, calls }) = judge.written_at(tree, &written, at);
+            if let Ok(parses) = tree.parse_line(line) {
+                let empty = super::scope::Scope::default();
+                let scope = judge.scope.unwrap_or(&empty);
+                for parse in &parses {
+                    let readings = super::reading::read_parse(
+                        parse,
+                        &written,
+                        super::forms::FormTable::pinned(),
+                    );
+                    let cx = super::function::Cx {
+                        scope,
+                        at,
+                        parse,
+                        line: &written,
+                    };
+                    dealt.add(parse, &readings, &written, Some(&cx));
+                }
+            }
             b.stores += stores;
             b.calls += calls;
             for fd in findings {
@@ -616,7 +668,7 @@ pub fn run_effects(c: &Campaign) -> Vec<(&'static str, String, &str)> {
         eff: &'a QuestEffect,
         out: &mut Vec<(&'static str, String, &'a str)>,
     ) {
-        if let Verb::Run { function } = &eff.verb {
+        if let Verb::Run { function, .. } = &eff.verb {
             out.push((stage, path.clone(), function.as_str()));
         }
         for (pseg, _key, list) in eff.nested_effect_lists_labeled() {
@@ -676,29 +728,174 @@ pub fn check(
     let own = own_of(&files);
     let ns = crate::compiler::plan::namespace_of(c);
     let reserved = Reserved::default();
-    let judge = Judge {
-        ns: &ns,
-        own: &own,
-        reserved: &reserved,
-    };
     let tree = CommandTree::pinned();
     let mut b = Binding {
         files: content.files.len() + content.unheld.len(),
         ..Binding::default()
     };
+    let mut named = Vec::new();
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
-        let (text, refused) = named_text(
+        named.push(named_text(
             f,
             |k, id| offers.resolves(k, id).map(|()| offers.stand_in(k, id)),
             &mut b.names,
             &mut diags,
             |l, col| format!("{}:{l}:{col}", f.rel),
+        ));
+    }
+    let expanded = Expanded::of(&files, &named);
+    let program = expanded.program(c, &ns);
+    let scope = super::scope::Scope::of(c, &program, None);
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+        scope: Some(&scope),
+    };
+    let mut dealt = super::harm::Dealt::default();
+    for (f, (text, refused, placed)) in files.iter().zip(&named) {
+        judge_file(
+            f,
+            (text, refused, placed),
+            &judge,
+            tree,
+            (&mut b, &mut dealt),
+            &mut diags,
         );
-        judge_file(f, (&text, &refused), &judge, tree, &mut b, &mut diags);
     }
     judge_runs(c, &own, &mut b, &mut diags);
+    diags.extend(super::frames::check(c, &own, &expanded));
+    diags.extend(super::harm::nothing_harms(c, &dealt, false));
     (diags, b)
+}
+
+/// One authored function as the build reads it (spec-0148 §2): every line
+/// with its names expanded in the built world and where each expansion lies.
+#[derive(Clone, Debug)]
+pub struct ExpandedFunction {
+    /// The campaign-relative file.
+    pub rel: String,
+    /// The path under `content/function/`, with no extension.
+    pub path: String,
+    /// Every line, 1-based, expanded, with its names.
+    pub lines: Vec<(usize, String, Vec<names::Placed>)>,
+    /// Every line as written, in order.
+    pub raw_lines: Vec<String>,
+}
+
+/// **Everything a campaign's functions are entered by, expanded** in the
+/// built world: the functions, the function tags' values, and the
+/// advancements' and enchantments' calls ([`super::resources::calls`]). What
+/// the account of authored writes reads (`super::space::Account::read`).
+#[derive(Clone, Debug, Default)]
+pub struct Expanded {
+    /// Every function, in path order.
+    pub functions: Vec<ExpandedFunction>,
+    /// Every function tag, by its path, with its values as written.
+    pub tags: BTreeMap<String, Vec<String>>,
+    /// Every advancement's reward, as `(file, function id)`.
+    pub rewards: Vec<(String, String)>,
+    /// Every enchantment's `run_function`, as `(file, function id)`.
+    pub enchantments: Vec<(String, String)>,
+}
+
+/// **Read `content`'s functions and their doors at the build**, each name
+/// replaced by its expansion in `plan`'s world. A name that does not resolve
+/// is left as written: its refusal is the judgement's.
+pub fn expanded_functions(plan: &Plan, content: &Content) -> Expanded {
+    let (files, _) = readable(content);
+    let named: Vec<_> = files
+        .iter()
+        .map(|f| {
+            named_text(
+                f,
+                |k, id| names::expand(plan, k, id),
+                &mut BTreeMap::new(),
+                &mut Vec::new(),
+                |_, _| String::new(),
+            )
+        })
+        .collect();
+    Expanded::of(&files, &named)
+}
+
+impl Expanded {
+    /// **The functions and their doors of `files`**, each read from its text
+    /// with its names replaced (`named`, in the same order): the one reading
+    /// every consumer of a campaign's functions takes, at validate (names as
+    /// stand-ins of their shapes) and at the build (names expanded).
+    fn of(files: &[Shipped], named: &[(String, BTreeSet<usize>, Vec<names::Placed>)]) -> Expanded {
+        let mut out = Expanded::default();
+        for (f, (text, _, placed)) in files.iter().zip(named) {
+            match f.kind.dir {
+                "function" => out.functions.push(ExpandedFunction {
+                    rel: f.rel.clone(),
+                    path: f.path.clone(),
+                    lines: placed_lines(text, placed)
+                        .into_iter()
+                        .map(|(n, l, p)| (n, l.to_string(), p))
+                        .collect(),
+                    raw_lines: f.text.lines().map(str::to_string).collect(),
+                }),
+                kind @ ("tags/function" | "advancement" | "enchantment") => {
+                    let Ok(v) = serde_json::from_str::<Value>(text) else {
+                        continue;
+                    };
+                    let calls = super::resources::calls(kind, &v);
+                    match kind {
+                        "tags/function" => {
+                            out.tags.insert(f.path.clone(), calls);
+                        }
+                        "advancement" => out
+                            .rewards
+                            .extend(calls.into_iter().map(|c| (f.rel.clone(), c))),
+                        _ => out
+                            .enchantments
+                            .extend(calls.into_iter().map(|c| (f.rel.clone(), c))),
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// **Everything the campaign's functions are entered by** (spec-0148
+    /// §2.2): the one [`super::certainty::Program`] every reading of when a
+    /// line runs is taken over — the Space account's (`super::space`) and
+    /// the three facts' scope (`super::scope`) alike — its `run` doors from
+    /// [`super::certainty::run_doors`].
+    pub fn program(&self, c: &Campaign, ns: &str) -> super::certainty::Program<'_> {
+        use super::certainty::{Function, Program};
+        Program {
+            ns: ns.to_string(),
+            functions: self
+                .functions
+                .iter()
+                .map(|f| Function {
+                    path: f.path.clone(),
+                    lines: f
+                        .lines
+                        .iter()
+                        .map(|(n, t, names)| {
+                            (
+                                *n,
+                                super::reading::Line {
+                                    text: t,
+                                    names: names.as_slice(),
+                                },
+                            )
+                        })
+                        .collect(),
+                })
+                .collect(),
+            tags: self.tags.clone(),
+            runs: super::certainty::run_doors(c),
+            rewards: self.rewards.clone(),
+            enchantments: self.enchantments.clone(),
+        }
+    }
 }
 
 /// **One line judged as a function line of `c`'s content** (spec-0144 §5),
@@ -714,12 +911,410 @@ pub fn judge_line(c: &Campaign, content: &Content, line: &str) -> Vec<super::fun
         ns: &ns,
         own: &own,
         reserved: &reserved,
+        scope: None,
     };
     judge
         .line(CommandTree::pinned(), line)
         .0
         .into_iter()
         .collect()
+}
+
+/// **The story effects each `run` is read as** (spec-0148 §11), by the
+/// function it names: every dated line of every function the `run` reaches
+/// certainly, judged clean, read in the form the judgement admitted — a
+/// `hand` addressed to the whole party as a `give-item`, an `affect-party` as
+/// a `give-effect`, a `strike-here` as a `lightning` — in line order down the
+/// chain of calls. Names stand as their shapes, from the campaign alone
+/// ([`names::stand_in_of`]), as a line read before any coordinate exists.
+pub fn reads(c: &Campaign, content: &Content) -> BTreeMap<String, Vec<QuestEffect>> {
+    read_all(c, content).0
+}
+
+/// [`reads`], and every body a clean `make` of a line something runs brings
+/// into the world (spec-0148 §8.4): a `make` taken to fire wherever that is
+/// worse, so its date is not asked.
+/// What [`read_all`] reads: each certain `run`'s story effects by function,
+/// the bodies made, the three facts' counts, the bounded effects, and the
+/// functions whose certain `run` reaches a line that writes blocks.
+type AllReads = (
+    BTreeMap<String, Vec<QuestEffect>>,
+    Vec<delvewright_dsl::MadeBody>,
+    ThreeFacts,
+    Vec<delvewright_dsl::BoundedEffect>,
+    BTreeSet<String>,
+);
+
+fn read_all(c: &Campaign, content: &Content) -> AllReads {
+    let mut counts = ThreeFacts::default();
+    let (files, _) = readable(content);
+    let own = own_of(&files);
+    let ns = crate::compiler::plan::namespace_of(c);
+    let reserved = Reserved::default();
+    let tree = CommandTree::pinned();
+    let mut seen = BTreeMap::new();
+    let mut sink = Vec::new();
+    let named: Vec<_> = files
+        .iter()
+        .map(|f| {
+            named_text(
+                f,
+                |k, id| names::stand_in_of(c, k, id).ok_or_else(String::new),
+                &mut seen,
+                &mut sink,
+                |_, _| String::new(),
+            )
+        })
+        .collect();
+    let expanded = Expanded::of(&files, &named);
+    let program = expanded.program(c, &ns);
+    let scope = super::scope::Scope::of(c, &program, None);
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+        scope: Some(&scope),
+    };
+    // Each function's read effects, in line order.
+    let mut own_reads: BTreeMap<&str, Vec<(usize, QuestEffect)>> = BTreeMap::new();
+    // Each function's lines that write the world's blocks (spec-0148 §4.2).
+    let mut own_space: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    let mut made = Vec::new();
+    let mut bounded = Vec::new();
+    for f in &program.functions {
+        for (n, line) in &f.lines {
+            let at = Some((f.path.as_str(), *n));
+            if !judge.written_at(tree, line, at).0.is_empty() {
+                continue;
+            }
+            let Ok(parses) = tree.parse_line(line.text) else {
+                continue;
+            };
+            let Some(parse) = parses.first().filter(|_| parses.len() == 1) else {
+                continue;
+            };
+            let cx = super::function::Cx {
+                scope: &scope,
+                at,
+                parse,
+                line,
+            };
+            for r in super::reading::read_parse(parse, line, super::forms::FormTable::pinned()) {
+                if r.class == super::WriteClass::Space && r.row.is_some() {
+                    own_space.entry(f.path.as_str()).or_default().push(*n);
+                }
+                let fact = match r.class {
+                    super::WriteClass::Bodies => Some(&mut counts.bodies),
+                    super::WriteClass::Holdings => Some(&mut counts.holdings),
+                    super::WriteClass::Harm => Some(&mut counts.harm),
+                    _ => None,
+                };
+                let redirect = r
+                    .row
+                    .is_some_and(|row| row.forms == [super::forms::Form::Redirect]);
+                if let Some(count) = fact
+                    && !redirect
+                {
+                    *count += 1;
+                    counts.clauses.push(FactClause {
+                        file: format!("{DIR}/function/{}.mcfunction", f.path),
+                        function: f.path.clone(),
+                        line: *n,
+                        fact: r.class,
+                        form: super::bodies::form_of(&r, &cx),
+                        target: r.target_kind().map_or("-", |k| k.word()),
+                    });
+                    if super::bodies::dated(&cx) {
+                        counts.dated += 1;
+                    } else {
+                        counts.bounded += 1;
+                    }
+                }
+                // Where a body the line makes may be: its mark, or — at a
+                // place computed when it runs — any cell of its function's
+                // frame (spec-0148 §5.2).
+                let place = super::bodies::made(&r)
+                    .map(|(entity, mark)| (entity, Some(mark), Vec::new()))
+                    .or_else(|| {
+                        let entity = super::bodies::made_in_frame(&r)?;
+                        let frame = scope.frame_of(at)?;
+                        Some((entity, None, frame.within.clone()))
+                    });
+                if !matches!(scope.when(at), super::certainty::When::Unreached)
+                    && let Some((entity, mark, within)) = place
+                {
+                    for (ty, _) in super::bodies::bodies_made(
+                        &entity,
+                        r.values
+                            .iter()
+                            .find(|v| v.arg == "nbt")
+                            .map(|v| v.tokens.join(" "))
+                            .as_deref(),
+                    ) {
+                        made.push(delvewright_dsl::MadeBody {
+                            entity: ty,
+                            at: mark.clone(),
+                            within: within.clone(),
+                            line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
+                        });
+                    }
+                }
+                if let Some(e) = super::bodies::read_as(&r, &cx) {
+                    counts.carried += 1;
+                    own_reads.entry(f.path.as_str()).or_default().push((*n, e));
+                } else if !matches!(scope.when(at), super::certainty::When::Unreached)
+                    && let Some(e) = super::bodies::read_effect(&r, &cx)
+                    && matches!(e.verb, Verb::GiveEffect { .. } | Verb::Lightning { .. })
+                {
+                    // spec-0148 §8.3: an undated `affect-party` or
+                    // `strike-here`, bounded — taken as fired anywhere and at
+                    // any time by the proofs it can only hurt.
+                    bounded.push(delvewright_dsl::BoundedEffect {
+                        effect: e,
+                        line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
+                    });
+                } else if !matches!(scope.when(at), super::certainty::When::Unreached)
+                    && let Some(e) = super::bodies::possibly_handed(&r)
+                {
+                    // spec-0148 §9: a `hand` no proof leans on — the stack is
+                    // possibly held, which is the worst to a proof that needs
+                    // closure (a lily pad a member may place, §5.1).
+                    bounded.push(delvewright_dsl::BoundedEffect {
+                        effect: e,
+                        line: format!("{DIR}/function/{}.mcfunction:{n}", f.path),
+                    });
+                }
+            }
+        }
+    }
+    // A run's function and every function reached certainly from it, in the
+    // order the calls are written.
+    let mut out = BTreeMap::new();
+    let mut space_runs = BTreeSet::new();
+    for door in &program.runs {
+        if !matches!(
+            door.audience,
+            super::certainty::RunAudience::Bundle | super::certainty::RunAudience::Party
+        ) {
+            continue;
+        }
+        let reached: Vec<&str> = program
+            .functions
+            .iter()
+            .filter(|f| {
+                scope
+                    .certainty
+                    .functions
+                    .get(&f.path)
+                    .is_some_and(|st| st.certain_from.contains(&door.at))
+            })
+            .map(|f| f.path.as_str())
+            .collect();
+        let mut effects = Vec::new();
+        for path in order_of_calls(&program, &door.function, &reached) {
+            if own_space
+                .get(path)
+                .into_iter()
+                .flatten()
+                .any(|n| scope.certainty.dated_under(path, *n, &door.at))
+            {
+                space_runs.insert(door.function.clone());
+            }
+            effects.extend(
+                own_reads
+                    .get(path)
+                    .into_iter()
+                    .flatten()
+                    .filter(|(n, _)| scope.certainty.dated_under(path, *n, &door.at))
+                    .map(|(_, e)| e.clone()),
+            );
+        }
+        if !effects.is_empty() {
+            out.entry(door.function.clone()).or_insert(effects);
+        }
+    }
+    for m in &made {
+        let class = crate::compiler::bodyclass::body_class(&m.entity);
+        use crate::compiler::bodyclass::{Harms, Moves};
+        match class.moves {
+            Moves::Still => counts.made_still += 1,
+            Moves::Falls => counts.made_falls += 1,
+            Moves::Itself => counts.made_self += 1,
+        }
+        if class.harms == Harms::Fights {
+            counts.made_fights += 1;
+        }
+        if class.harms == Harms::Strikes {
+            counts.made_strikes += 1;
+        }
+        if class.solid {
+            counts.made_solid += 1;
+        }
+    }
+    counts.hazards = c
+        .quests
+        .content
+        .lethal_volumes
+        .iter()
+        .filter(|v| v.dealt_by == delvewright_dsl::DealtBy::Content)
+        .count();
+    (out, made, counts, bounded, space_runs)
+}
+
+/// **What the content writes of bodies, holdings and harm, counted**
+/// (spec-0148 §13): the parts of the `world-write binding` line and of
+/// `validation/world-writes.json` this round answers, zeroes included. Every
+/// count is of a clause judged clean; a refused clause is a diagnostic, not a
+/// row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ThreeFacts {
+    /// Every clause of the three facts judged clean, in file and line order:
+    /// a row of `validation/world-writes.json` each (`super::ledger`).
+    pub clauses: Vec<FactClause>,
+    /// Clauses of bodies read or bounded.
+    pub bodies: usize,
+    /// Clauses of holdings read or bounded.
+    pub holdings: usize,
+    /// Clauses of harm read or bounded.
+    pub harm: usize,
+    /// Of those, on a dated line.
+    pub dated: usize,
+    /// Of those, on a line taken to fire or not.
+    pub bounded: usize,
+    /// Story effects carried on a `run` (`give-item`, `give-effect`,
+    /// `lightning`).
+    pub carried: usize,
+    /// Bodies made, by `moves`.
+    pub made_still: usize,
+    /// Bodies made that fall.
+    pub made_falls: usize,
+    /// Bodies made that move by themselves.
+    pub made_self: usize,
+    /// Bodies made whose row `fights`.
+    pub made_fights: usize,
+    /// Bodies made whose row `strikes`.
+    pub made_strikes: usize,
+    /// Bodies made whose row is solid (none in this step: a solid `make` is
+    /// refused until its frame enters the account).
+    pub made_solid: usize,
+    /// Lethal volumes the content deals.
+    pub hazards: usize,
+}
+
+impl ThreeFacts {
+    /// The counts as a JSON object, for a ledger.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "read": {"bodies": self.bodies, "holdings": self.holdings, "harm": self.harm},
+            "dated": self.dated,
+            "bounded": self.bounded,
+            "carried": self.carried,
+            "bodies_made": {
+                "still": self.made_still,
+                "falls": self.made_falls,
+                "self": self.made_self,
+                "fights": self.made_fights,
+                "strikes": self.made_strikes,
+                "solid": self.made_solid,
+            },
+            "hazards_dealt_by_content": self.hazards,
+        })
+    }
+}
+
+/// One clause of bodies, holdings or harm a campaign's function holds that
+/// is read or bounded (judged clean).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FactClause {
+    /// The campaign-relative file.
+    pub file: String,
+    /// The function, its path under `content/function/`.
+    pub function: String,
+    /// The 1-based line.
+    pub line: usize,
+    /// Its fact.
+    pub fact: super::WriteClass,
+    /// The form it is read in ([`super::bodies::form_of`]).
+    pub form: &'static str,
+    /// Its target's kind.
+    pub target: &'static str,
+}
+
+/// **The counts of the three facts a campaign's content writes** ([`ThreeFacts`]),
+/// for the binding line and the ledger of spec-0148 §13.
+pub fn three_facts(c: &Campaign, content: &Content) -> ThreeFacts {
+    read_all(c, content).2
+}
+
+/// `reached`, in the order a walk of bare calls from `root` meets them.
+fn order_of_calls<'p>(
+    p: &'p super::certainty::Program<'_>,
+    root: &str,
+    reached: &[&'p str],
+) -> Vec<&'p str> {
+    let mut out: Vec<&'p str> = Vec::new();
+    let mut stack = vec![root.to_string()];
+    while let Some(f) = stack.pop() {
+        let Some(func) = p.functions.iter().find(|x| x.path == f) else {
+            continue;
+        };
+        if !reached.contains(&func.path.as_str()) || out.contains(&func.path.as_str()) {
+            continue;
+        }
+        out.push(func.path.as_str());
+        let mut calls = Vec::new();
+        for (_, line) in &func.lines {
+            if let Ok(parses) = CommandTree::pinned().parse_line(line.text) {
+                for q in &parses {
+                    for id in q.functions_named() {
+                        if let Some(path) = id.strip_prefix(&format!("{}:", p.ns)) {
+                            calls.push(path.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        stack.extend(calls.into_iter().rev());
+    }
+    out
+}
+
+/// **Install the reads on the campaign** (spec-0148 §11): every `run` whose
+/// audience makes it certain carries the story effects its function is read
+/// as ([`reads`]), so every proof that walks nested effects reads them at
+/// the run's own place; and the campaign learns which functions such a
+/// `run` reaches a line of that writes blocks (`Campaign::space_runs`), the
+/// path's reason to perform a trigger that runs one. The loader calls it.
+pub fn install_reads(c: &mut Campaign, content: &Content) {
+    let (reads, made, _, bounded, space_runs) = read_all(c, content);
+    c.made_bodies = made;
+    c.bounded_effects = bounded;
+    c.space_runs = space_runs;
+    if reads.is_empty() {
+        return;
+    }
+    fn descend(eff: &mut QuestEffect, reads: &BTreeMap<String, Vec<QuestEffect>>) {
+        let certain = matches!(
+            super::certainty::run_audience(eff),
+            super::certainty::RunAudience::Bundle | super::certainty::RunAudience::Party
+        );
+        if let Verb::Run { function, read } = &mut eff.verb {
+            if certain && let Some(r) = reads.get(function.as_str()) {
+                *read = r.clone();
+            }
+            return;
+        }
+        for (_, list) in eff.nested_effect_lists_keyed_mut() {
+            for inner in list.iter_mut() {
+                descend(inner, reads);
+            }
+        }
+    }
+    delvewright_dsl::for_each_effect_root_mut(c, &mut |_, _, _, list| {
+        for eff in list.iter_mut() {
+            descend(eff, &reads);
+        }
+    });
 }
 
 /// **Every id a `{{score:…}}` name in a shipped function reads** (spec-0145
@@ -772,28 +1367,45 @@ pub fn ship(
     let ns = plan.namespace.clone();
     let own = own_of(&files);
     let reserved = crate::compiler::reserved::reserved(out);
-    let judge = Judge {
-        ns: &ns,
-        own: &own,
-        reserved: &reserved,
-    };
     let tree = CommandTree::pinned();
     let mut b = Binding {
         files: content.files.len(),
         ..Binding::default()
     };
-    let mut shipped: Vec<(String, &Shipped, Vec<u8>)> = Vec::new();
+    let mut named = Vec::new();
+    let mut name_diags = Vec::new();
     for f in &files {
         *b.kinds.entry(f.kind.dir.to_string()).or_default() += 1;
         let mut diags = Vec::new();
-        let (text, refused) = named_text(
+        named.push(named_text(
             f,
             |k, id| names::expand(plan, k, id),
             &mut b.names,
             &mut diags,
             |l, col| format!("{}:{l}:{col}", f.rel),
+        ));
+        name_diags.push(diags);
+    }
+    let expanded = Expanded::of(&files, &named);
+    let program = expanded.program(plan.campaign, &ns);
+    let scope = super::scope::Scope::of(plan.campaign, &program, Some(plan));
+    let judge = Judge {
+        ns: &ns,
+        own: &own,
+        reserved: &reserved,
+        scope: Some(&scope),
+    };
+    let mut dealt = super::harm::Dealt::default();
+    let mut shipped: Vec<(String, &Shipped, Vec<u8>)> = Vec::new();
+    for ((f, (text, refused, placed)), mut diags) in files.iter().zip(named).zip(name_diags) {
+        judge_file(
+            f,
+            (&text, &refused, &placed),
+            &judge,
+            tree,
+            (&mut b, &mut dealt),
+            &mut diags,
         );
-        judge_file(f, (&text, &refused), &judge, tree, &mut b, &mut diags);
         if let Some(d) = diags.into_iter().next() {
             let code = super::code_of(&d.code).unwrap_or(DW_NAME_UNRESOLVED);
             return Err(refusal(code, format!("{} (at {})", d.message, d.path)));
@@ -812,6 +1424,15 @@ pub fn ship(
         }
         shipped.push((at, f, text.into_bytes()));
     }
+    if let Some(d) = super::harm::nothing_harms(plan.campaign, &dealt, true)
+        .into_iter()
+        .next()
+    {
+        return Err(refusal(
+            super::harm::DW_HAZARD_NOTHING_HARMS,
+            format!("{} (at {})", d.message, d.path),
+        ));
+    }
     let mut run_diags = Vec::new();
     judge_runs(plan.campaign, &own, &mut b, &mut run_diags);
     if let Some(d) = run_diags.into_iter().next() {
@@ -819,6 +1440,14 @@ pub fn ship(
             DW_AUTHORED_ID_UNKNOWN,
             format!("{} (at {})", d.message, d.path),
         ));
+    }
+    if let Some(d) = super::frames::check(plan.campaign, &own, &expanded)
+        .into_iter()
+        .next()
+    {
+        let code =
+            super::code_of(&d.code).unwrap_or(crate::compiler::atmosphere::DW_ATMOSPHERE_PAINT);
+        return Err(refusal(code, format!("{} (at {})", d.message, d.path)));
     }
     for (at, _, bytes) in &shipped {
         out.insert(at.clone(), bytes.clone());
@@ -910,10 +1539,25 @@ pub fn schema() -> Value {
             })
         })
         .collect();
+    let forms: Vec<Value> = FORMS
+        .iter()
+        .map(|f| {
+            json!({
+                "type": "string",
+                "const": f.word(),
+                "description": format!(
+                    "`{}`: a write clause of {} read in this form (spec-0148 §4, §8–§10).",
+                    f.word(),
+                    f.fact().map_or("no fact", |w| w.word())
+                ),
+            })
+        })
+        .collect();
     json!({
         "title": "Content",
         "description": "A campaign's `content/` directory (spec-0144): the kinds of resource it \
-                        ships and the kinds of name its files write. Bound from a build's \
+                        ships, the kinds of name its files write, the readings of a condition's \
+                        clause and the forms a write clause is read in. Bound from a build's \
                         `validation/content.json`, not from a stage document.",
         SCHEMA_LEDGER_KEY: { "file": LEDGER, "pointer": BINDS_POINTER },
         "type": "object",
@@ -935,18 +1579,74 @@ pub fn schema() -> Value {
                 "type": "array",
                 "items": { "oneOf": readings },
             },
+            "forms": {
+                "description": "The forms a write clause of a campaign's function is read in \
+                                (spec-0148 §2.1, the write-form table): a clause of Space, \
+                                bodies, holdings or harm, read or bounded.",
+                "type": "array",
+                "items": { "oneOf": forms },
+            },
         },
     })
+}
+
+/// **The forms the `content` export enumerates** (spec-0148 §13): every form
+/// a write clause is read in — every [`Form`](super::forms::Form) but the
+/// redirect, which writes nothing itself (`tp` is read as the `teleport` it
+/// redirects to).
+pub const FORMS: [super::forms::Form; 17] = {
+    use super::forms::Form;
+    [
+        Form::Set,
+        Form::SetKept,
+        Form::Fill,
+        Form::FillShell,
+        Form::FillFiltered,
+        Form::Clone,
+        Form::Make,
+        Form::PutBody,
+        Form::PutParty,
+        Form::StrikeHere,
+        Form::ChangeOwn,
+        Form::AffectParty,
+        Form::TurnParty,
+        Form::Hand,
+        Form::Take,
+        Form::Hurt,
+        Form::Strike,
+    ]
+};
+
+/// Every form ([`FORMS`]) at least one clause of the campaign's content is
+/// read in, read or bounded — the account's writes of Space and the clauses
+/// of the other three facts — in [`FORMS`]'s order.
+fn forms_bound(plan: &Plan, content: &Content) -> Vec<&'static str> {
+    let mut taken: BTreeSet<&str> = plan.authored.writes.iter().map(|w| w.form.word()).collect();
+    taken.extend(
+        three_facts(plan.campaign, content)
+            .clauses
+            .iter()
+            .map(|c| c.form),
+    );
+    FORMS
+        .iter()
+        .map(|f| f.word())
+        .filter(|w| taken.contains(w))
+        .collect()
 }
 
 /// **The readings a condition's clause takes** (spec-0145 §4.1), as the
 /// ledger and the `content` export spell them: each reading a row of the atom
 /// table names ([`crate::compiler::condition::Reading::ALL`]), then `opaque`.
 /// A test holds the first three to the table's own words.
-pub const READINGS: [(&str, &str); 4] = [
+pub const READINGS: [(&str, &str); 5] = [
     ("story", "a flag or a datum of the story, read by its score"),
     ("place", "a member standing in a named box"),
     ("holding", "an item a member holds"),
+    (
+        crate::compiler::condition::Reading::Entry.word(),
+        "the state of a block a member acts on: a lever thrown, a plate stood on, a target hit",
+    ),
     (
         "opaque",
         "a clause no row of the atom table reads, which no proof leans on",
@@ -1044,6 +1744,7 @@ fn ledger(
             .map(|k| k.word())
             .collect::<Vec<_>>(),
         "readings": readings_bound(plan.campaign),
+        "forms": forms_bound(plan, content),
     });
     json!({
         "binds": binds,
@@ -1099,6 +1800,27 @@ mod tests {
             .map(|v| v["const"].as_str().unwrap())
             .collect();
         assert_eq!(consts, want);
+    }
+
+    /// The `content` export's forms are every form of the write-form table
+    /// but the redirect, which writes nothing: a form the table gains is a
+    /// unit the gallery owes.
+    #[test]
+    fn the_forms_are_the_tables_but_the_redirect() {
+        let want: Vec<&str> = super::super::forms::Form::ALL
+            .iter()
+            .filter(|f| f.fact().is_some())
+            .map(|f| f.word())
+            .collect();
+        let export = schema();
+        let consts: Vec<&str> = export["properties"]["forms"]["items"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["const"].as_str().unwrap())
+            .collect();
+        assert_eq!(consts, want);
+        assert_eq!(FORMS.iter().map(|f| f.word()).collect::<Vec<_>>(), want);
     }
 
     #[test]

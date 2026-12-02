@@ -230,7 +230,7 @@ fn bolt_transport(out: &BuildOutput) -> Option<Value> {
     doc["steps"]
         .as_array()?
         .iter()
-        .find(|s| s["objective"] == "obj/bolt")
+        .find(|s| common::id_of(s) == Some("obj/bolt"))
         .and_then(|s| s.get("transport").cloned())
 }
 
@@ -375,6 +375,13 @@ fn no_source_file_outside_the_resolver_matches_an_entry_anchor_name() {
         // matched nothing, which is not a silence: an exemption that matches
         // nothing exempts nothing, so the two lines below reported as findings
         // and the sweep failed against the very source it was written for.
+        // spec-0148 §7: a condition's `entry` reading — an atom of the atom
+        // table, a different vocabulary from an anchor's.
+        (
+            "condition.rs",
+            "Reading::Entry => \"entry\",",
+            "the atom table's reading word for a block a member acts on, not an anchor name",
+        ),
         (
             "render_plan.rs",
             "id: \"spawn\".to_string(),",

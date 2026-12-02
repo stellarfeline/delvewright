@@ -325,6 +325,18 @@ fn gallery_point_at(dir: &Path, overlay: Option<&str>) -> PathBuf {
     }
     if let Some(name) = overlay {
         copy_dir_all(&gallery.join("overlays").join(name), dir);
+        // The primary's `content/` the overlay names in `content_drops` is
+        // not its campaign's (`tools/ci/gallery_domain.py`, the one reading).
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("overlay.json")).unwrap()).unwrap();
+        for d in manifest["content_drops"].as_array().into_iter().flatten() {
+            let at = dir.join("content").join(d.as_str().unwrap());
+            if at.is_dir() {
+                std::fs::remove_dir_all(&at).unwrap();
+            } else {
+                std::fs::remove_file(&at).unwrap();
+            }
+        }
         let _ = std::fs::remove_file(dir.join("overlay.json"));
     }
     let pieces = dir.with_extension("generator-out");
@@ -1949,4 +1961,72 @@ pub fn declared(mut raw: delvewright_dsl::RawCampaign) -> delvewright_dsl::RawCa
         }
     });
     raw
+}
+
+/// **The kind a step of an exported path is** (spec-0150 §3): a `perform`
+/// step's verb (`of.verb`, format 23) or `play` for a play's, else the step's
+/// own `action`. A test that asked a format-22 step for its `action` asks
+/// this, and asks `action == "perform"` where the verb collapses.
+pub fn kind_of(step: &serde_json::Value) -> &str {
+    if step["action"] == "perform" {
+        if step["of"]["play"].is_string() {
+            return "play";
+        }
+        return step["of"]["verb"].as_str().unwrap_or("perform");
+    }
+    step["action"].as_str().unwrap_or("")
+}
+
+/// **The `perform` step's inputs of kind `kind`** (spec-0150 §3), in order.
+pub fn inputs_of<'v>(step: &'v serde_json::Value, kind: &str) -> Vec<&'v serde_json::Value> {
+    step["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|i| i["do"] == kind)
+        .collect()
+}
+
+/// **The cell a `perform` step's last input with a `stand` stands in**, the
+/// place a format-22 step named as its `stand` (or its `pos` for a walk).
+pub fn stand_of(step: &serde_json::Value) -> Option<[i64; 3]> {
+    step["steps"]
+        .as_array()?
+        .iter()
+        .rev()
+        .find_map(|i| serde_json::from_value(i.get("stand")?.clone()).ok())
+}
+
+/// **What a step of an exported path is of** (spec-0150 §3): a `perform`
+/// step's `of.id` (`of.play` for a play's), else the step's `objective`,
+/// `trigger` or `vehicle`.
+pub fn id_of(step: &serde_json::Value) -> Option<&str> {
+    if step["action"] == "perform" {
+        return step["of"]["id"].as_str().or(step["of"]["play"].as_str());
+    }
+    ["objective", "trigger", "vehicle"]
+        .iter()
+        .find_map(|k| step[*k].as_str())
+}
+
+/// **The cell a `perform` step's act is aimed at** (spec-0150 §3): a block
+/// target's `cell`, or the cell a body target's feet stand in — the place a
+/// format-22 press step named as its `pos`.
+pub fn act_cell(step: &serde_json::Value) -> Option<[i64; 3]> {
+    step["steps"].as_array()?.iter().rev().find_map(|i| {
+        let t = i.get("target")?;
+        if let Some(c) = t.get("cell") {
+            return serde_json::from_value(c.clone()).ok();
+        }
+        let at: [f64; 3] = serde_json::from_value(t.get("at")?.clone()).ok()?;
+        Some(at.map(|v| v.floor() as i64))
+    })
+}
+
+/// Whether a `perform` step is walked crouched (spec-0150 §5: a `sneak`
+/// held in front of its `go`) — the format-22 step's `sneak: true`.
+pub fn crouched(step: &serde_json::Value) -> bool {
+    step["steps"]
+        .as_array()
+        .is_some_and(|i| i.iter().any(|x| x["do"] == "sneak" && x["held"] == true))
 }

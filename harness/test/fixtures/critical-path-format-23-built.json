@@ -1,0 +1,945 @@
+{
+  "campaign_id": "hello-world",
+  "format_version": 23,
+  "non_combatants": {
+    "ambiguous": [],
+    "examined": 1,
+    "kinds": [
+      "villager"
+    ],
+    "unbound": false
+  },
+  "steps": [
+    {
+      "action": "select-class",
+      "class": "class/wanderer",
+      "command": "/trigger dw.class set 1",
+      "pursuers": []
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "trigger/sign",
+        "verb": "trigger"
+      },
+      "passes": [
+        {
+          "fired": "trigger/sign"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            25,
+            68,
+            2
+          ]
+        },
+        {
+          "aim": [
+            25.5,
+            69.01,
+            2.5
+          ],
+          "do": "use-body",
+          "granted": false,
+          "stand": [
+            25,
+            68,
+            2
+          ],
+          "target": {
+            "at": [
+              25.5,
+              67.99,
+              2.5
+            ],
+            "body": "@e[type=minecraft:interaction,tag=dw_trig_sign]",
+            "box": {
+              "hi": [
+                25.76,
+                69.01,
+                2.76
+              ],
+              "lo": [
+                25.24,
+                67.99,
+                2.24
+              ]
+            },
+            "kind": "minecraft:interaction"
+          }
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "trigger/step",
+        "verb": "trigger"
+      },
+      "passes": [
+        {
+          "fired": "trigger/step"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            27,
+            68,
+            2
+          ]
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "trigger/spy",
+        "verb": "trigger"
+      },
+      "passes": [
+        {
+          "fired": "trigger/spy"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            29,
+            68,
+            3
+          ]
+        },
+        {
+          "do": "use-item",
+          "for": 20,
+          "granted": false,
+          "item": "minecraft:spyglass",
+          "match": "minecraft:spyglass"
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "talk-to",
+      "command": "/trigger dw.dlg_keeper set 2",
+      "npc": "npc/keeper",
+      "objective": "obj/talk",
+      "pos": [
+        3,
+        68,
+        6
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "trigger/strike-keeper",
+        "verb": "trigger"
+      },
+      "passes": [
+        {
+          "fired": "trigger/strike-keeper"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            2,
+            68,
+            6
+          ]
+        },
+        {
+          "aim": [
+            3.0,
+            69.31,
+            6.5
+          ],
+          "do": "strike-body",
+          "granted": false,
+          "stand": [
+            2,
+            68,
+            6
+          ],
+          "target": {
+            "at": [
+              3.5,
+              68.0,
+              6.5
+            ],
+            "body": "@e[type=minecraft:interaction,tag=dw_npc_keeper]",
+            "box": {
+              "hi": [
+                4.0,
+                70.0,
+                7.0
+              ],
+              "lo": [
+                3.0,
+                68.0,
+                6.0
+              ]
+            },
+            "kind": "minecraft:interaction"
+          }
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "vehicle/gull",
+        "verb": "ride"
+      },
+      "passes": [],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            3,
+            68,
+            3
+          ]
+        },
+        {
+          "aboard": "vehicle/gull",
+          "aim": [
+            5.19,
+            68.086,
+            3.5
+          ],
+          "body": [
+            [
+              5,
+              67,
+              3
+            ],
+            [
+              5,
+              68,
+              3
+            ]
+          ],
+          "do": "mount",
+          "granted": false,
+          "stand": [
+            3,
+            68,
+            3
+          ],
+          "target": {
+            "at": [
+              5.5,
+              67.523,
+              3.5
+            ],
+            "body": "@e[tag=dw_vehicle_gull]",
+            "box": {
+              "hi": [
+                6.188,
+                68.086,
+                4.188
+              ],
+              "lo": [
+                4.813,
+                67.523,
+                2.813
+              ]
+            },
+            "kind": "minecraft:oak_boat"
+          },
+          "vehicle_kind": "boat"
+        },
+        {
+          "aboard": "vehicle/gull",
+          "do": "go",
+          "granted": false,
+          "medium": [
+            [
+              5,
+              67,
+              3
+            ],
+            [
+              6,
+              67,
+              3
+            ],
+            [
+              6,
+              67,
+              4
+            ]
+          ],
+          "rate": 5.0,
+          "stand": [
+            6,
+            67,
+            4
+          ]
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "collect",
+      "count": 1,
+      "item": "minecraft:cod",
+      "objective": "obj/crate",
+      "pos": [
+        11,
+        68,
+        4
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "vehicle/gull",
+        "verb": "ride"
+      },
+      "passes": [],
+      "pursuers": [],
+      "steps": [
+        {
+          "aboard": "vehicle/gull",
+          "do": "go",
+          "granted": false,
+          "medium": [
+            [
+              6,
+              67,
+              4
+            ],
+            [
+              7,
+              67,
+              4
+            ]
+          ],
+          "rate": 5.0,
+          "stand": [
+            7,
+            67,
+            4
+          ]
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "collect",
+      "count": 1,
+      "item": "minecraft:salmon",
+      "objective": "obj/crate-two",
+      "pos": [
+        11,
+        68,
+        6
+      ],
+      "pursuers": []
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "keep_out": [
+        {
+          "hi": [
+            20,
+            69,
+            5
+          ],
+          "lo": [
+            18,
+            67,
+            3
+          ],
+          "objective": "obj/shore"
+        }
+      ],
+      "of": {
+        "id": "vehicle/gull",
+        "verb": "ride"
+      },
+      "passes": [],
+      "pursuers": [],
+      "steps": [
+        {
+          "aboard": "vehicle/gull",
+          "do": "go",
+          "granted": false,
+          "medium": [
+            [
+              7,
+              67,
+              4
+            ],
+            [
+              8,
+              67,
+              4
+            ],
+            [
+              9,
+              67,
+              4
+            ],
+            [
+              9,
+              67,
+              3
+            ],
+            [
+              9,
+              67,
+              2
+            ],
+            [
+              10,
+              67,
+              2
+            ],
+            [
+              11,
+              67,
+              2
+            ],
+            [
+              12,
+              67,
+              2
+            ],
+            [
+              13,
+              67,
+              2
+            ],
+            [
+              14,
+              67,
+              2
+            ],
+            [
+              15,
+              67,
+              2
+            ]
+          ],
+          "rate": 5.0,
+          "stand": [
+            15,
+            67,
+            2
+          ]
+        },
+        {
+          "aboard": "vehicle/gull",
+          "do": "dismount",
+          "granted": false
+        },
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            17,
+            68,
+            1
+          ]
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/shore",
+        "verb": "reach"
+      },
+      "passes": [
+        {
+          "complete": "obj/shore"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            19,
+            68,
+            4
+          ]
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/torch",
+        "verb": "interact"
+      },
+      "passes": [
+        {
+          "complete": "obj/torch"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            21,
+            68,
+            2
+          ]
+        },
+        {
+          "aim": [
+            21.5,
+            68.635,
+            2.5
+          ],
+          "do": "use-body",
+          "granted": false,
+          "stand": [
+            21,
+            68,
+            2
+          ],
+          "target": {
+            "at": [
+              21.5,
+              67.99,
+              2.5
+            ],
+            "body": "@e[type=minecraft:interaction,tag=dw_i_torch]",
+            "box": {
+              "hi": [
+                21.635,
+                68.635,
+                2.635
+              ],
+              "lo": [
+                21.365,
+                67.99,
+                2.365
+              ]
+            },
+            "kind": "minecraft:interaction"
+          }
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/lever",
+        "verb": "interact"
+      },
+      "passes": [
+        {
+          "complete": "obj/lever"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            23,
+            68,
+            2
+          ]
+        },
+        {
+          "aim": [
+            23.5,
+            69.0,
+            2.5
+          ],
+          "do": "use-block",
+          "face": "up",
+          "granted": false,
+          "stand": [
+            23,
+            68,
+            2
+          ],
+          "target": {
+            "cell": [
+              23,
+              68,
+              2
+            ]
+          }
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/signed",
+        "verb": "reach"
+      },
+      "passes": [
+        {
+          "complete": "obj/signed"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            25,
+            68,
+            2
+          ]
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/scoop",
+        "verb": "collect"
+      },
+      "passes": [
+        {
+          "complete": "obj/scoop"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            30,
+            68,
+            4
+          ]
+        },
+        {
+          "aim": [
+            28.798,
+            68.42,
+            6.202
+          ],
+          "do": "use-body",
+          "granted": false,
+          "item": "minecraft:water_bucket",
+          "match": "minecraft:water_bucket",
+          "stand": [
+            30,
+            68,
+            4
+          ],
+          "target": {
+            "at": [
+              28.5,
+              68.0,
+              6.5
+            ],
+            "body": "@e[tag=dw_actor_axo,limit=1]",
+            "box": {
+              "hi": [
+                28.875,
+                68.42,
+                6.875
+              ],
+              "lo": [
+                28.125,
+                68.0,
+                6.125
+              ]
+            },
+            "kind": "minecraft:axolotl"
+          },
+          "yields": {
+            "count": 1,
+            "give": "minecraft:axolotl_bucket 1",
+            "item": "minecraft:axolotl_bucket"
+          }
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/thrown",
+        "verb": "when"
+      },
+      "passes": [
+        {
+          "complete": "obj/thrown"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            21,
+            68,
+            6
+          ]
+        },
+        {
+          "aim": [
+            21.5,
+            69.0,
+            6.5
+          ],
+          "do": "use-block",
+          "face": "up",
+          "granted": false,
+          "stand": [
+            21,
+            68,
+            6
+          ],
+          "target": {
+            "cell": [
+              21,
+              68,
+              6
+            ]
+          }
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/hit",
+        "verb": "when"
+      },
+      "passes": [
+        {
+          "complete": "obj/hit"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            27,
+            68,
+            1
+          ]
+        },
+        {
+          "do": "hold",
+          "granted": false,
+          "item": "minecraft:bow",
+          "match": "minecraft:bow"
+        },
+        {
+          "aim": [
+            28.5,
+            69.617,
+            1.5
+          ],
+          "do": "look",
+          "granted": false,
+          "stand": [
+            27,
+            68,
+            1
+          ],
+          "target": {
+            "cell": [
+              31,
+              69,
+              1
+            ]
+          }
+        },
+        {
+          "do": "use-item",
+          "facing": [
+            28.5,
+            69.617,
+            1.5
+          ],
+          "for": 21,
+          "granted": false,
+          "item": "minecraft:bow",
+          "match": "minecraft:bow"
+        }
+      ],
+      "tries": 20
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/stood",
+        "verb": "when"
+      },
+      "passes": [
+        {
+          "complete": "obj/stood"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            25,
+            68,
+            6
+          ]
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/left",
+        "verb": "when"
+      },
+      "passes": [
+        {
+          "complete": "obj/left"
+        }
+      ],
+      "pursuers": [],
+      "steps": [],
+      "tries": 1
+    },
+    {
+      "action": "perform",
+      "given": [],
+      "of": {
+        "id": "obj/exit",
+        "verb": "reach"
+      },
+      "passes": [
+        {
+          "complete": "obj/exit"
+        }
+      ],
+      "pursuers": [],
+      "steps": [
+        {
+          "do": "go",
+          "granted": false,
+          "stand": [
+            30,
+            68,
+            4
+          ]
+        }
+      ],
+      "tries": 1
+    },
+    {
+      "action": "assert-complete",
+      "pursuers": [],
+      "scoreboard": {
+        "objective": "dw.campaign",
+        "value": 1
+      }
+    }
+  ],
+  "story_bodies": {
+    "bodies": [
+      {
+        "of": "actor/axo",
+        "reads": [
+          "an actor: a member of the cast the campaign places by name"
+        ],
+        "select": "tag=dw_actor_axo,type=!minecraft:interaction",
+        "waves": []
+      }
+    ],
+    "examined": 1
+  },
+  "version": "dsl_version",
+  "watchers": [
+    {
+      "class": "npc",
+      "class_tag": null,
+      "drawable_cells": 21,
+      "feet": [
+        3.5,
+        68.0,
+        6.5
+      ],
+      "home_yaw": -90.0,
+      "id": "npc/keeper",
+      "selector": "tag=dw_npc_keeper,tag=dw_npc",
+      "stands": [
+        [
+          3.5,
+          68.0,
+          6.5
+        ]
+      ],
+      "tag": "dw_npc_keeper",
+      "test_cell": [
+        1,
+        68,
+        6
+      ],
+      "test_yaw": 90.0,
+      "who": "nearest",
+      "within": 8
+    }
+  ]
+}

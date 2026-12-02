@@ -412,13 +412,19 @@ fn a_when_on_a_counted_datum_carries_its_census_row() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| s["action"] == "when")
+        .find(|s| s["action"] == "perform" && s["of"]["verb"] == "when")
         .unwrap_or_else(|| panic!("no when step: {path:#}"));
     println!("when step: {step}");
-    assert_eq!(step["objective"], "obj/herd");
+    // Format 23 (spec-0150 §5): a `perform` step of the verb; standing
+    // nowhere, it makes no input.
+    assert_eq!(step["of"]["id"], "obj/herd");
+    assert_eq!(
+        step["passes"],
+        serde_json::json!([{"complete": "obj/herd"}])
+    );
     assert!(
-        step.get("stand").is_none() && step.get("place").is_none(),
-        "no place, no leg"
+        step["steps"].as_array().is_some_and(|i| i.is_empty()),
+        "no place, no leg: {step}"
     );
     let census = step["census"]
         .as_array()

@@ -362,7 +362,12 @@ fn critical_path_shape_and_commands() {
     assert_eq!(steps.len(), 4);
     assert_eq!(steps[0]["action"], "select-class");
     assert_eq!(steps[1]["action"], "talk-to");
-    assert_eq!(steps[2]["action"], "reach");
+    // Format 23 (spec-0150 §5): the reach is a `perform` step of the verb.
+    assert_eq!(steps[2]["action"], "perform");
+    assert_eq!(
+        steps[2]["of"],
+        serde_json::json!({"verb": "reach", "id": "obj/exit"})
+    );
     assert_eq!(steps[3]["action"], "assert-complete");
     // amended contract fields
     assert_eq!(steps[0]["command"], "/trigger dw.class set 1");
@@ -553,8 +558,14 @@ fn completion_marker_channel_is_anchored_and_per_objective() {
 
     let steps = cp["steps"].as_array().unwrap();
     // Every objective-bearing step names its objective; the framing steps do not.
+    // Format 23 (spec-0150 §3): a collapsed step names its objective as
+    // what it performs and as the completion it passes on.
     assert_eq!(steps[1]["objective"], "obj/talk");
-    assert_eq!(steps[2]["objective"], "obj/exit");
+    assert_eq!(steps[2]["of"]["id"], "obj/exit");
+    assert_eq!(
+        steps[2]["passes"],
+        serde_json::json!([{"complete": "obj/exit"}])
+    );
     assert!(
         steps[0]["objective"].is_null(),
         "select-class proves no objective"
@@ -624,21 +635,31 @@ fn critical_path_waypoints_artifact_shape() {
     let legs = wp["legs"].as_array().expect("legs is an array");
     assert!(!legs.is_empty(), "hello-world has at least one walked leg");
 
-    // The set of leg destinations is a subset of the critical-path step positions
-    // (so the harness matches a leg by its target anchor).
+    // The set of leg destinations is a subset of the critical-path step
+    // positions and the stances a `perform` step's inputs stand in (format 23,
+    // spec-0150 §3: the harness matches a leg by where it ends).
     let cp: serde_json::Value =
         serde_json::from_slice(out.get("critical-path.json").unwrap()).unwrap();
+    let cell = |p: &serde_json::Value| -> Vec<i64> {
+        p.as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n.as_i64().unwrap())
+            .collect()
+    };
     let step_positions: std::collections::BTreeSet<Vec<i64>> = cp["steps"]
         .as_array()
         .unwrap()
         .iter()
-        .filter_map(|s| s.get("pos"))
-        .map(|p| {
-            p.as_array()
-                .unwrap()
-                .iter()
-                .map(|n| n.as_i64().unwrap())
-                .collect()
+        .flat_map(|s| {
+            let own = s.get("pos").map(cell);
+            let stands: Vec<Vec<i64>> = s["steps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|i| i.get("stand").map(cell))
+                .collect();
+            own.into_iter().chain(stands)
         })
         .collect();
     for leg in legs {
@@ -648,9 +669,11 @@ fn critical_path_waypoints_artifact_shape() {
             .iter()
             .map(|n| n.as_i64().unwrap())
             .collect();
+        let end = cell(leg["waypoints"].as_array().unwrap().last().unwrap());
         assert!(
-            step_positions.contains(&to),
-            "leg destination {to:?} is not a critical-path step position"
+            step_positions.contains(&to) || step_positions.contains(&end),
+            "leg destination {to:?} (ending at {end:?}) is not a critical-path step position \
+             or stance"
         );
         let wps = leg["waypoints"].as_array().expect("waypoints is an array");
         assert!(!wps.is_empty(), "a walked leg has at least its endpoints");

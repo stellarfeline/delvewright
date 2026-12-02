@@ -28,6 +28,9 @@ pub struct LethalVolumePlan {
     /// The story stage this volume is live from (spec-0088), or `None` for a
     /// volume live from world-load to the end.
     pub staged: Option<StagedGate>,
+    /// Who deals the harm (spec-0148 §10): the engine's kill, or the
+    /// content's own lines through the membership the engine keeps.
+    pub dealt_by: delvewright_dsl::DealtBy,
 }
 
 /// A lethal volume's gate (spec-0088), resolved: the gate read to act
@@ -101,6 +104,11 @@ impl StagedGate {
 }
 
 impl LethalVolumePlan {
+    /// Whether the campaign's content deals this volume's harm (spec-0148 §10).
+    pub fn dealt_by_content(&self) -> bool {
+        self.dealt_by == delvewright_dsl::DealtBy::Content
+    }
+
     /// Whether `cell` lies inside this volume.
     pub fn contains(&self, cell: [i32; 3]) -> bool {
         let (lo, hi) = self.region;
@@ -141,6 +149,7 @@ pub(super) fn collect_lethal_volumes(
                     .unwrap_or(delvewright_dsl::DamageKind::Generic),
                 shown_by: v.shown_by.clone(),
                 staged: v.when.as_ref().map(|_| StagedGate::of(campaign, v.gate())),
+                dealt_by: v.dealt_by,
             })
         })
         .collect()

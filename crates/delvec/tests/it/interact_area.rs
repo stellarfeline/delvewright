@@ -101,7 +101,7 @@ fn sweep_step(out: &Path) -> Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| s["objective"] == "obj/sweep")
+        .find(|s| crate::common::id_of(s) == Some("obj/sweep"))
         .cloned()
         .expect("the critical path sweeps")
 }
@@ -167,25 +167,37 @@ fn an_area_interact_is_tiled_placed_nowhere_and_clicked_from_its_stance() {
         "{crit}"
     );
 
-    // The bot is handed the stance, the cell it clicks and the tiles.
+    // The bot is handed the stance and the tile it clicks (format 23,
+    // spec-0150 §5: a `use-body` on the tile, the area's box by its tag).
     let step = sweep_step(&out);
-    let stand = step["stand"].as_array().expect("a stance").clone();
-    let stand: Vec<i64> = stand.iter().map(|v| v.as_i64().unwrap()).collect();
-    assert!(
-        !(stand[2] == 5 && (1..=3).contains(&stand[0])),
-        "the stance is off the area's columns: {step}"
-    );
-    let cell: Vec<i64> = step["area"]["cell"]
+    assert_eq!(step["action"], "perform", "{step}");
+    let uses = crate::common::inputs_of(&step, "use-body");
+    assert_eq!(uses.len(), 1, "{step}");
+    let stand: Vec<i64> = uses[0]["stand"]
         .as_array()
-        .unwrap()
+        .expect("a stance")
         .iter()
         .map(|v| v.as_i64().unwrap())
         .collect();
     assert!(
-        cell[1] == 65 && cell[2] == 5 && (1..=3).contains(&cell[0]),
+        !(stand[2] == 5 && (1..=3).contains(&stand[0])),
+        "the stance is off the area's columns: {step}"
+    );
+    let t = &uses[0]["target"];
+    assert_eq!(
+        t["body"], "@e[type=minecraft:interaction,tag=dw_i_sweep]",
         "{step}"
     );
-    assert_eq!(step["area"]["tiles"].as_array().unwrap().len(), 3, "{step}");
+    let lo: Vec<f64> = t["box"]["lo"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap())
+        .collect();
+    assert!(
+        lo[2] > 4.9 && lo[2] < 5.1 && (0.9..3.1).contains(&lo[0]) && lo[1] < 65.0,
+        "the tile clicked is one of the area's: {step}"
+    );
 
     // The ledger names the area and its tiles.
     let ledger: Value = serde_json::from_str(

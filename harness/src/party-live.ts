@@ -234,7 +234,7 @@ export class PartyRun {
       if (landing === undefined) {
         this.fail(`${at}: the party crossed and the step names no landing`);
       } else {
-        this.crossing = { after: index, landing, cp: idler.cp };
+        this.crossing = { after: index, landing, cp: idler.crossCp };
         this.crossingsRead += 1;
         this.idlerReadings += 1;
         const f = judgeCarried(idler, this.crossing, `${at}: the idler`);

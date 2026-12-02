@@ -525,6 +525,38 @@ pub(crate) fn aggro_sources(
             cells: vec![("staging anchor", pos, 0.0)],
         });
     }
+    // spec-0148 §8.4: a body the content's own functions make whose row
+    // `fights` is an aggro source at the place it is made.
+    for m in &c.made_bodies {
+        if crate::compiler::bodyclass::body_class(&m.entity).harms
+            != crate::compiler::bodyclass::Harms::Fights
+        {
+            continue;
+        }
+        // Made at its mark, or in any cell of its function's frame
+        // (spec-0148 §5.2).
+        let cells: Vec<(&'static str, [i32; 3], f64)> = match &m.at {
+            Some(at) => {
+                let Some(anchor) = plan.point_any(at.anchor.as_str()) else {
+                    continue;
+                };
+                vec![("place a line makes it at", at.cell(anchor), 0.0)]
+            }
+            None => crate::compiler::authored::frames::frame_cells(plan, &m.within)
+                .into_iter()
+                .map(|c| ("cell of the frame a line makes it in", c, 0.0))
+                .collect(),
+        };
+        if cells.is_empty() {
+            continue;
+        }
+        out.push(AggroSource {
+            id: format!("{} (`{}`)", m.line, m.entity),
+            radius: super::follow::species_follow_range(&m.entity).unwrap_or(0.0),
+            radius_source: "the species' `follow_range`",
+            cells,
+        });
+    }
     out
 }
 

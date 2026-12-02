@@ -638,55 +638,65 @@ fn build(fixture: &str, out_name: &str) -> (serde_json::Value, Vec<String>) {
     (path, ticks)
 }
 
-/// The exported reach steps of a built campaign, as `(objective, step)`.
+/// The exported reach steps of a built campaign: at format 23 each a
+/// `perform` step of the verb (spec-0150 §5).
 fn reach_steps(path: &serde_json::Value) -> Vec<serde_json::Value> {
     path["steps"]
         .as_array()
         .expect("steps array")
         .iter()
-        .filter(|s| s["action"] == "reach")
+        .filter(|s| common::kind_of(s) == "reach")
         .cloned()
         .collect()
 }
 
-/// The `@s[...]` selector arguments a completion volume denotes — the string the
-/// tick line must carry. Written out here from the exported JSON rather than
-/// borrowed from the compiler, so this test is a second reader of the artifact
-/// and not the emitter agreeing with itself.
-fn expected_selector(completion: &serde_json::Value) -> String {
-    let v = |k: &str, i: usize| completion[k][i].as_i64().expect("coord");
-    match completion["kind"].as_str().expect("kind") {
-        "cube" => format!(
-            "x={},dx={},y={},dy={},z={},dz={}",
-            v("lo", 0),
-            v("hi", 0) - v("lo", 0),
-            v("lo", 1),
-            v("hi", 1) - v("lo", 1),
-            v("lo", 2),
-            v("hi", 2) - v("lo", 2)
+/// The region an adjudicating tick line's `@s[...]` selector denotes, as a
+/// cube `(lo, d)` — the selector's own `x,dx` triple, covering
+/// `lo .. lo + d + 1` on each axis — or a sphere `(centre, radius)`. Read out
+/// of the emitted bytes, so this test is a second reader of the datapack.
+enum Region {
+    Cube([i64; 3], [i64; 3]),
+    Sphere([i64; 3], f64),
+}
+
+fn region_of(selector: &str) -> Region {
+    let get = |k: &str| -> Option<&str> {
+        selector
+            .split(',')
+            .find_map(|kv| kv.strip_prefix(&format!("{k}=")))
+    };
+    let n = |k: &str| {
+        get(k)
+            .and_then(|v| v.parse::<i64>().ok())
+            .expect("a coordinate")
+    };
+    match get("distance") {
+        Some(d) => Region::Sphere(
+            [n("x"), n("y"), n("z")],
+            d.trim_start_matches("..").parse().expect("a radius"),
         ),
-        "sphere" => format!(
-            "x={},y={},z={},distance=..{}",
-            v("pos", 0),
-            v("pos", 1),
-            v("pos", 2),
-            completion["radius"].as_u64().expect("radius")
-        ),
-        other => panic!("unknown completion kind {other}"),
+        None => Region::Cube([n("x"), n("y"), n("z")], [n("dx"), n("dy"), n("dz")]),
     }
 }
 
-/// The agreement, on emitted bytes: for every reach objective, the tick line that
-/// completes it adjudicates in exactly the region `critical-path.json` exports.
+/// The agreement, on emitted bytes (format 23, spec-0150 §3): for every reach
+/// objective, exactly one tick line completes it, and the stance the exported
+/// step walks the bot to stands inside the region that line adjudicates —
+/// its feet at the stance cell's centre. Returns the steps examined and, for
+/// each, the cube's half-extent (`None` for a sphere).
 ///
 /// The failure this refuses is silent by construction — the datapack keeps
 /// compiling, the artifact keeps parsing, and the only symptom is a bot that
 /// stops somewhere the objective cannot see it.
-fn assert_agreement(fixture: &str, path: &serde_json::Value, ticks: &[String]) -> usize {
-    let steps = reach_steps(path);
-    for step in &steps {
-        let obj = step["objective"].as_str().expect("objective");
-        let want = expected_selector(&step["completion"]);
+fn assert_agreement(fixture: &str, path: &serde_json::Value, ticks: &[String]) -> Vec<Option<i64>> {
+    let mut out = Vec::new();
+    for step in &reach_steps(path) {
+        let obj = step["of"]["id"].as_str().expect("objective");
+        assert_eq!(
+            step["passes"],
+            serde_json::json!([{"complete": obj}]),
+            "{step}"
+        );
         let needle = format!("complete_{}", obj_fn(obj));
         let lines: Vec<&String> = ticks
             .iter()
@@ -701,16 +711,47 @@ fn assert_agreement(fixture: &str, path: &serde_json::Value, ticks: &[String]) -
         let line = lines[0];
         let start = line.find("if entity @s[").expect("selector") + "if entity @s[".len();
         let end = start + line[start..].find(']').expect("selector close");
-        assert_eq!(
-            &line[start..end],
-            want,
-            "{fixture}: {obj} — the datapack adjudicates a different region from the one \
-             `critical-path.json` hands the bot. These are two readers of one authored \
-             `radius`, and this is exactly the drift that let a bot stop outside the box \
-             and hang. Fix the emitter, never this assertion.\n  line: {line}"
+        let region = region_of(&line[start..end]);
+        let half = match &region {
+            Region::Cube(_, d) => {
+                assert!(
+                    d[0] == d[1] && d[1] == d[2],
+                    "{fixture}: {obj}: a cube: {line}"
+                );
+                Some(d[0] / 2)
+            }
+            Region::Sphere(..) => None,
+        };
+        out.push(half);
+        // A reach completed on a landing is walked to nowhere.
+        let Some(stand) = common::stand_of(step) else {
+            continue;
+        };
+        let feet = [
+            stand[0] as f64 + 0.5,
+            stand[1] as f64,
+            stand[2] as f64 + 0.5,
+        ];
+        let inside = match region {
+            Region::Cube(lo, d) => {
+                (0..3).all(|i| lo[i] as f64 <= feet[i] && feet[i] < (lo[i] + d[i] + 1) as f64)
+            }
+            Region::Sphere(c, r) => {
+                (0..3)
+                    .map(|i| (feet[i] - c[i] as f64).powi(2))
+                    .sum::<f64>()
+                    .sqrt()
+                    <= r
+            }
+        };
+        assert!(
+            inside,
+            "{fixture}: {obj} — the bot is walked to {stand:?}, outside the region the datapack \
+             adjudicates. This is exactly the drift that let a bot stop outside the box and \
+             hang. Fix the emitter, never this assertion.\n  line: {line}"
         );
     }
-    steps.len()
+    out
 }
 
 /// v0.3+ honours the authored radius. `v04-showcase` authors `radius: 2`, so the
@@ -721,15 +762,12 @@ fn a_v04_campaign_gets_the_radius_it_authored() {
     let (path, ticks) = build("v04-showcase", "reach-completion-v04");
     let steps = reach_steps(&path);
     assert_eq!(steps.len(), 1);
-    let (c, pos) = (&steps[0]["completion"], &steps[0]["pos"]);
-    assert_eq!(c["kind"], "cube");
-    assert_eq!(steps[0]["radius"], 2);
-    for i in 0..3 {
-        let p = pos[i].as_i64().unwrap();
-        assert_eq!(c["lo"][i].as_i64().unwrap(), p - 2, "half-extent 2 below");
-        assert_eq!(c["hi"][i].as_i64().unwrap(), p + 2, "half-extent 2 above");
-    }
-    assert_eq!(assert_agreement("v04-showcase", &path, &ticks), 1);
+    assert_eq!(steps[0]["action"], "perform");
+    assert_eq!(
+        assert_agreement("v04-showcase", &path, &ticks),
+        vec![Some(2)],
+        "half-extent 2, the radius authored"
+    );
 }
 
 /// The same rule on a document the newest pipeline built: a proof that is only
@@ -747,20 +785,17 @@ fn a_derived_world_honours_the_radius_too() {
     let (path, ticks) = build("blockout", "reach-completion-blockout");
     let steps = reach_steps(&path);
     assert!(!steps.is_empty(), "the fixture has reach objectives");
-    for step in &steps {
-        let (c, pos) = (&step["completion"], &step["pos"]);
-        let r = step["radius"].as_i64().expect("radius");
-        assert_eq!(c["kind"], "cube");
-        assert_eq!(r, 3, "the fixture authors radius 3");
-        for i in 0..3 {
-            let p = pos[i].as_i64().unwrap();
-            assert_eq!(c["lo"][i].as_i64().unwrap(), p - r);
-            assert_eq!(c["hi"][i].as_i64().unwrap(), p + r);
-        }
-    }
-    let n = assert_agreement("blockout", &path, &ticks);
-    assert_eq!(n, steps.len());
-    assert!(n >= 2, "binding: {n} reach objective(s) examined");
+    let halves = assert_agreement("blockout", &path, &ticks);
+    assert_eq!(halves.len(), steps.len());
+    assert!(
+        halves.iter().all(|h| *h == Some(3)),
+        "the fixture authors radius 3: {halves:?}"
+    );
+    assert!(
+        halves.len() >= 2,
+        "binding: {} reach objective(s) examined",
+        halves.len()
+    );
 }
 
 // ============================ 2c. one judgement, two callers (spec-0062 §7) ==

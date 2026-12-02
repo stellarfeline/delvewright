@@ -49,6 +49,20 @@ pub enum DamageKind {
 }
 
 impl DamageKind {
+    /// Every damage type a `damage` effect and a lethal volume offer, in
+    /// declaration order: what an authored `hurt` may name (spec-0148 §10).
+    pub const ALL: [DamageKind; 9] = [
+        DamageKind::Generic,
+        DamageKind::Magic,
+        DamageKind::Wither,
+        DamageKind::Fire,
+        DamageKind::Drown,
+        DamageKind::Freeze,
+        DamageKind::Fall,
+        DamageKind::LightningBolt,
+        DamageKind::Explosion,
+    ];
+
     /// The vanilla `minecraft:` damage-type id emitted to `/damage`.
     pub fn id(self) -> &'static str {
         match self {
@@ -156,6 +170,35 @@ pub struct LethalVolume {
     /// including the last one before it goes live.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<Guard>,
+    /// **Who deals the harm** (spec-0148 §10). `engine`, the default, is the
+    /// volume as it has always been: the engine kills whatever enters it.
+    /// `content` is a hazard the campaign's own content deals: to every proof
+    /// it is the same lethal volume — kept out of every route, no post inside
+    /// it, what shows it judged per caught cell, gated by `when` — and the
+    /// engine emits no kill for it. It emits instead the membership: every
+    /// tick, each member inside the volume while its gate holds carries the
+    /// volume's tag, which the name `{{caught:<id>}}` selects.
+    #[serde(default, skip_serializing_if = "DealtBy::is_engine")]
+    pub dealt_by: DealtBy,
+}
+
+/// Who deals a lethal volume's harm (spec-0148 §10).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum DealtBy {
+    /// The engine kills whatever enters the volume (spec-0031).
+    #[default]
+    Engine,
+    /// The campaign's own content harms the members the volume has caught,
+    /// through `{{caught:<id>}}`; the engine emits the membership and no kill.
+    Content,
+}
+
+impl DealtBy {
+    /// Whether the engine deals the harm: the default, left out when written.
+    pub fn is_engine(&self) -> bool {
+        *self == DealtBy::Engine
+    }
 }
 
 // ---------------------------------------------------------------------------

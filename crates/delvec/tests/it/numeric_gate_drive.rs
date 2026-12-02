@@ -168,14 +168,10 @@ fn acts(path: &serde_json::Value) -> Vec<(String, String)> {
         .expect("steps")
         .iter()
         .map(|s| {
-            let what = s["trigger"]
-                .as_str()
-                .or(s["objective"].as_str())
-                .unwrap_or("");
-            (
-                s["action"].as_str().unwrap_or("").to_string(),
-                what.to_string(),
-            )
+            // Format 23 (spec-0150 §5): a collapsed step is named by its
+            // verb and what it performs.
+            let what = crate::common::id_of(s).unwrap_or("");
+            (crate::common::kind_of(s).to_string(), what.to_string())
         })
         .collect()
 }
@@ -203,9 +199,15 @@ fn a_gate_only_presses_move_is_driven_by_the_presses_in_order() {
         ],
         "the path presses the first valve, then the second, before the exit: {path:#}"
     );
+    // Format 23 (spec-0150 §5): a use on the valve at `anchor/exit`.
     let second = &path["steps"][3];
-    assert_eq!(second["on"], "use");
-    assert_eq!(second["anchor"], "anchor/exit");
+    let acts: Vec<&serde_json::Value> = second["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["do"] == "use-block" || i["do"] == "use-body")
+        .collect();
+    assert_eq!(acts.len(), 1, "a use: {second}");
 }
 
 /// **Each press prints the line its step waits on.** A valve neither opens a

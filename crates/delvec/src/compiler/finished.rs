@@ -96,7 +96,7 @@ pub const FIXTURES: Check = Check {
     name: "fixture class",
     codes: "DW0545",
     kind: Kind::Emission,
-    why: "the class tags are the emitter's vocabulary for what it summons; an authored line cannot summon, move or harm an entity (`DW1149`), so its box selectors only read",
+    why: "the class tags are the emitter's vocabulary for what it summons; an authored line summons only bodies the content makes and writes only those (`DW1150` otherwise), so its box selectors reach no fixture",
 };
 
 /// A click box wins the pick.
@@ -104,7 +104,7 @@ pub const CLICK_BOXES: Check = Check {
     name: "click box",
     codes: "DW1013",
     kind: Kind::Emission,
-    why: "it judges the click boxes the emitter places at a pressable's cell; an authored line cannot summon one (`DW1149`)",
+    why: "it judges the click boxes the emitter places at a pressable's cell; a body an authored `make` puts in front of a click is not asked by this check (a recorded gap of spec-0148 round 6: the body table states no column for a hitbox that takes a click)",
 };
 
 /// The party is seen in its own cutscenes.

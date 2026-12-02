@@ -33,6 +33,11 @@ pub enum Drive {
     Function(String),
     /// A stack handed to the body: `give`'s item argument and count.
     Give(String),
+    /// A block a `when` step's row leaves set and standing (`stays`): the
+    /// state the party's input leaves it in, laid by the line the condition
+    /// drive lays it with ([`crate::compiler::entry::state_line`]), in front
+    /// of the step's completion (spec-0148 §7.2).
+    Set(EntrySet),
 }
 
 /// **The lines that apply `drives`, in order, as `sel`** (the body the
@@ -67,6 +72,12 @@ pub fn establish(ns: &str, sel: &str, drives: &[Drive]) -> Vec<String> {
                 }
             }
             Drive::Give(arg) => out.push(format!("give {sel} {arg}")),
+            Drive::Set(e) => out.push(crate::compiler::entry::state_line(
+                e.cell,
+                &e.block,
+                &e.property,
+                &e.value,
+            )),
         }
     }
     out
@@ -138,17 +149,24 @@ pub fn drives_of_path(
                 id: objective_id.clone(),
                 flags: Vec::new(),
             }),
-            Step::When {
-                of: WhenOf::Objective(o),
-                ..
-            } => out.push(Drive::Objective {
-                id: o.clone(),
-                flags: Vec::new(),
-            }),
-            Step::When {
-                of: WhenOf::Trigger(t),
-                ..
-            } => out.push(Drive::Function(format!("when_{}", safe_local(t)))),
+            Step::When { of, sets, .. } => {
+                // What the party's inputs leave standing once the step is
+                // done: a `stays` row's block, set by the act and never
+                // reset. A `while` or `lapses` row's state has passed.
+                out.extend(
+                    sets.iter()
+                        .filter(|e| e.hold == delvewright_dsl::blockshape::Hold::Stays)
+                        .cloned()
+                        .map(Drive::Set),
+                );
+                out.push(match of {
+                    WhenOf::Objective(o) => Drive::Objective {
+                        id: o.clone(),
+                        flags: Vec::new(),
+                    },
+                    WhenOf::Trigger(t) => Drive::Function(format!("when_{}", safe_local(t))),
+                });
+            }
             Step::Trigger { trigger_id, .. } => {
                 out.push(Drive::Function(format!("trig_{}", safe_local(trigger_id))));
             }

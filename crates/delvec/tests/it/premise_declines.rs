@@ -230,17 +230,23 @@ fn the_graph_declines_are_enumerated() {
         // stance (spec-0145 §5.2): the cell of its box the bot is walked to
         // on cue and waits on, read from the walk of the leg the route proof
         // walks to the step, in that leg's gate state, or from the same walk
-        // from the start where that leg gives none.
+        // from the start where that leg gives none. And a block a `when` step
+        // sets (spec-0148 §7.2): the stance the bot is walked to and acts
+        // from. Four reads: the one walk from the start (`start_walk`); the
+        // walk from every cell the path stands the party in and the walk of
+        // the leg into the step, the two domains one act at a block (a shot
+        // trigger's, a block a `when` step sets) is chosen in
+        // (`ActDomain`); and the walk of the leg into a `when` step's box.
         (
             "compiler/nav/shot.rs",
             ".walk_region(",
-            3,
+            4,
             Question::BotRoute,
         ),
         (
             "compiler/nav/shot.rs",
             ".walk_region_rooted(",
-            2,
+            1,
             Question::BotRoute,
         ),
         // The bot's own route. `DW0327`: the party is walked to cover on the
@@ -278,6 +284,16 @@ fn the_graph_declines_are_enumerated() {
             "moves_of(",
             1,
             Question::StepLegality,
+        ),
+        // The bot's own route. A collapsed press made from another cell than
+        // the end of the leg into it (spec-0150 §3, `perform::Ctx::resolve`):
+        // the stance the click question finds over the walk of that leg's
+        // world from its end, where the bot is walked on cue.
+        (
+            "compiler/plan/path/perform.rs",
+            ".walk_region(",
+            1,
+            Question::BotRoute,
         ),
         // The bot's own route. A stake's way home, from a seat that is not the
         // entry: the route the party walks back on cue, the domain read by the
