@@ -102,7 +102,7 @@ pub(crate) fn carrying_step(path: &Value) -> Option<Value> {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| crate::common::kind_of(&s) == "trigger" && s.get("transport").is_some())
+        .find(|s| crate::common::kind_of(s) == "trigger" && s.get("transport").is_some())
         .cloned()
 }
 
@@ -155,7 +155,7 @@ fn reach_after_carry(path: &Value) -> Value {
     let steps = path["steps"].as_array().unwrap();
     let at = steps
         .iter()
-        .position(|s| crate::common::kind_of(&s) == "trigger" && s.get("transport").is_some())
+        .position(|s| crate::common::kind_of(s) == "trigger" && s.get("transport").is_some())
         .expect("a trigger step carries the party");
     steps[at + 1].clone()
 }

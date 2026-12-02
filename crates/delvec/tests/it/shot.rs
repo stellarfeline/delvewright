@@ -438,7 +438,7 @@ fn a_shot_that_counts_a_gate_up_is_on_the_path() {
     let shots: Vec<&Value> = steps[..exit]
         .iter()
         .filter(|s| {
-            crate::common::kind_of(&s) == "trigger"
+            crate::common::kind_of(s) == "trigger"
                 && crate::common::id_of(s) == Some("trigger/hit-the-mark")
         })
         .collect();
@@ -566,7 +566,7 @@ fn a_shot_where_the_party_is_carried_is_loosed_from_the_leg_into_it() {
         .unwrap()
         .iter()
         .find(|s| {
-            crate::common::kind_of(&s) == "trigger"
+            crate::common::kind_of(s) == "trigger"
                 && crate::common::id_of(s) == Some("trigger/hit-the-mark")
         })
         .unwrap_or_else(|| panic!("the shot is on the path: {cp:#}"))

@@ -1280,6 +1280,19 @@ pub fn branch_path_routes(
     .collect()
 }
 
+/// What [`exported_legs`] splices into a path's legs: each play's own legs,
+/// the steps whose stance moves off the end of the leg into them, and each
+/// `when` step's row stances.
+#[derive(Clone, Copy)]
+pub struct LegSplices<'a> {
+    /// The legs of each performance.
+    pub plays: &'a [crate::compiler::nav::play::PlayLegs],
+    /// `(step, stance)` made from another cell than its leg's end.
+    pub moved: &'a [(usize, [i32; 3])],
+    /// `(step, stances)` a `when` step's rows walk to first.
+    pub vias: &'a [(usize, Vec<[i32; 3]>)],
+}
+
 /// **The legs a path's waypoint export holds** (spec-0150 §3): every
 /// walked leg of `routes`, each with whether it is walked crouched
 /// (`sneak_by_step` of the step it walks to), with
@@ -1308,12 +1321,11 @@ pub fn exported_legs(
     world: &World,
     routes: &[LegRoute],
     sneak_by_step: &[bool],
-    plays: &[crate::compiler::nav::play::PlayLegs],
-    moved: &[(usize, [i32; 3])],
-    vias: &[(usize, Vec<[i32; 3]>)],
+    splices: &LegSplices<'_>,
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
 ) -> Result<Vec<(LegRoute, bool)>, Failure> {
+    let LegSplices { plays, moved, vias } = *splices;
     let crouch = |step: usize| sneak_by_step.get(step).copied().unwrap_or(false);
     let mut legs: Vec<(LegRoute, bool)> = routes
         .iter()

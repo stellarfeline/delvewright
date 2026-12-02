@@ -1313,17 +1313,19 @@ pub(super) fn prove_world(
                         world,
                         &routes,
                         &plan.critical_path_sneak,
-                        &critical_play_legs,
-                        &moved_stances(
-                            plan,
-                            world,
-                            "critical-path",
-                            &plan.critical_path,
-                            &routes,
-                            &plan.path_firing,
-                            (&m, &am),
-                        ),
-                        &when_row_stances(plan, &plan.critical_path),
+                        &crate::compiler::nav::LegSplices {
+                            plays: &critical_play_legs,
+                            moved: &moved_stances(
+                                plan,
+                                world,
+                                "critical-path",
+                                &plan.critical_path,
+                                &routes,
+                                &plan.path_firing,
+                                (&m, &am),
+                            ),
+                            vias: &when_row_stances(plan, &plan.critical_path),
+                        },
                         &plan.region_events,
                         &ancestor,
                     )?;
@@ -1779,6 +1781,7 @@ struct BranchWorld {
 /// its routes planned and checked standable (`DW0314`), and its waypoint
 /// artifact written. It reads nothing another row computes, which is what lets
 /// [`prove_world`] prove the rows in parallel and fold them in row order.
+#[allow(clippy::too_many_arguments)]
 fn prove_branch_world(
     plan: &Plan,
     world: &crate::compiler::nav::World,
@@ -1901,17 +1904,19 @@ fn prove_branch_world(
             world,
             &routes,
             &cp.sneak_by_step,
-            &play_legs,
-            &moved_stances(
-                plan,
-                world,
-                &r.branch.slug,
-                &cp.steps,
-                &routes,
-                &cp.firing,
-                bodies,
-            ),
-            &when_row_stances(plan, &cp.steps),
+            &crate::compiler::nav::LegSplices {
+                plays: &play_legs,
+                moved: &moved_stances(
+                    plan,
+                    world,
+                    &r.branch.slug,
+                    &cp.steps,
+                    &routes,
+                    &cp.firing,
+                    bodies,
+                ),
+                vias: &when_row_stances(plan, &cp.steps),
+            },
             &region_events,
             &ancestor,
         )

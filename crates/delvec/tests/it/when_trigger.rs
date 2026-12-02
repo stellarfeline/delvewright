@@ -378,7 +378,7 @@ fn a_path_that_needs_an_act_performs_it_with_a_when_step() {
     let at = steps
         .iter()
         .position(|s| {
-            crate::common::kind_of(&s) == "when" && crate::common::id_of(s) == Some("trigger/w")
+            crate::common::kind_of(s) == "when" && crate::common::id_of(s) == Some("trigger/w")
         })
         .unwrap_or_else(|| panic!("no when step performs the trigger: {path:#}"));
     let exit = steps

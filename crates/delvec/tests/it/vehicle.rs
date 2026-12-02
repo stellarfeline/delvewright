@@ -385,7 +385,7 @@ fn rides(out: &BuildOutput) -> Vec<serde_json::Value> {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|s| crate::common::kind_of(&s) == "ride")
+        .filter(|s| crate::common::kind_of(s) == "ride")
         .map(ride_view)
         .collect()
 }
@@ -976,7 +976,7 @@ fn a_declared_leg_is_ridden_on_the_cart_though_a_walk_crosses() {
     let steps = cp["steps"].as_array().unwrap();
     let at = steps
         .iter()
-        .position(|s| crate::common::kind_of(&s) == "ride")
+        .position(|s| crate::common::kind_of(s) == "ride")
         .unwrap();
     assert_eq!(
         crate::common::id_of(&steps[at + 1]),
@@ -1789,7 +1789,7 @@ fn a_lapse_after_an_act_from_the_seat_is_waited_aboard() {
         .filter(|(k, _)| k.ends_with(".json"))
         .filter_map(|(_, v)| serde_json::from_slice::<serde_json::Value>(v).ok())
         .filter_map(|v| v["steps"].as_array().cloned())
-        .filter(|steps| steps.iter().any(|s| crate::common::kind_of(&s) == "expire"))
+        .filter(|steps| steps.iter().any(|s| crate::common::kind_of(s) == "expire"))
         .collect();
     assert!(
         !lapsed.is_empty(),
@@ -1798,7 +1798,7 @@ fn a_lapse_after_an_act_from_the_seat_is_waited_aboard() {
     for steps in &lapsed {
         let i = steps
             .iter()
-            .position(|s| crate::common::kind_of(&s) == "expire")
+            .position(|s| crate::common::kind_of(s) == "expire")
             .expect("the lapse");
         assert_eq!(crate::common::kind_of(&steps[i - 2]), "ride", "{steps:#?}");
         let ride = ride_view(&steps[i - 2]);
@@ -1860,7 +1860,7 @@ fn a_lapse_waits_after_every_crate_whose_clock_runs_beside_it() {
         .filter_map(|v| v["steps"].as_array().cloned())
         .filter(|steps| {
             steps.iter().any(|s| {
-                crate::common::kind_of(&s) == "expire"
+                crate::common::kind_of(s) == "expire"
                     && crate::common::id_of(s) == Some("obj/crate")
             })
         })

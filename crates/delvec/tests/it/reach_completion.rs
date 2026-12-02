@@ -651,9 +651,9 @@ fn reach_steps(path: &serde_json::Value) -> Vec<serde_json::Value> {
 }
 
 /// The region an adjudicating tick line's `@s[...]` selector denotes, as a
-/// cube `(lo, d)` — the selector's own `x,dx` triple, covering `lo .. lo + d
-/// + 1` on each axis — or a sphere `(centre, radius)`. Read out of the
-/// emitted bytes, so this test is a second reader of the datapack.
+/// cube `(lo, d)` — the selector's own `x,dx` triple, covering
+/// `lo .. lo + d + 1` on each axis — or a sphere `(centre, radius)`. Read out
+/// of the emitted bytes, so this test is a second reader of the datapack.
 enum Region {
     Cube([i64; 3], [i64; 3]),
     Sphere([i64; 3], f64),

@@ -144,7 +144,7 @@ fn a_box_with_no_standable_cell_is_dw0850_and_the_keep_builds() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| crate::common::kind_of(&s) == "when")
+        .find(|s| crate::common::kind_of(s) == "when")
         .unwrap_or_else(|| panic!("no when step: {path:#}"));
     println!("when step: {step}");
     // Format 23 (spec-0150 §5): a `perform` step of the verb, walked into its
@@ -203,7 +203,7 @@ fn an_item_nothing_supplies_is_dw0204_and_a_supply_repairs_it() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| crate::common::kind_of(&s) == "when")
+        .find(|s| crate::common::kind_of(s) == "when")
         .unwrap();
     // Format 23 (spec-0150 §5): the items a container atom reads are held
     // by the supply the build proved; no input is made for them, and
@@ -375,7 +375,7 @@ fn the_generated_packtest_completes_the_when_and_not_before() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| crate::common::kind_of(&s) == "when")
+        .find(|s| crate::common::kind_of(s) == "when")
         .unwrap();
     let holds = crate::common::inputs_of(step, "hold");
     assert_eq!(holds.len(), 1, "{step}");

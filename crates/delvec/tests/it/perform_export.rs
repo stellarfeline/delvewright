@@ -236,11 +236,11 @@ fn build((dir, lib): &(PathBuf, PathBuf), tag: &str) -> (PathBuf, String) {
     let _ = std::fs::remove_dir_all(&out);
     let r = std::process::Command::new(env!("CARGO_BIN_EXE_delvec"))
         .arg("build")
-        .arg(&dir)
+        .arg(dir)
         .arg("-o")
         .arg(&out)
         .arg("--prefabs")
-        .arg(&lib)
+        .arg(lib)
         .output()
         .unwrap();
     let text = format!(
