@@ -4502,6 +4502,16 @@
               "type": "start-race"
             }
           ],
+          "obj/climb-onto-the-cabin": [
+            {
+              "flag": "flag/on-the-cabin-roof",
+              "happening": {
+                "text": "the party stands on the cabin roof",
+                "verb": "learns"
+              },
+              "type": "set-flag"
+            }
+          ],
           "obj/climb-the-loft": [
             {
               "line": "We climbed while the lamps still burned.",
@@ -5442,6 +5452,14 @@
             {
               "function": "cistern/tide",
               "type": "run"
+            },
+            {
+              "flag": "flag/cistern-landed",
+              "happening": {
+                "text": "the party stands on the cistern's landing",
+                "verb": "learns"
+              },
+              "type": "set-flag"
             }
           ],
           "obj/enter-the-vault": [
@@ -7219,7 +7237,10 @@
           "item": "minecraft:spyglass",
           "on": "use-item",
           "range": 2
-        }
+        },
+        "requires_flags": [
+          "flag/on-the-cabin-roof"
+        ]
       },
       {
         "at": "anchor/mark",
@@ -7359,7 +7380,10 @@
         "on": {
           "on": "step"
         },
-        "once": false
+        "once": false,
+        "requires_flags": [
+          "flag/works-plate-stood"
+        ]
       },
       {
         "effects": [
@@ -7401,7 +7425,10 @@
         },
         "prop": {
           "block": "minecraft:lantern[hanging=false,waterlogged=false]"
-        }
+        },
+        "requires_flags": [
+          "flag/cistern-landed"
+        ]
       }
     ],
     "vehicles": [
