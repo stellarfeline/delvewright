@@ -19,11 +19,11 @@
 #   server mappings sha1 5621e9253f05fd57872bbe7f8ddf5f9a7d525955
 # Regenerate with tools/maintenance/dump-body-classes.py; --check diffs against this file.
 #
-# 157 entity types; 70 rows with an unread column.
+# 157 entity types; 69 rows with an unread column.
 # solid: measure flags 22, 22 read, 0 unread; values no 135, yes 22.
 # moves: measure flags 49, 34 read, 15 unread; values falls 4, self 145, still 8.
 # harms: measure flags 79, 42 read, 37 unread; values fights 59, no 40, strikes 58.
-# changes_blocks: measure flags 115, 74 read, 41 unread; values no 42, ruled 70, yes 45.
+# changes_blocks: measure flags 115, 75 read, 40 unread; values no 42, ruled 70, yes 45.
 # runs_commands: measure flags 2, 2 read, 0 unread; values no 155, yes 2.
 #
 # type<TAB>solid<TAB>moves<TAB>harms<TAB>changes_blocks<TAB>runs_commands<TAB>unread
@@ -83,7 +83,7 @@ minecraft:fireball	no	self	strikes	yes	no	changes_blocks
 minecraft:firework_rocket	no	self	strikes	no	no	-
 minecraft:fishing_bobber	no	self	strikes	no	no	-
 minecraft:fox	no	self	fights	yes	no	changes_blocks
-minecraft:frog	no	self	fights	yes	no	changes_blocks
+minecraft:frog	no	self	fights	yes:frogspawn:frame+1	no	-
 minecraft:furnace_minecart	no	self	strikes	no	no	moves,harms
 minecraft:ghast	no	self	fights	ruled	no	-
 minecraft:giant	no	self	fights	ruled	no	-
