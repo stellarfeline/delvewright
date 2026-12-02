@@ -6,6 +6,7 @@ mod ancestors;
 mod drive;
 mod establish;
 mod mock;
+pub mod perform;
 mod pursuers;
 mod region;
 mod triggers;
@@ -840,9 +841,18 @@ fn choices_before(
 ///   the step's own, and a value that `lapses` from the step's own stand; a
 ///   `touch` is the stand. A format-21 bot would refuse the key.
 ///
+/// * `23` — the `perform` step (spec-0150 §3, [`perform`]): `{of, given,
+///   steps, passes, tries}`, each of `steps` an input of the alphabet with
+///   its stance, target, point, face and stack resolved. The `play` step
+///   becomes one, with no `grant` and no `transport`; and every step of a
+///   kind whose acts are inputs — `reach`, `interact`, `trigger`, `expire`,
+///   `when` with its rows, `ride`, and a `collect` gathered by a use on a
+///   body — is written as one at its own index, so no exported index moves.
+///   A format-22 bot would refuse the kind.
+///
 /// The harness **requires** the current version: an older `critical-path.json`
 /// (which it cannot verify) is rejected rather than run hollow.
-pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 22;
+pub const CRITICAL_PATH_FORMAT_VERSION: u32 = 23;
 
 impl<'a> Plan<'a> {
     /// The EXECUTABLE critical path of one enumerated branch (spec-0025 §3).

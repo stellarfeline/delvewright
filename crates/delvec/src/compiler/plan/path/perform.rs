@@ -1,0 +1,1247 @@
+//! **The `perform` step** (spec-0150 §3, §5): a step of the exported path
+//! written as the inputs a player's client makes, for a play and for a verb
+//! the engine already knows.
+//!
+//! The walked path keeps its step kinds ([`Step`]): every proof reads them.
+//! What changes is the export. A play's step, and every step of a kind §5
+//! collapses, is written here as one `perform` step — what it performs
+//! (`of`), the terms that hold in front of it (`given`), its inputs
+//! (`steps`), what it passes on (`passes`) and how many makings of a shot
+//! it takes (`tries`) — at the index the walked step has, so no exported
+//! index moves. One writer: [`Perform::to_json`] and [`Input::to_json`] are
+//! the only places the record is spelled.
+//!
+//! Determinism (ADR-0006): every point is rounded to a thousandth of a block
+//! ([`round3`]); every collection is in path or step order.
+
+use serde_json::{Map, Value, json};
+
+use super::*;
+
+/// **How many makings of a shot a step takes** (spec-0150 §5): the arrows
+/// the harness has loosed for one hit since spec-0134 (`harness/src/shot.ts`),
+/// written here once.
+pub const SHOT_TRIES: u32 = 20;
+
+/// **The game ticks a bow is drawn for a full charge**
+/// (`BowItem.getPowerForTime`: power `(f² + 2f) / 3` of `f = ticks / 20`,
+/// capped at 1).
+pub const BOW_FULL_DRAW_TICKS: u32 = 20;
+
+/// **The ticks a shot's `use-item` is held**: one past a full charge.
+pub const SHOT_DRAW_TICKS: u32 = BOW_FULL_DRAW_TICKS + 1;
+
+/// **The ticks a `use-item` trigger's item is held in use** (spec-0134 §3):
+/// the second the harness has held it for, in game ticks.
+pub const USE_ITEM_HOLD_TICKS: u32 = 20;
+
+/// The bow a shot is loosed with.
+pub const BOW: &str = "minecraft:bow";
+
+/// A point rounded to a thousandth of a block, so the export is the same
+/// bytes on every machine.
+pub fn round3(p: [f64; 3]) -> [f64; 3] {
+    p.map(|v| (v * 1000.0).round() / 1000.0)
+}
+
+/// **A body an input acts on** (spec-0150 §3): its selector, its entity
+/// type, its feet where the story stands it and its box there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BodyAt {
+    /// The selector the server is asked of each candidate by.
+    pub selector: String,
+    /// The entity type, namespaced.
+    pub kind: String,
+    /// Its box, world coordinates.
+    pub bx: crate::compiler::nav::BodyBox,
+}
+
+impl BodyAt {
+    /// The export's `target` object.
+    pub fn to_json(&self) -> Value {
+        let at = [
+            (self.bx.lo[0] + self.bx.hi[0]) / 2.0,
+            self.bx.lo[1],
+            (self.bx.lo[2] + self.bx.hi[2]) / 2.0,
+        ];
+        json!({
+            "body": self.selector,
+            "kind": self.kind,
+            "at": round3(at),
+            "box": { "lo": round3(self.bx.lo), "hi": round3(self.bx.hi) },
+        })
+    }
+}
+
+/// **One input** (spec-0150 §3; the alphabet of spec-0147 §2.1): the kind
+/// and every key its kind takes that the build resolved. `None` is a key
+/// left out.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Input {
+    /// The kind (`go`, `use-block`, …).
+    pub kind: &'static str,
+    /// Its result is applied by command.
+    pub granted: bool,
+    /// The stance.
+    pub stand: Option<[i32; 3]>,
+    /// What it acts on, as the export writes it.
+    pub target: Option<Value>,
+    /// The item it names.
+    pub item: Option<String>,
+    /// The predicate that picks the stack.
+    pub matches: Option<String>,
+    /// Ticks: a held use's, a wait's.
+    pub ticks: Option<u32>,
+    /// The vehicle it is made on, or the one a `mount` boards.
+    pub aboard: Option<String>,
+    /// A `sneak`'s state.
+    pub held: Option<bool>,
+    /// A `drop` of the whole stack.
+    pub all: Option<bool>,
+    /// The stack it yields: `{item, count, give}`.
+    pub yields: Option<Value>,
+    /// The point the click meets.
+    pub aim: Option<[f64; 3]>,
+    /// The face of the target cell the click meets.
+    pub face: Option<&'static str>,
+    /// The aim of the nearest earlier input of the same perform that has
+    /// one ([`fill_facing`]).
+    pub facing: Option<[f64; 3]>,
+    /// A `go` aboard: the medium cells, the start first.
+    pub medium: Option<Vec<[i32; 3]>>,
+    /// A `go` aboard: blocks a second.
+    pub rate: Option<f64>,
+    /// A `mount`: the vehicle's kind token.
+    pub vehicle_kind: Option<&'static str>,
+    /// A `mount`: the cells the vehicle's body stands in.
+    pub body: Option<Vec<[i32; 3]>>,
+}
+
+impl Input {
+    /// An input of `kind`, nothing else resolved.
+    pub fn of(kind: &'static str) -> Self {
+        Input {
+            kind,
+            ..Input::default()
+        }
+    }
+
+    /// A `go` to `stand`.
+    pub fn go(stand: [i32; 3]) -> Self {
+        Input {
+            stand: Some(stand),
+            ..Input::of("go")
+        }
+    }
+
+    /// A `hold` of `item`.
+    pub fn hold(item: &str) -> Self {
+        let item = delvewright_dsl::ns_item(item);
+        Input {
+            matches: Some(item.clone()),
+            item: Some(item),
+            ..Input::of("hold")
+        }
+    }
+
+    /// A `sneak` set to `held`.
+    pub fn sneak(held: bool) -> Self {
+        Input {
+            held: Some(held),
+            ..Input::of("sneak")
+        }
+    }
+
+    /// The same input, the item `item` named on it with its predicate.
+    #[must_use]
+    pub fn with_item(mut self, item: &str) -> Self {
+        let item = delvewright_dsl::ns_item(item);
+        self.matches = Some(item.clone());
+        self.item = Some(item);
+        self
+    }
+
+    /// **The input as the export writes it.**
+    pub fn to_json(&self) -> Value {
+        let mut m = Map::new();
+        m.insert("do".into(), json!(self.kind));
+        m.insert("granted".into(), json!(self.granted));
+        let mut put = |k: &str, v: Option<Value>| {
+            if let Some(v) = v {
+                m.insert(k.into(), v);
+            }
+        };
+        put("stand", self.stand.map(|c| json!(c)));
+        put("target", self.target.clone());
+        put("item", self.item.as_ref().map(|i| json!(i)));
+        put("match", self.matches.as_ref().map(|i| json!(i)));
+        put("for", self.ticks.map(|t| json!(t)));
+        put("aboard", self.aboard.as_ref().map(|a| json!(a)));
+        put("held", self.held.map(|h| json!(h)));
+        put("all", self.all.map(|a| json!(a)));
+        put("yields", self.yields.clone());
+        put("aim", self.aim.map(|a| json!(round3(a))));
+        put("face", self.face.map(|f| json!(f)));
+        put("facing", self.facing.map(|a| json!(round3(a))));
+        put("medium", self.medium.as_ref().map(|c| json!(c)));
+        put("rate", self.rate.map(|r| json!(r)));
+        put("vehicle_kind", self.vehicle_kind.map(|k| json!(k)));
+        put("body", self.body.as_ref().map(|c| json!(c)));
+        Value::Object(m)
+    }
+}
+
+/// **`facing`** (spec-0150 §3): every `use-item` and `drop` takes the `aim`
+/// of the nearest earlier input of the same perform that has one.
+pub fn fill_facing(steps: &mut [Input]) {
+    let mut last: Option<[f64; 3]> = None;
+    for s in steps.iter_mut() {
+        if matches!(s.kind, "use-item" | "drop") && s.facing.is_none() {
+            s.facing = last;
+        }
+        if s.aim.is_some() {
+            last = s.aim;
+        }
+    }
+}
+
+/// **A step-level `sneak`** (spec-0150 §5): a collapsed step walked crouched
+/// carries `sneak` held in front of each `go` and released after it.
+pub fn crouch_legs(steps: Vec<Input>) -> Vec<Input> {
+    let mut out = Vec::with_capacity(steps.len() + 2);
+    for s in steps {
+        if s.kind == "go" && s.aboard.is_none() {
+            out.push(Input::sneak(true));
+            out.push(s);
+            out.push(Input::sneak(false));
+        } else {
+            out.push(s);
+        }
+    }
+    out
+}
+
+/// A scoreboard term as the export writes it.
+pub fn term_json(t: &GateTerm) -> Value {
+    json!({
+        "objective": t.objective, "holder": t.holder(),
+        "min": t.min, "max": t.max, "negate": t.negate,
+    })
+}
+
+/// **What a `perform` step performs** (spec-0150 §3).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Of {
+    /// A play: its id, its premise hash, and what it is for.
+    Play {
+        /// `play/<id>`.
+        play: String,
+        /// The premise's SHA-256.
+        premise: String,
+        /// `{objective}` or `{trigger}`.
+        owed: Value,
+    },
+    /// A verb the engine knows, and the id it performs.
+    Verb {
+        /// `reach`, `interact`, `trigger`, `expire`, `when`, `ride` or
+        /// `collect`.
+        verb: &'static str,
+        /// What it performs: an objective, a trigger or a vehicle.
+        id: String,
+    },
+}
+
+/// **One `perform` step** (spec-0150 §3).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Perform {
+    /// What it performs.
+    pub of: Of,
+    /// The terms that hold in front of it: empty for a verb.
+    pub given: Vec<Value>,
+    /// Its inputs, in order.
+    pub steps: Vec<Input>,
+    /// What it passes on.
+    pub passes: Vec<Value>,
+    /// The makings of its last shot: 1 but for a shot.
+    pub tries: u32,
+}
+
+impl Perform {
+    /// A verb's step: no `given`, one making.
+    pub fn verb(verb: &'static str, id: &str, steps: Vec<Input>, passes: Vec<Value>) -> Self {
+        let mut p = Perform {
+            of: Of::Verb {
+                verb,
+                id: id.to_string(),
+            },
+            given: Vec::new(),
+            steps,
+            passes,
+            tries: 1,
+        };
+        p.settle();
+        p
+    }
+
+    /// Fill `facing` and nothing else: a play's step takes one making.
+    pub fn fill_facing_only(&mut self) {
+        fill_facing(&mut self.steps);
+    }
+
+    /// Fill `facing`, and take [`SHOT_TRIES`] makings when the last input is
+    /// a shot's held `use-item` of the bow.
+    pub fn settle(&mut self) {
+        fill_facing(&mut self.steps);
+        if self
+            .steps
+            .last()
+            .is_some_and(|s| s.kind == "use-item" && s.item.as_deref() == Some(BOW))
+        {
+            self.tries = SHOT_TRIES;
+        }
+    }
+
+    /// **The step as the export writes it.**
+    pub fn to_json(&self) -> Value {
+        let of = match &self.of {
+            Of::Play {
+                play,
+                premise,
+                owed,
+            } => json!({ "play": play, "premise": premise, "for": owed }),
+            Of::Verb { verb, id } => json!({ "verb": verb, "id": id }),
+        };
+        json!({
+            "action": "perform",
+            "of": of,
+            "given": self.given,
+            "steps": self.steps.iter().map(Input::to_json).collect::<Vec<_>>(),
+            "passes": self.passes,
+            "tries": self.tries,
+        })
+    }
+}
+
+/// **The oracle an objective's completion is** (spec-0150 §3.1).
+pub fn complete(objective: &str) -> Value {
+    json!({ "complete": objective })
+}
+
+/// **The oracle a trigger's firing is.**
+pub fn fired(trigger: &str) -> Value {
+    json!({ "fired": trigger })
+}
+
+/// **The oracle an objective's lapse is.**
+pub fn expired(objective: &str, within: u32) -> Value {
+    json!({ "expired": objective, "within": within })
+}
+
+/// **The point a full-drawn arrow is aimed at from `eye`** so that its low
+/// arc passes through `through` (spec-0150 §5: the arc `compiler::nav::shot`
+/// proves): one block out along the launch direction. `None` when no arc
+/// reaches the point, or it stands straight over or under the eye.
+pub fn shot_look(eye: [f64; 3], through: [f64; 3]) -> Option<[f64; 3]> {
+    use delvewright_dsl::metrics::arrow::{LAUNCH_DROP, low_arc_pitch};
+    let (dx, dz) = (through[0] - eye[0], through[2] - eye[2]);
+    let d = dx.hypot(dz);
+    if d == 0.0 {
+        return None;
+    }
+    let pitch = low_arc_pitch(d, through[1] - (eye[1] - LAUNCH_DROP))?;
+    Some([eye[0] + dx / d, eye[1] + pitch.tan(), eye[2] + dz / d])
+}
+
+/// **The inputs of one shot** (spec-0150 §5): hold the bow, look along the
+/// arc through `through` from the stance's eye, and hold the bow drawn for a
+/// full charge. `None` when no arc reaches the point.
+pub fn shot_inputs(stand: [i32; 3], target: [i32; 3], through: [f64; 3]) -> Option<Vec<Input>> {
+    let eye = crate::compiler::nav::eye_of(stand);
+    let look = shot_look(eye, through)?;
+    Some(vec![
+        Input::hold(BOW),
+        Input {
+            stand: Some(stand),
+            target: Some(json!({ "cell": target })),
+            aim: Some(look),
+            ..Input::of("look")
+        },
+        Input {
+            ticks: Some(SHOT_DRAW_TICKS),
+            ..Input::of("use-item").with_item(BOW)
+        },
+    ])
+}
+
+/// **The forms of the verbs §5 collapses** (spec-0150 §9): every form a
+/// row of the table names, the key the `perform binding:` line counts it
+/// under. A form the exported paths do not hold is counted zero.
+pub const FORMS: &[&str] = &[
+    "reach:walk",
+    "reach:landing",
+    "interact:block",
+    "interact:box",
+    "interact:area",
+    "trigger:strike",
+    "trigger:use-box",
+    "trigger:use-block",
+    "trigger:approach",
+    "trigger:step",
+    "trigger:strike-npc",
+    "trigger:strike-assembly",
+    "trigger:shot",
+    "trigger:use-item",
+    "expire:walk",
+    "expire:seat",
+    "when:wait",
+    "when:place",
+    "when:hand",
+    "when:use",
+    "when:shot",
+    "when:touch",
+    "ride:board",
+    "ride:aboard",
+    "ride:leave",
+    "ride:stay",
+    "collect:use-body",
+];
+
+/// **What the export wrote** (spec-0150 §9): per collapsed form, the steps
+/// that are that form; the plays performed; the inputs by kind; the presses
+/// asked of the click question (`DW1179`'s denominator).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Binding {
+    /// Paths written.
+    pub paths: usize,
+    /// Steps, per form of [`FORMS`].
+    pub forms: BTreeMap<&'static str, usize>,
+    /// `perform` steps of a play.
+    pub plays: usize,
+    /// Inputs written, by kind.
+    pub inputs: BTreeMap<&'static str, usize>,
+    /// Presses of a collapsed verb asked of the click question.
+    pub presses: usize,
+}
+
+impl Binding {
+    /// Count one form.
+    pub fn form(&mut self, f: &'static str) {
+        debug_assert!(FORMS.contains(&f), "{f} is a form of the table");
+        *self.forms.entry(f).or_default() += 1;
+    }
+
+    /// Count a perform's inputs.
+    pub fn inputs_of(&mut self, p: &Perform) {
+        for s in &p.steps {
+            *self.inputs.entry(s.kind).or_default() += 1;
+        }
+    }
+
+    /// Fold another path's counts in.
+    pub fn add(&mut self, o: &Binding) {
+        self.paths += o.paths;
+        self.plays += o.plays;
+        self.presses += o.presses;
+        for (k, v) in &o.forms {
+            *self.forms.entry(k).or_default() += v;
+        }
+        for (k, v) in &o.inputs {
+            *self.inputs.entry(k).or_default() += v;
+        }
+    }
+
+    /// **The `perform binding:` line** `delvec build` prints, every form of
+    /// the table named, zeroes included.
+    pub fn line(&self) -> String {
+        let forms: Vec<String> = FORMS
+            .iter()
+            .map(|f| format!("{f} {}", self.forms.get(f).copied().unwrap_or(0)))
+            .collect();
+        let present = FORMS
+            .iter()
+            .filter(|f| self.forms.get(*f).copied().unwrap_or(0) > 0)
+            .count();
+        let inputs: Vec<String> = self.inputs.iter().map(|(k, v)| format!("{k} {v}")).collect();
+        format!(
+            "perform binding (spec-0150 §9): {} verb step(s) and {} play step(s) written as \
+             inputs on {} path(s); {present} of {} collapsed form(s) present ({}); {} input(s) \
+             ({}); {} press(es) asked of the click question (DW1179)",
+            self.forms.values().sum::<usize>(),
+            self.plays,
+            self.paths,
+            FORMS.len(),
+            forms.join(", "),
+            self.inputs.values().sum::<usize>(),
+            if inputs.is_empty() {
+                "none".to_string()
+            } else {
+                inputs.join(", ")
+            },
+            self.presses,
+        )
+    }
+}
+
+delvewright_dsl::dw_code! {
+    /// `DW1179` (spec-0150 §11): a press the engine answers two ways — a
+    /// collapsed verb's own proof passes, and the click question finds, from
+    /// the stance the route proof's leg ends at, a click that meets something
+    /// else first, or no point of its target in reach.
+    pub const DW_PRESS_DISAGREES: DwCode = DwCode::new("DW1179", ExitTier::Build);
+}
+
+/// **What the export of one path reads** (spec-0150 §5): the world, the
+/// path's walked steps and the legs the route proof walked into them, and
+/// everything the engine stands at its mark.
+pub struct Ctx<'a> {
+    /// The plan.
+    pub plan: &'a Plan<'a>,
+    /// The assembled world.
+    pub world: &'a crate::compiler::nav::World,
+    /// The path's slug, for a message.
+    pub slug: &'a str,
+    /// The walked steps.
+    pub walked: &'a [Step],
+    /// The legs the route proof walked on this path.
+    pub routes: &'a [crate::compiler::nav::LegRoute],
+    /// What the engine stands ([`crate::compiler::click::standing`]).
+    pub standing: Vec<crate::compiler::click::Target>,
+}
+
+impl<'a> Ctx<'a> {
+    /// The context of one path.
+    pub fn new(
+        plan: &'a Plan<'a>,
+        world: &'a crate::compiler::nav::World,
+        slug: &'a str,
+        walked: &'a [Step],
+        routes: &'a [crate::compiler::nav::LegRoute],
+    ) -> Self {
+        Ctx {
+            plan,
+            world,
+            slug,
+            walked,
+            routes,
+            standing: crate::compiler::click::standing(plan),
+        }
+    }
+
+    /// The leg the route proof walked into step `i`.
+    fn leg(&self, i: usize) -> Option<&crate::compiler::nav::LegRoute> {
+        self.routes.iter().rev().find(|l| l.to_step == i)
+    }
+
+    /// The stance the leg into step `i` ends at: a walked position.
+    pub fn stance(&self, i: usize) -> Option<[i32; 3]> {
+        self.leg(i).and_then(|l| l.cells.last().copied())
+    }
+
+    /// The world step `i`'s leg was proven in.
+    fn leg_world(&self, i: usize) -> Option<crate::compiler::nav::World> {
+        self.leg(i).and_then(|l| l.proven_world(self.world))
+    }
+
+    /// The vehicle the party sits in at step `i`, and the medium cell it
+    /// sits at: the last positioned step before `i` is a ride that stays.
+    pub fn seat(&self, i: usize) -> Option<(&'a crate::compiler::nav::vehicle::VehiclePlan, [i32; 3])> {
+        let prev = self.walked[..i].iter().rev().find(|s| s.pos().is_some())?;
+        let Step::Ride {
+            vehicle_id,
+            stays: true,
+            transport,
+            ..
+        } = prev
+        else {
+            return None;
+        };
+        let v = self
+            .plan
+            .vehicles
+            .iter()
+            .find(|v| v.id == *vehicle_id && v.body == 0)?;
+        Some((v, *transport))
+    }
+
+    /// How a message names step `i`.
+    fn words(&self, i: usize, what: &str) -> String {
+        format!("step {i} of `{}` ({what})", self.slug)
+    }
+
+    /// The scene a press of step `i` is made in: everything standing, but
+    /// the box set aside while it is made.
+    fn scene<'w>(
+        &self,
+        w: &'w crate::compiler::nav::World,
+        aside: Option<&str>,
+    ) -> crate::compiler::click::Scene<'w> {
+        use crate::compiler::click::{Scene, Thing};
+        let mut scene = Scene::new(w);
+        for t in &self.standing {
+            if !matches!((&t.thing, aside), (Thing::Box { tag, .. }, Some(a)) if tag == a) {
+                scene.stand(t.thing.clone(), t.bx);
+            }
+        }
+        scene
+    }
+
+    /// **The click of a press step**, asked of the one click question from
+    /// where the body is when it is made: the stance the leg into it ends at,
+    /// or the rider's eye. `Ok(None)` for a step that is no press.
+    pub fn press(&self, i: usize, step: &Step, b: &mut Binding) -> Result<Option<Press>, Failure> {
+        use crate::compiler::click::{self, Eye, Input as Click};
+        let Some((kind, target, aside)) = click::press_target(self.plan, &self.standing, step)
+        else {
+            return Ok(None);
+        };
+        let owned = self.leg_world(i);
+        let w = owned.as_ref().unwrap_or(self.world);
+        let (eye, stand, aboard) = match (self.stance(i), self.seat(i)) {
+            (Some(c), _) => (Eye::Foot(c), Some(c), None),
+            (None, Some((v, m))) => match v.rider_eye(w, m) {
+                Some(e) => (Eye::At(e), None, Some(v.id.clone())),
+                None => return Ok(None),
+            },
+            // Carried to it, with no walked leg and no seat: nothing the
+            // export can stand the click on.
+            (None, None) => return Ok(None),
+        };
+        b.presses += 1;
+        let strike = matches!(kind, "strike" | "strike-npc" | "strike-assembly");
+        let input = if strike { Click::Strike } else { Click::Use };
+        let verdict = click::meets(&self.scene(w, aside.as_deref()), eye, &target, input);
+        let words = self.words(i, kind);
+        press_of(self.plan, w, eye, stand, aboard, &target, verdict, strike, &words).map(Some)
+    }
+}
+
+/// **A press, as the export makes it**: the act, with its stance, target,
+/// point and face; the stance it is walked to, where it is walked to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Press {
+    /// The act.
+    pub act: Input,
+    /// The stance, when the act is made on foot.
+    pub stand: Option<[i32; 3]>,
+}
+
+/// **The act a press is, from the click question's verdict** — `DW1179`
+/// when the verdict is anything but a click that meets its target first:
+/// the verb's own proof passed, so the engine disagrees with itself.
+#[allow(clippy::too_many_arguments)]
+pub fn press_of(
+    plan: &Plan,
+    w: &crate::compiler::nav::World,
+    eye: crate::compiler::click::Eye,
+    stand: Option<[i32; 3]>,
+    aboard: Option<String>,
+    target: &crate::compiler::click::Target,
+    verdict: crate::compiler::click::Verdict,
+    strike: bool,
+    words: &str,
+) -> Result<Press, Failure> {
+    use crate::compiler::click::{Thing, Verdict, lands};
+    let disagree = |why: String| Failure {
+        code: DW_PRESS_DISAGREES,
+        message: format!(
+            "{words}: the verb's own proof passes, and the click question {why}. The engine \
+             answers one press two ways. This is a compiler bug; stop and escalate"
+        ),
+    };
+    let Verdict::Meets { aim } = verdict else {
+        return Err(disagree(format!(
+            "finds that a click on {} from {} meets {}",
+            target.thing.describe(),
+            stand.map_or_else(|| "the seat".to_string(), |c| format!("{c:?}")),
+            verdict.describe(target)
+        )));
+    };
+    let Some((point, face)) = lands(w, eye, &target.bx, aim) else {
+        return Err(disagree(format!(
+            "aims at {} from inside its box",
+            target.thing.describe()
+        )));
+    };
+    let mut act = Input {
+        stand,
+        aim: Some(point),
+        aboard,
+        ..Input::default()
+    };
+    match &target.thing {
+        Thing::Block(cell) => {
+            if strike {
+                return Err(disagree(format!(
+                    "aims a blow at the block at {cell:?}, and a blow on a block is no input \
+                     of the alphabet"
+                )));
+            }
+            act.kind = "use-block";
+            act.target = Some(json!({ "cell": cell }));
+            act.face = Some(face);
+        }
+        thing => {
+            act.kind = if strike { "strike-body" } else { "use-body" };
+            act.target = Some(body_of(plan, thing, target, point)?.to_json());
+        }
+    }
+    Ok(Press { act, stand })
+}
+
+/// **The body an entity press acts on** (spec-0150 §3): a box the engine
+/// stands is an `interaction` entity by its tag; an area's tile, the one the
+/// click lands in; an actor's or an NPC's body, by the selector the engine
+/// writes it with.
+fn body_of(
+    plan: &Plan,
+    thing: &crate::compiler::click::Thing,
+    target: &crate::compiler::click::Target,
+    point: [f64; 3],
+) -> Result<BodyAt, Failure> {
+    use crate::compiler::click::Thing;
+    use crate::compiler::nav::BodyBox;
+    const INTERACTION: &str = "minecraft:interaction";
+    Ok(match thing {
+        Thing::Box { tag, .. } => BodyAt {
+            selector: format!("@e[type={INTERACTION},tag={tag}]"),
+            kind: INTERACTION.to_string(),
+            bx: target.bx,
+        },
+        Thing::Area(lo, hi) => {
+            let p = plan
+                .presses()
+                .iter()
+                .find(|p| p.area.as_ref().is_some_and(|a| a.region == (*lo, *hi)));
+            let tiles: Vec<BodyBox> = p
+                .and_then(|p| p.area.as_ref())
+                .map(|a| {
+                    a.tiles
+                        .iter()
+                        .map(|t| {
+                            let (lo, hi) = t.aabb();
+                            BodyBox { lo, hi }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let gap = |b: &BodyBox| -> f64 {
+                (0..3)
+                    .map(|i| (b.lo[i] - point[i]).max(point[i] - b.hi[i]).max(0.0).powi(2))
+                    .sum()
+            };
+            let tile = tiles
+                .iter()
+                .min_by(|a, b| gap(a).total_cmp(&gap(b)))
+                .copied()
+                .unwrap_or(target.bx);
+            BodyAt {
+                selector: format!(
+                    "@e[type={INTERACTION},tag={}]",
+                    p.map_or("dw_area", |p| p.tag.as_str())
+                ),
+                kind: INTERACTION.to_string(),
+                bx: tile,
+            }
+        }
+        Thing::Body(id) => {
+            let c = plan.campaign;
+            let kind = c
+                .quests
+                .content
+                .actors
+                .iter()
+                .find(|a| a.id.as_str() == id)
+                .map(crate::compiler::nav::actor_body_entity)
+                .or_else(|| {
+                    c.npcs
+                        .content
+                        .npcs
+                        .iter()
+                        .find(|n| n.id.as_str() == id)
+                        .map(crate::compiler::nav::npc_body_entity)
+                })
+                .unwrap_or_default();
+            let selector = crate::compiler::authored::names::expand(
+                plan,
+                crate::compiler::authored::names::NameKind::Body,
+                id,
+            )
+            .map_err(|why| Failure {
+                code: DW_PRESS_DISAGREES,
+                message: format!(
+                    "the body `{id}` a press acts on has no selector the engine writes: {why}. \
+                     This is a compiler bug; stop and escalate"
+                ),
+            })?;
+            BodyAt {
+                selector,
+                kind,
+                bx: target.bx,
+            }
+        }
+        Thing::Block(_) => unreachable!("a block is acted on by its cell"),
+    })
+}
+
+/// **The keys a `perform` step keeps from the step it re-states** (spec-0150
+/// §3): those every positioned step carries where they apply.
+pub const KEPT: &[&str] = &[
+    "census",
+    "cutscene_seconds",
+    "en_route_cutscene_seconds",
+    "race_wait_ticks",
+    "keep_out",
+    "transport",
+    "pursuers",
+];
+
+/// A string member of a step's export.
+fn str_of<'v>(v: &'v Value, k: &str) -> Option<&'v str> {
+    v.get(k).and_then(Value::as_str)
+}
+
+/// A cell member of a step's export.
+fn cell_of(v: &Value, k: &str) -> Option<[i32; 3]> {
+    serde_json::from_value(v.get(k)?.clone()).ok()
+}
+
+/// A point member of a step's export.
+fn point_of(v: &Value, k: &str) -> Option<[f64; 3]> {
+    serde_json::from_value(v.get(k)?.clone()).ok()
+}
+
+/// **Re-state step `i` of the path as a `perform` step** (spec-0150 §5),
+/// when its kind collapses: `old` is the step as the format before wrote it,
+/// whose resolved members (a stance a proof fixed, a row's point) are read
+/// back rather than resolved twice. `Ok(None)` for a kind that stays.
+pub fn restate(
+    ctx: &Ctx<'_>,
+    i: usize,
+    step: &Step,
+    old: &Value,
+    crouched: bool,
+    b: &mut Binding,
+) -> Result<Option<Perform>, Failure> {
+    let mut forms: Vec<&'static str> = Vec::new();
+    let go_to = |c: Option<[i32; 3]>| -> Vec<Input> { c.map(Input::go).into_iter().collect() };
+    let p = match step {
+        Step::Reach { objective_id, .. } => {
+            let landing = old
+                .get("completed_on_landing")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let steps = if landing { Vec::new() } else { go_to(ctx.stance(i)) };
+            forms.push(if steps.is_empty() {
+                "reach:landing"
+            } else {
+                "reach:walk"
+            });
+            Perform::verb("reach", objective_id, steps, vec![complete(objective_id)])
+        }
+        Step::Interact {
+            objective_id,
+            requires_item,
+            area,
+            ..
+        } => {
+            let Some(press) = ctx.press(i, step, b)? else {
+                return Ok(None);
+            };
+            forms.push(match (&press.act.kind, area) {
+                (_, Some(_)) => "interact:area",
+                (&"use-block", None) => "interact:block",
+                _ => "interact:box",
+            });
+            let mut steps = go_to(press.stand);
+            let mut act = press.act;
+            if let Some(item) = requires_item {
+                act = act.with_item(item);
+            }
+            steps.push(act);
+            Perform::verb("interact", objective_id, steps, vec![complete(objective_id)])
+        }
+        Step::Trigger {
+            trigger_id,
+            on,
+            pos,
+            item,
+            ..
+        } => {
+            let stand = cell_of(old, "stand").or_else(|| ctx.stance(i));
+            let steps = match *on {
+                "approach" | "step" => {
+                    forms.push(if *on == "step" {
+                        "trigger:step"
+                    } else {
+                        "trigger:approach"
+                    });
+                    go_to(stand)
+                }
+                "use-item" => {
+                    forms.push("trigger:use-item");
+                    let mut s = go_to(stand);
+                    s.push(Input {
+                        ticks: Some(USE_ITEM_HOLD_TICKS),
+                        ..Input::of("use-item").with_item(item.as_deref().unwrap_or_default())
+                    });
+                    s
+                }
+                "shot" => {
+                    forms.push("trigger:shot");
+                    let Some(at) = stand else {
+                        return Err(Failure {
+                            code: DW_PRESS_DISAGREES,
+                            message: format!(
+                                "{}: the shot's proof fixed no stance to loose it from. This is \
+                                 a compiler bug; stop and escalate",
+                                ctx.words(i, "shot")
+                            ),
+                        });
+                    };
+                    let centre = pos.map(|c| f64::from(c) + 0.5);
+                    let shot = shot_inputs(at, *pos, centre).ok_or_else(|| Failure {
+                        code: DW_PRESS_DISAGREES,
+                        message: format!(
+                            "{}: the shot's proof passes from {at:?}, and no low arc of a \
+                             full-drawn arrow reaches the target's centre {centre:?} from its \
+                             eye. This is a compiler bug; stop and escalate",
+                            ctx.words(i, "shot")
+                        ),
+                    })?;
+                    let mut s = go_to(Some(at));
+                    s.extend(shot);
+                    s
+                }
+                _ => {
+                    let Some(press) = ctx.press(i, step, b)? else {
+                        return Ok(None);
+                    };
+                    forms.push(match (*on, press.act.kind) {
+                        ("strike-npc", _) => "trigger:strike-npc",
+                        ("strike-assembly", _) => "trigger:strike-assembly",
+                        (_, "use-block") => "trigger:use-block",
+                        (_, "use-body") => "trigger:use-box",
+                        _ => "trigger:strike",
+                    });
+                    let mut s = go_to(stand.or(press.stand));
+                    s.push(press.act);
+                    s
+                }
+            };
+            Perform::verb("trigger", trigger_id, steps, vec![fired(trigger_id)])
+        }
+        Step::Expire {
+            objective_id,
+            wait_ticks,
+            aboard,
+            ..
+        } => {
+            let steps = match aboard {
+                Some(_) => Vec::new(),
+                None => go_to(cell_of(old, "stand")),
+            };
+            forms.push(if aboard.is_some() {
+                "expire:seat"
+            } else {
+                "expire:walk"
+            });
+            Perform::verb(
+                "expire",
+                objective_id,
+                steps,
+                vec![expired(objective_id, *wait_ticks)],
+            )
+        }
+        Step::When { of, hand, .. } => {
+            let mut before: Vec<Input> = Vec::new();
+            let mut last: Vec<Input> = Vec::new();
+            let own = cell_of(old, "stand");
+            for row in old.get("sets").and_then(Value::as_array).into_iter().flatten() {
+                let Some(cell) = cell_of(row, "cell") else {
+                    continue;
+                };
+                let lapses = str_of(row, "hold").is_some_and(|h| h.starts_with("lapses="));
+                let at = cell_of(row, "stand");
+                let from = at.or(own);
+                let made: Vec<Input> = match str_of(row, "input") {
+                    Some("touch") => {
+                        forms.push("when:touch");
+                        continue;
+                    }
+                    Some("shot") => {
+                        forms.push("when:shot");
+                        let (Some(s), Some(through)) = (from, point_of(row, "aim")) else {
+                            continue;
+                        };
+                        let mut v = go_to(at);
+                        v.extend(shot_inputs(s, cell, through).ok_or_else(|| Failure {
+                            code: DW_PRESS_DISAGREES,
+                            message: format!(
+                                "{}: the shot's proof passes from {s:?}, and no low arc of a \
+                                 full-drawn arrow reaches {through:?} from its eye. This is a \
+                                 compiler bug; stop and escalate",
+                                ctx.words(i, "a `when` row's shot")
+                            ),
+                        })?);
+                        v
+                    }
+                    _ => {
+                        forms.push("when:use");
+                        let Some(s) = from else {
+                            continue;
+                        };
+                        let target = crate::compiler::click::Target::block(cell);
+                        let w = ctx.world;
+                        b.presses += 1;
+                        let eye = crate::compiler::click::Eye::Foot(s);
+                        let verdict = crate::compiler::click::meets(
+                            &ctx.scene(w, None),
+                            eye,
+                            &target,
+                            crate::compiler::click::Input::Use,
+                        );
+                        let press = press_of(
+                            ctx.plan,
+                            w,
+                            eye,
+                            Some(s),
+                            None,
+                            &target,
+                            verdict,
+                            false,
+                            &ctx.words(i, "a `when` row's use"),
+                        )?;
+                        let mut v = go_to(at);
+                        v.push(press.act);
+                        v
+                    }
+                };
+                if lapses && at.is_none() {
+                    last.extend(made);
+                } else {
+                    before.extend(made);
+                }
+            }
+            let mut steps = before;
+            if let Some(s) = own {
+                forms.push("when:place");
+                steps.push(Input::go(s));
+            }
+            if let Some(h) = hand {
+                forms.push("when:hand");
+                steps.push(Input::hold(h));
+            }
+            if steps.is_empty() && last.is_empty() {
+                forms.push("when:wait");
+            }
+            steps.extend(last);
+            let pass = match of {
+                WhenOf::Objective(id) => complete(id),
+                WhenOf::Trigger(id) => fired(id),
+            };
+            Perform::verb("when", of.id(), steps, vec![pass])
+        }
+        Step::Ride {
+            vehicle_id,
+            kind,
+            pos,
+            medium,
+            rate,
+            transport,
+            steering_item,
+            body,
+            boards,
+            stays,
+        } => {
+            let mut steps = Vec::new();
+            if *boards {
+                forms.push("ride:board");
+                steps.push(Input::go(*pos));
+                if let Some(item) = steering_item {
+                    steps.push(Input::hold(item));
+                }
+                steps.push(mount(ctx, i, vehicle_id, kind, *pos, body)?);
+            } else {
+                forms.push("ride:aboard");
+            }
+            steps.push(Input {
+                stand: medium.last().copied(),
+                medium: Some(medium.clone()),
+                rate: Some(*rate),
+                aboard: Some(vehicle_id.clone()),
+                ..Input::of("go")
+            });
+            if *stays {
+                forms.push("ride:stay");
+            } else {
+                forms.push("ride:leave");
+                steps.push(Input {
+                    aboard: Some(vehicle_id.clone()),
+                    ..Input::of("dismount")
+                });
+                steps.push(Input::go(*transport));
+            }
+            Perform::verb("ride", vehicle_id, steps, Vec::new())
+        }
+        Step::Collect {
+            objective_id,
+            item,
+            gathered: true,
+            dropped: None,
+            ..
+        } => {
+            let Some((tool, _)) = crate::compiler::bodies::use_yielding(item) else {
+                return Ok(None);
+            };
+            let Some(press) = ctx.press(i, step, b)? else {
+                return Ok(None);
+            };
+            forms.push("collect:use-body");
+            let mut steps = go_to(press.stand);
+            let mut act = press.act.with_item(tool);
+            let it = delvewright_dsl::ns_item(item);
+            act.yields = Some(json!({ "item": it, "count": 1, "give": format!("{it} 1") }));
+            steps.push(act);
+            Perform::verb("collect", objective_id, steps, vec![complete(objective_id)])
+        }
+        _ => return Ok(None),
+    };
+    let mut p = p;
+    if crouched {
+        p.steps = crouch_legs(p.steps);
+    }
+    forms.sort_unstable();
+    forms.dedup();
+    for f in forms {
+        b.form(f);
+    }
+    b.inputs_of(&p);
+    Ok(Some(p))
+}
+
+/// **A ride's `mount`** (spec-0150 §2): from the boarding cell, a use on the
+/// vehicle's body at its mark, asked of the click question.
+fn mount(
+    ctx: &Ctx<'_>,
+    i: usize,
+    vehicle_id: &str,
+    kind: &'static str,
+    board: [i32; 3],
+    body: &[[i32; 3]],
+) -> Result<Input, Failure> {
+    use crate::compiler::click::{Eye, Input as Click, Target, Thing, meets};
+    use crate::compiler::nav::BodyBox;
+    let v = ctx
+        .plan
+        .vehicles
+        .iter()
+        .find(|v| v.id == vehicle_id && v.body == 0)
+        .ok_or_else(|| Failure {
+            code: DW_PRESS_DISAGREES,
+            message: format!(
+                "{}: the ride boards `{vehicle_id}`, which stands no body. This is a compiler \
+                 bug; stop and escalate",
+                ctx.words(i, "ride")
+            ),
+        })?;
+    let (wd, h) = crate::compiler::nav::entity_dims(&v.entity);
+    let [x, y, z] = v.seat.map(f64::from);
+    let bx = BodyBox {
+        lo: [x + 0.5 - wd / 2.0, y, z + 0.5 - wd / 2.0],
+        hi: [x + 0.5 + wd / 2.0, y + h, z + 0.5 + wd / 2.0],
+    };
+    let target = Target {
+        thing: Thing::Body(vehicle_id.to_string()),
+        bx,
+    };
+    let owned = ctx.leg_world(i);
+    let w = owned.as_ref().unwrap_or(ctx.world);
+    let eye = Eye::Foot(board);
+    let verdict = meets(&ctx.scene(w, None), eye, &target, Click::Use);
+    let words = ctx.words(i, "ride's mount");
+    let Press { mut act, .. } = press_of(
+        ctx.plan,
+        w,
+        eye,
+        Some(board),
+        None,
+        &crate::compiler::click::Target {
+            thing: Thing::Box {
+                tag: v.tag(),
+                owner: crate::compiler::click::BoxOwner::Press,
+            },
+            bx,
+        },
+        verdict,
+        false,
+        &words,
+    )?;
+    act.kind = "mount";
+    act.target = Some(
+        BodyAt {
+            selector: format!("@e[tag={}]", v.tag()),
+            kind: v.entity.clone(),
+            bx,
+        }
+        .to_json(),
+    );
+    act.aboard = Some(vehicle_id.to_string());
+    act.vehicle_kind = Some(kind);
+    act.body = Some(body.to_vec());
+    Ok(act)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_use_item_faces_the_aim_before_it() {
+        let mut steps = vec![
+            Input {
+                aim: Some([1.0, 2.0, 3.0]),
+                ..Input::of("look")
+            },
+            Input::of("use-item").with_item("bow"),
+            Input::of("drop").with_item("stick"),
+        ];
+        fill_facing(&mut steps);
+        assert_eq!(steps[1].facing, Some([1.0, 2.0, 3.0]));
+        assert_eq!(steps[2].facing, Some([1.0, 2.0, 3.0]));
+        let mut none = vec![Input::of("use-item").with_item("bow")];
+        fill_facing(&mut none);
+        assert_eq!(none[0].facing, None);
+    }
+
+    #[test]
+    fn a_shot_takes_its_tries_and_nothing_else_does() {
+        let shot = shot_inputs([0, 65, 0], [10, 65, 0], [10.0, 65.5, 0.5]).unwrap();
+        let p = Perform::verb("trigger", "trigger/t", shot, vec![fired("trigger/t")]);
+        assert_eq!(p.tries, SHOT_TRIES);
+        let v = p.to_json();
+        assert_eq!(v["steps"][2]["for"], json!(SHOT_DRAW_TICKS));
+        assert_eq!(v["steps"][2]["facing"], v["steps"][1]["aim"]);
+        let walk = Perform::verb("reach", "obj/r", vec![Input::go([1, 65, 1])], vec![]);
+        assert_eq!(walk.tries, 1);
+    }
+
+    #[test]
+    fn a_crouched_leg_is_sneak_go_release() {
+        let s = crouch_legs(vec![Input::go([1, 65, 1]), Input::hold("stick")]);
+        let kinds: Vec<&str> = s.iter().map(|i| i.kind).collect();
+        assert_eq!(kinds, ["sneak", "go", "sneak", "hold"]);
+        assert_eq!(s[0].held, Some(true));
+        assert_eq!(s[2].held, Some(false));
+    }
+
+    #[test]
+    fn the_line_names_every_form() {
+        let mut b = Binding::default();
+        b.form("reach:walk");
+        let line = b.line();
+        for f in FORMS {
+            assert!(line.contains(f), "{f}: {line}");
+        }
+        assert!(line.contains(&format!("1 of {} collapsed form(s)", FORMS.len())), "{line}");
+    }
+}

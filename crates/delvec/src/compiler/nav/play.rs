@@ -277,7 +277,11 @@ impl Prover<'_> {
                             self.walk(self.world, body, cell, &words)?;
                             cell
                         }
-                        Some(vi) => self.ride_to(leg, vi, body.cell, to, &words)?,
+                        Some(vi) => {
+                            let (cell, medium) = self.ride_to(leg, vi, body.cell, to, &words)?;
+                            r.medium = medium;
+                            cell
+                        }
                     };
                     perf.legs += 1;
                     r.stand = Some(cell);
@@ -309,6 +313,24 @@ impl Prover<'_> {
                     )?;
                     perf.legs += 1;
                     perf.clicks += 1;
+                    // spec-0150 §3: the click on the vehicle's body at its
+                    // mark, from the boarding cell.
+                    let (wd, h) = crate::compiler::nav::entity_dims(&v.entity);
+                    let [x, y, z] = v.seat.map(f64::from);
+                    let bx = BodyBox {
+                        lo: [x + 0.5 - wd / 2.0, y, z + 0.5 - wd / 2.0],
+                        hi: [x + 0.5 + wd / 2.0, y + h, z + 0.5 + wd / 2.0],
+                    };
+                    let target = Target {
+                        thing: Thing::Body(v.id.clone()),
+                        bx,
+                    };
+                    let verdict = click::meets(&Scene::new(leg), Eye::Foot(board), &target, Input::Use);
+                    let Verdict::Meets { aim } = verdict else {
+                        return Err(self.refuse(&words, &target, Some((board, verdict))));
+                    };
+                    r.lands = click::lands(leg, Eye::Foot(board), &bx, aim).map(|(p, f)| (thousandths(p), f));
+                    r.body = Some((v.entity.clone(), thousandths(bx.lo), thousandths(bx.hi)));
                     r.stand = Some(board);
                     r.target = Some(Aimed::Body(format!("@e[tag={},limit=1]", v.tag())));
                     r.target_cells = v.body_cells().into_iter().collect();
@@ -357,6 +379,7 @@ impl Prover<'_> {
                         self.scene(leg, s)
                     };
                     let mut aim: Option<[f64; 3]> = None;
+                    let mut eye: Option<Eye> = None;
                     let stance = match body.aboard {
                         None => {
                             // The bot's own route: the stance the performer is walked to on cue.
@@ -368,11 +391,12 @@ impl Prover<'_> {
                             body.cell = c.stance;
                             body.from_step = self.at;
                             aim = Some(c.aim);
+                            eye = Some(Eye::Foot(c.stance));
                             c.stance
                         }
                         Some(vi) => {
                             let v = &self.plan.vehicles[vi];
-                            let eye = v.rider_eye(leg, body.cell).ok_or_else(|| Failure {
+                            let eye_at = v.rider_eye(leg, body.cell).ok_or_else(|| Failure {
                                 code: DW_PLAY_CLICK,
                                 message: format!(
                                     "{words} is made from the seat of `{}`, whose rider's eye \
@@ -381,12 +405,13 @@ impl Prover<'_> {
                                     v.id
                                 ),
                             })?;
-                            let v = click::meets(&scene, Eye::At(eye), &target, input);
+                            let v = click::meets(&scene, Eye::At(eye_at), &target, input);
                             if !v.meets() {
                                 return Err(self.refuse(&words, &target, Some((body.cell, v))));
                             }
                             if let Verdict::Meets { aim: a } = v {
                                 aim = Some(a);
+                                eye = Some(Eye::At(eye_at));
                             }
                             body.cell
                         }
@@ -408,6 +433,16 @@ impl Prover<'_> {
                     r.window = window;
                     r.aim = aim.map(|a| a.map(|v| (v * 1000.0).round() as i64));
                     r.target_cells = target.bx.cells().into_iter().collect();
+                    if let (Some(a), Some(e)) = (aim, eye) {
+                        r.lands = click::lands(leg, e, &target.bx, a).map(|(p, f)| (thousandths(p), f));
+                    }
+                    if let Thing::Body(id) = &target.thing {
+                        r.body = Some((
+                            self.body_kind(id),
+                            thousandths(target.bx.lo),
+                            thousandths(target.bx.hi),
+                        ));
+                    }
                 }
                 _ => {}
             }
@@ -506,7 +541,7 @@ impl Prover<'_> {
         from: [i32; 3],
         to: &str,
         words: &str,
-    ) -> Result<[i32; 3], Failure> {
+    ) -> Result<([i32; 3], Vec<[i32; 3]>), Failure> {
         let v = &self.plan.vehicles[vi];
         let tree = leg.medium_tree_from(v, from, &|_| false, true);
         let (lo, hi) = match self.point(to) {
@@ -518,11 +553,24 @@ impl Prover<'_> {
             lo[1],
             (lo[2] + hi[2]).div_euclid(2),
         ];
-        tree.keys()
+        let end = tree
+            .keys()
             .filter(|c| (0..3).all(|i| lo[i] <= c[i] && c[i] <= hi[i]))
             .min_by_key(|c| (dist2(**c, centre), **c))
-            .copied()
-            .ok_or_else(|| Failure {
+            .copied();
+        // The medium cells ridden, the start first: the tree's parents from
+        // the end back to the root.
+        let medium = |end: [i32; 3]| {
+            let mut out = vec![end];
+            let mut at = end;
+            while let Some(Some(p)) = tree.get(&at) {
+                out.push(*p);
+                at = *p;
+            }
+            out.reverse();
+            out
+        };
+        end.map(|e| (e, medium(e))).ok_or_else(|| Failure {
                 code: DW_CRITICAL_UNROUTABLE,
                 message: format!(
                     "{words} rides `{}` to `{to}`, and its medium inside its `bounds` reaches no \
@@ -669,6 +717,25 @@ impl Prover<'_> {
         })
     }
 
+    /// A body's entity type: an actor's, an NPC's, a wave's first mob's.
+    fn body_kind(&self, id: &str) -> String {
+        let c = self.campaign();
+        if let Some(a) = c.quests.content.actors.iter().find(|a| a.id.as_str() == id) {
+            return crate::compiler::nav::actor_body_entity(a);
+        }
+        if let Some(n) = c.npcs.content.npcs.iter().find(|n| n.id.as_str() == id) {
+            return crate::compiler::nav::npc_body_entity(n);
+        }
+        c.quests
+            .content
+            .waves
+            .iter()
+            .find(|w| w.id.as_str() == id)
+            .and_then(|w| w.mobs.first())
+            .map(|m| delvewright_dsl::namespaced_entity(&m.entity))
+            .unwrap_or_default()
+    }
+
     /// **The scene an act is made in** (spec-0147 §5.3): everything the
     /// engine stands, but an actor's answer box a `use-body` with the window's
     /// tool passes, where a gathered `collect` that opens the window is armed
@@ -716,6 +783,11 @@ impl Prover<'_> {
             message,
         }
     }
+}
+
+/// A point in thousandths of a block.
+fn thousandths(p: [f64; 3]) -> [i64; 3] {
+    p.map(|v| (v * 1000.0).round() as i64)
 }
 
 /// The cells of the inclusive box `lo..=hi`, in cell order.

@@ -306,7 +306,8 @@ pub(super) fn emit_critical_path(
     routes: &[crate::compiler::nav::LegRoute],
     layout: &plan::ExportedLayout,
     witnesses: &[(String, Vec<Value>)],
-) -> Value {
+    world: &crate::compiler::nav::World,
+) -> Result<(Value, plan::perform::Binding), crate::compiler::failure::Failure> {
     let en_route = crate::compiler::hold::en_route_holds(plan, &plan.critical_path, routes);
     // What one world shows after the exported path's ending (spec-0108 §6.3):
     // the lines the mainline's own story world fires — that world dates what
@@ -340,7 +341,19 @@ pub(super) fn emit_critical_path(
         layout,
         witnesses,
         routes,
+        PathOf {
+            world,
+            slug: "critical-path",
+        },
     )
+}
+
+/// **Which path a `critical-path.json` is written for** (spec-0150 §5):
+/// the world its presses are asked in and the slug a message names it by.
+#[derive(Clone, Copy)]
+pub(super) struct PathOf<'w> {
+    pub(super) world: &'w crate::compiler::nav::World,
+    pub(super) slug: &'w str,
 }
 
 /// The lines a run fires that one world shows: every fired pointer whose gate
@@ -402,7 +415,15 @@ pub(super) fn critical_path_json(
     layout: &plan::ExportedLayout,
     witnesses: &[(String, Vec<Value>)],
     routes: &[crate::compiler::nav::LegRoute],
-) -> Value {
+    of: PathOf<'_>,
+) -> Result<(Value, plan::perform::Binding), crate::compiler::failure::Failure> {
+    // spec-0150 §5: the collapsed kinds are re-stated as `perform` steps,
+    // their presses asked of the click question from where the leg ends.
+    let ctx = plan::perform::Ctx::new(plan, of.world, of.slug, walked, routes);
+    let mut binding = plan::perform::Binding {
+        paths: 1,
+        ..plan::perform::Binding::default()
+    };
     // spec-0108 §6.3: what the world the ending left looks like, for the bot to
     // read after the campaign marker and the tail — each aftermath line of the
     // scene of every ending this path's replay fires, that fires itself.
@@ -436,7 +457,7 @@ pub(super) fn critical_path_json(
     let steps: Vec<Value> = walked
         .iter()
         .enumerate()
-        .map(|(i, s)| {
+        .map(|(i, s)| -> Result<Value, crate::compiler::failure::Failure> {
             let transport = &transports[i];
             let mut step = match s {
                 Step::SelectClass { class_id, command } => json!({
@@ -881,11 +902,23 @@ pub(super) fn critical_path_json(
             {
                 obj.insert("en_route_cutscene_seconds".to_string(), json!(secs));
             }
-            step
+            // Format 23 (spec-0150 §5): a kind whose acts are inputs of the
+            // alphabet is written as them, keeping the keys every positioned
+            // step carries where they apply.
+            if let Some(p) = plan::perform::restate(&ctx, i, s, &step, sneak[i], &mut binding)? {
+                let mut v = p.to_json();
+                for k in plan::perform::KEPT {
+                    if let (Some(x), Some(obj)) = (step.get(*k), v.as_object_mut()) {
+                        obj.insert((*k).to_string(), x.clone());
+                    }
+                }
+                return Ok(v);
+            }
+            Ok(step)
         })
-        .collect();
+        .collect::<Result<Vec<Value>, _>>()?;
     let steps = laid_out(plan, layout, steps, witnesses);
-    json!({
+    Ok((json!({
         // Campaign-derived (not the compiler's max supported version): a v0.2
         // campaign emits a v0.2 critical path, a v0.3 campaign a v0.3 one.
         "version": plan.campaign.world.dsl_version,
@@ -905,7 +938,7 @@ pub(super) fn critical_path_json(
         // the harness may kill or harm. See `combat::story_bodies_json`.
         "story_bodies": crate::compiler::combat::story_bodies_json(plan),
         "steps": steps
-    })
+    }), binding))
 }
 
 /// **Where a lapse waits** (spec-0133 §8): a cell of the route the walk proof

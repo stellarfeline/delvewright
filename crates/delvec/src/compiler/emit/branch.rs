@@ -102,7 +102,8 @@ pub(super) fn branch_paths(
     actor_moves: &[crate::compiler::nav::ActorMovePlan],
     takes: &BTreeMap<String, plan::LinkTakes>,
     legs: &[(String, Vec<plan::Step>, Vec<crate::compiler::nav::LegRoute>)],
-) -> Result<Vec<(String, Value)>, BuildFailure> {
+    world: &crate::compiler::nav::World,
+) -> Result<Vec<(String, Value, plan::perform::Binding)>, BuildFailure> {
     if !crate::compiler::branch::plans_worlds(plan.campaign) {
         return Ok(Vec::new());
     }
@@ -136,9 +137,7 @@ pub(super) fn branch_paths(
             .map(|(_, _, routes)| routes.as_slice())
             .unwrap_or(&[]);
         let en_route = crate::compiler::hold::en_route_holds(plan, &cp.steps, routes);
-        out.push((
-            r.branch.slug.clone(),
-            critical_path_json(
+        let (path, binding) = critical_path_json(
                 plan,
                 &cp.steps,
                 &cp.transport_by_step,
@@ -154,8 +153,16 @@ pub(super) fn branch_paths(
                 &plan.exported_layout(&cp.steps, &[]),
                 &[],
                 routes,
-            ),
-        ));
+                super::manifest::PathOf {
+                    world,
+                    slug: &r.branch.slug,
+                },
+            )
+            .map_err(|f| BuildFailure::Diagnostic {
+                code: f.code,
+                message: format!("{}: {}", row.label(), f.message),
+            })?;
+        out.push((r.branch.slug.clone(), path, binding));
     }
     Ok(out)
 }

@@ -1652,14 +1652,15 @@ fn emit_all(
         .find(|(slug, _, _)| slug == "critical-path")
         .map(|(_, _, r)| r.as_slice())
         .unwrap_or(&[]);
-    let mut cp = emit_critical_path(
+    let (mut cp, mut perform_binding) = emit_critical_path(
         plan,
         &moves,
         &actor_moves,
         exported_routes,
         &layout,
         &witnesses,
-    );
+        &world,
+    )?;
     // spec-0111 §5.4: a collect that takes from a frame or a stand says how.
     let holder_step_hints = holder_steps(&owned_holders, &holder_stances);
     annotate_holder_steps(&mut cp, &holder_step_hints);
@@ -1998,17 +1999,23 @@ fn emit_all(
     let (mut limit_binding, limit_verdict) =
         crate::compiler::nav::judge_limits(plan, exported_routes);
     let mut expired_in_paths: BTreeSet<String> = BTreeSet::new();
-    for (slug, mut path) in branch_paths(plan, &moves, &actor_moves, &branch_takes, &path_legs)? {
+    for (slug, mut path, b) in
+        branch_paths(plan, &moves, &actor_moves, &branch_takes, &path_legs, &world)?
+    {
+        perform_binding.add(&b);
         annotate_holder_steps(&mut path, &holder_step_hints);
         census::annotate_census_cells(&mut path, &census_cells);
         for e in path["steps"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|s| s["action"] == "expire")
+            .filter(|s| s["action"] == "perform" && s["of"]["verb"] == "expire")
         {
-            limit_binding.wait_ticks += e["wait_ticks"].as_u64().unwrap_or(0);
-            if let Some(o) = e["objective"].as_str() {
+            // Format 23: a lapse is a `perform` step whose oracle is the
+            // objective's expiry within its window (spec-0150 §3.1).
+            let lapse = &e["passes"][0];
+            limit_binding.wait_ticks += lapse["within"].as_u64().unwrap_or(0);
+            if let Some(o) = lapse["expired"].as_str() {
                 expired_in_paths.insert(o.to_string());
             }
             limit_binding.expiry_worlds += 1;
@@ -2424,18 +2431,22 @@ fn emit_all(
                     ),
                 });
             };
-            let mut granted: BTreeSet<String> = BTreeSet::new();
             let rows: BTreeMap<usize, Value> = plays
                 .iter()
                 .filter(|p| Some(p.path.as_str()) == slug)
-                .map(|p| {
-                    let repeat = match &p.owed {
-                        crate::compiler::flow::Owed::Trigger(t) => !granted.insert(t.clone()),
-                        crate::compiler::flow::Owed::Objective(_) => false,
-                    };
-                    (p.at, record::step_json(plan, p, &hashes[&p.play], repeat))
-                })
+                .map(|p| (p.at, record::step_json(plan, p, &hashes[&p.play])))
                 .collect();
+            for row in rows.values() {
+                perform_binding.plays += 1;
+                for s in row["steps"].as_array().into_iter().flatten() {
+                    if let Some((_, k, _)) = delvewright_dsl::play::STEP_KINDS
+                        .iter()
+                        .find(|(_, t, _)| Some(*t) == s["do"].as_str())
+                    {
+                        *perform_binding.inputs.entry(k).or_default() += 1;
+                    }
+                }
+            }
             record::fill(&mut path, &rows).map_err(|why| BuildFailure::Diagnostic {
                 code: plan::DW_BUILD,
                 message: format!(
@@ -2446,6 +2457,9 @@ fn emit_all(
             })?;
             put_json(&mut out, &file, &path);
         }
+        // ---- spec-0150 §9: what the export wrote as inputs, every
+        // collapsed form named, zeroes included ----
+        crate::note!("{}", perform_binding.line());
         // ---- spec-0149 §3, §8: a trial pack per play, and the plan ----
         // From each play's first performance, the path in front of it and
         // the world the build holds there. `delvec build` starts no process:
