@@ -671,7 +671,10 @@ export interface LegMatch {
 export const LEG_START_REACH = 6;
 
 /**
- * Lockstep leg matcher (pure). If the leg at `cursor` targets `pos`, return its
+ * Lockstep leg matcher (pure). If the leg at `cursor` targets `pos` — by its
+ * `to`, the anchor a step with a `pos` names; or, `by: "end"`, by its last
+ * waypoint, the stance a `perform` step's `go` names (spec-0150 §3), which
+ * carries no `pos` — return its
  * waypoints and `cursor + 1` (consume it); otherwise return `undefined` waypoints
  * and the UNCHANGED cursor (the caller falls back to single-goal navigation, and a
  * later walked step can still match this leg).
@@ -688,9 +691,11 @@ export function nextLegWaypoints(
   cursor: number,
   pos: Vec3Tuple,
   start?: Vec3Tuple,
+  by: "to" | "end" = "to",
 ): LegMatch {
   const leg = legs[cursor];
-  if (leg && samePos(leg.to, pos)) {
+  const last = leg?.waypoints[leg.waypoints.length - 1];
+  if (leg && (by === "end" ? last !== undefined && samePos(last, pos) : samePos(leg.to, pos))) {
     const startOffset = start === undefined ? undefined : distance(start, leg.from);
     return {
       matched: true,

@@ -1,19 +1,18 @@
 // spec-0150 §2: the three inputs made aboard — `mount`, `go` aboard and
 // `dismount` — as functions of an input.
 //
-// Lifted from the ride step (`executor/ride.ts`, spec-0135 §6), which calls them
-// and keeps its step, its records, its census and its walks until the path is
-// performed (spec-0150 §15 round 4). The performer reaches them through its
-// aboard seam (`executor/perform.ts`, `AboardSeam`), which `aboardSeam` fills.
+// Lifted from the ride step (spec-0135 §6), which the path now states as a
+// `perform` step of these inputs (spec-0150 §5). The performer reaches them
+// through its aboard seam (`executor/perform.ts`, `AboardSeam`), which
+// `aboardSeam` fills.
 //
 // Each is a function of a bot, a channel that says whether the server seats the
 // body on a vehicle and where it holds it, and an `Input` (`../input.ts`). None
 // knows a step kind of the path, an objective or a census.
 //
-// - **mount**: the vehicle's body found beside the column `body` names, the body
-//   turned to it with a forced look, the click, and the server read until it
-//   seats the body on `aboard`. The stance is reached before it, by the leg the
-//   step in front of it walks.
+// - **mount**: after the performer's click on the vehicle's body (the body
+//   found by its selector, the turn to `aim`, the pick and `use_entity`, §2.1),
+//   the server read until it seats the body on `aboard`.
 // - **go aboard**: a boat or a mount driven by the rider's reported moves
 //   (`vehicle_move`, one a server tick) along `medium` at `rate`, a stretch at a
 //   time, each stretch read back on the server and a held one reported on from
@@ -27,8 +26,8 @@
 import type { Entity } from "prismarine-entity";
 import { TRANSPORT_NEAR, TRANSPORT_NEAR_Y, VEHICLE_KINDS, type Vec3Tuple, type VehicleKind } from "../critical-path.ts";
 import type { FindingClass, Input, PerformerState, StepResult } from "../input.ts";
-import { NON_COLLIDING_ENTITY_TYPES } from "../movement.ts";
 import { delay } from "./connection.ts";
+import { BotDeathError } from "../death.ts";
 import { DISMOUNT_TICKS, type AboardSeam } from "./perform.ts";
 
 /** Minecraft server ticks per second. */
@@ -39,9 +38,6 @@ export const MOUNT_GRACE_MS = 3000;
 
 /** How long (ms) between two readings of a seat the server has not yet given. */
 export const MOUNT_POLL_MS = 250;
-
-/** How far (blocks) a vehicle's body may stand from the seat and still be the one boarded. */
-export const VEHICLE_NEAR = 3;
 
 /**
  * How many blocks a driven ride reports before it asks the server where it
@@ -102,10 +98,28 @@ export interface AboardBot {
   readonly entity: { readonly position: { x: number; y: number; z: number; set(x: number, y: number, z: number): unknown } };
   readonly entities?: Readonly<Record<string, Entity>>;
   readonly vehicle?: { readonly position?: { readonly y: number } } | null;
-  lookAt(point: Entity["position"], force?: boolean): Promise<void>;
-  /** The click on the vehicle's body: `use_entity`, interact (`docs/reference/player-inputs.md` §1). */
-  mount(entity: Entity): void;
   readonly _client: { write(name: string, params: Record<string, unknown>): void };
+}
+
+/** The tag every body of `vehicle` carries — the compiler's `dw_vehicle_<safe>`. */
+export function vehicleTag(vehicle: string): string {
+  const local = vehicle.includes("/") ? vehicle.slice(vehicle.indexOf("/") + 1) : vehicle;
+  return `dw_vehicle_${local.replace(/[-/.]/g, "_")}`;
+}
+
+/**
+ * Make every look the bot takes a forced one, until the returned release is
+ * called. mineflayer stops its physics at a mount, and an unforced `lookAt`
+ * waits for the physics tick that sends the look — so a use that looks before
+ * it is made never returns for a rider. A forced look turns the body at once;
+ * the server judges the use from the rider's eye (the vanilla record §15).
+ */
+export function holdLooksForced(bot: { lookAt: (point: never, force?: boolean) => Promise<void> }): () => void {
+  const original = bot.lookAt;
+  bot.lookAt = (point: never) => original.call(bot, point, true);
+  return () => {
+    bot.lookAt = original;
+  };
 }
 
 /** The server's clock as the inputs made aboard count it. */
@@ -127,57 +141,16 @@ export interface AboardContext {
   readonly clock: AboardClock;
   /** How long (ms) a drive may stand held, summed, before it fails. */
   readonly heldBudgetMs: number;
-}
-
-/** A body the boarding click may be aimed at: what a body of a vehicle could be. */
-interface Boardable {
-  readonly name?: string;
-  readonly type?: string;
-  readonly position: { readonly x: number; readonly y: number; readonly z: number };
-}
-
-/**
- * The body a boarding click is aimed at: of the bodies within
- * {@link VEHICLE_NEAR} of the seat's centre on every axis, the one nearest
- * that centre. A player, a dropped item and a body nothing can sit on — a
- * click box, a display, a marker ({@link NON_COLLIDING_ENTITY_TYPES}) — is
- * never a vehicle, whatever stands nearest the bot: an `interact` over an
- * area stands its click boxes over a rim the boarding cell lies beside, and a
- * click on one of them seats nobody.
- */
-export function boardedBody<E extends Boardable>(bodies: Iterable<E>, centre: Vec3Tuple): E | null {
-  let best: E | null = null;
-  let bestD = Infinity;
-  for (const e of bodies) {
-    if (e.type === "player" || e.name === "item") continue;
-    if (e.name !== undefined && NON_COLLIDING_ENTITY_TYPES.includes(e.name)) continue;
-    const dx = e.position.x - centre[0];
-    const dy = e.position.y - centre[1];
-    const dz = e.position.z - centre[2];
-    if (Math.abs(dx) > VEHICLE_NEAR || Math.abs(dy) > VEHICLE_NEAR || Math.abs(dz) > VEHICLE_NEAR) continue;
-    const d = Math.hypot(dx, dy, dz);
-    if (d < bestD) {
-      best = e;
-      bestD = d;
-    }
-  }
-  return best;
+  /**
+   * Whether what the ride carries the party to has completed during it
+   * (spec-0139 §4): an unseat then ends the ride by that completion.
+   */
+  ended?(): boolean;
 }
 
 /** The centre of a medium cell, as a ridden body's reported position. */
 export function cellCentre(c: Vec3Tuple, y: number): Vec3Tuple {
   return [c[0] + 0.5, y, c[2] + 0.5];
-}
-
-/**
- * The seat a mount's `body` names: the lowest cell of the column the vehicle's
- * body stands in at its mark (`VehiclePlan::body_cells`, the seat and the cell
- * above it), at its floor.
- */
-export function seatOfBody(body: readonly Vec3Tuple[]): Vec3Tuple | undefined {
-  let seat: Vec3Tuple | undefined;
-  for (const c of body) if (seat === undefined || c[1] < seat[1]) seat = c;
-  return seat;
 }
 
 /**
@@ -264,43 +237,25 @@ function vehicleKindOf(input: Input): VehicleKind | undefined {
 
 /** What a mount came to. */
 export type Boarded =
-  | { readonly ok: true; readonly reading: RideReading; readonly clicked: Entity; readonly seat: Seat }
-  | { readonly ok: false; readonly cls: FindingClass; readonly why: string; readonly clicked?: Entity };
+  | { readonly ok: true; readonly reading: RideReading; readonly seat: Seat }
+  | { readonly ok: false; readonly cls: FindingClass; readonly why: string };
 
 /**
- * **Mount** (`do: "mount"`): find the vehicle's body beside the seat `body`
- * names, turn to it with a forced look, click it, and read the server until it
- * seats the body on `aboard` or {@link MOUNT_GRACE_MS} runs out. Nothing is read
- * of the server before the click.
- *
- * `seatCell` is the seat as a ride step names it, its medium's first cell; the
- * ride step hands it until it is performed (spec-0150 §15 round 4). Every path
- * the compiler writes has the two equal (`VehiclePlan::body_cells` is the seat's
- * column, and a boarding ride's medium starts at the seat).
+ * **Mount** (`do: "mount"`), after the click: read the server until it seats
+ * the body on `aboard` or {@link MOUNT_GRACE_MS} runs out. The click is the
+ * performer's (`executor/perform.ts`): the vehicle's body found by its
+ * selector, the turn to `aim`, the pick and `use_entity`.
  */
-export async function mountVehicle(ctx: AboardContext, input: Input, seatCell?: Vec3Tuple): Promise<Boarded> {
+export async function mountVehicle(ctx: AboardContext, input: Input): Promise<Boarded> {
   const vehicle = input.aboard;
   const kind = vehicleKindOf(input);
-  const seat = seatCell ?? (input.body === undefined ? undefined : seatOfBody(input.body));
-  if (input.do !== "mount" || vehicle === undefined || kind === undefined || seat === undefined) {
+  if (input.do !== "mount" || vehicle === undefined || kind === undefined) {
     return {
       ok: false,
       cls: "refused",
-      why: `a mount needs its \`aboard\`, a \`vehicle_kind\` of ${VEHICLE_KINDS.join(", ")} and its \`body\`, and the step states ${JSON.stringify({ do: input.do, aboard: vehicle, vehicle_kind: input.vehicle_kind, body: input.body })}`,
+      why: `a mount needs its \`aboard\` and a \`vehicle_kind\` of ${VEHICLE_KINDS.join(", ")}, and the step states ${JSON.stringify({ do: input.do, aboard: vehicle, vehicle_kind: input.vehicle_kind })}`,
     };
   }
-  const bot = ctx.bot;
-  const centre = cellCentre(seat, seat[1]);
-  const body = boardedBody(Object.values(bot.entities ?? {}), centre);
-  if (body === null) {
-    return { ok: false, cls: "target", why: `no body stands within ${VEHICLE_NEAR} blocks of the seat ${JSON.stringify(seat)}` };
-  }
-  await bot.lookAt(body.position.offset(0, (body.height ?? 0.5) / 2, 0), true);
-  process.stderr.write(
-    `[ride] ${vehicle}: clicking ${body.name ?? body.type} at ` +
-      `[${[body.position.x, body.position.y, body.position.z].map((v) => v.toFixed(2)).join(", ")}]\n`,
-  );
-  bot.mount(body);
   const by = ctx.clock.deadline(MOUNT_GRACE_MS);
   let reading = await ctx.readSeat(vehicle);
   while (!reading.riding && !ctx.clock.over(by)) {
@@ -308,17 +263,13 @@ export async function mountVehicle(ctx: AboardContext, input: Input, seatCell?: 
     reading = await ctx.readSeat(vehicle);
   }
   if (!reading.riding) {
-    const at = [body.position.x, body.position.y, body.position.z].map((v) => v.toFixed(2)).join(", ");
     return {
       ok: false,
       cls: "input",
-      why:
-        `the server did not seat the bot on the vehicle after the click — the body clicked was ` +
-        `${body.name ?? body.type} at [${at}], the seat's centre at ${JSON.stringify(centre)}`,
-      clicked: body,
+      why: `the server did not seat the body on ${vehicle} within ${ctx.clock.spent(by)} of the click; it holds it at ${fmt(reading.pos)}`,
     };
   }
-  return { ok: true, reading, clicked: body, seat: { vehicle, kind } };
+  return { ok: true, reading, seat: { vehicle, kind } };
 }
 
 // ---------------------------------------------------------------------------
@@ -525,7 +476,7 @@ export type Dismounted =
  * ticks ({@link DISMOUNT_TICKS}), `player_input {shift: false}`; then the
  * server must seat the body on nothing, and send the position packet that
  * places it (the library stops its physics at a mount and starts it again
- * only at that packet, `executor/ride.ts` `resyncBody`).
+ * only at that packet, `executor/perform-step.ts` `resyncBody`).
  */
 export async function dismountVehicle(ctx: AboardContext, seat: Seat): Promise<Dismounted> {
   ctx.bot._client.write("player_input", { inputs: { shift: true } });
@@ -558,12 +509,18 @@ function driveClass(verdict: Driven["verdict"]): FindingClass {
  * the body sits in it. No input made here writes a sneak but the dismount's, so
  * the performer's sneak is the one it held before every call.
  */
-export function aboardSeam(ctx: AboardContext, seated?: Seat): AboardSeam {
+export function aboardSeam(ctx: AboardContext, seated?: Seat, onSeat?: (seat: Seat | undefined) => void): AboardSeam {
   let seat = seated;
+  const set = (to: Seat | undefined): void => {
+    seat = to;
+    onSeat?.(to);
+  };
+  let endedBy = false;
   const guarded = async (input: Input, run: () => Promise<StepResult>): Promise<StepResult> => {
     try {
       return await run();
     } catch (e) {
+      if (e instanceof BotDeathError) throw e;
       return failed(input, "refused", e instanceof Error ? e.message : String(e));
     }
   };
@@ -572,7 +529,7 @@ export function aboardSeam(ctx: AboardContext, seated?: Seat): AboardSeam {
       guarded(input, async () => {
         const b = await mountVehicle(ctx, input);
         if (!b.ok) return failed(input, b.cls, b.why);
-        seat = b.seat;
+        set(b.seat);
         state.aboard = b.seat.vehicle;
         return { do: "mount", ends: "performed", reading: `the server seats the body on ${b.seat.vehicle}, at ${fmt(b.reading.pos)}` };
       }),
@@ -582,15 +539,25 @@ export function aboardSeam(ctx: AboardContext, seated?: Seat): AboardSeam {
         if (seat === undefined || seat.vehicle !== vehicle) {
           return failed(input, "input", `the step goes on aboard ${vehicle ?? "nothing"}, and the body sits in ${seat?.vehicle ?? "nothing"}`);
         }
-        const d = await driveAboard(ctx, input, seat);
+        const d = await driveAboard(ctx, input, seat, ctx.ended === undefined ? {} : { ended: () => ctx.ended!() });
+        if (d.verdict === "ended") {
+          set(undefined);
+          state.aboard = undefined;
+          endedBy = true;
+          return {
+            do: "go",
+            ends: "performed",
+            reading: `the ride was ended by the completion it carries the party to; last seated at ${fmt(d.lastSeated ?? d.start ?? [0, 0, 0])}`,
+          };
+        }
         if (d.verdict !== "arrived") {
           if (d.reading !== undefined && !d.reading.riding) {
-            seat = undefined;
+            set(undefined);
             state.aboard = undefined;
           }
           return failed(input, driveClass(d.verdict), d.why ?? d.verdict);
         }
-        seat = { ...seat, y: d.ridY };
+        set({ ...seat, y: d.ridY });
         return {
           do: "go",
           ends: "performed",
@@ -600,13 +567,17 @@ export function aboardSeam(ctx: AboardContext, seated?: Seat): AboardSeam {
     dismount: (input: Input, state: PerformerState) =>
       guarded(input, async () => {
         const vehicle = input.aboard ?? state.aboard;
+        if (seat === undefined && endedBy) {
+          endedBy = false;
+          return { do: "dismount", ends: "performed", reading: "the completion that ended the ride had already unseated the body" };
+        }
         if (seat === undefined || (vehicle !== undefined && seat.vehicle !== vehicle)) {
           return failed(input, "input", `the step leaves ${vehicle ?? "a vehicle"}, and the body sits in ${seat?.vehicle ?? "nothing"}`);
         }
         const d = await dismountVehicle(ctx, seat);
         if (!d.ok) return failed(input, "input", d.why);
         const left = seat.vehicle;
-        seat = undefined;
+        set(undefined);
         state.aboard = undefined;
         return { do: "dismount", ends: "performed", reading: `the server seats the body on nothing, and has placed it, left ${left} at ${fmt(d.reading.pos)}` };
       }),

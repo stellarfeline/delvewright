@@ -22,6 +22,7 @@
 import type { Vec3Tuple } from "../critical-path.ts";
 import type { BracketedReply } from "../command-reply.ts";
 import { isRejection } from "../rejection.ts";
+import { BotDeathError } from "../death.ts";
 import {
   BLOCK_INTERACTION_REACH,
   INTERACTION_REACH,
@@ -41,6 +42,9 @@ import {
   grantedActCommand,
   grantedGoCommand,
   handQuestion,
+  HOTBAR_SLOTS,
+  INVENTORY_SLOTS,
+  inventoryEmptyQuestions,
   itemOnly,
   nbtReading,
   parseCount,
@@ -71,12 +75,18 @@ export interface PerformBot<I = unknown> {
     readonly pitch: number;
     readonly onGround: boolean;
     readonly eyeHeight: number;
+    /** The client's velocity, blocks a tick; a body still moving is let come to rest before it turns. */
+    readonly velocity?: Vec3Like;
   };
   readonly inventory: { readonly slots: readonly (I | null | undefined)[] };
   setQuickBarSlot(slot: number): void;
   equip(item: I, destination: "hand"): Promise<void>;
+  /** Clicks on the player's own inventory moving one window slot's stack to another. */
+  moveSlotItem(source: number, dest: number): Promise<void>;
   lookAt(point: Vec3Like, force?: boolean): Promise<void>;
   setControlState(control: "sneak" | "jump", state: boolean): void;
+  /** The client's physics loop, where the library writes a turn: present on a live client. */
+  once?(event: "physicsTick", listener: () => void): unknown;
   readonly _client: {
     write(name: string, params: Record<string, unknown>): void;
     on(event: "acknowledge_player_digging", listener: (packet: { sequenceId: number }) => void): unknown;
@@ -107,12 +117,21 @@ export interface PerformWorld {
   bodiesNear(at: Vec3Like, radius: number): readonly TrackedBody[];
 }
 
-/** The walker over the leg the build proved, crouched when the sneak is held. A string says where it stopped. */
+/**
+ * The walker over the leg the build proved, crouched when the sneak is held. A
+ * string says where it stopped; `settled` says the step's own oracle passed
+ * during the walk (a completion that carried the body away), so where the body
+ * stands is not the stance's to judge.
+ */
 export interface Walker {
-  walk(stand: Vec3Tuple, sneaking: boolean): Promise<string | undefined>;
+  walk(stand: Vec3Tuple, sneaking: boolean): Promise<string | undefined | { readonly settled: string }>;
 }
 
-/** The three inputs made aboard, which the performer reaches through this seam. */
+/**
+ * The three inputs made aboard, which the performer reaches through this seam.
+ * `mount` is called after the performer's click on the vehicle's body (the
+ * `use_entity` it writes, §2.1), and reads the seat.
+ */
 export interface AboardSeam {
   mount(input: Input, state: PerformerState): Promise<StepResult>;
   go(input: Input, state: PerformerState): Promise<StepResult>;
@@ -176,10 +195,15 @@ async function serverPos(ctx: PerformContext): Promise<number[]> {
 }
 
 /** Walk to the stance, when the body is not in it, and read the server's cell of the body. */
-async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: PerformerState): Promise<string> {
+async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: PerformerState, walk = false): Promise<string> {
   const p = ctx.bot.entity.position;
-  if (!sameCell([Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)] as Vec3Tuple, stand)) {
+  // A `go` always walks its leg — a body already standing in the cell walks
+  // the leg the build exported into it as a walk of nothing, and the leg is
+  // consumed in path order; an act's stance is walked only when the body is
+  // not there yet.
+  if (walk || !sameCell([Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)] as Vec3Tuple, stand)) {
     const stopped = await ctx.walker.walk(stand, state.sneaking);
+    if (typeof stopped === "object") return `the walk was settled before the stance: ${stopped.settled}`;
     if (stopped !== undefined) fail("leg", `the body could not get to ${JSON.stringify(stand)}: ${stopped}`);
   }
   const cell = cellOfPos(await serverPos(ctx));
@@ -191,9 +215,60 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
 
 /** Turn to the aim, forced, and give the turn one game tick of the server's clock to be sent and taken. */
 async function turn(ctx: PerformContext, aim: Vec3Like): Promise<void> {
+  await settle(ctx);
+  const p = ctx.bot.entity.position;
+  lastTurnFrom = { x: p.x, y: p.y, z: p.z };
   await ctx.bot.lookAt(aim, true);
+  await lookSent(ctx);
   await ctx.channel.waitForGameTicks(1, "the turn to the aim");
 }
+
+/** How long (ms) the client's next physics tick, which sends a turn, is waited for. */
+export const LOOK_SENT_MS = 1000;
+
+/**
+ * The library writes a turn in the client's next physics tick, after the
+ * `physicsTick` event (`mineflayer/lib/plugins/physics.js`, `tickPhysics`:
+ * the event, then `updatePosition`, which writes the look). A wait on the
+ * server's clock alone can end before that tick, and the server then reads
+ * the look the body had before; so the turn is waited out of the client
+ * first, then given its game tick on the server. A client with no physics
+ * loop (a scripted one) writes nothing later and is not waited for.
+ */
+async function lookSent(ctx: PerformContext): Promise<void> {
+  const once = ctx.bot.once;
+  if (once === undefined) return;
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, LOOK_SENT_MS);
+    once.call(ctx.bot, "physicsTick", () => {
+      clearTimeout(timer);
+      // The listener runs before the tick writes the look: resolve after it.
+      setImmediate(resolve);
+    });
+  });
+}
+
+/** Where the client's body stood when it last turned: named when the server's look disagrees. */
+let lastTurnFrom: Vec3Like | undefined;
+
+/** The most game ticks a body still moving after its walk is waited for before a turn. */
+export const SETTLE_TICKS = 20;
+
+/**
+ * Let a body still sliding from its walk come to rest before it turns: a turn
+ * computed from where the client stands is judged from where the server holds
+ * the body a tick later, and an aim a block away is off by degrees for every
+ * tenth of a block the body slid between.
+ */
+async function settle(ctx: PerformContext): Promise<void> {
+  for (let k = 0; k < SETTLE_TICKS; k += 1) {
+    const v = ctx.bot.entity.velocity;
+    if (v === undefined || Math.hypot(v.x, v.z) < 1e-3) return;
+    await ctx.channel.waitForGameTicks(1, "the body coming to rest before its turn");
+  }
+}
+
+const fmtPoint = (p: Vec3Like): string => `[${[p.x, p.y, p.z].map((v) => Number(v.toFixed(3))).join(", ")}]`;
 
 /** Read the server's rotation of the body against the aim: within one degree, or the step fails as `input`. */
 async function readTurn(ctx: PerformContext, aim: Vec3Like): Promise<string> {
@@ -204,7 +279,10 @@ async function readTurn(ctx: PerformContext, aim: Vec3Like): Promise<string> {
   if (pos === undefined || rot === undefined) return fail("refused", "the server spoke no position or rotation for the body");
   const eye = { x: pos[0]!, y: pos[1]! + ctx.bot.entity.eyeHeight, z: pos[2]! };
   const { holds, off } = turnHolds(eye, rot[0]!, rot[1]!, aim);
-  if (!holds) fail("input", `the server's look of the body is ${off.toFixed(2)}° off the aim`);
+  if (!holds) {
+    const from = lastTurnFrom === undefined ? "" : `; the client turned from feet ${fmtPoint(lastTurnFrom)}`;
+    fail("input", `the server's look of the body is ${off.toFixed(2)}° off the aim ${fmtPoint(aim)}, judged from the server's feet ${fmtPoint({ x: pos[0]!, y: pos[1]!, z: pos[2]! })}${from}`);
+  }
   return `the server's look points at the aim within ${off.toFixed(2)}°`;
 }
 
@@ -222,14 +300,27 @@ async function setHand(ctx: PerformContext, match: string | undefined): Promise<
     if (said(serial, "hand", now)) return { reading: "the main hand is empty" };
     const s2 = nextSerial();
     const slots = await ask(ctx, slotQuestions(s2, "empty"), "which hotbar slot is empty");
-    const free = slotFound(s2, slots, 9);
-    if (free === undefined) return fail("input", "the hand cannot be emptied: no hotbar slot is empty");
+    let free = slotFound(s2, slots, 9);
+    let by: "inventory" | undefined;
+    if (free === undefined) {
+      // No hotbar slot is empty: the last one's stack goes into an empty slot
+      // of the player's own inventory, by clicks on it — never by a drop.
+      const s4 = nextSerial();
+      const room = await ask(ctx, inventoryEmptyQuestions(s4), "which inventory slot is empty");
+      const to = [...Array(INVENTORY_SLOTS).keys()].find((n) => said(s4, `inventory.${n}`, room));
+      if (to === undefined) return fail("input", "the hand cannot be emptied: no hotbar slot is empty, and no slot of the inventory to move a stack into");
+      const last = { kind: "hotbar" as const, n: HOTBAR_SLOTS - 1 };
+      await ctx.bot.moveSlotItem(windowSlotOf(last), windowSlotOf({ kind: "inventory", n: to }));
+      free = last;
+      by = "inventory";
+    }
     ctx.bot.setQuickBarSlot(free.n);
     await ctx.channel.waitForGameTicks(1, "the empty hand's selection");
     const s3 = nextSerial();
     const back = await ask(ctx, [emptyHandQuestion(s3)], "whether the hand is empty");
     if (!said(s3, "hand", back)) fail("input", `the server's main hand is not empty after selecting hotbar slot ${free.n}`);
-    return { reading: `hotbar slot ${free.n}, empty, selected` };
+    const reading = by === undefined ? `hotbar slot ${free.n}, empty, selected` : `hotbar slot ${free.n} emptied into the inventory, selected`;
+    return by === undefined ? { reading } : { by, reading };
   }
   const now = await ask(ctx, [handQuestion(serial, match)], `whether the hand holds ${match}`);
   if (said(serial, "hand", now)) return { reading: `the main hand holds ${match}` };
@@ -438,7 +529,7 @@ export async function perform(ctx: PerformContext, input: Input, state: Performe
   try {
     if (input.granted) return await granted(ctx, input, state);
     const aboard = input.aboard !== undefined || state.aboard !== undefined;
-    if (input.do === "mount") return await ctx.aboard.mount(input, state);
+    if (input.do === "mount") return await mountInput(ctx, input, state);
     if (input.do === "dismount") return await ctx.aboard.dismount(input, state);
     if (input.do === "go" && aboard) return await ctx.aboard.go(input, state);
     const yieldMatch = input.yields === undefined ? undefined : input.yields.item;
@@ -457,9 +548,28 @@ export async function perform(ctx: PerformContext, input: Input, state: Performe
     }
     return result;
   } catch (e) {
+    // A death is the run's, met by the machinery that meets it (§2): never a finding of the input.
+    if (e instanceof BotDeathError) throw e;
     if (e instanceof StepFailure) return { do: input.do, ends: "failed", finding: { class: e.cls, says: e.message } };
     return { do: input.do, ends: "failed", finding: { class: "refused", says: e instanceof Error ? e.message : String(e) } };
   }
+}
+
+/**
+ * **A mount** (§2): as a use on a body, on the vehicle's body — the stance,
+ * the body found, the turn to the aim and the pick — with no sneak held and
+ * the hand as the steps before it left it (a steering item a `hold` set); the
+ * click is the performer's `use_entity`, and the seat is read through the
+ * aboard seam.
+ */
+async function mountInput(ctx: PerformContext, input: Input, state: PerformerState): Promise<StepResult> {
+  if (input.stand !== undefined) await reachStance(ctx, input.stand, state);
+  const body = await findBody(ctx, input);
+  await turn(ctx, input.aim!);
+  const picked = pickBody(ctx, body);
+  writeUseBody(ctx.bot, body.hitbox.id, false);
+  const seated = await ctx.aboard.mount(input, state);
+  return seated.ends === "failed" ? seated : { ...seated, reading: `${picked}; ${seated.reading ?? ""}` };
 }
 
 /** A granted step: its result applied by command, the input not made. */
@@ -481,7 +591,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     input.stand !== undefined && !aboard ? reachStance(ctx, input.stand, state) : undefined;
   switch (input.do) {
     case "go": {
-      const reading = await stance();
+      const reading = input.stand !== undefined && !aboard ? await reachStance(ctx, input.stand, state, true) : undefined;
       return { do: "go", ends: word, reading: reading ?? "" };
     }
     case "look": {

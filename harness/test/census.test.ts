@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import type { CensusRow, ReachStep } from "../src/critical-path.ts";
+import type { CensusRow, PerformStep } from "../src/critical-path.ts";
 import { parseCensus } from "../src/critical-path.ts";
 import { censusCommands, censusHoldCommands, censusReleaseCommands, censusTerm, censusVerdict } from "../src/census.ts";
 import { methods as censusMethods } from "../src/executor/census.ts";
-import { methods as walkMethods } from "../src/executor/walk.ts";
+import { runPerform, type PerformHost } from "../src/performance.ts";
 import { runSequence } from "../src/sequencer.ts";
 
 const row: CensusRow = {
@@ -124,14 +124,15 @@ test("a step's census parses whole and refuses an unknown key", () => {
 });
 
 test("a step gated on a census against an executor that cannot perform one fails by name", async () => {
-  const reach: ReachStep = {
-    action: "reach",
-    objective: "obj/pen",
-    anchor: "anchor/pen",
-    pos: [11, 64, 21],
-    radius: 2,
+  const reach: PerformStep = {
+    action: "perform",
+    of: { verb: "reach", id: "obj/pen" },
+    given: [],
+    steps: [{ do: "go", granted: false, stand: [11, 64, 21] }],
+    passes: [{ complete: "obj/pen" }],
+    tries: 1,
     census: [row],
-  } as never;
+  };
   const calls: string[] = [];
   const executor = new Proxy(
     {},
@@ -161,7 +162,7 @@ test("a step gated on a census against an executor that cannot perform one fails
     ),
     (e: unknown) => /cannot perform a census/.test(String((e as { cause?: unknown }).cause ?? e)),
   );
-  assert.ok(!calls.includes("reach"), "the step is not performed without its census");
+  assert.ok(!calls.includes("performStep"), "the step is not performed without its census");
 });
 
 /** A path of one census-gated reach between the frame steps. */
@@ -180,12 +181,12 @@ function pathOf(step: unknown) {
 }
 
 const penReach = {
-  action: "reach",
-  objective: "obj/pen",
-  anchor: "anchor/pen",
-  pos: [11, 64, 21],
-  radius: 2,
-  completion: { kind: "sphere", pos: [11, 64, 21], radius: 2 },
+  action: "perform",
+  of: { verb: "reach", id: "obj/pen" },
+  given: [],
+  steps: [{ do: "go", granted: false, stand: [11, 64, 21] }],
+  passes: [{ complete: "obj/pen" }],
+  tries: 1,
   // Five bodies on five cells, five lines each, and each row's hold: 27 lines.
   census: [row, { ...row, state: "state/hens-home", objective: "dw.s_hens_home", select: "tag=dw_wave_hens", count: 2 }],
 };
@@ -211,7 +212,7 @@ function censusExecutor(reach: (self: { atStance?: () => Promise<void> }, log: s
     },
     async selectClass() {},
     async assertComplete() {},
-    async reach(this: { atStance?: () => Promise<void> }) {
+    async performStep(this: { atStance?: () => Promise<void> }) {
       await reach(this, log);
     },
   };
@@ -252,19 +253,36 @@ test("the held bodies are let go when the act fails after its stance", async () 
   assert.deepEqual(log, ["place 27", "read", "read", "act", "release"]);
 });
 
-test("the executor's reach places its census after its walk and before its completion is read", async () => {
+test("a perform step places its census after its walk and before its completion is read", async () => {
   const log: string[] = [];
-  const self = {
-    async walkTo() {
-      log.push("walk");
+  const host = {
+    async make(input: { do: string }) {
+      log.push(input.do === "go" ? "walk" : input.do);
+      return { do: input.do, ends: "performed" };
     },
     async atStance() {
       log.push("stance");
     },
-    async requireObjective() {
+    async afterInputs() {},
+    async waitFor(pred: () => boolean) {
       log.push("read completion");
+      return pred();
     },
-  };
-  await walkMethods.reach.call(self as never, penReach as never);
+    askTerm: async () => true,
+    arrivals: () => 0,
+    completedAt: () => 3,
+    expiredAt: () => undefined,
+    gameTick: async () => 0,
+    owed: new Map(),
+    timing: { oracleMs: 1, flightMs: 1, expireMs: () => 1 },
+    log() {},
+  } as unknown as PerformHost;
+  const r = await runPerform(host, penReach as never, 1);
+  assert.equal(r.verdict, "performed");
   assert.deepEqual(log, ["walk", "stance", "read completion"]);
+  // An act after the walk: the census is placed in front of the act, not after it.
+  log.length = 0;
+  const act = { ...penReach, steps: [...penReach.steps, { do: "use-item", granted: false, item: "minecraft:stick", match: "minecraft:stick" }] };
+  await runPerform(host, act as never, 1);
+  assert.deepEqual(log, ["walk", "stance", "use-item", "read completion"]);
 });

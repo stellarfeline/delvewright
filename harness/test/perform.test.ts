@@ -11,8 +11,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import type { Vec3Tuple } from "../src/critical-path.ts";
-import type { BracketedReply } from "../src/command-reply.ts";
-import type { Box, Hitbox, Vec3Like } from "../src/crosshair.ts";
 import {
   INPUT_KINDS,
   InputParseError,
@@ -27,223 +25,8 @@ import {
   type PerformerState,
   type StepResult,
 } from "../src/input.ts";
-import { perform, type PerformContext, type TrackedBody } from "../src/executor/perform.ts";
-
-interface Stack {
-  item: string; // as an item predicate's id, `minecraft:stick`
-  count: number;
-}
-
-/** The scripted server: what it holds, and what it is planted to answer otherwise. */
-class Server {
-  pos: [number, number, number] = [0.5, 64, 0.5];
-  rot: [number, number] = [0, 0];
-  sneaking = false;
-  hotbar: (Stack | null)[] = Array(9).fill(null);
-  inventory: (Stack | null)[] = Array(27).fill(null);
-  selected = 0;
-  /** Planted: the server ignores the sneak packet, the slot selection, the turn, the drop; refuses a command; never acks. */
-  plant = new Set<"sneak" | "slot" | "turn" | "drop" | "refuse" | "noack" | "stuck">();
-  commands: string[] = [];
-
-  hand(): Stack | null {
-    return this.hotbar[this.selected] ?? null;
-  }
-  count(item: string): number {
-    return [...this.hotbar, ...this.inventory].reduce((a, s) => a + (s !== null && s.item === item ? s.count : 0), 0);
-  }
-  /** A `match` predicate: an id, maybe with components we do not model. */
-  static matches(s: Stack | null, match: string): boolean {
-    if (s === null) return false;
-    const id = match.includes("[") ? match.slice(0, match.indexOf("[")) : match;
-    return s.item === id;
-  }
-
-  /** Answer one command as the pinned server would, as the lines it speaks. */
-  answer(c: string): string[] {
-    this.commands.push(c);
-    if (this.plant.has("refuse") && (c.startsWith("/tp ") || c.startsWith("/give ") || c.startsWith("/execute on vehicle"))) {
-      return ["Unknown or incomplete command, see below for error"];
-    }
-    let m: RegExpExecArray | null;
-    if ((m = /^\/tellraw @s \["\[dw:perform (\d+) (Pos|Rotation) ",/.exec(c))) {
-      const v = m[2] === "Pos" ? `[${this.pos.map((n) => `${n}d`).join(", ")}]` : `[${this.rot.map((n) => `${n}f`).join(", ")}]`;
-      return [`[dw:perform ${m[1]} ${m[2]} ${v}]`];
-    }
-    const say = (serial: string, what: string) => `[dw:perform ${serial} ${what}]`;
-    if ((m = /tellraw @s \{"text":"\[dw:perform (\d+) ([^\]]+)\]"\}$/.exec(c))) {
-      const [, serial, what] = m;
-      let holds = false;
-      let q: RegExpExecArray | null;
-      if ((q = /if predicate .*is_sneaking:(true|false)/.exec(c))) holds = this.sneaking === (q[1] === "true");
-      else if (/unless items entity @s weapon\.mainhand \*/.test(c)) holds = this.hand() === null;
-      else if ((q = /if items entity @s weapon\.mainhand (\S+)/.exec(c))) holds = Server.matches(this.hand(), q[1]!);
-      else if ((q = /unless items entity @s hotbar\.(\d+) \*/.exec(c))) holds = this.hotbar[Number(q[1])] === null;
-      else if ((q = /if items entity @s hotbar\.(\d+) (\S+)/.exec(c))) holds = Server.matches(this.hotbar[Number(q[1])]!, q[2]!);
-      else if ((q = /if items entity @s inventory\.(\d+) (\S+)/.exec(c))) holds = Server.matches(this.inventory[Number(q[1])]!, q[2]!);
-      else throw new Error(`the scripted server does not know ${c}`);
-      return holds ? [say(serial!, what!)] : [];
-    }
-    if ((m = /^\/execute store result storage dw_harness:perform n(\d+) int 1 run clear @s (\S+) 0$/.exec(c))) {
-      this.lastCount = this.count(m[2]!.includes("[") ? m[2]!.slice(0, m[2]!.indexOf("[")) : m[2]!);
-      return [];
-    }
-    if ((m = /^\/tellraw @s \["\[dw:perform (\d+) count ",/.exec(c))) return [`[dw:perform ${m[1]} count ${this.lastCount}]`];
-    if (c.startsWith("/tp @s ")) {
-      const [x, y, z] = c.slice(7).split(" ").map(Number);
-      this.pos = [x!, y!, z!];
-      return [`Teleported bot to ${x}, ${y}, ${z}`];
-    }
-    if (c.startsWith("/give @s ")) {
-      const [item, n] = c.slice(9).split(" ");
-      const free = this.hotbar.findIndex((s) => s === null);
-      this.hotbar[free] = { item: item!.replace(/\[.*$/, ""), count: Number(n ?? 1) };
-      return [`Gave ${n} [${item}] to bot`];
-    }
-    throw new Error(`the scripted server does not know ${c}`);
-  }
-  lastCount = 0;
-}
-
-interface Packet {
-  name: string;
-  params: Record<string, unknown>;
-}
-
-/** The scripted client: a bot whose packets are recorded and whose turns the server follows. */
-function rig(opts: { blocks?: Vec3Tuple[]; bodies?: TrackedBody[]; walkStops?: string; uuidMatches?: Set<string> } = {}) {
-  const server = new Server();
-  const packets: Packet[] = [];
-  const ackListeners = new Set<(p: { sequenceId: number }) => void>();
-  const waits: number[] = [];
-  const walked: { stand: Vec3Tuple; sneaking: boolean }[] = [];
-  const entity = { position: { x: 0.5, y: 64, z: 0.5 }, yaw: 0, pitch: 0, onGround: true, eyeHeight: 1.62 };
-  const bot = {
-    username: "bot",
-    entity,
-    inventory: {
-      get slots() {
-        const s: (Stack | null)[] = Array(45).fill(null);
-        server.inventory.forEach((x, i) => (s[9 + i] = x));
-        server.hotbar.forEach((x, i) => (s[36 + i] = x));
-        return s;
-      },
-    },
-    setQuickBarSlot(n: number) {
-      packets.push({ name: "held_item_slot", params: { slotId: n } });
-      if (!server.plant.has("slot")) server.selected = n;
-    },
-    async equip(item: Stack | null | undefined) {
-      const i = server.inventory.indexOf(item ?? null);
-      packets.push({ name: "window_click", params: { slot: 9 + i } });
-      if (server.plant.has("slot")) return;
-      const tmp = server.hotbar[server.selected]!;
-      server.hotbar[server.selected] = server.inventory[i]!;
-      server.inventory[i] = tmp;
-    },
-    async lookAt(p: Vec3Like, force?: boolean) {
-      const dx = p.x - entity.position.x;
-      const dy = p.y - (entity.position.y + entity.eyeHeight);
-      const dz = p.z - entity.position.z;
-      entity.yaw = Math.atan2(-dx, -dz);
-      entity.pitch = Math.atan2(dy, Math.sqrt(dx * dx + dz * dz));
-      packets.push({ name: "look", params: { force } });
-      if (!server.plant.has("turn")) {
-        server.rot = [((Math.PI - entity.yaw) * 180) / Math.PI, (-entity.pitch * 180) / Math.PI];
-      }
-    },
-    setControlState(c: "sneak" | "jump", s: boolean) {
-      if (c === "sneak") {
-        packets.push({ name: "player_input", params: { inputs: { shift: s } } });
-        if (!server.plant.has("sneak")) server.sneaking = s;
-      } else {
-        packets.push({ name: `control_${c}`, params: { state: s } });
-      }
-    },
-    _client: {
-      write(name: string, params: Record<string, unknown>) {
-        packets.push({ name, params });
-        if ((name === "use_item" || name === "block_place") && !server.plant.has("noack")) {
-          const seq = params["sequence"] as number;
-          queueMicrotask(() => ackListeners.forEach((l) => l({ sequenceId: seq })));
-        }
-        if (name === "block_dig" && (params["status"] === 3 || params["status"] === 4) && !server.plant.has("drop")) {
-          const h = server.hand();
-          if (h !== null) {
-            if (params["status"] === 3 || h.count === 1) server.hotbar[server.selected] = null;
-            else h.count -= 1;
-          }
-        }
-      },
-      on(_e: "acknowledge_player_digging", l: (p: { sequenceId: number }) => void) {
-        ackListeners.add(l);
-      },
-      removeListener(_e: "acknowledge_player_digging", l: (p: { sequenceId: number }) => void) {
-        ackListeners.delete(l);
-      },
-    },
-  };
-  const solid = new Set((opts.blocks ?? []).map((c) => c.join(",")));
-  const shapes = (x: number, y: number, z: number): readonly Box[] | null =>
-    solid.has(`${x},${y},${z}`) ? [{ min: { x, y, z }, max: { x: x + 1, y: y + 1, z: z + 1 } }] : [];
-  const aboardCalls: string[] = [];
-  const ctx: PerformContext<Stack | null> = {
-    bot,
-    channel: {
-      async bracketed(commands: readonly string[]): Promise<BracketedReply> {
-        return { answered: true, lines: commands.flatMap((c) => server.answer(c)) };
-      },
-      async askBody(uuid: string) {
-        return [opts.uuidMatches === undefined || opts.uuidMatches.has(uuid)];
-      },
-      async waitForGameTicks(ticks: number) {
-        waits.push(ticks);
-        packets.push({ name: "server_ticks", params: { ticks } });
-      },
-    },
-    world: () => ({
-      shapes,
-      names: (x, y, z) => (solid.has(`${x},${y},${z}`) ? "minecraft:stone" : "minecraft:air"),
-      bodiesNear: () => opts.bodies ?? [],
-    }),
-    walker: {
-      async walk(stand: Vec3Tuple, sneaking: boolean) {
-        walked.push({ stand, sneaking });
-        if (opts.walkStops !== undefined) return opts.walkStops;
-        if (!server.plant.has("stuck")) {
-          entity.position = { x: stand[0] + 0.5, y: stand[1], z: stand[2] + 0.5 };
-          server.pos = [stand[0] + 0.5, stand[1], stand[2] + 0.5];
-        }
-        return undefined;
-      },
-    },
-    aboard: {
-      async mount(i: Input) {
-        aboardCalls.push("mount");
-        return { do: i.do, ends: "performed" };
-      },
-      async go(i: Input) {
-        aboardCalls.push("go");
-        return { do: i.do, ends: "performed" };
-      },
-      async dismount(i: Input) {
-        aboardCalls.push("dismount");
-        return { do: i.do, ends: "performed" };
-      },
-    },
-  };
-  return { server, packets, ctx, entity, waits, walked, aboardCalls };
-}
-
-const written = (packets: readonly Packet[], name: string) => packets.filter((p) => p.name === name);
-
-/** A pig standing at [3, 64, 0], the body a step names. */
-function pig(id = 7, uuid = "u-pig", at: [number, number, number] = [3.5, 64, 0.5]): TrackedBody {
-  const hitbox: Hitbox = { id, name: "pig", position: { x: at[0], y: at[1], z: at[2] }, width: 0.9, height: 0.9 };
-  return { hitbox, uuid, type: "pig" };
-}
-
-const bodyTarget = { body: "@e[type=minecraft:pig,tag=dw_pig,limit=1,sort=nearest]", kind: "minecraft:pig", at: [3.5, 64, 0.5], box: { lo: [3.05, 64, 0.05], hi: [3.95, 64.9, 0.95] } };
+import { perform } from "../src/executor/perform.ts";
+import { bodyTarget, pig, rig, written } from "./perform-rig.ts";
 
 const go = (stand: Vec3Tuple) => parseInput({ do: "go", granted: false, stand }, "/s");
 
@@ -260,6 +43,11 @@ test("an input the bot does not know, a key its kind does not take, and a missin
   assert.throws(() => parseInput({ do: "use-block", granted: false, stand: [0, 64, 0], target: { cell: [1, 64, 0] }, aim: [1, 64.5, 0.5] }, "/p"), /needs `face`/);
   assert.throws(() => parseInput({ do: "look", granted: true, stand: [0, 64, 0], target: { cell: [1, 64, 0] }, aim: [1, 64.5, 0.5] }, "/p"), /never granted/);
   assert.throws(() => parseInput({ do: "hold", granted: false, item: "minecraft:stick" }, "/p"), /needs `match`/);
+  // A use made from a seat has no stance (spec-0150 §2): the gallery's act from a skiff's seat.
+  const seated = parseInput({ aboard: "vehicle/yard-skiff", aim: [521.056, 65.923, 150.0], do: "use-block", face: "north", granted: false, target: { cell: [521, 65, 150] } }, "/p");
+  assert.equal(seated.stand, undefined);
+  assert.throws(() => parseInput({ do: "use-block", granted: false, aim: [1, 64.5, 0.5], face: "west", target: { cell: [1, 64, 0] } }, "/p"), /needs `stand`/, "on foot it needs its stance");
+  assert.throws(() => parseInput({ do: "mount", granted: false, aboard: "vehicle/b", target: bodyTarget, aim: [3.5, 64.45, 0.5], vehicle_kind: "boat", body: [[3, 64, 0]] }, "/p"), /needs `stand`/, "a mount is made on foot");
   assert.equal(selectorAsSelf("@e[type=minecraft:pig,tag=a,limit=1,sort=nearest,nbt={A:[1,2]}]"), "type=minecraft:pig,tag=a,nbt={A:[1,2]}");
 });
 
@@ -400,6 +188,27 @@ test("a held use-item writes use_item with the body's look and its sequence, the
   assert.ok(rot.y < 0, "turned up toward `facing` before the use");
 });
 
+test("an empty hand with every hotbar slot full: the last slot's stack moves into the inventory, never dropped", async () => {
+  const r = rig({ bodies: [pig()] });
+  for (let n = 0; n < 9; n += 1) r.server.hotbar[n] = { item: "minecraft:stick", count: 1 };
+  r.server.selected = 0;
+  const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5] };
+  const used = await run(r, raw);
+  assert.equal(used.ends, "sent", JSON.stringify(used.finding));
+  assert.equal(used.by, "inventory");
+  assert.deepEqual(written(r.packets, "window_click")[0]!.params, { slot: 44, to: 9 });
+  assert.equal(r.server.count("minecraft:stick"), 9, "nothing was dropped");
+  assert.equal(written(r.packets, "block_dig").length, 0);
+  // With the inventory full too, the step fails by name.
+  const full = rig({ bodies: [pig()] });
+  for (let n = 0; n < 9; n += 1) full.server.hotbar[n] = { item: "minecraft:stick", count: 1 };
+  for (let n = 0; n < 27; n += 1) full.server.inventory[n] = { item: "minecraft:dirt", count: 1 };
+  full.server.selected = 0;
+  const red = await run(full, raw);
+  assert.equal(red.finding?.class, "input");
+  assert.match(red.finding!.says, /no slot of the inventory to move a stack into/);
+});
+
 test("hold sets a hotbar stack by the slot, and a stack elsewhere by the inventory, recorded so", async () => {
   const r = rig();
   r.server.hotbar[4] = { item: "minecraft:stick", count: 1 };
@@ -446,13 +255,23 @@ test("a granted go teleports, a granted act gives its stack whole, and neither m
   assert.equal(written(r.packets, "use_entity").length, 0);
 });
 
-test("the inputs made aboard go through the aboard seam", async () => {
-  const r = rig();
+test("the inputs made aboard go through the aboard seam; a mount is the performer's click on the vehicle's body first", async () => {
+  const r = rig({ bodies: [pig()] });
   const state = freshState();
   await run(r, { do: "mount", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5], aboard: "vehicle/boat", vehicle_kind: "boat", body: [[3, 64, 0]] }, state);
   await run(r, { do: "go", granted: false, stand: [9, 64, 0], aboard: "vehicle/boat", medium: [[3, 64, 0], [9, 64, 0]], rate: 4 }, state);
   await run(r, { do: "dismount", granted: false, aboard: "vehicle/boat" }, state);
   assert.deepEqual(r.aboardCalls, ["mount", "go", "dismount"]);
+  assert.deepEqual(written(r.packets, "use_entity").map((p) => p.params), [{ target: 7, mouse: 0, hand: 0, sneaking: false }], "the mount's click: use_entity on the body found");
+  assert.deepEqual(written(r.packets, "look").at(-1)!.params, { force: true }, "turned to the aim");
+});
+
+test("a mount whose vehicle's body is not there fails as target, and the seam is never asked", async () => {
+  const r = rig({ bodies: [pig()], uuidMatches: new Set() });
+  const m = await run(r, { do: "mount", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5], aboard: "vehicle/boat", vehicle_kind: "boat", body: [[3, 64, 0]] });
+  assert.equal(m.finding?.class, "target");
+  assert.deepEqual(r.aboardCalls, []);
+  assert.equal(written(r.packets, "use_entity").length, 0);
 });
 
 // ---------------------------------------------------------------------------

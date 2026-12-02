@@ -10,12 +10,31 @@
 // `executor/perform.ts` is the impure half: it sends the packets and asks the
 // questions this file writes.
 
-import { PLAY_INPUTS, type PlayInput, type Vec3Tuple } from "./critical-path.ts";
+import type { Vec3Tuple } from "./critical-path.ts";
 import { BLOCK_FACES, type BlockFace, type Vec3Like } from "./crosshair.ts";
 
-/** The alphabet (spec-0147 §2.1): the one list, held by the path's parser. */
-export const INPUT_KINDS = PLAY_INPUTS;
-export type InputKind = PlayInput;
+/**
+ * The alphabet (spec-0147 §2.1): the inputs of a player a step is one of, in
+ * the order the spec's table lists them. Every kind is an input a client
+ * sends; none says what the input is for. The one list; the path's parser
+ * reads every input by {@link parseInput}.
+ */
+export const INPUT_KINDS = [
+  "go",
+  "look",
+  "hold",
+  "use-item",
+  "use-block",
+  "use-body",
+  "strike-body",
+  "mount",
+  "dismount",
+  "sneak",
+  "jump",
+  "drop",
+  "wait",
+] as const;
+export type InputKind = (typeof INPUT_KINDS)[number];
 
 /** The six faces of a cell, in the order the protocol numbers them: the pick's own list. */
 export const FACES = BLOCK_FACES;
@@ -134,6 +153,9 @@ export const INPUT_KEYS: Readonly<Record<InputKind, { readonly required: readonl
   wait: { required: ["for"], optional: ["aboard"] },
 };
 
+/** The kinds that stand somewhere on foot and are made from the seat, with no stance, aboard (§2). */
+const FROM_A_SEAT: readonly InputKind[] = ["look", "use-block", "use-body", "strike-body"];
+
 /** The acts a granted step may be, besides `go`: those with a result to apply (spec-0147 §2.4). */
 const GRANTABLE_ACTS: readonly InputKind[] = ["use-item", "use-block", "use-body", "strike-body"];
 
@@ -235,6 +257,9 @@ export function parseInput(value: unknown, pointer: string): Input {
     }
   }
   for (const key of keys.required) {
+    // A step made from a seat makes no leg of its own and has no stance (§2, §3):
+    // its pick is taken from the rider's eye.
+    if (key === "stand" && o["aboard"] !== undefined && FROM_A_SEAT.includes(k)) continue;
     if (o[key] === undefined) throw new InputParseError(`${pointer}/${key}`, `\`${k}\` needs \`${key}\``);
   }
   const granted = bool(o["granted"], `${pointer}/granted`);
@@ -513,6 +538,15 @@ export function slotQuestions(serial: number, match: string | "empty"): string[]
   if (match === "empty") return out;
   for (let n = 0; n < INVENTORY_SLOTS; n += 1) {
     out.push(whenHolds(serial, `inventory.${n}`, `if items entity @s inventory.${n} ${match}`));
+  }
+  return out;
+}
+
+/** One question a slot of the player's own inventory (not the hotbar): is it empty. */
+export function inventoryEmptyQuestions(serial: number): string[] {
+  const out: string[] = [];
+  for (let n = 0; n < INVENTORY_SLOTS; n += 1) {
+    out.push(`/execute as @s unless items entity @s inventory.${n} * run tellraw @s ${JSON.stringify({ text: sigil(serial, `inventory.${n}`) })}`);
   }
   return out;
 }

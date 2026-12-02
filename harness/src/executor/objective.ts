@@ -69,6 +69,15 @@ export function objectiveWait(raceWaitMs: number): number {
  */
 export const EFFECT_SETTLE_MS = 1_000;
 
+/**
+ * How long (ms) an `expired` oracle may wait for its marker: the compiler's
+ * `within` — the window, a ceiling on what is left of it — converted at the
+ * server's rate, plus the ordinary objective grace. Pure arithmetic.
+ */
+export function expireWindowMs(withinTicks: number): number {
+  return (withinTicks * 1000) / 20 + OBJECTIVE_TIMEOUT_MS;
+}
+
 /** The executor's methods this file holds; `executor.ts` installs them on its prototype. */
 export const methods = {
   /**

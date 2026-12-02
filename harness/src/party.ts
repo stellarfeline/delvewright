@@ -294,16 +294,14 @@ export function owedPlace(
 }
 
 /**
- * **Where a crossing made at each step lands** (spec-0141 §6, spec-0147 §9),
- * by step index: the step's own `transport`, except at a `play` step. The
- * harness moves only its own body to a play's `transport` (where the performer
- * goes on from); a crossing of the party at a play step is made by its grant,
- * which runs the completion of the step the play is for — the next one — so it
- * lands on that step's `transport`.
+ * **Where a crossing made at each step lands** (spec-0141 §6), by step index:
+ * the step's own `transport`. A play's step carries none (spec-0150 §3): the
+ * performer makes its inputs, and a crossing the play brings about is the
+ * completion of the step it is for, which names its own landing.
  */
 export function crossingLandings(steps: readonly Step[]): (Vec3Tuple | undefined)[] {
   const own = (st: Step | undefined) => (st !== undefined && "transport" in st ? st.transport : undefined);
-  return steps.map((st, i) => (st.action === "play" ? own(steps[i + 1]) : own(st)));
+  return steps.map((st) => own(st));
 }
 
 /** A carried member against a crossing's landing: on one of its seats, and level with the party's count. */

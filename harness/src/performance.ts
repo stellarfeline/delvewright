@@ -1,0 +1,383 @@
+// spec-0150 §3.1, §4, §6: a `perform` step under the bot, and what the run
+// report states of every one.
+//
+// `runPerform` drives one `perform` step through a host: it asks a play's
+// `given` terms, makes each input with the one performer (the host's `make`,
+// which is `executor/perform.ts`'s `perform`), makes a shot's `look` and
+// `use-item` again up to `tries` makings, and awaits every oracle of `passes`.
+// It decides nothing about what an input is for: it compares what the host reads
+// of the server with what the step states. `performanceSections` turns the
+// records into the run report's `inputs`, `verbs` and `plays`, every count
+// computed from the path's own steps.
+
+import type { GateTerm } from "./death-loop.ts";
+import { BotDeathError } from "./death.ts";
+import type { Oracle, PerformOf, PerformStep, Step } from "./critical-path.ts";
+import { INPUT_KINDS, JUDGES, stepSays, type Ending, type FindingClass, type Input, type StepResult } from "./input.ts";
+
+/** One input of a performed step, as the run report states it. */
+export interface StepRow {
+  readonly do: Input["do"];
+  readonly ends: Ending;
+  readonly reading?: string;
+  readonly by?: "inventory";
+}
+
+/** A finding of a failed perform step (§6.1). */
+export interface PerformFinding {
+  readonly class: FindingClass;
+  readonly judges: string;
+  /** The index of the input it names, when it names one. */
+  readonly step?: number;
+  readonly says: string;
+}
+
+/** What one `perform` step came to. */
+export interface PerformRecord {
+  /** The step's index in the path. */
+  readonly index: number;
+  readonly of: PerformOf;
+  readonly steps: readonly StepRow[];
+  readonly verdict: "performed" | "failed";
+  readonly outcome: {
+    readonly held: boolean;
+    readonly firstTrueTick?: number;
+    readonly within?: number;
+    readonly yields: readonly { readonly item: string; readonly count: number; readonly reading: string }[];
+  };
+  readonly finding?: PerformFinding;
+  /** How many times the shot's `look` and `use-item` were made (1 but for a shot). */
+  readonly makings: number;
+}
+
+/** What `runPerform` reads of the server and the run, and the input it makes. */
+export interface PerformHost {
+  /** Make one input with the performer. */
+  make(input: Input, j: number): Promise<StepResult>;
+  askTerm(term: GateTerm): Promise<boolean | undefined>;
+  /** How many of a trigger's markers have arrived this run. */
+  arrivals(trigger: string): number;
+  /** The step index an objective's completion marker arrived during, if it has. */
+  completedAt(objective: string): number | undefined;
+  /** The step index an objective's expiry marker arrived during, if it has. */
+  expiredAt(objective: string): number | undefined;
+  /** Poll `pred` until it holds or `ms` pass; whether it held. */
+  waitFor(pred: () => boolean, ms: number): Promise<boolean>;
+  /** The server's game time, read now. */
+  gameTick(): Promise<number>;
+  /** What the step owes at its stance (its census), once. */
+  atStance(): Promise<void>;
+  /** What the step owes after its last input (a census of riders). */
+  afterInputs(): Promise<void>;
+  /**
+   * The marker count a play in front of this step took of the trigger it is
+   * for (§4.2), handed to the step that waits on that trigger and forgotten.
+   */
+  owed: Map<string, number>;
+  readonly timing: {
+    /** How long a `complete` or `fired` oracle may take, in ms. */
+    readonly oracleMs: number;
+    /** How long a loosed shot's oracle is given before the next making, in ms. */
+    readonly flightMs: number;
+    /** How long an `expired` oracle may take for its `within`, in ms. */
+    expireMs(within: number): number;
+  };
+  log(line: string): void;
+}
+
+/** A perform step as its log and its failures name it. */
+export function performLabel(step: PerformStep): string {
+  return "play" in step.of ? step.of.play : `${step.of.verb} ${step.of.id}`;
+}
+
+/** How many game ticks past `within` a `holds` reading may be taken and still fail only then (§3.1). */
+export const HOLDS_SLACK_TICKS = 20;
+
+/** The kinds a census is not performed in front of (§3.1). */
+const BEFORE_CENSUS: readonly Input["do"][] = ["go", "look", "hold", "sneak"];
+
+/** The index of the input a step's census is performed in front of, or the length when none. */
+export function censusPoint(steps: readonly Input[]): number {
+  const k = steps.findIndex((s) => !BEFORE_CENSUS.includes(s.do));
+  return k < 0 ? steps.length : k;
+}
+
+class Failed extends Error {
+  readonly finding: PerformFinding;
+  constructor(finding: PerformFinding) {
+    super(finding.says);
+    this.finding = finding;
+  }
+}
+
+const finding = (cls: FindingClass, says: string, step?: number): PerformFinding => ({
+  class: cls,
+  judges: JUDGES[cls],
+  ...(step === undefined ? {} : { step }),
+  says,
+});
+
+/**
+ * **Run one `perform` step** (§4): ask every `given` term, take the marker
+ * counts its oracles start from, make each input, and await `passes`. A failed
+ * input ends the step there and the inputs after it are recorded as not made;
+ * nothing is skipped, retried or replaced by a command, but a shot's `look`
+ * and `use-item`, made again up to `tries` makings while its oracle has not
+ * passed. A verb's failure is the compiler's output whatever its class (§6.1).
+ */
+export async function runPerform(host: PerformHost, step: PerformStep, index: number): Promise<PerformRecord> {
+  const isPlay = "play" in step.of;
+  const rows: StepRow[] = step.steps.map((s) => ({ do: s.do, ends: "not-made" as const }));
+  const yields: { item: string; count: number; reading: string }[] = [];
+  let makings = 0;
+  const base = new Map<string, number>();
+  const record = (verdict: "performed" | "failed", outcome: PerformRecord["outcome"], f?: PerformFinding): PerformRecord => ({
+    index,
+    of: step.of,
+    steps: rows,
+    verdict,
+    outcome,
+    ...(f === undefined ? {} : { finding: isPlay ? f : { ...f, judges: f.class === "refused" ? JUDGES.refused : JUDGES.given } }),
+    makings,
+  });
+  const within = step.passes.find((o): o is Extract<Oracle, { within: number }> => "within" in o)?.within;
+  const noOutcome = { held: false, ...(within === undefined ? {} : { within }), yields };
+  try {
+    // 1. the `given` terms: the build proved each holds here.
+    for (const [k, t] of step.given.entries()) {
+      const read = await host.askTerm(t);
+      if (read !== true) {
+        throw new Failed(
+          finding(
+            "given",
+            `the story is not in the state the build proved in front of this play: given ${k} ` +
+              `(\`${t.objective}\` of ${t.holder} in ${t.min ?? "…"}..${t.max ?? "…"}${t.negate ? ", negated" : ""}) ` +
+              (read === undefined ? "was never answered" : "does not hold"),
+          ),
+        );
+      }
+    }
+    // 2. the counts the oracles start from; a play's, handed to the step it is for.
+    if (isPlay && "trigger" in (step.of as { for: object }).for) {
+      const t = (step.of as { for: { trigger: string } }).for.trigger;
+      if (!host.owed.has(t)) host.owed.set(t, host.arrivals(t));
+    }
+    for (const o of step.passes) {
+      if ("fired" in o) {
+        base.set(o.fired, host.owed.get(o.fired) ?? host.arrivals(o.fired));
+        host.owed.delete(o.fired);
+      }
+    }
+    // 3. each input.
+    const at = censusPoint(step.steps);
+    const makeOne = async (j: number): Promise<void> => {
+      const input = step.steps[j]!;
+      const r = await host.make(input, j);
+      rows[j] = { do: r.do, ends: r.ends, ...(r.reading === undefined ? {} : { reading: r.reading }), ...(r.by === undefined ? {} : { by: r.by }) };
+      if (input.yields !== undefined && r.ends !== "failed") {
+        yields.push({ item: input.yields.item, count: input.yields.count, reading: r.reading ?? "" });
+      }
+      if (r.ends === "failed") {
+        const f = r.finding ?? { class: "refused" as const, says: "the input failed with no reading" };
+        throw new Failed(finding(f.class, `${stepSays(j, input)}: ${f.says}`, j));
+      }
+    };
+    for (let j = 0; j < step.steps.length; j++) {
+      if (j === at) await host.atStance();
+      await makeOne(j);
+    }
+    if (at === step.steps.length) await host.atStance();
+    makings = step.steps.length > 0 ? 1 : 0;
+    try {
+      await host.afterInputs();
+    } catch (e) {
+      if (e instanceof BotDeathError) throw e;
+      throw new Failed(finding("input", e instanceof Error ? e.message : String(e)));
+    }
+    // A shot: the look and the held use made again while the oracle has not passed.
+    if (step.tries > 1) {
+      const n = step.steps.length;
+      while (makings < step.tries && !(await host.waitFor(() => oraclesHeldNow(host, step.passes, base, index), host.timing.flightMs))) {
+        host.log(`[perform] ${performLabel(step)}: making ${makings} did not pass; the look and the held use again`);
+        await makeOne(n - 2);
+        await makeOne(n - 1);
+        makings += 1;
+      }
+    }
+    // 4. passes.
+    const outcome = await awaitOracles(host, step, base, index, rows, yields);
+    return record("performed", outcome);
+  } catch (e) {
+    if (e instanceof Failed) return record("failed", noOutcome, e.finding);
+    throw e;
+  }
+}
+
+/** Whether every marker oracle has passed now (a `holds` oracle is read by {@link awaitOracles}). */
+function oraclesHeldNow(host: PerformHost, passes: readonly Oracle[], base: ReadonlyMap<string, number>, index: number): boolean {
+  void index;
+  return passes.every((o) => {
+    if ("complete" in o) return host.completedAt(o.complete) !== undefined;
+    if ("fired" in o) return host.arrivals(o.fired) > (base.get(o.fired) ?? 0);
+    if ("expired" in o) return host.expiredAt(o.expired) !== undefined;
+    return true;
+  });
+}
+
+/** Await every oracle of the step; a failed one throws its finding. */
+async function awaitOracles(
+  host: PerformHost,
+  step: PerformStep,
+  base: ReadonlyMap<string, number>,
+  index: number,
+  rows: readonly StepRow[],
+  yields: PerformRecord["outcome"]["yields"],
+): Promise<PerformRecord["outcome"]> {
+  const isPlay = "play" in step.of;
+  const madeWords = (): string => {
+    const loose = rows.map((r, j) => [r, j] as const).filter(([r]) => r.ends === "received" || r.ends === "sent");
+    return loose.length === 0 ? "" : `; inputs only ${loose.map(([r, j]) => `steps/${j} ${r.do} ${r.ends}`).join(", ")}`;
+  };
+  const outcome = (cls: "outcome", says: string): never => {
+    throw new Failed(finding(cls, `every input was made${madeWords()}, and ${says}`));
+  };
+  void index;
+  let firstTrueTick: number | undefined;
+  let within: number | undefined;
+  for (const o of step.passes) {
+    if ("complete" in o) {
+      if (!(await host.waitFor(() => host.completedAt(o.complete) !== undefined, host.timing.oracleMs))) {
+        outcome("outcome", `${o.complete} did not complete within ${host.timing.oracleMs}ms`);
+      }
+    } else if ("fired" in o) {
+      const from = base.get(o.fired) ?? 0;
+      if (!(await host.waitFor(() => host.arrivals(o.fired) > from, host.timing.oracleMs))) {
+        outcome("outcome", `no marker of ${o.fired} arrived within ${host.timing.oracleMs}ms (${from} before the step)`);
+      }
+    } else if ("expired" in o) {
+      within = o.within;
+      const ms = host.timing.expireMs(o.within);
+      await host.waitFor(() => host.expiredAt(o.expired) !== undefined || host.completedAt(o.expired) !== undefined, ms);
+      const done = host.completedAt(o.expired);
+      const lapsed = host.expiredAt(o.expired);
+      if (done !== undefined && (lapsed === undefined || done <= lapsed)) {
+        outcome("outcome", `${o.expired} completed — the step was to let it lapse`);
+      }
+      if (lapsed === undefined) outcome("outcome", `${o.expired} did not lapse within ${o.within} tick(s) and the grace`);
+    } else {
+      within = o.within;
+      const t0 = await host.gameTick();
+      for (;;) {
+        const reads = await Promise.all(o.holds.map((t) => host.askTerm(t)));
+        const now = await host.gameTick();
+        if (reads.every((r) => r === true)) {
+          firstTrueTick = now - t0;
+          break;
+        }
+        if (now - t0 > o.within + HOLDS_SLACK_TICKS) {
+          const off = o.holds.filter((_, k) => reads[k] !== true).map((t) => `\`${t.objective}\` of ${t.holder}`);
+          outcome("outcome", `the condition did not come true: ${off.join(", ")} still false ${now - t0} tick(s) after the last input`);
+        }
+        await host.waitFor(() => false, 50);
+      }
+    }
+  }
+  void isPlay;
+  return {
+    held: true,
+    ...(firstTrueTick === undefined ? {} : { firstTrueTick }),
+    ...(within === undefined ? {} : { within }),
+    yields,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The report (§6)
+
+/** The run report's `inputs`, `verbs` and `plays` records, and the binding line. */
+export interface PerformanceSections {
+  readonly inputs: {
+    steps: number;
+    by_kind: Record<string, number>;
+    performed: number;
+    received: number;
+    sent: number;
+    granted: number;
+    failed: number;
+    not_made: number;
+  };
+  readonly verbs: { performed: number; failed: number; on_path: number; by_verb: Record<string, number> };
+  readonly plays: {
+    on_path: number;
+    performed: number;
+    failed: number;
+    rows: Record<string, unknown>[];
+  };
+  readonly line: string;
+}
+
+/**
+ * Every count computed from the path's own steps (§6): the inputs and the
+ * verbs and plays on the path, and what the records say of those reached. An
+ * input of a step the run never reached is counted not made.
+ */
+export function performanceSections(steps: readonly Step[], records: readonly PerformRecord[]): PerformanceSections {
+  const performs = steps.flatMap((s, i) => (s.action === "perform" ? [{ s, i }] : []));
+  const byIndex = new Map(records.map((r) => [r.index, r]));
+  const byKind: Record<string, number> = Object.fromEntries(INPUT_KINDS.map((k) => [k, 0]));
+  const ends = { performed: 0, received: 0, sent: 0, granted: 0, failed: 0, not_made: 0 };
+  let inputs = 0;
+  const byVerb: Record<string, number> = {};
+  let verbsOn = 0;
+  let verbsDone = 0;
+  let verbsFailed = 0;
+  let playsOn = 0;
+  for (const { s, i } of performs) {
+    const r = byIndex.get(i);
+    s.steps.forEach((input, j) => {
+      inputs += 1;
+      byKind[input.do] = (byKind[input.do] ?? 0) + 1;
+      const e = r?.steps[j]?.ends ?? "not-made";
+      ends[e === "not-made" ? "not_made" : e] += 1;
+    });
+    if ("verb" in s.of) {
+      verbsOn += 1;
+      byVerb[s.of.verb] = (byVerb[s.of.verb] ?? 0) + 1;
+      if (r?.verdict === "performed") verbsDone += 1;
+      if (r?.verdict === "failed") verbsFailed += 1;
+    } else {
+      playsOn += 1;
+    }
+  }
+  const playRecords = records.filter((r) => "play" in r.of);
+  const rows = playRecords.map((r) => {
+    const of = r.of as Extract<PerformOf, { play: string }>;
+    return {
+      play: of.play,
+      premise: of.premise,
+      for: of.for,
+      verdict: r.verdict,
+      steps: r.steps.map((s) => ({ do: s.do, ends: s.ends, ...(s.reading === undefined ? {} : { reading: s.reading }), ...(s.by === undefined ? {} : { by: s.by }) })),
+      outcome: {
+        held: r.outcome.held,
+        ...(r.outcome.firstTrueTick === undefined ? {} : { first_true_tick: r.outcome.firstTrueTick }),
+        ...(r.outcome.within === undefined ? {} : { within: r.outcome.within }),
+        yields: r.outcome.yields,
+      },
+      ...(r.finding === undefined ? {} : { finding: r.finding }),
+    };
+  });
+  const playsDone = playRecords.filter((r) => r.verdict === "performed").length;
+  const playsFailed = playRecords.length - playsDone;
+  const line =
+    `input binding: ${inputs} input(s) of ${performs.length} perform step(s) — ${ends.performed} performed, ` +
+    `${ends.received} received, ${ends.sent} sent, ${ends.granted} granted, ${ends.failed} failed, ` +
+    `${ends.not_made} not made; plays: ${playsDone} performed of ${playsOn} on the path; ` +
+    `verbs: ${verbsDone} performed of ${verbsOn}`;
+  return {
+    inputs: { steps: inputs, by_kind: byKind, ...ends },
+    verbs: { performed: verbsDone, failed: verbsFailed, on_path: verbsOn, by_verb: byVerb },
+    plays: { on_path: playsOn, performed: playsDone, failed: playsFailed, rows },
+    line,
+  };
+}

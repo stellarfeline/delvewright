@@ -43,11 +43,9 @@ test("a path with a mock step against an executor that cannot mock fails, never 
   const executor = {
     selectClass: noop,
     talkTo: noop,
-    reach: noop,
     kill: noop,
     collect: noop,
-    interact: noop,
-    fireTrigger: noop,
+    performStep: noop,
     assertComplete: noop,
   };
   await assert.rejects(

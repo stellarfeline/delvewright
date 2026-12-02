@@ -8,8 +8,7 @@ import { GameTimeStoppedError, STOPPED_CLOCK_MS } from "../src/game-time.ts";
 import { LOOP_BARREN_TRIPS, LOOP_MOVE_TICKS, LoopNotMovedError, LoopWalkBarrenError } from "../src/loop-cross.ts";
 import { MineflayerExecutor, completionWindowMs, respawnLanded, type BotConfig } from "../src/executor.ts";
 import { BotDeathError } from "../src/death.ts";
-import { aboardWaitFault } from "../src/executor/expire.ts";
-import type { AssertCompleteStep, ExpireStep } from "../src/critical-path.ts";
+import type { AssertCompleteStep } from "../src/critical-path.ts";
 import {
   SUPPORTED_DEATH_PLAN_FORMAT,
   deathLoopBinding,
@@ -80,6 +79,15 @@ class FakeBot extends EventEmitter {
   };
   /** Whether `blockAt` returns a (loaded) block; false models an unloaded chunk. */
   chunkLoaded = true;
+  /** Every packet the performer's writers send (spec-0150 §2), as `name(target)`. */
+  readonly written: string[] = [];
+  _client: EventEmitter & { write?(name: string, params: Record<string, unknown>): void } = Object.assign(new EventEmitter(), {
+    write: (name: string, params: Record<string, unknown>): void => this.onWrite(name, params),
+  });
+  /** A packet the performer wrote; a fake that answers one overrides it. */
+  onWrite(name: string, params: Record<string, unknown>): void {
+    this.written.push(params["target"] === undefined ? name : `${name}(${String(params["target"])})`);
+  }
   loadPlugin(): void {}
   /** Mirrors mineflayer's `blockAt`: a stub block when loaded, `null` when not. */
   blockAt(): { name: string } | null {
@@ -825,7 +833,7 @@ test("requireObjective accepts a marker that arrived before the step started", a
   await within("executor.requireObjective(\"obj/exit\", \"reach anchor/exit\")", executor.requireObjective("obj/exit", "reach anchor/exit"));
 });
 
-test("a reach the landing completed passes on the marker it already has, walking nothing", async () => {
+test("a reach the landing completed, which makes no input, passes on the marker it already has", async () => {
   const bot = new FakeBot();
   const executor = attach(bot);
   executor.useCampaign("gallery");
@@ -835,71 +843,36 @@ test("a reach the landing completed passes on the marker it already has, walking
   executor.beginStep(20);
   // The fake bot has no pathfinder: a walk here would throw.
   await within(
-    "executor.reach(landed)",
-    executor.reach({
-      action: "reach",
-      objective: "obj/cross-the-strait",
-      anchor: "anchor/cabin",
-      pos: [2, 67, 28],
-      radius: 1,
-      completion: { kind: "cube", lo: [1, 66, 27], hi: [3, 68, 29] },
-      completedOnLanding: true,
+    "executor.performStep(landed)",
+    executor.performStep({
+      action: "perform",
+      of: { verb: "reach", id: "obj/cross-the-strait" },
+      given: [],
+      steps: [],
+      passes: [{ complete: "obj/cross-the-strait" }],
+      tries: 1,
     }),
   );
 });
 
-test("a reach the landing completes consumes its leg, so the walks after the carry stay in lockstep", async () => {
-  const bot = new FakeBot();
-  const executor = attach(bot);
-  executor.useCampaign("gallery");
-  // The gallery's exported legs around the cabin: the landing-to-anchor leg the
-  // reach completes unwalked, then the cabin tiller's stand leg.
-  executor.useWaypoints(
-    parseWaypoints({
-      version: "0.4.0",
-      campaign_id: "gallery",
-      legs: [
-        { from: [2, 67, 27], to: [2, 67, 28], waypoints: [[2, 67, 27], [2, 67, 28]] },
-        { from: [2, 67, 28], to: [2, 67, 28], waypoints: [[2, 67, 28]] },
-      ],
-    }),
-  );
-  executor.beginStep(19);
-  bot.emit("messagestr", "[dw:complete gallery obj/cross-the-strait]");
-  executor.beginStep(20);
-  await within(
-    "executor.reach(landed)",
-    executor.reach({
-      action: "reach",
-      objective: "obj/cross-the-strait",
-      anchor: "anchor/cabin",
-      pos: [2, 67, 28],
-      radius: 1,
-      completion: { kind: "cube", lo: [1, 66, 27], hi: [3, 68, 29] },
-      completedOnLanding: true,
-    }),
-  );
-  assert.equal(executor.legCursor, 1, "the landing's leg is consumed, the stand leg is next");
-});
 
-test("a reach the landing was said to complete, with no marker, fails naming the claim", async () => {
+test("a reach the landing was said to complete, with no marker, ends on a death as a death", async () => {
   const bot = new FakeBot();
   const executor = attach(bot);
   executor.useCampaign("gallery");
   executor.beginStep(20);
-  const step = {
-    action: "reach" as const,
-    objective: "obj/cross-the-strait",
-    anchor: "anchor/cabin",
-    pos: [2, 67, 28] as [number, number, number],
-    radius: 1,
-    completion: { kind: "cube" as const, lo: [1, 66, 27] as [number, number, number], hi: [3, 68, 29] as [number, number, number] },
-    completedOnLanding: true as const,
+  const step: PerformStep = {
+    action: "perform",
+    of: { verb: "reach", id: "obj/cross-the-strait" },
+    given: [],
+    steps: [],
+    passes: [{ complete: "obj/cross-the-strait" }],
+    tries: 1,
   };
   // A death ends the wait promptly, and stays a death so die-retry can see it.
   setTimeout(() => bot.emit("death"), 20);
-  await within("executor.reach(landed, death) to reject", assert.rejects(
-    () => executor.reach(step),
+  await within("executor.performStep(landed, death) to reject", assert.rejects(
+    () => executor.performStep(step),
     (err: unknown) => err instanceof BotDeathError,
   ));
 });
@@ -1509,7 +1482,6 @@ test("a settle oracle that never fires leaves the gate failure verdict untouched
 
 // --- interact: the mainhand contract -----------------------------------------
 
-import type { InteractStep } from "../src/critical-path.ts";
 import registryFor from "prismarine-registry";
 
 /**
@@ -1584,51 +1556,15 @@ function echoBracket(bot: EventEmitter, message: string): boolean {
   return true;
 }
 
-function interactStep(requiresItem: string | null): InteractStep {
-  return {
-    action: "interact",
-    objective: "obj/unbar",
-    anchor: "anchor/gate",
-    pos: [0, 64, 0],
-    command: "/trigger dw.i.unbar",
-    requiresItem,
-    sneak: false,
-  };
+/** The walk a step makes to its anchor, as every walking step's leg starts it. */
+async function walkToGate(executor: MineflayerExecutor): Promise<void> {
+  await executor.walkTo([0, 64, 0], 3, "interact anchor/gate");
+  // The step's own business after its walk: its oracle's wait.
+  (executor.bot as unknown as { calls: string[] }).calls.push("the leg's business");
+  await executor.requireObjective("obj/unbar", "interact anchor/gate");
 }
 
-test("interact equips the required item BEFORE chatting the trigger", async () => {
-  // `requires_item` is MAINHAND-held: a bot that only carries the item has every
-  // trigger swallowed by the datapack guard, and then dies on its own objective
-  // timeout. Order is the whole assertion: the guard reads the hand on the tick it
-  // consumes the trigger.
-  const bot = new InteractFakeBot();
-  bot.carried = [
-    { name: "stone_sword", type: 1 },
-    { name: "trial_key", type: 2 },
-  ];
-  const executor = attach(bot);
-  executor.useCampaign("keep-trial");
-  executor.beginStep(3);
-  setTimeout(() => bot.emit("messagestr", "[dw:complete keep-trial obj/unbar]"), 20);
-  await within("executor.interact(interactStep(\"minecraft:trial_key\"))", executor.interact(interactStep("minecraft:trial_key")));
-  assert.deepEqual(bot.calls, ["equip(trial_key,hand)", "chat(/trigger dw.i.unbar)"]);
-});
 
-test("interact leaves the hand alone when the step requires no item", async () => {
-  // The loadout put a sword there; a step that asked for nothing must not disarm the
-  // bot on its way to the next fight.
-  const bot = new InteractFakeBot();
-  bot.carried = [
-    { name: "stone_sword", type: 1 },
-    { name: "trial_key", type: 2 },
-  ];
-  const executor = attach(bot);
-  executor.useCampaign("keep-trial");
-  executor.beginStep(3);
-  setTimeout(() => bot.emit("messagestr", "[dw:complete keep-trial obj/unbar]"), 20);
-  await within("executor.interact(interactStep(null))", executor.interact(interactStep(null)));
-  assert.deepEqual(bot.calls, ["chat(/trigger dw.i.unbar)"]);
-});
 
 // --- a walk leg is walked at full health --------------------------------------
 
@@ -1679,11 +1615,11 @@ test("a walk leg starts at full health: one effect covers the whole deficit, nam
   executor.useCampaign("keep-trial");
   executor.beginStep(3);
   setTimeout(() => bot.emit("messagestr", "[dw:complete keep-trial obj/unbar]"), 700);
-  await within("executor.interact(interactStep(null))", executor.interact(interactStep(null)));
+  await within("the walk to the gate", walkToGate(executor));
   const effects = bot.calls.filter((c) => c.startsWith("chat(/effect "));
   assert.deepEqual(effects, ["chat(/effect give @s minecraft:instant_health 1 2 true)"]);
   assert.ok(
-    bot.calls.indexOf(effects[0]!) < bot.calls.indexOf("chat(/trigger dw.i.unbar)"),
+    bot.calls.indexOf(effects[0]!) < bot.calls.indexOf("the leg's business"),
     `restored BEFORE the leg's business: ${bot.calls.join(" | ")}`,
   );
   assert.equal(bot.health, 20);
@@ -1708,7 +1644,7 @@ test("a drop on a walk leg is restored to full, whoever dealt it", async () => {
   executor.useCampaign("keep-trial");
   executor.beginStep(3);
   setTimeout(() => bot.emit("messagestr", "[dw:complete keep-trial obj/unbar]"), 1_200);
-  await within("executor.interact(interactStep(null))", executor.interact(interactStep(null)));
+  await within("the walk to the gate", walkToGate(executor));
   assert.deepEqual(
     bot.calls.filter((c) => c.startsWith("chat(/effect ")),
     ["chat(/effect give @s minecraft:instant_health 1 1 true)"],
@@ -1778,10 +1714,10 @@ test("a walk leg starts fed: one saturation fills the hunger, named as staging, 
   executor.useCampaign("keep-trial");
   executor.beginStep(3);
   setTimeout(() => bot.emit("messagestr", "[dw:complete keep-trial obj/unbar]"), 700);
-  await within("executor.interact(interactStep(null))", executor.interact(interactStep(null)));
+  await within("the walk to the gate", walkToGate(executor));
   assert.deepEqual(bot.calls.filter((c) => c === SATURATION), [SATURATION]);
   assert.ok(
-    bot.calls.indexOf(SATURATION) < bot.calls.indexOf("chat(/trigger dw.i.unbar)"),
+    bot.calls.indexOf(SATURATION) < bot.calls.indexOf("the leg's business"),
     `fed BEFORE the leg's business: ${bot.calls.join(" | ")}`,
   );
   assert.equal(bot.food, 20);
@@ -1799,7 +1735,7 @@ test("a walk leg that starts full is not fed", async () => {
   executor.useCampaign("keep-trial");
   executor.beginStep(3);
   setTimeout(() => bot.emit("messagestr", "[dw:complete keep-trial obj/unbar]"), 700);
-  await within("executor.interact(interactStep(null))", executor.interact(interactStep(null)));
+  await within("the walk to the gate", walkToGate(executor));
   assert.deepEqual(bot.calls.filter((c) => c === SATURATION), []);
 });
 
@@ -1814,7 +1750,7 @@ test("hunger fallen to the sprint floor on a walk leg is filled; off the leg it 
   executor.useCampaign("keep-trial");
   executor.beginStep(3);
   setTimeout(() => bot.emit("messagestr", "[dw:complete keep-trial obj/unbar]"), 1_200);
-  await within("executor.interact(interactStep(null))", executor.interact(interactStep(null)));
+  await within("the walk to the gate", walkToGate(executor));
   assert.deepEqual(bot.calls.filter((c) => c === SATURATION), [SATURATION]);
   assert.equal(bot.food, 20);
   assert.ok(
@@ -1898,7 +1834,7 @@ test("the walk in opens a closed gate in its way — once, and never an open one
 
 // --- executor tier: reach + timed gate + completion transport -----------------
 
-import type { ReachStep } from "../src/critical-path.ts";
+import type { PerformStep } from "../src/critical-path.ts";
 import { MAX_HOP_BLOCKS, nextLegWaypoints, parseWaypoints } from "../src/waypoints.ts";
 import { gatesBindingWalk } from "../src/timed-gate.ts";
 
@@ -1939,7 +1875,7 @@ class TransportReachBot extends FakeBot {
   setControlState(): void {}
 }
 
-test("reach: a completion transport landing mid-gate-leg is step success, not a gate failure", async () => {
+test("a walk: a completion transport landing mid-gate-leg is step success, not a gate failure", async () => {
   // Six live tide-mill runs failed here: `dw.o_wheelpit = 1` on the server while the
   // harness looped "still blocked after 3 timed-gate crossing attempt(s)" and tried
   // to re-center across a one-way transport. The whole reach step must now pass on
@@ -1976,17 +1912,13 @@ test("reach: a completion transport landing mid-gate-leg is step success, not a 
     }),
   );
   executor.beginStep(4);
-  const step: ReachStep = {
-    action: "reach",
-    objective: "obj/wheelpit",
-    anchor: "anchor/wheelpit",
-    pos: [20, 63, -40],
-    radius: 3,
-    completion: { kind: "cube" as const, lo: [17, 60, -43], hi: [23, 66, -37] },
-    transport: [260, 61, 4],
-  };
+  // The walk a step makes into its completion volume, consulting the step's
+  // completion on its failure paths (a perform step's walk passes the same).
   const started = Date.now();
-  await within("executor.reach(step)", executor.reach(step)); // resolves — before the fix this looped gate retries and threw
+  await within(
+    "the walk to the wheelpit",
+    executor.walkTo([20, 63, -40], 2, "anchor anchor/wheelpit", false, { objective: "obj/wheelpit", transport: [260, 61, 4] }),
+  ); // resolves — before the fix this looped gate retries and threw
   // One hop, retried once by runGoto's own transient-retry — never the gate loop's
   // window waits (each up to a full cycle + 15s margin) or its re-center recovery.
   assert.ok(bot.gotoCalls <= 2, `no gate-loop retries: ${bot.gotoCalls} pathfinds`);
@@ -2035,7 +1967,7 @@ class SceneCarryBot extends TransportReachBot {
   };
 }
 
-test("reach: a cutscene its own completion plays ends the walk where the scene put the bot", async () => {
+test("a walk: a cutscene its own completion plays ends the walk where the scene put the bot", async () => {
   // The gallery bot: the final reach completed, the scene's `then` carried the
   // party to the hearth, and the walk resumed back to the exit — so the bot read
   // the carry as failed ("stood at [11.5, 67.06, 24.5]").
@@ -2043,24 +1975,24 @@ test("reach: a cutscene its own completion plays ends the walk where the scene p
   bot.entity.position = new FakeVec3(4.5, 67, 25.5);
   const executor = attach(bot, { DELVEWRIGHT_CUTSCENE_GRACE_MS: "300" });
   executor.useCampaign("gallery");
-  const step: ReachStep = {
-    action: "reach",
-    objective: "obj/reach-the-end",
-    anchor: "anchor/exit",
-    pos: [11, 67, 25],
-    radius: 1,
-    completion: { kind: "cube" as const, lo: [10, 66, 24], hi: [12, 68, 26] },
+  const step = {
+    action: "perform",
+    of: { verb: "reach", id: "obj/reach-the-end" },
+    given: [],
+    steps: [{ do: "go", granted: false, stand: [11, 67, 25] }],
+    passes: [{ complete: "obj/reach-the-end" }],
+    tries: 1,
     cutsceneSeconds: 1,
-  };
+  } as const satisfies PerformStep;
   executor.beginStep(30);
   await executor.beforeStep(step);
-  await within("executor.reach(step)", executor.reach(step));
+  await within("the walk to the exit", executor.walkTo([11, 67, 25], 0, "anchor anchor/exit", false, { objective: "obj/reach-the-end" }));
   assert.equal(bot.gotoCalls, 1, "no walk back after the scene");
   const p = bot.entity.position;
   assert.deepEqual([p.x, p.y, p.z], [5.5, 67, 9.5], "the bot stands where the scene put it");
 });
 
-test("reach: a walk that starts with the body held by its step's own scene does not walk once it is back", async () => {
+test("a walk that starts with the body held by its step's own scene does not walk once it is back", async () => {
   // The same gallery reach on the next run: the objective completed as the walk
   // began, so the scene already held the body; control came back at the hearth
   // and the walk went on to the exit.
@@ -2068,15 +2000,15 @@ test("reach: a walk that starts with the body held by its step's own scene does 
   bot.entity.position = new FakeVec3(10.75, 67, 25.5);
   const executor = attach(bot, { DELVEWRIGHT_CUTSCENE_GRACE_MS: "300" });
   executor.useCampaign("gallery");
-  const step: ReachStep = {
-    action: "reach",
-    objective: "obj/reach-the-end",
-    anchor: "anchor/exit",
-    pos: [11, 67, 25],
-    radius: 1,
-    completion: { kind: "cube" as const, lo: [10, 66, 24], hi: [12, 68, 26] },
+  const step = {
+    action: "perform",
+    of: { verb: "reach", id: "obj/reach-the-end" },
+    given: [],
+    steps: [{ do: "go", granted: false, stand: [11, 67, 25] }],
+    passes: [{ complete: "obj/reach-the-end" }],
+    tries: 1,
     cutsceneSeconds: 1,
-  };
+  } as const satisfies PerformStep;
   executor.beginStep(30);
   await executor.beforeStep(step);
   bot.emit("messagestr", "[dw:complete gallery obj/reach-the-end]");
@@ -2086,7 +2018,7 @@ test("reach: a walk that starts with the body held by its step's own scene does 
     bot.entity.position = new FakeVec3(5.5, 67, 9.5);
     bot.game.gameMode = "adventure";
   }, 3 * CUTSCENE_POLL_MS);
-  await within("executor.reach(step)", executor.reach(step));
+  await within("the walk to the exit", executor.walkTo([11, 67, 25], 0, "anchor anchor/exit", false, { objective: "obj/reach-the-end" }));
   assert.equal(bot.gotoCalls, 0, "no walk after the scene");
   const p = bot.entity.position;
   assert.deepEqual([p.x, p.y, p.z], [5.5, 67, 9.5], "the bot stands where the scene put it");
@@ -4069,9 +4001,13 @@ class BonfireFakeBot extends CombatFakeBot {
     for (const [id, e] of this.bonfires ?? []) this.entities[id] = e;
   }
 
-  async activateEntity(e: { id: number }): Promise<void> {
-    this.activated.push(e.id);
-    this.calls.push(`activateEntity(${e.id})`);
+  /** The performer's `use_entity` on the fire (spec-0150 §5: no executor keeps a click of its own). */
+  override onWrite(name: string, params: Record<string, unknown>): void {
+    super.onWrite(name, params);
+    if (name === "use_entity" && params["mouse"] === 0) {
+      this.activated.push(params["target"] as number);
+      this.calls.push(`use_entity(${String(params["target"])})`);
+    }
   }
 }
 
@@ -4095,8 +4031,8 @@ test("a rest CLICKS the bonfire affordance before it chats the trigger", async (
 
   await within("executor.rest(REST_STEP)", executor.rest(REST_STEP));
 
-  assert.deepEqual(bot.calls.filter((c) => c.startsWith("activateEntity") || c.startsWith("chat")), [
-    "activateEntity(55)",
+  assert.deepEqual(bot.calls.filter((c) => c.startsWith("use_entity") || c.startsWith("chat")), [
+    "use_entity(55)",
     "chat(/trigger dw.rest set 2)",
   ]);
   assert.deepEqual(bot.activated, [55], "the affordance was right-clicked, not just chatted at");
@@ -5369,9 +5305,11 @@ class ScoopFakeBot extends GatherFakeBot {
   async lookAt(): Promise<void> {
     this.calls.push("lookAt");
   }
-  async activateEntity(e: { id: number }): Promise<void> {
-    this.calls.push(`activateEntity(${e.id})`);
-    if (e.id === 90 && this.held === "water_bucket") {
+  override onWrite(name: string, params: Record<string, unknown>): void {
+    super.onWrite(name, params);
+    if (name !== "use_entity") return;
+    this.calls.push(`use_entity(${String(params["target"])})`);
+    if (params["target"] === 90 && this.held === "water_bucket") {
       this.emit("messagestr", "[dw:complete hello-world obj/scoop]");
     }
   }
@@ -5396,7 +5334,7 @@ test("a gathered collect by a use holds the item and right-clicks the body, hand
   await within("executor.collect(SCOOP_STEP)", executor.collect(SCOOP_STEP));
   const acts = bot.calls.filter((c) => !c.startsWith("chat(/tellraw"));
   // The bot already stands at the place, so the walk is a no-op.
-  assert.deepEqual(acts, ["equip(water_bucket,hand)", "lookAt", "activateEntity(90)"]);
+  assert.deepEqual(acts, ["equip(water_bucket,hand)", "lookAt", "use_entity(90)"]);
 });
 
 test("a box standing over the body takes the ray, and the use fails naming both", async () => {
@@ -5412,7 +5350,7 @@ test("a box standing over the body takes the ray, and the use fails naming both"
     (err: unknown) =>
       err instanceof Error && /axolotl/.test(err.message) && /interaction/.test(err.message),
   );
-  assert.ok(!bot.calls.some((c) => c.startsWith("activateEntity")), JSON.stringify(bot.calls));
+  assert.ok(!bot.calls.some((c) => c.startsWith("use_entity")), JSON.stringify(bot.calls));
   assert.ok(!bot.calls.some((c) => c.startsWith("chat(/give")), JSON.stringify(bot.calls));
 });
 
@@ -5426,240 +5364,6 @@ test("a use whose item the party does not hold cannot be performed", async () =>
     () => executor.collect(SCOOP_STEP),
     (err: unknown) => err instanceof Error && /holds no minecraft:water_bucket/.test(err.message),
   );
-});
-
-// --- trigger steps: the bot does to the target what a player does ---------------
-
-import type { LoopStep, TriggerStep } from "../src/critical-path.ts";
-
-/**
- * A fake server with one environment trigger's `interaction` hitbox at the
- * target cell. It fires the trigger the way the datapack does — only on the
- * client act the trigger watches (an attack for a strike, a right-click for a
- * use) — and answers with the trigger's fired marker. Nothing else fires it:
- * a chatted command, in particular, does nothing.
- */
-class TriggerFakeBot extends InteractFakeBot {
-  /** Which client act the emitted tick line reads (`attack` or `interaction`). */
-  watches: "attack" | "interaction" = "attack";
-  constructor() {
-    super();
-    // The real summon: `minecraft:interaction` 1.0 x 2.0 on the anchor cell.
-    this.entities[77] = {
-      id: 77,
-      name: "interaction",
-      width: 1,
-      height: 2,
-      position: new FakeVec3(1.5, 64, 0.5),
-    };
-  }
-  async lookAt(): Promise<void> {
-    this.calls.push("lookAt");
-  }
-  private fire(act: "attack" | "interaction", id: number): void {
-    if (act === this.watches && id === 77) {
-      setTimeout(
-        () => this.emit("messagestr", "[dw:complete vesperhold trigger/psalter-wall]"),
-        10,
-      );
-    }
-  }
-  attack(e: { id: number }): void {
-    this.calls.push(`attack(${e.id})`);
-    this.fire("attack", e.id);
-  }
-  async activateEntity(e: { id: number }): Promise<void> {
-    this.calls.push(`activateEntity(${e.id})`);
-    this.fire("interaction", e.id);
-  }
-}
-
-const STRIKE_STEP: TriggerStep = {
-  action: "trigger",
-  trigger: "trigger/psalter-wall",
-  on: "strike",
-  anchor: "anchor/psalter-face",
-  pos: [1, 64, 0],
-};
-
-test("a strike trigger step ATTACKS the target's hitbox and passes on the fired marker", async () => {
-  // The vesperhold ladder stopped in front of a wall only a strike opens. The step
-  // is a real left-click on the hitbox the compiler summoned — never a command —
-  // and it passes on the trigger's own marker, never on the swing landing.
-  const bot = new TriggerFakeBot();
-  const executor = attach(bot);
-  executor.useCampaign("vesperhold");
-  executor.beginStep(16);
-  await within("executor.fireTrigger(STRIKE_STEP)", executor.fireTrigger(STRIKE_STEP));
-  assert.deepEqual(
-    bot.calls.filter((c) => c !== "goto"),
-    ["lookAt", "attack(77)"],
-    "looked at the hitbox, then hit it — and chatted nothing",
-  );
-});
-
-/**
- * A trigger whose prop is a full cube standing in the box's own cell, with an
- * authored block over it in the head cell — the shape that made a prop take many
- * presses before one registered. The crosshair's ray meets blocks now, so the
- * box only wins where it is strictly nearer than both.
- */
-class PropTriggerFakeBot extends TriggerFakeBot {
-  override blockAt(pos?: { x: number; y: number; z: number }): {
-    name: string;
-    boundingBox: string;
-    shapes: number[][];
-  } | null {
-    if (
-      pos !== undefined &&
-      Math.floor(pos.x) === 1 &&
-      Math.floor(pos.z) === 0 &&
-      (Math.floor(pos.y) === 64 || Math.floor(pos.y) === 65)
-    ) {
-      return { name: "barrel", boundingBox: "block", shapes: [[0, 0, 0, 1, 1, 1]] };
-    }
-    return super.blockAt(pos);
-  }
-  /** The box as the server describes it: a `0 x 0` type, its size in entity data. */
-  sized(width: number, height: number, floor: number): void {
-    const metadata: unknown[] = [];
-    metadata[8] = width;
-    metadata[9] = height;
-    this.entities[77] = {
-      id: 77,
-      name: "interaction",
-      width: 0,
-      height: 0,
-      metadata,
-      position: new FakeVec3(1.5, floor, 0.5),
-    };
-  }
-}
-
-test("a flush box over a full prop is never acquired: the block takes every click", async () => {
-  const bot = new PropTriggerFakeBot();
-  bot.watches = "interaction";
-  bot.sized(1.0, 2.0, 64);
-  const executor = attach(bot);
-  executor.useCampaign("vesperhold");
-  await assert.rejects(
-    executor.fireTrigger({ ...STRIKE_STEP, on: "use" }),
-    /block barrel at \[1, 6[45], 0\][\s\S]*strictly nearer/,
-  );
-  assert.ok(!bot.calls.includes("activateEntity(77)"), "nothing was clicked");
-});
-
-test("the rule's box, one margin past the prop's faces, is acquired and clicked", async () => {
-  const bot = new PropTriggerFakeBot();
-  bot.watches = "interaction";
-  bot.sized(1.02, 2.02, 63.99);
-  const executor = attach(bot);
-  executor.useCampaign("vesperhold");
-  await within(
-    "executor.fireTrigger({ ...STRIKE_STEP, on: \"use\" })",
-    executor.fireTrigger({ ...STRIKE_STEP, on: "use" }),
-  );
-  assert.ok(bot.calls.includes("activateEntity(77)"), `${bot.calls.join(", ")}`);
-});
-
-test("a use trigger step RIGHT-CLICKS the hitbox instead of hitting it", async () => {
-  const bot = new TriggerFakeBot();
-  bot.watches = "interaction";
-  const executor = attach(bot);
-  executor.useCampaign("vesperhold");
-  await within("executor.fireTrigger({ ...STRIKE_STEP, on: \"use\" })", executor.fireTrigger({ ...STRIKE_STEP, on: "use" }));
-  assert.deepEqual(
-    bot.calls.filter((c) => c !== "goto"),
-    ["lookAt", "activateEntity(77)"],
-  );
-});
-
-/**
- * spec-0083 §4: a link's tiller. The fake server records every walk goal, and
- * a right-click on the hitbox fires the trigger's marker and then — as the
- * link's `teleport` does — puts the bot on the far landing with a forced move.
- */
-class LinkFakeBot extends TriggerFakeBot {
-  goals: Array<[number, number, number, number]> = [];
-  override pathfinder = {
-    stop: (): void => {
-      this.pathfinderStops += 1;
-      this.pathfinderCalls.push("stop");
-    },
-    setGoal: (goal: unknown): void => {
-      this.pathfinderCalls.push(goal === null ? "setGoal(null)" : "setGoal");
-    },
-    setMovements: (): void => {},
-    thinkTimeout: 0,
-    goto: async (...args: unknown[]): Promise<void> => {
-      const goal = args[0] as { x: number; y: number; z: number; rangeSq: number };
-      this.goals.push([goal.x, goal.y, goal.z, goal.rangeSq]);
-      this.calls.push("goto");
-      this.entity.position = new FakeVec3(goal.x + 0.5, goal.y, goal.z + 0.5);
-    },
-  };
-  override async activateEntity(e: { id: number }): Promise<void> {
-    await super.activateEntity(e);
-    setTimeout(() => {
-      this.entity.position = new FakeVec3(20.5, 64, 0.5);
-      this.emit("forcedMove");
-    }, 40);
-  }
-}
-
-test("a carrying trigger step walks to its stand cell, right-clicks from there, and awaits the landing", async () => {
-  const bot = new LinkFakeBot();
-  bot.watches = "interaction";
-  const executor = attach(bot);
-  executor.useCampaign("vesperhold");
-  executor.beginStep(4);
-  const step: TriggerStep = {
-    ...STRIKE_STEP,
-    on: "use",
-    stand: [-1, 64, 0],
-    transport: [20, 64, 0],
-  };
-  await within("executor.fireTrigger(link step)", executor.fireTrigger(step));
-  // The last walk was a BLOCK goal on the stand cell — inside the volume — and
-  // nothing walked the bot off it toward the hitbox before the click.
-  assert.deepEqual(bot.goals.at(-1), [-1, 64, 0, 0]);
-  assert.deepEqual(bot.calls.filter((c) => c !== "goto"), ["lookAt", "activateEntity(77)"]);
-  // What the sequencer does next for a step carrying `transport`.
-  await within("executor.awaitTransport([20, 64, 0])", executor.awaitTransport([20, 64, 0]));
-  assert.equal(Math.floor(bot.entity.position.x), 20, "carried to the landing");
-});
-
-test("a strike-npc trigger step hits the NPC's own hitbox at its station", async () => {
-  const bot = new TriggerFakeBot();
-  const executor = attach(bot);
-  executor.useCampaign("vesperhold");
-  const { anchor: _anchor, ...rest } = STRIKE_STEP;
-  await within("executor.fireTrigger({ ...rest, on: \"strike-npc\", npc: \"npc/giant\" })", executor.fireTrigger({ ...rest, on: "strike-npc", npc: "npc/giant" }));
-  assert.ok(bot.calls.includes("attack(77)"), bot.calls.join(", "));
-});
-
-test("an approach trigger step walks into range and clicks nothing", async () => {
-  const bot = new TriggerFakeBot();
-  const executor = attach(bot);
-  executor.useCampaign("vesperhold");
-  // The fake server fires an approach on proximity; the bot already stands there.
-  setTimeout(() => bot.emit("messagestr", "[dw:complete vesperhold trigger/psalter-wall]"), 10);
-  const { anchor, ...rest } = STRIKE_STEP;
-  await within("executor.fireTrigger({ ...rest, anchor, on: \"approach\", range: 6 })", executor.fireTrigger({ ...rest, anchor, on: "approach", range: 6 }));
-  assert.deepEqual(
-    bot.calls.filter((c) => c !== "goto"),
-    [],
-    "an approach is a walk: no look, no swing, no click, no command",
-  );
-});
-
-test("a strike with no hitbox at the target fails the step loudly, before any wait", async () => {
-  const bot = new TriggerFakeBot();
-  delete bot.entities[77];
-  const executor = attach(bot);
-  executor.useCampaign("vesperhold");
-  await within("executor.fireTrigger(STRIKE_STEP) to reject", assert.rejects(() => executor.fireTrigger(STRIKE_STEP), /nothing to hit/));
-  assert.ok(!bot.calls.some((c) => c.startsWith("attack")), bot.calls.join(", "));
 });
 
 test("the kill step hunts only what the census calls the wave, never a bystander", async () => {
@@ -5746,13 +5450,13 @@ const RUN_BACK: RunBack = {
   paths: ["critical-path"],
 };
 
-const GREAT_HALL: ReachStep = {
-  action: "reach",
-  objective: "obj/great-hall",
-  anchor: "anchor/great-hall",
-  pos: [0, 64, 0],
-  radius: 2,
-  completion: { kind: "cube", lo: [-1, 63, -1], hi: [1, 65, 1] },
+const GREAT_HALL: PerformStep = {
+  action: "perform",
+  of: { verb: "reach", id: "obj/great-hall" },
+  given: [],
+  steps: [{ do: "go", granted: false, stand: [0, 64, 0] }],
+  passes: [{ complete: "obj/great-hall" }],
+  tries: 1,
 };
 
 test("a run-back the rest re-seated is fought under a named assist before the leg", async () => {
@@ -5852,10 +5556,9 @@ class WalkingBonfireBot extends BonfireFakeBot {
 }
 
 /** The hall step, twenty blocks off the fight, so its leg is its own. */
-const HALL_FAR: ReachStep = {
+const HALL_FAR: PerformStep = {
   ...GREAT_HALL,
-  pos: [0, 64, 20],
-  completion: { kind: "cube", lo: [-1, 63, 19], hi: [1, 65, 21] },
+  steps: [{ do: "go", granted: false, stand: [0, 64, 20] }],
 };
 
 test("a run-back is met along the leg's own proven cells, and the leg resumes from the fight", async () => {
@@ -5891,6 +5594,8 @@ test("a run-back is met along the leg's own proven cells, and the leg resumes fr
             [6, 64, 20],
             [4, 64, 20],
             [2, 64, 20],
+            // A format-23 leg ends at the stance it walks to (spec-0150 §3).
+            [0, 64, 20],
           ],
         },
       ],
@@ -5907,11 +5612,14 @@ test("a run-back is met along the leg's own proven cells, and the leg resumes fr
   const afterFight = gotos();
   assert.ok(afterFight - before >= 4, "walked the leg's cells up to the crossing");
   setTimeout(() => bot.emit("messagestr", "[dw:complete the-drowned-bell obj/great-hall]"), 20);
-  await within("executor.reach(HALL_FAR)", executor.reach(HALL_FAR));
+  // The step's walk, as the performer's `go` makes it: keyed by its stance, the leg's last waypoint.
+  executor.walkLegBy = "end";
+  await within("the walk to the hall", executor.walkTo([0, 64, 20], 0, "perform reach obj/great-hall", false, { objective: "obj/great-hall" }));
+  executor.walkLegBy = "to";
   assert.equal(
     gotos() - afterFight,
     3,
-    "the step resumed at the crossing: two remaining cells and the goal, not all six",
+    "the step resumed at the crossing: two remaining cells and the stance, which is its goal, not all six",
   );
 });
 
@@ -6155,7 +5863,7 @@ class LoopFakeBot extends InteractFakeBot {
   recentre = false;
   /** The packet's flags: relative on every axis, as a loop's `tp @s ~dx ~dy ~dz` sends. */
   flags: Record<string, boolean> | number = { x: true, y: true, z: true, yaw: true, pitch: true };
-  _client = new EventEmitter();
+  override _client = new EventEmitter();
   moves = 0;
   constructor() {
     super();
@@ -6205,6 +5913,8 @@ class LoopFakeBot extends InteractFakeBot {
     },
   };
 }
+
+import type { LoopStep } from "../src/critical-path.ts";
 
 const LOOP: LoopStep = {
   action: "loop",
@@ -6348,16 +6058,11 @@ test("a forced move equal to a loop's offset during a plain walk fails that walk
   const executor = attach(bot);
   executor.useLoops([LOOP]);
   // A plain reach across the slab, after the proof read the loop released.
-  const reach: ReachStep = {
-    action: "reach",
-    objective: "obj/end",
-    anchor: "anchor/end",
-    pos: [2, 67, 41],
-    radius: 1,
-    completion: { kind: "cube", lo: [1, 66, 40], hi: [3, 68, 42] },
-  };
   await assert.rejects(
-    within("executor.reach(across a holding loop)", executor.reach(reach)),
+    within(
+      "the walk across a holding loop",
+      executor.walkTo([2, 67, 41], 1, "anchor anchor/end", false, { objective: "obj/end" }),
+    ),
     (e: unknown) => e instanceof Error && e.message.includes("loop/gallery") && e.message.includes("plain walk"),
   );
 });
@@ -6763,13 +6468,13 @@ test("a sensor the pulse station walk sets off answers for the leg the station i
       ],
     }),
   );
-  const far: ReachStep = {
-    action: "reach",
-    objective: "obj/far",
-    anchor: "anchor/far",
-    pos: [30, 64, 0],
-    radius: 2,
-    completion: { kind: "cube", lo: [29, 63, -1], hi: [31, 65, 1] },
+  const far: PerformStep = {
+    action: "perform",
+    of: { verb: "reach", id: "obj/far" },
+    given: [],
+    steps: [{ do: "go", granted: false, stand: [30, 64, 0] }],
+    passes: [{ complete: "obj/far" }],
+    tries: 1,
   };
   await within("executor.beforeStep(far)", executor.beforeStep(far));
   assert.ok(bot.clicked, "the station walk passed the sensor");
@@ -6954,110 +6659,12 @@ function lapseExecutor(bot: FakeBot, log: string[]): MineflayerExecutor {
   return executor;
 }
 
-const lapse: ExpireStep = {
-  action: "expire",
-  objective: "obj/exit",
-  waitTicks: 20,
-  stand: [4, 65, 4],
-  pos: [4, 65, 4],
-};
 
-test("an expire step passes on its expiry marker, having done nothing but walk", async () => {
-  const log: string[] = [];
-  const bot = lapseBot(log);
-  const executor = lapseExecutor(bot, log);
-  const run = executor.expire(lapse);
-  setTimeout(() => bot.emit("messagestr", "[dw:expired hello-world obj/exit]"), 50);
-  await within("the expiry wait", run);
-  assert.deepEqual(log, ["walk 4,65,4"]);
-  assert.equal(executor.expireWaits.length, 1);
-  assert.equal(executor.expireWaits[0]!.passed, true);
-});
 
-test("an expire step whose objective completes first fails by name", async () => {
-  const log: string[] = [];
-  const bot = lapseBot(log);
-  const executor = lapseExecutor(bot, log);
-  const run = executor.expire(lapse);
-  setTimeout(() => bot.emit("messagestr", "[dw:complete hello-world obj/exit]"), 50);
-  await assert.rejects(within("the expiry wait", run), /completed the objective it was to let lapse/);
-  assert.deepEqual(log, ["walk 4,65,4"]);
-});
 
-test("an expire step consumes its leg unwalked, and its walk to the stand names no leg", async () => {
-  // The town's lamp window run out: the leg into the lapse ends where the
-  // climb left the party (the lamp room), the next step's leg ends there too
-  // (the spyglass at the lamp), and the leg after it is the stair's hops down.
-  // Left unconsumed, the spyglass walk took the lapse's leg and the stair walk
-  // met the spyglass leg: no proven route, no hop driven.
-  const log: string[] = [];
-  const bot = lapseBot(log);
-  const executor = attach(bot);
-  executor.campaignId = "hello-world";
-  const named: unknown[] = [];
-  (executor as unknown as {
-    walkTo: (p: readonly number[], ...rest: unknown[]) => Promise<void>;
-  }).walkTo = async (p: readonly number[], ...rest: unknown[]) => {
-    named.push(rest[5]);
-    log.push(`walk ${p.join(",")}`);
-  };
-  executor.useWaypoints(
-    parseWaypoints({
-      version: "0.4.0",
-      campaign_id: "hello-world",
-      legs: [
-        { from: [2, 65, 2], to: [2, 65, 2], waypoints: [[2, 65, 2]] },
-        { from: [2, 65, 2], to: [2, 65, 2], waypoints: [[2, 65, 2]] },
-        { from: [2, 65, 2], to: [9, 60, 9], waypoints: [[2, 65, 2], [9, 60, 9]] },
-      ],
-    }),
-  );
-  const run = executor.expire({ ...lapse, pos: [2, 65, 2], stand: [3, 65, 2] });
-  setTimeout(() => bot.emit("messagestr", "[dw:expired hello-world obj/exit]"), 50);
-  await within("the expiry wait", run);
-  assert.equal(executor.legCursor, 1, "the lapse's own leg is consumed; the next step's is next");
-  assert.deepEqual(log, ["walk 3,65,2"]);
-  assert.deepEqual(named, [null], "the walk to the stand is matched against no leg");
-});
 
-// spec-0135 §5: a lapse after an act from the seat is waited aboard. The town's
-// cargo worlds: the barrel of crate 1 opened from the boat, crate 2 let lapse,
-// and the bot — seated — refused the wait as a walk with no ride off in front.
-test("an expire step the path waits aboard is waited in the seat, with no walk", async () => {
-  const log: string[] = [];
-  const bot = lapseBot(log);
-  const executor = lapseExecutor(bot, log);
-  executor.aboard = { vehicle: "vehicle/boat-1", y: 62.52, at: [4.5, 65.11, 4.5] };
-  const run = executor.expire({ ...lapse, aboard: "vehicle/boat-1" });
-  setTimeout(() => bot.emit("messagestr", "[dw:expired hello-world obj/exit]"), 50);
-  await within("the expiry wait", run);
-  assert.deepEqual(log, [], "no walk: the bot waits where it sits");
-  assert.equal(executor.expireWaits[0]!.passed, true);
-  assert.equal(executor.aboard?.vehicle, "vehicle/boat-1", "the seat is kept for the ride on");
-});
 
-test("an expire step waited aboard fails by name when the bot sits elsewhere or nowhere", () => {
-  const step: ExpireStep = { ...lapse, aboard: "vehicle/boat-1" };
-  assert.match(aboardWaitFault(step, undefined) ?? "", /aboard vehicle\/boat-1, and the bot sits in nothing/);
-  assert.match(
-    aboardWaitFault(step, { vehicle: "vehicle/boat-2", y: 62.52, at: [4.5, 65.11, 4.5] }) ?? "",
-    /sits in vehicle\/boat-2/,
-  );
-  assert.match(
-    aboardWaitFault(step, { vehicle: "vehicle/boat-1", y: 62.52, at: [14.5, 65.11, 4.5] }) ?? "",
-    /the seat and the path disagree/,
-  );
-  assert.equal(aboardWaitFault(step, { vehicle: "vehicle/boat-1", y: 62.52, at: [4.5, 65.11, 4.5] }), undefined);
-  assert.equal(aboardWaitFault(lapse, undefined), undefined, "a wait on foot is the walk's to judge");
-});
 
-test("an expire step on foot, with the bot seated, is still refused as a walk", async () => {
-  const bot = lapseBot([]);
-  const executor = attach(bot);
-  executor.campaignId = "hello-world";
-  executor.aboard = { vehicle: "vehicle/boat-1", y: 62.52, at: [4.5, 65.11, 4.5] };
-  await assert.rejects(within("the expiry wait", executor.expire(lapse)), /the path has no ride off the vehicle in front of it/);
-});
 
 test("an expiry marker for another campaign or another objective is not this step's", async () => {
   const log: string[] = [];
@@ -7070,77 +6677,9 @@ test("an expiry marker for another campaign or another objective is not this ste
   assert.equal(executor.expiredObjectives.has("obj/talk"), true);
 });
 
-test("a shot walks to its stance alone — where the route proof's leg ends — and never to its target", async () => {
-  // The town's belfry target sits in the tower's opening where no body
-  // stands; the compiler's leg to the shot ends at the stance
-  // (`nav::route::positions_of`), so a walk to the target is a walk no leg
-  // proves, and one that cannot be made.
-  const bot = new LinkFakeBot();
-  const executor = attach(bot);
-  executor.useCampaign("vesperhold");
-  bot.entity.position = new FakeVec3(-20.5, 64, 0.5);
-  // The fake holds no bow, so the step stops at the draw: what is judged here
-  // is the walk before it.
-  await within(
-    "executor.fireTrigger(shot) to reject",
-    assert.rejects(
-      () => executor.fireTrigger({ ...STRIKE_STEP, on: "shot", stand: [-3, 64, 0] }),
-      /holds no bow/,
-    ),
-  );
-  assert.deepEqual(
-    bot.goals.map((g) => g.slice(0, 3)),
-    [[-3, 64, 0]],
-  );
-});
 
-test("a shot with no stance fails by name before any walk", async () => {
-  const bot = new LinkFakeBot();
-  const executor = attach(bot);
-  executor.useCampaign("vesperhold");
-  bot.entity.position = new FakeVec3(-20.5, 64, 0.5);
-  await within(
-    "executor.fireTrigger(shot) to reject",
-    assert.rejects(
-      () => executor.fireTrigger({ ...STRIKE_STEP, on: "shot" }),
-      /names no stance/,
-    ),
-  );
-  assert.deepEqual(bot.goals, []);
-});
 
-// --- spec-0134 §2: a shot's draw is counted in the server's ticks -------------------
 
-import { SHOT_DRAW_TICKS } from "../src/shot.ts";
-
-test("a shot holds the bow for a full draw counted in the server's game ticks, however slow the server runs", async () => {
-  const bot = new FakeBot();
-  const server = serve(bot);
-  const draws: { drawn: number; loosed?: number }[] = [];
-  let executor: MineflayerExecutor;
-  Object.assign(bot, {
-    inventory: { items: () => [{ name: "bow" }] },
-    equip: async () => {},
-    lookAt: async () => {},
-    activateItem: () => draws.push({ drawn: server.tick }),
-    deactivateItem: () => {
-      draws[draws.length - 1]!.loosed = server.tick;
-      // The arrow lands: the trigger's fired marker arrives.
-      executor.markerArrivals.set("trigger/t", 1);
-    },
-  });
-  (bot.entity as unknown as { height: number }).height = 1.8;
-  executor = attach(bot);
-  const step = { kind: "trigger", trigger: "trigger/t", on: "shot", pos: [20, 70, 0] } as unknown as TriggerStep;
-  // The fake server's clock moves one tick per reading and never by the wall
-  // clock: a draw held by wall time alone looses at the tick it was drawn in.
-  server.perReading = 1;
-  await within("loose", executor.loose(step, "trigger trigger/t (shot)", 0), 60_000);
-  assert.equal(draws.length, 1);
-  const [d] = draws;
-  assert.ok(d!.loosed !== undefined && d!.loosed - d!.drawn >= SHOT_DRAW_TICKS, `drawn at ${d!.drawn}, loosed at ${d!.loosed}`);
-  assert.deepEqual(executor.shotsLoosed, [{ trigger: "trigger/t", arrows: 1 }]);
-});
 
 test("the census keeps where a wave's bodies last stood, through the empty census after they fall", async () => {
   // A `dropped_by` collect searches around these positions: the gallery's hen,
