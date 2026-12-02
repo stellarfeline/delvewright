@@ -206,17 +206,38 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
     const stopped = await ctx.walker.walk(stand, state.sneaking);
     if (typeof stopped === "object") return `the walk was settled before the stance: ${stopped.settled}`;
     if (stopped !== undefined) fail("leg", `the body could not get to ${JSON.stringify(stand)}: ${stopped}`);
+    // The walk ends when the client's body is in the cell; the server holds
+    // it there once the client's next physics tick has sent that position and
+    // a game tick has applied it (as a turn is waited out, `lookSent`). A body
+    // still sliding is let come to rest first.
+    await settle(ctx);
+    await lookSent(ctx);
+    await ctx.channel.waitForGameTicks(1, "the walk's last position on the server");
   }
   const cell = cellOfPos(await serverPos(ctx));
   if (!sameCell(cell, stand)) {
-    fail("leg", `the body could not get to ${JSON.stringify(stand)}: the server holds it in ${JSON.stringify(cell)}`);
+    const c = ctx.bot.entity.position;
+    fail(
+      "leg",
+      `the body could not get to ${JSON.stringify(stand)}: the server holds it in ${JSON.stringify(cell)}; the client stands at ${fmtPoint(c)}`,
+    );
   }
   return `the server holds the body in ${JSON.stringify(cell)}`;
 }
 
 /** Turn to the aim, forced, and give the turn one game tick of the server's clock to be sent and taken. */
-async function turn(ctx: PerformContext, aim: Vec3Like): Promise<void> {
+async function turn(ctx: PerformContext, aim: Vec3Like, aboard = false): Promise<void> {
   await settle(ctx);
+  // From a seat the rider's eye is where the server holds the rider (§2: a
+  // step made from a seat takes its pick from the rider's eye). The library
+  // moves a rider's body with its vehicle's packets, not to the seat the
+  // server holds it in, so the body is put there before the turn and the
+  // pick are computed from it.
+  if (aboard) {
+    const pos = await serverPos(ctx);
+    const at = ctx.bot.entity.position as Vec3Like & { set?(x: number, y: number, z: number): unknown };
+    at.set?.(pos[0]!, pos[1]!, pos[2]!);
+  }
   const p = ctx.bot.entity.position;
   lastTurnFrom = { x: p.x, y: p.y, z: p.z };
   await ctx.bot.lookAt(aim, true);
@@ -612,7 +633,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     }
     case "look": {
       await stance();
-      await turn(ctx, input.aim!);
+      await turn(ctx, input.aim!, aboard);
       return { do: "look", ends: word, reading: await readTurn(ctx, input.aim!) };
     }
     case "hold": {
@@ -621,7 +642,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     }
     case "use-item": {
       const hand = await setHand(ctx, input.match!);
-      if (input.facing !== undefined) await turn(ctx, input.facing);
+      if (input.facing !== undefined) await turn(ctx, input.facing, aboard);
       const { sequence, acked } = sequenced(ctx, state);
       writeUseItem(bot, sequence);
       if (input.for !== undefined) {
@@ -639,7 +660,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     case "use-block": {
       await stance();
       const hand = await setHand(ctx, input.match);
-      await turn(ctx, input.aim!);
+      await turn(ctx, input.aim!, aboard);
       const cell = clickedCell(input.target!)!;
       const t = input.target!;
       const picked = pickBlock(ctx, cell, input.face, "cell" in t || "tile" in t ? t.outline : undefined);
@@ -653,7 +674,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       await stance();
       const hand = await setHand(ctx, input.match);
       const body = await findBody(ctx, input);
-      await turn(ctx, input.aim!);
+      await turn(ctx, input.aim!, aboard);
       const picked = pickBody(ctx, body);
       if (input.do === "use-body") writeUseBody(bot, body.hitbox.id, state.sneaking);
       else writeStrikeBody(bot, body.hitbox.id, state.sneaking);
@@ -676,7 +697,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     }
     case "drop": {
       const hand = await setHand(ctx, input.match!);
-      if (input.facing !== undefined) await turn(ctx, input.facing);
+      if (input.facing !== undefined) await turn(ctx, input.facing, aboard);
       const item = itemOnly(input.match!);
       const before = await countOf(ctx, input.match!, `the count of ${input.match}`);
       writeDrop(bot, input.all === true);

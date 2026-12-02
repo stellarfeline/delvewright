@@ -313,6 +313,21 @@ test("pick: the target cell is met by the outline the export states, not the lib
   assert.throws(() => parseInput({ ...raw, target: { ...bodyTarget, outline } }, "/p"), /not an outline/);
 });
 
+test("an act from a seat turns and picks from where the server holds the rider", async () => {
+  // The library moves a rider's body with its vehicle, not to the seat the
+  // server holds it in (the live gallery walk: the skiff's lever, aimed from
+  // the rider's eye, met nothing from the client's). The server holds the
+  // rider at [0.5,64,0.5]; the client's body stands at [0.5,64,3.5].
+  const raw = { do: "use-block", granted: false, aboard: "vehicle/boat", target: { cell: [2, 64, 0] }, aim: [2, 64.5, 0.5], face: "west" };
+  const r = rig({ blocks: [[2, 64, 0]] });
+  const at = { x: 0.5, y: 64, z: 3.5, set(x: number, y: number, z: number) { at.x = x; at.y = y; at.z = z; } };
+  (r.entity as { position: unknown }).position = at;
+  const state = { ...freshState(), aboard: "vehicle/boat" };
+  const met = await run(r, raw, state);
+  assert.equal(met.finding, undefined, JSON.stringify(met));
+  assert.deepEqual([at.x, at.y, at.z], [0.5, 64, 0.5], "the rider's body is put where the server holds it");
+});
+
 test("pick: a block in front of a body takes the click", async () => {
   const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5] };
   const red = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0], [2, 65, 0]] }), raw);
