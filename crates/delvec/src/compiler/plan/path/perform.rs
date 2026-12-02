@@ -19,8 +19,8 @@ use serde_json::{Map, Value, json};
 use super::*;
 
 /// **How many makings of a shot a step takes** (spec-0150 §5): the arrows
-/// the harness has loosed for one hit since spec-0134 (`harness/src/shot.ts`),
-/// written here once.
+/// the harness loosed for one hit from spec-0134 until format 23, written
+/// here once.
 pub const SHOT_TRIES: u32 = 20;
 
 /// **The game ticks a bow is drawn for a full charge**
@@ -843,6 +843,46 @@ impl<'a> Ctx<'a> {
             .collect()
     }
 
+    /// **A bonfire's press, where its block reports its own** (spec-0117, a
+    /// rest that stays a step kind of its own, spec-0150 §5): a use on the
+    /// block in `at` holding `block`, made from the stance the click question
+    /// finds over the cells walked to from where step `after` is made,
+    /// nearest the block — aimed at a face the use takes effect on. A rest is
+    /// laid between walked steps with no leg of its own; the bot walks to the
+    /// stance from the rest's place. `DW1179` when no stance meets a face the
+    /// use takes effect on.
+    pub fn rest_press(
+        &self,
+        after: Option<usize>,
+        index: usize,
+        at: [i32; 3],
+        block: &str,
+        b: &mut Binding,
+    ) -> Result<Input, Failure> {
+        use crate::compiler::click::{self, Eye, Input as Click, Target, Verdict};
+        let target = Target::pressed(at, block);
+        let words = format!("the rest at bonfire {index} of `{}`", self.slug);
+        b.presses += 1;
+        let seed = after.and_then(|i| self.stance(i).or_else(|| self.walked[i].pos()));
+        let walk = seed.map_or_else(Default::default, |c| self.world.walk_region(&[c]));
+        let scene = self.scene(self.world, &self.standing, None);
+        let (eye, stand, verdict) = match click::stance(&scene, &target, Click::Use, &walk, at) {
+            Ok(c) => (
+                Eye::Foot(c.stance),
+                Some(c.stance),
+                Verdict::Meets { aim: c.aim },
+            ),
+            Err(no) => match no.tried {
+                Some((c, v)) => (Eye::Foot(c), Some(c), v),
+                None => (Eye::Foot(at), None, Verdict::OutOfReach),
+            },
+        };
+        press_of(
+            self.plan, self.world, eye, stand, None, &target, verdict, false, &words,
+        )
+        .map(|p| p.act)
+    }
+
     /// **The click of a press step**, asked of the one click question from
     /// where the body is when it is made ([`Self::resolve`]). `Ok(None)` for
     /// a step that is no press.
@@ -897,7 +937,7 @@ pub fn press_of(
     strike: bool,
     words: &str,
 ) -> Result<Press, Failure> {
-    use crate::compiler::click::{Thing, lands};
+    use crate::compiler::click::{Thing, lands_on};
     let disagree = |why: String| disagreement(words, &why);
     let aim = met(&verdict, target, stand, words).map_err(|mut f| {
         let e = round3(eye.point(w));
@@ -912,7 +952,7 @@ pub fn press_of(
     // An eye inside a body's box picks it at once (the pick keeps an entity
     // whose box holds the eye): the point is the one aimed at. A block is
     // never clicked from inside its own cell.
-    let (point, face) = match lands(w, eye, &target.bx, aim) {
+    let (point, face) = match lands_on(w, eye, target, aim) {
         Some(l) => l,
         None if !matches!(target.thing, Thing::Block(_)) => (aim, "up"),
         None => {
@@ -1303,7 +1343,10 @@ pub fn restate(
                         let Some(s) = from else {
                             continue;
                         };
-                        let target = crate::compiler::click::Target::block(cell);
+                        let target = crate::compiler::click::Target::pressed(
+                            cell,
+                            str_of(row, "block").unwrap_or_default(),
+                        );
                         let w = ctx.world;
                         b.presses += 1;
                         let eye = crate::compiler::click::Eye::Foot(s);
@@ -1462,6 +1505,7 @@ fn mount(
     let target = Target {
         thing: Thing::Body(vehicle_id.to_string()),
         bx,
+        pressed: None,
     };
     let eye = Eye::Foot(board);
     let verdict = meets(
@@ -1483,6 +1527,7 @@ fn mount(
                 owner: crate::compiler::click::BoxOwner::Press,
             },
             bx,
+            pressed: None,
         },
         verdict,
         false,
@@ -1583,6 +1628,31 @@ mod tests {
             "w",
         );
         assert_eq!(ok.unwrap(), [5.0, 65.5, 4.5]);
+    }
+
+    /// `DW1179`'s arm of the face rule (spec-0150 §2.1): the press's own proof
+    /// passed, and from its stance no face of the block a use takes effect on
+    /// is met — a floor bell clicked from beside its axis. The message names
+    /// the faces the game takes it on and the height.
+    #[test]
+    fn a_press_on_no_face_its_use_takes_is_dw1179() {
+        use crate::compiler::click::{Target, Verdict};
+        let target = Target::pressed([5, 65, 4], "minecraft:bell[attachment=floor,facing=south]");
+        let f = met(
+            &Verdict::NoFace,
+            &target,
+            Some([4, 65, 4]),
+            "step 7 of `critical-path` (use)",
+        )
+        .unwrap_err();
+        assert_eq!(f.code, DW_PRESS_DISAGREES);
+        assert!(
+            f.message.contains("no face the use takes effect on"),
+            "{}",
+            f.message
+        );
+        assert!(f.message.contains("north, south"), "{}", f.message);
+        assert!(f.message.contains("0.8124"), "{}", f.message);
     }
 
     #[test]

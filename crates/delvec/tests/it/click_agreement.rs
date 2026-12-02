@@ -96,6 +96,7 @@ fn entity(bx: BodyBox) -> Target {
     Target {
         thing: Thing::Body("body/case".to_string()),
         bx,
+        pressed: None,
     }
 }
 
@@ -145,6 +146,7 @@ fn every_stance_consumer_agrees_with_the_click_question() {
             let blockish = Target {
                 thing: Thing::Block([0, 0, 0]),
                 bx,
+                pressed: None,
             };
             assert_eq!(
                 block_stances.contains(c),
@@ -196,7 +198,16 @@ fn a_riders_act_agrees_with_the_click_question() {
             ] {
                 asked += 1;
                 let rider = nav::vehicle::eye_acts_on(&w, eye, &bx, reach);
-                let v = click::meets(&empty, Eye::At(eye), &Target { thing, bx }, Input::Use);
+                let v = click::meets(
+                    &empty,
+                    Eye::At(eye),
+                    &Target {
+                        thing,
+                        bx,
+                        pressed: None,
+                    },
+                    Input::Use,
+                );
                 met += usize::from(v.meets());
                 assert_eq!(
                     rider,
@@ -269,4 +280,139 @@ fn an_area_click_agrees_with_the_click_question() {
     }
     assert!(found > 0 && none > 0, "{found} found, {none} none");
     eprintln!("click agreement (area): {CASES} areas, {found} with a click, {none} with none");
+}
+
+/// **Every consumer of where a use takes effect agrees with the one rule**
+/// (spec-0150 §2.1): the face table `blockshape::press_faces` read from the
+/// pinned jar. The click question aims a use on a block ([`Target::pressed`])
+/// — the stance search, the export's landing point and face
+/// ([`click::lands_on`]), a play's act and a rest's press all ask it — and
+/// each answer is held to the table: a click it meets lands, on the block's
+/// own outline, on a face the table takes at a height it takes. The other
+/// way round, a click it calls [`click::Verdict::NoFace`] is one for which
+/// no point of a taking face, sampled on a quarters grid, is the first point of the
+/// outline a clear ray meets within reach. Cases over every bell state, a
+/// lever, a button and a chiseled bookshelf, from eyes on a fixed-seed walk.
+#[test]
+fn every_press_consumer_agrees_with_the_face_rule() {
+    use delvewright_dsl::blockshape::press_faces;
+    const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+    let mut states: Vec<String> = Vec::new();
+    for att in ["floor", "ceiling", "single_wall", "double_wall"] {
+        for f in ["north", "south", "east", "west"] {
+            states.push(format!("minecraft:bell[attachment={att},facing={f}]"));
+        }
+    }
+    states.push("minecraft:lever[face=floor,facing=north,powered=false]".into());
+    states.push("minecraft:oak_button[face=wall,facing=south,powered=false]".into());
+    states.push("minecraft:chiseled_bookshelf[facing=east]".into());
+    let mut g = Lcg(0x0150_face);
+    let (mut asked, mut met, mut none) = (0usize, 0usize, 0usize);
+    for state in &states {
+        let takes = press_faces(state);
+        for _ in 0..6 {
+            let mut solid = cells(&mut g);
+            let cell = [g.below(8) + 2, 65 + g.below(2), g.below(8) + 2];
+            solid.remove(&cell);
+            let w = World::from_solid_cells(solid);
+            let target = Target::pressed(cell, state);
+            let boxes = target.pressed.as_ref().unwrap().boxes.clone();
+            for dx in -3..=3 {
+                for dz in -3..=3 {
+                    let stand = [cell[0] + dx, 65, cell[2] + dz];
+                    if stand == cell || !w.is_standable(stand) {
+                        continue;
+                    }
+                    let eye = Eye::Foot(stand);
+                    let v = click::meets(&Scene::new(&w), eye, &target, Input::Use);
+                    asked += 1;
+                    match v {
+                        click::Verdict::Meets { aim } => {
+                            met += 1;
+                            let (p, face) =
+                                click::lands_on(&w, eye, &target, aim).expect("it lands");
+                            let fi = FACES.iter().position(|f| *f == face).unwrap();
+                            assert!(
+                                takes.takes(fi, p[1] - f64::from(cell[1])),
+                                "{state} from {stand:?}: lands on {face} at {p:?}, which the game does not take"
+                            );
+                            assert!(
+                                boxes.iter().any(|b| (0..3)
+                                    .all(|i| p[i] >= b.lo[i] - 1e-9 && p[i] <= b.hi[i] + 1e-9)),
+                                "{state} from {stand:?}: {p:?} is off its outline"
+                            );
+                        }
+                        click::Verdict::NoFace => {
+                            none += 1;
+                            let e = eye.point(&w);
+                            for b in &boxes {
+                                for k in 1..4 {
+                                    for l in 1..4 {
+                                        for (fi, face) in FACES.iter().enumerate() {
+                                            let axis = [1, 1, 2, 2, 0, 0][fi];
+                                            let plane =
+                                                if fi % 2 == 1 { b.hi[axis] } else { b.lo[axis] };
+                                            // The face as the rule admits it: cut at
+                                            // the height a hit must not be above.
+                                            let (mut lo, mut hi) = (b.lo, b.hi);
+                                            if let (Some(c), true) = (takes.below, axis != 1) {
+                                                hi[1] = hi[1].min(f64::from(cell[1]) + c);
+                                            }
+                                            if hi[1] < lo[1] {
+                                                continue;
+                                            }
+                                            lo[axis] = plane;
+                                            let others: Vec<usize> =
+                                                (0..3).filter(|i| *i != axis).collect();
+                                            let mut q = [0.0; 3];
+                                            q[axis] = plane;
+                                            q[others[0]] = lo[others[0]]
+                                                + (hi[others[0]] - lo[others[0]]) * f64::from(k)
+                                                    / 4.0;
+                                            q[others[1]] = lo[others[1]]
+                                                + (hi[others[1]] - lo[others[1]]) * f64::from(l)
+                                                    / 4.0;
+                                            if !takes.takes(fi, q[1] - f64::from(cell[1])) {
+                                                continue;
+                                            }
+                                            let Some((p, f)) = click::lands_on(&w, eye, &target, q)
+                                            else {
+                                                continue;
+                                            };
+                                            let d = ((p[0] - e[0]).powi(2)
+                                                + (p[1] - e[1]).powi(2)
+                                                + (p[2] - e[2]).powi(2))
+                                            .sqrt();
+                                            let first = f == *face
+                                                && (0..3).all(|i| (p[i] - q[i]).abs() < 1e-6)
+                                                && d <= BLOCK_INTERACTION_REACH;
+                                            let seen = click::reaches(
+                                                &w,
+                                                eye,
+                                                &BodyBox { lo: q, hi: q },
+                                                BLOCK_INTERACTION_REACH,
+                                            );
+                                            assert!(
+                                                !(first && seen),
+                                                "{state} from {stand:?}: NoFace, and {q:?} on its {face} face is met first in sight"
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "press-face agreement: {asked} click(s) asked over {} state(s), {met} meeting a taking face, {none} with none",
+        states.len()
+    );
+    assert!(
+        met > 0 && none > 0,
+        "both answers bound: {met} met, {none} with none"
+    );
 }

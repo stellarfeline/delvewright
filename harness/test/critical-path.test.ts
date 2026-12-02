@@ -517,6 +517,46 @@ test("a rest step parses with its bonfire index, anchor, pos and command", () =>
   });
 });
 
+test("a rest pressed on its block carries the press the compiler aimed, and the bot chooses no face", () => {
+  const press = {
+    do: "use-block",
+    granted: false,
+    stand: [12, 63, -7],
+    target: { cell: [12, 63, -8] },
+    aim: [12.5, 63.4, -7.25],
+    face: "south",
+  };
+  const rest = {
+    action: "rest",
+    bonfire: 0,
+    anchor: "anchor/bell",
+    pos: [12, 63, -8],
+    command: "/trigger dw.rest set 2",
+    block: "minecraft:bell[attachment=floor,facing=south]",
+  };
+  const raw = validRaw();
+  (raw["steps"] as unknown[]).splice(1, 0, { ...rest, press });
+  const step = parseCriticalPath(raw).steps[1]!;
+  assert.equal(step.action, "rest");
+  assert.equal(step.action === "rest" ? step.press?.face : undefined, "south");
+  // A block with no press, and a press with no block, are each refused.
+  for (const bad of [rest, { ...rest, block: undefined, press }]) {
+    const r = validRaw();
+    (r["steps"] as unknown[]).splice(1, 0, bad);
+    assert.throws(
+      () => parseCriticalPath(r),
+      (err: unknown) => err instanceof CriticalPathParseError && /both its `block` and its `press`/.test(err.message),
+    );
+  }
+  // A press that is no use on a block is refused.
+  const r = validRaw();
+  (r["steps"] as unknown[]).splice(1, 0, { ...rest, press: { do: "wait", granted: false, for: 1 } });
+  assert.throws(
+    () => parseCriticalPath(r),
+    (err: unknown) => err instanceof CriticalPathParseError && err.pointer === "/steps/1/press",
+  );
+});
+
 test("a rest step carries no objective — it proves none, it performs the loop", () => {
   const raw = validRaw();
   (raw["steps"] as unknown[]).splice(1, 0, {

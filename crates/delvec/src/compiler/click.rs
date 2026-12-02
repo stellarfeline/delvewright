@@ -168,22 +168,77 @@ pub struct Target {
     /// Its box, in world coordinates. A block's is its cell; an area's the
     /// whole of its box; a body's or an engine box's, the box it stands in.
     pub bx: BodyBox,
+    /// For a block a use is made on: the state's outline and the faces the
+    /// use takes effect on ([`Target::pressed`]); `None` for anything else.
+    pub pressed: Option<Pressed>,
+}
+
+/// **A block a use is made on, as the click meets it**: the outline the
+/// client's pick hits ([`delvewright_dsl::blockshape::outline`]) and where on
+/// it the use takes effect ([`delvewright_dsl::blockshape::press_faces`], the
+/// pinned jar's own rule, read once: a bell rings only on some sides, below
+/// 0.8124 of its height). A click aimed at a [`Target`] that carries one is
+/// aimed at a face the use takes effect on, at a point of the outline the
+/// ray meets first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pressed {
+    /// The block state, as the world holds it.
+    pub state: String,
+    /// The outline's boxes, in world coordinates; the whole cell for a block
+    /// the outline table does not hold.
+    pub boxes: Vec<BodyBox>,
+    /// The faces the use takes effect on, and the height it must be hit below.
+    pub takes: delvewright_dsl::blockshape::PressFaces,
 }
 
 impl Target {
+    /// `thing` boxed in `bx`.
+    pub fn of(thing: Thing, bx: BodyBox) -> Self {
+        Target {
+            thing,
+            bx,
+            pressed: None,
+        }
+    }
+
     /// The block in `cell`, boxed as its cell.
     pub fn block(cell: [i32; 3]) -> Self {
+        Target::of(Thing::Block(cell), BodyBox::block(cell))
+    }
+
+    /// **The block in `cell` holding `state`, as a use on it is made**: its
+    /// cell, with the outline and the faces the use takes effect on
+    /// ([`Pressed`]). A use aimed at it is aimed at one of those faces.
+    pub fn pressed(cell: [i32; 3], state: &str) -> Self {
+        use delvewright_dsl::blockshape;
+        let s16 = |v: blockshape::Sixteenths| f64::from(v.num) / f64::from(v.den) / 16.0;
+        let base = cell.map(f64::from);
+        let boxes = match blockshape::outline(state) {
+            Some(bs) => bs
+                .iter()
+                .map(|b| BodyBox {
+                    lo: [0, 1, 2].map(|i| base[i] + s16(b.min[i])),
+                    hi: [0, 1, 2].map(|i| base[i] + s16(b.max[i])),
+                })
+                .collect(),
+            None => vec![BodyBox::block(cell)],
+        };
         Target {
             thing: Thing::Block(cell),
             bx: BodyBox::block(cell),
+            pressed: Some(Pressed {
+                state: state.to_string(),
+                boxes,
+                takes: blockshape::press_faces(state),
+            }),
         }
     }
 
     /// The area over `lo..=hi`, boxed whole.
     pub fn area(lo: [i32; 3], hi: [i32; 3]) -> Self {
-        Target {
-            thing: Thing::Area(lo, hi),
-            bx: BodyBox {
+        Target::of(
+            Thing::Area(lo, hi),
+            BodyBox {
                 lo: lo.map(f64::from),
                 hi: [
                     f64::from(hi[0]) + 1.0,
@@ -191,7 +246,7 @@ impl Target {
                     f64::from(hi[2]) + 1.0,
                 ],
             },
-        }
+        )
     }
 
     /// The reach the pick clicks it at: the block reach for a block, the
@@ -227,13 +282,13 @@ impl<'w> Scene<'w> {
     /// The scene with `thing` standing in `bx`.
     #[must_use]
     pub fn with(mut self, thing: Thing, bx: BodyBox) -> Self {
-        self.things.push(Target { thing, bx });
+        self.things.push(Target::of(thing, bx));
         self
     }
 
     /// Stand `thing` in `bx`.
     pub fn stand(&mut self, thing: Thing, bx: BodyBox) {
-        self.things.push(Target { thing, bx });
+        self.things.push(Target::of(thing, bx));
     }
 
     /// The world it is made in.
@@ -268,6 +323,11 @@ pub enum Verdict {
     OutOfReach,
     /// Within reach, but every ray to it crosses a solid block first.
     Unseen,
+    /// A block a use is made on ([`Pressed`]) is in reach and in sight, and
+    /// no face of it the use takes effect on is met first from the eye: each
+    /// is turned away from it, hidden behind a block or another box of the
+    /// outline, or out of reach.
+    NoFace,
 }
 
 impl Verdict {
@@ -294,6 +354,32 @@ impl Verdict {
                 "a block: every line to {} crosses a solid block first",
                 target.thing.describe()
             ),
+            Verdict::NoFace => {
+                let (state, faces, below) = target.pressed.as_ref().map_or_else(
+                    || (String::new(), String::new(), None),
+                    |p| {
+                        (
+                            p.state.clone(),
+                            FACES
+                                .iter()
+                                .enumerate()
+                                .filter(|(i, _)| p.takes.faces[*i])
+                                .map(|(_, f)| *f)
+                                .collect::<Vec<_>>()
+                                .join(", "),
+                            p.takes.below,
+                        )
+                    },
+                );
+                format!(
+                    "no face the use takes effect on: the game takes a use of `{state}` only on \
+                     its {faces} face(s){}, and from here each is turned away, hidden, or out of \
+                     reach",
+                    below.map_or_else(String::new, |b| format!(
+                        ", at or below {b} of the block's height"
+                    ))
+                )
+            }
         }
     }
 }
@@ -309,11 +395,24 @@ pub fn meets(scene: &Scene<'_>, eye: Eye, target: &Target, _input: Input) -> Ver
         return Verdict::OutOfReach;
     }
     let mut taken: Option<Verdict> = None;
-    for aim in aims(&target.bx) {
+    // A block a use is made on is aimed at a face the use takes effect on,
+    // at the point of its outline the ray meets first; anything else at the
+    // centre or a corner of its box.
+    let candidates: Vec<([f64; 3], Option<f64>)> = match &target.pressed {
+        Some(p) => face_aims(p, e, target.bx.lo[1])
+            .into_iter()
+            .filter_map(|(aim, face)| {
+                let (t, point, f) = first_hit(e, aim, &p.boxes)?;
+                (f == face && dist(point, aim) < 1e-6 && t <= reach).then_some((aim, Some(t)))
+            })
+            .collect(),
+        None => aims(&target.bx).into_iter().map(|a| (a, None)).collect(),
+    };
+    for (aim, at) in candidates {
         if !clear(world, e, eye.own(), &target.bx, aim) {
             continue;
         }
-        let Some(t_target) = entry(e, aim, &target.bx) else {
+        let Some(t_target) = at.or_else(|| entry(e, aim, &target.bx)) else {
             continue;
         };
         // The nearest other thing this ray enters before the target. A block
@@ -348,7 +447,18 @@ pub fn meets(scene: &Scene<'_>, eye: Eye, target: &Target, _input: Input) -> Ver
             }
         }
     }
-    taken.unwrap_or(Verdict::Unseen)
+    taken.unwrap_or_else(|| {
+        // A pressed block some ray reaches, but on no face its use takes.
+        if target.pressed.is_some()
+            && aims(&target.bx)
+                .into_iter()
+                .any(|a| clear(world, e, eye.own(), &target.bx, a))
+        {
+            Verdict::NoFace
+        } else {
+            Verdict::Unseen
+        }
+    })
 }
 
 /// **Whether an eye acts on a box at `reach`** with nothing standing in the
@@ -458,6 +568,27 @@ pub fn lands(
     let p = [0, 1, 2].map(|i| e[i] + d[i] / len * t);
     // The face is the one the point lies on: the axis whose plane it is
     // nearest, on the side the eye is.
+    face_at(e, p, bx).map(|f| (p, f))
+}
+
+/// **Where a click aimed at `aim` lands on `target`, and the face** — for a
+/// block a use is made on ([`Target::pressed`]) the first point of its
+/// outline the ray meets, else [`lands`] on its box.
+pub fn lands_on(
+    world: &World,
+    eye: Eye,
+    target: &Target,
+    aim: [f64; 3],
+) -> Option<([f64; 3], &'static str)> {
+    match &target.pressed {
+        Some(p) => first_hit(eye.point(world), aim, &p.boxes).map(|(_, point, f)| (point, f)),
+        None => lands(world, eye, &target.bx, aim),
+    }
+}
+
+/// The face of `bx` a point `p` the ray from `e` entered it at lies on: the
+/// plane it is nearest of those on the eye's side.
+fn face_at(e: [f64; 3], p: [f64; 3], bx: &BodyBox) -> Option<&'static str> {
     let mut best: Option<(f64, &'static str)> = None;
     for (i, (lo_face, hi_face)) in [("west", "east"), ("down", "up"), ("north", "south")]
         .into_iter()
@@ -473,7 +604,130 @@ pub fn lands(
             }
         }
     }
-    best.map(|(_, f)| (p, f))
+    best.map(|(_, f)| f)
+}
+
+/// The first of `boxes` the ray from `e` through `aim` enters, beyond the eye:
+/// the distance, the point and the face. `None` when it enters none, or
+/// starts inside one.
+fn first_hit(
+    e: [f64; 3],
+    aim: [f64; 3],
+    boxes: &[BodyBox],
+) -> Option<(f64, [f64; 3], &'static str)> {
+    let d = [aim[0] - e[0], aim[1] - e[1], aim[2] - e[2]];
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if len == 0.0 {
+        return None;
+    }
+    let mut best: Option<(f64, usize)> = None;
+    for (k, b) in boxes.iter().enumerate() {
+        let Some(t) = entry(e, aim, b) else {
+            continue;
+        };
+        if t <= 0.0 {
+            return None;
+        }
+        if best.is_none_or(|(bt, _)| t < bt) {
+            best = Some((t, k));
+        }
+    }
+    let (t, k) = best?;
+    let p = [0, 1, 2].map(|i| e[i] + d[i] / len * t);
+    face_at(e, p, &boxes[k]).map(|f| (t, p, f))
+}
+
+fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+/// **The points a use on a pressed block is aimed at**, with the face each
+/// lies on: on every face of every box of the outline that the use takes
+/// effect on and that is turned toward the eye, the interior points of a
+/// [`GRID`] grid over it, centre first, cut at the height the use must be hit
+/// below.
+/// The faces are tried most turned toward the eye first (ties in the
+/// protocol's face order, then box order).
+/// The divisions of a face's side [`face_aims`] samples it at.
+pub const GRID: i32 = 8;
+
+fn face_aims(p: &Pressed, e: [f64; 3], floor: f64) -> Vec<([f64; 3], &'static str)> {
+    // Per face of the protocol's order: its axis and whether it is the box's
+    // high side.
+    const SIDES: [(usize, bool); 6] = [
+        (1, false),
+        (1, true),
+        (2, false),
+        (2, true),
+        (0, false),
+        (0, true),
+    ];
+    let cap = p.takes.below.map(|b| floor + b);
+    let mut faces: Vec<(f64, usize, usize, Vec<[f64; 3]>)> = Vec::new();
+    for (k, b) in p.boxes.iter().enumerate() {
+        for (fi, &(axis, high)) in SIDES.iter().enumerate() {
+            if !p.takes.faces[fi] {
+                continue;
+            }
+            let plane = if high { b.hi[axis] } else { b.lo[axis] };
+            let out = if high {
+                e[axis] - plane
+            } else {
+                plane - e[axis]
+            };
+            if out <= 1e-9 {
+                continue;
+            }
+            // The face's rectangle over the two other axes, cut at the cap.
+            let mut lo = b.lo;
+            let mut hi = b.hi;
+            if let Some(c) = cap {
+                if axis == 1 {
+                    if plane > c {
+                        continue;
+                    }
+                } else {
+                    hi[1] = hi[1].min(c);
+                    if hi[1] <= lo[1] {
+                        continue;
+                    }
+                }
+            }
+            lo[axis] = plane;
+            hi[axis] = plane;
+            let mid = [0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0);
+            // The centre, then the interior points of an eighths grid over
+            // the face, nearest the centre first (ties in grid order): a face
+            // half hidden is still met where it shows.
+            let others: Vec<usize> = (0..3).filter(|i| *i != axis).collect();
+            let (a, c) = (others[0], others[1]);
+            let mut grid: Vec<(i32, [f64; 3])> = Vec::new();
+            for ka in 1..GRID {
+                for kc in 1..GRID {
+                    let mut q = mid;
+                    q[a] = lo[a] + (hi[a] - lo[a]) * f64::from(ka) / f64::from(GRID);
+                    q[c] = lo[c] + (hi[c] - lo[c]) * f64::from(kc) / f64::from(GRID);
+                    let half = GRID / 2;
+                    grid.push(((ka - half).pow(2) + (kc - half).pow(2), q));
+                }
+            }
+            grid.sort_by_key(|(d, _)| *d);
+            let pts: Vec<[f64; 3]> = grid.into_iter().map(|(_, q)| q).collect();
+            let to = [0, 1, 2].map(|i| e[i] - mid[i]);
+            let cos = out / (to[0] * to[0] + to[1] * to[1] + to[2] * to[2]).sqrt();
+            faces.push((cos, fi, k, pts));
+        }
+    }
+    faces.sort_by(|x, y| {
+        y.0.partial_cmp(&x.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(x.1.cmp(&y.1))
+            .then(x.2.cmp(&y.2))
+    });
+    faces
+        .into_iter()
+        .flat_map(|(_, fi, _, pts)| pts.into_iter().map(move |q| (q, FACES[fi])))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -509,6 +763,7 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
                 out.push(Target {
                     thing: Thing::Area(a.region.0, a.region.1),
                     bx: BodyBox { lo, hi },
+                    pressed: None,
                 });
             }
             continue;
@@ -529,6 +784,7 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
                     owner: BoxOwner::Press,
                 },
                 bx: BodyBox { lo, hi },
+                pressed: None,
             });
         }
     }
@@ -540,6 +796,7 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
         out.push(Target {
             thing: Thing::Body(n.id.as_str().to_string()),
             bx: standing_box(cell, crate::compiler::nav::entity_dims(&entity)),
+            pressed: None,
         });
         out.push(Target {
             thing: Thing::Box {
@@ -550,6 +807,7 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
                 owner: BoxOwner::Dialogue,
             },
             bx: standing_box(cell, crate::compiler::bodies::npc_hitbox_dims(n)),
+            pressed: None,
         });
     }
     for a in &c.quests.content.actors {
@@ -559,6 +817,7 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
         out.push(Target {
             thing: Thing::Body(a.id.as_str().to_string()),
             bx: standing_box(cell, crate::compiler::nav::actor_body_dims(c, a)),
+            pressed: None,
         });
         if !crate::compiler::bodies::actor_box_trigger_tags(c, a.id.as_str()).is_empty() {
             out.push(Target {
@@ -572,6 +831,7 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
                         &crate::compiler::nav::actor_body_entity(a),
                     ),
                 ),
+                pressed: None,
             });
         }
     }
@@ -585,6 +845,7 @@ pub fn standing(plan: &crate::compiler::plan::Plan<'_>) -> Vec<Target> {
                 owner: BoxOwner::Assembly,
             },
             bx: standing_box(p.hitbox_cell(), (h.width, h.height)),
+            pressed: None,
         });
     }
     out
@@ -638,7 +899,11 @@ pub fn press_target(
         Step::Interact { objective_id, .. } => {
             let p = press_of_objective(plan, objective_id)?;
             if p.block_detects(State::Open) {
-                Some(("interact", Target::block(p.cell), Some(p.tag.clone())))
+                Some((
+                    "interact",
+                    Target::pressed(p.cell, &p.block),
+                    Some(p.tag.clone()),
+                ))
             } else {
                 boxed(&p.tag).map(|t| ("interact", t, None))
             }
@@ -671,9 +936,13 @@ pub fn press_target(
                 .map(|b| (kind, b, None));
             }
             match trigger_body(plan, &t) {
-                Body::Block { cell, .. } => Some((
+                Body::Block { cell, block } => Some((
                     kind,
-                    Target::block(cell),
+                    if kind.starts_with("strike") {
+                        Target::block(cell)
+                    } else {
+                        Target::pressed(cell, &block)
+                    },
                     press_of_trigger(plan, trigger_id).map(|p| p.tag.clone()),
                 )),
                 Body::Rides { tag, .. } => boxed(&tag).map(|b| (kind, b, None)),
@@ -953,12 +1222,174 @@ mod tests {
         assert!(lands(&w, Eye::At([5.5, 65.5, 4.5]), &bx, aim).is_none());
     }
 
+    /// The face and height a use on `state` lands at from `eye`, aimed as the
+    /// click question aims it at the block in `cell`: whether the game takes
+    /// it ([`delvewright_dsl::blockshape::press_faces`]).
+    fn taken(
+        w: &World,
+        eye: Eye,
+        cell: [i32; 3],
+        target: &Target,
+        aim: [f64; 3],
+        state: &str,
+    ) -> (bool, &'static str) {
+        let (p, face) = lands_on(w, eye, target, aim).expect("the click lands");
+        let i = FACES.iter().position(|f| *f == face).unwrap();
+        let takes =
+            delvewright_dsl::blockshape::press_faces(state).takes(i, p[1] - f64::from(cell[1]));
+        (takes, face)
+    }
+
+    /// The press of round 4's red: a floor bell facing south, clicked from
+    /// the cell beside it on its own floor. Aimed at the cell, as the export
+    /// aimed it, the click lands on its top, which never rings (red before:
+    /// can only turn the bot's walk red; and the build exported a press no
+    /// click from that stance rings, so a proof could pass that a player
+    /// cannot make — it can let something ship). Aimed by the face rule, no
+    /// face of the bell's that rings is turned toward that eye: the click
+    /// question says so, and finds the stance north or south of it, from
+    /// which the click lands on a ringing face below 0.8124 of its height.
+    #[test]
+    fn a_floor_bell_is_rung_on_a_face_of_its_axis() {
+        let state = "minecraft:bell[attachment=floor,facing=south]";
+        let w = floored(9, 9, 65, &[[4, 65, 4]]);
+        let cell = [4, 65, 4];
+        let eye = Eye::Foot([3, 65, 4]);
+        let cellwise = Target::block(cell);
+        let Verdict::Meets { aim } = meets(&Scene::new(&w), eye, &cellwise, Input::Use) else {
+            panic!("the cell is met from beside it");
+        };
+        assert_eq!(taken(&w, eye, cell, &cellwise, aim, state), (false, "up"));
+        let pressed = Target::pressed(cell, state);
+        assert_eq!(
+            meets(&Scene::new(&w), eye, &pressed, Input::Use),
+            Verdict::NoFace
+        );
+        let walk = w.walk_region(&[[0, 65, 0]]);
+        let c = stance(&Scene::new(&w), &pressed, Input::Use, &walk, [3, 65, 4])
+            .expect("a ringing stance");
+        let (ok, face) = taken(&w, Eye::Foot(c.stance), cell, &pressed, c.aim, state);
+        assert!(
+            ok && (face == "north" || face == "south"),
+            "{face} from {:?}",
+            c.stance
+        );
+    }
+
+    /// A wall bell (single, facing north: its bracket along z) rings only on
+    /// its east and west faces. From the cell beside it the eye looks down
+    /// on it: aimed at the cell, the click lands on the cell's top (red
+    /// before, both directions as the floor bell's); aimed by the face rule
+    /// it lands on the bell's own east face, which rings.
+    #[test]
+    fn a_wall_bell_is_rung_across_its_bracket() {
+        let state = "minecraft:bell[attachment=single_wall,facing=north]";
+        let w = floored(9, 9, 65, &[]);
+        let cell = [4, 65, 4];
+        let eye = Eye::Foot([5, 65, 4]);
+        let cellwise = Target::block(cell);
+        let Verdict::Meets { aim } = meets(&Scene::new(&w), eye, &cellwise, Input::Use) else {
+            panic!("the cell is met");
+        };
+        assert_eq!(taken(&w, eye, cell, &cellwise, aim, state), (false, "up"));
+        let pressed = Target::pressed(cell, state);
+        let Verdict::Meets { aim } = meets(&Scene::new(&w), eye, &pressed, Input::Use) else {
+            panic!("a ringing face is met");
+        };
+        assert_eq!(taken(&w, eye, cell, &pressed, aim, state), (true, "east"));
+    }
+
+    /// A ceiling bell rings on any side and never on its underside. From the
+    /// cell straight below it, aimed at the cell, the click lands on its
+    /// bottom (red before); by the face rule no side is turned toward that
+    /// eye, and the stance beside it rings it on a side.
+    #[test]
+    fn a_ceiling_bell_is_rung_on_a_side() {
+        let state = "minecraft:bell[attachment=ceiling,facing=north]";
+        let mut solid = BTreeSet::new();
+        for x in 0..9 {
+            for z in 0..9 {
+                solid.insert([x, 64, z]);
+                solid.insert([x, 68, z]);
+            }
+        }
+        let w = World::from_solid_cells(solid);
+        let cell = [4, 67, 4];
+        let eye = Eye::Foot([4, 65, 4]);
+        let cellwise = Target::block(cell);
+        let Verdict::Meets { aim } = meets(&Scene::new(&w), eye, &cellwise, Input::Use) else {
+            panic!("the cell is met from below");
+        };
+        assert_eq!(taken(&w, eye, cell, &cellwise, aim, state), (false, "down"));
+        let pressed = Target::pressed(cell, state);
+        assert_eq!(
+            meets(&Scene::new(&w), eye, &pressed, Input::Use),
+            Verdict::NoFace
+        );
+        let walk = w.walk_region(&[[0, 65, 0]]);
+        let c = stance(&Scene::new(&w), &pressed, Input::Use, &walk, [4, 65, 4]).expect("a side");
+        let (ok, face) = taken(&w, Eye::Foot(c.stance), cell, &pressed, c.aim, state);
+        assert!(
+            ok && !matches!(face, "up" | "down"),
+            "{face} from {:?}",
+            c.stance
+        );
+    }
+
+    /// A lever and a button take a use on every face: the face rule changes
+    /// nothing of whether the game takes the click (already correct, by the
+    /// table holding neither). What it changes is where the click is aimed:
+    /// a point of the block's own outline, the one the client's pick meets,
+    /// not of its cell.
+    #[test]
+    fn a_lever_and_a_button_take_any_face_of_their_outline() {
+        let w = floored(9, 9, 65, &[[3, 65, 4], [3, 66, 4]]);
+        for (state, cell, from) in [
+            (
+                "minecraft:lever[face=floor,facing=north,powered=false]",
+                [4, 65, 4],
+                [5, 65, 4],
+            ),
+            (
+                "minecraft:stone_button[face=wall,facing=east,powered=false]",
+                [4, 66, 4],
+                [6, 65, 4],
+            ),
+        ] {
+            assert_eq!(
+                delvewright_dsl::blockshape::press_faces(state),
+                delvewright_dsl::blockshape::PressFaces::ANY
+            );
+            let eye = Eye::Foot(from);
+            let cellwise = Target::block(cell);
+            let Verdict::Meets { aim } = meets(&Scene::new(&w), eye, &cellwise, Input::Use) else {
+                panic!("{state}: the cell is met");
+            };
+            assert!(taken(&w, eye, cell, &cellwise, aim, state).0, "{state}");
+            let pressed = Target::pressed(cell, state);
+            let Verdict::Meets { aim } = meets(&Scene::new(&w), eye, &pressed, Input::Use) else {
+                panic!("{state}: its outline is met");
+            };
+            let (p, _) = lands_on(&w, eye, &pressed, aim).unwrap();
+            let on = pressed
+                .pressed
+                .as_ref()
+                .unwrap()
+                .boxes
+                .iter()
+                .any(|b| (0..3).all(|i| p[i] >= b.lo[i] - 1e-9 && p[i] <= b.hi[i] + 1e-9));
+            assert!(on, "{state}: {p:?} lies on its outline");
+            assert!(taken(&w, eye, cell, &pressed, aim, state).0, "{state}");
+        }
+    }
+
     #[test]
     fn a_click_on_an_open_floor_meets_its_body() {
         let w = hall();
         let t = Target {
             thing: Thing::Body("npc/a".into()),
             bx: body([4, 65, 4], 0.6, 1.8),
+            pressed: None,
         };
         let v = meets(&Scene::new(&w), Eye::Foot([2, 65, 4]), &t, Input::Use);
         assert!(v.meets(), "{v:?}");
@@ -971,6 +1402,7 @@ mod tests {
         let t = Target {
             thing: Thing::Body("actor/a".into()),
             bx: body([5, 65, 4], 0.6, 1.8),
+            pressed: None,
         };
         let planted = Thing::Box {
             tag: "dw_npc_b".into(),
@@ -1001,6 +1433,7 @@ mod tests {
         let t = Target {
             thing: Thing::Body("actor/a".into()),
             bx: body([4, 65, 4], 0.6, 1.8),
+            pressed: None,
         };
         let answer = Thing::Box {
             tag: "dw_abody_a".into(),
@@ -1015,6 +1448,7 @@ mod tests {
         let boxed = Target {
             thing: answer,
             bx: body([4, 65, 4], 1.0, 2.0),
+            pressed: None,
         };
         assert!(meets(&scene, Eye::Foot([2, 65, 4]), &boxed, Input::Use).meets());
     }

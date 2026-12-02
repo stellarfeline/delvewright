@@ -213,6 +213,7 @@ fn laid_out(
     layout: &plan::ExportedLayout,
     steps: Vec<Value>,
     witnesses: &[(String, Vec<Value>)],
+    rest_presses: &BTreeMap<usize, Value>,
 ) -> Vec<Value> {
     let mut steps: Vec<Option<Value>> = steps.into_iter().map(Some).collect();
     let mut out: Vec<Value> = Vec::with_capacity(layout.entries.len());
@@ -232,12 +233,13 @@ fn laid_out(
                     "command": "/trigger dw.rest set 2"
                 });
                 // spec-0117: a rest point whose block reports its own press is
-                // pressed as itself; a boxed one through its box.
-                if let Some(p) = plan.presses().iter().find(|p| {
-                    p.owner == crate::compiler::pressable::Owner::Bonfire { index: bf.index }
-                }) && p.block_detects(crate::compiler::pressable::State::Open)
-                {
-                    rest["block"] = json!(p.block);
+                // pressed as itself, by the `use-block` the click question aims
+                // (spec-0150 §2.1); a boxed one through its box.
+                if let Some(block) = rest_block(plan, bf.index) {
+                    rest["block"] = json!(block);
+                    if let Some(press) = rest_presses.get(cp) {
+                        rest["press"] = press.clone();
+                    }
                 }
                 // A rest plays the bonfire's `on_rest`: every cutscene on its
                 // timeline is waited out after the rest (`compiler::hold`).
@@ -269,6 +271,16 @@ fn laid_out(
     }
     laid_pursuers(&mut out);
     out
+}
+
+/// The block of bonfire `index`'s rest point, where the block reports its own
+/// press (spec-0117); `None` for a rest point pressed through its box.
+fn rest_block(plan: &Plan, index: usize) -> Option<String> {
+    plan.presses()
+        .iter()
+        .find(|p| p.owner == crate::compiler::pressable::Owner::Bonfire { index })
+        .filter(|p| p.block_detects(crate::compiler::pressable::State::Open))
+        .map(|p| p.block.clone())
 }
 
 /// A step the layout lays between two walked steps — a rest, a witness —
@@ -900,7 +912,27 @@ pub(super) fn critical_path_json(
             Ok(step)
         })
         .collect::<Result<Vec<Value>, _>>()?;
-    let steps = laid_out(plan, layout, steps, witnesses);
+    // A rest whose block reports its own press (spec-0117) is pressed as a
+    // `use-block` the click question aims (spec-0150 §2.1), from a stance
+    // walked to from the step laid before it.
+    let mut rest_presses: BTreeMap<usize, Value> = BTreeMap::new();
+    let mut after: Option<usize> = None;
+    for entry in &layout.entries {
+        match entry {
+            plan::Exported::Step(i) => after = Some(*i),
+            plan::Exported::Rest(cp) => {
+                let Some(bf) = plan.bonfires().find(|b| b.index == *cp) else {
+                    continue;
+                };
+                if let Some(p) = rest_block(plan, bf.index) {
+                    let act = ctx.rest_press(after, bf.index, bf.at, &p, &mut binding)?;
+                    rest_presses.insert(*cp, act.to_json());
+                }
+            }
+            _ => {}
+        }
+    }
+    let steps = laid_out(plan, layout, steps, witnesses, &rest_presses);
     Ok((
         json!({
             // Campaign-derived (not the compiler's max supported version): a v0.2

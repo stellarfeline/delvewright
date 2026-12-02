@@ -376,6 +376,7 @@ impl Prover<'_> {
                     let target = Target {
                         thing: Thing::Body(v.id.clone()),
                         bx,
+                        pressed: None,
                     };
                     let verdict =
                         click::meets(&Scene::new(leg), Eye::Foot(board), &target, Input::Use);
@@ -422,7 +423,7 @@ impl Prover<'_> {
                     };
                 }
                 k if k.carries_a_leg() => {
-                    let (target, aimed) = self.target(leg, s, &words)?;
+                    let (target, aimed) = self.target(leg, s, &words, &block_at)?;
                     let input = match k {
                         StepKind::StrikeBody => Input::Strike,
                         _ => Input::Use,
@@ -489,7 +490,7 @@ impl Prover<'_> {
                     r.target_cells = target.bx.cells().into_iter().collect();
                     if let (Some(a), Some(e)) = (aim, eye) {
                         r.lands =
-                            click::lands(leg, e, &target.bx, a).map(|(p, f)| (thousandths(p), f));
+                            click::lands_on(leg, e, &target, a).map(|(p, f)| (thousandths(p), f));
                     }
                     if let Thing::Body(id) = &target.thing {
                         r.body = Some((
@@ -690,7 +691,22 @@ impl Prover<'_> {
     /// export names it: a point anchor's block; for a box, the solid cell of
     /// it nearest the body (a use or a blow lands on a block) or, for a
     /// `look`, the whole box; a body's box where it stands.
-    fn target(&self, leg: &World, s: &PlayStep, words: &str) -> Result<(Target, Aimed), Failure> {
+    fn target(
+        &self,
+        leg: &World,
+        s: &PlayStep,
+        words: &str,
+        block_at: &dyn Fn([i32; 3]) -> String,
+    ) -> Result<(Target, Aimed), Failure> {
+        // A use on a block is aimed at a face it takes effect on
+        // ([`Target::pressed`]); a look at a block, at its cell.
+        let block = |c: [i32; 3]| {
+            if s.kind == StepKind::UseBlock {
+                Target::pressed(c, &block_at(c))
+            } else {
+                Target::block(c)
+            }
+        };
         let (_, id) = s.aim().unwrap_or(("", ""));
         if let Some(delvewright_dsl::Aim::Body(b)) = delvewright_dsl::Aim::of(id) {
             let bx = self.body_box(b).ok_or_else(|| Failure {
@@ -711,12 +727,13 @@ impl Prover<'_> {
                 Target {
                     thing: Thing::Body(b.to_string()),
                     bx,
+                    pressed: None,
                 },
                 Aimed::Body(selector),
             ));
         }
         if let Some(p) = self.point(id) {
-            return Ok((Target::block(p), Aimed::Cell(p)));
+            return Ok((block(p), Aimed::Cell(p)));
         }
         let (lo, hi) = self.place(id, words)?;
         if s.kind == StepKind::Look {
@@ -731,7 +748,7 @@ impl Prover<'_> {
             (lo[2] + hi[2]).div_euclid(2),
         ];
         match solid.into_iter().min_by_key(|c| (dist2(*c, centre), *c)) {
-            Some(tile) => Ok((Target::block(tile), Aimed::Area { lo, hi, tile })),
+            Some(tile) => Ok((block(tile), Aimed::Area { lo, hi, tile })),
             None => Err(Failure {
                 code: DW_PLAY_CLICK,
                 message: format!(
