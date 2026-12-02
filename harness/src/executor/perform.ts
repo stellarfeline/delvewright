@@ -75,6 +75,8 @@ export interface PerformBot<I = unknown> {
     readonly pitch: number;
     readonly onGround: boolean;
     readonly eyeHeight: number;
+    /** The client's velocity, blocks a tick; a body still moving is let come to rest before it turns. */
+    readonly velocity?: Vec3Like;
   };
   readonly inventory: { readonly slots: readonly (I | null | undefined)[] };
   setQuickBarSlot(slot: number): void;
@@ -207,9 +209,34 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
 
 /** Turn to the aim, forced, and give the turn one game tick of the server's clock to be sent and taken. */
 async function turn(ctx: PerformContext, aim: Vec3Like): Promise<void> {
+  await settle(ctx);
+  const p = ctx.bot.entity.position;
+  lastTurnFrom = { x: p.x, y: p.y, z: p.z };
   await ctx.bot.lookAt(aim, true);
   await ctx.channel.waitForGameTicks(1, "the turn to the aim");
 }
+
+/** Where the client's body stood when it last turned: named when the server's look disagrees. */
+let lastTurnFrom: Vec3Like | undefined;
+
+/** The most game ticks a body still moving after its walk is waited for before a turn. */
+export const SETTLE_TICKS = 20;
+
+/**
+ * Let a body still sliding from its walk come to rest before it turns: a turn
+ * computed from where the client stands is judged from where the server holds
+ * the body a tick later, and an aim a block away is off by degrees for every
+ * tenth of a block the body slid between.
+ */
+async function settle(ctx: PerformContext): Promise<void> {
+  for (let k = 0; k < SETTLE_TICKS; k += 1) {
+    const v = ctx.bot.entity.velocity;
+    if (v === undefined || Math.hypot(v.x, v.z) < 1e-3) return;
+    await ctx.channel.waitForGameTicks(1, "the body coming to rest before its turn");
+  }
+}
+
+const fmtPoint = (p: Vec3Like): string => `[${[p.x, p.y, p.z].map((v) => Number(v.toFixed(3))).join(", ")}]`;
 
 /** Read the server's rotation of the body against the aim: within one degree, or the step fails as `input`. */
 async function readTurn(ctx: PerformContext, aim: Vec3Like): Promise<string> {
@@ -220,7 +247,10 @@ async function readTurn(ctx: PerformContext, aim: Vec3Like): Promise<string> {
   if (pos === undefined || rot === undefined) return fail("refused", "the server spoke no position or rotation for the body");
   const eye = { x: pos[0]!, y: pos[1]! + ctx.bot.entity.eyeHeight, z: pos[2]! };
   const { holds, off } = turnHolds(eye, rot[0]!, rot[1]!, aim);
-  if (!holds) fail("input", `the server's look of the body is ${off.toFixed(2)}° off the aim`);
+  if (!holds) {
+    const from = lastTurnFrom === undefined ? "" : `; the client turned from feet ${fmtPoint(lastTurnFrom)}`;
+    fail("input", `the server's look of the body is ${off.toFixed(2)}° off the aim ${fmtPoint(aim)}, judged from the server's feet ${fmtPoint({ x: pos[0]!, y: pos[1]!, z: pos[2]! })}${from}`);
+  }
   return `the server's look points at the aim within ${off.toFixed(2)}°`;
 }
 
