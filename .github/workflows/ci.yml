@@ -1751,7 +1751,7 @@ jobs:
           if-no-files-found: error
 
   gallery-coverage-shard:
-    name: gallery coverage shard (${{ matrix.k }} of 6)
+    name: gallery coverage shard (${{ matrix.k }} of 12)
     needs: [changes, delvec-binary, gallery-pieces]
     # The probes' engine runs are the coverage gate's whole cost (2884 s over
     # 313 probes on one runner, past 57 minutes at 315), so they are split:
@@ -1759,14 +1759,21 @@ jobs:
     # listing (`check-gallery-coverage.py --shard`), judges each, and writes
     # its records. A matrix job skipped at JOB level is never expanded, so the
     # job always runs and each STEP is guarded, as `rust partition` is.
+    # The cost is the probes that reach `delvec build` or `detail` (about
+    # 180 of 419), each a whole gallery build. At six shards the heaviest took 26 of
+    # its 30 minutes, then five of six ran past 30 once the gallery's own
+    # build grew to about 1.5 times its cost (more step worlds to prove; the
+    # engine's cost on an unchanged campaign did not move). Twelve shards put
+    # at most 18 such probes in one, an estimated 19 to 28 minutes on a
+    # runner; 40 leaves at least 30 % of the limit over the higher estimate.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       # Every shard runs to its end: the aggregate needs all N reports.
       fail-fast: false
       matrix:
-        k: [1, 2, 3, 4, 5, 6]
+        k: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
         if: ${{ needs.changes.outputs.gallery-coverage == 'true' || github.event_name != 'pull_request' }}
