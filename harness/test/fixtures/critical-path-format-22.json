@@ -1,6 +1,6 @@
 {
   "campaign_id": "gallery",
-  "format_version": 21,
+  "format_version": 22,
   "non_combatants": {
     "ambiguous": [],
     "examined": 1,
@@ -219,7 +219,8 @@
         "minecraft:iron_sword"
       ],
       "objective": "obj/the-blade-strikes",
-      "pursuers": []
+      "pursuers": [],
+      "sets": []
     },
     {
       "action": "assert-complete",

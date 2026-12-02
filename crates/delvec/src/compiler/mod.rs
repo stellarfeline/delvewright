@@ -25,6 +25,7 @@
 //! - [`blockout`]: the derived blockout — the map pipeline's stage nobody authors.
 //! - [`blockstate`]: interned block states — the assembled world's block map holds one handle per cell, not one string.
 //! - [`bodies`]: a harmless body says what it is — its answers, its answer box, and `DW1055` (spec-0119).
+//! - [`bodyclass`]: what a body of every entity type does — solid, how it moves, whom it harms, whether it changes blocks or runs commands — read from `body-classes-1.21.11.tsv` (spec-0148 §8.1).
 //! - [`bound`]: `DW0960` — the boundary and the world agree: every place a body is put lies inside a region that returns, and a region that does not return encloses a world nobody can leave (spec-0092 §10).
 //! - [`branch`]: branch-complete narrative verification (`DW0480`–`DW0485`).
 //! - [`burial`]: is a placed piece's outward solid boundary buried, or declared (`DW0885`)?
@@ -58,6 +59,7 @@
 //! - [`emit`]: build the `<out>/` output tree (bytes), deterministically.
 //! - [`ending`]: an ending reads the run — its inputs, their writers and kinds, its aftermath, and the story worlds that reach it (spec-0108; `DW1029`, `DW1030`).
 //! - [`engage`]: a body staged as a fight is one its own vanilla AI will fight under the delve's hour, weather and footing (`DW0920`).
+//! - [`entry`]: a condition reads the state of a block a member acts on — the cell holds it as assembled, nothing else writes it, and the party can reach and work it (spec-0148 §7; `DW0426`, `DW0850`, `DW1090`, `DW1091`, `DW1157`).
 //! - [`faces`]: does the piece next to this one answer the way out it declares?
 //! - [`failure`]: the one type a compiler pass fails with — a DW code and the message that goes with it.
 //! - [`finished`]: the checks over the finished tree, each with the kind that says whether it reads emitted files only or authored files too (spec-0144 §2).
@@ -85,6 +87,7 @@
 //! - [`loss`]: a task the story loses — where a `fail-objective` stands so the story worlds date it, an elective act that fails a task as a world of its own, and `DW1112` where no world can.
 //! - [`mark`]: a mark stays in the room its anchor names — an offset that leaves its anchor's piece is refused (`DW0897`).
 //! - [`massing`]: the L2 massing verbs — declarative control of a pool area's solved jigsaw layout.
+//! - [`mayhold`]: what a cell may hold — every block the engine's own writes may lay there, read by the signal rule, the sculk proofs and the light fixtures (spec-0146, spec-0148 §4.2).
 //! - [`mode`]: a mode over the path — a step that performs an objective the mode then on holds (`DW1124`), and the mode binding (spec-0140).
 //! - [`music`]: what every biome a camera can stand in plays, what each cutscene hears and what each `stop-sound` cuts — the music ledger and `DW1032`.
 //! - [`muster`]: what a wave declares, phrased as questions the live bodies are asked.
@@ -165,6 +168,7 @@ pub mod blocking;
 pub mod blockout;
 pub mod blockstate;
 pub mod bodies;
+pub mod bodyclass;
 pub mod bound;
 pub mod branch;
 pub mod burial;
@@ -197,6 +201,7 @@ pub mod edit;
 pub mod emit;
 pub mod ending;
 pub mod engage;
+pub mod entry;
 pub mod faces;
 pub mod failure;
 pub mod finished;
@@ -224,6 +229,7 @@ pub mod loot;
 pub mod loss;
 pub mod mark;
 pub mod massing;
+pub mod mayhold;
 pub mod mode;
 pub mod music;
 pub mod muster;

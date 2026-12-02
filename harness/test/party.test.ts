@@ -48,6 +48,7 @@ function reading(over: Partial<MemberReading>): MemberReading {
     cp: 0,
     crossed: undefined,
     partyCrossed: undefined,
+    crossCp: undefined,
     ...over,
   };
 }
@@ -83,11 +84,11 @@ test("a reading round-trips through the server's rendering, an offline member in
   assert.ok(cmds[0]!.includes('"entity":"@a[name=party_idle,limit=1]"'));
   assert.ok(cmds[1]!.includes("tag=dw_cutscene"));
   const lines = [
-    "[dw:party 7 party_idle|[0.5d, 64.0d, 0.5d]|2|3|3|0|1|2|2]",
+    "[dw:party 7 party_idle|[0.5d, 64.0d, 0.5d]|2|3|3|0|1|2|2|0]",
     "[dw:party-obs 7 party_idle]",
-    "[dw:party 7 party_late||||3||1||2]",
-    "[dw:party 7 party_away|[1.0d,64.0d,2.0d]|3|1|3|1|1|1|2]",
-    "[dw:party 6 party_away|[9.0d, 64.0d, 9.0d]|2|3|3|0|1||]",
+    "[dw:party 7 party_late||||3||1||2|0]",
+    "[dw:party 7 party_away|[1.0d,64.0d,2.0d]|3|1|3|1|1|1|2|0]",
+    "[dw:party 6 party_away|[9.0d, 64.0d, 9.0d]|2|3|3|0|1|||]",
   ];
   const r = parseReadings(7, lines, MEMBERS);
   assert.deepEqual(r.get("party_idle"), {
@@ -102,6 +103,7 @@ test("a reading round-trips through the server's rendering, an offline member in
     cp: 1,
     crossed: 2,
     partyCrossed: 2,
+    crossCp: 0,
   });
   const late = r.get("party_late")!;
   assert.equal(late.online, false);
@@ -201,6 +203,14 @@ test("a crossing carries the idler onto a seat by its landing, and a member owed
   assert.deepEqual(owedPlace(seats, undefined, { ...crossing, cp: undefined })!.point, [300.5, 65, 4.5]);
   // No crossing: the seat in force, as before.
   assert.deepEqual(owedPlace(seats, 0, undefined)!.point, [40.5, 70, 8.5]);
+  // The crossing's checkpoint is the engine's own record (`#xcp`), read off the
+  // server: a crossing made under no checkpoint (-1), with checkpoint 0 set by
+  // the step after it — standing by the time any reading is taken after the
+  // crossing — owes a returning member the checkpoint's seat.
+  const [xcp] = parseReadings(9, ["[dw:party 9 party_idle|[300.5d,65.0d,4.5d]|2|3|3|0|0|1|1|-1]"], [IDLER]).values();
+  assert.equal(xcp!.cp, 0);
+  assert.equal(xcp!.crossCp, -1);
+  assert.deepEqual(owedPlace(seats, xcp!.cp, { ...crossing, cp: xcp!.crossCp })!.point, [40.5, 70, 8.5]);
   // The idler dead past a crossing respawns where the party is.
   const stand: [number, number, number] = [301.5, 65, 5.5];
   assert.equal(judgeIdler(stand, 0, reading({ deaths: 1, pos: [300.5, 65, 4.5] }), seats, "x", crossing), undefined);

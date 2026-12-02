@@ -690,15 +690,24 @@ pub enum FreeBodyKey {
     Wave(String),
     /// An actor's free twin, by id.
     Actor(String),
+    /// A body a line of the campaign's own functions makes that moves
+    /// (spec-0148 §8.4), by the line (`content/function/<path>.mcfunction:<n>`)
+    /// and its type.
+    Made(String),
 }
 
 impl FreeBodyKey {
     /// The id as written.
     pub fn id(&self) -> &str {
         match self {
-            FreeBodyKey::Wave(w) | FreeBodyKey::Actor(w) => w,
+            FreeBodyKey::Wave(w) | FreeBodyKey::Actor(w) | FreeBodyKey::Made(w) => w,
         }
     }
+}
+
+/// The key a made body is loosed under: its line and its type.
+pub fn made_key(m: &delvewright_dsl::MadeBody) -> String {
+    format!("{} {}", m.line, m.entity)
 }
 
 /// When one arrival line of a free body may first put it in the world on this
@@ -810,11 +819,28 @@ pub(crate) fn free_bodies_by_step(
         };
         arrivals.entry(key).or_default().push(arrival);
     }
+    // spec-0148 §8.4: a body the content makes that moves is taken to be loose
+    // from the path's first step, its line taken to fire wherever that is
+    // worse.
+    for m in &c.made_bodies {
+        if crate::compiler::bodyclass::body_class(&m.entity).moves
+            == crate::compiler::bodyclass::Moves::Still
+        {
+            continue;
+        }
+        arrivals
+            .entry(FreeBodyKey::Made(made_key(m)))
+            .or_default()
+            .push(Arrival {
+                from: 0,
+                exact: false,
+            });
+    }
     let mut out = Vec::new();
     for (key, list) in arrivals {
         let gone: &[usize] = match &key {
             FreeBodyKey::Actor(a) => removals.get(a).map_or(&[], Vec::as_slice),
-            FreeBodyKey::Wave(_) => &[],
+            FreeBodyKey::Wave(_) | FreeBodyKey::Made(_) => &[],
         };
         let loose = loose_steps(&list, gone, steps.len());
         if loose.iter().any(|l| *l) {

@@ -33,7 +33,7 @@ A campaign directory may hold `content/` beside its stage documents. A file at `
 | `{{pos:<anchor>}}` | a point anchor | `x y z` |
 | `{{box:<id>}}` | a region anchor, an `area/…`, a `node/…` | `x1 y1 z1 x2 y2 z2`, the low corner then the high (what `fill`, `clone` and `if blocks` take) |
 | `{{within:<id>}}` | the ids `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…`, for inside a selector's brackets |
-| `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies |
+| `{{body:<id>}}` | an `npc/…`, `actor/…`, `wave/…` | a whole selector for that body or those bodies; an NPC's and an actor's carry `limit=1`, so they stand where a command takes one entity |
 | `{{own:<path>}}` | a path `content/` holds | `<campaign id>:<path>` |
 | `{{score:flag/<id>}}`, `{{score:state/<id>}}`, `{{score:condition/<id>}}` | a flag a campaign sets, a declared datum, a declared condition | a score holder and an objective, two tokens: `if score {{score:flag/gate-open}} matches 1`. Read only: a write through it is `DW1150`. A flag reads 1 once set, and a condition 1 while it holds; test either with `matches 1`, never `matches 0` |
 
@@ -46,7 +46,18 @@ A name is read everywhere in a file, quoted strings included, so `{{` cannot sta
 | does not parse, or needs a level above a function's (`op`, `stop`, `ban`, …), a macro line included | `DW1147` | write a command the game parses at `function-permission-level=2` |
 | names an id no pinned registry holds, or one in the campaign's namespace it does not ship | `DW1148` | name a registered id, or ship the file |
 | calls a function that is not the campaign's own | `DW1148` | call `{{own:<path>}}` of a file under `content/function/` (`#` before a tag) |
-| writes blocks, moves or makes a body, changes what a player holds, or harms (`setblock`, `fill`, `tp`, `summon`, `give`, `kill`, `effect`, …) | `DW1149` | remove the line; the story's documents say it |
+| writes blocks at a coordinate written as numbers | `DW1171` | name the target: `{{pos:…}}`, `{{box:…}}`, or `~x ~y ~z` under `execute positioned {{pos:…}} run` |
+| writes blocks in a form the engine does not read (below) | `DW1149` | write blocks in a form that is read |
+| writes blocks at a place computed when it runs, or a block a macro decides | `DW1149` with no frame; bounded inside its function's frame | name the place, or declare a frame (`frames[]`) |
+| makes a body (`summon <type> {{pos:…}} [<data>]`, or offset under `execute positioned {{pos:…}} run`) | read; at a computed place, bounded by its function's frame (any cell of it) and `DW1149` with none; `DW1149` at a numeric place, of a body whose row is solid or changes blocks; `DW0731` of a body that runs commands | name the place; make a body that stays out of the way |
+| writes the content's own bodies (`kill`, `damage`, `effect`, `attribute`, `ride`, `rotate`, `data`, `item`, `teleport` of a selector carrying a tag only content's own `summon`s give) | read | — |
+| writes a body the engine owns, otherwise than by name, or any way but `put-body` | `DW1150` | select only the bodies the content made, by the tag they are born with |
+| moves an NPC or an actor by its name (`teleport {{body:…}} {{pos:…}}`) | `DW1149` until the account of where an engine body stands takes it | move it with `move-npc` or `move-actor` |
+| moves the party or a member, or writes a player otherwise (`teleport @a`, `tp @p`, `effect clear @a`, `attribute`, `item … entity @a`) | `DW1149` | the story's own `teleport`, `clear-effect` or `give-item` |
+| gives the party an effect (`effect give @a <effect> <seconds> …`) or strikes lightning (`summon minecraft:lightning_bolt {{pos:…}}`) | read as `give-effect` or `lightning` where the line is dated; where it is not, bounded: the effect may be on the party anywhere it stands, and the bolt may strike its place at any time (`DW0943`, `DW0958` judge it so) | write it plainly, in a function a task's completion or a consequence runs, to be leaned on |
+| hands a stack (`give @a <stack> [<count>]`) | read as `give-item` where the line is dated; where it is not, the stack may be held and is never counted on — a lily pad or frogspawn so handed is one a member may place on any water; `DW1149` where it carries a component a typed field owns | hand a story item plainly from a dated line, or with `give-item` |
+| takes a stack (`clear @a <item> [<count>]`) | read for one bare item the story never names; `DW1149` otherwise | take back only what content gave |
+| harms a player | read only as `execute as {{caught:<id>}} run damage @s <amount> [<type>]` for a volume the content deals, or a striking body made inside one; `DW1174` otherwise; `kill` of a player is `DW1149` | declare the volume with `dealt_by: content` and aim at its caught members |
 | sets a rule of the world (`gamerule … <value>`, `difficulty <level>`, `time set`, `weather`, `team` writes, …), or writes a store that is the engine's | `DW1150` | remove it, or name the store as the content's own: a literal name, outside `dw.` (objectives) and `dw_` (tags), in the campaign's namespace (storages, bossbars, advancements, stopwatches) |
 | acts on the server (`reload`, `datapack enable`, …) | `DW1151` | remove the line |
 
@@ -69,6 +80,36 @@ Admitted enchantment effects: the components `ammo_use`, `armor_effectiveness`, 
 
 At the build, a file whose shipped path the engine also writes, and a store a line of the engine's own names, are `DW1150`: rename the file or the store. A function nothing calls is counted and shipped.
 
+### Writing blocks
+
+A function may lay and clear blocks, and the engine proves every claim again on the world the line leaves: a way it opens is open after it, a floor it lays is stood on, a block it lays is judged by the signal rule beside every block of the world.
+
+**The forms read.** `setblock <pos> <block>` (bare, `replace`, `strict`; `keep` may leave what the cell held), `fill <box> <block>` (bare, `replace`, `strict`; `hollow` lays the faces and clears the inside; `outline` lays the faces; `keep` and `replace <filter>` may leave what a cell held), and `clone <box> <pos>` in one dimension (its copy is what the source holds; `masked` and `filtered` may leave what a cell held; `move` clears the source). The target is a name — `{{pos:…}}`, `{{box:…}}`, two `{{pos:…}}` for a box's corners — or `~x ~y ~z` with whole numbers on a line `execute positioned {{pos:<anchor>}} run …`. The block is a literal state (`minecraft:oak_door[open=true]`) with no data.
+
+**What the story leans on.** A write is dated by the `run` that reaches it, and leaned on only where it is certain:
+
+- the line is the write alone, or the write after `execute positioned {{pos:…}} run`, with no `return` on an earlier line, and it is no macro line;
+- its function is the one a `run` with no `audience` and no `in` (or `audience: party`) names, or one such a function calls with a plain `function {{own:…}}` line;
+- the `run` stands in a bundle the party cannot skip: an objective's or a quest's completion on its path, a consequence it is forced through.
+
+Such a write is the story's: everything after its step stands on it. Every other write — behind a guard, after a `return`, in a function a schedule, a tag, an advancement or an enchantment calls, in a trap's payload or a shop's offer — is taken to have happened or not, whichever is worse for the claim in hand: it may wall a way, it never opens one, and it is never floor. A way, a floor or a door the story needs and only such a line provides is refused by the code that names the claim (`DW0317`, `DW0546`, `DW0311`), with the line: date the write, by making the line certain or by moving its condition to the `run` effect's `when`.
+
+**A frame, for a write the engine cannot place.** A line whose place is computed when it runs (`execute as @a at @s run setblock ~ ~-1 ~ …`, `~` or `^` with no named point before it, a macro argument) or whose block a macro argument decides is admitted once its function has a frame in the quests document: `frames: [{ "function": "<path>", "within": [ { "region": {…} } or { "place": "area/…" }, … ], "lays": ["<block>", …] }]`. `within` names every place the function's computed writes land in; `lays` names the blocks a line whose block is not literal may lay, and is needed only for such a line. Inside the frame every proof assumes the worst: no route walks through it or stands on it (`DW0311` names the frame), a shut way inside it is no longer shut (`DW1011`), and every block it lays may stand in every cell of it (`DW1047` beside a reader). A frame is the author's word: nothing proves the writes stay inside it, and the build prints it as unproven. One frame per function (`DW1172`); a frame whose function holds no such line is `DW1173`. A `summon` at a computed place in the same function is bounded by the same frame: the body may be made in any cell of it, and a striking body (an arrow) only where the whole frame lies in a volume the content deals (`DW1174` otherwise). Keep a frame off every way the story walks and every door it keeps shut; a write the story must lean on is written with a named place, where it is read exactly.
+
+**What stays refused.** `destroy` (it drops what it breaks as items), a block with data (`minecraft:chest{…}`: a container's contents are a `loot[]` fill, a sign's text a `signs[]` entry), a target computed when the line runs or a macro block in a function with no frame, a `clone` from a computed place (framed or not), a clone across dimensions, `place` and `fillbiome` are `DW1149`; a command block or a structure block is `DW0731`, as in a piece. At the build: a `fill` or a `clone` of more than 32,768 cells is `DW1176` (split it); a write over a block the engine places and keeps — a trap's hardware, a timed gate, a bonfire's rest object, a press block — is `DW1150`; a `clone` whose source may hold a block that carries data is `DW1149`.
+
+The build holds every column a line writes loaded for the session, and prints the `world-write binding:` line and `validation/world-writes.json`: every write clause, read, bounded or unreached, with the reason and the root it is dated at.
+
+**What a written block does by itself.** A written water source runs as the game runs it — down without limit, to the sides to its decay range — and every cell it may reach is impassable and no floor from the step its line fires; a line that later clears the source dries them again. A written sand or gravel block over air may fall to the first cell it cannot enter, and a block whose support a write may take may be gone. A door, trapdoor or fence gate a line lays with `open=true` stays open and is a way; a lamp laid lit may be lit or not. Keep what a written block may do off every way the story walks, as a frame is kept.
+
+### A hazard the content deals
+
+A lethal volume declared with `"dealt_by": "content"` is a hazard every proof treats as the engine's own — no route crosses it, no post stands in it, what shows it is judged — but the engine kills nobody in it: each tick it tags every member inside, and the content's own line does the harm. Aim at those members by name, `execute as {{caught:lethal/<id>}} run damage @s <amount> [<type>]`, with one of the types the `damage` effect offers (`minecraft:on_fire`, `minecraft:magic`, …), from a function that schedules itself for as long as the hazard should burn; a striking body (an arrow, a bolt) may be made only at a named place inside the volume. A volume the content deals in which no line harms is `DW1175`; `{{caught:…}}` of a volume the engine deals is `DW1146`.
+
+### What a line cannot do yet
+
+These are refused or not read, and the story's own surface does them: a member moved alone, or the party, an NPC or an actor moved by a line (`teleport`, `move-npc`, `move-actor`); a story item handed with components (`give-item`); a `fill … replace` whose filter is read only by its id where one block can stand in the cell; a place the party must stand under water a line lays — the cells a dated line fills are swum and never floor, and only a later line that clears them makes them floor again; water that spreads past the walls that hold it, read as a way — every cell a written source may flow to is wall and no floor to a walk from the step its line fires, never swum, until a later line clears the very box that laid the source, so a task there waits for that line (`DW0850` while it stands); and a lily pad or frogspawn a member may hold, from a kit, a loot table or a `give` dated or not, which a member may set on any water from world load on, so the cell over every water cell is wall to a walk and a swimmer cannot surface there (`DW0311` where the party swims). Water a dated line lays inside walls is swum: a story that raises it to a ledge carries the party up, and a line that later clears a flood uncovers what its flow covered. A flow is dated by the write it flows from: water raised in one place and flooded in another at the same step each lapse with their own source. A block a `when` step waits on — a lever, a plate, a target — must stand where the party walks to, on the way into that step.
+
 ## Conditions: how content reaches the story
 
 A **condition** is a declared test the story reads: one entry of the stage-5 document's `conditions[]`, `{id: "condition/<kebab>", subject: "party" | "player", test: ["<clause>", …], note?}`. Each clause is one conditional clause of the game's own `execute`, beginning `if` or `unless`, written as the game writes it, with names where a place, a body or a story variable stands; the condition holds while every clause holds. A `party` condition is one value for the whole party; a `player` condition is one value per member, tested as that member where they stand. The engine keeps each condition as a score, rewritten at the start of every tick, and three things read it by id:
@@ -79,15 +120,20 @@ A **condition** is a declared test the story reads: one entry of the stage-5 doc
 
 A function reads one with `{{score:condition/<id>}}`. Take every name in a clause from `delvec names`.
 
-**What the engine reads in a clause.** Three forms are read; every other clause is **opaque**, shipped and tested by the game, and read by no proof.
+**What the engine reads in a clause.** Four forms are read; every other clause is **opaque**, shipped and tested by the game, and read by no proof.
 
 | Reading | The form | What the engine proves of it |
 |---|---|---|
 | `story` | `if score {{score:flag/<id>}} matches 1` (`unless` for a flag not set); `if score {{score:state/<id>}} matches <range>` (`N`, `N..`, `..N`, `N..M`, and `unless` of `N`, `N..` or `..N`; `unless` of `N..M` is opaque) | that it holds where the story needs it, exactly as the same flags and comparisons written in a gate |
 | `place` | `if entity @a[{{within:<place>}}]`, or `@s[…]` in a `player` condition, with no other argument | that a member's body can stand in the box and the party gets there |
 | `holding` | `if items entity @a container.* <item>` or `… weapon.mainhand <item>`, `@s` in a `player` condition, one bare item id | that something on the path hands the party the item |
+| `entry` | `if block {{pos:<anchor>}} <id>[<property>=<value>]`, one bare id with exactly one property (`unless` where the property has two values): a lever thrown, a plate stood on, a target hit | that the cell holds that block as the piece is built, that nothing the engine or the content writes — nor any frame, flow or body — may ever reach the cell, and that a member can set the value: a lever or a button pressed from a cell the party walks to on the way, a plate stood on, a target shot from 4 to 40 blocks with a bow and arrows in hand by then |
 
 A condition whose every clause is a `story` clause is **story-only**; one with no opaque clause is **derived**; any other is **opaque**.
+
+**A lever, a plate, a target.** Put the block in the piece at a point anchor and read it by name: `delvec names` prints, on that anchor's row, the clause ready to copy (`if block {{pos:anchor/lever-a}} minecraft:lever[powered=true]` — thrown by hand, stays). Nothing joins the block to what it opens: a `when` objective waits on the condition and its completion runs what opens the way. A lever's value stays once set, so a condition may ask several levers at once; a plate holds only while a body stands on it and a target's power lapses eight ticks after the hit, so a condition may ask one plate, at most one target and the places one body can stand in together, never two plates apart (`DW0850`); a target asked beside a place is shot from that place, between 4 and 40 blocks of it along a clear arc. Keep every write and every frame off the block's cell, and no water may run into it: a cell something else may write is no entry, and an objective that waits on it is `DW1157`, naming the write.
+
+**A target asked for full power owes arrows.** The engine proves that a full-drawn arrow's arc reaches the target, not that an arrow lands where the value asked is set: the game scatters every arrow, and a target reads its power from how far the hit lands from the centre of the face it lands on — 15 only within a thirtieth of a block of it. So a `power=15` clause is a chance per arrow that falls with the distance, and the engine does not count arrows: it refuses a target only where no bow and arrows are in hand by the step (`DW1090`). Hand the party enough for the distance the shot is made from — the stance the engine fixes, which `critical-path.json` names on the row, is the nearest cell 4 or more blocks off with a clear arc. Per arrow, aimed at the face centre on the low arc, the chance of power 15 is 54 % at 4 blocks, 39 % at 5, 29 % at 6, 18 % at 8, 12 % at 10, 9 % at 12 and 5 % at 16; the arrows that leave one hit in a hundred thousand unmade are 15, 24, 34, 58, 88, 124 and 215. The validation bot looses up to 20 arrows for one hit, so a target asked for full power from more than 4 blocks off may stop its run short of the step. The figures are the arc model of `docs/reference/vehicles-animals-and-targets.md` §14 flown 200,000 times per distance with the record's spread (each component of the look moved by a triangular draw of half-width 0.0172275), level shots; the small-angle estimate — each face axis within a thirtieth of a block with chance `1 − (1 − a)²`, `a` the thirtieth over the spread times the distance — gives 54 % at 4 and 18 % at 8. Another value of `power` is as narrow a band of where the hit lands.
 
 **Where each may stand.** A gate leans only on a story-only condition: its terms are the gate's own. An objective must be completable, so a `when` objective waits only on a derived condition, and an objective's gate requires only story-only ones. A trigger, an effect, a dialogue option, a cast placement, a shop offer, a trap, a loop, a lethal volume or a pulse may stand on any condition: one no proof leans on is read at its worst — never open where the story needs the thing to happen, always open where it needs it not to. A `when` trigger over a story-only condition is a **consequence** (it fires by itself wherever its terms hold); over a derived one with a place, a held item or a census, an **act** the party performs; over an opaque one, **free**, which the story never waits on — unless a play states it (*Plays*, below), which makes it **stated**: a `when` objective may then wait on it and a `when` trigger over it is an act. A gate never leans on a stated condition.
 
@@ -703,6 +749,210 @@ So `compiler::condition::party_reads` names `@s` always, and `@p`, `@n`, a sorte
 
 Two more things the source carries are read by a clause and are not among those forms. **The dimension**: a block position is read in `CommandSourceStack.getLevel` (`if block`, `if biome` and `if loaded` in `ExecuteCommand.lambda$addConditionals$35` to `$37`, `if items block` in `$56`), `if dimension` compares it (`$38`), and a world-limited selector reads its players; a delve plays in one dimension, and `if dimension` is opaque. **A predicate's context**: `if predicate` tests the file with the loot origin at the position and `this` the executor (`ExecuteCommand.checkCustomPredicate`: `LootParams$Builder.withParameter` of `LootContextParams.ORIGIN`, `withOptionalParameter` of `LootContextParams.THIS_ENTITY`), so a predicate whose conditions read `this` or the origin reads where and as whom the clause runs. The clause end is opaque whole and the file is not opened, so `party_reads` does not refuse it.
 
+## Record: what each read row of the behaviour and body tables rests on (spec-0148 U1, U2)
+
+`crates/dsl/data/block-behaviour-1.21.11.tsv` (spec-0148 §6.1) and `crates/delvec/data/body-classes-1.21.11.tsv` (§8.1) each pair a mechanical measure per column with a declared reading list in their dumper (`tools/maintenance/dump-block-behaviour.py`, `tools/maintenance/dump-body-classes.py`). Every entry of a list carries its read site in the dumper; this record states the measures' game names as the jar holds them and every row entered as read. A row no entry reads stands at its column's most adverse value and is never a reason to refuse a block or a body.
+
+**Read site** (U1, U2): the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c` from a JDK 21; per-block and per-type values asked of the booted registries by `tools/maintenance/behaviour/BehaviourDump.java` and `tools/maintenance/bodyclasses/BodyClassDump.java`.
+
+### The names the measures start from
+
+| spec-0148 recalled | The jar holds | Where the measure reads it |
+|---|---|---|
+| `Fallable` | `net.minecraft.world.level.block.Fallable`, an interface | the block class assignable to it, asked of the JVM |
+| `BlockBehaviour.isRandomlyTicking` | `BlockBehaviour.isRandomlyTicking(BlockState)`, reached per state through `BlockBehaviour$BlockStateBase.isRandomlyTicking()` | the state's answer, every state of the registry |
+| a state that carries a fluid | `BlockBehaviour$BlockStateBase.getFluidState()`, `FluidState.isEmpty()` | every state |
+| a class that schedules its own tick when placed | `BlockBehaviour.onPlace` reaching `ScheduledTickAccess.scheduleTick` (its four overloads, block and fluid) through the block's own classes | the walk `set_by` makes |
+| the `neighborChanged` of each reader | `BlockBehaviour.neighborChanged`, the method `dump-redstone.py`'s `READINGS` cites for the doors, trapdoors and gates | read per class |
+| `Entity.canBeCollidedWith` | `Entity.canBeCollidedWith(Entity)` | a class of the type below `Entity` declaring it |
+| `Mob`, `Projectile`, `Enemy` | `net.minecraft.world.entity.Mob`; `net.minecraft.world.entity.projectile.Projectile`; `net.minecraft.world.entity.monster.Enemy`, an interface | the type's class assignable to each, asked of the JVM |
+| the default attribute suppliers | `DefaultAttributes.hasSupplier` / `getSupplier`, `AttributeSupplier.hasAttribute(Attributes.ATTACK_DAMAGE)` | every registered type, at run time |
+| `MinecartCommandBlock`, `MinecartSpawner` | `net.minecraft.world.entity.vehicle.minecart.MinecartCommandBlock` and `MinecartSpawner`; the measure is a call of `BaseCommandBlock` or `BaseSpawner` from the type's own classes | the type's own classes |
+| a type's class | the factory each registration in `EntityType.<clinit>` binds, by `invokedynamic`; `ServerPlayer` for `minecraft:player`, registered with no factory | `javap -c -p -v`, the bootstrap method handles followed |
+
+157 entity types, the count `entity-bodies-1.21.11.json` holds, are both the types `EntityType.<clinit>` registers and the running registry's.
+
+### `sets`: the rows entered as read
+
+| Blocks | What each input sets | Read site |
+|---|---|---|
+| `lever` | `use` and `burst`: `powered` to `true` or `false`, stays | `LeverBlock.useWithoutItem` calls `pull`, which cycles `POWERED` and calls `Level.setBlock(pos, state, 3)`; nothing schedules it back. `LeverBlock.onExplosionHit` calls `pull` when `Explosion.canTriggerBlocks()` |
+| the 12 wooden buttons | `use` and `burst`: `powered` to `true`, lapses after 30 ticks; `touch`: `powered` to `true` while an arrow lies in it | `ButtonBlock.useWithoutItem` returns `CONSUME` when `POWERED`, else `press`: `POWERED` true, `Level.setBlock`, `scheduleTick(ticksToStayPressed)`; `tick` calls `checkPressed`, which sets `POWERED` to whether an `AbstractArrow` lies in the shape when `type.canButtonBeActivatedByArrows()`, else false; `entityInside` returns unless that holds and the button is unpowered; `onExplosionHit` calls `press` when `Explosion.canTriggerBlocks()` and the button is unpowered. `ticksToStayPressed` 30 and `canButtonBeActivatedByArrows` true asked of each block |
+| `stone_button`, `polished_blackstone_button` | `use` and `burst`: `powered` to `true`, lapses after 20 ticks; `touch`: nothing | as above, with `ticksToStayPressed` 20 and `canButtonBeActivatedByArrows` false |
+| the 12 wooden pressure plates | `touch`: `powered` to `true` while any entity is on it | `BasePressurePlateBlock.entityInside` calls `checkPressed` when its signal is 0; `PressurePlateBlock.getSignalStrength` counts `Entity` for `PressurePlateSensitivity.EVERYTHING`; while on, `scheduleTick(getPressedTime())`, 20, checks again |
+| `stone_pressure_plate`, `polished_blackstone_pressure_plate` | `touch`: `powered` to `true` while a living entity is on it | as above, counting `LivingEntity` for `MOBS` |
+| `light_weighted_pressure_plate`, `heavy_weighted_pressure_plate` | `touch`: `power` to 1–15 while entities are on it | `WeightedPressurePlateBlock.getSignalStrength` is `ceil(min(count, maxWeight) / maxWeight × 15)` over `Entity`; `setSignalForState` sets `POWER`; `getPressedTime` 10 |
+| the 20 doors and 20 trapdoors a hand opens | `use` and `burst`: `open` to `true` or `false`, stays | `DoorBlock.useWithoutItem` and `TrapDoorBlock.useWithoutItem` return `PASS` unless `type.canOpenByHand()`, else cycle `OPEN` and call `Level.setBlock`; the copper ones' classes (`WeatheringCopperDoorBlock`, `WeatheringCopperTrapDoorBlock`) declare no use or explosion hook (`docs/reference/doors-by-hand.md`). `DoorBlock.onExplosionHit` calls `setOpen(!OPEN)` when `Explosion.canTriggerBlocks()`, `HALF` is `LOWER`, `type.canOpenByHand()` and the door is unpowered; `TrapDoorBlock.onExplosionHit` calls `toggle` on the same tests, `HALF` aside |
+| `iron_door`, `iron_trapdoor` | `use` and `burst`: nothing | the same hooks return `PASS`, and `onExplosionHit` sets nothing: `canOpenByHand` is false for the iron set type |
+| the 12 fence gates | `use`: `open` to `true` or `false`, and `facing` to the player's facing when it opens, stays; `burst`: `open` to `true` or `false`, stays | `FenceGateBlock.useWithoutItem` consults no set type: open, it sets `OPEN` false; shut, it sets `OPEN` true and, when the player faces opposite the gate's `FACING`, `FACING` to the player's; then `Level.setBlock(pos, state, 10)`. `FenceGateBlock.onExplosionHit`, when `Explosion.canTriggerBlocks()` and the gate is unpowered, sets `OPEN` to its negation and calls `Level.setBlockAndUpdate`; `FACING` is untouched |
+| `target` | `shot`: `power` to 1–15, lapses after 8 ticks | `TargetBlock.onProjectileHit` calls `updateRedstoneOutput`: `getRedstoneStrength` is `max(1, ceil(15 × clamp((0.5 − the hit's greatest axis distance from the face centre) / 0.5, 0, 1)))`; unless a tick is already scheduled, `setOutputPower` sets `OUTPUT_POWER` and `scheduleTick` 20 ticks for an `AbstractArrow`, 8 for any other projectile; `tick` sets `OUTPUT_POWER` to 0. The hold entered is the shorter |
+
+The hold of each `lapses` value (U1): 30 ticks for a wooden button, 20 for a stone and a polished blackstone one, 8 for a target. Every other block `set_by` finds (139 rows over 45 classes) is entered `unread`.
+
+### `kept`: the rows entered as read
+
+| Blocks | Reading | Read site |
+|---|---|---|
+| every door, trapdoor and fence gate (54) | `keeps[powered=false]`: a state whose `powered` is false is kept with no signal; one whose `powered` is true closes at its next neighbour update | `DoorBlock.neighborChanged`: signal = `hasNeighborSignal` of its cell or its other half; when the neighbour is no door and the signal differs from `POWERED`, `setBlock` with `POWERED` and `OPEN` set to the signal; otherwise nothing. `TrapDoorBlock.neighborChanged` and `FenceGateBlock.neighborChanged`: the same comparison of `hasNeighborSignal(pos)` with `POWERED`. `OPEN` is compared with nothing |
+| `redstone_wire` | `reverts[power=0]`: with no signal it returns to `power=0`; laid at rest it is kept | `RedStoneWireBlock.neighborChanged` calls `updatePowerStrength`, which sets `POWER` to the strength its neighbours give whenever the two differ |
+| `repeater` | `reverts[powered=false]` | `DiodeBlock.neighborChanged` calls `checkTickOnNeighbor`, which schedules a tick when `shouldTurnOn` differs from `POWERED`; `DiodeBlock.tick` sets `POWERED` to `shouldTurnOn` |
+| `comparator` | `reverts[powered=false]` | `ComparatorBlock.checkTickOnNeighbor` schedules a tick when its output or `shouldTurnOn` differs from what it holds; its `tick` calls `refreshOutputState`, which sets `POWERED` to `shouldTurnOn` |
+
+Every other reader (57 rows over 29 classes) is entered `unread`.
+
+### `self`: the rows entered as read
+
+`flows`, `falls` and `breaks` are the measures' own answers. Exactly seven ids carry a fluid in every state — `water`, `lava`, `bubble_column`, `kelp`, `kelp_plant`, `seagrass`, `tall_seagrass` — and every other id that carries one does so in its `waterlogged=true` states alone (410 ids). The one tick read: `FallingBlock.tick`, `falls` (`onPlace` calls `Level.scheduleTick(pos, this, getDelayAfterPlace())`; `tick` returns unless `FallingBlock.isFree` of the state below and the cell is above the level's floor, then `FallingBlockEntity.fall`). `water` and `lava` schedule their fluid's tick on placing (`LiquidBlock.onPlace`), which no block tick runs: their `flows`. Every other tick (60 methods) is entered `unread`.
+
+### The body table: the rows entered as read
+
+| Types | Column | Reading | Read site |
+|---|---|---|---|
+| the 20 boats and rafts | `solid` | `yes` | `AbstractBoat.canBeCollidedWith` returns true |
+| `shulker` | `solid` | `yes` | `Shulker.canBeCollidedWith` returns `isAlive()` |
+| `happy_ghast` | `solid` | `yes` | `HappyGhast.canBeCollidedWith` returns false for a baby or an unharnessed ghast and true for a harnessed one standing still or carrying a player above it: read at its most solid |
+| `block_display`, `item_display`, `text_display`, `marker`, `interaction` | `moves`, `harms` | `still`, `no` | no method of the class chain below `Entity` calls `Entity.move`, `applyGravity`, `hurtServer`, `hurtOrSimulate`, `addEffect` or `explode` (`Marker.tick` is a bare `return`) |
+| `item_frame`, `glow_item_frame` | `moves`, `harms` | `still`, `no` | `BlockAttachedEntity.tick` only checks `survives()` and drops the frame; `ItemFrame.move`, called from outside, drops it; `ItemFrame.hurtServer` is its own being hit |
+| `armor_stand`, `mannequin` | `moves`, `harms` | `falls`, `no` | no `Mob`: no goal or brain moves or attacks; `LivingEntity.travel` moves it by gravity and pushes; `LivingEntity`'s `hurtServer` calls are on itself (cramming, suffocation, `kill`) |
+| `item` | `moves`, `harms` | `falls`, `no` | `ItemEntity.tick` calls `applyGravity` then `Entity.move`, and hurts nothing |
+| `falling_block` | `moves`, `harms`, `changes_blocks` | `falls`, `strikes`, `yes:carried:column` | `FallingBlockEntity.tick` applies gravity and moves; `causeFallDamage` hurts every living body in its box; `tick` lays the block it carries where it lands and `fall` clears the cell it leaves |
+| `player` | `moves` | `self` | a member steers it |
+| the 20 boats and rafts, `minecart` | `moves`, `harms` | `self`, `no` | `AbstractBoat.tick` calls `controlBoat`, which a passenger steers; `AbstractMinecart.move` follows a rail, which a powered rail drives; both push another body (`Entity.push`) and hurt none |
+| `pig`, `villager`, `zombie_horse`, `bat`, `chicken`, `cod`, `salmon`, `donkey`, `horse` | `harms` | `no` | no `Enemy`, no `attack_damage` in the default supplier (which `Mob.doHurtTarget` reads), and no projectile or explosion in its goals or brain; `ZombieHorse.addBehaviourGoals` adds `FloatGoal` and `TemptGoal` alone |
+| the 65 living types whose only block writes are `LivingEntity`'s | `changes_blocks` | `ruled` | `LivingEntity.createWitherRose` reads `GameRules.MOB_GRIEFING` and writes nothing when it is false; `startSleeping` and the `stopSleeping` lambda set a bed's `OCCUPIED`, and a sleep is started only by `Player.startSleepInBed` and the villager brain's `SleepInBed` |
+| `zombie`, `husk`, `drowned`, `zombie_villager`, `zombified_piglin` | `changes_blocks` | `ruled` | `LivingEntity`'s writes as above; `BreakDoorGoal.canUse` and `RemoveBlockGoal.canUse` return false unless `GameRules.MOB_GRIEFING`; `DoorInteractGoal.setOpen`, `BreakDoorGoal`'s superclass's, is called by `OpenDoorGoal` alone, which their goals do not construct |
+| `vindicator` | `changes_blocks` | `yes:doors_by_hand:frame+1` | `Vindicator.registerGoals` constructs `VindicatorBreakDoorGoal` (a `BreakDoorGoal`, held off by `MOB_GRIEFING`) and `AbstractIllager$RaiderOpenDoorGoal`, an `OpenDoorGoal` that opens and closes by `DoorInteractGoal.setOpen` a door on its path that `DoorBlock.isWoodenDoor` admits (a `DoorBlock` whose set type `canOpenByHand`) |
+| `villager` | `changes_blocks` | `yes:doors_by_hand\|beds:frame+48` | its brain's `InteractWithDoor` opens and closes such a door on its path by `DoorBlock.setOpen`; `SleepInBed` sleeps in the bed its `HOME` memory names, which `AcquirePoi` finds within 48 cells, and `startSleeping` sets its `OCCUPIED`; `HarvestFarmland.checkExtraStartConditions` returns false unless `MOB_GRIEFING` |
+| `lightning_bolt` | `moves`, `harms`, `changes_blocks` | `still`, `strikes`, `yes:lightning_rod\|weathering_copper:frame+9` | `LightningBolt.tick` calls no `Entity.move` and no gravity, and calls `Entity.thunderHit` on every body in its box (three cells out, three below, nine above), which hurts it and sets it alight; `powerLightningRod` calls `LightningRodBlock.onLightningStrike` on a rod at its strike position (`getStrikePosition`, the cell beneath it); `clearCopperOnLightningStrike` sets a `WeatheringCopper` block there to its first state and walks three to five times, one to eight steps each, through `BlockPos.randomInCube(random, 10, pos, 1)`, setting each `WeatheringCopper` block it steps on to its previous state — every cell within eight of the strike position; `spawnFire` writes nothing unless `ServerLevel.canSpreadFireAround`, which `fire_spread_radius_around_player` 0 answers false |
+| `frog` | `changes_blocks` | `yes:frogspawn:frame+1` | `LivingEntity`'s writes as above, and its brain's: `FrogAi` constructs `TryLaySpawnOnWaterNearLand` with `Blocks.FROGSPAWN`, whose behaviour runs only while the `IS_PREGNANT` memory is present (set by breeding) and the frog is on the ground and out of water; for each horizontal side of the cell beneath it whose collision shape has an empty top face and whose fluid is water, it sets the cell above — the frog's own height, one cell to the side — to frogspawn when that cell is air |
+| `command_block_minecart`, `spawner_minecart` | `runs_commands` | `yes` | `MinecartCommandBlock` holds a `BaseCommandBlock`; `MinecartSpawner` a `BaseSpawner` |
+
+A read `changes_blocks` entry names in the dumper every block-write site of the type's own classes it accounts for; a pin that adds one refuses the entry. Every other flagged column of every other type is entered `unread`; the table's header prints the counts.
+
+## Record: the form of a write clause (spec-0148 §2.1)
+
+`crates/delvec/data/write-forms-1.21.11.tsv` names, for a clause end of the four facts (`space`, `bodies`, `holdings`, `harm` in the command write table), the forms a clause ending there may take and the arguments that decide its target; every other argument the clause passes is its value. Its rows are paths of the vendored tree (`commands-1.21.11.json`), read structurally: what each form writes in the game is owed by the round that enters it (spec-0148 U3, U7). `compiler::authored::forms`' test `the_form_table_is_held_to_the_pinned_tree` prints the clause ends of the four facts, the number a row reads by fact, and the number left unread, and `the_clause_ends_of_the_facts_are_the_trees` counts the first a second way, off the raw tree and the write table's text. A row names more than one form where the target decides among them (a `teleport` of one engine body by its name, of the party, or of the content's own bodies); `tp` is a `redirect`, which writes nothing itself while the `teleport` clause it redirects to is read in its place. A position the clause does not name is the source's (`~`), and a body it does not name is the executor (`@s`).
+
+## Record: what `setblock`, `fill` and `clone` write (spec-0148 U3)
+
+`compiler::authored::space` reads each form of §4.1 as the cells it writes and the block it lays there. Each statement it rests on, as the pinned game holds it.
+
+**Read site** (U3): the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants`.
+
+| What the game does | Read site |
+|---|---|
+| every position argument of the three commands is read as loaded: a corner, a source or a destination in a chunk that is not loaded refuses the whole command, before any write | `SetBlockCommand` and `FillCommand` take each position through `BlockPosArgument.getLoadedBlockPos`, which throws `ERROR_NOT_LOADED` unless `ServerLevel.hasChunkAt` and `ERROR_OUT_OF_WORLD` unless `isInWorldBounds`; `CloneCommands.clone` asks `hasChunksAt` of the source box and the destination box and throws `BlockPosArgument.ERROR_NOT_LOADED` |
+| `setblock` with `replace`, bare or `strict`, places the block; `strict` places it with no neighbour update | `SetBlockCommand.setBlock`: `BlockInput.place(level, pos, 2 | (strict ? 816 : 256))`, then `updateNeighboursOnBlockSet` unless strict |
+| `setblock … keep` places only where the cell is empty, and otherwise fails, leaving the cell | the `keep` node's predicate is `LevelReader.isEmptyBlock` of the `BlockInWorld`; `setBlock` throws `ERROR_FAILED` when the predicate does not hold |
+| `setblock … destroy` destroys the cell's block with its drops first | `SetBlockCommand.setBlock` for `Mode.DESTROY`: `ServerLevel.destroyBlock(pos, true)` |
+| a `fill` or a `clone` whose box holds more cells than `max_block_modifications` is refused whole, before any write | `FillCommand.fillBlocks` and `CloneCommands.clone` compare the box's spans' product with `GameRules.MAX_BLOCK_MODIFICATIONS` and throw `ERROR_AREA_TOO_LARGE` |
+| `fill` bare, `replace` or `strict` writes every cell of the box; `keep` and `replace <filter>` write only the cells the predicate admits | `FillCommand.fillBlocks` iterates `BlockPos.betweenClosed` of the box and skips a cell the predicate (`isEmptyBlock` for `keep`, the `block_predicate` for a filter) does not admit |
+| `fill … outline` writes the cells on the box's faces and leaves the inside; `hollow` writes the faces and the inside as `HOLLOW_CORE`, air | `FillCommand$Mode`: `OUTLINE`'s filter returns the block on a face cell and `null` (untouched) inside; `HOLLOW`'s returns the block on a face and `FillCommand.HOLLOW_CORE`, a `BlockInput` of `Blocks.AIR`, inside |
+| `fill … destroy` destroys each cell's block with its drops first | `FillCommand$Mode.DESTROY`'s affector is `ServerLevel.destroyBlock(pos, true)` |
+| `clone` copies each source cell's block, and its block entity's data with its components | `CloneCommands.clone` reads `getBlockEntity`, saves it with `BlockEntity.saveCustomOnly` and its `components()` into `CloneBlockEntityInfo`, and loads both at the destination |
+| `clone … move` clears the source | `CloneCommands.clone` for `Mode.MOVE` writes `Blocks.BARRIER` then `Blocks.AIR` over each source cell |
+
+So `destroy` is a write of Holdings whose stacks are the game's own loot, and a clone of a block entity carries data the engine does not read; both stay refused. A box past `max_block_modifications`, which a delve leaves at its default of 32,768, writes nothing (`DW1176`), and a write into a chunk nothing loads writes nothing (the build holds every written column loaded).
+
+## Record: what a block does by itself (spec-0148 U4)
+
+What the closure of what a cell may hold (`compiler::mayhold::close`, `docs/reference/compiler.md`, *What a block does by itself*) rests on.
+
+**Read site** (U4): the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c` (JDK 21).
+
+- **A fluid spreads only down and to the four sides.** `FlowingFluid.spread` asks the cell `BlockPos.below()` and spreads there with `Direction.DOWN` (`spreadTo`); otherwise it calls `spreadToSides`, whose targets `getSpread` takes from `Direction.Plane.HORIZONTAL` alone. No path writes the fluid upward. The closure's reach is the assembled world's flow model (`assembled::flood`), which spreads every horizontal way to the decay range and down without limit, so it says no less than these two moves give.
+- **A fluid also replaces a block it flows into.** A cell `assembled::flood_role` reads as not damming (air, a thin block, a vine) is entered, and the closure lays the fluid there: a torch the water reaches is, in the account, a cell that may hold water.
+- **A falling block falls only straight down.** `FallingBlockEntity.tick` discards an air block, then `applyGravity`, `move(MoverType.SELF, deltaMovement)`, `applyEffectsFromBlocks` and `handlePortal`; it calls neither `Entity.baseTick` nor `updateInWaterStateAndDoFluidPushing`, so no fluid pushes it, and `FallingBlock.tick` starts it from rest (`FallingBlockEntity.fall`). It enters a cell `FallingBlock.isFree` admits (`support-bases-1.21.11.tsv`, flag `f`). A piston or an explosion could move it sideways; neither is a write a delve admits (`DW1047`, `tnt_explodes false`).
+- **A supported block goes on the loss of its supports.** The support table is the game's own `canSurvive` per state (`support-1.21.11.tsv`); a block whose rule fails is replaced at its next shape update. The other way a block of this class goes is the flow above, which the closure lays as the fluid.
+- **The cells a `PlaceOnWaterBlockItem` places into.** `PlaceOnWaterBlockItem.useOn` returns `InteractionResult.PASS`: a use on a block places nothing. `use` clips the player's look with `ClipContext.Fluid.SOURCE_ONLY`, takes the hit with its position moved to `BlockPos.above()`, and hands it to `BlockItem.useOn`: the block goes in the cell above the fluid source looked at. `WaterlilyBlock.mayPlaceOn` keeps a lily pad where the cell below holds `Fluids.WATER` (a water source, a waterlogged block included) or an `IceBlock`, and the cell above that holds no fluid; `FrogspawnBlock`'s own test asks the same water source below and no fluid above. A lava source is clipped and refused by both. The closure lays the block over every cell that may hold water, flowing water included, which says more than the game does.
+
+## Record: when an authored line runs, and as whom (spec-0148 U5, U6)
+
+`compiler::authored::certainty` reads a line as certain when its parse is the write alone or the write after `execute positioned {{pos:…}}`, no earlier line of its function is a `return` in any form, and it is no macro line; and a function's executor as the join over the ways it is entered. Each statement it rests on, as the pinned game holds it.
+
+**Read site** (U5, U6): the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), and the brigadier library it ships (`com/mojang/brigadier/1.3.10`, sha256 `c8ee4136e474ac7723ca2b432ec8d1a2bc88ef7d1ec57c314ba9e33cdc83dd75`), read with `javap -p -c`.
+
+**U5, that `execute positioned <pos>` passes the chain on unchanged.**
+
+| What the game does | Read site |
+|---|---|
+| `positioned <pos>` is a single redirect back to `execute` | `ExecuteCommand.register`: the `pos` argument (`Vec3Argument.vec3`) is built with `RequiredArgumentBuilder.redirect(CommandNode, SingleRedirectModifier)` |
+| a single redirect hands on exactly one source for the one it is given | brigadier `ArgumentBuilder.redirect(CommandNode, SingleRedirectModifier)` forwards with `lambda$redirect$1`: `Collections.singleton` of the modifier's answer |
+| the source handed on is the same source moved: the executor and everything else kept, the position the argument's, the anchor the feet | `ExecuteCommand.lambda$register$5`: `CommandSourceStack.withPosition(Vec3Argument.getVec3(ctx, "pos"))`, then `withAnchor(EntityAnchorArgument$Anchor.FEET)` |
+
+**U5, that a `return` ends its function.**
+
+| What the game does | Read site |
+|---|---|
+| `return <value>` and `return fail` end the function's frame | `ReturnCommand$ReturnValueCustomExecutor.run` and `ReturnCommand$ReturnFailCustomExecutor.run`: `Frame.returnSuccess` or `Frame.returnFailure`, then `Frame.discard` on `ExecutionControl.currentFrame` |
+| ending a frame drops every queued entry at its depth or deeper: the function's lines not yet run | `Frame.discard` calls `Frame$FrameControl.discard`, which `ExecutionContext.frameControlForDepth` binds to `ExecutionContext.discardAtDepthOrHigher` |
+| `return run <command>` ends the frame when its chain reaches the command, and goes on to the next line when no source is left | `ReturnCommand$ReturnFromCommandCustomModifier.apply`: an empty source list queues `FallthroughTask.instance` (when the chain is a return); otherwise `Frame.discard`, then the next stage |
+
+So a `return` in any form, a conditional one (`execute if … run return …`) included, may end its function, and every line after it is uncertain.
+
+**U5, that a failed command does not end its function.**
+
+| What the game does | Read site |
+|---|---|
+| a function's lines are queued in order as separate entries of one frame | `CallFunction.execute`: `ContinuationTask.schedule` over `InstantiatedFunction.entries` |
+| a command that fails is reported and returns; nothing discards the frame | `tasks.ExecuteCommand.execute` catches `CommandSyntaxException` and calls `ExecutionCommandSource.handleError`; `BuildContexts.execute` catches it around `ContextChain.runModifier` the same way |
+
+The queue as a whole stops past the command limit (`ExecutionContext.runCommandQueue`: "Command execution stopped due to limit"), which `compiler::chain` keeps every chain of a delve within.
+
+**U6, who a function runs as from each way it is entered.**
+
+| Way in | Executor | Read site |
+|---|---|---|
+| `schedule function` (and a scheduled tag) | nobody: the server's source | `FunctionCallback.handle` and `FunctionTagCallback.handle` call `ServerFunctionManager.execute` with `ServerFunctionManager.getGameLoopSender`, which is `MinecraftServer.createCommandSourceStack` (a `CommandSourceStack` built with a null entity, at the world's spawn) with its permission and output set |
+| a plain `function` call, and a function tag it names | the caller's own source at that clause | `FunctionCommand.queueFunctionsNoReturn` and `queueFunctionsAsReturn` queue `CallFunction`, bound to the clause's source (`FunctionCommand.instantiateAndQueueFunctions`) |
+| an advancement's reward | the member it is granted to | `AdvancementRewards.grant(ServerPlayer)`: `ServerFunctionManager.execute` with `ServerPlayer.createCommandSourceStack`, its output suppressed and its permission set |
+| an enchantment's `run_function` | the affected entity, of any type | `RunFunction.apply`: `MinecraftServer.createCommandSourceStack`, then `withEntity` of the entity the effect is applied to, `withLevel`, `withPosition`, `withRotation` |
+| a `run` with no `audience` and no `in` | the bundle's own source: a member for a party's or one player's bundle, the server's for a scheduled one | the engine's own emission: `emit::effect`, `Verb::Run` writes `function <ns>:<path>` in the bundle, and `emit::effect::Audience` states each bundle's source |
+| a `run` addressed to players or bodies | each one addressed, at its place | `emit::effect::run_as`: `execute as <who> at @s run function <ns>:<path>` |
+
+So `@s` is read where the join is one of nobody, a member, a named body or the selector of the line's own `execute as`; the bundle's own source, an enchantment's entity, `execute on` and `execute summon` are not read.
+
+## Record: whom a volume the content deals catches, and what an untyped `damage` deals (spec-0148 U8)
+
+A lethal volume the content deals (`dealt_by: content`) keeps the tag `dw_caught_<id>` on each member it catches, by the selector the engine's own kill re-binds a member by (`emit::caught_members`: `@a[<box>,tag=!dw_cutscene]`), and the content harms those members with `damage`. Two statements about the pinned game that rests on.
+
+**Read site**: the pinned server jar and mappings named in the record above, read with `javap -p -c -constants`; the jar's own `data/minecraft/tags/damage_type/bypasses_invulnerability.json`; and the engine's emitters, read at the revision of this record.
+
+| Statement | Read at |
+|---|---|
+| `damage <target> <amount>` with no type deals `minecraft:generic` | `DamageCommand.lambda$register$0` (the `amount` node's executor) passes `CommandSourceStack.getLevel().damageSources().generic()` to `DamageCommand.damage` |
+| `damage`'s `target` takes one entity, so a selector that may stand for several members does not parse there | `commands-1.21.11.json`: the `damage target` node declares `amount: single`; `commands::single_entity_violation`. The content's shape is the engine's own: `execute as {{caught:<id>}} run damage @s …` |
+| a member in spectator is never caught: every `gamemode spectator` the engine emits is paired with `tag … add dw_cutscene` in the same function (a cutscene's start, a respawn wait's start and tick), and the tag leaves with `gamemode adventure` in the same function (a cutscene's end, a respawn wait's release); the selector carries `tag=!dw_cutscene` | `emit::cutscene` (`start`, `cs_end_<id>`, `cs_repair`), `emit::respawn` (`rw_start`, `rw_tick`, `rw_release`); `@a` itself admits a spectator (the record of what a condition's clause reads, above) |
+| and were one caught, no damage type the content may write harms it: a spectator's abilities are invulnerable, and `Player.hurtServer` returns before any damage unless the type is in `#bypasses_invulnerability` | `GameType.updatePlayerAbilities` sets `Abilities.invulnerable` for `SPECTATOR`; `Player.hurtServer` returns `false` when `Abilities.invulnerable` and the source is not `#bypasses_invulnerability`; the tag holds `minecraft:out_of_world` and `minecraft:generic_kill`, neither of which `DamageKind` offers |
+
+The spec stated the second half as "never caught by the selector"; the reading is narrower and stronger: the selector catches no member the engine puts in spectator, and a spectator the selector did catch would take no harm a content line may deal.
+
+## Record: what a `summon`'s data does, and what three authored lines are read as (spec-0148 U7, §11)
+
+A `make` (`summon <type> <pos> [<data>]`) is read for five top-level keys of its data, and three authored forms are read as the story's own verbs (`hand` as `give-item`, `affect-party` as `give-effect`, `strike-here` as `lightning`). The statements about the pinned game those readings rest on.
+
+**Read site**: the pinned server jar (sha256 `f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726`, its inner `server-1.21.11.jar`), named through the pinned server mappings (sha1 `5621e9253f05fd57872bbe7f8ddf5f9a7d525955`), read with `javap -p -c -constants` from a JDK 21.
+
+| Statement | Read at |
+|---|---|
+| `Tags` gives the body its tags | `Entity.load(ValueInput)` reads `Tags` with a string-set codec into `Entity.tags` |
+| `NoGravity` turns gravity off | `Entity.load(ValueInput)` reads the boolean `NoGravity` (default `false`) into `Entity.setNoGravity` |
+| `NoAI` turns a mob's mind off | `Mob.readAdditionalSaveData(ValueInput)` reads the boolean `NoAI` into `Mob.setNoAi`; the engine reads a mob so made as `falls` (the column beneath the place), which holds every place a body with no mind can come to |
+| each of `Passengers` is made at the same place, riding the body | `EntityType.loadEntityRecursive` reads the list `Passengers`, loads each entry by the same method and calls `Entity.startRiding(vehicle, true, false)` on it |
+| a falling block's `BlockState` is the block it lays, and `TileEntityData` the block entity's data it carries | `FallingBlockEntity.readAdditionalSaveData(ValueInput)` reads `BlockState` into its block state and `TileEntityData` into its block-entity compound |
+| a `summon` makes the body from its data with the `id` set to the type | `SummonCommand.createEntity` copies the data, puts the type's id under `id`, and calls `EntityType.loadEntityRecursive` |
+| an integer position a name writes into `summon` or `execute positioned` is the cell's centre on X and Z, its floor on Y | both arguments are `Vec3Argument.vec3()` (`centerCorrect` true); `WorldCoordinates.parseDouble` passes `centerCorrect` for X and Z and `false` for Y; `WorldCoordinate.parseDouble` adds `0.5` to an absolute coordinate written with no `.` when asked. So `summon minecraft:lightning_bolt {{pos:a}}` lands where the `lightning` effect's `summon` (`emit::lightning`, at `nav::cell_center`) does |
+| `effect give <targets> <effect> <seconds>` gives amplifier 0 and shows particles; `… <amplifier>` shows particles; `… <hideParticles>` hides them when `true` | the executors of `EffectCommands.register` call `giveEffect(…, seconds, 0, true)`, `(…, seconds, amplifier, true)` and `(…, seconds, amplifier, !hideParticles)`: the `give-effect` effect's own defaults (amplifier absent = 0, `hide_particles` absent = `false`) |
+
+**The verb and the line, compared** (spec-0148 §11). A form is entered only where the story's verb emits no line the authored clause lacks that a proof rests on:
+
+| Form | The verb's lines | The authored line | Entered |
+|---|---|---|---|
+| `hand` | `give-item` to the party: `function <ns>:grant_<i>` — the `give` and a count that makes an absent member owed their stack on return (`emit::grant`); otherwise `give @a <stack> <count>` | `give @a <stack> [<count>]` | yes: no proof reads the grant's count (`emit::grant` alone writes and reads it); a story item's stack is read bare, a component on it is `DW1149` |
+| `affect-party` | `effect give <who> <effect> <seconds> <amplifier> <hide>` (`emit::effect::effect_give_command`) | `effect give @a <effect> <seconds> [<amplifier>] [<hideParticles>]` | yes: the same command, the defaults read above |
+| `strike-here` | `summon minecraft:lightning_bolt <x+0.5> <y> <z+0.5>` (`emit::lightning`) | `summon minecraft:lightning_bolt {{pos:…}}`, or offset under `execute positioned` | yes: the same cell, read above |
+| `put-party` | a call of the party carry: each member seated on a cell of their own, a member watching a cutscene kept under the camera with the destination as their seat (`emit::teleport`) | `teleport @a {{pos:…}}` | no: the reach and cutscene proofs rest on the seating and the keep, and the line has neither; `DW1149` |
+
 ## Record: what the values of `block_dig`'s `status` and `use_entity`'s `mouse` mean (spec-0147 U1)
 
 The pinned protocol table (`minecraft-data` 3.112.0, `pc/1.21.11/protocol.json`) names the fields and types the values and not what they mean: `block_dig.status` is a `varint`, `use_entity.mouse` a `varint` whose value `2` selects the three position floats and `0` or `2` the `hand`. The values are the ordinals of two enums the server reads with `FriendlyByteBuf.readEnum` and a client writes with `writeEnum`, which is a varint of `Enum.ordinal`.
@@ -845,13 +1095,29 @@ So the bound a click is held to is the client's, which is the tighter: 4.5 block
 
 So the statement spec-0147 §2.2 rested on is read for a use on a block, and does not hold for a use in the air: a performed step that uses a lily pad or frogspawn places a block. spec-0147 §2.2 is changed to refuse such a step (`DW1160`). The items are data read from the jar, not a list written here: `crates/dsl/data/item-use-places-block-1.21.11.json`, written by `tools/maintenance/extract-item-use-places-block.py` by two methods that must agree — a dumper that asks every registered item whether it is an instance of `PlaceOnWaterBlockItem` (`minecraft:frogspawn`, `minecraft:lily_pad`, of 1505), and the `javap -v` reading of `Items`' static initialiser for the items registered through a method handle that constructs that class.
 
-**Unsupported, and stated so**: what an entity a use in the air launches does to a block where it lands — a splash potion of water on fire or a candle, a wind charge on a door, a lever or a bell, an arrow or a trident on a button, a target, a pot or a dripstone. None of it is read here.
+What an entity a use in the air launches does to a block where it lands is read in the record of spec-0148 U9 below, for the hooks a block's own state is set by.
 
 ## Record: a blow on a block
 
 **Read site**: the pinned server jar and mappings named in the records above, read with `javap -p -c -constants`: `ServerPlayerGameMode.handleBlockBreakAction`, `Player.blockActionRestricted`, `GameType.isBlockPlacingRestricted`.
 
 **A blow on a block reaches nothing in a delve.** `handleBlockBreakAction`, for `START_DESTROY_BLOCK` (`block_dig` 0), refuses a cell beyond reach, above the build height or where `mayInteract` fails, breaks at once in creative, and then returns — sending the block back, logged `block action restricted` — when `Player.blockActionRestricted` holds; only after that does it call `BlockState.attack`, the block's own answer to a blow (`BlockBehaviour.attack`, which the block-behaviour table's `strike` rows name). `blockActionRestricted` is false outside adventure and spectator; in adventure it holds unless the player may build or the main hand's stack carries a `can_break` that admits the block, and an empty hand is restricted. A delve's player is in adventure mode, builds nothing, and no stack a campaign writes carries `can_break` (a component of a class other than `none`, `DW1149`). So a strike on a block runs no block's answer, and the alphabet has no step for it: a blow on a block waits, with breaking and placing, for content that writes the world (spec-0147 §2.3).
+
+## Record: what a launched entity does where it lands (spec-0148 U9)
+
+**Read site**: the pinned server jar and mappings named in the records above, read with `javap -p -c`: `Projectile.onHitBlock`, `AbstractArrow`, `AbstractWindCharge.explode`, `WindCharge.explode`, `BreezeWindCharge.explode`, `Level$ExplosionInteraction`, `Explosion.canTriggerBlocks`, and every class of `net.minecraft.world.level.block` that declares `onExplosionHit(BlockState, ServerLevel, BlockPos, Explosion, BiConsumer)`.
+
+A launched entity reaches a block's own hooks three ways, and the behaviour table measures each as an input (`tools/maintenance/dump-block-behaviour.py`, `INPUTS`):
+
+| Where it lands | The hook | The table's input |
+|---|---|---|
+| on the block (an arrow, a trident, a snowball, an egg, a potion, a wind charge) | `BlockBehaviour.onProjectileHit`, which `Projectile.onHitBlock` calls on the state hit | `shot` |
+| lying in the block's shape (an arrow) | `BlockBehaviour.entityInside`, which counts the bodies in the shape | `touch`, with the bodies it counts (`arrow` for a wooden button) |
+| a wind charge's burst near the block | `BlockBehaviour.onExplosionHit`: `WindCharge.explode` and `BreezeWindCharge.explode` explode with `Level.ExplosionInteraction.TRIGGER`, the interaction `Explosion.BlockInteraction.TRIGGER_BLOCK` answers, for which `Explosion.canTriggerBlocks()` is true; `BlockBehaviour.onExplosionHit`'s own default removes nothing under it | `burst` |
+
+The classes that declare `onExplosionHit`: `AbstractCandleBlock`, `BeehiveBlock`, `BellBlock`, `ButtonBlock`, `CreakingHeartBlock`, `DoorBlock`, `FenceGateBlock`, `LeverBlock`, `TrapDoorBlock`. The measure finds a write of a block from the hook in 103 blocks — every button, door, trapdoor, fence gate, lever and candle; the bell, the beehive and the creaking heart set none of their own blocks from it. What each sets is the `sets` table above; the candles' `burst` is entered `unread`, as their other inputs are.
+
+So the jar lets a burst set a lever, a button, a door, a trapdoor and a fence gate a hand opens, and the table enters `burst` from that reading. A run on the pinned server says less: a wind charge burst at a lever, a button and a trapdoor in a world with `mob_griefing false`, as a delve sets it, changed none of them (*What a trial's test body can do*, U8). The table keeps the jar's reading, which can only say more than the game does, since §7.3 reads a burst only at its worst. A burst is never an act the path performs, and it is no reason a block is not an entry: its row is read. A block whose `burst` row stands `unread` is no entry (spec-0148 §7.3).
 
 ## Trials: the play run on the game
 

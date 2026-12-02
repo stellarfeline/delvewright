@@ -27,7 +27,7 @@
 //! above `r` is; or both are `minecraft:redstone_wire`, the one at `s` is not
 //! at rest, and `r` is one step sideways and one step up or down from `s`.
 //!
-//! **What a cell may hold** is `sculk::possible` over the writes the build
+//! **What a cell may hold** is `mayhold::possible` over the writes the build
 //! gathers ([`model_writes`]): the block as placed, and every block a runtime
 //! write, a prop, a relight fixture, a shut gate's seal, a collapse or an edit
 //! batch the world is built through may lay there, all at once — every state
@@ -51,9 +51,10 @@ use serde_json::{Value, json};
 
 use crate::compiler::blockstate::BlockMap;
 use crate::compiler::failure::Failure;
+use crate::compiler::mayhold::{MayHold, Write, runtime_writes};
 use crate::compiler::plan::Plan;
 use crate::compiler::plan::ResolvedAnchor;
-use crate::compiler::sculk::{MayHold, Write, neighbours, runtime_writes};
+use crate::compiler::sculk::neighbours;
 
 delvewright_dsl::dw_code! {
     /// `DW1047`: **a redstone signal can change a block** (spec-0146). A cell
@@ -376,7 +377,7 @@ fn manhattan(a: [i32; 3], b: [i32; 3]) -> i64 {
         .sum()
 }
 
-/// What `sculk::possible` calls a block in the world as placed.
+/// What `mayhold::possible` calls a block in the world as placed.
 const IN_PLACE: &str = "in the world as placed";
 
 /// **`DW1047`: no origin can power a reader** (spec-0146 §4), over `blocks`
@@ -582,14 +583,17 @@ fn refusal(p: &Pair, count: usize) -> Failure {
 }
 
 /// **Every write the build's world may receive**, as the rule reads it: every
-/// runtime write and prop the region model carries (`sculk::runtime_writes`),
+/// runtime write and prop the region model carries (`mayhold::runtime_writes`),
 /// every block a pressable lays at setup (`pressable::props`), the relight
 /// fixtures, every shut gate's block over its cells ([`shut_gates`]), and the
 /// writes only the build knows (`extra`: a collapse's debris and floor, an edit
-/// batch's block in a cell a later batch overwrites). Sorted and deduplicated
+/// batch's block in a cell a later batch overwrites), and every block what
+/// the world's blocks do by themselves derives from all of them over
+/// `blocks` (`mayhold::close`, spec-0148 §6.2). Sorted and deduplicated
 /// (ADR-0006).
 pub fn model_writes(
     plan: &Plan,
+    blocks: &BlockMap,
     fixtures: &[crate::compiler::light::Placement],
     extra: &[Write],
 ) -> Vec<Write> {
@@ -617,6 +621,14 @@ pub fn model_writes(
             label: format!("the shut gate `{}`, sealed", g.anchor),
         });
     }
+    let mut with_clears = writes.clone();
+    with_clears.extend(crate::compiler::mayhold::runtime_clears(plan));
+    let closure = crate::compiler::mayhold::close(
+        blocks,
+        &with_clears,
+        &crate::compiler::mayhold::member_placed_blocks(plan.campaign),
+    );
+    writes.extend(closure.writes().cloned());
     writes.sort();
     writes.dedup();
     writes
@@ -631,7 +643,7 @@ pub fn check(
     fixtures: &[crate::compiler::light::Placement],
     extra: &[Write],
 ) -> (SignalBinding, Option<Failure>) {
-    let writes = model_writes(plan, fixtures, extra);
+    let writes = model_writes(plan, blocks, fixtures, extra);
     let (mut b, refused) = prove(blocks, &writes);
     let gate_cells: BTreeSet<[i32; 3]> =
         shut_gates(plan).into_iter().flat_map(|g| g.cells).collect();
@@ -711,6 +723,10 @@ pub fn at_door_pieces(
 // The model covers what the emitter lays (spec-0146 §4)
 // ---------------------------------------------------------------------------
 
+/// An authored line a frame bounds: its authored file, the line, and the
+/// frame in words where one is declared.
+pub type BoundedLine = (String, String, Option<String>);
+
 /// What [`emitted_coverage`] enumerated over an emitted tree.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EmittedCoverage {
@@ -727,9 +743,33 @@ pub struct EmittedCoverage {
     /// Lines that lay a block the model does not hold possible: the file,
     /// the line and the first such cell.
     pub uncovered: Vec<(String, String, [i32; 3])>,
+    /// Of the lines with a `space` clause, those a campaign's `content/`
+    /// shipped (spec-0148 §4.2), counted apart.
+    pub authored_space_lines: usize,
+    /// Of those, covered.
+    pub authored_covered: usize,
+    /// Of those, excluded for a reason the measure states.
+    pub authored_excluded: usize,
+    /// The authored lines excluded as laying at a cell that is not literal —
+    /// the lines a frame bounds (spec-0148 §4.2) — each as its authored file,
+    /// the line, and the frame that bounds it in words, `None` where no frame
+    /// is declared for its function ([`EmittedCoverage::with_frames`]).
+    pub bounded: Vec<BoundedLine>,
 }
 
 impl EmittedCoverage {
+    /// This coverage with each bounded line's frame named: the declared
+    /// frame of the function its authored file is (spec-0148 §4.2).
+    pub fn with_frames(
+        mut self,
+        frames: &[crate::compiler::authored::space::DeclaredFrame],
+    ) -> Self {
+        for (file, _, frame) in &mut self.bounded {
+            *frame = frames.iter().find(|f| &f.file == file).map(|f| f.words());
+        }
+        self
+    }
+
     /// The counts, as the test prints them.
     pub fn line(&self) -> String {
         let ex: Vec<String> = self
@@ -737,9 +777,35 @@ impl EmittedCoverage {
             .iter()
             .map(|(why, n)| format!("{n} {why}"))
             .collect();
+        // A tree no campaign line wrote a block in reads as it always has.
+        let (space, covered) = if self.authored_space_lines == 0 {
+            (String::new(), String::new())
+        } else {
+            (
+                format!(
+                    " ({} emitted, {} authored)",
+                    self.space_lines - self.authored_space_lines,
+                    self.authored_space_lines
+                ),
+                format!(
+                    " ({} emitted, {} authored)",
+                    self.covered - self.authored_covered,
+                    self.authored_covered
+                ),
+            )
+        };
+        let bounded = if self.bounded.is_empty() {
+            String::new()
+        } else {
+            let framed = self.bounded.iter().filter(|(_, _, f)| f.is_some()).count();
+            format!(
+                "; {} authored line(s) bounded, {framed} of them by a declared frame",
+                self.bounded.len()
+            )
+        };
         format!(
-            "emitted lines: {} vanilla function line(s), {} with a `space` clause; {} covered by \
-             the signal model, {} uncovered; excluded: {}",
+            "emitted lines: {} vanilla function line(s), {} with a `space` clause{space}; {} \
+             covered by the signal model{covered}, {} uncovered; excluded: {}{bounded}",
             self.lines,
             self.space_lines,
             self.covered,
@@ -754,7 +820,7 @@ impl EmittedCoverage {
 
     /// The ledger section `validation/signal.json` carries as `emitted`.
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "line": self.line(),
             "lines": self.lines,
             "space_lines": self.space_lines,
@@ -763,7 +829,23 @@ impl EmittedCoverage {
             "uncovered": self.uncovered.iter().map(|(f, l, c)| json!({
                 "file": f, "line": l, "cell": c,
             })).collect::<Vec<_>>(),
-        })
+        });
+        // Written only where a campaign line wrote a block, so a tree with
+        // none reads as it always has.
+        if self.authored_space_lines > 0 {
+            v["authored_space_lines"] = json!(self.authored_space_lines);
+            v["authored_covered"] = json!(self.authored_covered);
+            v["authored_excluded"] = json!(self.authored_excluded);
+        }
+        if !self.bounded.is_empty() {
+            v["bounded"] = json!(
+                self.bounded
+                    .iter()
+                    .map(|(f, l, frame)| json!({"file": f, "line": l, "frame": frame}))
+                    .collect::<Vec<_>>()
+            );
+        }
+        v
     }
 }
 
@@ -826,11 +908,13 @@ pub fn emitted_coverage(
     use crate::compiler::writes::{WriteClass, WriteTable};
     let table = WriteTable::pinned();
     let may = MayHold::new(blocks, writes);
+    let authored = crate::compiler::finished::Authored::of(out);
     let mut cov = EmittedCoverage::default();
     for (file, bytes) in out {
         if !file.ends_with(".mcfunction") || file.starts_with("packtest-datapack/") {
             continue;
         }
+        let by_content = authored.file(file).is_some();
         let Ok(text) = std::str::from_utf8(bytes) else {
             continue;
         };
@@ -852,10 +936,14 @@ pub fn emitted_coverage(
                 continue;
             }
             cov.space_lines += 1;
+            cov.authored_space_lines += usize::from(by_content);
             // The line's verdict: covered, uncovered at a cell, or excluded
             // for the first reason one of its clauses gave.
             let mut why: Option<&'static str> = None;
             let mut miss: Option<[i32; 3]> = None;
+            // spec-0148 §4.2: an authored line that lays at a cell the build
+            // does not know is a bounded line, listed with its frame.
+            let mut nonliteral = false;
             for clause in space {
                 let step = |name: &str| clause.steps.iter().find(|s| s.name == name);
                 let path = clause.path();
@@ -887,6 +975,7 @@ pub fn emitted_coverage(
                     why.get_or_insert(NO_BLOCK);
                     continue;
                 };
+                nonliteral |= cells.is_none();
                 if !matters(&block) {
                     why.get_or_insert(INERT);
                     continue;
@@ -906,10 +995,19 @@ pub fn emitted_coverage(
                 why = None;
                 break;
             }
+            if nonliteral && let Some(src) = authored.file(file) {
+                cov.bounded.push((src.to_string(), line.to_string(), None));
+            }
             match (miss, why) {
                 (Some(c), _) => cov.uncovered.push((file.clone(), line.to_string(), c)),
-                (None, Some(w)) => *cov.excluded.entry(w).or_insert(0) += 1,
-                (None, None) => cov.covered += 1,
+                (None, Some(w)) => {
+                    *cov.excluded.entry(w).or_insert(0) += 1;
+                    cov.authored_excluded += usize::from(by_content);
+                }
+                (None, None) => {
+                    cov.covered += 1;
+                    cov.authored_covered += usize::from(by_content);
+                }
             }
         }
     }

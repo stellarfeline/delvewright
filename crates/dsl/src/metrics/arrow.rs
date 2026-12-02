@@ -36,6 +36,38 @@ pub const SPREAD: f64 = 0.017_227_5;
 /// The ticks a flight is followed before it is given up as out of reach.
 pub const FLIGHT_TICKS: usize = 200;
 
+/// How far inside the block a face point stands, so a flight carried to it
+/// ends in the block's cell and not on its boundary.
+pub const FACE_INSET: f64 = 1.0 / 1024.0;
+
+/// **The centre of the face of block `cell` that faces `eye`**, set
+/// [`FACE_INSET`] inside the block: the face across the axis on which `eye`
+/// stands farthest from the block's centre, on `eye`'s side. A target's power
+/// is read from how far its hit lands from the centre of the face it lands
+/// on (`TargetBlock.getRedstoneStrength`: 15 within a thirtieth of a block of
+/// it), so an arrow that is to set a value by where it lands is loosed on the
+/// arc through this point, not through the block's centre, which an arc
+/// crosses the face above or below of by its slope over half a block.
+#[must_use]
+pub fn face_point(eye: [f64; 3], cell: [i32; 3]) -> [f64; 3] {
+    let centre = cell.map(|c| f64::from(c) + 0.5);
+    let axis = (0..3)
+        .max_by(|&a, &b| {
+            (eye[a] - centre[a])
+                .abs()
+                .total_cmp(&(eye[b] - centre[b]).abs())
+                .then(b.cmp(&a))
+        })
+        .unwrap_or(0);
+    let mut p = centre;
+    p[axis] = if eye[axis] >= centre[axis] {
+        centre[axis] + 0.5 - FACE_INSET
+    } else {
+        centre[axis] - 0.5 + FACE_INSET
+    };
+    p
+}
+
 const PITCH_LO: f64 = -std::f64::consts::FRAC_PI_2 + 1e-3;
 const PITCH_HI: f64 = std::f64::consts::FRAC_PI_2 - 1e-3;
 

@@ -830,6 +830,7 @@ export class RunReport {
           approach_failure: t.approachFailure ?? null,
           walk_back_failure: t.walkBackFailure ?? null,
           not_live_at_case: t.notLiveAtCase ?? null,
+          dealt_by_content: t.dealtByContent ?? null,
         })),
       },
       // What the die-retry stage EXAMINED, beside what it found. `unbound: true`

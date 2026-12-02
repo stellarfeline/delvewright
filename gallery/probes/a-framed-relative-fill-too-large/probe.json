@@ -1,0 +1,12 @@
+{
+  "code": "DW1176",
+  "patch": [
+    {
+      "doc": "content/function/works/scatter.mcfunction",
+      "op": "replace",
+      "value": "# A box of cobweb forty blocks on a side, set from wherever the case's marker stands.\nexecute at @e[type=minecraft:marker,tag=works_moth,limit=1] run fill ~ ~ ~ ~40 ~40 ~40 minecraft:cobweb\n"
+    }
+  ],
+  "units": [],
+  "why": "The scatter function fills a box forty blocks on a side from wherever the marker stands, inside its frame. Its corners are offsets from where the line runs, so the box's size is known, and it holds more cells than one command may write. It declares no unit."
+}

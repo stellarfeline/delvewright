@@ -137,6 +137,9 @@ pub fn parse_loaded(
 ) -> Result<delvewright_dsl::Campaign, Vec<delvewright_dsl::Diagnostic>> {
     let mut c = parse_raw(&loaded.raw)?;
     c.heightmap = loaded.heightmap.clone();
+    // spec-0148 §11: each `run` carries the story effects its function's
+    // dated lines are read as, so every proof reads them where the run stands.
+    crate::compiler::authored::content::install_reads(&mut c, &loaded.content);
     Ok(c)
 }
 

@@ -1,0 +1,12 @@
+{
+  "code": "DW1174",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# Every player hurt, wherever they stand.\nexecute as @a run damage @s 4\n"
+    }
+  ],
+  "units": [],
+  "why": "A function damages every player wherever they stand. Content harms a member only inside a volume the content deals, aimed at its caught members, so the line is refused. It declares no unit."
+}

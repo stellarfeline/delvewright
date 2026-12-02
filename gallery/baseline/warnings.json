@@ -218,6 +218,11 @@
       "stage": "world-edits"
     },
     {
+      "code": "DW0891",
+      "pointer": "danger-visibility binding",
+      "stage": "build"
+    },
+    {
       "code": "DW0995",
       "pointer": "pulse binding",
       "stage": "build"
@@ -453,6 +458,11 @@
       "code": "DW0353",
       "pointer": "/content/batches/batch/lay-the-barrier",
       "stage": "world-edits"
+    },
+    {
+      "code": "DW0891",
+      "pointer": "danger-visibility binding",
+      "stage": "build"
     },
     {
       "code": "DW0995",
@@ -697,6 +707,11 @@
       "stage": "world-edits"
     },
     {
+      "code": "DW0891",
+      "pointer": "danger-visibility binding",
+      "stage": "build"
+    },
+    {
       "code": "DW0995",
       "pointer": "pulse binding",
       "stage": "build"
@@ -934,6 +949,11 @@
       "stage": "world-edits"
     },
     {
+      "code": "DW0891",
+      "pointer": "danger-visibility binding",
+      "stage": "build"
+    },
+    {
       "code": "DW0995",
       "pointer": "pulse binding",
       "stage": "build"
@@ -1169,6 +1189,11 @@
       "code": "DW0353",
       "pointer": "/content/batches/batch/lay-the-barrier",
       "stage": "world-edits"
+    },
+    {
+      "code": "DW0891",
+      "pointer": "danger-visibility binding",
+      "stage": "build"
     },
     {
       "code": "DW0995",
@@ -1517,6 +1542,11 @@
       "code": "DW0353",
       "pointer": "/content/batches/batch/lay-the-barrier",
       "stage": "world-edits"
+    },
+    {
+      "code": "DW0891",
+      "pointer": "danger-visibility binding",
+      "stage": "build"
     },
     {
       "code": "DW0995",

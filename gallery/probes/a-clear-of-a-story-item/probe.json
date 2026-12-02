@@ -1,0 +1,12 @@
+{
+  "code": "DW1149",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# A story item taken back.\nclear @a minecraft:salmon 1\n"
+    }
+  ],
+  "units": [],
+  "why": "A function takes a salmon from every player. The story asks for salmon at the basin's rim, so a `clear` of it would take back what the story counts on; only an item the story never names is taken. It declares no unit."
+}

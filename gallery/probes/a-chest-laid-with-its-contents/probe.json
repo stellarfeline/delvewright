@@ -1,0 +1,12 @@
+{
+  "code": "DW1149",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# A chest laid with its contents.\nsetblock {{pos:anchor/works-urn}} minecraft:chest{Items:[{Slot:0b,id:\"minecraft:apple\",count:1}]}\n"
+    }
+  ],
+  "units": [],
+  "why": "A function sets a chest carrying its contents. A block's data is not read, so the line is refused; a container's contents are a `loot` fill. It declares no unit."
+}

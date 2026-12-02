@@ -1,0 +1,21 @@
+{
+  "code": "DW0311",
+  "patch": [
+    {
+      "doc": "content/function/works/offer.mcfunction",
+      "op": "add",
+      "value": "# Behind a test the engine does not read: a lily pad that may come at any time, which a member may set on any water.\nexecute if entity @a run give @a minecraft:lily_pad 1\n"
+    },
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/quests/3/on_objective_complete/obj~1enter-the-works/-",
+      "value": {
+        "function": "works/offer",
+        "type": "run"
+      }
+    }
+  ],
+  "units": [],
+  "why": "The works may hand a lily pad behind a test the engine does not read. A member who holds one may set it on any water from world load on, so the cell over every water cell the party swims may hold it, and a swimmer cannot surface there: the hall's pool, swum on the first leg, is refused. The `site-plan` overlay, which the party swims nowhere, holds the same line. It declares no unit."
+}

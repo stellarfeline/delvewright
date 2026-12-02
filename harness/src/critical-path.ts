@@ -157,9 +157,16 @@ import type { GateTerm } from "./death-loop.ts";
  *   the play as granted, never performed. A format-20 bot would refuse the
  *   kind.
  *
+ * * `22` — a `when` step carries `sets` (spec-0148 §7.2): each block the
+ *   party sets for its condition, in order — `{cell, block, input, property,
+ *   value, hold, stand?}`. The harness makes each `use` and `shot` from its
+ *   `stand`, then goes to the step's own stand and makes a value that
+ *   `lapses` from there; a `touch` is the stand itself. A format-21 bot would
+ *   refuse the key.
+ *
  * Rebuild the delve with a current `delvec` to produce a supported path.
  */
-export const CRITICAL_PATH_FORMAT_VERSION = 21;
+export const CRITICAL_PATH_FORMAT_VERSION = 22;
 
 /**
  * One census a step is gated on (spec-0134 §1): the datum, its scoreboard
@@ -805,8 +812,36 @@ export interface WhenStep extends PresentationMarkers, Pursued {
   readonly stand?: Vec3Tuple;
   /** The box the condition's places share, inclusive corners. */
   readonly place?: { readonly lo: Vec3Tuple; readonly hi: Vec3Tuple };
+  /** Each block the party sets for the condition, in order (spec-0148 §7.2). */
+  readonly sets: readonly EntrySet[];
   /** Cross-area teleport destination on completion, if any (gap 8). */
   readonly transport?: Transport;
+}
+
+/** The inputs a `when` step's block is set by (spec-0148 §7.2). */
+export const ENTRY_INPUTS = ["use", "touch", "shot"] as const;
+
+/**
+ * spec-0148 §7.2: one block a `when` step sets — its cell, the block, the
+ * input the party makes there, the property and the value it sets, and how
+ * the value holds (`stays`, `while`, `lapses=<ticks>`). A `use` or a `shot`
+ * names the `stand` it is made from, except a value that lapses on a step
+ * with a place, which is made from the step's own stand; a `touch` names
+ * none — standing in the step's place is the act.
+ */
+export interface EntrySet {
+  readonly cell: Vec3Tuple;
+  readonly block: string;
+  readonly input: (typeof ENTRY_INPUTS)[number];
+  readonly property: string;
+  readonly value: string;
+  readonly hold: string;
+  readonly stand?: Vec3Tuple;
+  /**
+   * A `shot`'s point to loose through: the centre of the face it lands on,
+   * where the block reads the value from (the build's proof of the arc).
+   */
+  readonly aim?: readonly [number, number, number];
 }
 
 /**
@@ -1126,6 +1161,60 @@ function requirePos(
 }
 
 /** A named `[x, y, z]` field, same coordinate shape as `pos`. */
+/**
+ * spec-0148 §7.2: a `when` step's `sets` — every row's keys known, its input
+ * one of {@link ENTRY_INPUTS}, its hold `stays`, `while` or `lapses=<ticks>`;
+ * a `touch` names no stand, a `use` or a `shot` names one unless its value
+ * lapses on a step with a place.
+ */
+function parseEntrySets(obj: Record<string, unknown>, pointer: string, placed: boolean): EntrySet[] {
+  const raw = obj["sets"];
+  if (!Array.isArray(raw)) {
+    fail(`${pointer}/sets`, `must be an array of the blocks the step sets, got ${describe(raw)}`);
+  }
+  return (raw as unknown[]).map((row, k) => {
+    const at = `${pointer}/sets/${k}`;
+    if (typeof row !== "object" || row === null || Array.isArray(row)) {
+      fail(at, `must be an object, got ${describe(row)}`);
+    }
+    const r = row as Record<string, unknown>;
+    rejectUnknownKeys(r, ["cell", "block", "input", "property", "value", "hold", "stand", "aim"], at);
+    const cell = requireVec3(r, "cell", at);
+    const block = requireString(r, "block", at);
+    const input = requireString(r, "input", at);
+    if (!(ENTRY_INPUTS as readonly string[]).includes(input)) {
+      fail(`${at}/input`, `must be one of ${ENTRY_INPUTS.join(", ")}, got ${JSON.stringify(input)}`);
+    }
+    const property = requireString(r, "property", at);
+    const value = requireString(r, "value", at);
+    const hold = requireString(r, "hold", at);
+    if (!/^(stays|while|lapses=[0-9]+)$/.test(hold)) {
+      fail(`${at}/hold`, `must be \`stays\`, \`while\` or \`lapses=<ticks>\`, got ${JSON.stringify(hold)}`);
+    }
+    const hasStand = r["stand"] !== undefined;
+    const fromStepStand = hold.startsWith("lapses=") && placed;
+    if (input === "touch" && hasStand) {
+      fail(`${at}/stand`, "a touch is made by standing in the step's place, and names no stand");
+    }
+    if (input !== "shot" && r["aim"] !== undefined) {
+      fail(`${at}/aim`, `only a shot is loosed through a point; a ${input} names none`);
+    }
+    if (input !== "touch" && !hasStand && !fromStepStand) {
+      fail(`${at}/stand`, `a ${input} names the stance the compiler proved it is made from`);
+    }
+    return {
+      cell,
+      block,
+      input: input as EntrySet["input"],
+      property,
+      value,
+      hold,
+      ...(hasStand ? { stand: requireVec3(r, "stand", at) } : {}),
+      ...(input === "shot" ? { aim: requireVec3(r, "aim", at) } : {}),
+    };
+  });
+}
+
 function requireVec3(
   obj: Record<string, unknown>,
   key: string,
@@ -2132,7 +2221,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
     case "when": {
       rejectUnknownKeys(
         obj,
-        ["action", "objective", "trigger", "items", "hand", "pos", "stand", "place", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
+        ["action", "objective", "trigger", "items", "hand", "pos", "stand", "place", "sets", "transport", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
         pointer,
       );
       if ((obj["objective"] === undefined) === (obj["trigger"] === undefined)) {
@@ -2176,12 +2265,14 @@ function parseStepBody(value: unknown, pointer: string): Step {
         }
         where = { pos: requirePos(obj, pointer), stand, place: { lo, hi } };
       }
+      const sets = parseEntrySets(obj, pointer, placed);
       return {
         action: "when",
         ...waits,
         items: items as string[],
         hand: hand as string | null,
         ...(where ?? {}),
+        sets,
         ...transportFields(obj, pointer),
         ...presentationFields(obj, pointer),
       };

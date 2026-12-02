@@ -81,7 +81,15 @@ use crate::compiler::stake::StakeTable;
 /// boundary its death is walked at and the mouth walked to. A v5 bot reading a
 /// v6 plan would pick the boundary by what its pathfinder found live, which
 /// differs from run to run.
-pub const DEATH_PLAN_FORMAT_VERSION: u32 = 6;
+///
+/// Version 7 gives every `lethal_volumes[]` row `dealt_by` (spec-0148 §10):
+/// `engine` where the engine kills whatever enters, `content` where the
+/// engine kills nobody and the campaign's own line does the harm, which may
+/// or may not kill. The bot keeps out of both, and walks into only an
+/// `engine` volume to die there; a v6 bot reading a v7 plan would wait on a
+/// kill the engine never makes, in a volume where whether a body dies is
+/// the content's.
+pub const DEATH_PLAN_FORMAT_VERSION: u32 = 7;
 
 /// What the bot tier will be able to examine — counted at build time, so a reader
 /// of the artifact alone can tell an empty contract from a proven one.
@@ -447,6 +455,7 @@ pub fn build(
                 "message": english,
                 "message_key": key,
                 "damage_type": v.damage_type.id(),
+                "dealt_by": if v.dealt_by_content() { "content" } else { "engine" },
                 "gate": {
                     "terms": v
                         .staged

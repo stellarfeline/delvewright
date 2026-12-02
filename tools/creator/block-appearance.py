@@ -145,25 +145,17 @@ TINTED_EXACT = {
     "minecraft:lily_pad",
 }
 
-# Blocks that fall when unsupported (vanilla `FallingBlock`). NOT a second
-# opinion: this is the set `crates/delvec/src/compiler/assembled.rs::is_falling_block`
-# owns for `DW0313`, and `tools/tests/test_block_appearance.py` reads that
-# function's own source and fails if the two ever disagree — so the palette layer
-# cannot drift into a private gravity model.
-GRAVITY_EXACT = {
-    "minecraft:sand",
-    "minecraft:red_sand",
-    "minecraft:gravel",
-    "minecraft:anvil",
-    "minecraft:chipped_anvil",
-    "minecraft:damaged_anvil",
-    "minecraft:dragon_egg",
-}
-GRAVITY_SUFFIXES = ("_concrete_powder",)
+# Blocks that fall when unsupported. NOT a second opinion: the engine's one
+# answer (`crates/delvec/src/compiler/assembled.rs::is_falling_block`, read by
+# `DW0313`), asked of the tables it reads through `tools/lib/falling.py`, which
+# `tools/tests/test_block_appearance.py` holds to that function's own source —
+# so the palette layer cannot drift into a private gravity model.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import falling  # noqa: E402
 
 
 def is_gravity(block_id: str) -> bool:
-    return block_id in GRAVITY_EXACT or block_id.endswith(GRAVITY_SUFFIXES)
+    return falling.is_falling(block_id)
 
 
 def is_tinted(block_id: str) -> bool:

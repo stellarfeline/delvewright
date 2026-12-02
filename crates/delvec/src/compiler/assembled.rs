@@ -224,26 +224,28 @@ pub fn is_waterloggable(name: &str) -> bool {
 }
 
 /// Whether a block falls under gravity when the cell below cannot support it
-/// (vanilla `FallingBlock`). In the delve's void world such a block, placed
+/// (vanilla `Fallable`). In the delve's void world such a block, placed
 /// unsupported by `/place template`, drops out of the world and leaves air — so
 /// the assembled-world model must not treat it as permanent floor.
 ///
-/// Deliberately excludes `pointed_dripstone` and `scaffolding`: those attach
-/// upward / by support-distance rather than resting on the block directly below,
-/// so the "supported from below" settling rule here does not model them — a cave
-/// generator hangs dripstone *stalactites* from the ceiling, and this rule must
-/// never mistake a ceiling-hung block for an unsupported one and delete it.
+/// **One answer with the behaviour table**: a block whose measured `self`
+/// row says `falls` (`blockshape::block_self`) and that needs no neighbour to
+/// stand (`support-1.21.11.tsv` reads it `free`). A `falls` block that needs a
+/// support — `pointed_dripstone`, which hangs from a ceiling or stands on a
+/// floor and falls only when that support goes — is the break closure's
+/// (`mayhold`, a supported block may leave its cell when its support goes),
+/// never this settling rule's; `scaffolding` holds no `falls` row. The
+/// archaeology blocks `suspicious_sand` and `suspicious_gravel` are `Fallable`
+/// and `free`, and fall.
 ///
-/// Gravity is a world fact, not a block-shape fact, so it stays here rather than
-/// travelling to [`delvewright_dsl::blockshape`] with the collision table.
+/// Gravity is a world fact, not a block-shape fact, so the rule stays here;
+/// `mayhold`'s fall closure reads it too.
 pub fn is_falling_block(name: &str) -> bool {
-    let id = bare_id(name);
-    // NB: `suspicious_sand`/`suspicious_gravel` are brushable archaeology blocks,
-    // NOT `FallingBlock` — they stay put, so they are deliberately excluded.
-    matches!(
-        id,
-        "sand" | "red_sand" | "gravel" | "anvil" | "chipped_anvil" | "damaged_anvil" | "dragon_egg"
-    ) || id.ends_with("_concrete_powder")
+    delvewright_dsl::blockshape::block_self(name).falls
+        && matches!(
+            delvewright_dsl::support::needs(name),
+            Some(delvewright_dsl::support::Needs::Free)
+        )
 }
 
 /// Inclusive cell iterator over a region given two (possibly unordered) corners.
@@ -2360,11 +2362,20 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
         if k.waterloggable {
             waterloggable.insert(cell);
         }
-        // A waterlogged block's cell holds a real water source that spreads into
-        // its air neighbours — seed the flood from it, then classify
-        // the host block normally below (the cell itself stays occupied).
-        if k.waterlogged {
+        // What the block does to a flood ([`StateClass::flood_role`], the one
+        // reading the closure of a written fluid takes too, `mayhold::close`):
+        // a waterlogged block's cell holds a real water source that spreads
+        // into its air neighbours, and its host block is classified normally
+        // below (the cell itself stays occupied).
+        let role = k.flood_role();
+        if role.dams {
+            barriers.insert(cell);
+        }
+        if let Some(lava) = role.source {
             sources.insert(cell);
+            if lava {
+                lava_sources.insert(cell);
+            }
         }
         if k.material != delvewright_dsl::metrics::body::Material::Plain {
             material.insert(cell, k.material);
@@ -2378,22 +2389,16 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
             Collision::Fluid => {
                 // Water AND lava: a body stands on neither, so neither is `solid`.
                 // A water-only test dropped lava through to the default and made
-                // a lava surface into floor a route proof walks.
-                sources.insert(cell);
-                if k.lava {
-                    lava_sources.insert(cell);
-                }
+                // a lava surface into floor a route proof walks. Both are flood
+                // sources (`flood_role`, above).
             }
             // A climbable's cell is empty to a body (spec-0099); whether a body in
             // it climbs is `climb_holds`'s to say, below. A ladder dams water —
             // the pinned `FlowingFluid.canHoldAnyFluid` lists `LADDER` among the
             // blocks no fluid enters — and a vine does not: water flows into its
             // cell, and the flooded cell is then no climb.
-            Collision::Climbable => {
-                if k.ladder {
-                    barriers.insert(cell);
-                }
-            }
+            // (`flood_role`, above).
+            Collision::Climbable => {}
             // A pressure plate / tripwire / carpet / candle / torch / thin snow
             // drift is walkable floor decoration, not an obstacle — leave its
             // cell passable so the trap-trigger cell stays on the walkable path
@@ -2401,25 +2406,21 @@ pub fn occupancy_over(blocks: &BlockMap, open_gates: &BTreeSet<[i32; 3]>) -> Occ
             // Air reaches this arm too, and its cell is likewise not a floor.
             Collision::Air | Collision::Thin(_) => {}
             Collision::OpensByHand => {
-                barriers.insert(cell);
                 if !open_gates.contains(&cell) {
                     use_gates.insert(cell); // closed: passable-with-use
                 } // open: a passable threshold (still dams water)
             }
             Collision::TallBarrier => {
-                barriers.insert(cell);
                 tall.insert(cell);
             }
             // A leaf that tips a body off stops a body and catches a fall, as a
             // full cube does; whether a body rests on it is the nav model's
             // standing rule, which reads `tipping`.
             Collision::Tips => {
-                barriers.insert(cell);
                 solid.insert(cell);
                 tipping.insert(cell);
             }
             class @ (Collision::PartialFloor(_) | Collision::FullCube) => {
-                barriers.insert(cell);
                 solid.insert(cell);
                 if let Collision::PartialFloor(h) = class {
                     partial.insert(cell, h);
@@ -2496,7 +2497,50 @@ struct StateClass {
     footprint: Option<delvewright_dsl::blockshape::Footprint16>,
 }
 
+/// **What a block state does to a flood**: whether it dams one (water never
+/// enters its cell), and whether its cell is a flood source — `Some(true)` for
+/// lava, `Some(false)` for water or a waterlogged block. The one reading the
+/// assembled occupancy ([`occupancy_over`]) and the closure of what a cell
+/// may hold (`mayhold::close`, spec-0148 §6.2) take, so the two cannot
+/// disagree about which blocks a fluid passes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FloodRole {
+    /// Water does not enter the cell: every block that occupies its cell —
+    /// a full cube, a partial floor, a fence or wall, a gate (open or
+    /// closed), a tipping leaf — and a ladder (`FlowingFluid.canHoldAnyFluid`
+    /// lists `LADDER`).
+    pub(crate) dams: bool,
+    /// The cell holds a fluid that flows: `Some(true)` for lava.
+    pub(crate) source: Option<bool>,
+}
+
+/// [`FloodRole`] of one block state.
+pub(crate) fn flood_role(name: &str) -> FloodRole {
+    StateClass::of(name).flood_role()
+}
+
 impl StateClass {
+    /// [`FloodRole`] of the state.
+    fn flood_role(&self) -> FloodRole {
+        let dams = match self.collision {
+            Collision::Climbable => self.ladder,
+            Collision::OpensByHand
+            | Collision::TallBarrier
+            | Collision::Tips
+            | Collision::PartialFloor(_)
+            | Collision::FullCube => true,
+            Collision::Air | Collision::Thin(_) | Collision::Fluid => false,
+        };
+        let source = if self.collision == Collision::Fluid {
+            Some(self.lava)
+        } else if self.waterlogged {
+            Some(false)
+        } else {
+            None
+        };
+        FloodRole { dams, source }
+    }
+
     fn of(name: &str) -> StateClass {
         use delvewright_dsl::blockshape as bs;
         let collision = collision_class(name);
@@ -3562,6 +3606,39 @@ mod tests {
                 ([2, 0, 0], "minecraft:stone".to_string(), None),
             ]
         );
+    }
+
+    /// **The settling rule and the table's `falls` column are one answer**:
+    /// over every block of the pinned registry, a block settles exactly when
+    /// its `self` row falls and it needs no support; the blocks the table
+    /// reads `falls` and the rule does not settle are named.
+    #[test]
+    fn the_settling_rule_is_the_tables_falls_where_nothing_holds_it() {
+        let reg = delvewright_dsl::blocks::BlockRegistry::v1_21_11();
+        let mut falls = 0;
+        let mut settled = Vec::new();
+        let mut supported = Vec::new();
+        for id in reg.ids() {
+            if !delvewright_dsl::blockshape::block_self(id).falls {
+                assert!(!is_falling_block(id), "{id}");
+                continue;
+            }
+            falls += 1;
+            if is_falling_block(id) {
+                settled.push(id.to_string());
+            } else {
+                supported.push(id.to_string());
+            }
+        }
+        println!(
+            "falls: {falls} block(s) of {}; {} settle, {} held by a support: {supported:?}",
+            reg.ids().count(),
+            settled.len(),
+            supported.len()
+        );
+        assert_eq!(supported, ["minecraft:pointed_dripstone"]);
+        assert!(settled.contains(&"minecraft:suspicious_sand".to_string()));
+        assert!(!is_falling_block("minecraft:scaffolding"));
     }
 
     #[test]

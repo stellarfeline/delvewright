@@ -298,3 +298,54 @@ fn every_emitted_drop_guard_is_exactly_one_of_the_plan_s_alternatives() {
         "every one of the three drop effects is bound: {fire}"
     );
 }
+
+/// **Each volume names who deals its harm** (spec-0148 §10, format 7): the
+/// gallery's built plan carries `dealt_by` on every lethal volume, and it is
+/// the document's own `dealt_by` — `engine` where it is written or left out,
+/// `content` where the campaign's line harms — so the bot walks into only a
+/// volume the engine kills in. The binding: the gallery declares volumes of
+/// both dealers.
+#[test]
+fn every_volume_of_the_death_plan_names_who_deals_its_harm() {
+    let out = common::gallery_primary_built();
+    let plan: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("validation/death-plan.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        plan["format_version"],
+        delvec::compiler::deathplan::DEATH_PLAN_FORMAT_VERSION
+    );
+    let quests: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(common::repo_root().join("gallery/quests.json")).unwrap(),
+    )
+    .unwrap();
+    let declared: BTreeMap<String, String> = quests["content"]["lethal_volumes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            (
+                v["id"].as_str().unwrap().to_string(),
+                v["dealt_by"].as_str().unwrap_or("engine").to_string(),
+            )
+        })
+        .collect();
+    let exported: BTreeMap<String, String> = plan["lethal_volumes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            (
+                v["id"].as_str().unwrap().to_string(),
+                v["dealt_by"]
+                    .as_str()
+                    .expect("every row names its dealer")
+                    .to_string(),
+            )
+        })
+        .collect();
+    eprintln!("dealt_by per volume: {exported:?}");
+    assert_eq!(exported, declared);
+    assert!(exported.values().any(|d| d == "engine"));
+    assert!(exported.values().any(|d| d == "content"));
+}

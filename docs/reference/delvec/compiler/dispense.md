@@ -4,7 +4,7 @@ The reference page for `crates/delvec/src/compiler/dispense.rs`: a trap's dispen
 
 ## What it resolves
 
-For every trap that declares `effect: {dispense: {item, count}}`, over the assembled world (the edited one when a stage-7 script exists), every runtime write (`sculk::runtime_writes`) and the relight fixtures:
+For every trap that declares `effect: {dispense: {item, count}}`, over the assembled world (the edited one when a stage-7 script exists), every runtime write (`mayhold::runtime_writes`) and the relight fixtures:
 
 - the **socket**: the cell the trap's anchor names as its `dispenser`, which holds a `minecraft:dispenser`;
 - the **facing**: the dispenser's `facing` as the world holds it, else the block's default (`north`);

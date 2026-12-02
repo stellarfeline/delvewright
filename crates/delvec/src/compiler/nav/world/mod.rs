@@ -1582,12 +1582,9 @@ impl World {
     /// against a cell the model floods does not remove the water, it lets the water
     /// back in, so a cleared cell the model already knows is wet stays impassable.
     ///
-    /// The one case this does not model is a clear that *opens* a dry region into
-    /// adjacent water — the model would call the new cells dry and the server would
-    /// flood them. Re-deriving the flood needs the block map, which this collision
-    /// view does not carry; until it does, that campaign's route proof is optimistic
-    /// and the limitation is stated here and in `docs/reference/compiler.md` rather
-    /// than left to be discovered.
+    /// A clear that *opens* a dry region into adjacent water floods it through a
+    /// frame the closure derives over the block map (`mayhold::close`,
+    /// spec-0148 §6.2), which reaches here as a flood, not through this method.
     pub(in crate::compiler::nav) fn with_cleared(&self, extra: &BTreeSet<[i32; 3]>) -> World {
         let mut w = World {
             piece: self.piece,
@@ -1716,7 +1713,11 @@ impl World {
         // over open air runs down and is no pool a body swims (spec-0134 §10).
         let held = |c: &[i32; 3]| {
             let below = [c[0], c[1] - 1, c[2]];
-            extra.contains(&below) || self.solid.contains(&below) || self.is_water(below)
+            // Water a fill may never lay, or that may have run off (`unswum`:
+            // an unforced fill, a frame of a fluid's flow), holds nothing up.
+            (extra.contains(&below) && !unswum.contains(&below))
+                || self.solid.contains(&below)
+                || self.is_water(below)
         };
         let unheld: Vec<[i32; 3]> = extra.iter().filter(|c| !held(c)).copied().collect();
         for c in extra {
@@ -1838,10 +1839,17 @@ impl World {
         // is (impassable) and one thing more (not floor).
         // A holding slab walls like an unforced fill and is never floor
         // (spec-0086 §5.1), so it joins that set here and nowhere else.
-        let walled: BTreeSet<[i32; 3]> = if st.held.is_empty() {
+        // A frame's cells (spec-0148 §5.3) wall the same way: a write inside
+        // it may lay a wall or take the floor at any time.
+        let walled: BTreeSet<[i32; 3]> = if st.held.is_empty() && st.framed.is_empty() {
             st.unforced.clone()
         } else {
-            st.unforced.union(&st.held).copied().collect()
+            st.unforced
+                .iter()
+                .chain(&st.held)
+                .chain(&st.framed)
+                .copied()
+                .collect()
         };
         self.with_cleared(&st.cleared)
             .with_sealed_by(&st.solid, &st.fill_footprints, &st.fill_hides)
@@ -1855,6 +1863,27 @@ impl World {
             .with_staged_lethal(&st.lethal, &st.lethal_regions)
             .with_keep_out(&st.keep_out)
             .with_laid_hurting(&st.laid)
+            .with_thin_floors(&st.floors_laid)
+    }
+
+    /// This world with a thin floor laid in each cell of `floors`, at its top
+    /// in sixteenths: solid, stood on at that top, the proof's premise from
+    /// here on ([`RegionState::frames_open`]). A world with none is returned
+    /// unchanged.
+    fn with_thin_floors(self, floors: &BTreeMap<[i32; 3], u8>) -> World {
+        if floors.is_empty() {
+            return self;
+        }
+        let mut w = self.clone_world();
+        for (c, top) in floors {
+            w.solid.insert(*c);
+            w.partial.insert(*c, *top);
+            w.tall.remove(c);
+            w.use_gates.remove(c);
+            w.flooded.remove(c);
+            w.pinned.insert(*c);
+        }
+        w
     }
 
     /// This world with what each laid write leaves in its cells joined to the

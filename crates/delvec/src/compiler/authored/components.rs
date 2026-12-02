@@ -116,6 +116,50 @@ pub fn class_of(id: &str) -> WriteClass {
     table().get(id).copied().unwrap_or(WriteClass::Any)
 }
 
+/// **What a stack's component key is, to the rules of a stack's components**
+/// (spec-0144 §7): the one judgement of a key that a document's stack
+/// ([`check`]) and a command's stack (an authored `give`, spec-0148 §9) both
+/// take, so one key keeps one answer whichever door wrote it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// Not a component of the pinned registry (`DW1148`).
+    Unknown,
+    /// A fact a typed field of the stack owns, with that field.
+    Owned(&'static str),
+    /// Of a class other than `none` (`DW1149`).
+    Class(WriteClass),
+    /// `custom_data` holding keys under the engine's prefix (`DW1150`).
+    EngineKeys(Vec<String>),
+    /// Admitted.
+    Admitted,
+}
+
+/// **Judge one component key** read by [`key`], with the top-level keys of
+/// its value where it is `custom_data`.
+pub fn verdict(k: &Key, custom_data_keys: &[String]) -> Verdict {
+    if !registry().contains(&k.id) {
+        return Verdict::Unknown;
+    }
+    if let Some((_, field)) = OWNED.iter().find(|(id, _)| *id == k.id) {
+        return Verdict::Owned(field);
+    }
+    let class = class_of(&k.id);
+    if class != WriteClass::None {
+        return Verdict::Class(class);
+    }
+    if k.id == CUSTOM_DATA && !k.removed {
+        let engines: Vec<String> = custom_data_keys
+            .iter()
+            .filter(|key| crate::compiler::reserved::custom_data_key_is_engines(key))
+            .cloned()
+            .collect();
+        if !engines.is_empty() {
+            return Verdict::EngineKeys(engines);
+        }
+    }
+    Verdict::Admitted
+}
+
 /// The pinned component registry.
 fn registry() -> &'static BTreeSet<String> {
     crate::compiler::registry::pinned(REGISTRY).expect("the component registry is vendored")
@@ -203,7 +247,13 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 ));
                 continue;
             }
-            if !registry().contains(&k.id) {
+            let cd_keys: Vec<String> = value
+                .as_object()
+                .into_iter()
+                .flat_map(|o| o.keys().cloned())
+                .collect();
+            let v = verdict(&k, &cd_keys);
+            if v == Verdict::Unknown {
                 let near = nearest(&k.id);
                 d.push(Diagnostic::error(
                     DW_AUTHORED_ID_UNKNOWN,
@@ -218,7 +268,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 ));
                 continue;
             }
-            if let Some((_, field)) = OWNED.iter().find(|(id, _)| *id == k.id) {
+            if let Verdict::Owned(field) = v {
                 d.push(Diagnostic::error(
                     DW_COMPONENT_OWNED_BY_FIELD,
                     at.stage,
@@ -232,8 +282,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 ));
                 continue;
             }
-            let class = class_of(&k.id);
-            if class != WriteClass::None {
+            if let Verdict::Class(class) = v {
                 let row = if table().contains_key(&k.id) {
                     format!("its row in `{TABLE}` classes it `{}`", class.word())
                 } else {
@@ -257,14 +306,8 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
             // spec-0144 §5.3: the engine's mark and the author's `custom_data`
             // are one compound, so a key under the engine's prefix writes the
             // engine's own state.
-            if k.id == CUSTOM_DATA && !k.removed {
-                let engines: Vec<&String> = value
-                    .as_object()
-                    .into_iter()
-                    .flat_map(|o| o.keys())
-                    .filter(|key| crate::compiler::reserved::custom_data_key_is_engines(key))
-                    .collect();
-                for key in &engines {
+            if let Verdict::EngineKeys(engines) = &v {
+                for key in engines {
                     d.push(Diagnostic::error(
                         super::DW_AUTHORED_ENGINE_STATE,
                         at.stage,

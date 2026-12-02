@@ -104,10 +104,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import anvil  # noqa: E402
+import falling  # noqa: E402
 
 CODE = "DW0955"
 
-GRAVITY = {"sand", "red_sand", "gravel", "anvil", "chipped_anvil", "damaged_anvil", "dragon_egg"}
 # The blocks `SpreadingSnowyDirtBlock.randomTick` turns into dirt, or spreads
 # onto dirt as (grass block and mycelium are its two subclasses).
 TURF = {"grass_block", "mycelium"}
@@ -175,8 +175,8 @@ def base(name: str) -> str:
 
 
 def is_gravity(name: str) -> bool:
-    b = base(name)
-    return b in GRAVITY or b.endswith("concrete_powder")
+    """Whether the block falls: the engine's one answer (`tools/lib/falling.py`)."""
+    return falling.is_falling(name)
 
 
 def is_fluid(name: str) -> bool:

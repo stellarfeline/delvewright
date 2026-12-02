@@ -25,13 +25,11 @@
 //!
 //! # Runtime writes: every possible block, at once
 //!
-//! A cell a runtime write may lay a block in — a `fill-region`, a `set-block`,
-//! a `close-gate`, a timed gate, a laid way, a shortcut seal — can hold its
-//! as-placed block or any block any write lays there ([`possible`]). A proof
-//! that reads it judges every one of them at once: a catalyst exists wherever
-//! ANY write may lay one, and `DW1047` reads a cell as every block it may
-//! hold. That is every configuration the derived-world sequence passes through
-//! and every order of its unforced writes besides, so it can only refuse more.
+//! What a cell may hold is the one account of [`crate::compiler::mayhold`]: a
+//! cell a runtime write may lay a block in can hold its as-placed block or any
+//! block any write lays there, and a proof that reads it judges every one of
+//! them at once. A catalyst exists wherever ANY write may lay one, and `DW1047`
+//! reads a cell as every block it may hold.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -40,6 +38,7 @@ use delvewright_dsl::{DwCode, ExitTier};
 
 use crate::compiler::blockstate::BlockMap;
 use crate::compiler::failure::Failure;
+use crate::compiler::mayhold::Write;
 use crate::compiler::nav::{Footprint, World};
 use crate::compiler::plan::Plan;
 
@@ -138,75 +137,6 @@ pub fn sculk_kind(name: &str) -> Option<Sculk> {
     }
 }
 
-/// One runtime write a cell may receive: the inclusive box, the block it lays,
-/// and what to call it in a message.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Write {
-    /// The inclusive world box (any corner order).
-    pub region: ([i32; 3], [i32; 3]),
-    /// The block the write lays.
-    pub block: String,
-    /// The write, in words: the verb and its document path.
-    pub label: String,
-}
-
-impl Write {
-    fn contains(&self, c: [i32; 3]) -> bool {
-        let (a, b) = self.region;
-        (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i]))
-    }
-
-    pub(crate) fn cells(&self) -> impl Iterator<Item = [i32; 3]> {
-        let (a, b) = self.region;
-        let lo = [a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2])];
-        let hi = [a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])];
-        crate::compiler::assembled::region_cells(lo, hi)
-    }
-}
-
-/// **Every block a runtime write may lay, and where** — every effect that lays
-/// a block, at every root and depth, read through the one resolution the
-/// region model takes ([`crate::compiler::plan::effect_writes`]: a
-/// `fill-region`, a `set-block`, a `close-gate`, a laid way), every laid write
-/// the region model carries (a shortcut seal, a prop), and both phases of every
-/// timed gate. Sorted and deduplicated (ADR-0006). Clears lay air, which no
-/// rule here reads, so they are not carried.
-pub fn runtime_writes(plan: &Plan) -> Vec<Write> {
-    let mut out: BTreeSet<Write> = BTreeSet::new();
-    crate::compiler::plan::for_each_gate_effect(plan.campaign, &mut |site, e| {
-        for (region, _, block) in crate::compiler::plan::effect_writes(e, &plan.anchors, &plan.ways)
-        {
-            if let Some(block) = block {
-                out.insert(Write {
-                    region,
-                    block,
-                    label: format!("`{}` at `{}`", e.verb.tag(), site.path),
-                });
-            }
-        }
-    });
-    for ev in plan.region_events.iter() {
-        if let Some(b) = ev.block() {
-            out.insert(Write {
-                region: ev.region,
-                block: b.to_string(),
-                label: format!(
-                    "a runtime write laying `{b}` at critical-path step {}",
-                    ev.fire_step
-                ),
-            });
-        }
-    }
-    for g in &plan.timed_gates {
-        out.insert(Write {
-            region: g.gate_region,
-            block: g.gate_block.clone(),
-            label: format!("timed gate `{}` closed", g.id),
-        });
-    }
-    out.into_iter().collect()
-}
-
 /// What [`check_rest`] examined.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RestBinding {
@@ -255,72 +185,6 @@ pub fn check_rest(blocks: &BlockMap, writes: &[Write]) -> (RestBinding, Option<F
         }
     }
     (b, first)
-}
-
-/// Every block a cell may hold: the as-placed one (air when the map holds
-/// none), then every block a runtime write may lay there.
-pub(crate) fn possible<'a>(
-    blocks: &'a BlockMap,
-    writes: &'a [Write],
-    c: [i32; 3],
-) -> Vec<(&'a str, String)> {
-    possible_among(blocks, writes.iter(), c)
-}
-
-/// [`possible`] over `writes`, which hold every write whose region holds `c`
-/// in their order (a [`MayHold`] hands it the writes of `c`'s section).
-fn possible_among<'a>(
-    blocks: &'a BlockMap,
-    writes: impl Iterator<Item = &'a Write>,
-    c: [i32; 3],
-) -> Vec<(&'a str, String)> {
-    let mut out = vec![(
-        blocks.get(&c).map_or("minecraft:air", |s| s.as_str()),
-        "in the world as placed".to_string(),
-    )];
-    for w in writes.filter(|w| w.contains(c)) {
-        out.push((w.block.as_str(), format!("laid by {}", w.label)));
-    }
-    out
-}
-
-/// **[`possible`], asked of many cells**: the writes indexed once by the
-/// sections their regions reach, so a cell is asked only of the writes of its
-/// own section, in their order — the answer [`possible`] gives, at a cost
-/// that does not grow with every write the world is built through.
-pub(crate) struct MayHold<'a> {
-    blocks: &'a BlockMap,
-    writes: &'a [Write],
-    by_section: std::collections::HashMap<[i32; 3], Vec<usize>>,
-}
-
-impl<'a> MayHold<'a> {
-    pub(crate) fn new(blocks: &'a BlockMap, writes: &'a [Write]) -> Self {
-        let side = crate::compiler::sections::SIDE;
-        let mut by_section: std::collections::HashMap<[i32; 3], Vec<usize>> =
-            std::collections::HashMap::new();
-        for (i, w) in writes.iter().enumerate() {
-            let (a, b) = w.region;
-            let lo = [0, 1, 2].map(|k| a[k].min(b[k]).div_euclid(side));
-            let hi = [0, 1, 2].map(|k| a[k].max(b[k]).div_euclid(side));
-            for s in crate::compiler::assembled::region_cells(lo, hi) {
-                by_section.entry(s).or_default().push(i);
-            }
-        }
-        MayHold {
-            blocks,
-            writes,
-            by_section,
-        }
-    }
-
-    /// Every block `c` may hold, as [`possible`] answers.
-    pub(crate) fn at(&self, c: [i32; 3]) -> Vec<(&'a str, String)> {
-        let s = c.map(|v| v.div_euclid(crate::compiler::sections::SIDE));
-        let writes = self.writes;
-        let near = self.by_section.get(&s).map_or(&[][..], |v| v.as_slice());
-        possible_among(self.blocks, near.iter().map(|&i| &writes[i]), c)
-    }
 }
 
 /// The six face neighbours of `c`, in the fixed order down, up, north, south,
@@ -538,17 +402,7 @@ pub fn free_body_reach(
     use crate::compiler::plan::FreeBodyKey;
     use crate::compiler::traversal::Traversal;
     use delvewright_dsl::Locomotion;
-    let open = world.without_exclusions();
-    let openable: BTreeSet<[i32; 3]> = blocks
-        .iter()
-        .filter(|(_, n)| delvewright_dsl::blockshape::opens_by_hand(n.as_str()))
-        .map(|(c, _)| c)
-        .collect();
-    let opened = if openable.is_empty() {
-        open
-    } else {
-        open.with_openings_open(&openable)
-    };
+    let opened = free_world(world, blocks);
     let bound = |entity: &str| {
         !matches!(
             Traversal::of_entity(entity).locomotion,
@@ -600,7 +454,124 @@ pub fn free_body_reach(
         };
         out.push((key, reach));
     }
+    // spec-0148 §8.4: a body the content makes that moves, from the place it
+    // is made at.
+    for m in &plan.campaign.made_bodies {
+        if crate::compiler::bodyclass::body_class(&m.entity).moves
+            == crate::compiler::bodyclass::Moves::Still
+        {
+            continue;
+        }
+        let key = FreeBodyKey::Made(crate::compiler::plan::made_key(m));
+        out.push((key, made_reach(plan, &opened, m)));
+    }
     out
+}
+
+/// The world a free body moves in: no exclusion, and every barrier a hand
+/// opens standing open, as the catalyst proof reads it.
+fn free_world(world: &World, blocks: &BlockMap) -> World {
+    let open = world.without_exclusions();
+    let openable: BTreeSet<[i32; 3]> = blocks
+        .iter()
+        .filter(|(_, n)| delvewright_dsl::blockshape::opens_by_hand(n.as_str()))
+        .map(|(c, _)| c)
+        .collect();
+    if openable.is_empty() {
+        open
+    } else {
+        open.with_openings_open(&openable)
+    }
+}
+
+/// **Where a body the content makes may be** (spec-0148 §8.4), in the world
+/// a free body moves in ([`free_world`]): made at its mark, or in any cell of
+/// its function's frame (§5.2); a `still` body there, any other the closure
+/// of [`World::mob_moves`] from there, and everywhere for a climber, a flier,
+/// or a body whose place resolves to no standable cell.
+fn made_reach(plan: &Plan, opened: &World, m: &delvewright_dsl::MadeBody) -> FreeReach {
+    use crate::compiler::traversal::Traversal;
+    use delvewright_dsl::Locomotion;
+    let roots: Vec<[i32; 3]> = match &m.at {
+        Some(at) => plan
+            .point_any(at.anchor.as_str())
+            .map(|p| at.cell(p))
+            .and_then(|c| opened.snap(c, crate::compiler::nav::SNAP_RADIUS))
+            .into_iter()
+            .collect(),
+        None => crate::compiler::authored::frames::frame_cells(plan, &m.within),
+    };
+    if roots.is_empty() {
+        return FreeReach::Everywhere;
+    }
+    let class = crate::compiler::bodyclass::body_class(&m.entity);
+    if class.moves == crate::compiler::bodyclass::Moves::Still {
+        return FreeReach::Cells(roots.into_iter().collect());
+    }
+    if matches!(
+        Traversal::of_entity(&m.entity).locomotion,
+        Locomotion::Climber | Locomotion::Flier
+    ) {
+        return FreeReach::Everywhere;
+    }
+    let fp = crate::compiler::nav::entity_footprint(&m.entity);
+    FreeReach::Cells(closure(roots, |c| opened.mob_moves(c, &fp)))
+}
+
+/// **The frames of every solid body the content makes** (spec-0148 §8.4):
+/// for each body a line makes whose row is `solid`, one frame per cell of
+/// where it may be ([`made_reach`]), laying no block — a body another body
+/// cannot pass through may stand in any of them, so to a walk each is
+/// impassable and no floor, and to the shut model each may be open. A solid
+/// body whose reach nothing bounds is refused (`DW1149`'s build arm), naming
+/// the line: it may block any way of the world.
+pub fn solid_body_frames(
+    plan: &Plan,
+    world: &World,
+    blocks: &BlockMap,
+) -> Result<Vec<crate::compiler::plan::Frame>, crate::compiler::failure::Failure> {
+    let made: Vec<&delvewright_dsl::MadeBody> = plan
+        .campaign
+        .made_bodies
+        .iter()
+        .filter(|m| crate::compiler::bodyclass::body_class(&m.entity).solid)
+        .collect();
+    if made.is_empty() {
+        return Ok(Vec::new());
+    }
+    let opened = free_world(world, blocks);
+    let mut out = Vec::new();
+    for m in made {
+        let FreeReach::Cells(cells) = made_reach(plan, &opened, m) else {
+            return Err(crate::compiler::failure::Failure::new(
+                crate::compiler::authored::DW_AUTHORED_WRITE_REACHES_PROOFS,
+                format!(
+                    "`{}`: the clause makes a `{}`, which the body table \
+                     (`crates/delvec/data/body-classes-1.21.11.tsv`) says is solid, and nothing \
+                     bounds where it may go — it climbs or flies, or its place has no standable \
+                     cell near it — so it may block any way of the world. Make it at a place \
+                     named `{{{{pos:…}}}}` on a floor, or make a body whose row is not solid",
+                    m.line, m.entity
+                ),
+            ));
+        };
+        let label = format!(
+            "where the solid `{}` the content line `{}` makes may stand (spec-0148 §8.4)",
+            m.entity, m.line
+        );
+        for c in cells {
+            out.push(crate::compiler::plan::Frame {
+                region: (c, c),
+                blocks: Vec::new(),
+                label: label.clone(),
+                origin: crate::compiler::plan::FrameOrigin::Body,
+                causes: None,
+            });
+        }
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
 }
 
 impl Listening {
@@ -832,8 +803,13 @@ pub fn check(
     entry: Option<[i32; 3]>,
     wave_seats: &BTreeMap<String, Vec<[i32; 3]>>,
 ) -> Result<SculkBinding, Failure> {
-    let writes = runtime_writes(plan);
-    let (rest, refused) = check_rest(blocks, &writes);
+    // The rest rule judges what a write lays — a block saved mid-click — and
+    // so reads the runtime writes; a state a block comes to hold by itself
+    // (`mayhold::close`) is no block a write saves, and every other proof
+    // here reads it.
+    let laid = crate::compiler::mayhold::runtime_writes(plan);
+    let (rest, refused) = check_rest(blocks, &laid);
+    let writes = crate::compiler::mayhold::account(plan);
     crate::note!(
         "sculk rest: {} acting sculk cell(s) of the assembled world and {} runtime write(s) \
          judged by the one rest rule",
@@ -911,44 +887,6 @@ mod tests {
     }
 
     /// A write that lays a summoning shrieker is the rest rule's.
-    /// `MayHold::at` gives `possible`'s answer: every cell of a box around
-    /// writes that cross section borders, overlap, and lie far apart, asked
-    /// both ways; and a write planted across a border is read on both sides.
-    #[test]
-    fn may_hold_agrees_with_possible() {
-        let blocks = map(&[
-            ([0, 0, 0], "minecraft:stone"),
-            ([15, 15, 15], "minecraft:lever"),
-        ]);
-        let w = |a: [i32; 3], b: [i32; 3], block: &str| Write {
-            region: (a, b),
-            block: block.to_string(),
-            label: format!("{block} {a:?}"),
-        };
-        let writes = vec![
-            w([14, 14, 14], [17, 17, 17], "minecraft:redstone_wire"),
-            w([16, 0, 0], [-1, 0, 0], "minecraft:stone"),
-            w([15, 15, 15], [15, 15, 15], "minecraft:oak_door"),
-            w([40, -3, 40], [40, -3, 40], "minecraft:lever"),
-            w([-17, 2, 3], [-15, 2, 3], "minecraft:dispenser"),
-        ];
-        let may = MayHold::new(&blocks, &writes);
-        let mut asked = 0;
-        let mut laid = 0;
-        for c in crate::compiler::assembled::region_cells([-18, -4, -1], [41, 18, 41]) {
-            let (a, b) = (may.at(c), possible(&blocks, &writes, c));
-            assert_eq!(a, b, "{c:?}");
-            asked += 1;
-            laid += b.len() - 1;
-        }
-        eprintln!("{asked} cell(s) asked, {laid} write(s) found over them");
-        assert_eq!(
-            laid,
-            64 + 18 + 1 + 1 + 3,
-            "every write's every cell is found"
-        );
-    }
-
     #[test]
     fn a_write_laying_a_summoning_shrieker_is_judged_at_rest() {
         let w = Write {

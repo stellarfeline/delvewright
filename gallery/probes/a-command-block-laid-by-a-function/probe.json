@@ -1,0 +1,12 @@
+{
+  "code": "DW0731",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# A command block laid by a line.\nsetblock {{pos:anchor/works-urn}} minecraft:command_block\n"
+    }
+  ],
+  "units": [],
+  "why": "A function sets a command block by the urn. A block that runs commands is refused wherever it is laid, in a piece or by a line. It declares no unit."
+}

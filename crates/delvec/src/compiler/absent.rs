@@ -128,6 +128,15 @@ pub const SERVED: &[Site] = &[
         matches: |name, _| name == crate::compiler::emit::CONDITION_TICK_FN,
     },
     Site {
+        site: "caught by a hazard",
+        rule: "a volume the content deals (spec-0148 §10) takes its tag off every member \
+               present and gives it to each one inside, on every tick, straight after the \
+               condition tick (`lethal_<id>_caught`): a member who arrives is read from their \
+               first tick, and one who left carries a tag no line of the content can act on \
+               while they are away, cleared on that same first tick",
+        matches: |name, _| name.starts_with("lethal_") && name.ends_with("_caught"),
+    },
+    Site {
         site: "health bar",
         rule: "a fight's bar is drawn for the players within its range on every refresh \
                (`hb_<key>`, from the tick): a member who arrives is reached on the next one",

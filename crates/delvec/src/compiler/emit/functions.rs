@@ -394,6 +394,15 @@ pub(super) fn emit_functions(
             cell[0], cell[2], cell[0], cell[2],
         ));
     }
+    // spec-0148 §4.1: the columns every block a campaign's own line writes,
+    // held for the session like a strike's chunk — a `setblock` or a `fill`
+    // into a chunk nothing loads writes nothing. Empty for a campaign whose
+    // content writes no block → setup byte-identical.
+    for (min, max) in plan.authored.bounds() {
+        setup.extend(crate::compiler::commands::forceload_add_lines(
+            min[0], min[2], max[0], max[2],
+        ));
+    }
     // **The ground goes down before any template** — each area's own mass (a
     // derived blockout's region writes, spec-0049 §5), in the order the
     // compile-time model applies it (`crate::compiler::assembled::placed_blocks`):
@@ -880,6 +889,10 @@ pub(super) fn emit_functions(
     // spec-0145 §3: the condition tick first, before every other reader of
     // the tick. Empty for a campaign that declares no condition.
     let mut tick: Vec<String> = condition::condition_tick_call(plan);
+    // spec-0148 §10: the membership of every volume the content deals, after
+    // the condition tick its gate may read and before every function the story
+    // runs. Empty for a campaign that declares none.
+    tick.extend(caught_tick(plan));
     // The ground's chunk gate first, while `#placed` is 3 (only a campaign with
     // mass sets it). Then the placement retry loop: until every sentinel
     // verifies, re-place and re-check each tick (idempotent). Gated on

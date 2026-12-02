@@ -114,6 +114,15 @@ const SURFACE: &[(&str, &str, Kind)] = &[
         NotPlayerVisible("why an edit batch exists; machine-ignored authoring context (spec-0017)"),
     ),
     ("EditFrame", "kind", Machine),
+    // spec-0148 §5.2: a declared frame names a function's file and the
+    // blocks it may lay, and carries the author's note.
+    ("Frame", "function", Reference),
+    ("Frame", "lays", Reference),
+    (
+        "Frame",
+        "note",
+        NotPlayerVisible("why a frame is declared; read by nothing (spec-0148 §5.2)"),
+    ),
     ("Happening", "subject", Reference),
     (
         "Happening",
@@ -245,6 +254,7 @@ const SURFACE: &[(&str, &str, Kind)] = &[
     ("PotionContents", "color", Reference),
     ("PotionContents", "potion", Reference),
     ("PotionEffect", "effect", Reference),
+    ("PlaceRef", "place", Reference),
     ("Prop", "block", Reference),
     ("PlaceSubject", "place", Reference),
     ("Pulse", "place", Reference),

@@ -1,0 +1,27 @@
+{
+  "code": "DW1173",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/frames/-",
+      "value": {
+        "function": "works/open-vault",
+        "within": [
+          {
+            "region": {
+              "anchor": "anchor/works-vault",
+              "extent": [
+                1,
+                0,
+                1
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "units": [],
+  "why": "A second frame is declared over the function that opens the vault, whose one line fills a named box: a frame that covers no line bounds nothing, and is refused as a declared thing that binds nothing. It declares no unit."
+}

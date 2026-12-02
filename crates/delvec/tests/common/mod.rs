@@ -325,6 +325,18 @@ fn gallery_point_at(dir: &Path, overlay: Option<&str>) -> PathBuf {
     }
     if let Some(name) = overlay {
         copy_dir_all(&gallery.join("overlays").join(name), dir);
+        // The primary's `content/` the overlay names in `content_drops` is
+        // not its campaign's (`tools/ci/gallery_domain.py`, the one reading).
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("overlay.json")).unwrap()).unwrap();
+        for d in manifest["content_drops"].as_array().into_iter().flatten() {
+            let at = dir.join("content").join(d.as_str().unwrap());
+            if at.is_dir() {
+                std::fs::remove_dir_all(&at).unwrap();
+            } else {
+                std::fs::remove_file(&at).unwrap();
+            }
+        }
         let _ = std::fs::remove_file(dir.join("overlay.json"));
     }
     let pieces = dir.with_extension("generator-out");
