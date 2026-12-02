@@ -1116,7 +1116,7 @@ The compiler writes each step a verb makes by hand as the inputs a player's clie
 | `trigger:use-item` | the spyglass raised on the cabin roof (`trigger/sight-the-exit`) |
 | `expire:seat` | the floating crate's clock, waited out in the boat (`obj/open-the-crate`, its lapsed world) |
 
-The other forms are the hall's walks, presses, shots, rides and conditions described above. Each element above is load-bearing: take its flag off the task that waits on it, or its limit off the crate, and the form's count on the `perform binding:` line falls by one.
+The other forms are the hall's walks, presses, shots, rides and conditions described above. Each element above is load-bearing: take it out — the flag off the task that waits on it, the sill's trigger with its flag (left alone, a plate every walk crosses that fires a flag nothing waits on is `DW0311`), the tide post's task, or the crate's limit — and its form's count on the `perform binding:` line falls to zero on every path.
 
 ## Why the jobs gate
 
