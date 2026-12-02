@@ -269,7 +269,21 @@ export const methods = {
       },
       log: (line) => process.stderr.write(`${line}\n`),
     };
-    const record: PerformRecord = await runPerform(host, step, this.currentStep);
+    // The hand the step found is given back after it (spec-0150 §2, as amended
+    // in round 4): a step's empty hand is its own input, and a selected empty
+    // slot left behind takes the next stack the body picks up into the main
+    // hand, a state no step after it states.
+    const heldBefore = (this.requireBot() as unknown as { quickBarSlot?: number }).quickBarSlot;
+    let record: PerformRecord;
+    try {
+      record = await runPerform(host, step, this.currentStep);
+    } finally {
+      const bot = this.requireBot() as unknown as { quickBarSlot?: number; setQuickBarSlot(n: number): void };
+      if (heldBefore !== undefined && bot.quickBarSlot !== heldBefore) {
+        bot.setQuickBarSlot(heldBefore);
+        process.stderr.write(`[perform] ${label}: the hand given back to hotbar slot ${heldBefore}\n`);
+      }
+    }
     this.performRecords.push(record);
     process.stderr.write(
       `[perform] ${label}: ${record.verdict}` +
