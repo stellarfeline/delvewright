@@ -77,7 +77,6 @@ export interface PerformBot<I = unknown> {
   equip(item: I, destination: "hand"): Promise<void>;
   lookAt(point: Vec3Like, force?: boolean): Promise<void>;
   setControlState(control: "sneak" | "jump", state: boolean): void;
-  waitForTicks(ticks: number): Promise<void>;
   readonly _client: {
     write(name: string, params: Record<string, unknown>): void;
     on(event: "acknowledge_player_digging", listener: (packet: { sequenceId: number }) => void): unknown;
@@ -190,10 +189,10 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
   return `the server holds the body in ${JSON.stringify(cell)}`;
 }
 
-/** Turn to the aim, forced, and give the turn one physics tick to be sent. */
+/** Turn to the aim, forced, and give the turn one game tick of the server's clock to be sent and taken. */
 async function turn(ctx: PerformContext, aim: Vec3Like): Promise<void> {
   await ctx.bot.lookAt(aim, true);
-  await ctx.bot.waitForTicks(1);
+  await ctx.channel.waitForGameTicks(1, "the turn to the aim");
 }
 
 /** Read the server's rotation of the body against the aim: within one degree, or the step fails as `input`. */
@@ -226,7 +225,7 @@ async function setHand(ctx: PerformContext, match: string | undefined): Promise<
     const free = slotFound(s2, slots, 9);
     if (free === undefined) return fail("input", "the hand cannot be emptied: no hotbar slot is empty");
     ctx.bot.setQuickBarSlot(free.n);
-    await ctx.bot.waitForTicks(1);
+    await ctx.channel.waitForGameTicks(1, "the empty hand's selection");
     const s3 = nextSerial();
     const back = await ask(ctx, [emptyHandQuestion(s3)], "whether the hand is empty");
     if (!said(s3, "hand", back)) fail("input", `the server's main hand is not empty after selecting hotbar slot ${free.n}`);
@@ -249,7 +248,7 @@ async function setHand(ctx: PerformContext, match: string | undefined): Promise<
     await ctx.bot.equip(item, "hand");
     by = "inventory";
   }
-  await ctx.bot.waitForTicks(1);
+  await ctx.channel.waitForGameTicks(1, `the hand set to ${match}`);
   const s3 = nextSerial();
   const back = await ask(ctx, [handQuestion(s3, match)], `whether the hand holds ${match}`);
   if (!said(s3, "hand", back)) fail("input", `the server's main hand does not hold ${match} after setting it`);
@@ -537,16 +536,16 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       const held = input.held!;
       bot.setControlState("sneak", held);
       state.sneaking = held;
-      await bot.waitForTicks(2);
+      await ctx.channel.waitForGameTicks(2, `the sneak set to ${held}`);
       if (!(await readSneak(ctx, held))) fail("input", `the server's sneaking flag of the body is not ${held}`);
       return { do: "sneak", ends: word, reading: `the server's sneaking flag of the body is ${held}` };
     }
     case "jump": {
       if (!bot.entity.onGround) fail("input", "the body is not on the ground to jump from");
       bot.setControlState("jump", true);
-      await bot.waitForTicks(1);
+      await ctx.channel.waitForGameTicks(1, "the jump held");
       bot.setControlState("jump", false);
-      return { do: "jump", ends: word, reading: "one jump queued for one physics tick" };
+      return { do: "jump", ends: word, reading: "one jump held for one game tick of the server's clock" };
     }
     case "drop": {
       const hand = await setHand(ctx, input.match!);
@@ -554,7 +553,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       const item = itemOnly(input.match!);
       const before = await countOf(ctx, input.match!, `the count of ${input.match}`);
       writeDrop(bot, input.all === true);
-      await bot.waitForTicks(2);
+      await ctx.channel.waitForGameTicks(2, "the drop");
       const after = await countOf(ctx, input.match!, `the count of ${input.match}`);
       // One: the body holds one fewer. All: fewer, and the hand holds none of it.
       let want = after === before - 1;

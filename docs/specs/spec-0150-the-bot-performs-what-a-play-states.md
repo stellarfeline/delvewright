@@ -26,7 +26,7 @@ To **perform** a step is to make the input it names the way a player's client ma
 |---|---|---|---|---|
 | `go`, on foot | none | the harness's walker over the leg the build proved (`walkTo` over `bot.pathfinder`), crouched while a `sneak` is held | the server holds the body in the `stand` cell | performed |
 | `go`, aboard | the server seats the body on the vehicle | the ride's drive along `medium` at `rate`: `vehicle_move`, one a server tick, as the `ride` step drives today, and no `player_input`; a cart is waited for on its rails | the server seats the body on the vehicle at the last medium cell | performed |
-| `look` | none | `bot.lookAt(aim, true)`, then one physics tick | the server's rotation of the body points at `aim` within one degree | performed |
+| `look` | none | `bot.lookAt(aim, true)`, then one game tick of the server's clock | the server's rotation of the body points at `aim` within one degree | performed |
 | `hold` | the stack the step's `match` names is found by asking the server slot by slot | `bot.equip(stack, "hand")`: `held_item_slot` for a hotbar stack, clicks on the player's own inventory for any other, which the row records | `match` holds of the main hand, asked of the server | performed |
 | `use-item` | the hand as `hold` leaves it; the body turned to `facing` where the step has one | `use_item {hand: 0, sequence, rotation}`, written by the performer; with `for`, `block_dig {status: 5}` once `for` game ticks have passed on the server's clock | the acknowledgement of `sequence` | received |
 | `use-block` | the stance reached; the hand set (`with`, or an empty hotbar slot selected); the body turned to `aim`; the client's own pick from the eye meets `face` of the target cell first | `block_place {hand: 0, location, direction, cursor, insideBlock: false, worldBorderHit: false, sequence}`, written by the performer, the cursor `aim` less the cell | the acknowledgement of `sequence` | received |
@@ -36,7 +36,7 @@ To **perform** a step is to make the input it names the way a player's client ma
 | `dismount` | the server seats the body | `player_input {shift: true}`, eight game ticks, `player_input {shift: false}`, written by the performer | the server seats the body on nothing, and has placed it | performed |
 | `sneak`, on foot | none | `bot.setControlState("sneak", held)` | the body's sneaking flag on the server equals `held` (U2) | performed |
 | `sneak` held, aboard | | **not made**: refused by name (§2.2) | | failed |
-| `jump`, on foot | the body is on the ground | `bot.setControlState("jump", true)` for one physics tick, then `false` | nothing | sent |
+| `jump`, on foot | the body is on the ground | `bot.setControlState("jump", true)` for one game tick of the server's clock, then `false` | nothing | sent |
 | `jump`, aboard | | **not made**: refused by name (§2.2) | | failed |
 | `drop` | the hand as `hold` leaves it; turned to `facing` where the step has one | `block_dig {status: 4}`, or `{status: 3}` with `all`, written by the performer | the count of the main hand's stack on the server fell by one, or to nothing with `all` | performed |
 | `wait` | none | none | `for` game ticks have passed on the server's clock | performed |
@@ -47,6 +47,7 @@ To **perform** a step is to make the input it names the way a player's client ma
 - **An empty hand is a selected empty hotbar slot.** `bot.unequip("hand")` can throw the held stack away. A body with no empty hotbar slot fails the step by name; it is never emptied by a drop.
 - **A blow lands with the strength the hand has when it is struck**, as in a trial (spec-0149 §4). A `wait` before it is the author's.
 - **A step made from a seat** carries `aboard`, makes no leg of its own, and takes its pick from the rider's eye, with every look forced, as an act after a ride that stays is made today.
+- **Every wait is on the server's clock.** The performer waits for a turn, a hand, a sneak, a jump and a drop to be taken by game ticks of the server's clock (`executor/clock.ts`), never by the client's physics ticks, which the host's wall clock drives (`harness/test/hatch-stand.test.ts` holds every harness source to it). A jump held for one game tick spans one or two of the client's physics ticks; the body leaves the ground on the first, so it is one jump (U5).
 - **The sneak is the performer's.** It holds the sneak state across the steps of one play, gives it to the walker for each leg and restores it after every call that writes `player_input` without `shift`. Aboard no sneak is held (§2.2).
 - **A cutscene, a death and a forced move** during a step are met by the machinery that meets them today (`executor/cutscene.ts`, `executor/death.ts`, `executor/transport.ts`); the performer adds none.
 
