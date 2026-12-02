@@ -386,7 +386,8 @@ fn the_perform_fixture_holds_the_collapsed_forms() {
         present.len(),
         forms.len()
     );
-    // The six forms the gallery does not hold are this fixture's to hold.
+    // The six forms the gallery came to hold last: this fixture holds each
+    // too, so the export is proven on them without the gallery.
     for f in [
         "interact:box",
         "trigger:use-box",
