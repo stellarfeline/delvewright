@@ -156,7 +156,18 @@ export function shotAim(
   eye: readonly [number, number, number],
   target: readonly [number, number, number],
 ): [number, number, number] | undefined {
-  const c: [number, number, number] = [target[0] + 0.5, target[1] + 0.5, target[2] + 0.5];
+  return shotAimThrough(eye, [target[0] + 0.5, target[1] + 0.5, target[2] + 0.5]);
+}
+
+/**
+ * The point the bot looks at from `eye` so that a full-drawn arrow's flight
+ * passes through `c` — a point the build names (a shot row's `aim`, the
+ * centre of the face the arrow lands on). `undefined` when no arc reaches it.
+ */
+export function shotAimThrough(
+  eye: readonly [number, number, number],
+  c: readonly [number, number, number],
+): [number, number, number] | undefined {
   const dx = c[0] - eye[0];
   const dz = c[2] - eye[2];
   const d = Math.hypot(dx, dz);

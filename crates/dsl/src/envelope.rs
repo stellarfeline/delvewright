@@ -172,6 +172,53 @@ pub struct Campaign {
     /// declares a condition and holds no reading of exactly those
     /// declarations.
     pub condition_reading: Option<crate::Conditions>,
+    /// The bodies the campaign's own functions make (spec-0148 §8.4), as the
+    /// compiler's reading of `content/` found them, or empty when nothing has
+    /// read it. A body the content made is never something a claim needs; it
+    /// is read only for what it can spoil.
+    pub made_bodies: Vec<MadeBody>,
+    /// The story effects an undated line of the campaign's own functions is
+    /// read as (spec-0148 §8.3: an `affect-party` read as `give-effect`, a
+    /// `strike-here` as `lightning`), as the compiler's reading of `content/`
+    /// found them, or empty when nothing has read it. Bounded, never
+    /// installed under a `run`: the proofs a write can only hurt take each as
+    /// fired anywhere the party can stand and at any time, and no claim leans
+    /// on one.
+    pub bounded_effects: Vec<BoundedEffect>,
+    /// The functions whose `run`, run exactly once from its bundle, reaches a
+    /// line of the campaign's own functions that writes the world's blocks
+    /// (spec-0148 §4.2), as the compiler's reading of `content/` found them,
+    /// or empty when nothing has read it. Which cells such a line writes is
+    /// read at the build; the path reads only that a trigger whose bundle
+    /// runs one may open a way, as an `open-gate` may.
+    pub space_runs: std::collections::BTreeSet<String>,
+}
+
+/// **An undated line's story effect** (spec-0148 §8.3): the effect the line
+/// is read as, and the line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoundedEffect {
+    /// The effect, as the story's own verb.
+    pub effect: crate::QuestEffect,
+    /// The line, as `content/function/<path>.mcfunction:<line>`.
+    pub line: String,
+}
+
+/// **A body an authored `summon` makes** (spec-0148 §8.3 `make`): its type,
+/// the place it is made at, and the line that makes it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MadeBody {
+    /// The entity type, namespaced.
+    pub entity: String,
+    /// The place: a point anchor and the offset from it; `None` for a body
+    /// made at a place computed when the line runs, inside its function's
+    /// frame (`within`).
+    pub at: Option<crate::Mark>,
+    /// For a body made at a computed place: the places of its function's
+    /// frame (spec-0148 §5.2), any cell of which it may be made in.
+    pub within: Vec<crate::PlaceRef>,
+    /// The line, as `content/function/<path>.mcfunction:<line>`.
+    pub line: String,
 }
 
 /// The stage documents as raw JSON strings (compiler input): six required, the
@@ -344,6 +391,9 @@ pub fn parse_campaign(raw: &RawCampaign) -> Result<Campaign, Vec<Diagnostic>> {
                 design,
                 heightmap: None,
                 condition_reading: None,
+                made_bodies: Vec::new(),
+                bounded_effects: Vec::new(),
+                space_runs: std::collections::BTreeSet::new(),
             };
             // spec-0016 §3: expand the `ambush` sugar into real environment
             // triggers, ONCE, at the DSL boundary. Every downstream consumer —

@@ -1,0 +1,12 @@
+{
+  "code": "DW1149",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "remove",
+      "path": "/content/frames"
+    }
+  ],
+  "units": [],
+  "why": "The frame over the scatter function is removed. Its line sets a block wherever the marker stands, a place computed when it runs, and with no frame nothing bounds it. It declares no unit."
+}

@@ -1,0 +1,12 @@
+{
+  "code": "DW1175",
+  "patch": [
+    {
+      "doc": "content/function/hazard/scorch.mcfunction",
+      "op": "replace",
+      "value": "# Every quarter second, the east pit's scorch runs again and harms nobody.\nschedule function {{own:hazard/scorch}} 5t replace\n"
+    }
+  ],
+  "units": [],
+  "why": "The east pit is dealt by the content, and the one line that harms in it is taken out: the scorch no longer damages its caught members. A volume the content deals in which nothing harms is a declared thing that does nothing, and is refused. It declares no unit."
+}

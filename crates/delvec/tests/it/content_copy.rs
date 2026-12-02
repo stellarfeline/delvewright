@@ -64,7 +64,10 @@ pub(crate) fn content_codes(dir: &Path) -> Vec<(String, String, String)> {
     let o = run("validate", dir, &[]);
     diags(&o)
         .into_iter()
-        .filter(|(c, _, _)| ("DW1145"..="DW1152").contains(&c.as_str()))
+        .filter(|(c, _, _)| {
+            ("DW1145"..="DW1152").contains(&c.as_str())
+                || ("DW1171"..="DW1176").contains(&c.as_str())
+        })
         .collect()
 }
 
@@ -357,11 +360,19 @@ fn each_code_is_raised_at_its_line_and_silent_on_the_repaired_file() {
             "content/tags/function/t.json#/values/0",
         ),
         (
-            "a-fill-in-a-function",
+            "a-fill-that-drops-what-it-breaks",
             "content/function/f.mcfunction",
-            "fill {{box:anchor/door}} minecraft:air\n",
+            "fill {{box:anchor/door}} minecraft:air destroy\n",
             "execute if blocks {{box:anchor/door}} {{pos:anchor/exit}} all run say same\n",
             "DW1149",
+            "content/function/f.mcfunction:1",
+        ),
+        (
+            "a-setblock-at-a-number",
+            "content/function/f.mcfunction",
+            "setblock 4 65 6 minecraft:stone\n",
+            "setblock {{pos:anchor/exit}} minecraft:stone\n",
+            "DW1171",
             "content/function/f.mcfunction:1",
         ),
         (
@@ -522,7 +533,7 @@ fn names_expand_and_none_is_left() {
         lines[2]
     );
     assert!(
-        lines[3].contains("@e[tag=dw_npc_keeper,type=!minecraft:interaction]"),
+        lines[3].contains("@e[tag=dw_npc_keeper,type=!minecraft:interaction,limit=1]"),
         "{}",
         lines[3]
     );

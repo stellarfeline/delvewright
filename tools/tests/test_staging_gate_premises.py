@@ -329,3 +329,36 @@ def test_a_plan_row_of_another_premise_is_untried(gate, tmp_path):
     ledger_rows(tmp_path, [verdict("play/the-blade-strikes", HASH_B, "green")])
     _, proven = gate.premise_refusals(tree, tmp_path / "camp")
     assert proven["untried"] == 1 and proven["tried"] == 0
+
+
+def world_writes(tree, frames):
+    """The build's world-write ledger (spec-0148 §13), stating `frames`
+    declared frames, every one bounded and unproven."""
+    rows = [{"function": f"content/function/f{i}.mcfunction", "standing": "bounded", "proven": False} for i in range(frames)]
+    (tree / "validation" / "world-writes.json").write_text(
+        json.dumps({"bounded": {"declared_frames": frames, "unproven": frames}, "frames": rows})
+    )
+
+
+def test_a_frame_is_no_premise_and_the_gate_reads_neither_beside_the_other(gate, tmp_path):
+    """**The premise states beside the world-write ledger** (spec-0148 §3.1,
+    §15; spec-0149 §9): a frame a campaign declares is the author's word and
+    is printed unproven by the build; no trial holds it, since a trial
+    watches the cells around a play's steps and not a frame. The gate
+    admits a build with a declared frame and no premise, and refuses a build
+    with an untried premise for the premise alone, the frame named nowhere."""
+    tree, cmd = subject(tmp_path / "frame", gate, plays=record([]))
+    world_writes(tree, 2)
+    proc = run(cmd)
+    assert proc.returncode == 0, proc.stderr
+    token = json.loads((tree / "staging-admission.json").read_text())
+    assert token["proven"]["premises"]["stated"] == 0
+    assert "world-writes" not in proc.stderr and "unproven" not in proc.stderr, proc.stderr
+
+    tree, cmd = subject(tmp_path / "both", gate, plays=record([row("play/the-blade-strikes", HASH_A)]))
+    world_writes(tree, 2)
+    proc = run(cmd)
+    assert proc.returncode == 1, proc.stderr
+    refusals = [l for l in proc.stderr.splitlines() if "premise" in l]
+    assert any("premise untried: `play/the-blade-strikes`" in l for l in refusals), proc.stderr
+    assert "world-writes" not in proc.stderr and "unproven" not in proc.stderr, proc.stderr

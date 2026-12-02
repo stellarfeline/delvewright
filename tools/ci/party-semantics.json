@@ -239,6 +239,11 @@
       "evidence": "Lowered inside its holder's emission; it selects no player on its own.",
       "semantics": "An operator, a kind, a slot or a rule the holding surface is configured with."
     },
+    "DealtBy": {
+      "class": "parameter",
+      "evidence": "`emit::lethal`: `engine` emits the kill; `content` emits the membership tag `dw_caught_<id>` on every member inside, and the content's own line harms the tagged.",
+      "semantics": "Who harms a member a lethal volume catches: the engine's kill, or the campaign's own line aimed at every member the volume holds on that tick. Judged with its volume."
+    },
     "DespawnStyle": {
       "class": "parameter",
       "evidence": "Lowered inside its holder's emission; it selects no player on its own.",
@@ -313,6 +318,11 @@
       "class": "each",
       "evidence": "`emit::stake`: per-player slots, the owner's id on the marker.",
       "semantics": "A death leaves the dying player's own stake; who may collect it is `collect_by`."
+    },
+    "Frame": {
+      "class": "no-runtime",
+      "evidence": "`compiler::authored::frames`: a declared box the proofs assume the worst inside; nothing is emitted for it.",
+      "semantics": "How far a function's computed writes reach, for the build's proofs. Nothing it declares addresses a player at run time."
     },
     "Guard": {
       "class": "parameter",
@@ -533,6 +543,11 @@
       "class": "no-runtime",
       "evidence": "Emitted as placement, biome and server files (`emit::world`, `emit::atmosphere`, `emit::server`); no player selector.",
       "semantics": "Shapes the world every player stands in: one world, the same for any party."
+    },
+    "PlaceRef": {
+      "class": "parameter",
+      "evidence": "`Plan::zone_box`, `horizon::place_bounds`: resolved to a box at the build.",
+      "semantics": "Names a place a surface acts on or bounds; judged with its holder."
     },
     "PlaceSubject": {
       "class": "parameter",

@@ -514,6 +514,17 @@ def _lay(point: Path, dest: Path) -> None:
     laid by `_inherit_l10n`, so the overlay states only what it changes.
     """
     delta = _l10n_mode(point) == "delta"
+    for rel in _content_drops(point):
+        target = dest / CONTENT_DIR / rel
+        if not target.exists():
+            raise PatchError(
+                f"declares `content_drops` `{rel}`, which the primary's `content/` does not "
+                "hold: a drop that removes nothing is bound to nothing"
+            )
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
     for f in sorted(point.iterdir()):
         if f.name in POINT_MANIFESTS:
             continue
@@ -528,6 +539,29 @@ def _lay(point: Path, dest: Path) -> None:
             "declares `\"l10n\": \"delta\"` and ships no `l10n/` directory: a declaration "
             "that inherits nothing is bound to nothing"
         )
+
+
+def _content_drops(point: Path) -> list[str]:
+    """An overlay manifest's `content_drops`: paths under the primary's `content/`
+    (a file, or a directory whole) the overlay's campaign does not carry.
+
+    An overlay that is a different campaign — its own world and quest layer —
+    inherits the primary's `content/` file by file, and a function that names a
+    place its world does not hold cannot resolve there. Such an overlay names
+    each part it leaves out, and nothing else changes: every other file still
+    comes from the primary. A path outside `content/`, a non-list or an entry
+    that is not a string is a refusal.
+    """
+    manifest = Path(point) / "overlay.json"
+    if not manifest.is_file():
+        return []
+    drops = json.loads(manifest.read_text()).get("content_drops", [])
+    if not isinstance(drops, list) or not all(isinstance(d, str) for d in drops):
+        raise PatchError("declares a `content_drops` that is not a list of paths")
+    for d in drops:
+        if d.startswith("/") or ".." in Path(d).parts or not d:
+            raise PatchError(f"declares `content_drops` `{d}`, which is not a path under `content/`")
+    return drops
 
 
 def _l10n_mode(point: Path) -> str | None:

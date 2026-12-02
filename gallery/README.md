@@ -448,6 +448,8 @@ two authorities on one question, and is refused in review. A setting that cannot
 coexist with the primary becomes an overlay under `overlays/`, declaring exactly
 what it reaches.
 
+An overlay that is a different campaign inherits the primary's `content/` file by file, and a function that names a place its world does not hold cannot resolve there: its `overlay.json` names each such part in `content_drops` (a file or a directory under `content/`, which `tools/ci/gallery_domain.py` leaves out and refuses when the primary holds nothing there). The four such overlays drop `function/works`, `function/cistern` and `function/hazard`, which write the long hall's works and cistern and the near hall's east pit.
+
 An overlay that is the primary with a setting changed states only what it changes: its `overlay.json` says `"l10n": "delta"`, and each sidecar under its `l10n/` holds just the entries it changes over the primary's (`tools/ci/gallery_domain.py` lays it over the primary's, key by key, so a key the primary gains reaches the overlay with no edit; an entry equal to the primary's is refused). An overlay that is a different campaign, with its own cast and quest layer, states its sidecars whole.
 
 ## The annex, and what a socket is worth looking at
@@ -1067,6 +1069,34 @@ The generator holds the geometry of all of it, on every run, and prints what it 
 gallery-hall: muster clearance bound — 3 killing volume(s), all across the wall at z=15 from the muster: anchor/west-pit 20.62, anchor/lid-pit 15.65, anchor/east-pit 22.80 (floor 8.0 block(s))
 gallery-hall: lane clearance bound — the patrol line passes `anchor/muster` at [15, 1, 29], 10.00 block(s) away (floor 10.0)
 ```
+
+## The works, where the campaign's own commands write the world
+
+Past the long hall's yard, through a fence gate in its far wall, is a room whose every changed block is written by the campaign's own functions (spec-0148) — no verb of the story touches it. What it shows is the engine reading those lines, so the build's `world-write binding:` line and `validation/world-writes.json` are where to look.
+
+**The vault.** Three floor levers stand by the west wall, and a barred door stands in the far wall. Nothing joins any lever to the door: `condition/works-levers` reads the three blocks' own states — two thrown, the third left down — `trigger/works-levers` fires when it turns true, once the plate has been stood on (`flag/works-plate-stood`), and runs `works/open-vault`, whose one line fills the door's box with air. The path performs the trigger as an act: it throws the two levers, from where it stands, and the door is shut on the path before that act and the vault beyond it is reached after (`obj/enter-the-vault`). Take the line out and the vault is refused, naming the door (`probes/a-vault-with-no-line`); put it behind a test of the count's score and it is refused the same way, the message naming the function, the line and both remedies (`probes/a-bridge-laid-behind-a-score`).
+
+**A plate that fires nothing.** `obj/stand-on-the-plate` waits on the stone plate in the middle of the floor; nothing reads its signal. Ask one body for both plates and it is `DW0850` (`probes/two-plates-for-one-body`); have a line set the first lever and the levers' clause is no longer the member's act (`probes/a-lever-written-by-a-function`, `DW1157`); set a lamp beside it and the lever would light it (`probes/a-lamp-written-beside-a-lever`, `DW1047`).
+
+**Every form a line of blocks is read in.** `works/dress`, run once the party walks in, lays the fence gate open (a door laid open is a way), sets a flower pot and keeps it, paves the floor under it by an offset from a named point, lays a rug between two named corners, re-lays it by a filter, clones it, raises a glass case on its faces, lays a water source at the head of the trough — it runs down the trough, a derived frame — and lays sand two courses over the floor, which falls — another. Its last line sits behind a test the engine does not read, so it is bounded, never leaned on.
+
+**A frame.** `works/scatter` sets a cobweb wherever the marker the works made stands — a place computed when it runs — and `frames[0]` declares that it lands in the glass case. Inside it every proof assumes the worst, and the build prints the frame as unproven.
+
+**What the works make and hand.** `works/supply` gives arrows and a token, a burst of haste, and calls down a bolt in the vault's corner, each read as the story's own effect; it makes a marker born with its own tag (which `works/close` kills) and a boat in its walled pen, off the way — solid, so its pen is a frame. A slowing and a second bolt behind a test are bounded: the bolt is judged as striking at any time (`probes/a-bolt-beside-the-groom`, `DW0958`). `works/close` takes the token back, an item the story never names, and turns the party to face back out of the vault.
+
+**A hazard the content deals.** The east pit is `dealt_by: content`: the engine tags whoever it catches, and `hazard/scorch`, which schedules itself, burns them by `execute as {{caught:lethal/east-pit}} run damage @s 4 minecraft:on_fire`. Take that line out and the volume harms nobody (`probes/a-hazard-nothing-harms-in`, `DW1175`). The works' boat pen, walled two high where nobody stands, is a second volume the content deals, and the harm in it is a striking body: `works/supply` makes an arrow inside it — in the long hall, which no walk joins to the hall's listening floor.
+
+## The cistern, where the story moves water
+
+Past the vault, through a doorway in the works' far wall and two steps up, is a room whose water the campaign's own lines raise and lower (spec-0148). Each line is plain and runs from a task's completion, so the engine dates it and every later step stands on it.
+
+**The tide.** Between the landing and a ledge across the room lies a pit two courses deep and five cells long: from the landing or the dry pit no body reaches the ledge. `cistern/tide`, run when the party reaches the landing (`obj/enter-the-cistern`), fills the pit with water to the ledge's foot, and the party swims across and climbs out onto it (`obj/climb-to-the-ledge`), facing the low grate of the outfall across the ledge's far end (`anchor/cistern-outfall`). The leg's water is exported with it, so the bot swims it. Take the line out and the ledge is refused.
+
+**The flood and the drain.** The party crosses a dry trough one course under the floor to reach the landing (`obj/enter-the-cistern`); that completion runs `cistern/flood`, which fills the trough with water. The water runs into the low culvert beside it, roofed and open only to the trough: the engine derives where it flows, and from that step the culvert is wall and no floor. Once the party stands on the ledge, `cistern/drain` fills the trough with air; the flow it came from is gone, and the culvert is walked (`obj/walk-the-culvert`). Take the drain out and the culvert is refused; take the flood out too and the culvert is walked with no drain at all. The tide and the flood fire at one step, and the drain takes away only the flood: the engine dates a derived flow by the write it flows from, not by every write of its step, so the pit's water stands on and the culvert is walked.
+
+**A frame over a whole place.** In the `site-plan` overlay, `dais/drift` sets a cobweb at the feet of whoever stands on the dais, a place computed when it runs, and `frames[0]` declares that it lands anywhere in `node/dais` — a whole place, by its id, which nobody walks.
+
+**A lily pad a member may hold.** In the same overlay, `dais/offer` hands a lily pad behind a test the engine does not read. A member holding one may set it on any water, so the engine derives the cell over every water cell as one a pad may stand in, from world load on: a wall to a walk and never floor (the build's `placed by a member` count). The party swims nowhere there, so the overlay builds. The same line in the primary is refused: the hall's pool is swum on the first leg, and a swimmer cannot surface under a pad (`probes/a-lily-pad-the-works-may-hand`, `DW0311`, naming the cell).
 
 ## Why the jobs gate
 

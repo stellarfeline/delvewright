@@ -1,0 +1,12 @@
+{
+  "code": "DW1047",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# A lamp set beside a lever.\nexecute positioned {{pos:anchor/works-lever-a}} run setblock ~ ~ ~1 minecraft:redstone_lamp\n"
+    }
+  ],
+  "units": [],
+  "why": "A function sets a redstone lamp beside the first lever. A lever's signal would light it with no command between, which no block in a delve may do. It declares no unit."
+}

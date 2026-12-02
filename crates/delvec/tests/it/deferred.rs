@@ -333,6 +333,21 @@ fn a_batch_that_waits_is_written_at_its_beat_and_the_frames_after_it_carry_it() 
             "the plan before the replay holds no write at {cell:?}"
         );
     }
+    // `Plan::relinked` rebuilds the path; the batch's cells, resolved once by
+    // the replay, are dated again on it, as the authored writes and frames
+    // are.
+    let relinked = edited
+        .relinked(&prefabs, delvec::compiler::plan::LinkTakes::default())
+        .expect("relinks");
+    for (cell, block) in &cells {
+        assert!(
+            relinked
+                .region_events
+                .iter()
+                .any(|e| e.region == (*cell, *cell) && e.block() == Some(block.as_str())),
+            "the relinked plan keeps the batch's write at {cell:?}"
+        );
+    }
     let world = delvec::compiler::nav::World::from_plan(&edited, &structures);
     let frames = delvec::compiler::view::review::frame_worlds(&edited, &world);
     let base = delvec::compiler::blockstate::BlockMap::new();

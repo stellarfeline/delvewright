@@ -15,14 +15,14 @@
 //!
 //! Asked of the assembled world (the edited one when a stage-7 script
 //! exists) in the pass that proves the trigger blocks (`DW0917`), and of every
-//! block a runtime write may lay in the mouth cell (`sculk::possible`).
+//! block a runtime write may lay in the mouth cell (`mayhold::possible`).
 
 use std::collections::BTreeMap;
 
 use crate::compiler::blockstate::BlockMap;
 use crate::compiler::failure::Failure;
+use crate::compiler::mayhold::Write;
 use crate::compiler::plan::{ResolvedAnchor, TrapPlan};
-use crate::compiler::sculk::Write;
 use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
@@ -202,7 +202,7 @@ pub fn resolve(
         };
         b.sockets += 1;
         let m = act.mouth_cell;
-        for (block, how) in crate::compiler::sculk::possible(blocks, writes, m) {
+        for (block, how) in crate::compiler::mayhold::possible(blocks, writes, m) {
             b.mouth_blocks += 1;
             if !delvewright_dsl::blockshape::passes_body(block) {
                 blocked.push(format!(

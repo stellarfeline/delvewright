@@ -6,15 +6,31 @@
 //! a stack's `components` ([`components`]) and a campaign's `content/`
 //! directory ([`content`], its names [`names`] and its functions
 //! [`function`]) — so one rule has one code whichever door raised it.
+//!
+//! A write clause of the four facts is read once ([`reading`], over the form
+//! table [`forms`]), dated by when its line runs ([`certainty`]) and aimed by
+//! whom its selector reaches ([`selector`]), and judged by its fact's own file:
+//! [`space`], [`bodies`], [`holdings`], [`harm`] (spec-0148 §2).
 
 use delvewright_dsl::{DwCode, ExitTier};
 
+pub mod bodies;
+pub mod certainty;
 pub mod components;
 pub mod content;
 pub mod enchantment;
+pub mod forms;
+pub mod frames;
 pub mod function;
+pub mod harm;
+pub mod holdings;
+pub mod ledger;
 pub mod names;
+pub mod reading;
 pub mod resources;
+pub mod scope;
+pub mod selector;
+pub mod space;
 
 delvewright_dsl::dw_code! {
     /// `DW1145` (spec-0144 §10): a file under `content/` that cannot ship — not
@@ -61,6 +77,12 @@ pub fn code_of(id: &str) -> Option<DwCode> {
         DW_AUTHORED_WRITE_REACHES_PROOFS,
         DW_AUTHORED_ENGINE_STATE,
         DW_AUTHORED_SERVER,
+        harm::DW_HAZARD_NOTHING_HARMS,
+        harm::DW_HARM_OUTSIDE_HAZARD,
+        bodies::DW_AUTHORED_FORBIDDEN,
+        space::DW_WRITE_AT_A_NUMBER,
+        space::DW_WRITE_TOO_LARGE,
+        frames::DW_FRAME_BINDS_NOTHING,
     ]
     .into_iter()
     .find(|c| c.id() == id)

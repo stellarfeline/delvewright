@@ -291,6 +291,9 @@ pub(super) struct Configurations {
     worlds: Vec<Option<World>>,
 }
 
+/// A frame standing in a configuration: its box and its words.
+pub(super) type FramedBox = (([i32; 3], [i32; 3]), String);
+
 impl Configurations {
     /// The configurations of `plan` over `world`.
     pub(super) fn of(plan: &Plan, world: &World) -> Self {
@@ -306,11 +309,23 @@ impl Configurations {
                 None => states.push((st, step, cells.into_iter().collect())),
             }
         }
+        // spec-0148 §5.3: a proof of closure reads every frame open, since a
+        // write inside it may clear any of its cells.
         let worlds = states
             .iter()
-            .map(|(st, _, _)| (!st.is_empty()).then(|| world.with_region_state(st)))
+            .map(|(st, _, _)| (!st.is_empty()).then(|| world.with_region_state(&st.frames_open())))
             .collect();
         Configurations { states, worlds }
+    }
+
+    /// The frames standing in each configuration, in [`Self::judged`]'s
+    /// order, each as its box and its words (spec-0148 §5.1: a frame dated
+    /// by its cause stands only once the cause has fired).
+    pub(super) fn frames(&self) -> Vec<&[FramedBox]> {
+        self.states
+            .iter()
+            .map(|(st, _, _)| st.framed_regions.as_slice())
+            .collect()
     }
 
     /// Each configuration as a proof judges it: its world, the configuration

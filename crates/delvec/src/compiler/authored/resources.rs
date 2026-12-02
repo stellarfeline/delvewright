@@ -386,6 +386,7 @@ mod tests {
             ns: "isle",
             own: &own,
             reserved: &reserved,
+            scope: None,
         };
         let mut r: Vec<_> = judge(kind, &v, &j)
             .0

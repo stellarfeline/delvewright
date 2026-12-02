@@ -491,7 +491,15 @@ fn one_writer_of_fillbiome() {
                 stack.push(p);
             } else if p.extension().is_some_and(|e| e == "rs") {
                 let text = std::fs::read_to_string(&p).unwrap();
-                for (i, line) in text.lines().enumerate() {
+                // A writer is a line the build ships: a file's own test
+                // module (from its `#[cfg(test)]` module) writes no world.
+                let shipped = text
+                    .lines()
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .position(|w| w[0].trim() == "#[cfg(test)]" && w[1].starts_with("mod "))
+                    .unwrap_or(usize::MAX);
+                for (i, line) in text.lines().enumerate().take(shipped) {
                     if line.contains("\"fillbiome ") {
                         writers.push(format!("{}:{}", p.display(), i + 1));
                     }

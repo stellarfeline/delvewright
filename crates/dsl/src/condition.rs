@@ -81,6 +81,9 @@ pub enum ClauseAtom {
         /// than every inventory slot (`container.*`).
         mainhand: bool,
     },
+    /// The state of a block a member acts on (spec-0148 §7): a lever thrown,
+    /// a plate stood on, a target hit.
+    Entry(EntryAtom),
     /// A clause the engine does not read, and why.
     Opaque {
         /// Why, in words.
@@ -97,8 +100,46 @@ impl ClauseAtom {
             ClauseAtom::Story { .. } => "story",
             ClauseAtom::Place { .. } => "place",
             ClauseAtom::Holding { .. } => "holding",
+            ClauseAtom::Entry(_) => "entry",
             ClauseAtom::Opaque { .. } | ClauseAtom::Refused => "opaque",
         }
+    }
+}
+
+/// **An entry atom** (spec-0148 §7.1): the clause asks that one property of
+/// the block at a named cell have one value, and the behaviour table says an
+/// input of a member sets it there. Whether the cell holds that block as
+/// assembled, and whether nothing else may write it, is the build's to judge
+/// (the compiler's `entry` module); the reading here is the clause's and the
+/// table's.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EntryAtom {
+    /// The point the clause names (`{{pos:<anchor>}}`), by its anchor.
+    pub anchor: String,
+    /// The block id the clause asks for, namespaced.
+    pub block: String,
+    /// The property the clause asks of it.
+    pub property: String,
+    /// The value the condition needs the property to have: the clause's own
+    /// under `if`, the other of two under `unless`.
+    pub value: String,
+    /// The inputs a member makes that set the property to `value`, each with
+    /// how the value holds (§7.2), in the table's order. Empty when no input
+    /// sets the value and the condition holds only as the cell is assembled,
+    /// with some input setting it back.
+    pub attained_by: Vec<(crate::blockshape::PlayerInput, crate::blockshape::Hold)>,
+}
+
+impl EntryAtom {
+    /// **The act the path performs for it** (spec-0148 §7.2): among the
+    /// inputs that attain the value, a use first, then a shot, then a touch,
+    /// with how the value holds; `None` when the value holds as the cell is
+    /// assembled and no act is owed.
+    pub fn act(&self) -> Option<(crate::blockshape::PlayerInput, crate::blockshape::Hold)> {
+        use crate::blockshape::PlayerInput as I;
+        [I::Use, I::Shot, I::Touch]
+            .into_iter()
+            .find_map(|want| self.attained_by.iter().find(|(i, _)| *i == want).copied())
     }
 }
 
@@ -338,6 +379,18 @@ impl ConditionRead {
             .iter()
             .filter_map(|(_, a)| match a {
                 ClauseAtom::Place { place } => Some(place.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Its entry atoms, in clause order (spec-0148 §7): each block a member
+    /// sets for it to hold.
+    pub fn entries(&self) -> Vec<&EntryAtom> {
+        self.clauses
+            .iter()
+            .filter_map(|(_, a)| match a {
+                ClauseAtom::Entry(e) => Some(e),
                 _ => None,
             })
             .collect()
@@ -774,5 +827,34 @@ mod tests {
             st("state/n", true, Some(4), None).unwrap().requires_state[0].op,
             CompareOp::AtMost
         );
+    }
+
+    /// spec-0148 §7: a condition whose clauses are entry atoms is derived —
+    /// never opaque, so a play naming it states nothing (`DW1163`) — and its
+    /// act is a use before a shot before a touch.
+    #[test]
+    fn an_entry_atom_makes_its_condition_derived() {
+        use crate::blockshape::{Hold, PlayerInput as I};
+        let e = EntryAtom {
+            anchor: "lever-a".into(),
+            block: "minecraft:lever".into(),
+            property: "powered".into(),
+            value: "true".into(),
+            attained_by: vec![(I::Touch, Hold::While), (I::Use, Hold::Stays)],
+        };
+        assert_eq!(e.act(), Some((I::Use, Hold::Stays)));
+        let r = ConditionRead::of(
+            ConditionId("condition/c".into()),
+            StateScope::Party,
+            vec![("if block …".into(), ClauseAtom::Entry(e.clone()))],
+        );
+        assert_eq!(r.standing(), Standing::Derived);
+        assert_eq!(r.entries(), vec![&e]);
+        assert_eq!(ClauseAtom::Entry(e).word(), "entry");
+        let held = EntryAtom {
+            attained_by: Vec::new(),
+            ..r.entries()[0].clone()
+        };
+        assert_eq!(held.act(), None);
     }
 }

@@ -22,7 +22,7 @@ A trial (spec-0149) is one run of one play on the pinned game, by one PackTest t
 
 | Code | Meaning |
 |------|---------|
-| `DW1169` | **A watched cell changed that no input sets and no write of the engine reaches** (spec-0149 §5), a verdict of `delvec trial` over every compared cell of the one play tried: after the outcome held, a cell of a step's watched box (its stance and target grown by two) differs from its strict copy, less an entry's own, the engine's own and a block entity's. One line a cell, so the failing line names the cell. Asserted by `crates/delvec/tests/it/trial_pack.rs`. Proven live by the gallery's trial probe `a-slip-dropped-on-a-plate-nobody-named`. |
+| `DW1169` | **A watched cell changed that no input sets and no write of the engine reaches** (spec-0149 §5), a verdict of `delvec trial` over every compared cell of the one play tried: after the outcome held, a cell of a step's watched box (its stance and target grown by two) differs from its strict copy, less an entry's own, the engine's own and a block entity's. The engine's own are the cells a write of the bundle that answers the play can lay, spelled as the engine's verb (`plan::effect_writes`) or as a campaign line a `run` in the bundle reaches, its declared frames included (`authored::space::Account::boxes_under_run`, spec-0148 §4.2), and every cell of a gate region a clock owns. One line a cell, so the failing line names the cell. Asserted by `crates/delvec/tests/it/trial_pack.rs`. Proven live by the gallery's trial probe `a-slip-dropped-on-a-plate-nobody-named`. |
 
 ### DW1170 — the condition already held (`compiler::trial`; error; exit 2)
 

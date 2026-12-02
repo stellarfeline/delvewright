@@ -256,6 +256,24 @@ pub struct Plan<'a> {
     /// batch's cells join [`Self::region_events`] once the edit replay has
     /// resolved them ([`Plan::with_edit_writes`]).
     pub edit_firings: Vec<EditFiring>,
+    /// Every `run` firing the region model dated (spec-0148 §3): what its
+    /// function writes joins [`Self::region_events`] once the content's
+    /// account is read ([`Plan::with_authored`]).
+    pub run_firings: Vec<RunFiring>,
+    /// **What the campaign's own functions write to Space** (spec-0148 §4.2),
+    /// read at the build ([`Plan::with_authored`]); empty before, and for a
+    /// campaign whose content writes no block.
+    pub authored: std::sync::Arc<crate::compiler::authored::space::Account>,
+    /// **What the world's blocks do by themselves** (spec-0148 §6.2): the
+    /// closure of the world as placed under every runtime write, derived at
+    /// the build once the world is assembled ([`Plan::with_frames`]); empty
+    /// before.
+    pub frames: std::sync::Arc<crate::compiler::mayhold::Closure>,
+    /// **Where a solid body the content makes may stand** (spec-0148 §8.4):
+    /// one frame per cell of its free-body reach, derived once the world is
+    /// walked ([`Plan::with_body_frames`]); empty before, and for a campaign
+    /// whose content makes no solid body.
+    pub body_frames: std::sync::Arc<Vec<Frame>>,
     /// The cells of every by-effect batch, batch id → cell → block, once the
     /// edit replay has resolved them ([`Plan::with_edit_writes`]); empty before.
     pub edit_writes: BTreeMap<String, BTreeMap<[i32; 3], String>>,
@@ -390,6 +408,12 @@ pub struct Plan<'a> {
     /// no world, exported on the step as `stand`, and where the route proof's
     /// leg to the step ends.
     pub act_stances: std::sync::OnceLock<BTreeMap<String, [i32; 3]>>,
+    /// **The state each entry atom's cell is assembled with** (spec-0148
+    /// §7.1), by cell, fixed when the build judges the atoms
+    /// ([`crate::compiler::entry::judge`]) for the readers that hold no
+    /// world: which rows of a `when` step owe an act
+    /// ([`crate::compiler::entry::owed`]).
+    pub entry_assembled: std::sync::OnceLock<BTreeMap<[i32; 3], String>>,
     /// **Each area `interact`'s click**, by objective id: its stance, the cell
     /// of the area's top face it aims at and the aim point, fixed with
     /// [`Self::act_stances`] — what the export hands the bot to click.
@@ -658,6 +682,75 @@ impl<'a> Plan<'a> {
         p.edit_writes = writes.clone();
         Some(p)
     }
+
+    /// **This plan with what the campaign's own functions write**
+    /// (spec-0148 §4.2): every read write of Space each `run` firing reaches,
+    /// dated by the region model's rule ([`authored_events`]), joins
+    /// [`Self::region_events`]. A content that writes no block and declares
+    /// no frame leaves the region model as it was and is still carried, for
+    /// the certainty the ledger dates its other clauses by; `None` when the
+    /// campaign holds no function, so such a campaign keeps the plan it was
+    /// handed.
+    pub fn with_authored(
+        &self,
+        account: std::sync::Arc<crate::compiler::authored::space::Account>,
+    ) -> Option<Plan<'a>> {
+        if account.is_empty() {
+            // No block written and no frame: the region model is untouched,
+            // but the account's certainty and counts are still what the
+            // world-write ledger dates a clause of the other three facts by
+            // (a dated `summon` in a function that lays no block).
+            if account.functions == 0 {
+                return None;
+            }
+            let mut p = self.clone();
+            p.authored = account;
+            return Some(p);
+        }
+        let regions = crate::compiler::authored::space::known_regions(self);
+        let (events, unleaned) = authored_events(&self.run_firings, &account, &regions);
+        let mut p = self.clone();
+        p.region_events.extend(events);
+        p.region_events.unleaned.extend(unleaned);
+        p.region_events.frames.extend(account.frames());
+        p.authored = account;
+        Some(p)
+    }
+}
+
+impl<'a> Plan<'a> {
+    /// **This plan with what the world's blocks do by themselves**
+    /// (spec-0148 §5.1, §6.2): every frame `closure` derives joins
+    /// [`RegionEvents::frames`] beside the declared ones, read by every proof
+    /// as a frame is. `None` when the closure derives nothing, so such a
+    /// campaign keeps the plan it was handed.
+    pub fn with_frames(
+        &self,
+        closure: std::sync::Arc<crate::compiler::mayhold::Closure>,
+    ) -> Option<Plan<'a>> {
+        if closure.derived.is_empty() {
+            return None;
+        }
+        let mut p = self.clone();
+        p.region_events.frames.extend(derived_frames(&closure));
+        p.frames = closure;
+        Some(p)
+    }
+
+    /// **This plan with where each solid body the content makes may stand**
+    /// (spec-0148 §8.4): every frame `frames` holds — one per cell of a solid
+    /// body's free-body reach, laying no block — joins
+    /// [`RegionEvents::frames`], read by every proof as a frame is: walled to
+    /// a walk and open to the shut model. `None` when there is none.
+    pub fn with_body_frames(&self, frames: std::sync::Arc<Vec<Frame>>) -> Option<Plan<'a>> {
+        if frames.is_empty() {
+            return None;
+        }
+        let mut p = self.clone();
+        p.region_events.frames.extend(frames.iter().cloned());
+        p.body_frames = frames;
+        Some(p)
+    }
 }
 
 impl<'a> Plan<'a> {
@@ -692,10 +785,31 @@ impl<'a> Plan<'a> {
     /// is a question about blocks; `takes` is what [`crate::compiler::nav::take_links`]
     /// decided over them.
     pub fn relinked(&self, prefabs: &PrefabRegistry, takes: LinkTakes) -> Result<Self, PlanError> {
-        Ok(
-            Self::build_linked(self.campaign, prefabs, self.perturb.clone(), takes, false)?
-                .with_design_files(self.design_files.clone()),
-        )
+        let p = Self::build_linked(self.campaign, prefabs, self.perturb.clone(), takes, false)?
+            .with_design_files(self.design_files.clone());
+        // What the content writes is read once, at the build; the relinked
+        // path dates it again at its own steps.
+        let p = match p.with_authored(self.authored.clone()) {
+            Some(q) => q,
+            None => p,
+        };
+        // A by-effect batch's cells are resolved once, by the edit replay;
+        // the relinked path dates them again at its own `apply-edits`.
+        let p = match p.with_edit_writes(&self.edit_writes) {
+            Some(q) => q,
+            None => p,
+        };
+        // What the world's blocks do by themselves is derived once, at the
+        // build; the relinked path carries the same frames.
+        let p = match p.with_frames(self.frames.clone()) {
+            Some(q) => q,
+            None => p,
+        };
+        // Where a solid body the content makes may stand, likewise.
+        Ok(match p.with_body_frames(self.body_frames.clone()) {
+            Some(q) => q,
+            None => p,
+        })
     }
 
     fn build_linked(
@@ -1238,8 +1352,14 @@ impl<'a> Plan<'a> {
 
         // ---- v0.6 gate open/close firings (drives the close-gate nav proof) ----
         let mut edit_firings: Vec<EditFiring> = Vec::new();
-        let mut region_events =
-            collect_region_events(campaign, &anchors, &path_firing, &ways, &mut edit_firings);
+        let mut run_firings: Vec<RunFiring> = Vec::new();
+        let mut region_events = collect_region_events(
+            campaign,
+            &anchors,
+            &path_firing,
+            &ways,
+            (&mut edit_firings, &mut run_firings),
+        );
         // A shortcut gate is sealed from world-load and is opened only by an
         // OPTIONAL far-side interaction no proof can order (spec-0016 §2). Seal it
         // for the whole completability model — `fire_step: 0` precedes every leg —
@@ -1439,6 +1559,10 @@ impl<'a> Plan<'a> {
             answer_plans: std::sync::OnceLock::new(),
             region_events,
             edit_firings,
+            run_firings,
+            authored: std::sync::Arc::default(),
+            frames: std::sync::Arc::default(),
+            body_frames: std::sync::Arc::default(),
             edit_writes: BTreeMap::new(),
             clock_events,
             ways,
@@ -1458,6 +1582,7 @@ impl<'a> Plan<'a> {
             declared_courses: BTreeMap::new(),
             rides_aboard: BTreeSet::new(),
             act_stances: std::sync::OnceLock::new(),
+            entry_assembled: std::sync::OnceLock::new(),
             area_clicks: std::sync::OnceLock::new(),
             party_seats: std::sync::OnceLock::new(),
         };

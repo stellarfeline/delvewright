@@ -602,6 +602,32 @@
         "test": [
           "if score #strikes gallery.strikes matches 1.."
         ]
+      },
+      {
+        "id": "condition/works-plate-pressed",
+        "note": "The works' stone plate is pressed: the block's own state, set by a body standing on it.",
+        "subject": "party",
+        "test": [
+          "if block {{pos:anchor/works-plate}} minecraft:stone_pressure_plate[powered=true]"
+        ]
+      },
+      {
+        "id": "condition/works-levers",
+        "note": "Two of the works' levers thrown and the third left alone: three blocks' own states, each set by a member's hand, with nothing joining any of them to the vault's door.",
+        "subject": "party",
+        "test": [
+          "if block {{pos:anchor/works-lever-a}} minecraft:lever[powered=true]",
+          "if block {{pos:anchor/works-lever-b}} minecraft:lever[powered=true]",
+          "unless block {{pos:anchor/works-lever-c}} minecraft:lever[powered=true]"
+        ]
+      },
+      {
+        "id": "condition/works-target-hit",
+        "note": "The works' target holds the signal of an arrow in its centre: the block's own state, set by a member's shot (spec-0148 §7).",
+        "subject": "party",
+        "test": [
+          "if block {{pos:anchor/works-target}} minecraft:target[power=15]"
+        ]
       }
     ],
     "containers": {
@@ -611,6 +637,27 @@
         "text": "The long hall was emptied long ago, and the chest in its end room holds nothing. What this hall keeps, it keeps for you."
       }
     },
+    "frames": [
+      {
+        "function": "works/scatter",
+        "lays": [
+          "minecraft:cobweb"
+        ],
+        "note": "The cobweb lands wherever the marker stands, and the marker is made inside the vault's glass case: the case is the frame.",
+        "within": [
+          {
+            "region": {
+              "anchor": "anchor/works-moth",
+              "extent": [
+                1,
+                1,
+                1
+              ]
+            }
+          }
+        ]
+      }
+    ],
     "guidance": {
       "compass": "shown",
       "manual": {
@@ -624,6 +671,7 @@
     "lethal_volumes": [
       {
         "damage_type": "fall",
+        "dealt_by": "engine",
         "id": "lethal/west-pit",
         "message": "The well in the terrace floor has no bottom you would survive.",
         "region": {
@@ -637,6 +685,7 @@
       },
       {
         "damage_type": "fire",
+        "dealt_by": "content",
         "id": "lethal/east-pit",
         "message": "The floor along that wall is molten stone.",
         "region": {
@@ -669,6 +718,20 @@
           ],
           "requires_flags": [
             "flag/lid-fell"
+          ]
+        }
+      },
+      {
+        "damage_type": "generic",
+        "dealt_by": "content",
+        "id": "lethal/works-pen",
+        "message": "The boat pen is no place to stand.",
+        "region": {
+          "anchor": "anchor/works-pen",
+          "extent": [
+            0,
+            0,
+            0
           ]
         }
       }
@@ -2211,6 +2274,10 @@
                 "actor": "actor/hall-usher"
               },
               "function": "count/bow",
+              "type": "run"
+            },
+            {
+              "function": "hazard/kindle",
               "type": "run"
             }
           ],
@@ -5134,6 +5201,109 @@
             "id": "obj/land-the-spark",
             "title": "Hit the yard's hen with the Tide Spark",
             "type": "when"
+          },
+          {
+            "after": [
+              "obj/land-the-spark"
+            ],
+            "anchor": "anchor/works-entry",
+            "happening": {
+              "text": "the party steps through the fence gate into the works",
+              "verb": "arrives"
+            },
+            "hint": "A fence gate in the yard's far wall opens on the works.",
+            "id": "obj/enter-the-works",
+            "radius": 1,
+            "title": "Enter the works",
+            "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/enter-the-works"
+            ],
+            "condition": "condition/works-target-hit",
+            "happening": {
+              "text": "an arrow strikes the works' target dead centre",
+              "verb": "learns"
+            },
+            "hint": "A target is set in the vault wall beside its barred door; put an arrow in its centre.",
+            "id": "obj/hit-the-target",
+            "title": "Hit the target",
+            "type": "when"
+          },
+          {
+            "after": [
+              "obj/hit-the-target"
+            ],
+            "condition": "condition/works-plate-pressed",
+            "happening": {
+              "text": "the party stands on the works' stone plate",
+              "verb": "learns"
+            },
+            "hint": "A stone plate lies in the middle of the works' floor; stand on it.",
+            "id": "obj/stand-on-the-plate",
+            "title": "Stand on the plate",
+            "type": "when"
+          },
+          {
+            "after": [
+              "obj/stand-on-the-plate"
+            ],
+            "anchor": "anchor/works-vault",
+            "happening": {
+              "text": "the party walks into the vault the levers opened",
+              "verb": "arrives"
+            },
+            "hint": "The vault past the barred door is open.",
+            "id": "obj/enter-the-vault",
+            "radius": 1,
+            "title": "Reach the vault",
+            "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/enter-the-vault"
+            ],
+            "anchor": "anchor/cistern-landing",
+            "happening": {
+              "text": "the party crosses the dry trough to the lip of the cistern's pit",
+              "verb": "arrives"
+            },
+            "hint": "A doorway in the vault's far wall opens on the cistern.",
+            "id": "obj/enter-the-cistern",
+            "radius": 1,
+            "title": "Enter the cistern",
+            "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/enter-the-cistern"
+            ],
+            "anchor": "anchor/cistern-ledge",
+            "happening": {
+              "text": "the party swims the filled pit and climbs onto the ledge",
+              "verb": "arrives"
+            },
+            "hint": "The water has risen to the foot of the ledge across the pit.",
+            "id": "obj/climb-to-the-ledge",
+            "radius": 1,
+            "title": "Reach the ledge",
+            "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/climb-to-the-ledge"
+            ],
+            "anchor": "anchor/cistern-culvert",
+            "happening": {
+              "text": "the party walks into the culvert the drained trough uncovered",
+              "verb": "arrives"
+            },
+            "hint": "The trough has drained, and the low culvert beside it is clear.",
+            "id": "obj/walk-the-culvert",
+            "radius": 1,
+            "title": "Walk the culvert",
+            "type": "reach-anchor"
           }
         ],
         "on_complete": [],
@@ -5214,6 +5384,42 @@
               "type": "start-race"
             }
           ],
+          "obj/climb-to-the-ledge": [
+            {
+              "function": "cistern/drain",
+              "type": "run"
+            }
+          ],
+          "obj/enter-the-cistern": [
+            {
+              "function": "cistern/flood",
+              "type": "run"
+            },
+            {
+              "function": "cistern/tide",
+              "type": "run"
+            }
+          ],
+          "obj/enter-the-vault": [
+            {
+              "function": "works/scatter",
+              "type": "run"
+            },
+            {
+              "function": "works/close",
+              "type": "run"
+            }
+          ],
+          "obj/enter-the-works": [
+            {
+              "function": "works/dress",
+              "type": "run"
+            },
+            {
+              "function": "works/supply",
+              "type": "run"
+            }
+          ],
           "obj/open-the-crate": [
             {
               "race": "race/down-the-yard",
@@ -5280,6 +5486,16 @@
                 "verb": "arrives"
               },
               "type": "spawn-actor"
+            }
+          ],
+          "obj/stand-on-the-plate": [
+            {
+              "flag": "flag/works-plate-stood",
+              "happening": {
+                "text": "the works' stone plate has been stood on",
+                "verb": "learns"
+              },
+              "type": "set-flag"
             }
           ]
         },
@@ -7055,6 +7271,23 @@
           "on": "when"
         },
         "once": true
+      },
+      {
+        "effects": [
+          {
+            "function": "works/open-vault",
+            "type": "run"
+          }
+        ],
+        "id": "trigger/works-levers",
+        "on": {
+          "condition": "condition/works-levers",
+          "on": "when"
+        },
+        "once": true,
+        "requires_flags": [
+          "flag/works-plate-stood"
+        ]
       }
     ],
     "vehicles": [
@@ -7461,6 +7694,6 @@
       }
     ]
   },
-  "dsl_version": "0.92.0",
+  "dsl_version": "0.93.0",
   "stage": "quests"
 }

@@ -7,9 +7,10 @@
 //! | `pos` | a point anchor | `x y z` |
 //! | `box` | a region anchor, an `area/…`, a `node/…` | `x1 y1 z1 x2 y2 z2`, the inclusive low corner then the high |
 //! | `within` | what `box` takes | `x=…,dx=…,y=…,dy=…,z=…,dz=…` ([`box_selector_args`]) |
-//! | `body` | `npc/…`, `actor/…`, `wave/…` | the selector the emitter aims an effect at that body with ([`body_name_selector`]) |
+//! | `body` | `npc/…`, `actor/…`, `wave/…` | the selector the emitter aims an effect at that body with ([`body_name_selector`]), `limit=1` added for a name that stands for one body ([`body_expansion`], spec-0148 §8.2) |
 //! | `own` | a path `content/` holds | `<ns>:<path>` |
 //! | `score` | `flag/…`, `state/…`, `condition/…` | a holder and an objective ([`score_read`]) |
+//! | `caught` | a `lethal/…` volume the content deals | the members it has caught ([`caught_selector`], spec-0148 §10) |
 //!
 //! Existence is judged at `delvec validate` ([`Offers`]), from the documents and
 //! the prefab library; coordinates are substituted at `delvec build`
@@ -20,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use delvewright_dsl::Campaign;
 
-use crate::compiler::emit::{BodyName, body_name_selector, box_selector_args};
+use crate::compiler::emit::{BodyName, body_name_selector, box_selector_args, caught_selector};
 use crate::compiler::plan::{Plan, ResolvedAnchor, score_read};
 use crate::compiler::registry::PrefabRegistry;
 
@@ -40,17 +41,21 @@ pub enum NameKind {
     /// The holder and objective the emitter reads a flag, a datum or a
     /// condition by.
     Score,
+    /// The members a lethal volume the content deals has caught (spec-0148
+    /// §10).
+    Caught,
 }
 
 impl NameKind {
     /// Every kind, in the table's order.
-    pub const ALL: [NameKind; 6] = [
+    pub const ALL: [NameKind; 7] = [
         NameKind::Pos,
         NameKind::Box,
         NameKind::Within,
         NameKind::Body,
         NameKind::Own,
         NameKind::Score,
+        NameKind::Caught,
     ];
 
     /// The kind as a name writes it.
@@ -62,6 +67,7 @@ impl NameKind {
             NameKind::Body => "body",
             NameKind::Own => "own",
             NameKind::Score => "score",
+            NameKind::Caught => "caught",
         }
     }
 
@@ -83,6 +89,10 @@ impl NameKind {
             NameKind::Score => {
                 "a score holder and an objective, two tokens: what `if score` and `scoreboard \
                  players get` take; read only, a flag is 1 once set"
+            }
+            NameKind::Caught => {
+                "an entity selector of every member a lethal volume the content deals has caught \
+                 this tick, through the tag the engine puts on them"
             }
         }
     }
@@ -231,6 +241,69 @@ pub struct Offers {
     ns: String,
     /// Each `score` id's expansion, from the one function the build expands by.
     scores: BTreeMap<String, String>,
+    /// Every lethal volume the engine deals, by id: what a `caught` name of
+    /// one is refused for in words of its own.
+    engine_volumes: BTreeSet<String>,
+}
+
+/// **Every piece the campaign's areas may place**, sorted: each area's
+/// `prefab` and every member of its `prefab_pool`.
+pub fn campaign_prefabs(c: &Campaign, prefabs: &PrefabRegistry) -> Vec<String> {
+    let mut prefab_ids: Vec<String> = Vec::new();
+    for a in &c.world.content.areas {
+        if let Some(p) = &a.prefab {
+            prefab_ids.push(p.as_str().to_string());
+        }
+        if let Some(pool) = &a.prefab_pool
+            && let Some(members) = prefabs.pool(pool.as_str())
+        {
+            prefab_ids.extend(members.iter().map(|m| m.prefab.clone()));
+        }
+    }
+    prefab_ids.sort();
+    prefab_ids.dedup();
+    prefab_ids
+}
+
+/// **The entry clauses a point anchor offers** (spec-0148 §13): for each
+/// piece that places `anchor` at a cell holding a block a member's act sets,
+/// every clause that reads it as an entry atom, whole and ready to copy, with
+/// the input and the hold in words. `blocks` holds the block each piece's
+/// structure places at the anchor's cell, by piece. A block no act sets
+/// offers none.
+pub fn entry_rows(anchor: &str, blocks: &[String]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for state in blocks {
+        for (clause, e) in crate::compiler::condition::entry_clauses(anchor, state) {
+            let words: Vec<String> = e
+                .attained_by
+                .iter()
+                .map(|(input, hold)| {
+                    let how = match input {
+                        delvewright_dsl::blockshape::PlayerInput::Use => "set by a member's hand",
+                        delvewright_dsl::blockshape::PlayerInput::Touch => {
+                            "set by a body standing on it"
+                        }
+                        _ => "set by a member's arrow",
+                    };
+                    let lasts = match hold {
+                        delvewright_dsl::blockshape::Hold::Stays => "stays".to_string(),
+                        delvewright_dsl::blockshape::Hold::While => {
+                            "holds while the body stays".to_string()
+                        }
+                        delvewright_dsl::blockshape::Hold::Lapses(t) => {
+                            format!("lapses after {t} ticks")
+                        }
+                    };
+                    format!("{how}, {lasts}")
+                })
+                .collect();
+            if !out.iter().any(|(c, _)| *c == clause) {
+                out.push((clause, words.join("; ")));
+            }
+        }
+    }
+    out
 }
 
 /// The shapes an anchor has, by what declares it.
@@ -262,19 +335,7 @@ impl Offers {
                 format!("site-plan.json, the anchor `{name}` the placement derives"),
             );
         }
-        let mut prefab_ids: Vec<String> = Vec::new();
-        for a in &c.world.content.areas {
-            if let Some(p) = &a.prefab {
-                prefab_ids.push(p.as_str().to_string());
-            }
-            if let Some(pool) = &a.prefab_pool
-                && let Some(members) = prefabs.pool(pool.as_str())
-            {
-                prefab_ids.extend(members.iter().map(|m| m.prefab.clone()));
-            }
-        }
-        prefab_ids.sort();
-        prefab_ids.dedup();
+        let prefab_ids = campaign_prefabs(c, prefabs);
         for pid in &prefab_ids {
             let Some(meta) = prefabs.get(pid) else {
                 continue;
@@ -341,6 +402,15 @@ impl Offers {
                 format!("quests.json /content/waves/{i}"),
             );
         }
+        for (i, v) in c.quests.content.lethal_volumes.iter().enumerate() {
+            if v.dealt_by == delvewright_dsl::DealtBy::Content {
+                put(
+                    NameKind::Caught,
+                    v.id.as_str(),
+                    format!("quests.json /content/lethal_volumes/{i}"),
+                );
+            }
+        }
         for (path, file) in own {
             put(NameKind::Own, path, file.to_string());
         }
@@ -369,8 +439,17 @@ impl Offers {
             );
             scores.extend(score_read(c, d.id.as_str()).map(|r| (d.id.as_str().to_string(), r)));
         }
+        let engine_volumes = c
+            .quests
+            .content
+            .lethal_volumes
+            .iter()
+            .filter(|v| v.dealt_by.is_engine())
+            .map(|v| v.id.as_str().to_string())
+            .collect();
         Offers {
             scores,
+            engine_volumes,
             rows,
             deferred_anchors: vocab.deferred,
             anchors: shapes.into_keys().chain(vocab.names).collect(),
@@ -397,6 +476,13 @@ impl Offers {
         {
             // A pool's draw, or a derivation with no graph: the build judges it.
             return Ok(());
+        }
+        if kind == NameKind::Caught && self.engine_volumes.contains(id) {
+            return Err(format!(
+                "`{id}` is a lethal volume the engine deals: the engine kills whatever enters it, \
+                 so it keeps no members for content to harm. Declare `dealt_by: \"content\"` on \
+                 the volume to deal its harm from the campaign's own lines"
+            ));
         }
         let shaped: Vec<&str> = NameKind::ALL
             .iter()
@@ -458,11 +544,12 @@ impl Offers {
             NameKind::Pos => "0 0 0".to_string(),
             NameKind::Box => "0 0 0 0 0 0".to_string(),
             NameKind::Within => box_selector_args([0; 3], [0; 3]),
-            NameKind::Body => body_of(id).map_or_else(String::new, body_name_selector),
+            NameKind::Body => body_of(id).map_or_else(String::new, body_expansion),
             NameKind::Own => format!("{}:{id}", self.ns),
             // The expansion itself: its objective is under the engine's prefix,
             // so a store through it is `DW1150` to the one rule that exists.
             NameKind::Score => self.scores.get(id).cloned().unwrap_or_default(),
+            NameKind::Caught => caught_of(id),
         }
     }
 }
@@ -477,14 +564,45 @@ pub fn stand_in_of(c: &Campaign, kind: NameKind, id: &str) -> Option<String> {
         NameKind::Pos => "0 0 0".to_string(),
         NameKind::Box => "0 0 0 0 0 0".to_string(),
         NameKind::Within => box_selector_args([0; 3], [0; 3]),
-        NameKind::Body => body_name_selector(body_of(id)?),
+        NameKind::Body => body_expansion(body_of(id)?),
         NameKind::Own => format!("{}:{id}", crate::compiler::plan::namespace_of(c)),
         NameKind::Score => score_read(c, id)?,
+        NameKind::Caught => {
+            let v = c.quests.content.lethal_volumes.iter();
+            let mut v = v.filter(|v| v.dealt_by == delvewright_dsl::DealtBy::Content);
+            v.find(|v| v.id.as_str() == id)?;
+            caught_of(id)
+        }
     })
 }
 
+/// What a `caught` id expands to: the selector of the tag its volume's
+/// membership keeps ([`caught_selector`]), from the id alone, so the name
+/// stands the same before the plan exists as after.
+fn caught_of(id: &str) -> String {
+    caught_selector(&crate::compiler::plan::safe_local(id))
+}
+
+/// **What a `body` name expands to** (spec-0148 §8.2): the selector the
+/// engine's own lines address the body by ([`body_name_selector`]), with
+/// `limit=1` added where the name stands for one body — an NPC's or an
+/// actor's — so it parses wherever the pinned tree takes one entity and still
+/// reaches exactly that body. A wave's name stands for many and carries no
+/// `limit`. The emitter's own lines are not changed: the `limit` is the
+/// name's.
+pub(crate) fn body_expansion(body: BodyName<'_>) -> String {
+    let sel = body_name_selector(body);
+    match body {
+        BodyName::Npc(_) | BodyName::Actor(_) => match sel.strip_suffix(']') {
+            Some(head) => format!("{head},limit=1]"),
+            None => format!("{sel}[limit=1]"),
+        },
+        BodyName::Wave(_) => sel,
+    }
+}
+
 /// The body a `body` id names, by its prefix.
-fn body_of(id: &str) -> Option<BodyName<'_>> {
+pub(crate) fn body_of(id: &str) -> Option<BodyName<'_>> {
     if id.starts_with("npc/") {
         Some(BodyName::Npc(id))
     } else if id.starts_with("actor/") {
@@ -540,28 +658,54 @@ pub fn expand(plan: &Plan, kind: NameKind, id: &str) -> Result<String, String> {
         NameKind::Box => boxed().map(|(lo, hi)| format!("{} {}", three(lo), three(hi))),
         NameKind::Within => boxed().map(|(lo, hi)| box_selector_args(lo, hi)),
         NameKind::Body => body_of(id)
-            .map(body_name_selector)
+            .map(body_expansion)
             .ok_or_else(|| format!("`{id}` is no body")),
         NameKind::Own => Ok(format!("{}:{id}", plan.namespace)),
         NameKind::Score => score_read(plan.campaign, id)
             .ok_or_else(|| format!("`{id}` is none of a flag, a datum and a condition")),
+        NameKind::Caught => plan
+            .lethal_volumes
+            .iter()
+            .find(|v| v.id == id && v.dealt_by_content())
+            .map(|v| caught_selector(&v.safe))
+            .ok_or_else(|| format!("`{id}` is no lethal volume the content deals")),
     }
 }
 
 /// `text` with every name replaced by `with(name)`, and the names it replaced.
 /// A malformed `{{` is left as it is: the caller has refused it already.
-pub fn replace(text: &str, mut with: impl FnMut(&Name) -> String) -> (String, Vec<Name>) {
+pub fn replace(text: &str, with: impl FnMut(&Name) -> String) -> (String, Vec<Name>) {
+    let (out, placed) = replace_placed(text, with);
+    (out, placed.into_iter().map(|p| p.name).collect())
+}
+
+/// A name, and the byte range its replacement takes in the replaced text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placed {
+    /// The name as written.
+    pub name: Name,
+    /// Where its replacement lies in the text [`replace_placed`] returns.
+    pub at: std::ops::Range<usize>,
+}
+
+/// [`replace`], with the range each replacement takes in the replaced text:
+/// what tells a token a name stood for from one the author wrote.
+pub fn replace_placed(text: &str, mut with: impl FnMut(&Name) -> String) -> (String, Vec<Placed>) {
     let mut out = String::with_capacity(text.len());
-    let mut names = Vec::new();
+    let mut placed = Vec::new();
     let mut at = 0;
     for n in scan(text).into_iter().flatten() {
         out.push_str(&text[at..n.span.start]);
+        let start = out.len();
         out.push_str(&with(&n));
         at = n.span.end;
-        names.push(n);
+        placed.push(Placed {
+            at: start..out.len(),
+            name: n,
+        });
     }
     out.push_str(&text[at..]);
-    (out, names)
+    (out, placed)
 }
 
 #[cfg(test)]
@@ -592,10 +736,16 @@ mod tests {
         assert!(scan("say { {not one} }").is_empty());
     }
 
+    /// The emitter's selector of one body with the name's `limit=1` added.
+    fn one_body(sel: &str) -> String {
+        format!("{},limit=1]", sel.strip_suffix(']').unwrap())
+    }
+
     /// **A `body` name agrees with the emitter's own selector for every body
-    /// the gallery declares** (spec-0144 §4, acceptance 3): each actor's and
+    /// the gallery declares** (spec-0144 §4, acceptance 3; spec-0148 §8.2):
     /// each wave's name expands to the selector an effect aimed at it is
-    /// written with, and each NPC's to the highlight's spelling of its body.
+    /// written with, each actor's to the same with `limit=1`, and each NPC's to
+    /// the highlight's spelling of its body with `limit=1`.
     #[test]
     fn every_gallery_body_name_is_the_emitters_selector() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery");
@@ -617,10 +767,8 @@ mod tests {
         for a in &c.quests.content.actors {
             actors += 1;
             let name = offers.stand_in(NameKind::Body, a.id.as_str());
-            assert_eq!(
-                vec![name],
-                emitted(delvewright_dsl::EffectAudience::Body(a.id.clone()))
-            );
+            let emitted = emitted(delvewright_dsl::EffectAudience::Body(a.id.clone()));
+            assert_eq!(vec![one_body(&emitted[0])], vec![name]);
         }
         for w in &c.quests.content.waves {
             waves += 1;
@@ -635,7 +783,7 @@ mod tests {
             assert_eq!(
                 offers.stand_in(NameKind::Body, n.id.as_str()),
                 format!(
-                    "@e[tag=dw_npc_{},type=!minecraft:interaction]",
+                    "@e[tag=dw_npc_{},type=!minecraft:interaction,limit=1]",
                     crate::compiler::plan::safe_local(n.id.as_str())
                 )
             );
@@ -650,6 +798,39 @@ mod tests {
         );
     }
 
+    /// **A one-body name carries `limit=1` and a wave's does not** (spec-0148
+    /// §8.2), so an NPC's and an actor's name parse where the pinned tree takes
+    /// one entity, and a wave's is refused there as many bodies.
+    #[test]
+    fn a_one_body_name_is_limited_to_one() {
+        assert_eq!(
+            body_of("npc/keeper").map(body_expansion).as_deref(),
+            Some("@e[tag=dw_npc_keeper,type=!minecraft:interaction,limit=1]")
+        );
+        assert_eq!(
+            body_of("actor/guard").map(body_expansion).as_deref(),
+            Some("@e[tag=dw_actor_guard,limit=1]")
+        );
+        assert_eq!(
+            body_of("wave/storm-1").map(body_expansion).as_deref(),
+            Some("@e[tag=dw_wave_storm_1]")
+        );
+        let tree = crate::compiler::commands::CommandTree::pinned();
+        for (body, parses) in [
+            ("npc/keeper", true),
+            ("actor/guard", true),
+            ("wave/storm-1", false),
+        ] {
+            let sel = body_of(body).map(body_expansion).unwrap();
+            let line = format!("ride {sel} dismount");
+            assert_eq!(
+                tree.parse_line(&line).is_ok(),
+                parses,
+                "`{line}`: a single-entity argument takes one body's name only"
+            );
+        }
+    }
+
     #[test]
     fn a_body_name_is_the_emitters_selector() {
         assert_eq!(
@@ -661,5 +842,45 @@ mod tests {
             Some("@e[tag=dw_wave_storm_1]")
         );
         assert!(body_of("thing/x").is_none());
+    }
+
+    /// spec-0148 §13: a `pos` row over a lever offers both of its clauses,
+    /// with the input and the hold in words; a plate offers its pressed
+    /// value; an iron door, a candle and stone offer none.
+    #[test]
+    fn a_pos_row_offers_the_entry_clauses_of_its_block() {
+        let lever = entry_rows(
+            "lever-a",
+            &["minecraft:lever[face=wall,facing=north,powered=false]".to_string()],
+        );
+        println!("{lever:#?}");
+        assert_eq!(
+            lever,
+            vec![
+                (
+                    "if block {{pos:lever-a}} minecraft:lever[powered=false]".to_string(),
+                    "set by a member's hand, stays".to_string()
+                ),
+                (
+                    "if block {{pos:lever-a}} minecraft:lever[powered=true]".to_string(),
+                    "set by a member's hand, stays".to_string()
+                ),
+            ]
+        );
+        let plate = entry_rows("plate", &["minecraft:stone_pressure_plate".to_string()]);
+        assert_eq!(
+            plate,
+            vec![(
+                "if block {{pos:plate}} minecraft:stone_pressure_plate[powered=true]".to_string(),
+                "set by a body standing on it, holds while the body stays".to_string()
+            )]
+        );
+        for none in [
+            "minecraft:iron_door[half=lower]",
+            "minecraft:candle[lit=false]",
+            "minecraft:stone",
+        ] {
+            assert_eq!(entry_rows("x", &[none.to_string()]), vec![], "{none}");
+        }
     }
 }

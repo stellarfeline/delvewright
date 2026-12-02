@@ -64,13 +64,9 @@ pub enum RegionWrite {
     /// never standable — is precisely the set that already says otherwise, so this
     /// is a classification the model was missing, not a capability.
     ///
-    /// **What it does not model**: the fluid's spread beyond the written region.
-    /// Vanilla flows a source outward at world-tick; this marks the written cells
-    /// and no more, so the model can under-mark the wet set exactly as
-    /// [`crate::compiler::nav::World::with_cleared`] documents for a clear that opens a dry
-    /// region into adjacent water. Both are the same missing input — a runtime
-    /// block map to re-derive the flood from — and both are stated in
-    /// `docs/reference/compiler.md` rather than left to be discovered.
+    /// This marks the written cells; the fluid's spread beyond them, and the
+    /// water a clear lets in, are frames the closure of what a cell may hold
+    /// derives (`mayhold::close`, [`derived_frames`], spec-0148 §6.2).
     Flood,
     /// Every cell becomes empty: `clear-region`, whose emitted
     /// `fill … minecraft:air` carries no `replace` filter and so removes whatever
@@ -120,6 +116,10 @@ impl RegionWrite {
                     RegionWrite::Pass
                 }
             }
+            // spec-0148 §6.2: a door, trapdoor or fence gate laid open, in a
+            // state no signal takes back, stays open and is read as written —
+            // a block a body passes through.
+            Collision::OpensByHand if laid_open(block) => RegionWrite::Pass,
             Collision::PartialFloor(_)
             | Collision::FullCube
             | Collision::TallBarrier
@@ -151,6 +151,23 @@ impl RegionWrite {
     }
 }
 
+/// Whether `block` is laid with `open=true` and no state it may come to hold
+/// with no signal is shut ([`crate::compiler::mayhold::kept_variants`]).
+fn laid_open(block: &str) -> bool {
+    let open = block
+        .split_once('[')
+        .and_then(|(_, r)| r.strip_suffix(']'))
+        .is_some_and(|props| {
+            props.split(',').any(|kv| {
+                kv.split_once('=')
+                    .is_some_and(|(k, v)| k.trim() == "open" && v.trim() == "true")
+            })
+        });
+    open && !crate::compiler::mayhold::kept_variants(block)
+        .iter()
+        .any(|v| v.contains("open=false"))
+}
+
 /// One resolved region write: the inclusive world box, what the write leaves in
 /// it, and the block its command lays (`None` for air: a clear or an unseal). A
 /// verb resolves to a LIST of these, because a way is a region of as many boxes
@@ -160,7 +177,7 @@ pub(crate) type ResolvedWrite = (([i32; 3], [i32; 3]), RegionWrite, Option<Strin
 /// **What one effect writes into the world, resolved** — the one reading of
 /// "this effect lays that block in that box" every model of runtime writes
 /// takes: the region model ([`collect_region_events`]), the sculk proofs'
-/// every-block-at-once list (`sculk::runtime_writes`) and the loop's tiling
+/// every-block-at-once list (`mayhold::runtime_writes`) and the loop's tiling
 /// (`r#loop`). Empty for an effect that writes no block, and for one whose
 /// anchor, box or way does not resolve (`DW0142`/`DW0343`/`DW0360`/`DW0547`'s
 /// finding, raised elsewhere).
@@ -446,6 +463,107 @@ pub struct RegionEvents {
     /// ([`PathFiring::armed`]). Empty for a path the region model was handed
     /// without a replay.
     pub armed: Vec<BTreeSet<String>>,
+    /// Every opening an authored line would make that no proof leans on
+    /// (spec-0148 §3.1), kept so a refusal can name the line and its remedy.
+    pub unleaned: Vec<UnleanedOpening>,
+    /// Every frame of the world (spec-0148 §5): a box whose cells some write
+    /// may change at any time, read at its worst on both sides by every
+    /// proof. Path-independent: the same frames stand at every step.
+    pub frames: Vec<Frame>,
+}
+
+/// **A frame** (spec-0148 §5): a box of the world inside which a write the
+/// engine cannot read exactly may land, at any time from world load on, laying
+/// any of `blocks` or clearing a cell.
+///
+/// One kind of thing, whatever bounds it: a frame the author declares for a
+/// function's computed writes (`frames[]`, [`crate::compiler::authored::frames`])
+/// and a frame the engine derives are both one of these. Every proof reads it
+/// at its worst for its own claim: to passage and footing every cell is
+/// impassable and no floor (`nav::route`); to closure every cell may be open
+/// (`nav::shutmodel`); and every block it lays may stand in every cell of it
+/// (`compiler::mayhold`, read by the signal rule).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Frame {
+    /// The box's inclusive corners (any corner order).
+    pub region: ([i32; 3], [i32; 3]),
+    /// Every block a write inside it may lay, namespaced, sorted.
+    pub blocks: Vec<String>,
+    /// The frame in words, naming what bounds it and the lines it covers.
+    pub label: String,
+    /// What bounds it: the author's declaration, or what a block does by
+    /// itself (spec-0148 §5.1, §6.2).
+    pub origin: FrameOrigin,
+    /// **When it takes effect** (spec-0148 §5.1): the writes that cause it,
+    /// each a box and the block laid there (`mayhold::Cause`). The frame is
+    /// absent from a configuration until a write of the path's own events
+    /// with one of these boxes and blocks has fired, by the rule every
+    /// runtime write takes, and present once one has; a cause the path holds
+    /// no event for stands from world load. `None` — a declared frame, and a
+    /// derived one no dated write causes alone — stands throughout.
+    pub causes: Option<Vec<crate::compiler::mayhold::Cause>>,
+}
+
+/// **What bounds a frame** (spec-0148 §5.1, §5.2): one kind of frame, two
+/// origins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FrameOrigin {
+    /// A `frames[]` entry of the campaign's own.
+    Declared,
+    /// What a block does by itself, derived by the engine
+    /// (`mayhold::close`).
+    Derived(crate::compiler::mayhold::Behaviour),
+    /// Where a solid body the content makes may stand: its free-body reach
+    /// (spec-0148 §8.4, `sculk::solid_body_frames`). It lays no block.
+    Body,
+}
+
+impl Frame {
+    /// Every cell of the box.
+    pub fn cells(&self) -> impl Iterator<Item = [i32; 3]> {
+        let (a, b) = self.region;
+        let lo = [0, 1, 2].map(|i| a[i].min(b[i]));
+        let hi = [0, 1, 2].map(|i| a[i].max(b[i]));
+        crate::compiler::assembled::region_cells(lo, hi)
+    }
+
+    /// Whether `c` lies in the box.
+    pub fn contains(&self, c: [i32; 3]) -> bool {
+        let (a, b) = self.region;
+        (0..3).all(|i| a[i].min(b[i]) <= c[i] && c[i] <= a[i].max(b[i]))
+    }
+
+    /// **Whether the frame stands in a configuration** whose writes are
+    /// `events`, where `fired(step)` says a write at `step` has fired
+    /// (spec-0148 §5.1): always for a frame with no dated cause, and for one
+    /// a cause of which the path holds no event laying; else while some
+    /// cause stands — its box's latest fired write, by the latest-write-wins
+    /// rule every region write takes, lays the cause's block. So a frame is
+    /// absent before its write fires, and lapses once a later write — a
+    /// clear of the source a flow came from — replaces what caused it.
+    pub fn stands(&self, events: &[RegionEvent], fired: &dyn Fn(usize) -> bool) -> bool {
+        let Some(causes) = &self.causes else {
+            return true;
+        };
+        causes.iter().any(|(region, block)| {
+            if !events
+                .iter()
+                .any(|ev| ev.region == *region && ev.block() == Some(block.as_str()))
+            {
+                return true;
+            }
+            let mut latest: Option<&RegionEvent> = None;
+            for ev in events
+                .iter()
+                .filter(|ev| ev.region == *region && fired(ev.fire_step))
+            {
+                if latest.is_none_or(|l| ev.fire_step >= l.fire_step) {
+                    latest = Some(ev);
+                }
+            }
+            latest.is_some_and(|l| l.block() == Some(block.as_str()))
+        })
+    }
 }
 
 impl RegionEvents {
@@ -637,12 +755,187 @@ pub fn edit_events(
     out
 }
 
+/// **A `run` firing** (spec-0148 §3): the effect, the function it names, and
+/// how the path fires it — dated by the region model's own rule, its writes
+/// added once the content's account is read ([`authored_events`]).
+#[derive(Clone, Debug)]
+pub struct RunFiring {
+    /// The effect's pointer.
+    pub at: String,
+    /// The function it names, under `content/function/`.
+    pub function: String,
+    /// The critical-path step it fires at.
+    pub fire_step: usize,
+    /// Whether the party is certain to cause it.
+    pub forced: bool,
+    /// Whether a trigger fires it.
+    pub by_trigger: bool,
+    /// Whether the `run` itself runs exactly once where it fires: no
+    /// `audience` and no `in`, or addressed to the party (spec-0148 §2.2).
+    pub certain: bool,
+    /// The beat it hangs off, in words, for when it is unforced.
+    pub blame: String,
+}
+
+/// The remedy for a write of the campaign's own a proof would need and does
+/// not lean on (spec-0148 §3.1), in words.
+pub const REMEDY: &str = "Date the write: make the line certain — a plain line, with no \
+                          `execute` and no `return` before it, in a function a `run` with no \
+                          `audience` runs from a task's completion or a consequence the party \
+                          cannot skip — or move its condition to the event's gate (the `run` \
+                          effect's `when`)";
+
+/// An opening no proof leans on, kept to be named: the region, and the
+/// authored line that would open it with why it is not leaned on.
+pub type UnleanedOpening = (([i32; 3], [i32; 3]), String);
+
+/// **What the campaign's own lines write, as dated runtime writes**
+/// (spec-0148 §3, §4.2): for every `run` firing, every read write of Space its
+/// function reaches ([`crate::compiler::authored::space::Account::under_run`]),
+/// each decomposed onto the regions it covers whole and registered under the
+/// rule every runtime write takes ([`dated_writes`]): a certain line under a
+/// forced root at the root's step; the same line where the root, the `run` or
+/// the form is not exact, unforced at the root's step; an uncertain line,
+/// unforced from world load on. A write no `run` reaches, in a function an
+/// advancement or an enchantment enters, is unforced from world load on.
+///
+/// Returns the events and every opening the rule drops (an unforced write
+/// may make a region impassable, never passable), each with the line, so a
+/// proof that misses it can say what would have opened it.
+pub(crate) fn authored_events(
+    firings: &[RunFiring],
+    account: &crate::compiler::authored::space::Account,
+    regions: &[([i32; 3], [i32; 3])],
+) -> (Vec<RegionEvent>, Vec<UnleanedOpening>) {
+    use crate::compiler::authored::space::{Dated, decompose};
+    let mut out = Vec::new();
+    let mut dropped = Vec::new();
+    let mut add = |w: &crate::compiler::authored::space::SpaceWrite,
+                   step: usize,
+                   forced: bool,
+                   by_trigger: bool,
+                   why: String| {
+        let writes = decompose(&w.writes, regions);
+        if !forced {
+            for (region, write, _) in &writes {
+                if !write.closes() {
+                    dropped.push((
+                        *region,
+                        format!("the content line {} ({why}). {REMEDY}", w.words()),
+                    ));
+                }
+            }
+        }
+        let blame = format!("the content line {}, {why}. {REMEDY}", w.words());
+        out.extend(dated_writes(writes, step, forced, by_trigger, &|| {
+            blame.clone()
+        }));
+    };
+    for f in firings {
+        for (w, dated) in account.under_run(&f.function, &f.at, f.certain) {
+            match dated {
+                Dated::Certain => add(
+                    w,
+                    f.fire_step,
+                    f.forced,
+                    f.by_trigger,
+                    format!("reached from {}", f.blame),
+                ),
+                Dated::AtRoot => add(
+                    w,
+                    f.fire_step,
+                    false,
+                    false,
+                    if f.certain && w.sure {
+                        format!("reached from {}", f.blame)
+                    } else if w.sure {
+                        format!(
+                            "run by the `run` at `{}`, which runs once for each one it \
+                             addresses and may run for none",
+                            f.at
+                        )
+                    } else {
+                        format!("a `{}`, which may keep what a cell held", w.form.word())
+                    },
+                ),
+                Dated::Uncertain => add(
+                    w,
+                    0,
+                    false,
+                    false,
+                    format!(
+                        "an uncertain line under the `run` at `{}`: {}",
+                        f.at,
+                        account
+                            .certainty
+                            .why_uncertain(&w.function, w.line)
+                            .unwrap_or_else(|| "it is not reached certainly".to_string())
+                    ),
+                ),
+            }
+        }
+    }
+    for w in account.loose() {
+        add(
+            w,
+            0,
+            false,
+            false,
+            "in a function no `run` reaches, entered by an advancement or an enchantment"
+                .to_string(),
+        );
+    }
+    (out, dropped)
+}
+
+/// **The frames the engine derives** (spec-0148 §5.1, §6.2): one frame per
+/// cell of `closure` — a cell a fluid may flow into, a falling block or a
+/// member's placing may lay a block in, or a floor block may leave empty
+/// where no write empties it too — each read by every proof as any frame is
+/// (`RegionEvents::frames`). A reader's other state is no frame: it changes
+/// no cell's passage, and the account of what a cell may hold carries it.
+pub(crate) fn derived_frames(closure: &crate::compiler::mayhold::Closure) -> Vec<Frame> {
+    use crate::compiler::mayhold::Behaviour;
+    use delvewright_dsl::blockshape::{Collision, collision_class};
+    let mut out = Vec::new();
+    for d in &closure.derived {
+        if d.behaviour == Behaviour::Kept {
+            continue;
+        }
+        let block = match d.leaves.as_deref() {
+            None => d.write.block.clone(),
+            Some(left) => {
+                // Only footing is at stake: a cell a block leaves empty is
+                // more open, and one a write empties as well is the region
+                // model's own.
+                if d.emptied
+                    || !matches!(
+                        collision_class(left),
+                        Collision::FullCube | Collision::PartialFloor(_) | Collision::Tips
+                    )
+                {
+                    continue;
+                }
+                left.to_string()
+            }
+        };
+        out.push(Frame {
+            region: d.write.region,
+            blocks: vec![block],
+            label: format!("{} (spec-0148 §6.2)", d.write.label),
+            origin: FrameOrigin::Derived(d.behaviour),
+            causes: d.causes.clone(),
+        });
+    }
+    out
+}
+
 pub(in crate::compiler::plan) fn collect_region_events(
     campaign: &Campaign,
     anchors: &BTreeMap<(String, String), ResolvedAnchor>,
     path: &PathFiring,
     ways: &crate::compiler::ways::WayStaging,
-    edit_firings: &mut Vec<EditFiring>,
+    (edit_firings, run_firings): (&mut Vec<EditFiring>, &mut Vec<RunFiring>),
 ) -> Vec<RegionEvent> {
     // spec-0051 §8.6: a bundle rooted in an OPTIONAL quest is one the party
     // may never fire. The exported path plays the finale's closure alone, so
@@ -749,6 +1042,22 @@ pub(in crate::compiler::plan) fn collect_region_events(
                 forced,
                 by_trigger,
                 blame: if forced { String::new() } else { blame() },
+            });
+            return;
+        }
+        // spec-0148 §4.2: a `run` is the sixth spelling of a write. What its
+        // function writes is read from the campaign's content at the build;
+        // its firing is dated here, by the same rule as every write, and its
+        // writes are added once the content is read ([`authored_events`]).
+        if let Verb::Run { function, .. } = &e.verb {
+            run_firings.push(RunFiring {
+                at: site.path.clone(),
+                function: function.clone(),
+                fire_step,
+                forced,
+                by_trigger,
+                certain: crate::compiler::authored::space::run_is_certain(e),
+                blame: blame(),
             });
             return;
         }
@@ -975,6 +1284,8 @@ pub(crate) fn region_events_of(
         },
         keep_out: path.keep_out.clone(),
         armed: path.armed.clone(),
+        unleaned: Vec::new(),
+        frames: Vec::new(),
     }
 }
 

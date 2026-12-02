@@ -72,6 +72,7 @@ function planDoc(): Record<string, unknown> {
         message: "The stone floor gives way beneath you.",
         message_key: "lethal.the-drop.message",
         damage_type: "minecraft:fall",
+        dealt_by: "engine",
         gate: { terms: [] },
       },
     ],
@@ -151,6 +152,7 @@ const VOLUME: LethalVolume = {
   messageKey: "lethal.the-drop.message",
   damageType: "minecraft:fall",
   gate: { terms: [] },
+  dealtBy: "engine",
 };
 
 function stakeRule(over: Partial<StakeRule> = {}): StakeRule {
@@ -1268,6 +1270,38 @@ test("an interrupted stage still judges the cases it finished, and only those", 
   assert.equal(row.failures.length, 2, JSON.stringify(row.failures));
   assert.match(row.failures[1]!, /still standing/);
   assert.ok(!row.failures.some((f) => /never OBSERVED/.test(f)), "the cut case is not judged");
+});
+
+test("a plan whose volume names no dealer is REFUSED — the bot may not guess who kills", () => {
+  const doc = planDoc();
+  const volumes = doc["lethal_volumes"] as Record<string, unknown>[];
+  delete volumes[0]!["dealt_by"];
+  assert.throws(() => parseDeathPlan(doc), (e: unknown) => {
+    assert.ok(e instanceof DeathPlanParseError);
+    assert.equal(e.pointer, "/lethal_volumes/0/dealt_by");
+    return true;
+  });
+});
+
+test("a volume the content deals is not walked into, counts as none entered, and is stated", () => {
+  const doc = planDoc();
+  const volumes = doc["lethal_volumes"] as Record<string, unknown>[];
+  volumes[0]!["dealt_by"] = "content";
+  const p = parseDeathPlan(doc);
+  assert.equal(p.volumes[0]!.dealtBy, "content");
+  const t = openLethalCase(p.volumes[0]!, [5, 65, 8], []);
+  t.dealtByContent = "the engine kills nobody in it";
+  assert.deepEqual(lethalCaseFailures(t), [], "nothing was observed, so nothing is asserted");
+  const binding = deathLoopBinding(p, [goodCase(), t]);
+  assert.equal(binding.volumesEntered, 1, "the content's volume is no volume entered");
+  const row = deathLoopStage(
+    stageInput({ cases: [goodCase(), t], binding, casesFinished: 2 }),
+  );
+  assert.ok(
+    row.findings.some((f) => /dealt by content and was not walked into/.test(f)),
+    JSON.stringify(row.findings),
+  );
+  assert.ok(row.failures.every((f) => !/dealt by content/.test(f)), JSON.stringify(row.failures));
 });
 
 test("a critical path that failed leaves the stage unreached, and says exactly that", () => {

@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "delvewright-dsl"
-version = "0.92.0"
+version = "0.93.0"
 dependencies = [
  "linkme",
  "schemars",

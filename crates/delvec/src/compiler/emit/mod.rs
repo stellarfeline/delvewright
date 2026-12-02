@@ -129,6 +129,7 @@ use functions::*;
 use grant::*;
 use holders::*;
 use lane::*;
+pub(crate) use lethal::caught_selector;
 use lethal::*;
 use lightning::*;
 use limit::*;
@@ -474,6 +475,28 @@ fn emit_all(
         });
     }
 
+    // spec-0148 §4.2: what the campaign's own functions write to Space, read
+    // over the world as placed (a `clone` copies what it holds), joins the
+    // region model as dated runtime writes at every `run` that reaches it —
+    // before the edit replay, whose walkability proofs read the same writes,
+    // and every pass below reads this plan. A campaign whose content writes no
+    // block keeps the plan it was handed.
+    let authored_plan;
+    let plan = {
+        let account = crate::compiler::authored::space::Account::read(
+            plan,
+            &crate::compiler::authored::content::from_inputs(input_bytes),
+            &pristine.as_ref().expect("assembled above").blocks,
+        )?;
+        match plan.with_authored(std::sync::Arc::new(account)) {
+            Some(p) => {
+                authored_plan = p;
+                &authored_plan
+            }
+            None => plan,
+        }
+    };
+
     // Stage-7 edit-script replay (spec-0017): apply the campaign's world edits
     // over the assembled model, re-proving the invariants after every batch
     // (gravity, relight, walkability, boundary safety — each failure names its
@@ -529,6 +552,26 @@ fn emit_all(
     crate::compiler::nav::set_bank_cap(cost.bank_cap());
     let assembled: &crate::compiler::assembled::Assembled =
         judged.as_ref().map_or(whole, |(a, _)| a);
+    // spec-0148 §6.2: what the world's blocks do by themselves — a fluid's
+    // flow, a block's fall or break, a block a member places from an item it
+    // holds, a reader's state no signal holds — closed over the judged world
+    // and every runtime write, and joined to the region model as frames every
+    // pass below reads. A campaign whose world derives nothing keeps the plan
+    // it was handed.
+    crate::compiler::notes::mark("closure: start");
+    let framed_plan;
+    let plan = {
+        let closure = crate::compiler::mayhold::closure_of(plan, &assembled.blocks);
+        crate::note!("{}", closure.line());
+        match plan.with_frames(std::sync::Arc::new(closure)) {
+            Some(p) => {
+                framed_plan = p;
+                &framed_plan
+            }
+            None => plan,
+        }
+    };
+    crate::compiler::notes::mark("closure: done");
     // Advisory findings the replay raised (`DW0353` gate-region collisions,
     // `DW0354` broken block support) — reported by the caller, never fatal.
     // Advisory findings the PLACEMENT stage raised (`DW0498`: a pool draw that
@@ -710,12 +753,12 @@ fn emit_all(
     // relight fixtures — what the emitter fires by command. The binding line
     // prints before the verdict, zeroes included.
     let dispense_acts = {
-        let mut writes = crate::compiler::sculk::runtime_writes(plan);
+        let mut writes = crate::compiler::mayhold::account(plan);
         writes.extend(
             relight
                 .placements
                 .iter()
-                .map(|f| crate::compiler::sculk::Write {
+                .map(|f| crate::compiler::mayhold::Write {
                     region: (f.pos, f.pos),
                     block: f.block.clone(),
                     label: "a relight fixture set at setup".to_string(),
@@ -864,6 +907,35 @@ fn emit_all(
             }
         }
     }
+
+    // spec-0148 §8.4: where each solid body the content makes may stand,
+    // its free-body reach over the walked world, joins the region model as
+    // frames before any route or shut proof reads it. A campaign whose
+    // content makes no solid body keeps the plan it was handed.
+    let bodied_plan;
+    let plan = {
+        let frames = crate::compiler::sculk::solid_body_frames(plan, &world, &assembled.blocks)
+            .map_err(|f| BuildFailure::Diagnostic {
+                code: f.code,
+                message: f.message,
+            })?;
+        crate::note!(
+            "solid bodies made: {} frame cell(s) where a body the content makes may stand",
+            frames.len()
+        );
+        match plan.with_body_frames(std::sync::Arc::new(frames)) {
+            Some(p) => {
+                bodied_plan = p;
+                &bodied_plan
+            }
+            None => plan,
+        }
+    };
+    // spec-0148 §7.1: each entry atom judged against the world as assembled
+    // and the whole account — every frame, at any date and of any origin, a
+    // solid body's reach among them — once, for the conditions ledger and
+    // the binding line.
+    let entry_judged = crate::compiler::entry::judge(plan, &assembled.blocks);
 
     // ---- the links the route proof takes (spec-0083 §3.4) ----
     //
@@ -1773,7 +1845,8 @@ fn emit_all(
         let reads = crate::compiler::authored::content::score_reads(
             &crate::compiler::authored::content::from_inputs(input_bytes),
         );
-        let mut b = crate::compiler::condition::binding(plan.campaign, &reads);
+        let mut b =
+            crate::compiler::condition::binding(plan.campaign, &reads).with_entries(&entry_judged);
         b.skipped = Some(
             skipped
                 .into_iter()
@@ -1784,7 +1857,7 @@ fn emit_all(
         put_json(
             &mut out,
             crate::compiler::condition::LEDGER,
-            &crate::compiler::condition::ledger(plan.campaign, &b),
+            &crate::compiler::condition::ledger(plan.campaign, &b, &entry_judged),
         );
     }
     // Which files are authored, read once off the ledger `ship` wrote; every
@@ -2250,6 +2323,7 @@ fn emit_all(
     // `DW1047`'s model holds possible in that cell. Measured here, where the
     // tree, the world and the writes stand together, and written beside the
     // rule's ledger, which the gallery's test holds at zero uncovered.
+    let mut coverage = None;
     if let Some(mut ledger) = out
         .get("validation/signal.json")
         .and_then(|b| serde_json::from_slice::<Value>(b).ok())
@@ -2258,11 +2332,41 @@ fn emit_all(
             &out,
             tree,
             &assembled.blocks,
-            &crate::compiler::signal::model_writes(plan, &relight.placements, &signal_extra),
-        );
+            &crate::compiler::signal::model_writes(
+                plan,
+                &assembled.blocks,
+                &relight.placements,
+                &signal_extra,
+            ),
+        )
+        .with_frames(&plan.authored.declared);
         crate::note!("{}", cov.line());
         ledger["emitted"] = cov.to_json();
         put_json(&mut out, "validation/signal.json", &ledger);
+        coverage = Some(cov);
+    }
+    // ---- spec-0148 §13: what the campaign's own lines write, counted ----
+    // After the coverage of the shipped `space` lines, which it reports for
+    // the authored ones; printed and written for every campaign, zeroes
+    // included.
+    {
+        let three = crate::compiler::authored::content::three_facts(
+            plan.campaign,
+            &crate::compiler::authored::content::from_inputs(input_bytes),
+        );
+        let mut b = crate::compiler::authored::ledger::binding(
+            plan,
+            &plan.authored,
+            coverage.as_ref(),
+            &three,
+        );
+        b.entries = crate::compiler::entry::counts(plan, &entry_judged);
+        crate::note!("{}", b.line());
+        put_json(
+            &mut out,
+            crate::compiler::authored::ledger::LEDGER,
+            &b.to_json(),
+        );
     }
 
     // ---- spec-0147 §6 to §9: the premises, named and counted ----
@@ -2464,8 +2568,8 @@ fn signal_writes(
     payloads: &trap::PayloadPlans,
     plan: &Plan,
     assembled: &crate::compiler::assembled::Assembled,
-) -> Vec<crate::compiler::sculk::Write> {
-    use crate::compiler::sculk::Write;
+) -> Vec<crate::compiler::mayhold::Write> {
+    use crate::compiler::mayhold::Write;
     let mut out = Vec::new();
     for eff in effect::all_campaign_effects(plan.campaign) {
         let Some((_, falling, floor)) = eff.collapse() else {

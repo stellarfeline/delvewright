@@ -167,6 +167,11 @@ pub fn strike_cells(plan: &Plan) -> Vec<[i32; 3]> {
 /// whether the build owes the proof (and therefore the assembled world it reads).
 pub fn declares_one(plan: &Plan) -> bool {
     !declared_strikes(plan).is_empty()
+        || plan
+            .campaign
+            .bounded_effects
+            .iter()
+            .any(|b| matches!(b.effect.verb, Verb::Lightning { .. }))
 }
 
 /// **One resolved strike**: what [`judge`] is asked about, once the plan has
@@ -192,7 +197,14 @@ pub fn check(
     entry: Option<[i32; 3]>,
     wave_seats: &BTreeMap<String, Vec<[i32; 3]>>,
 ) -> (LightningGate, Vec<Failure>) {
-    let declared = declared_strikes(plan);
+    let mut declared = declared_strikes(plan);
+    // spec-0148 §8.3: an undated line of the campaign's own that strikes,
+    // taken as striking at its place at any time.
+    for b in &plan.campaign.bounded_effects {
+        if let Verb::Lightning { at } = &b.effect.verb {
+            declared.push((b.line.clone(), at));
+        }
+    }
     if declared.is_empty() {
         return (LightningGate::default(), Vec::new());
     }

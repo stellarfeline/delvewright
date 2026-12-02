@@ -1,0 +1,12 @@
+{
+  "code": "DW1176",
+  "patch": [
+    {
+      "doc": "content/function/works/stray.mcfunction",
+      "op": "add",
+      "value": "# A fill across the whole map.\nfill {{pos:anchor/loft}} {{pos:anchor/works-vault}} minecraft:glass\n"
+    }
+  ],
+  "units": [],
+  "why": "A function fills the box between the loft and the vault, two places in two areas far apart: more cells than one command may write. Refused at the build, naming the count and the limit; the repair is to split it. It declares no unit."
+}
