@@ -124,10 +124,6 @@
           },
           {
             "count": 1,
-            "item": "minecraft:spyglass"
-          },
-          {
-            "count": 1,
             "item": "minecraft:bow"
           },
           {
@@ -140,6 +136,10 @@
               "gallery:tide_spark": 1
             },
             "item": "minecraft:iron_sword"
+          },
+          {
+            "count": 1,
+            "item": "minecraft:spyglass"
           }
         ],
         "name": "Warder"

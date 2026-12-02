@@ -5326,6 +5326,21 @@
             "after": [
               "obj/climb-to-the-ledge"
             ],
+            "anchor": "anchor/cistern-culvert",
+            "happening": {
+              "text": "the party walks into the culvert the drained trough uncovered",
+              "verb": "arrives"
+            },
+            "hint": "The trough has drained, and the low culvert beside it is clear.",
+            "id": "obj/walk-the-culvert",
+            "radius": 1,
+            "title": "Walk the culvert",
+            "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/climb-to-the-ledge"
+            ],
             "anchor": "anchor/cistern-tide-mark",
             "answers": {
               "done": "The highest mark is the one you swam to.",
@@ -5343,21 +5358,6 @@
             },
             "title": "Read the tide post",
             "type": "interact"
-          },
-          {
-            "after": [
-              "obj/climb-to-the-ledge"
-            ],
-            "anchor": "anchor/cistern-culvert",
-            "happening": {
-              "text": "the party walks into the culvert the drained trough uncovered",
-              "verb": "arrives"
-            },
-            "hint": "The trough has drained, and the low culvert beside it is clear.",
-            "id": "obj/walk-the-culvert",
-            "radius": 1,
-            "title": "Walk the culvert",
-            "type": "reach-anchor"
           }
         ],
         "on_complete": [],
@@ -7227,30 +7227,6 @@
         "once": true
       },
       {
-        "at": "anchor/cabin-roof",
-        "audience": "presser",
-        "effects": [
-          {
-            "style": "actionbar",
-            "text": "Through the glass, the exit's lit lintel shows over the far hall.",
-            "type": "narrate"
-          },
-          {
-            "flag": "flag/exit-sighted",
-            "type": "set-flag"
-          }
-        ],
-        "id": "trigger/sight-the-exit",
-        "on": {
-          "item": "minecraft:spyglass",
-          "on": "use-item",
-          "range": 2
-        },
-        "requires_flags": [
-          "flag/on-the-cabin-roof"
-        ]
-      },
-      {
         "at": "anchor/mark",
         "audience": "presser",
         "effects": [
@@ -7371,6 +7347,47 @@
         "once": true
       },
       {
+        "effects": [
+          {
+            "function": "works/open-vault",
+            "type": "run"
+          }
+        ],
+        "id": "trigger/works-levers",
+        "on": {
+          "condition": "condition/works-levers",
+          "on": "when"
+        },
+        "once": true,
+        "requires_flags": [
+          "flag/works-plate-stood"
+        ]
+      },
+      {
+        "at": "anchor/cabin-roof",
+        "audience": "presser",
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "Through the glass, the exit's lit lintel shows over the far hall.",
+            "type": "narrate"
+          },
+          {
+            "flag": "flag/exit-sighted",
+            "type": "set-flag"
+          }
+        ],
+        "id": "trigger/sight-the-exit",
+        "on": {
+          "item": "minecraft:spyglass",
+          "on": "use-item",
+          "range": 2
+        },
+        "requires_flags": [
+          "flag/on-the-cabin-roof"
+        ]
+      },
+      {
         "at": "anchor/cistern-sill",
         "audience": "presser",
         "effects": [
@@ -7391,23 +7408,6 @@
         "once": false,
         "requires_flags": [
           "flag/vault-entered"
-        ]
-      },
-      {
-        "effects": [
-          {
-            "function": "works/open-vault",
-            "type": "run"
-          }
-        ],
-        "id": "trigger/works-levers",
-        "on": {
-          "condition": "condition/works-levers",
-          "on": "when"
-        },
-        "once": true,
-        "requires_flags": [
-          "flag/works-plate-stood"
         ]
       },
       {
