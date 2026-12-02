@@ -193,9 +193,13 @@ async function serverPos(ctx: PerformContext): Promise<number[]> {
 }
 
 /** Walk to the stance, when the body is not in it, and read the server's cell of the body. */
-async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: PerformerState): Promise<string> {
+async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: PerformerState, walk = false): Promise<string> {
   const p = ctx.bot.entity.position;
-  if (!sameCell([Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)] as Vec3Tuple, stand)) {
+  // A `go` always walks its leg — a body already standing in the cell walks
+  // the leg the build exported into it as a walk of nothing, and the leg is
+  // consumed in path order; an act's stance is walked only when the body is
+  // not there yet.
+  if (walk || !sameCell([Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)] as Vec3Tuple, stand)) {
     const stopped = await ctx.walker.walk(stand, state.sneaking);
     if (typeof stopped === "object") return `the walk was settled before the stance: ${stopped.settled}`;
     if (stopped !== undefined) fail("leg", `the body could not get to ${JSON.stringify(stand)}: ${stopped}`);
@@ -559,7 +563,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     input.stand !== undefined && !aboard ? reachStance(ctx, input.stand, state) : undefined;
   switch (input.do) {
     case "go": {
-      const reading = await stance();
+      const reading = input.stand !== undefined && !aboard ? await reachStance(ctx, input.stand, state, true) : undefined;
       return { do: "go", ends: word, reading: reading ?? "" };
     }
     case "look": {
