@@ -5326,7 +5326,7 @@
               "text": "the party reads the tide post on the ledge",
               "verb": "learns"
             },
-            "hint": "A post stands on the ledge by the east wall, cut with the marks the water has reached.",
+            "hint": "Once you are out of the water, the post on the ledge is cut with every mark the water has reached.",
             "id": "obj/read-the-tide-mark",
             "prop": {
               "block": "minecraft:oak_sign[rotation=8,waterlogged=false]"
