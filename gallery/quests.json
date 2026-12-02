@@ -1599,7 +1599,8 @@
             ],
             "requires_flags": [
               "flag/sentinel-sunk",
-              "flag/valves-turned"
+              "flag/valves-turned",
+              "flag/warden-told"
             ],
             "requires_state": [
               {
@@ -3066,7 +3067,8 @@
             "radius": 1,
             "record": "Nobody had told us there was an end to the hall worth reaching.",
             "requires_flags": [
-              "flag/muster-cleared"
+              "flag/muster-cleared",
+              "flag/exit-sighted"
             ],
             "requires_state": [
               {
@@ -5145,6 +5147,20 @@
             "id": "obj/open-the-crate",
             "item": "minecraft:cod",
             "item_name": "Salted Cod",
+            "limit": {
+              "on_expire": [
+                {
+                  "style": "chat",
+                  "text": "The crate drifts out of reach under the far wall; the groom calls the race anyway.",
+                  "type": "narrate"
+                },
+                {
+                  "race": "race/down-the-yard",
+                  "type": "start-race"
+                }
+              ],
+              "ticks": 600
+            },
             "ride": "vehicle/yard-skiff",
             "title": "Take the catch from the floating crate",
             "type": "collect"
@@ -5257,6 +5273,9 @@
             "hint": "The vault past the barred door is open.",
             "id": "obj/enter-the-vault",
             "radius": 1,
+            "requires_flags": [
+              "flag/works-second-plate-stepped"
+            ],
             "title": "Reach the vault",
             "type": "reach-anchor"
           },
@@ -5287,8 +5306,33 @@
             "hint": "The water has risen to the foot of the ledge across the pit.",
             "id": "obj/climb-to-the-ledge",
             "radius": 1,
+            "requires_flags": [
+              "flag/landing-lamp-lifted"
+            ],
             "title": "Reach the ledge",
             "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/climb-to-the-ledge"
+            ],
+            "anchor": "anchor/cistern-tide-mark",
+            "answers": {
+              "done": "The highest mark is the one you swam to.",
+              "not_yet": "The marks are under the water's line from here."
+            },
+            "happening": {
+              "subject": "anchor/cistern-tide-mark",
+              "text": "the party reads the tide post on the ledge",
+              "verb": "learns"
+            },
+            "hint": "A post stands on the ledge by the east wall, cut with the marks the water has reached.",
+            "id": "obj/read-the-tide-mark",
+            "prop": {
+              "block": "minecraft:oak_sign[rotation=8,waterlogged=false]"
+            },
+            "title": "Read the tide post",
+            "type": "interact"
           },
           {
             "after": [
@@ -6447,6 +6491,10 @@
                 }
               ]
             }
+          },
+          {
+            "flag": "flag/warden-told",
+            "type": "set-flag"
           }
         ],
         "forbids_flags": [
@@ -7153,6 +7201,27 @@
         "once": true
       },
       {
+        "at": "anchor/cabin-roof",
+        "audience": "presser",
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "Through the glass, the exit's lit lintel shows over the far hall.",
+            "type": "narrate"
+          },
+          {
+            "flag": "flag/exit-sighted",
+            "type": "set-flag"
+          }
+        ],
+        "id": "trigger/sight-the-exit",
+        "on": {
+          "item": "minecraft:spyglass",
+          "on": "use-item",
+          "range": 2
+        }
+      },
+      {
         "at": "anchor/mark",
         "audience": "presser",
         "effects": [
@@ -7273,6 +7342,26 @@
         "once": true
       },
       {
+        "at": "anchor/works-plate-b",
+        "audience": "presser",
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "The second plate sinks, and something in the vault wall ticks.",
+            "type": "narrate"
+          },
+          {
+            "flag": "flag/works-second-plate-stepped",
+            "type": "set-flag"
+          }
+        ],
+        "id": "trigger/step-on-the-second-plate",
+        "on": {
+          "on": "step"
+        },
+        "once": false
+      },
+      {
         "effects": [
           {
             "function": "works/open-vault",
@@ -7288,6 +7377,31 @@
         "requires_flags": [
           "flag/works-plate-stood"
         ]
+      },
+      {
+        "answers": {
+          "done": "The lamp is already lifted; the ledge shows across the water."
+        },
+        "at": "anchor/cistern-lamp",
+        "audience": "presser",
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "You lift the lamp, and the ledge shows across the pit.",
+            "type": "narrate"
+          },
+          {
+            "flag": "flag/landing-lamp-lifted",
+            "type": "set-flag"
+          }
+        ],
+        "id": "trigger/lift-the-landing-lamp",
+        "on": {
+          "on": "use"
+        },
+        "prop": {
+          "block": "minecraft:lantern[hanging=false,waterlogged=false]"
+        }
       }
     ],
     "vehicles": [

@@ -5459,6 +5459,26 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
                the trough's flood spreads into it, and only the story's drain uncovers it",
         role: None,
     },
+    Anchor {
+        name: "anchor/cistern-lamp",
+        pos: [8, 3, LONG_HALL_CISTERN_Z + 8],
+        facing: None,
+        trigger_block: None,
+        note: "the floor of the landing by its east wall: where a lamp stands that the party \
+               lifts to see the ledge across the pit — a `use` on a block the game reports no \
+               use of, so the engine stands a click box over it (spec-0150 §5)",
+        role: None,
+    },
+    Anchor {
+        name: "anchor/cistern-tide-mark",
+        pos: [8, 3, LONG_HALL_CISTERN_Z + 16],
+        facing: None,
+        trigger_block: None,
+        note: "the ledge's floor by its east wall: where a post cut with the tide's marks \
+               stands, read once the party has climbed out — an `interact` on a block the \
+               game reports no use of, pressed through a click box (spec-0150 §5)",
+        role: None,
+    },
 ];
 
 /// One region anchor: `(name, from, to, block, note)`, inclusive local
