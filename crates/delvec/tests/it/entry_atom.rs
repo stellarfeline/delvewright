@@ -278,14 +278,24 @@ fn a_lapsing_shot_from_the_stand_is_judged_by_a_shots_range() {
         target(s);
     });
     let r = build(&dir, &campaign(&[PRESSED, HIT], &armed()));
-    let sets = sets_of(&json(&r, "critical-path.json"));
+    let path = json(&r, "critical-path.json");
+    let sets = sets_of(&path);
     println!("the rows: {sets:#?}");
     let shot = sets
         .iter()
         .find(|s| s["input"] == "shot")
         .expect("a shot row");
+    // A momentary row names no stand of its own: it is made from the step's.
+    assert!(shot.get("stand").is_none(), "{shot}");
+    let w = path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["action"] == "when")
+        .unwrap()
+        .clone();
     assert_eq!(
-        shot["stand"],
+        w["stand"],
         serde_json::json!([2, 65, 2]),
         "loosed from the plate"
     );
