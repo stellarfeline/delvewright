@@ -103,6 +103,7 @@ pub(super) fn branch_paths(
     takes: &BTreeMap<String, plan::LinkTakes>,
     legs: &[(String, Vec<plan::Step>, Vec<crate::compiler::nav::LegRoute>)],
     world: &crate::compiler::nav::World,
+    blocks: &crate::compiler::blockstate::BlockMap,
 ) -> Result<Vec<(String, Value, plan::perform::Binding)>, BuildFailure> {
     if !crate::compiler::branch::plans_worlds(plan.campaign) {
         return Ok(Vec::new());
@@ -156,6 +157,7 @@ pub(super) fn branch_paths(
             super::manifest::PathOf {
                 world,
                 slug: &r.branch.slug,
+                blocks,
             },
         )
         .map_err(|f| BuildFailure::Diagnostic {

@@ -319,6 +319,7 @@ pub(super) fn emit_critical_path(
     layout: &plan::ExportedLayout,
     witnesses: &[(String, Vec<Value>)],
     world: &crate::compiler::nav::World,
+    blocks: &crate::compiler::blockstate::BlockMap,
 ) -> Result<(Value, plan::perform::Binding), crate::compiler::failure::Failure> {
     let en_route = crate::compiler::hold::en_route_holds(plan, &plan.critical_path, routes);
     // What one world shows after the exported path's ending (spec-0108 §6.3):
@@ -356,6 +357,7 @@ pub(super) fn emit_critical_path(
         PathOf {
             world,
             slug: "critical-path",
+            blocks,
         },
     )
 }
@@ -366,6 +368,9 @@ pub(super) fn emit_critical_path(
 pub(super) struct PathOf<'w> {
     pub(super) world: &'w crate::compiler::nav::World,
     pub(super) slug: &'w str,
+    /// The assembled blocks: what a click's ray crosses (spec-0150 §3,
+    /// `crosses`).
+    pub(super) blocks: &'w crate::compiler::blockstate::BlockMap,
 }
 
 /// The lines a run fires that one world shows: every fired pointer whose gate
@@ -432,7 +437,8 @@ pub(super) fn critical_path_json(
     // spec-0150 §5: the collapsed kinds are re-stated as `perform` steps,
     // their presses asked of the click question from where the leg ends.
     let ctx = plan::perform::Ctx::new(plan, of.world, of.slug, walked, routes)
-        .with_story(plan::perform::story_moves(plan, firing, moves, actor_moves));
+        .with_story(plan::perform::story_moves(plan, firing, moves, actor_moves))
+        .with_blocks(of.blocks);
     let mut binding = plan::perform::Binding {
         paths: 1,
         ..plan::perform::Binding::default()

@@ -383,18 +383,8 @@ function eyeAndLook(ctx: PerformContext): { eye: Vec3Like; dir: Vec3Like } {
  * the block's own outline, which the library's collision shapes are not for a
  * block a body walks through, a button or a lever).
  */
-function pickBlock(ctx: PerformContext, cell: Vec3Tuple, face: Input["face"], outline?: readonly OutlineBox[]): string {
-  const base = ctx.world();
-  const world =
-    outline === undefined
-      ? base
-      : {
-          ...base,
-          shapes: (x: number, y: number, z: number) =>
-            x === cell[0] && y === cell[1] && z === cell[2]
-              ? outline.map((b) => ({ min: { x: b.lo[0], y: b.lo[1], z: b.lo[2] }, max: { x: b.hi[0], y: b.hi[1], z: b.hi[2] } }))
-              : base.shapes(x, y, z),
-        };
+function pickBlock(ctx: PerformContext, input: Input, cell: Vec3Tuple, face: Input["face"], outline?: readonly OutlineBox[]): string {
+  const world = outlined(ctx, input, outline === undefined ? [] : [{ cell, outline }]);
   const { eye, dir } = eyeAndLook(ctx);
   const bodies = world.bodiesNear(eye, BLOCK_INTERACTION_REACH + 3).map((b) => b.hitbox);
   const body = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
@@ -451,9 +441,32 @@ async function findBody(ctx: PerformContext, input: Input): Promise<TrackedBody>
   return matched[0]!.b;
 }
 
+/**
+ * The world the pick meets, with the outlines the export states put in place
+ * of the library's shapes at their cells: the target's (`target.outline`) and
+ * those of the blocks the act's ray crosses (`crosses`). The library holds a
+ * block's collision boxes, and a block with no collision (a rail, a button) is
+ * taken as its whole cell; the export states what the client's pick meets.
+ */
+function outlined(ctx: PerformContext, input: Input, extra: readonly { cell: Vec3Tuple; outline: readonly OutlineBox[] }[]): PerformWorld {
+  const base = ctx.world();
+  const rows = [...(input.crosses ?? []), ...extra];
+  if (rows.length === 0) return base;
+  const at = new Map(rows.map((r) => [r.cell.join(","), r.outline]));
+  return {
+    ...base,
+    shapes: (x: number, y: number, z: number) => {
+      const o = at.get(`${x},${y},${z}`);
+      return o === undefined
+        ? base.shapes(x, y, z)
+        : o.map((b) => ({ min: { x: b.lo[0], y: b.lo[1], z: b.lo[2] }, max: { x: b.hi[0], y: b.hi[1], z: b.hi[2] } }));
+    },
+  };
+}
+
 /** The client's pick at a body: the first thing met must be that body. */
-function pickBody(ctx: PerformContext, target: TrackedBody): string {
-  const world = ctx.world();
+function pickBody(ctx: PerformContext, input: Input, target: TrackedBody): string {
+  const world = outlined(ctx, input, []);
   const { eye, dir } = eyeAndLook(ctx);
   const bodies = world.bodiesNear(eye, INTERACTION_REACH + 3).map((b) => b.hitbox);
   const pick = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
@@ -603,7 +616,7 @@ async function mountInput(ctx: PerformContext, input: Input, state: PerformerSta
   if (input.stand !== undefined) await reachStance(ctx, input.stand, state);
   const body = await findBody(ctx, input);
   await turn(ctx, input.aim!);
-  const picked = pickBody(ctx, body);
+  const picked = pickBody(ctx, input, body);
   writeUseBody(ctx.bot, body.hitbox.id, false);
   const seated = await ctx.aboard.mount(input, state);
   return seated.ends === "failed" ? seated : { ...seated, reading: `${picked}; ${seated.reading ?? ""}` };
@@ -663,7 +676,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       await turn(ctx, input.aim!, aboard);
       const cell = clickedCell(input.target!)!;
       const t = input.target!;
-      const picked = pickBlock(ctx, cell, input.face, "cell" in t || "tile" in t ? t.outline : undefined);
+      const picked = pickBlock(ctx, input, cell, input.face, "cell" in t || "tile" in t ? t.outline : undefined);
       const { sequence, acked } = sequenced(ctx, state);
       writeUseBlock(bot, cell, input.face!, input.aim!, sequence);
       if (!(await acked)) fail("input", `the server acknowledged no sequence ${sequence} for the use on ${JSON.stringify(cell)}`);
@@ -675,7 +688,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       const hand = await setHand(ctx, input.match);
       const body = await findBody(ctx, input);
       await turn(ctx, input.aim!, aboard);
-      const picked = pickBody(ctx, body);
+      const picked = pickBody(ctx, input, body);
       if (input.do === "use-body") writeUseBody(bot, body.hitbox.id, state.sneaking);
       else writeStrikeBody(bot, body.hitbox.id, state.sneaking);
       return { do: input.do, ends: word, reading: picked, ...(hand.by ? { by: hand.by } : {}) };

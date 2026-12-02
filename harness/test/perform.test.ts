@@ -328,6 +328,18 @@ test("an act from a seat turns and picks from where the server holds the rider",
   assert.deepEqual([at.x, at.y, at.z], [0.5, 64, 0.5], "the rider's body is put where the server holds it");
 });
 
+test("pick: a block the export says the ray crosses is met by its stated outline", async () => {
+  // A rail in the cell in front of the body: the library holds no collision
+  // for it and the pick took its whole cell (the live gallery walk: the hall
+  // cart's mount met the rail under it). The export states its outline.
+  const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.05, 64.3, 0.5] };
+  const red = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0]] }), raw);
+  assert.equal(red.finding?.class, "pick", JSON.stringify(red));
+  const crosses = [{ cell: [2, 64, 0], outline: [{ lo: [2, 64, 0], hi: [3, 64.125, 1] }] }];
+  const met = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0]] }), { ...raw, crosses });
+  assert.equal(met.finding, undefined, JSON.stringify(met));
+});
+
 test("pick: a block in front of a body takes the click", async () => {
   const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5] };
   const red = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0], [2, 65, 0]] }), raw);

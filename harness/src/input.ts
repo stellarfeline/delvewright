@@ -98,6 +98,8 @@ export interface Input {
   /** A `mount`: boat, minecart or mount, and the cells its body stands in. */
   readonly vehicle_kind?: string;
   readonly body?: readonly Vec3Tuple[];
+  /** An act: the blocks its ray crosses whose outline is not their cell, each with that outline. */
+  readonly crosses?: readonly { readonly cell: Vec3Tuple; readonly outline: readonly OutlineBox[] }[];
 }
 
 /** The word a step ends in (§1), and the one a step after a failed one is recorded as. */
@@ -148,10 +150,10 @@ export const INPUT_KEYS: Readonly<Record<InputKind, { readonly required: readonl
   look: { required: ["stand", "target", "aim"], optional: ["aboard"] },
   hold: { required: ["item", "match"], optional: ["aboard"] },
   "use-item": { required: ["item", "match"], optional: ["for", "yields", "facing", "aboard"] },
-  "use-block": { required: ["stand", "target", "aim", "face"], optional: ["item", "match", "yields", "aboard"] },
-  "use-body": { required: ["stand", "target", "aim"], optional: ["item", "match", "yields", "aboard"] },
-  "strike-body": { required: ["stand", "target", "aim"], optional: ["item", "match", "yields", "aboard"] },
-  mount: { required: ["stand", "target", "aim", "aboard", "vehicle_kind", "body"], optional: [] },
+  "use-block": { required: ["stand", "target", "aim", "face"], optional: ["item", "match", "yields", "aboard", "crosses"] },
+  "use-body": { required: ["stand", "target", "aim"], optional: ["item", "match", "yields", "aboard", "crosses"] },
+  "strike-body": { required: ["stand", "target", "aim"], optional: ["item", "match", "yields", "aboard", "crosses"] },
+  mount: { required: ["stand", "target", "aim", "aboard", "vehicle_kind", "body"], optional: ["crosses"] },
   dismount: { required: [], optional: ["aboard"] },
   sneak: { required: ["held"], optional: ["aboard"] },
   jump: { required: [], optional: ["aboard"] },
@@ -331,6 +333,18 @@ export function parseInput(value: unknown, pointer: string): Input {
     const b = o["body"];
     if (!Array.isArray(b) || b.length === 0) throw new InputParseError(`${pointer}/body`, "must be a non-empty list of cells");
     out.body = b.map((c, i) => cellOf(c, `${pointer}/body/${i}`));
+  }
+  if (o["crosses"] !== undefined) {
+    const c = o["crosses"];
+    if (!Array.isArray(c) || c.length === 0) throw new InputParseError(`${pointer}/crosses`, "must be a non-empty list of cells with their outlines");
+    out.crosses = c.map((x, i) => {
+      const r = obj(x, `${pointer}/crosses/${i}`);
+      const boxes = r["outline"];
+      return {
+        cell: cellOf(r["cell"], `${pointer}/crosses/${i}/cell`),
+        outline: Array.isArray(boxes) && boxes.length === 0 ? [] : outlineOf(boxes, `${pointer}/crosses/${i}/outline`),
+      };
+    });
   }
   if (k === "use-block" && out.target !== undefined && "body" in out.target) {
     throw new InputParseError(`${pointer}/target`, "a `use-block` acts on a cell or an area's tile, not a body");
