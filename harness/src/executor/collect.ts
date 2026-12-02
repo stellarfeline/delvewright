@@ -10,6 +10,7 @@ import { delay, fmt } from "./connection.ts";
 import { OBJECTIVE_TIMEOUT_MS } from "./objective.ts";
 import { REACH_POLL_MS, UNSTICK_BURST_MS } from "./walk.ts";
 import type { MineflayerExecutor } from "../executor.ts";
+import { writeStrikeBody, writeUseBody } from "./perform.ts";
 
 /**
  * How far from a search centre ({@link nearestDropOf}) a drop is still this
@@ -310,7 +311,8 @@ export const methods = {
           `[collect] ${step.item}: performed — ${use.item} used on the ${use.on} #${target.id} ` +
             `at ${fmt(entity.position)}\n`,
         );
-        await bot.activateEntity(entity);
+        // The performer's `use_entity` writer (spec-0150 §5: no executor keeps a click of its own).
+        writeUseBody(bot as never, entity.id, this.performerState().sneaking);
         done = true;
         break;
       }
@@ -365,7 +367,8 @@ export const methods = {
       return;
     }
     await bot.lookAt(body.position, true);
-    bot.attack(body);
+    // A blow on the frame: the performer's attack writer (spec-0150 §2).
+    writeStrikeBody(bot as never, body.id, this.performerState().sneaking);
     // The frame is judged while the bot still stands beside it: three ticks
     // after the hit, past the freeze (the next tick) and before the popped
     // item's ten-tick pickup delay lets the objective complete and a carry

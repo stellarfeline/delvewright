@@ -1,6 +1,7 @@
 // MineflayerExecutor: a kill step: waves, encounters, census, clearing.
 
 import type { KillStep, Step, Vec3Tuple } from "../critical-path.ts";
+import { firstLegKey, stepLabelOf, stepToken } from "../critical-path.ts";
 import {
   dueRunBacks,
   waveAttribution,
@@ -428,18 +429,10 @@ export const methods = {
     const enRoute = "enRouteCutsceneSeconds" in step ? step.enRouteCutsceneSeconds : undefined;
     this.stepCutsceneAllowanceS =
       after === undefined && enRoute === undefined ? undefined : Math.max(after ?? 0, enRoute ?? 0);
-    this.stepLabel =
-      `${step.action}` +
-      ("objective" in step && typeof step.objective === "string" ? ` ${step.objective}` : "") +
-      (step.action === "trigger" ? ` ${step.trigger}` : "");
+    this.stepLabel = stepLabelOf(step);
     const plan = this.combatPlan;
     if (!plan || plan.runBacks.length === 0) return;
-    const token =
-      "objective" in step && typeof step.objective === "string"
-        ? step.objective
-        : step.action === "trigger"
-          ? step.trigger
-          : undefined;
+    const token = stepToken(step);
     if (token === undefined) return;
     const due = dueRunBacks(plan.runBacks, token, this.waveClearedAt, this.restedAt);
     if (due.length === 0) return;
@@ -448,10 +441,10 @@ export const methods = {
     // proven cells up to there, fights, and the step's walk resumes from there.
     // Walking to the wave's anchor from wherever the last step ended is an
     // unproven cross-map walk — measured stranding the bot in the belfry.
-    const pos = "pos" in step ? step.pos : undefined;
+    const key = firstLegKey(step);
     const leg =
-      pos && this.waypoints
-        ? nextLegWaypoints(this.waypoints.legs, this.legCursor, [pos[0], pos[1], pos[2]])
+      key && this.waypoints
+        ? nextLegWaypoints(this.waypoints.legs, this.legCursor, key.pos, undefined, key.by)
         : undefined;
     const cells = leg?.matched ? leg.waypoints : undefined;
     const along = (rb: RunBack): number => (cells ? nearestIndex(cells, rb.crossing) : 0);

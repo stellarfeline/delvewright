@@ -509,8 +509,12 @@ function driveClass(verdict: Driven["verdict"]): FindingClass {
  * the body sits in it. No input made here writes a sneak but the dismount's, so
  * the performer's sneak is the one it held before every call.
  */
-export function aboardSeam(ctx: AboardContext, seated?: Seat): AboardSeam {
+export function aboardSeam(ctx: AboardContext, seated?: Seat, onSeat?: (seat: Seat | undefined) => void): AboardSeam {
   let seat = seated;
+  const set = (to: Seat | undefined): void => {
+    seat = to;
+    onSeat?.(to);
+  };
   let endedBy = false;
   const guarded = async (input: Input, run: () => Promise<StepResult>): Promise<StepResult> => {
     try {
@@ -525,7 +529,7 @@ export function aboardSeam(ctx: AboardContext, seated?: Seat): AboardSeam {
       guarded(input, async () => {
         const b = await mountVehicle(ctx, input);
         if (!b.ok) return failed(input, b.cls, b.why);
-        seat = b.seat;
+        set(b.seat);
         state.aboard = b.seat.vehicle;
         return { do: "mount", ends: "performed", reading: `the server seats the body on ${b.seat.vehicle}, at ${fmt(b.reading.pos)}` };
       }),
@@ -537,7 +541,7 @@ export function aboardSeam(ctx: AboardContext, seated?: Seat): AboardSeam {
         }
         const d = await driveAboard(ctx, input, seat, ctx.ended === undefined ? {} : { ended: () => ctx.ended!() });
         if (d.verdict === "ended") {
-          seat = undefined;
+          set(undefined);
           state.aboard = undefined;
           endedBy = true;
           return {
@@ -548,12 +552,12 @@ export function aboardSeam(ctx: AboardContext, seated?: Seat): AboardSeam {
         }
         if (d.verdict !== "arrived") {
           if (d.reading !== undefined && !d.reading.riding) {
-            seat = undefined;
+            set(undefined);
             state.aboard = undefined;
           }
           return failed(input, driveClass(d.verdict), d.why ?? d.verdict);
         }
-        seat = { ...seat, y: d.ridY };
+        set({ ...seat, y: d.ridY });
         return {
           do: "go",
           ends: "performed",
@@ -573,7 +577,7 @@ export function aboardSeam(ctx: AboardContext, seated?: Seat): AboardSeam {
         const d = await dismountVehicle(ctx, seat);
         if (!d.ok) return failed(input, "input", d.why);
         const left = seat.vehicle;
-        seat = undefined;
+        set(undefined);
         state.aboard = undefined;
         return { do: "dismount", ends: "performed", reading: `the server seats the body on nothing, and has placed it, left ${left} at ${fmt(d.reading.pos)}` };
       }),

@@ -145,7 +145,7 @@ export const methods = {
     step: Step,
     act: () => Promise<void>,
   ): Promise<void> {
-    const label = "objective" in step ? `${step.action} ${step.objective}` : step.action;
+    const label = stepLabelOf(step);
     this.pursuedStep = { index, label, refusals: [] };
     const stagedBefore = this.stagedRemovals.length;
     const readings: PursuitReading[] = [];

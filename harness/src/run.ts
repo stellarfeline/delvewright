@@ -29,7 +29,8 @@ import {
 } from "./shot-subjects.ts";
 import { readFile } from "node:fs/promises";
 import nodePath from "node:path";
-import { parseCriticalPathJson } from "./critical-path.ts";
+import { parseCriticalPathJson, stepObjective, stepToken } from "./critical-path.ts";
+import { performanceSections } from "./performance.ts";
 import { completionDue, runSequence, StepExecutionError } from "./sequencer.ts";
 import { MEMBERS, crossingLandings, partyFromEnv, scheduleParty } from "./party.ts";
 import { PartyRun, type PartyResult } from "./party-live.ts";
@@ -228,12 +229,17 @@ async function main(): Promise<number> {
   const entryDeeds = driven
     ? assertEntryDeedsOnPath(
         driven,
-        criticalPath.steps as readonly {
-          action: string;
-          trigger?: string;
-          objective?: string;
-          act?: string;
-        }[],
+        // A trigger the path fires is a `perform` step of the `trigger` verb (spec-0150 §5).
+        criticalPath.steps.map((s) => {
+          const token = stepToken(s);
+          const fires = s.action === "perform" && "verb" in s.of && s.of.verb === "trigger";
+          return {
+            action: fires ? "trigger" : s.action,
+            ...(fires && token !== undefined ? { trigger: token } : {}),
+            ...(stepObjective(s) === undefined ? {} : { objective: stepObjective(s)! }),
+            ...(s.action === "mock" ? { act: s.act } : {}),
+          };
+        }),
       )
     : [];
   if (driven && entryDeeds.length > 0) {
@@ -432,9 +438,10 @@ async function main(): Promise<number> {
   // can reach at all. Taken from the path being WALKED, so a branch run
   // (spec-0025) measures the actors its own storyline unleashes.
   const pathObjectives = new Set(
-    criticalPath.steps.flatMap((s) =>
-      "objective" in s && s.objective !== undefined ? [s.objective] : [],
-    ),
+    criticalPath.steps.flatMap((s) => {
+      const o = stepObjective(s);
+      return o === undefined ? [] : [o];
+    }),
   );
   executor.usePathObjectives(pathObjectives);
   // Who the bot may never swing at, from the path itself. Handed over before
@@ -694,8 +701,12 @@ async function main(): Promise<number> {
     report.recordRests(executor.performedRests());
     report.recordAftermath(executor.aftermathResults);
     report.recordMocks(executor.mockResults);
-    report.recordPlays(executor.playResults);
-    report.recordSmallSurfaces(executor.censusResults, executor.shotsLoosed);
+    // spec-0150 §6: the inputs, verbs and plays the path's perform steps made,
+    // every count computed from the path's own steps; the line on every run.
+    const performance = performanceSections(criticalPath.steps, executor.performRecords);
+    report.recordPerformance(performance);
+    process.stderr.write(`${performance.line}\n`);
+    report.recordSmallSurfaces(executor.censusResults);
     report.recordLoadWindows(executor.loadWindows());
     for (const w of executor.loadWindows()) {
       process.stderr.write(
@@ -735,7 +746,6 @@ async function main(): Promise<number> {
     // at its silent one; a pulse with no station is reported, never passed.
     const pulseVerdicts = executor.pulseVerdicts();
     report.recordPulseStations(executor.pulseStations);
-    report.recordRides(executor.rides);
     if (containerLedger) {
       const v = executor.noticeVerdict;
       if (v) report.recordContainerNotice(v);

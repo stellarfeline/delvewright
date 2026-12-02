@@ -12,7 +12,6 @@ import {
   driveAboard,
   drivePoints,
   mountVehicle,
-  seatOfBody,
   type AboardBot,
   type AboardContext,
   type RideReading,
@@ -115,45 +114,27 @@ const goBoat: Input = { do: "go", granted: false, stand: [6, 3, 3], aboard: "veh
 const leave: Input = { do: "dismount", granted: false, aboard: "vehicle/gull" };
 const gull: Seat = { vehicle: "vehicle/gull", kind: "boat" };
 
-test("the seat a mount names is the lowest cell of its body's column", () => {
-  assert.deepEqual(seatOfBody([[4, 4, 3], [4, 3, 3]]), [4, 3, 3]);
-  assert.equal(seatOfBody([]), undefined);
-});
 
-test("mount: the vehicle's body is clicked, never a click box nearer the bot, and the server is read only after the click", async () => {
+test("mount: after the performer's click, the server is read until it seats the body, and nothing is written", async () => {
   const s = scripted(
     [
       { riding: false, pos: [3.5, 4, 3.5] },
       { riding: true, pos: [4.5, 3.11, 3.5] },
     ],
-    {
-      entities: {
-        1: body(1, "player", "player", 3.5, 4, 3.5),
-        2: body(2, "interaction", "other", 4.5, 4.9, 2.5),
-        3: body(3, "item", "other", 4.5, 3, 3.4),
-        9: boat,
-      },
-    },
+    { entities: { 9: boat } },
   );
   const b = await mountVehicle(s.ctx, mountBoat);
   assert.ok(b.ok, JSON.stringify(b));
-  assert.equal(s.clicked.length, 1);
-  assert.equal(s.clicked[0]!.id, 9, "the boat, not the click box, the item or the bot");
-  assert.equal(s.looks.length, 1);
-  assert.equal(s.looks[0]!.force, true, "a forced look");
-  assert.deepEqual([s.looks[0]!.point.x, s.looks[0]!.point.z], [4.5, 3.5]);
-  assert.ok(Math.abs(s.looks[0]!.point.y - 3.28) < 1e-9, "at the body's middle");
-  assert.deepEqual(s.events, ["look", "click #9", "read vehicle/gull", "read vehicle/gull"], "read after the click, until seated");
-  assert.equal(s.written.length, 0, "a mount writes no packet of its own beside the click");
+  assert.deepEqual(s.events, ["read vehicle/gull", "read vehicle/gull"], "read until seated");
+  assert.equal(s.clicked.length, 0, "the click is the performer's use_entity, never the library's mount");
+  assert.equal(s.written.length, 0, "a mount writes no packet of its own");
   assert.deepEqual(b.ok && b.seat, { vehicle: "vehicle/gull", kind: "boat" });
 });
 
-test("mount fails by name: no body (target), a click the server does not seat (input), a step without its keys (refused)", async () => {
-  const none = await mountVehicle(scripted([{ riding: false, pos: [0, 0, 0] }]).ctx, mountBoat);
-  assert.ok(!none.ok && none.cls === "target" && /no body stands within 3 blocks of the seat \[4,3,3\]/.test(none.why), JSON.stringify(none));
+test("mount fails by name: a click the server does not seat (input), a step without its keys (refused)", async () => {
   const s = scripted([{ riding: false, pos: [3.5, 4, 3.5] }], { entities: { 9: boat }, overAfter: 3 });
   const unseated = await mountVehicle(s.ctx, mountBoat);
-  assert.ok(!unseated.ok && unseated.cls === "input" && /did not seat the bot on the vehicle after the click/.test(unseated.why));
+  assert.ok(!unseated.ok && unseated.cls === "input" && /did not seat the body on vehicle\/gull within the scripted deadline of the click/.test(unseated.why));
   assert.equal(s.events.filter((e) => e.startsWith("read")).length, 4, "read once, then once a poll until the grace is over");
   const keyless = await mountVehicle(scripted([]).ctx, { do: "mount", granted: false, aboard: "vehicle/gull" });
   assert.ok(!keyless.ok && keyless.cls === "refused");
@@ -241,12 +222,14 @@ test("through the performer's seam: mount, go aboard and dismount, each performe
     ],
     { entities: { 9: boat } },
   );
-  const ctx = { aboard: aboardSeam(s.ctx) } as unknown as PerformContext;
+  const seam = aboardSeam(s.ctx);
+  const ctx = { aboard: seam } as unknown as PerformContext;
   const state: PerformerState = freshState();
   const kinds: string[] = [];
   const sneaks: boolean[] = [state.sneaking];
   for (const input of [mountBoat, goBoat, leave]) {
-    const r = await perform(ctx, input, state);
+    // The mount's click is the performer's (its tests hold it); the seam reads the seat after it.
+    const r = input.do === "mount" ? await seam.mount(input, state) : await perform(ctx, input, state);
     assert.equal(r.ends, "performed", JSON.stringify(r));
     kinds.push(r.do);
     sneaks.push(state.sneaking);

@@ -1694,6 +1694,28 @@ function parsePerformStep(obj: Record<string, unknown>, pointer: string): Perfor
     }
     if (passes.length === 0) fail(`${pointer}/tries`, `is ${tries}, and the step passes on no oracle to try against`);
   }
+  const carried = transportFields(obj, pointer);
+  // Observability (spec-0083 §4): a trigger's carry whose landing the arrival predicate
+  // would already accept with the bot still on the stance it acts from cannot
+  // be told apart from no carry at all.
+  const stand = [...steps].reverse().find((s) => s.stand !== undefined && s.aboard === undefined && !s.granted)?.stand;
+  const to = carried.transport;
+  if ("verb" in of && of.verb === "trigger" && stand !== undefined && to !== undefined) {
+    if (
+      Math.abs(to[0] - stand[0]) < 2 * TRANSPORT_NEAR &&
+      Math.abs(to[2] - stand[2]) < 2 * TRANSPORT_NEAR &&
+      Math.abs(to[1] - stand[1]) <= TRANSPORT_NEAR_Y
+    ) {
+      fail(
+        `${pointer}/transport`,
+        `the hop from stand [${stand.join(", ")}] to [${to.join(", ")}] is shorter than ` +
+          `2 x TRANSPORT_NEAR (${2 * TRANSPORT_NEAR}) blocks on both horizontal axes and ` +
+          `within ${TRANSPORT_NEAR_Y} vertically — the bot's arrival check would accept the ` +
+          `landing before the act, so the carry cannot be observed. Move the link's \`to\` ` +
+          `further from its volume`,
+      );
+    }
+  }
   return {
     action: "perform",
     of,
@@ -1701,7 +1723,7 @@ function parsePerformStep(obj: Record<string, unknown>, pointer: string): Perfor
     steps,
     passes,
     tries,
-    ...transportFields(obj, pointer),
+    ...carried,
     ...presentationFields(obj, pointer),
   };
 }

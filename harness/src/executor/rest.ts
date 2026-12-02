@@ -7,6 +7,10 @@ import { delay, fmt } from "./connection.ts";
 import { AFFORDANCE_RADIUS } from "./crosshair.ts";
 import { EFFECT_SETTLE_MS } from "./objective.ts";
 import type { MineflayerExecutor } from "../executor.ts";
+import { parseBlockState, readBlockState } from "../block-state.ts";
+import type { Input } from "../input.ts";
+import { FACE_NORMALS, pressFace } from "../press-face.ts";
+import { perform, writeUseBody } from "./perform.ts";
 
 const REST_RANGE = 2;
 
@@ -46,8 +50,10 @@ export const methods = {
     await this.walkTo(step.pos, REST_RANGE, `bonfire ${step.anchor}`, step.sneak);
     if (step.block !== undefined) {
       // spec-0117: the rest point is a block that reports its own press (a
-      // bell, a button): the bot presses the block, as a player does.
-      await this.pressBlock(step.pos, step.block, `bonfire ${step.anchor}`);
+      // bell, a button): the bot presses the block with the performer's
+      // `use-block`, as a player does (spec-0150 §5: no executor keeps a click
+      // of its own).
+      await this.pressRestBlock(step);
       await delay(REST_OPEN_SETTLE_MS);
       bot.chat(step.command);
       await delay(EFFECT_SETTLE_MS);
@@ -80,7 +86,8 @@ export const methods = {
       here.offset(acquired.aim.x - here.x, acquired.aim.y - here.y, acquired.aim.z - here.z),
       true,
     );
-    await bot.activateEntity(fire);
+    // The performer's `use_entity` writer, with the sneak it holds (spec-0150 §2).
+    writeUseBody(bot as never, fire.id, this.performerState().sneaking);
     // The opener runs through an advancement reward, so the trigger is enabled a
     // tick or two after the click lands — chatting inside the same tick would be
     // refused exactly as chatting without clicking is.
@@ -90,6 +97,45 @@ export const methods = {
     this.restedBonfires.add(step.bonfire);
     this.restedAt.set(step.bonfire, this.currentStep);
     this.seatEpoch += 1;
+  },
+
+  /**
+   * Press a bonfire's block (spec-0117) as the performer presses one: the face
+   * a player would click — of the faces the block performs its use on (a bell
+   * rings only on some sides, `pressFace`), the one turned toward the bot —
+   * aimed at its middle, made as a `use-block` from where the bot stands.
+   */
+  async pressRestBlock(this: MineflayerExecutor, step: RestStep): Promise<void> {
+    const bot = this.requireBot();
+    const pos = step.pos;
+    const here = bot.entity.position;
+    const block = bot.blockAt(here.offset(pos[0] - here.x, pos[1] - here.y, pos[2] - here.z));
+    const want = parseBlockState(step.block!).name;
+    if (!block || parseBlockState(block.name).name !== want) {
+      throw new Error(
+        `bonfire ${step.anchor}: expected the block \`${step.block}\` at [${pos.join(", ")}] to press, found ` +
+          `${block ? `\`${block.name}\`` : "no block (chunk unloaded?)"} (bot at ${fmt(bot.entity.position)})`,
+      );
+    }
+    const state = readBlockState(block.name, block.getProperties());
+    const side = pressFace(state, here.x - (pos[0] + 0.5), here.z - (pos[2] + 0.5));
+    const [nx, nz] = FACE_NORMALS[side];
+    const feet = this.feetCell();
+    if (feet === undefined) throw new Error(`bonfire ${step.anchor}: the bot stands in no loaded cell`);
+    const input: Input = {
+      do: "use-block",
+      granted: false,
+      stand: feet,
+      target: { cell: pos },
+      aim: { x: pos[0] + 0.5 + nx * 0.5, y: pos[1] + 0.5, z: pos[2] + 0.5 + nz * 0.5 },
+      face: side,
+    };
+    const plan = { label: `bonfire ${step.anchor}`, legless: false, swims: false, body: [], completion: undefined };
+    const r = await perform(this.performContext(plan, undefined), input, this.performerState());
+    if (r.ends === "failed") {
+      throw new Error(`bonfire ${step.anchor}: the press ${r.finding?.class ?? "failed"} — ${r.finding?.says ?? ""}`);
+    }
+    process.stderr.write(`[rest] bonfire ${step.bonfire}: pressed the ${state} on its ${side} face — ${r.reading ?? r.ends}\n`);
   },
 
   /** The nearest `minecraft:interaction` affordance to `pos`, if one is tracked. */

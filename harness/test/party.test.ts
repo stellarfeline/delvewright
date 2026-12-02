@@ -223,16 +223,14 @@ test("a crossing carries the idler onto a seat by its landing, and a member owed
   assert.equal(judgeArrival(reading({ pos: [40.5, 70, 8.5] }), seats, crossing).ok, false);
 });
 
-// spec-0147 §9: the harness moves only itself to a play's `transport`; a party
-// crossing at a play step is its grant's, the completion of the step after it.
-test("a crossing at a play step lands where the step it is for lands", () => {
+// spec-0150 §3: a play's step carries no `transport` and no grant; every step
+// that carries the party names its own landing.
+test("a crossing lands on the step's own transport, a perform step's included", () => {
   const path = [
-    { action: "reach", transport: [1, 64, 1] },
-    { action: "play", transport: [517, 66, 145] },
-    { action: "when", objective: "obj/land-the-spark", transport: [15, 67, 2] },
-    { action: "reach" },
+    { action: "perform", of: { verb: "reach", id: "obj/a" }, transport: [1, 64, 1] },
+    { action: "perform", of: { play: "play/spark" } },
+    { action: "perform", of: { verb: "when", id: "obj/land-the-spark" }, transport: [15, 67, 2] },
+    { action: "perform", of: { verb: "reach", id: "obj/b" } },
   ] as unknown as Step[];
-  assert.deepEqual(crossingLandings(path), [[1, 64, 1], [15, 67, 2], [15, 67, 2], undefined]);
-  // Driven red: the play's own transport is not where its grant carries the party.
-  assert.notDeepEqual(crossingLandings(path)[1], [517, 66, 145]);
+  assert.deepEqual(crossingLandings(path), [[1, 64, 1], undefined, [15, 67, 2], undefined]);
 });
