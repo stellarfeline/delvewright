@@ -856,6 +856,38 @@ test("a reach the landing completed, which makes no input, passes on the marker 
 });
 
 
+test("a reach whose volume completes it mid-walk is settled where the walk stopped, whatever the client's feet say", async () => {
+  // The live gallery walk (spec-0150 round 5): `obj/reach-the-hall-end`
+  // completed as the body entered its volume, the walk stopped on the marker
+  // one cell short of the stance, and the client's feet, a tick ahead of the
+  // server's, already stood in it — so the step read the server's cell and
+  // failed as *leg*. The step's own marker settles the walk.
+  const bot = new FakeBot();
+  const executor = attach(bot);
+  executor.useCampaign("gallery");
+  executor.beginStep(21);
+  const stand: [number, number, number] = [517, 65, 133];
+  const ex = executor as unknown as {
+    walkTo: (...a: unknown[]) => Promise<void>;
+    feetCell: () => [number, number, number] | undefined;
+  };
+  ex.walkTo = async () => {
+    bot.emit("messagestr", "[dw:complete gallery obj/reach-the-hall-end]");
+  };
+  ex.feetCell = () => stand;
+  await within(
+    "executor.performStep(settled mid-walk)",
+    executor.performStep({
+      action: "perform",
+      of: { verb: "reach", id: "obj/reach-the-hall-end" },
+      given: [],
+      steps: [{ do: "go", granted: false, stand }],
+      passes: [{ complete: "obj/reach-the-hall-end" }],
+      tries: 1,
+    }),
+  );
+});
+
 test("a reach the landing was said to complete, with no marker, ends on a death as a death", async () => {
   const bot = new FakeBot();
   const executor = attach(bot);

@@ -209,9 +209,12 @@ export const methods = {
             this.landingSwims = false;
             this.rideBody = [];
           }
+          // The step's own oracle passed during the walk (a reach completes as
+          // the body enters its volume): the walk is settled where it stopped.
+          // Judged by the step's marker, never by the client's feet, which run
+          // a tick ahead of the server's.
           const settled = plan.completion === undefined ? undefined : this.stepSettled(plan.completion);
-          const feet = this.feetCell();
-          if (settled !== undefined && (feet === undefined || feet.some((v, k) => v !== stand[k]))) return { settled };
+          if (settled !== undefined) return { settled };
           return undefined;
         },
       },
