@@ -9,7 +9,7 @@
         "area": "area/hall",
         "edits": [
           {
-            "name": "region/east-bay-plates",
+            "name": "region/east-bay-plate",
             "shape": {
               "frame": {
                 "anchor": "anchor/east-bay",
@@ -17,7 +17,7 @@
               },
               "kind": "box",
               "max": [
-                3,
+                2,
                 0,
                 0
               ],
@@ -38,12 +38,45 @@
                 }
               ]
             },
-            "region": "region/east-bay-plates",
+            "region": "region/east-bay-plate",
+            "verb": "fill"
+          },
+          {
+            "name": "region/east-bay-stop",
+            "shape": {
+              "frame": {
+                "anchor": "anchor/east-bay",
+                "kind": "anchor-relative"
+              },
+              "kind": "box",
+              "max": [
+                3,
+                1,
+                0
+              ],
+              "min": [
+                3,
+                0,
+                0
+              ]
+            },
+            "verb": "select"
+          },
+          {
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:stone",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "region": "region/east-bay-stop",
             "verb": "fill"
           }
         ],
-        "id": "batch/plates-in-the-east-bay",
-        "note": "Two oak pressure plates on the east bay's floor, two and three cells east of where the count's play stands to turn to the reliquary chest and drop its slip."
+        "id": "batch/a-plate-in-the-east-bay",
+        "note": "An oak pressure plate on the east bay's floor two cells east of where the count's play stands to drop its slip, and a stone wall two high a cell beyond it, which stops the slip over the plate however far the drop throws it."
       }
     },
     {
@@ -59,8 +92,8 @@
   ],
   "trial": {
     "arm": "a watched cell changed that no input sets",
-    "step": 11
+    "step": 0
   },
   "units": [],
-  "why": "The count's slip dropped facing the reliquary chest, over two oak pressure plates no step names. The slip lands on the far plate and powers it: a watched cell changed that no input sets, so the trial is red, naming the plate and the turn whose watched box holds it."
+  "why": "The count's slip dropped facing the reliquary chest, over an oak pressure plate no step names, with a stone wall two high beyond it: the drop's own spread throws a slip two or three cells, and the wall stops every throw over the plate. The slip lands on the plate and powers it: a watched cell changed that no input sets, so the trial is red, naming the plate and the first turn whose watched box holds it, the walk into the bay."
 }
