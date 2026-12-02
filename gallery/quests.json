@@ -5283,9 +5283,6 @@
             "hint": "The vault past the barred door is open.",
             "id": "obj/enter-the-vault",
             "radius": 1,
-            "requires_flags": [
-              "flag/works-second-plate-stepped"
-            ],
             "title": "Reach the vault",
             "type": "reach-anchor"
           },
@@ -5301,6 +5298,9 @@
             "hint": "A doorway in the vault's far wall opens on the cistern.",
             "id": "obj/enter-the-cistern",
             "radius": 1,
+            "requires_flags": [
+              "flag/cistern-sill-crossed"
+            ],
             "title": "Enter the cistern",
             "type": "reach-anchor"
           },
@@ -5470,6 +5470,14 @@
             {
               "function": "works/close",
               "type": "run"
+            },
+            {
+              "flag": "flag/vault-entered",
+              "happening": {
+                "text": "the party stands in the vault",
+                "verb": "learns"
+              },
+              "type": "set-flag"
             }
           ],
           "obj/enter-the-works": [
@@ -7363,26 +7371,26 @@
         "once": true
       },
       {
-        "at": "anchor/works-plate-b",
+        "at": "anchor/cistern-sill",
         "audience": "presser",
         "effects": [
           {
             "style": "actionbar",
-            "text": "The second plate sinks, and something in the vault wall ticks.",
+            "text": "The sill plate sinks under you, and somewhere below the cistern a sluice answers.",
             "type": "narrate"
           },
           {
-            "flag": "flag/works-second-plate-stepped",
+            "flag": "flag/cistern-sill-crossed",
             "type": "set-flag"
           }
         ],
-        "id": "trigger/step-on-the-second-plate",
+        "id": "trigger/step-on-the-sill",
         "on": {
           "on": "step"
         },
         "once": false,
         "requires_flags": [
-          "flag/works-plate-stood"
+          "flag/vault-entered"
         ]
       },
       {

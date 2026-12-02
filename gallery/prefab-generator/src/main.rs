@@ -5460,6 +5460,16 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
         role: None,
     },
     Anchor {
+        name: "anchor/cistern-sill",
+        pos: [5, 1, LONG_HALL_CISTERN_Z],
+        facing: Some("south"),
+        trigger_block: None,
+        note: "the stone plate on the sill of the doorway from the vault into the cistern: \
+               every walk in stands on it, and a `step` trigger fires on the body in its \
+               cell (spec-0150 §5)",
+        role: None,
+    },
+    Anchor {
         name: "anchor/cistern-lamp",
         pos: [8, 3, LONG_HALL_CISTERN_Z + 8],
         facing: None,
@@ -5686,6 +5696,13 @@ fn build_long_hall() -> Structure {
     );
     fill([1, 3, cz + 1], [9, 5, cistern_end - 1], "minecraft:air");
     fill([5, 1, cz], [5, 2, cz], "minecraft:air");
+    // A stone plate on the doorway's sill: every walk into the cistern
+    // stands on it, and the engine's own detector, never its signal, reads it.
+    fill(
+        [5, 1, cz],
+        [5, 1, cz],
+        "minecraft:stone_pressure_plate[powered=false]",
+    );
     fill([4, 2, cz + 1], [6, 2, cz + 1], "minecraft:air");
     fill([5, 3, cz], [5, 3, cz], "minecraft:air");
     // The trough: one course under the floor, across all but the culvert's
