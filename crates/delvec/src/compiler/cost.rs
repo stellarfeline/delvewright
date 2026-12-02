@@ -57,14 +57,16 @@ pub struct ResourceCost {
     pub lists_floor: usize,
     /// The most one reach chunk's lists decode to, by the window's height.
     pub lists_chunk_bound: usize,
-    /// How many region writes the path carries.
-    pub region_writes: usize,
+    /// How many steps each path the proofs judge configurations on arrives
+    /// at (`view::beat::judged_paths`): the critical path first, then each
+    /// branch's own path.
+    pub path_steps: Vec<usize>,
     /// The sections a build write covers, at every height
     /// (`Reached::sections_written`): what the write sequence judge's stores
     /// lie over.
     pub written_sections: usize,
-    /// The sections the path's region writes cover: what a configuration's
-    /// own arrays lie over.
+    /// The sections the region writes of every judged path cover: what a
+    /// configuration's own arrays lie over.
     pub region_sections: usize,
     /// The rest census over the store: where a body can rest at most, per
     /// column, and the bounds it gives the lists and the portal edges.
@@ -406,6 +408,10 @@ impl ResourceCost {
                 edges_per_node,
             )
         });
+        // Every path the proofs judge configurations on: a staged volume is
+        // judged in every configuration of each, all held at once
+        // (`compiler::lethal`).
+        let paths = crate::compiler::view::beat::judged_paths(plan);
         ResourceCost {
             region,
             horizon: ambient.name(),
@@ -423,9 +429,13 @@ impl ResourceCost {
             snapshot_need: crate::compiler::nav::snapshot_need_for(dims[1]),
             lists_floor,
             lists_chunk_bound,
-            region_writes: plan.region_events.writes(),
+            path_steps: paths.iter().map(|p| p.steps.len()).collect(),
             written_sections: whole.reached.sections_written(),
-            region_sections: region_sections(plan.region_events.iter().map(|e| e.region)),
+            region_sections: region_sections(
+                paths
+                    .iter()
+                    .flat_map(|p| p.events().iter().map(|e| e.region)),
+            ),
             census,
         }
     }
@@ -474,10 +484,15 @@ impl ResourceCost {
         sections * 6 * FACE_LABELS_AT_MOST
     }
 
-    /// The most configurations the proofs judge: one more than the region
-    /// writes.
+    /// **The most configurations the proofs judge**: on each path they
+    /// judge configurations on — the critical path and every branch's own —
+    /// one per step the path arrives at (`nav::configurations_along` makes
+    /// one region state per arrival), at least one, summed over the paths (a
+    /// configuration two paths share is counted on each). A path's region
+    /// writes do not bound it: a staged volume, a loop's slab or a frame that
+    /// wakes at a step makes a configuration of its own with no write.
     pub fn configurations_at_most(&self) -> usize {
-        self.region_writes + 1
+        self.path_steps.iter().map(|s| (*s).max(1)).sum()
     }
 
     /// The working set the paged structures state before any walk: the sum
@@ -546,7 +561,9 @@ impl ResourceCost {
     /// read faces and a function's fall cells, each over the sections a build
     /// write covers at most (a replay grown to the whole load holds them
     /// all); and each configuration's own arrays, which lie over the sections
-    /// its region writes cover. A copy of a store shares every array it does
+    /// its region writes cover — every configuration of every judged path at
+    /// once, since the staged-volume proof holds each one's bytes until it
+    /// has judged them all (`compiler::lethal`). A copy of a store shares every array it does
     /// not write (ADR-0037 §1), so a configuration costs its writes and a
     /// light model or review world over a shared picture costs nothing here.
     /// Not counted, declared: the premise variants and counterfactuals the
@@ -589,7 +606,7 @@ impl ResourceCost {
              {} column(s); at most {} portal edge(s) in one closure; working set before any \
              walk: the stores' ring {} + the snapshot's pages {} + the lists' buffered pushes \
              {} = {} byte(s), the lists' largest chunk at most {} byte(s) by its candidates; \
-             summaries at most: {} face label(s), {} configuration(s); \
+             summaries at most: {} face label(s), {} configuration(s) over {} judged path(s); \
              scratch: the stores' {} byte(s), one region of {} per array alive at once, at most {} \
              — {} section(s) of the whole, {} of the judged copy, {} written section(s) under the \
              write sequence judge's {} stores, and {} region section(s) per configuration; the \
@@ -622,6 +639,7 @@ impl ResourceCost {
             self.lists_chunk_at_most(),
             self.face_labels_at_most(),
             self.configurations_at_most(),
+            self.path_steps.len(),
             self.store_scratch_bytes(),
             crate::compiler::sections::REGION,
             self.arrays_at_most(),
@@ -678,6 +696,8 @@ impl ResourceCost {
                 "edges_per_node": self.edges_per_node,
                 "face_labels": self.face_labels_at_most(),
                 "configurations": self.configurations_at_most(),
+                "judged_paths": self.path_steps.len(),
+                "path_steps": self.path_steps,
             },
             "scratch_bytes": {
                 "stores": self.store_scratch_bytes(),
@@ -734,7 +754,8 @@ mod tests {
             snapshot_need: 1_000,
             lists_floor: 2_000,
             lists_chunk_bound: 3_000,
-            region_writes: 4,
+            // The critical path's three steps and one branch path's two.
+            path_steps: vec![3, 2],
             written_sections: 12,
             region_sections: 3,
             census: RestCensus {
@@ -767,7 +788,11 @@ mod tests {
         );
         assert_eq!(c.census.states_at_most(), 20_500);
         assert_eq!(c.face_labels_at_most(), 8 * 6 * 128);
-        assert_eq!(c.configurations_at_most(), 5);
+        assert_eq!(
+            c.configurations_at_most(),
+            3 + 2,
+            "one per step on each judged path, summed"
+        );
         assert_eq!(c.working_set_floor(), 224_184);
         assert_eq!(
             c.arrays_at_most(),
