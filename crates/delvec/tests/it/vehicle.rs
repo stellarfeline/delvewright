@@ -385,9 +385,50 @@ fn rides(out: &BuildOutput) -> Vec<serde_json::Value> {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|s| s["action"] == "ride")
-        .cloned()
+        .filter(|s| crate::common::kind_of(&s) == "ride")
+        .map(ride_view)
         .collect()
+}
+
+/// **A ride's `perform` step read back as the ride it makes** (format 23,
+/// spec-0150 §5): the vehicle it performs; whether it boards (a `mount`)
+/// and stays (no `dismount`); the boarding cell (the `go` before the
+/// `mount`), the kind, the body and the steering item (the `mount`'s, the
+/// `hold` before it); the medium and the rate (the `go` aboard); and where
+/// it leaves the party — the `go` after the `dismount`, or, for a ride that
+/// stays, the last medium cell. Every other key the step carries is kept.
+fn ride_view(s: &serde_json::Value) -> serde_json::Value {
+    use serde_json::json;
+    let inputs = s["steps"].as_array().expect("a perform step's inputs");
+    let find = |k: &str| inputs.iter().find(|i| i["do"] == k);
+    let mount = find("mount");
+    let aboard = inputs
+        .iter()
+        .find(|i| i["do"] == "go" && i.get("medium").is_some())
+        .expect("a ride drives aboard");
+    let dismount = inputs.iter().position(|i| i["do"] == "dismount");
+    let medium = aboard["medium"].clone();
+    let leave = match dismount {
+        Some(k) => inputs[k + 1]["stand"].clone(),
+        None => medium.as_array().unwrap().last().cloned().unwrap(),
+    };
+    let mut v = s.clone();
+    let o = v.as_object_mut().unwrap();
+    o.insert("vehicle".into(), s["of"]["id"].clone());
+    o.insert("boards".into(), json!(mount.is_some()));
+    o.insert("stays".into(), json!(dismount.is_none()));
+    o.insert("medium".into(), medium);
+    o.insert("rate".into(), aboard["rate"].clone());
+    o.insert("leave".into(), leave);
+    if let Some(m) = mount {
+        o.insert("board".into(), m["stand"].clone());
+        o.insert("kind".into(), m["vehicle_kind"].clone());
+        o.insert("body".into(), m["body"].clone());
+        if let Some(h) = find("hold") {
+            o.insert("steering_item".into(), h["item"].clone());
+        }
+    }
+    v
 }
 
 fn boat(id: &str, dock: &str, extent: [u32; 3]) -> String {
@@ -933,8 +974,15 @@ fn a_declared_leg_is_ridden_on_the_cart_though_a_walk_crosses() {
     // The ride stands directly in front of the step whose leg it carries.
     let cp: serde_json::Value = serde_json::from_str(&text(&out, "critical-path.json")).unwrap();
     let steps = cp["steps"].as_array().unwrap();
-    let at = steps.iter().position(|s| s["action"] == "ride").unwrap();
-    assert_eq!(steps[at + 1]["objective"], "obj/exit", "{steps:#?}");
+    let at = steps
+        .iter()
+        .position(|s| crate::common::kind_of(&s) == "ride")
+        .unwrap();
+    assert_eq!(
+        crate::common::id_of(&steps[at + 1]),
+        Some("obj/exit"),
+        "{steps:#?}"
+    );
 }
 
 /// Criterion 4: a cart that faces its dead end goes nowhere, and a leg
@@ -1741,7 +1789,7 @@ fn a_lapse_after_an_act_from_the_seat_is_waited_aboard() {
         .filter(|(k, _)| k.ends_with(".json"))
         .filter_map(|(_, v)| serde_json::from_slice::<serde_json::Value>(v).ok())
         .filter_map(|v| v["steps"].as_array().cloned())
-        .filter(|steps| steps.iter().any(|s| s["action"] == "expire"))
+        .filter(|steps| steps.iter().any(|s| crate::common::kind_of(&s) == "expire"))
         .collect();
     assert!(
         !lapsed.is_empty(),
@@ -1750,28 +1798,28 @@ fn a_lapse_after_an_act_from_the_seat_is_waited_aboard() {
     for steps in &lapsed {
         let i = steps
             .iter()
-            .position(|s| s["action"] == "expire")
+            .position(|s| crate::common::kind_of(&s) == "expire")
             .expect("the lapse");
-        let ride = &steps[i - 2];
-        assert_eq!(ride["action"], "ride", "{steps:#?}");
+        assert_eq!(crate::common::kind_of(&steps[i - 2]), "ride", "{steps:#?}");
+        let ride = ride_view(&steps[i - 2]);
         assert_eq!(ride["stays"], true, "{ride}");
         let seat = cell(ride["medium"].as_array().unwrap().last().unwrap());
+        // Format 23 (spec-0150 §5): the lapse is waited where the party sits
+        // — a step made from the seat makes no input, so no walk from the
+        // vehicle — and passes on the objective's expiry.
         assert_eq!(
-            cell(&steps[i]["pos"]),
-            seat,
+            steps[i]["steps"],
+            serde_json::json!([]),
             "waited where it sits: {}",
             steps[i]
         );
-        assert_eq!(cell(&steps[i]["stand"]), seat, "{}", steps[i]);
-        // The export names the seat (format 11), so the harness waits aboard
-        // rather than walk from a vehicle — red on an export that left the
-        // bot to guess, which refused the wait as a walk with no ride off.
-        assert_eq!(steps[i]["aboard"], "vehicle/gull", "{}", steps[i]);
-        let on = &steps[i + 1];
+        assert!(steps[i]["passes"][0]["expired"].is_string(), "{}", steps[i]);
         assert_eq!(
-            on["action"], "ride",
+            crate::common::kind_of(&steps[i + 1]),
+            "ride",
             "a ride on leaves the boat: {steps:#?}"
         );
+        let on = ride_view(&steps[i + 1]);
         assert_eq!(on["boards"], false, "{on}");
         assert_eq!(cell(&on["medium"].as_array().unwrap()[0]), seat, "{on}");
     }
@@ -1811,9 +1859,10 @@ fn a_lapse_waits_after_every_crate_whose_clock_runs_beside_it() {
         .filter_map(|(_, v)| serde_json::from_slice::<serde_json::Value>(v).ok())
         .filter_map(|v| v["steps"].as_array().cloned())
         .filter(|steps| {
-            steps
-                .iter()
-                .any(|s| s["action"] == "expire" && s["objective"] == "obj/crate")
+            steps.iter().any(|s| {
+                crate::common::kind_of(&s) == "expire"
+                    && crate::common::id_of(s) == Some("obj/crate")
+            })
         })
         .collect();
     assert!(
@@ -1822,9 +1871,9 @@ fn a_lapse_waits_after_every_crate_whose_clock_runs_beside_it() {
     );
     for steps in &worlds {
         let at = |action: &str, obj: &str| {
-            steps
-                .iter()
-                .position(|s| s["action"] == action && s["objective"] == obj)
+            steps.iter().position(|s| {
+                crate::common::kind_of(s) == action && crate::common::id_of(s) == Some(obj)
+            })
         };
         let lapse = at("expire", "obj/crate").expect("the lapse");
         let second = at("collect", "obj/crate-two").expect("the second crate");
@@ -1832,8 +1881,11 @@ fn a_lapse_waits_after_every_crate_whose_clock_runs_beside_it() {
             second < lapse,
             "the second crate's clock runs through the lapse, so it is opened first: {steps:#?}"
         );
+        // Format 23 (spec-0150 §5): a lapse waited from the seat makes no
+        // input of its own — no walk from the vehicle.
         assert_eq!(
-            steps[lapse]["aboard"], "vehicle/gull",
+            steps[lapse]["steps"],
+            serde_json::json!([]),
             "waited aboard after the act from the seat: {}",
             steps[lapse]
         );
@@ -2772,7 +2824,7 @@ fn a_course_step_carries_how_long_its_race_may_still_run() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|s| s["objective"] == "obj/exit")
+            .find(|s| crate::common::id_of(s) == Some("obj/exit"))
             .cloned()
             .expect("the exit's step")
     };

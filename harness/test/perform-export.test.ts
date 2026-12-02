@@ -1,6 +1,6 @@
 // spec-0150 round 3: the export and the performer's parser agree.
 //
-// `crates/delvec/tests/it/perform_export.rs` holds each fixture below to the
+// `crates/delvec/tests/it/perform_export.rs` and `play_proof.rs` hold each fixture below to the
 // `critical-path.json` a `delvec` build writes, byte for byte, so the inputs here
 // are the compiler's, unchanged. Every input of every `perform` step is asked of
 // `parseInput` — the one parse the performer reads a path by — which refuses a
@@ -12,7 +12,11 @@ import { readFileSync } from "node:fs";
 
 import { INPUT_KINDS, parseInput } from "../src/input.ts";
 
-const FIXTURES = ["critical-path-format-23-built.json", "critical-path-format-23-play.json"];
+const FIXTURES = [
+  "critical-path-format-23-built.json",
+  "world-path-1-format-23-built.json",
+  "critical-path-format-23-play.json",
+];
 
 interface Counted {
   readonly performs: number;

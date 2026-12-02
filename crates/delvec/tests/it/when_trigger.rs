@@ -260,7 +260,7 @@ fn a_consequence_is_credited_in_every_world_and_a_free_trigger_in_none() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|s| s["trigger"] == "trigger/w")
+        .filter(|s| crate::common::id_of(s) == Some("trigger/w"))
         .collect();
     assert!(
         performing.is_empty(),
@@ -377,11 +377,13 @@ fn a_path_that_needs_an_act_performs_it_with_a_when_step() {
     let steps = path["steps"].as_array().unwrap();
     let at = steps
         .iter()
-        .position(|s| s["action"] == "when" && s["trigger"] == "trigger/w")
+        .position(|s| {
+            crate::common::kind_of(&s) == "when" && crate::common::id_of(s) == Some("trigger/w")
+        })
         .unwrap_or_else(|| panic!("no when step performs the trigger: {path:#}"));
     let exit = steps
         .iter()
-        .position(|s| s["objective"] == "obj/exit")
+        .position(|s| crate::common::id_of(s) == Some("obj/exit"))
         .expect("the exit step");
     assert!(
         at < exit,
@@ -390,15 +392,16 @@ fn a_path_that_needs_an_act_performs_it_with_a_when_step() {
     let step = &steps[at];
     println!("{step}");
     assert!(step.get("objective").is_none(), "{step}");
-    let (lo, hi, stand) = (&step["place"]["lo"], &step["place"]["hi"], &step["stand"]);
-    for i in 0..3 {
-        let (l, h, s) = (
-            lo[i].as_i64().unwrap(),
-            hi[i].as_i64().unwrap(),
-            stand[i].as_i64().unwrap(),
-        );
-        assert!(l <= s && s <= h, "the stand is inside the keep: {step}");
-    }
+    // Format 23 (spec-0150 §5): a `perform` step of the verb passing on the
+    // trigger's firing, walked into its place — the keep, the whole of
+    // hello-world's one room, so a cell of its floor.
+    assert_eq!(
+        step["passes"],
+        serde_json::json!([{"fired": "trigger/w"}]),
+        "{step}"
+    );
+    let stand = crate::common::stand_of(step).expect("walked into its place");
+    assert_eq!(stand[1], 65, "the stand is inside the keep: {step}");
     let tpl = text(
         &t,
         "packtest-datapack/data/hello-world/test/when_trigger_w.mcfunction",

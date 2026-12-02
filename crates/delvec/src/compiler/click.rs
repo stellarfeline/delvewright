@@ -442,7 +442,12 @@ pub const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 /// the box, and the face of the box that point lies on, one of [`FACES`].
 /// `None` when the ray starts inside the box or never enters it — a click
 /// [`meets`] answered with `aim` always enters its target's box.
-pub fn lands(world: &World, eye: Eye, bx: &BodyBox, aim: [f64; 3]) -> Option<([f64; 3], &'static str)> {
+pub fn lands(
+    world: &World,
+    eye: Eye,
+    bx: &BodyBox,
+    aim: [f64; 3],
+) -> Option<([f64; 3], &'static str)> {
     let e = eye.point(world);
     let t = entry(e, aim, bx)?;
     if t <= 0.0 {

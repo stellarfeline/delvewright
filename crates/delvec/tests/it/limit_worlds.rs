@@ -167,22 +167,25 @@ fn one_limit_is_the_all_world_and_one_expiry_witness() {
     let steps = path["steps"].as_array().unwrap();
     let e = steps
         .iter()
-        .find(|s| s["action"] == "expire")
+        .find(|s| crate::common::kind_of(s) == "expire")
         .unwrap_or_else(|| panic!("no expire step: {path}"));
-    assert_eq!(e["objective"], "obj/exit");
-    assert_eq!(e["wait_ticks"], 1200);
-    let stand: Vec<i64> = e["stand"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_i64().unwrap())
-        .collect();
+    // Format 23 (spec-0150 §5): a lapse is a `perform` step whose oracle is
+    // the expiry within its window, walked to where it waits.
+    assert_eq!(e["action"], "perform");
+    assert_eq!(e["of"]["id"], "obj/exit");
+    assert_eq!(
+        e["passes"],
+        json!([{"expired": "obj/exit", "within": 1200}])
+    );
+    let stand: Vec<i64> = crate::common::stand_of(e)
+        .expect("the lapse is walked to")
+        .to_vec();
     // Outside the objective's own completion volume, which it keeps out of.
     let ko = e["keep_out"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|k| k["objective"] == "obj/exit")
+        .find(|k| crate::common::id_of(k) == Some("obj/exit"))
         .expect("the lapse keeps out of its own volume");
     let inside = (0..3).all(|i| {
         ko["lo"][i].as_i64().unwrap() <= stand[i] && stand[i] <= ko["hi"][i].as_i64().unwrap()
@@ -194,25 +197,38 @@ fn one_limit_is_the_all_world_and_one_expiry_witness() {
         .as_array()
         .unwrap()
         .iter()
-        .position(|s| s["objective"] == "obj/exit")
+        .position(|s| crate::common::id_of(s) == Some("obj/exit"))
         .unwrap();
     let pos_exp = steps
         .iter()
-        .position(|s| s["objective"] == "obj/exit")
+        .position(|s| crate::common::id_of(s) == Some("obj/exit"))
         .unwrap();
     assert_eq!(pos_main, pos_exp);
     // Every exported leg of the expired world is named, in order, by the
-    // position of the step that walks it (the harness's lockstep cursor),
-    // the expire's included: its `pos` is where the path left the party,
-    // where its leg ends, and its `stand` is only where it waits.
+    // position of the step that walks it (the harness's lockstep cursor):
+    // a step's `pos`, or the stance a `perform` step's input walks to — the
+    // lapse's included, whose leg ends where it waits (spec-0150 §3).
     let legs = read(&out, "validation/world-waypoints-1.json")["legs"]
         .as_array()
         .unwrap()
         .clone();
     let mut cursor = 0;
     for s in steps {
-        if cursor < legs.len() && s.get("pos").is_some() && legs[cursor]["to"] == s["pos"] {
-            cursor += 1;
+        let mut names: Vec<Value> = s.get("pos").into_iter().cloned().collect();
+        names.extend(
+            s["steps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|i| i.get("stand").cloned()),
+        );
+        for n in names {
+            let end = legs
+                .get(cursor)
+                .and_then(|l| l["waypoints"].as_array()?.last().cloned());
+            if cursor < legs.len() && (legs[cursor]["to"] == n || end.as_ref() == Some(&n)) {
+                cursor += 1;
+            }
         }
     }
     assert_eq!(

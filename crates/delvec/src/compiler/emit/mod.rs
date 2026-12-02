@@ -1999,9 +1999,14 @@ fn emit_all(
     let (mut limit_binding, limit_verdict) =
         crate::compiler::nav::judge_limits(plan, exported_routes);
     let mut expired_in_paths: BTreeSet<String> = BTreeSet::new();
-    for (slug, mut path, b) in
-        branch_paths(plan, &moves, &actor_moves, &branch_takes, &path_legs, &world)?
-    {
+    for (slug, mut path, b) in branch_paths(
+        plan,
+        &moves,
+        &actor_moves,
+        &branch_takes,
+        &path_legs,
+        &world,
+    )? {
         perform_binding.add(&b);
         annotate_holder_steps(&mut path, &holder_step_hints);
         census::annotate_census_cells(&mut path, &census_cells);

@@ -412,8 +412,10 @@ pub fn step_json(plan: &Plan, p: &Performance, hash: &str) -> Value {
             }
             if let Some((point, face)) = r.lands {
                 i.aim = Some(thousandth(point));
-                if matches!(r.target, Some(super::Aimed::Cell(_) | super::Aimed::Area { .. }))
-                    && s.kind != delvewright_dsl::StepKind::Look
+                if matches!(
+                    r.target,
+                    Some(super::Aimed::Cell(_) | super::Aimed::Area { .. })
+                ) && s.kind != delvewright_dsl::StepKind::Look
                 {
                     i.face = Some(face);
                 }

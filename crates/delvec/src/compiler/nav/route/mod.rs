@@ -1280,6 +1280,167 @@ pub fn branch_path_routes(
     .collect()
 }
 
+/// **The legs a path's waypoint export holds** (spec-0150 §3): every
+/// walked leg of `routes`, each with whether it is walked crouched
+/// (`sneak_by_step` of the step it walks to), with
+///
+/// * each performance's own legs ([`crate::compiler::nav::play::PlayLegs`])
+///   in place of the path's leg from where the play starts to the step its
+///   leg out ends at — the step after a play is walked to from the play's
+///   last stance, by its own leg;
+/// * for each `(i, stance)` of `moved`, the leg into step `i` walked to
+///   `stance` instead, and the leg out of it walked from there: a press the
+///   click question makes from another cell than the leg's end
+///   ([`crate::compiler::plan::perform::Ctx::relocated`]);
+/// * and, for each `(i, stances)` of `vias`, the leg into step `i` (the
+///   last leg walked to the first step at or after `i` that stands
+///   somewhere) split at each stance, in order: the stances a `when` step's
+///   rows are made from, each routed by the route proof's own router in the
+///   world the step's leg is walked in.
+///
+/// Every stance a `perform` step stands in is then the destination of a
+/// leg, in path order. `Err` is `DW0311` naming a stance no route reaches.
+///
+/// # Errors
+///
+/// A via no route reaches from the stance before it, or to the leg's end.
+pub fn exported_legs(
+    world: &World,
+    routes: &[LegRoute],
+    sneak_by_step: &[bool],
+    plays: &[crate::compiler::nav::play::PlayLegs],
+    moved: &[(usize, [i32; 3])],
+    vias: &[(usize, Vec<[i32; 3]>)],
+    region_events: &RegionEvents,
+    ancestor: &dyn Fn(usize, usize) -> bool,
+) -> Result<Vec<(LegRoute, bool)>, Failure> {
+    let crouch = |step: usize| sneak_by_step.get(step).copied().unwrap_or(false);
+    let mut legs: Vec<(LegRoute, bool)> = routes
+        .iter()
+        .map(|l| (l.clone(), crouch(l.to_step)))
+        .collect();
+    for pl in plays {
+        let Some(last) = pl.legs.last() else {
+            continue;
+        };
+        let out_to = last.0.to_step;
+        let replaced = legs.iter().position(|(l, _)| {
+            l.from_step == pl.from_step && l.from == pl.from && l.to_step == out_to
+        });
+        match replaced {
+            Some(k) => {
+                legs.splice(k..=k, pl.legs.iter().cloned());
+            }
+            None => {
+                let at = pl.legs[0].0.to_step;
+                let k = legs
+                    .iter()
+                    .position(|(l, _)| l.to_step >= at)
+                    .unwrap_or(legs.len());
+                legs.splice(k..k, pl.legs.iter().cloned());
+            }
+        }
+    }
+    let at = |pos: [i32; 3], src_step: usize| VisitedPos {
+        pos,
+        transport_before: false,
+        talk_to: false,
+        src_step,
+        by_link: false,
+        by_loop: false,
+    };
+    for (i, stance) in moved {
+        let Some(k) = legs.iter().rposition(|(l, _)| l.to_step == *i) else {
+            continue;
+        };
+        let (into, flag) = legs[k].clone();
+        let out = legs
+            .get(k + 1)
+            .filter(|(l, _)| l.from_step == *i && l.from == into.to)
+            .cloned();
+        let mut chain = vec![at(into.from, into.from_step), at(*stance, *i)];
+        if let Some((o, _)) = &out
+            && let Some(&end) = o.cells.last()
+        {
+            chain.push(at(end, o.to_step));
+        }
+        let routed: Vec<LegRoute> = route_walked_legs(world, &chain, region_events, ancestor)
+            .into_iter()
+            .map(|(r, _)| r)
+            .collect();
+        if routed.len() != chain.len() - 1 {
+            return Err(Failure {
+                code: crate::compiler::nav::DW_CRITICAL_UNROUTABLE,
+                message: format!(
+                    "step {i}: the stance {stance:?} its click is made from is walked to, or \
+                     from, by no route in the world its leg is walked in. Open a way to the \
+                     stance, or move what the click is aimed at"
+                ),
+            });
+        }
+        let mut routed = routed.into_iter();
+        let mut first = routed.next().expect("one leg at least");
+        first.to = *stance;
+        let mut split = vec![(first, flag)];
+        if let (Some(mut r), Some((o, oflag))) = (routed.next(), out.as_ref()) {
+            r.to = o.to;
+            split.push((r, *oflag));
+        }
+        let end = if out.is_some() { k + 1 } else { k };
+        legs.splice(k..=end, split);
+    }
+    for (i, stances) in vias {
+        if stances.is_empty() {
+            continue;
+        }
+        let Some(first_to) = legs.iter().map(|(l, _)| l.to_step).filter(|t| t >= i).min() else {
+            continue;
+        };
+        let Some(k) = legs.iter().rposition(|(l, _)| l.to_step == first_to) else {
+            continue;
+        };
+        let (l, flag) = legs[k].clone();
+        let Some(&end) = l.cells.last() else {
+            continue;
+        };
+        let mut chain = vec![at(l.from, l.from_step)];
+        chain.extend(stances.iter().map(|c| at(*c, *i)));
+        chain.push(at(end, l.to_step));
+        let routed: Vec<LegRoute> = route_walked_legs(world, &chain, region_events, ancestor)
+            .into_iter()
+            .map(|(r, _)| r)
+            .collect();
+        if routed.len() != chain.len() - 1 {
+            let k = routed.len();
+            return Err(Failure {
+                code: crate::compiler::nav::DW_CRITICAL_UNROUTABLE,
+                message: format!(
+                    "step {i}: the walk from {:?} to the stance {:?} a block it sets is set \
+                     from finds no route in the world the step's leg is walked in. Move the \
+                     block where the party walks, or open a way to its stance",
+                    chain[k].pos,
+                    chain[k + 1].pos
+                ),
+            });
+        }
+        let n = routed.len();
+        let split: Vec<(LegRoute, bool)> = routed
+            .into_iter()
+            .enumerate()
+            .map(|(j, mut r)| {
+                if j + 1 == n {
+                    r.to = l.to;
+                    (r, flag)
+                } else {
+                    (r, crouch(*i))
+                }
+            })
+            .collect();
+        legs.splice(k..=k, split);
+    }
+    Ok(legs)
+}
+
 /// Assert every exported waypoint cell is standable in `world` — the final model the
 /// routes were computed over (settled + flooded + fixtures). Returns
 /// [`DW_WAYPOINT_NOT_STANDABLE`] (`DW0314`) naming the first offending cell/leg on

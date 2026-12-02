@@ -33,8 +33,9 @@ use crate::compiler::bodies;
 use crate::compiler::click::{self, Eye, Input, Scene, Target, Thing, Verdict};
 use crate::compiler::failure::Failure;
 use crate::compiler::flow::{Owed, PlayDebt};
+use crate::compiler::nav::route::LegRoute;
 use crate::compiler::nav::route::VisitedPos;
-use crate::compiler::nav::route::leg::judge_leg;
+use crate::compiler::nav::route::leg::{judge_leg, route_walked_legs};
 use crate::compiler::nav::vehicle::VehiclePlan;
 use crate::compiler::nav::{BodyBox, DW_CRITICAL_UNROUTABLE, World};
 use crate::compiler::plan::{Plan, RegionEvents, Step};
@@ -56,6 +57,10 @@ pub struct PlayPath<'a> {
     pub ancestor: &'a dyn Fn(usize, usize) -> bool,
     /// Per step, the objectives armed while the party walks to it.
     pub armed: &'a [BTreeSet<String>],
+    /// Where the story has moved or removed a body, by step
+    /// ([`crate::compiler::plan::perform::story_moves`]): an act on a body is
+    /// proven where the story stands it when the play is made (spec-0150 §3).
+    pub story: &'a [(usize, String, Option<[i32; 3]>)],
 }
 
 /// **Prove every play `path` performs** (spec-0147 §5): `debts` are the
@@ -74,9 +79,9 @@ pub fn prove_plays(
     base: &crate::compiler::blockstate::BlockMap,
     path: &PlayPath<'_>,
     debts: &[(usize, PlayDebt)],
-) -> Result<Vec<Performance>, Failure> {
+) -> Result<(Vec<Performance>, Vec<PlayLegs>), Failure> {
     if debts.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     crate::compiler::nav::shot::fix_stances(plan, world);
     let positions = super::route::walked_positions_of(
@@ -87,6 +92,7 @@ pub fn prove_plays(
     );
     let standing = click::standing(plan);
     let mut out = Vec::new();
+    let mut walked = Vec::new();
     for (at, d) in debts {
         let Some(play) = plan
             .campaign
@@ -115,19 +121,44 @@ pub fn prove_plays(
         // where that step stands nowhere (a `when` with no place), the next
         // step that stands somewhere.
         let into = positions.iter().find(|p| p.src_step >= *at).copied();
+        let here = crate::compiler::plan::perform::standing_at(plan, &standing, path.story, *at);
         let mut prover = Prover {
             plan,
             world,
             base,
             path,
-            standing: &standing,
+            standing: &here,
             play,
             at: *at,
             owed: &d.owed,
+            legs: std::cell::RefCell::new(Vec::new()),
+            crouched: std::cell::Cell::new(false),
         };
         out.push(prover.perform(start, into)?);
+        walked.push(PlayLegs {
+            from_step: start.src_step,
+            from: start.pos,
+            legs: prover.legs.into_inner(),
+        });
     }
-    Ok(out)
+    Ok((out, walked))
+}
+
+/// **The legs one performance walks, as the route proof routed them**
+/// (spec-0150 §3): the leg into each stance and the leg out, in order, each
+/// with whether the body walks it crouched (a `go` between a `sneak` held and
+/// its release). The waypoint export puts them in place of the path's leg
+/// from where the play starts (`from`, walked from step `from_step`) to the
+/// step the leg out ends at; a leg ridden aboard is no walked leg and is not
+/// among them.
+#[derive(Clone, Debug)]
+pub struct PlayLegs {
+    /// The step the path's leg the play replaces is walked from.
+    pub from_step: usize,
+    /// Where that leg starts.
+    pub from: [i32; 3],
+    /// The legs, and whether each is walked crouched.
+    pub legs: Vec<(LegRoute, bool)>,
 }
 
 /// One performance's proof.
@@ -140,6 +171,10 @@ struct Prover<'a> {
     play: &'a Play,
     at: usize,
     owed: &'a Owed,
+    /// The legs judged so far, routed, each with the crouch it is walked in.
+    legs: std::cell::RefCell<Vec<(LegRoute, bool)>>,
+    /// Whether the play holds a sneak at this point of its steps.
+    crouched: std::cell::Cell<bool>,
 }
 
 /// Where the body is between two steps of a play.
@@ -207,10 +242,29 @@ impl Prover<'_> {
             src_step: to_step,
             ..a
         };
-        judge_leg(over, &[a, b], self.path.region_events, self.path.ancestor).map_err(|f| Failure {
-            code: f.code,
-            message: format!("{words}: the leg to its stance at {to:?} — {}", f.message),
-        })
+        judge_leg(over, &[a, b], self.path.region_events, self.path.ancestor).map_err(|f| {
+            Failure {
+                code: f.code,
+                message: format!("{words}: the leg to its stance at {to:?} — {}", f.message),
+            }
+        })?;
+        // The same leg as the route proof routes it, for the waypoint export
+        // (spec-0150 §3): a leg the judge passes has a route.
+        if !b.transport_before {
+            let routed =
+                route_walked_legs(over, &[a, b], self.path.region_events, self.path.ancestor);
+            let Some((leg, _)) = routed.into_iter().next() else {
+                return Err(Failure {
+                    code: DW_CRITICAL_UNROUTABLE,
+                    message: format!(
+                        "{words}: the leg to its stance at {to:?} is judged walkable and routes \
+                         nowhere. This is a compiler bug; stop and escalate"
+                    ),
+                });
+            };
+            self.legs.borrow_mut().push((leg, self.crouched.get()));
+        }
+        Ok(())
     }
 
     fn perform(
@@ -268,6 +322,9 @@ impl Prover<'_> {
                 aboard: body.aboard.map(|v| self.plan.vehicles[v].id.clone()),
                 ..Resolved::default()
             };
+            if s.kind == StepKind::Sneak {
+                self.crouched.set(s.held.unwrap_or(false));
+            }
             match s.kind {
                 StepKind::Go => {
                     let to = s.to.as_deref().unwrap_or_default();
@@ -315,21 +372,18 @@ impl Prover<'_> {
                     perf.clicks += 1;
                     // spec-0150 §3: the click on the vehicle's body at its
                     // mark, from the boarding cell.
-                    let (wd, h) = crate::compiler::nav::entity_dims(&v.entity);
-                    let [x, y, z] = v.seat.map(f64::from);
-                    let bx = BodyBox {
-                        lo: [x + 0.5 - wd / 2.0, y, z + 0.5 - wd / 2.0],
-                        hi: [x + 0.5 + wd / 2.0, y + h, z + 0.5 + wd / 2.0],
-                    };
+                    let bx = v.body_box(leg, v.seat);
                     let target = Target {
                         thing: Thing::Body(v.id.clone()),
                         bx,
                     };
-                    let verdict = click::meets(&Scene::new(leg), Eye::Foot(board), &target, Input::Use);
+                    let verdict =
+                        click::meets(&Scene::new(leg), Eye::Foot(board), &target, Input::Use);
                     let Verdict::Meets { aim } = verdict else {
                         return Err(self.refuse(&words, &target, Some((board, verdict))));
                     };
-                    r.lands = click::lands(leg, Eye::Foot(board), &bx, aim).map(|(p, f)| (thousandths(p), f));
+                    r.lands = click::lands(leg, Eye::Foot(board), &bx, aim)
+                        .map(|(p, f)| (thousandths(p), f));
                     r.body = Some((v.entity.clone(), thousandths(bx.lo), thousandths(bx.hi)));
                     r.stand = Some(board);
                     r.target = Some(Aimed::Body(format!("@e[tag={},limit=1]", v.tag())));
@@ -434,7 +488,8 @@ impl Prover<'_> {
                     r.aim = aim.map(|a| a.map(|v| (v * 1000.0).round() as i64));
                     r.target_cells = target.bx.cells().into_iter().collect();
                     if let (Some(a), Some(e)) = (aim, eye) {
-                        r.lands = click::lands(leg, e, &target.bx, a).map(|(p, f)| (thousandths(p), f));
+                        r.lands =
+                            click::lands(leg, e, &target.bx, a).map(|(p, f)| (thousandths(p), f));
                     }
                     if let Thing::Body(id) = &target.thing {
                         r.body = Some((
@@ -571,14 +626,14 @@ impl Prover<'_> {
             out
         };
         end.map(|e| (e, medium(e))).ok_or_else(|| Failure {
-                code: DW_CRITICAL_UNROUTABLE,
-                message: format!(
-                    "{words} rides `{}` to `{to}`, and its medium inside its `bounds` reaches no \
+            code: DW_CRITICAL_UNROUTABLE,
+            message: format!(
+                "{words} rides `{}` to `{to}`, and its medium inside its `bounds` reaches no \
                      cell of {lo:?}..{hi:?} from {from:?}, where the rider sits: build the \
                      medium into the place, or `dismount` and walk",
-                    v.id
-                ),
-            })
+                v.id
+            ),
+        })
     }
 
     /// **The boarding cell a `mount` is made from** (spec-0135 §4): the
@@ -640,7 +695,11 @@ impl Prover<'_> {
         if let Some(delvewright_dsl::Aim::Body(b)) = delvewright_dsl::Aim::of(id) {
             let bx = self.body_box(b).ok_or_else(|| Failure {
                 code: DW_PLAY_CLICK,
-                message: format!("{words} acts on `{b}`, which stands nowhere in the built world"),
+                message: format!(
+                    "{words} acts on `{b}`, which the story stands nowhere when the play is \
+                     made: nothing places it in the built world, or a line the path fires \
+                     before it takes it away. Act on a body the story has standing there"
+                ),
             })?;
             let selector = crate::compiler::authored::names::expand(
                 self.plan,

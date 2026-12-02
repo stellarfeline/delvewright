@@ -1263,6 +1263,31 @@ pub(super) fn prove_world(
                     let _ = table.swim_ticks_per_block(&mut reads);
                     warnings.extend(table.notice(&reads, "build"));
                 }
+                // spec-0147 §5.2, §5.3: every play the critical path performs,
+                // its legs judged as the path's are and each act's click asked.
+                let critical_play_legs = {
+                    let flow = crate::compiler::flow::Flow::new(plan.campaign);
+                    let ancestor = |g: usize, s: usize| plan.gate_fired_before(g, s);
+                    let (perfs, supplies, legs) = prove_path_plays(
+                        plan,
+                        world,
+                        &assembled.blocks,
+                        &flow,
+                        &flow.playthrough(),
+                        &crate::compiler::nav::play::PlayPath {
+                            slug: "critical-path",
+                            steps: &plan.critical_path,
+                            transports: &plan.critical_path_transport,
+                            region_events: &plan.region_events,
+                            ancestor: &ancestor,
+                            armed: &plan.path_firing.armed,
+                            story: &plan::perform::story_moves(plan, &plan.path_firing, &m, &am),
+                        },
+                    )?;
+                    plays.extend(perfs);
+                    play_supplies.extend(supplies);
+                    legs
+                };
                 if !routes.is_empty() {
                     // DW1140: a despawn the path fires before its actor can
                     // stand. The binding is printed before the verdict.
@@ -1280,12 +1305,36 @@ pub(super) fn prove_world(
                         &plan.path_firing,
                         &routes,
                     );
+                    // spec-0150 §3: the legs the bot walks — the path's,
+                    // with each play's own legs and each `when` row's
+                    // stance spliced in, in path order.
+                    let ancestor = |g: usize, s: usize| plan.gate_fired_before(g, s);
+                    let legs = crate::compiler::nav::exported_legs(
+                        world,
+                        &routes,
+                        &plan.critical_path_sneak,
+                        &critical_play_legs,
+                        &moved_stances(
+                            plan,
+                            world,
+                            "critical-path",
+                            &plan.critical_path,
+                            &routes,
+                            &plan.path_firing,
+                            (&m, &am),
+                        ),
+                        &when_row_stances(plan, &plan.critical_path),
+                        &plan.region_events,
+                        &ancestor,
+                    )?;
+                    let (legs, crouched): (Vec<_>, Vec<bool>) = legs.into_iter().unzip();
+                    crate::compiler::nav::verify_exported_routes(world, &legs)?;
                     let doc = crate::compiler::waypoints::waypoints_json(
                         plan,
-                        &routes,
+                        &legs,
                         &listening,
                         &free,
-                        &plan.critical_path_sneak,
+                        &crouched,
                         &proven_jumps,
                     );
                     crate::note!(
@@ -1293,29 +1342,6 @@ pub(super) fn prove_world(
                         crate::compiler::waypoints::vibration_line(&doc, &listening)
                     );
                     put_json(out, "validation/critical-path-waypoints.json", &doc);
-                }
-                // spec-0147 §5.2, §5.3: every play the critical path performs,
-                // its legs judged as the path's are and each act's click asked.
-                {
-                    let flow = crate::compiler::flow::Flow::new(plan.campaign);
-                    let ancestor = |g: usize, s: usize| plan.gate_fired_before(g, s);
-                    let (perfs, supplies) = prove_path_plays(
-                        plan,
-                        world,
-                        &assembled.blocks,
-                        &flow,
-                        &flow.playthrough(),
-                        &crate::compiler::nav::play::PlayPath {
-                            slug: "critical-path",
-                            steps: &plan.critical_path,
-                            transports: &plan.critical_path_transport,
-                            region_events: &plan.region_events,
-                            ancestor: &ancestor,
-                            armed: &plan.path_firing.armed,
-                        },
-                    )?;
-                    plays.extend(perfs);
-                    play_supplies.extend(supplies);
                 }
                 path_legs.push((
                     "critical-path".to_string(),
@@ -1374,6 +1400,7 @@ pub(super) fn prove_world(
                             row,
                             &listening,
                             &proven_jumps,
+                            (&m, &am),
                         )
                     });
                     for row in proven {
@@ -1610,11 +1637,87 @@ pub(super) fn prove_world(
     })
 }
 
+/// **The steps a path's stance moves off the end of the leg into it**
+/// (spec-0150 §3), in path order: a press the click question makes from
+/// another cell ([`plan::perform::Ctx::relocated`]) and a lapse waited on a
+/// cell short of where its leg ends ([`super::manifest::lapse_stand`]) —
+/// the stances the exported steps name, read from the one place each is
+/// decided.
+fn moved_stances(
+    plan: &Plan,
+    world: &crate::compiler::nav::World,
+    slug: &str,
+    steps: &[plan::Step],
+    routes: &[crate::compiler::nav::LegRoute],
+    firing: &plan::PathFiring,
+    (moves, actor_moves): BodyMoves<'_>,
+) -> Vec<(usize, [i32; 3])> {
+    let mut out = plan::perform::Ctx::new(plan, world, slug, steps, routes)
+        .with_story(plan::perform::story_moves(plan, firing, moves, actor_moves))
+        .relocated();
+    for (i, s) in steps.iter().enumerate() {
+        let plan::Step::Expire { aboard: None, .. } = s else {
+            continue;
+        };
+        let end = routes
+            .iter()
+            .rev()
+            .find(|l| l.to_step == i)
+            .and_then(|l| l.cells.last().copied());
+        if let (Some(stand), Some(end)) = (
+            super::manifest::lapse_stand(i, steps, &firing.keep_out, routes),
+            end,
+        ) && stand != end
+        {
+            out.push((i, stand));
+        }
+    }
+    out.sort_by_key(|(i, _)| *i);
+    out
+}
+
+/// The story's planned walks of its NPCs and of its actors.
+type BodyMoves<'a> = (
+    &'a [crate::compiler::nav::MovePlan],
+    &'a [crate::compiler::nav::ActorMovePlan],
+);
+
+/// **The stances a `when` step's rows are made from** (spec-0150 §3, spec-0148
+/// §7.2), per step of `steps`: each row the step owes an act
+/// ([`crate::compiler::entry::owed`]) with a stance of its own fixed by the
+/// build, in row order — the stances the exported step walks to before its
+/// own place.
+fn when_row_stances(plan: &Plan, steps: &[plan::Step]) -> Vec<(usize, Vec<[i32; 3]>)> {
+    let owes = crate::compiler::entry::owed(steps, plan.entry_assembled.get());
+    let Some(stances) = plan.act_stances.get() else {
+        return Vec::new();
+    };
+    steps
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| {
+            let plan::Step::When { of, sets, .. } = s else {
+                return None;
+            };
+            let vias: Vec<[i32; 3]> = sets
+                .iter()
+                .enumerate()
+                .filter(|(k, e)| {
+                    owes[i][*k] && e.input != delvewright_dsl::blockshape::PlayerInput::Touch
+                })
+                .filter_map(|(k, _)| stances.get(&plan::EntrySet::stance_key(of, k)).copied())
+                .collect();
+            (!vias.is_empty()).then_some((i, vias))
+        })
+        .collect()
+}
+
 /// What [`prove_path_plays`] answers: the performances proven, and per
 /// performance the supply of each item, by path slug.
 type PathPlays = (
     Vec<crate::compiler::play::Performance>,
     Vec<(String, crate::compiler::flow::PlaySupply)>,
+    Vec<crate::compiler::nav::play::PlayLegs>,
 );
 
 /// **Every play `path` performs, proven** (spec-0147 §5): the debts the flow
@@ -1630,7 +1733,7 @@ fn prove_path_plays(
     path: &crate::compiler::nav::play::PlayPath<'_>,
 ) -> Result<PathPlays, BuildFailure> {
     if plan.campaign.quests.content.plays.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
+        return Ok((Vec::new(), Vec::new(), Vec::new()));
     }
     let debts = flow.play_debts(walk);
     let slots = crate::compiler::play::slots(path.steps, &debts).map_err(|why| {
@@ -1644,7 +1747,7 @@ fn prove_path_plays(
             ),
         }
     })?;
-    let perfs = crate::compiler::nav::play::prove_plays(plan, world, blocks, path, &slots)
+    let (perfs, legs) = crate::compiler::nav::play::prove_plays(plan, world, blocks, path, &slots)
         .map_err(|f| BuildFailure::Diagnostic {
             code: f.code,
             message: f.message,
@@ -1655,7 +1758,7 @@ fn prove_path_plays(
         .into_iter()
         .map(|s| (path.slug.to_string(), s))
         .collect();
-    Ok((perfs, supplies))
+    Ok((perfs, supplies, legs))
 }
 
 /// One story world's proven walk (spec-0108 §4.3): what [`prove_world`]'s
@@ -1684,6 +1787,7 @@ fn prove_branch_world(
     row: &crate::compiler::branch::WorldRow,
     listening: &crate::compiler::sculk::Listening,
     proven_jumps: &[crate::compiler::nav::ProvenJump],
+    bodies: BodyMoves<'_>,
 ) -> Result<BranchWorld, BuildFailure> {
     let r = &row.realized;
     let widx = row.k;
@@ -1764,19 +1868,8 @@ fn prove_branch_world(
             .1
             .map_err(label)?;
     }
-    let waypoints = (!routes.is_empty()).then(|| {
-        let free = crate::compiler::waypoints::free_bodies(plan, &cp.steps, &cp.firing, &routes);
-        crate::compiler::waypoints::waypoints_json(
-            plan,
-            &routes,
-            listening,
-            &free,
-            &cp.sneak_by_step,
-            proven_jumps,
-        )
-    });
     // spec-0147 §5.2, §5.3: every play this world's path performs.
-    let (plays, play_supplies) = prove_path_plays(
+    let (plays, play_supplies, play_legs) = prove_path_plays(
         plan,
         world,
         blocks,
@@ -1789,6 +1882,7 @@ fn prove_branch_world(
             region_events: &region_events,
             ancestor: &ancestor,
             armed: &cp.firing.armed,
+            story: &plan::perform::story_moves(plan, &cp.firing, bodies.0, bodies.1),
         },
     )
     .map_err(|e| match e {
@@ -1798,6 +1892,42 @@ fn prove_branch_world(
         },
         other => other,
     })?;
+    // spec-0150 §3: the legs the bot walks, each play's and each `when`
+    // row's stance spliced in.
+    let waypoints = if routes.is_empty() {
+        None
+    } else {
+        let legs = crate::compiler::nav::exported_legs(
+            world,
+            &routes,
+            &cp.sneak_by_step,
+            &play_legs,
+            &moved_stances(
+                plan,
+                world,
+                &r.branch.slug,
+                &cp.steps,
+                &routes,
+                &cp.firing,
+                bodies,
+            ),
+            &when_row_stances(plan, &cp.steps),
+            &region_events,
+            &ancestor,
+        )
+        .map_err(label)?;
+        let (legs, crouched): (Vec<_>, Vec<bool>) = legs.into_iter().unzip();
+        crate::compiler::nav::verify_exported_routes(world, &legs).map_err(label)?;
+        let free = crate::compiler::waypoints::free_bodies(plan, &cp.steps, &cp.firing, &routes);
+        Some(crate::compiler::waypoints::waypoints_json(
+            plan,
+            &legs,
+            listening,
+            &free,
+            &crouched,
+            proven_jumps,
+        ))
+    };
     Ok(BranchWorld {
         slug: r.branch.slug.clone(),
         takes,

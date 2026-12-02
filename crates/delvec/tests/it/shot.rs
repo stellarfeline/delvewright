@@ -433,20 +433,34 @@ fn a_shot_that_counts_a_gate_up_is_on_the_path() {
     let steps = cp["steps"].as_array().unwrap();
     let exit = steps
         .iter()
-        .position(|s| s["objective"] == "obj/exit")
+        .position(|s| crate::common::id_of(s) == Some("obj/exit"))
         .expect("the exit is on the path");
     let shots: Vec<&Value> = steps[..exit]
         .iter()
-        .filter(|s| s["action"] == "trigger" && s["trigger"] == "trigger/hit-the-mark")
+        .filter(|s| {
+            crate::common::kind_of(&s) == "trigger"
+                && crate::common::id_of(s) == Some("trigger/hit-the-mark")
+        })
         .collect();
     assert_eq!(
         shots.len(),
         3,
         "three hits in front of the exit: {steps:#?}"
     );
+    // Format 23 (spec-0150 §5): a shot is the bow held, the look along the
+    // arc and the draw, loosed from its stance, with its tries.
     for s in shots {
-        assert_eq!(s["on"], "shot", "{s}");
-        assert!(s["stand"].is_array(), "loosed from the stance: {s}");
+        assert_eq!(s["tries"], 20, "{s}");
+        assert_eq!(crate::common::inputs_of(s, "look").len(), 1, "{s}");
+        assert_eq!(
+            crate::common::inputs_of(s, "use-item")[0]["item"],
+            "minecraft:bow",
+            "{s}"
+        );
+        assert!(
+            crate::common::stand_of(s).is_some(),
+            "loosed from the stance: {s}"
+        );
     }
 }
 
@@ -551,12 +565,15 @@ fn a_shot_where_the_party_is_carried_is_loosed_from_the_leg_into_it() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| s["action"] == "trigger" && s["trigger"] == "trigger/hit-the-mark")
+        .find(|s| {
+            crate::common::kind_of(&s) == "trigger"
+                && crate::common::id_of(s) == Some("trigger/hit-the-mark")
+        })
         .unwrap_or_else(|| panic!("the shot is on the path: {cp:#}"))
         .clone();
     println!("the shot: {shot}");
-    let stand = shot["stand"].as_array().expect("loosed from a stance");
-    let z = stand[2].as_i64().unwrap();
+    let stand = crate::common::stand_of(&shot).expect("loosed from a stance");
+    let z = stand[2];
     assert!(
         z >= 8,
         "loosed from the far end, where the party is: {shot}"

@@ -419,7 +419,8 @@ pub(super) fn critical_path_json(
 ) -> Result<(Value, plan::perform::Binding), crate::compiler::failure::Failure> {
     // spec-0150 §5: the collapsed kinds are re-stated as `perform` steps,
     // their presses asked of the click question from where the leg ends.
-    let ctx = plan::perform::Ctx::new(plan, of.world, of.slug, walked, routes);
+    let ctx = plan::perform::Ctx::new(plan, of.world, of.slug, walked, routes)
+        .with_story(plan::perform::story_moves(plan, firing, moves, actor_moves));
     let mut binding = plan::perform::Binding {
         paths: 1,
         ..plan::perform::Binding::default()
@@ -653,26 +654,8 @@ pub(super) fn critical_path_json(
                 }
                 // spec-0133 §8: a lapse — walk to `stand`, do nothing, pass on
                 // the expiry marker. `stand` is a cell of the proven route.
-                Step::Expire { objective_id, wait_ticks, pos, avoid, aggro, aboard } => {
-                    let keep: &[crate::compiler::reach::KeepOut] =
-                        keep_out.get(i).map_or(&[], Vec::as_slice);
-                    // A body stands on every cell a `talk-to` walks to; the
-                    // world model holds no entity, so those cells are named.
-                    let bodies: BTreeSet<[i32; 3]> = walked
-                        .iter()
-                        .filter_map(|x| match x {
-                            Step::TalkTo { pos, .. } => Some(*pos),
-                            _ => None,
-                        })
-                        .collect();
-                    // A lapse waited out aboard, after an act from the seat
-                    // (spec-0135 §5), is waited where the party sits, in the
-                    // vehicle the route proof seated it in.
-                    let stand = if aboard.is_some() {
-                        *pos
-                    } else {
-                        expire_stand(i, *pos, avoid, keep, *aggro, &bodies, routes)
-                    };
+                Step::Expire { objective_id, wait_ticks, pos, aboard, .. } => {
+                    let stand = lapse_stand(i, walked, keep_out, routes).unwrap_or(*pos);
                     // `pos` is the critical position, where the path left the
                     // party and the proven leg into this step ends, as every
                     // positioned step names its leg; `stand` is the cell the
@@ -918,27 +901,67 @@ pub(super) fn critical_path_json(
         })
         .collect::<Result<Vec<Value>, _>>()?;
     let steps = laid_out(plan, layout, steps, witnesses);
-    Ok((json!({
-        // Campaign-derived (not the compiler's max supported version): a v0.2
-        // campaign emits a v0.2 critical path, a v0.3 campaign a v0.3 one.
-        "version": plan.campaign.world.dsl_version,
-        // The bot-contract version, independent of the DSL version: `2` = every
-        // objective-bearing step names the objective it proves, and completion is
-        // proved by the anchored marker channel. The harness refuses anything else.
-        "format_version": plan::CRITICAL_PATH_FORMAT_VERSION,
-        "campaign_id": plan.namespace,
-        // Format 4: the delve's cast statement — which entity kinds are never a
-        // combat target. It rides on the path rather than on `combat-plan.json`
-        // because it is a fact about the WORLD the bot walks, not about a fight:
-        // a delve with NPCs and no combat ships no combat plan at all, and its
-        // bot must still know not to swing back at a quest-giver when a fall
-        // takes its health. See `combat::non_combatants`.
-        "non_combatants": crate::compiler::combat::non_combatants_json(plan.campaign),
-        // Format 14: the bodies whose death the story reads, which no act of
-        // the harness may kill or harm. See `combat::story_bodies_json`.
-        "story_bodies": crate::compiler::combat::story_bodies_json(plan),
-        "steps": steps
-    }), binding))
+    Ok((
+        json!({
+            // Campaign-derived (not the compiler's max supported version): a v0.2
+            // campaign emits a v0.2 critical path, a v0.3 campaign a v0.3 one.
+            "version": plan.campaign.world.dsl_version,
+            // The bot-contract version, independent of the DSL version: `2` = every
+            // objective-bearing step names the objective it proves, and completion is
+            // proved by the anchored marker channel. The harness refuses anything else.
+            "format_version": plan::CRITICAL_PATH_FORMAT_VERSION,
+            "campaign_id": plan.namespace,
+            // Format 4: the delve's cast statement — which entity kinds are never a
+            // combat target. It rides on the path rather than on `combat-plan.json`
+            // because it is a fact about the WORLD the bot walks, not about a fight:
+            // a delve with NPCs and no combat ships no combat plan at all, and its
+            // bot must still know not to swing back at a quest-giver when a fall
+            // takes its health. See `combat::non_combatants`.
+            "non_combatants": crate::compiler::combat::non_combatants_json(plan.campaign),
+            // Format 14: the bodies whose death the story reads, which no act of
+            // the harness may kill or harm. See `combat::story_bodies_json`.
+            "story_bodies": crate::compiler::combat::story_bodies_json(plan),
+            "steps": steps
+        }),
+        binding,
+    ))
+}
+
+/// **Where the lapse of step `i` is waited** ([`expire_stand`]): `None` for a
+/// step that is no lapse, and the seat's medium cell for one waited aboard —
+/// a lapse waited out after an act from the seat (spec-0135 §5) is waited
+/// where the party sits, in the vehicle the route proof seated it in. The one
+/// answer the exported step and the waypoint export read (spec-0150 §3).
+pub(crate) fn lapse_stand(
+    i: usize,
+    walked: &[Step],
+    keep_out: &[Vec<crate::compiler::reach::KeepOut>],
+    routes: &[crate::compiler::nav::LegRoute],
+) -> Option<[i32; 3]> {
+    let Step::Expire {
+        pos,
+        avoid,
+        aggro,
+        aboard,
+        ..
+    } = walked.get(i)?
+    else {
+        return None;
+    };
+    if aboard.is_some() {
+        return Some(*pos);
+    }
+    let keep: &[crate::compiler::reach::KeepOut] = keep_out.get(i).map_or(&[], Vec::as_slice);
+    // A body stands on every cell a `talk-to` walks to; the world model holds
+    // no entity, so those cells are named.
+    let bodies: BTreeSet<[i32; 3]> = walked
+        .iter()
+        .filter_map(|x| match x {
+            Step::TalkTo { pos, .. } => Some(*pos),
+            _ => None,
+        })
+        .collect();
+    Some(expire_stand(i, *pos, avoid, keep, *aggro, &bodies, routes))
 }
 
 /// **Where a lapse waits** (spec-0133 §8): a cell of the route the walk proof

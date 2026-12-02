@@ -3396,8 +3396,12 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   alphabet (`of: {verb, id}`: a `reach`, an `interact`, a `trigger`, an
   `expire`, a `when` with the rows of its condition, a `ride`, a `collect`
   gathered by a use on a body), written at the index the walked step has, its
-  presses aimed from the stance the route proof's leg ends at (`DW1179` where
-  the click question answers otherwise). Each of `steps` is an input of the
+  presses aimed from the stance the route proof's leg ends at, or, where a
+  click from there does not meet the target first, from the stance the click
+  question finds nearest it (`click::stance`), among the bodies and boxes the
+  engine stands where the story has them at that step
+  (`perform::story_moves`, `perform::standing_at`) — `DW1179` where the click
+  question finds none. Each of `steps` is an input of the
   alphabet with `do`, `granted` and the keys its kind takes (`stand`, `target`
   as `{cell}`, `{area, tile}` or `{body, kind, at, box}`, `item` with its
   `match`, `for`, `aboard`, `held`, `all`, `yields` as `{item, count, give}`,
@@ -3967,7 +3971,14 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   `objective`.
 - `<out>/validation/critical-path-waypoints.json`: the DW0311-proven per-leg route
   thinned to sparse waypoints (`from`/`to` = the `critical-path.json` step
-  positions; a waypoint at each corner/floor-height change **and the corridor commit
+  positions; at format 23 every stance a `perform` step walks to ends a leg, in
+  path order (spec-0150 §3, `nav::exported_legs`): a play's legs as its proof
+  routed them in place of the path's leg it replaces, each marked crouched or
+  not by the `sneak` the play holds (a crouched leg carries its `stand_ups` as
+  any sneak leg does); a press made from another cell than the end of its leg,
+  and a lapse waited short of it, with the leg into it and the leg out of it
+  routed to and from that stance; and a `when` step's row stances splitting the
+  leg into the step; a part no route walks is `DW0311`; a waypoint at each corner/floor-height change **and the corridor commit
   cell one step past each corner**: a wide-room→corridor corner is
   range-1-satisfiable from an off-route pocket beside it, so the post-corner cell
   gives the harness a close corridor-axis target for its stall-recovery). **No

@@ -461,7 +461,11 @@ impl Binding {
             .iter()
             .filter(|f| self.forms.get(*f).copied().unwrap_or(0) > 0)
             .count();
-        let inputs: Vec<String> = self.inputs.iter().map(|(k, v)| format!("{k} {v}")).collect();
+        let inputs: Vec<String> = self
+            .inputs
+            .iter()
+            .map(|(k, v)| format!("{k} {v}"))
+            .collect();
         format!(
             "perform binding (spec-0150 §9): {} verb step(s) and {} play step(s) written as \
              inputs on {} path(s); {present} of {} collapsed form(s) present ({}); {} input(s) \
@@ -490,6 +494,165 @@ delvewright_dsl::dw_code! {
     pub const DW_PRESS_DISAGREES: DwCode = DwCode::new("DW1179", ExitTier::Build);
 }
 
+/// **Where the story has moved or removed a body, step by step** (spec-0150
+/// §3, *a body is where the story has it*): each `move-npc`, `move-actor`,
+/// `despawn-npc` and `despawn-actor` line the path fires in a bundle it can
+/// date — an objective's completion (at that objective's step) or a trigger
+/// the path performs (at its step), nested lists after their parent — as
+/// `(step, body, where)`, `where` the cell the walk ends on (`None`: the
+/// body is gone), in step order. A line the path does not fire, or fires
+/// where no step dates it, moves nothing here: the body stays at its mark.
+/// A move is taken as arrived by the next step.
+pub(crate) fn story_moves(
+    plan: &Plan,
+    firing: &PathFiring,
+    moves: &[crate::compiler::nav::MovePlan],
+    actor_moves: &[crate::compiler::nav::ActorMovePlan],
+) -> Vec<(usize, String, Option<[i32; 3]>)> {
+    use delvewright_dsl::{EffectRootOwner, QuestEffect, Verb};
+    fn walk<'e>(list: &'e [QuestEffect], base: &str, out: &mut Vec<(String, &'e QuestEffect)>) {
+        for (i, e) in list.iter().enumerate() {
+            let path = format!("{base}/{i}");
+            out.push((path.clone(), e));
+            for (seg, _, nested) in e.nested_effect_lists_labeled() {
+                if !matches!(seg.as_str(), "on_respawn" | "on_rest" | "on_caught") {
+                    walk(nested, &format!("{path}/{seg}"), out);
+                }
+            }
+        }
+    }
+    let mut out: Vec<(usize, String, Option<[i32; 3]>)> = Vec::new();
+    delvewright_dsl::for_each_effect_root(plan.campaign, &mut |site, list| {
+        let step = match &site.owner {
+            EffectRootOwner::ObjectiveComplete { objective, .. } => {
+                firing.obj_step.get(*objective).copied()
+            }
+            EffectRootOwner::Trigger(t) => firing.trigger_step.get(t.id.as_str()).copied(),
+            _ => None,
+        };
+        let Some(step) = step else {
+            return;
+        };
+        let mut lines = Vec::new();
+        walk(list, &site.path, &mut lines);
+        for (pointer, e) in lines {
+            if !firing.fired.contains(&pointer) {
+                continue;
+            }
+            let row = match &e.verb {
+                Verb::MoveNpc { npc, to, .. } => moves
+                    .iter()
+                    .find(|m| m.npc == npc.as_str() && m.to == *to)
+                    .map(|m| (npc.as_str().to_string(), Some(m.target))),
+                Verb::MoveActor { actor, to, .. } => actor_moves
+                    .iter()
+                    .find(|m| m.actor == actor.as_str() && m.to == *to)
+                    .map(|m| (actor.as_str().to_string(), Some(m.target))),
+                Verb::DespawnNpc { npc } => Some((npc.as_str().to_string(), None)),
+                Verb::DespawnActor { actor, .. } => Some((actor.as_str().to_string(), None)),
+                _ => None,
+            };
+            if let Some((body, at)) = row {
+                out.push((step, body, at));
+            }
+        }
+    });
+    // Stable: lines of one step keep the order they fire in.
+    out.sort_by_key(|(step, _, _)| *step);
+    out
+}
+
+/// **What the engine stands when step `i` is made**: `standing`
+/// with every body the story has moved by then — its body, its dialogue
+/// box, its answer box — stood where the move left it, and every body it
+/// has removed taken out.
+pub fn standing_at(
+    plan: &Plan,
+    standing: &[crate::compiler::click::Target],
+    story: &[(usize, String, Option<[i32; 3]>)],
+    i: usize,
+) -> Vec<crate::compiler::click::Target> {
+    use crate::compiler::click::{BoxOwner, Thing};
+    use delvewright_dsl::BodyRef;
+    let mut now: BTreeMap<&str, Option<[i32; 3]>> = BTreeMap::new();
+    for (step, body, at) in story {
+        if *step < i {
+            now.insert(body.as_str(), *at);
+        }
+    }
+    if now.is_empty() {
+        return standing.to_vec();
+    }
+    let c = plan.campaign;
+    let mark = |id: &str| -> Option<[i32; 3]> {
+        c.npcs
+            .content
+            .npcs
+            .iter()
+            .find(|n| n.id.as_str() == id)
+            .and_then(|n| plan.body_point(BodyRef::Npc(n)))
+            .or_else(|| {
+                c.quests
+                    .content
+                    .actors
+                    .iter()
+                    .find(|a| a.id.as_str() == id)
+                    .and_then(|a| plan.body_point(BodyRef::Actor(a)))
+            })
+    };
+    let owner_of = |t: &Thing| -> Option<String> {
+        match t {
+            Thing::Body(id) => Some(id.clone()),
+            Thing::Box {
+                tag,
+                owner: BoxOwner::Dialogue,
+            } => c
+                .npcs
+                .content
+                .npcs
+                .iter()
+                .find(|n| {
+                    *tag == format!(
+                        "dw_npc_{}",
+                        crate::compiler::plan::safe_local(n.id.as_str())
+                    )
+                })
+                .map(|n| n.id.as_str().to_string()),
+            Thing::Box {
+                tag,
+                owner: BoxOwner::Answer,
+            } => c
+                .quests
+                .content
+                .actors
+                .iter()
+                .find(|a| *tag == crate::compiler::bodies::answer_box_tag(a.id.as_str()))
+                .map(|a| a.id.as_str().to_string()),
+            _ => None,
+        }
+    };
+    standing
+        .iter()
+        .filter_map(|t| {
+            let Some(id) = owner_of(&t.thing) else {
+                return Some(t.clone());
+            };
+            match (now.get(id.as_str()), mark(&id)) {
+                (None, _) => Some(t.clone()),
+                (Some(None), _) => None,
+                (Some(Some(to)), Some(from)) => {
+                    let d = [0, 1, 2].map(|k| f64::from(to[k] - from[k]));
+                    let mut moved = t.clone();
+                    moved.bx.lo = [0, 1, 2].map(|k| t.bx.lo[k] + d[k]);
+                    moved.bx.hi = [0, 1, 2].map(|k| t.bx.hi[k] + d[k]);
+                    Some(moved)
+                }
+                (Some(Some(_)), None) => Some(t.clone()),
+            }
+        })
+        .collect()
+}
+
 /// **What the export of one path reads** (spec-0150 §5): the world, the
 /// path's walked steps and the legs the route proof walked into them, and
 /// everything the engine stands at its mark.
@@ -506,6 +669,8 @@ pub struct Ctx<'a> {
     pub routes: &'a [crate::compiler::nav::LegRoute],
     /// What the engine stands ([`crate::compiler::click::standing`]).
     pub standing: Vec<crate::compiler::click::Target>,
+    /// Where the story has moved or removed a body ([`story_moves`]).
+    pub story: Vec<(usize, String, Option<[i32; 3]>)>,
 }
 
 impl<'a> Ctx<'a> {
@@ -524,7 +689,20 @@ impl<'a> Ctx<'a> {
             walked,
             routes,
             standing: crate::compiler::click::standing(plan),
+            story: Vec::new(),
         }
+    }
+
+    /// The same context, the story's moves of its bodies read ([`story_moves`]).
+    #[must_use]
+    pub fn with_story(mut self, story: Vec<(usize, String, Option<[i32; 3]>)>) -> Self {
+        self.story = story;
+        self
+    }
+
+    /// **What the engine stands when step `i` is made** ([`standing_at`]).
+    fn standing_at(&self, i: usize) -> Vec<crate::compiler::click::Target> {
+        standing_at(self.plan, &self.standing, &self.story, i)
     }
 
     /// The leg the route proof walked into step `i`.
@@ -544,7 +722,10 @@ impl<'a> Ctx<'a> {
 
     /// The vehicle the party sits in at step `i`, and the medium cell it
     /// sits at: the last positioned step before `i` is a ride that stays.
-    pub fn seat(&self, i: usize) -> Option<(&'a crate::compiler::nav::vehicle::VehiclePlan, [i32; 3])> {
+    pub fn seat(
+        &self,
+        i: usize,
+    ) -> Option<(&'a crate::compiler::nav::vehicle::VehiclePlan, [i32; 3])> {
         let prev = self.walked[..i].iter().rev().find(|s| s.pos().is_some())?;
         let Step::Ride {
             vehicle_id,
@@ -573,11 +754,12 @@ impl<'a> Ctx<'a> {
     fn scene<'w>(
         &self,
         w: &'w crate::compiler::nav::World,
+        standing: &[crate::compiler::click::Target],
         aside: Option<&str>,
     ) -> crate::compiler::click::Scene<'w> {
         use crate::compiler::click::{Scene, Thing};
         let mut scene = Scene::new(w);
-        for t in &self.standing {
+        for t in standing {
             if !matches!((&t.thing, aside), (Thing::Box { tag, .. }, Some(a)) if tag == a) {
                 scene.stand(t.thing.clone(), t.bx);
             }
@@ -585,34 +767,109 @@ impl<'a> Ctx<'a> {
         scene
     }
 
-    /// **The click of a press step**, asked of the one click question from
-    /// where the body is when it is made: the stance the leg into it ends at,
-    /// or the rider's eye. `Ok(None)` for a step that is no press.
-    pub fn press(&self, i: usize, step: &Step, b: &mut Binding) -> Result<Option<Press>, Failure> {
+    /// **Where a press of step `i` is made from, and what its click meets
+    /// there** — the one answer the export and the waypoint export read.
+    ///
+    /// On foot the eye is the stance the route proof's leg into the step
+    /// ends at; where a click from it does not meet the target first, it is
+    /// the stance the click question finds for it ([`click::stance`]) over
+    /// the cells that leg's world walks to from there, nearest that end — the
+    /// one rule a play's act is placed by (spec-0147 §5.3). From a seat it is
+    /// the rider's eye. `None` for a step that is no press, or is carried to
+    /// with no walked leg and no seat.
+    fn resolve(&self, i: usize, step: &Step) -> Option<Resolved> {
         use crate::compiler::click::{self, Eye, Input as Click};
-        let Some((kind, target, aside)) = click::press_target(self.plan, &self.standing, step)
-        else {
-            return Ok(None);
-        };
-        let owned = self.leg_world(i);
-        let w = owned.as_ref().unwrap_or(self.world);
-        let (eye, stand, aboard) = match (self.stance(i), self.seat(i)) {
-            (Some(c), _) => (Eye::Foot(c), Some(c), None),
-            (None, Some((v, m))) => match v.rider_eye(w, m) {
-                Some(e) => (Eye::At(e), None, Some(v.id.clone())),
-                None => return Ok(None),
-            },
+        let standing = self.standing_at(i);
+        let (kind, target, aside) = click::press_target(self.plan, &standing, step)?;
+        let world = self.leg_world(i);
+        let w = world.as_ref().unwrap_or(self.world);
+        let strike = matches!(
+            kind,
+            "strike" | "strike-npc" | "strike-assembly" | "strike-actor"
+        );
+        let input = if strike { Click::Strike } else { Click::Use };
+        let scene = self.scene(w, &standing, aside.as_deref());
+        let (eye, stand, aboard, verdict) = match (self.stance(i), self.seat(i)) {
+            (Some(c), _) => {
+                let v = click::meets(&scene, Eye::Foot(c), &target, input);
+                if v.meets() {
+                    (Eye::Foot(c), Some(c), None, v)
+                } else {
+                    match click::stance(&scene, &target, input, &w.walk_region(&[c]), c) {
+                        Ok(found) => (
+                            Eye::Foot(found.stance),
+                            Some(found.stance),
+                            None,
+                            click::Verdict::Meets { aim: found.aim },
+                        ),
+                        Err(_) => (Eye::Foot(c), Some(c), None, v),
+                    }
+                }
+            }
+            (None, Some((v, m))) => {
+                let e = v.rider_eye(w, m)?;
+                let verdict = click::meets(&scene, Eye::At(e), &target, input);
+                (Eye::At(e), None, Some(v.id.clone()), verdict)
+            }
             // Carried to it, with no walked leg and no seat: nothing the
             // export can stand the click on.
-            (None, None) => return Ok(None),
+            (None, None) => return None,
+        };
+        Some(Resolved {
+            kind,
+            target,
+            world,
+            eye,
+            stand,
+            aboard,
+            verdict,
+            strike,
+        })
+    }
+
+    /// **The press steps made from a stance other than the end of the leg
+    /// into them** ([`Self::resolve`]), as `(step, stance)` in path order:
+    /// the positions the waypoint export walks to in place of those ends
+    /// ([`crate::compiler::nav::exported_legs`]).
+    pub fn relocated(&self) -> Vec<(usize, [i32; 3])> {
+        self.walked
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| {
+                let r = self.resolve(i, s)?;
+                let stand = r.stand?;
+                (Some(stand) != self.stance(i) && r.verdict.meets()).then_some((i, stand))
+            })
+            .collect()
+    }
+
+    /// **The click of a press step**, asked of the one click question from
+    /// where the body is when it is made ([`Self::resolve`]). `Ok(None)` for
+    /// a step that is no press.
+    pub fn press(&self, i: usize, step: &Step, b: &mut Binding) -> Result<Option<Press>, Failure> {
+        let Some(r) = self.resolve(i, step) else {
+            return Ok(None);
         };
         b.presses += 1;
-        let strike = matches!(kind, "strike" | "strike-npc" | "strike-assembly");
-        let input = if strike { Click::Strike } else { Click::Use };
-        let verdict = click::meets(&self.scene(w, aside.as_deref()), eye, &target, input);
-        let words = self.words(i, kind);
-        press_of(self.plan, w, eye, stand, aboard, &target, verdict, strike, &words).map(Some)
+        let w = r.world.as_ref().unwrap_or(self.world);
+        let words = self.words(i, r.kind);
+        press_of(
+            self.plan, w, r.eye, r.stand, r.aboard, &r.target, r.verdict, r.strike, &words,
+        )
+        .map(Some)
     }
+}
+
+/// What [`Ctx::resolve`] answers of one press step.
+struct Resolved {
+    kind: &'static str,
+    target: crate::compiler::click::Target,
+    world: Option<crate::compiler::nav::World>,
+    eye: crate::compiler::click::Eye,
+    stand: Option<[i32; 3]>,
+    aboard: Option<String>,
+    verdict: crate::compiler::click::Verdict,
+    strike: bool,
 }
 
 /// **A press, as the export makes it**: the act, with its stance, target,
@@ -642,7 +899,16 @@ pub fn press_of(
 ) -> Result<Press, Failure> {
     use crate::compiler::click::{Thing, lands};
     let disagree = |why: String| disagreement(words, &why);
-    let aim = met(&verdict, target, stand, words)?;
+    let aim = met(&verdict, target, stand, words).map_err(|mut f| {
+        let e = round3(eye.point(w));
+        f.message = format!(
+            "{} (the eye at {e:?}; the target's box {:?}..{:?})",
+            f.message,
+            round3(target.bx.lo),
+            round3(target.bx.hi)
+        );
+        f
+    })?;
     // An eye inside a body's box picks it at once (the pick keeps an entity
     // whose box holds the eye): the point is the one aimed at. A block is
     // never clicked from inside its own cell.
@@ -754,7 +1020,12 @@ fn body_of(
                 .unwrap_or_default();
             let gap = |b: &BodyBox| -> f64 {
                 (0..3)
-                    .map(|i| (b.lo[i] - point[i]).max(point[i] - b.hi[i]).max(0.0).powi(2))
+                    .map(|i| {
+                        (b.lo[i] - point[i])
+                            .max(point[i] - b.hi[i])
+                            .max(0.0)
+                            .powi(2)
+                    })
                     .sum()
             };
             let tile = tiles
@@ -858,7 +1129,11 @@ pub fn restate(
                 .get("completed_on_landing")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            let steps = if landing { Vec::new() } else { go_to(ctx.stance(i)) };
+            let steps = if landing {
+                Vec::new()
+            } else {
+                go_to(ctx.stance(i))
+            };
             forms.push(if steps.is_empty() {
                 "reach:landing"
             } else {
@@ -886,7 +1161,12 @@ pub fn restate(
                 act = act.with_item(item);
             }
             steps.push(act);
-            Perform::verb("interact", objective_id, steps, vec![complete(objective_id)])
+            Perform::verb(
+                "interact",
+                objective_id,
+                steps,
+                vec![complete(objective_id)],
+            )
         }
         Step::Trigger {
             trigger_id,
@@ -951,7 +1231,7 @@ pub fn restate(
                         (_, "use-body") => "trigger:use-box",
                         _ => "trigger:strike",
                     });
-                    let mut s = go_to(stand.or(press.stand));
+                    let mut s = go_to(press.stand.or(stand));
                     s.push(press.act);
                     s
                 }
@@ -984,7 +1264,12 @@ pub fn restate(
             let mut before: Vec<Input> = Vec::new();
             let mut last: Vec<Input> = Vec::new();
             let own = cell_of(old, "stand");
-            for row in old.get("sets").and_then(Value::as_array).into_iter().flatten() {
+            for row in old
+                .get("sets")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 let Some(cell) = cell_of(row, "cell") else {
                     continue;
                 };
@@ -1023,7 +1308,7 @@ pub fn restate(
                         b.presses += 1;
                         let eye = crate::compiler::click::Eye::Foot(s);
                         let verdict = crate::compiler::click::meets(
-                            &ctx.scene(w, None),
+                            &ctx.scene(w, &ctx.standing_at(i), None),
                             eye,
                             &target,
                             crate::compiler::click::Input::Use,
@@ -1158,7 +1443,6 @@ fn mount(
     body: &[[i32; 3]],
 ) -> Result<Input, Failure> {
     use crate::compiler::click::{Eye, Input as Click, Target, Thing, meets};
-    use crate::compiler::nav::BodyBox;
     let v = ctx
         .plan
         .vehicles
@@ -1172,20 +1456,20 @@ fn mount(
                 ctx.words(i, "ride")
             ),
         })?;
-    let (wd, h) = crate::compiler::nav::entity_dims(&v.entity);
-    let [x, y, z] = v.seat.map(f64::from);
-    let bx = BodyBox {
-        lo: [x + 0.5 - wd / 2.0, y, z + 0.5 - wd / 2.0],
-        hi: [x + 0.5 + wd / 2.0, y + h, z + 0.5 + wd / 2.0],
-    };
+    let owned = ctx.leg_world(i);
+    let w = owned.as_ref().unwrap_or(ctx.world);
+    let bx = v.body_box(w, v.seat);
     let target = Target {
         thing: Thing::Body(vehicle_id.to_string()),
         bx,
     };
-    let owned = ctx.leg_world(i);
-    let w = owned.as_ref().unwrap_or(ctx.world);
     let eye = Eye::Foot(board);
-    let verdict = meets(&ctx.scene(w, None), eye, &target, Click::Use);
+    let verdict = meets(
+        &ctx.scene(w, &ctx.standing_at(i), None),
+        eye,
+        &target,
+        Click::Use,
+    );
     let words = ctx.words(i, "ride's mount");
     let Press { mut act, .. } = press_of(
         ctx.plan,
@@ -1277,15 +1561,27 @@ mod tests {
                 owner: BoxOwner::Dialogue,
             }),
         };
-        let f = met(&planted, &target, Some([3, 65, 4]), "step 4 of `critical-path` (interact)")
-            .unwrap_err();
+        let f = met(
+            &planted,
+            &target,
+            Some([3, 65, 4]),
+            "step 4 of `critical-path` (interact)",
+        )
+        .unwrap_err();
         assert_eq!(f.code, DW_PRESS_DISAGREES);
         assert!(f.message.contains("dw_npc_b"), "{}", f.message);
         assert!(f.message.contains("[3, 65, 4]"), "{}", f.message);
         let far = met(&Verdict::OutOfReach, &target, None, "w").unwrap_err();
         assert_eq!(far.code, DW_PRESS_DISAGREES);
         assert!(far.message.contains("the seat"), "{}", far.message);
-        let ok = met(&Verdict::Meets { aim: [5.0, 65.5, 4.5] }, &target, Some([3, 65, 4]), "w");
+        let ok = met(
+            &Verdict::Meets {
+                aim: [5.0, 65.5, 4.5],
+            },
+            &target,
+            Some([3, 65, 4]),
+            "w",
+        );
         assert_eq!(ok.unwrap(), [5.0, 65.5, 4.5]);
     }
 
@@ -1297,6 +1593,9 @@ mod tests {
         for f in FORMS {
             assert!(line.contains(f), "{f}: {line}");
         }
-        assert!(line.contains(&format!("1 of {} collapsed form(s)", FORMS.len())), "{line}");
+        assert!(
+            line.contains(&format!("1 of {} collapsed form(s)", FORMS.len())),
+            "{line}"
+        );
     }
 }

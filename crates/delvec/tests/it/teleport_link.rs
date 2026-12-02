@@ -102,7 +102,7 @@ pub(crate) fn carrying_step(path: &Value) -> Option<Value> {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| s["action"] == "trigger" && s.get("transport").is_some())
+        .find(|s| crate::common::kind_of(&s) == "trigger" && s.get("transport").is_some())
         .cloned()
 }
 
@@ -112,13 +112,23 @@ fn a_link_is_a_leg_and_the_path_takes_it() {
     run.green();
     let path = run.json("critical-path.json");
     let step = carrying_step(&path).expect("a trigger step carries the party");
-    assert_eq!(step["trigger"], "trigger/tiller");
+    assert_eq!(crate::common::id_of(&step), Some("trigger/tiller"));
     // The world origin of the one area is the area's own; the `to` cell and the
     // stand cell are absolute, so read the anchor resolution off the step the
-    // compiler wrote and check it against the piece's own geometry.
+    // compiler wrote and check it against the piece's own geometry. Format 23
+    // (spec-0150 §3): the stand is where the `go` walks, the tiller where the
+    // act is aimed.
     let to = step["transport"].as_array().unwrap().clone();
-    let stand = step["stand"].as_array().unwrap().clone();
-    let pos = step["pos"].as_array().unwrap().clone();
+    let stand: Vec<Value> = crate::common::stand_of(&step)
+        .unwrap()
+        .iter()
+        .map(|v| json!(v))
+        .collect();
+    let pos: Vec<Value> = crate::common::act_cell(&step)
+        .unwrap()
+        .iter()
+        .map(|v| json!(v))
+        .collect();
     let v = |a: &Vec<Value>, i: usize| a[i].as_i64().unwrap();
     // The tiller is at local x=7 and the hull's volume spans local x 2..4: the
     // stand cell is the volume's east column, three west of the tiller.
@@ -145,7 +155,7 @@ fn reach_after_carry(path: &Value) -> Value {
     let steps = path["steps"].as_array().unwrap();
     let at = steps
         .iter()
-        .position(|s| s["action"] == "trigger" && s.get("transport").is_some())
+        .position(|s| crate::common::kind_of(&s) == "trigger" && s.get("transport").is_some())
         .expect("a trigger step carries the party");
     steps[at + 1].clone()
 }
@@ -161,16 +171,16 @@ fn a_trigger_in_front_of_a_stealth_objective_is_walked_sneaking() {
     run.green();
     let path = run.json("critical-path.json");
     let carry = carrying_step(&path).expect("a trigger step carries the party");
-    assert_eq!(carry["sneak"], json!(true), "{carry}");
+    assert!(crate::common::crouched(&carry), "{carry}");
     let reach = reach_after_carry(&path);
-    assert_eq!(reach["objective"], "obj/far-shore");
-    assert_eq!(reach["sneak"], json!(true), "{reach}");
+    assert_eq!(crate::common::id_of(&reach), Some("obj/far-shore"));
+    assert!(crate::common::crouched(&reach), "{reach}");
 
     let run = build(&campaign("plain-after-carry", |_| {}));
     run.green();
     let path = run.json("critical-path.json");
     let carry = carrying_step(&path).expect("a trigger step carries the party");
-    assert!(carry.get("sneak").is_none(), "{carry}");
+    assert!(!crate::common::crouched(&carry), "{carry}");
 }
 
 #[test]
@@ -184,16 +194,18 @@ fn a_reach_the_landing_puts_the_party_inside_completes_on_the_landing() {
     }));
     run.green();
     let reach = reach_after_carry(&run.json("critical-path.json"));
-    assert_eq!(reach["objective"], "obj/far-shore");
-    assert_eq!(reach["completed_on_landing"], json!(true), "{reach}");
+    // Format 23 (spec-0150 §5): a reach completed on its landing makes no
+    // input; the bot is walked nowhere for it.
+    assert_eq!(crate::common::id_of(&reach), Some("obj/far-shore"));
+    assert_eq!(reach["steps"], json!([]), "{reach}");
 
     // The primary's far shore stands five blocks past the landing: the party
     // walks there, and the step carries no mark.
     let run = build(&campaign("walked-on", |_| {}));
     run.green();
     let reach = reach_after_carry(&run.json("critical-path.json"));
-    assert_eq!(reach["objective"], "obj/far-shore");
-    assert!(reach.get("completed_on_landing").is_none(), "{reach}");
+    assert_eq!(crate::common::id_of(&reach), Some("obj/far-shore"));
+    assert!(crate::common::stand_of(&reach).is_some(), "{reach}");
 }
 
 #[test]
@@ -701,17 +713,19 @@ fn the_binding_line_partitions_every_leg() {
     // Visited positions: the entry, the hull, the stand cell, the far landing,
     // the far shore — five, so four legs.
     let path = run.json("critical-path.json");
+    // Format 23 (spec-0150 §3): a `perform` step names its position as the
+    // stance its inputs walk to; a carrying trigger names its landing.
     let positioned = path["steps"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|s| s.get("pos").is_some())
+        .filter(|s| s.get("pos").is_some() || crate::common::stand_of(s).is_some())
         .count();
     let carried_steps = path["steps"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|s| s.get("stand").is_some())
+        .filter(|s| crate::common::kind_of(s) == "trigger" && s.get("transport").is_some())
         .count();
     // Each carrying trigger stands for two positions (its stand and its `to`).
     assert_eq!(legs, 1 + positioned + carried_steps - 1, "{line}");
@@ -953,7 +967,10 @@ fn the_waypoints_skip_the_carried_leg_and_export_its_two_walked_halves() {
     let run = build(&campaign("waypoints", |_| {}));
     run.green();
     let step = carrying_step(&run.json("critical-path.json")).unwrap();
-    let (stand, to) = (step["stand"].clone(), step["transport"].clone());
+    let (stand, to) = (
+        json!(crate::common::stand_of(&step).expect("the stand cell")),
+        step["transport"].clone(),
+    );
     let wp = run.json("validation/critical-path-waypoints.json");
     let legs = wp["legs"].as_array().unwrap();
     assert!(
@@ -1251,8 +1268,8 @@ fn a_link_live_on_one_branch_is_taken_on_that_branch_alone() {
         .find(|(s, _)| s == carried[0])
         .and_then(|(_, v)| carrying_step(v))
         .unwrap();
-    assert_eq!(step["trigger"], "trigger/vault");
-    assert!(step.get("stand").is_some());
+    assert_eq!(crate::common::id_of(&step), Some("trigger/vault"));
+    assert!(crate::common::stand_of(&step).is_some());
     // The default path (the hold branch) walks.
     assert!(carrying_step(&run.json("critical-path.json")).is_none());
 }
@@ -1297,7 +1314,7 @@ fn a_site_plan_place_only_a_link_reaches_is_reached_and_carried_to() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|s| s.get("stand").is_some())
+        .filter(|s| crate::common::kind_of(s) == "trigger" && s.get("transport").is_some())
         .count();
     assert_eq!(carried, 2);
     // Without the far ferry's carry edge the graph cannot say the party comes

@@ -218,12 +218,18 @@ fn a_play_is_proven_where_it_is_performed() {
         .unwrap_or_else(|| panic!("no play step: {:#}", b.path));
     let s = &steps[at];
     assert_eq!(steps[at + 1]["action"], "perform");
-    assert_eq!(steps[at + 1]["of"], json!({"verb": "when", "id": "obj/exit"}));
+    assert_eq!(
+        steps[at + 1]["of"],
+        json!({"verb": "when", "id": "obj/exit"})
+    );
     assert_eq!(steps[at + 1]["passes"], json!([{"complete": "obj/exit"}]));
     assert_eq!(s["of"]["play"], "play/run-the-laps");
     assert_eq!(s["of"]["premise"], hash);
     assert_eq!(s["of"]["for"], json!({"objective": "obj/exit"}));
-    assert!(s.get("grant").is_none() && s.get("transport").is_none(), "{s}");
+    assert!(
+        s.get("grant").is_none() && s.get("transport").is_none(),
+        "{s}"
+    );
     assert_eq!(s["tries"], 1);
     assert_eq!(s["given"][0]["objective"], "dw.f_talked");
     assert_eq!(s["passes"][0]["within"], 20);
@@ -240,10 +246,16 @@ fn a_play_is_proven_where_it_is_performed() {
     // Every act with a target carries the point it lands on, an act on a
     // block the face, and the item its predicate.
     let use_block = &s["steps"][3];
-    assert!(use_block["aim"].is_array() && use_block["face"].is_string(), "{use_block}");
+    assert!(
+        use_block["aim"].is_array() && use_block["face"].is_string(),
+        "{use_block}"
+    );
     assert_eq!(use_block["match"], "minecraft:iron_sword");
     assert!(s["steps"][1]["aim"].is_array(), "{s}");
-    assert!(s["steps"][1]["target"]["kind"].is_string(), "the look's body: {s}");
+    assert!(
+        s["steps"][1]["target"]["kind"].is_string(),
+        "the look's body: {s}"
+    );
     println!("exported: {s:#}");
 
     // The manifest lists the five codes, so the gate owes the record.
@@ -571,9 +583,11 @@ fn the_window_belongs_to_the_box() {
     // the `when` step the play is for.
     let steps = open.path["steps"].as_array().unwrap();
     let at = |pred: &dyn Fn(&Value) -> bool| steps.iter().position(pred);
-    let play = at(&|s| s["action"] == "perform" && s["of"]["play"].is_string()).expect("a play step");
-    let scoop = at(&|s| s["objective"] == "obj/scoop" || s["of"]["id"] == "obj/scoop")
-        .expect("the scoop's step");
+    let play =
+        at(&|s| s["action"] == "perform" && s["of"]["play"].is_string()).expect("a play step");
+    let scoop =
+        at(&|s| crate::common::id_of(s) == Some("obj/scoop") || s["of"]["id"] == "obj/scoop")
+            .expect("the scoop's step");
     assert!(
         play < scoop,
         "the scoop is taken after the play: {:#}",
