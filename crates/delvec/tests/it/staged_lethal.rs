@@ -1220,9 +1220,9 @@ fn the_branch_that_arms_the_volume_is_refused_on_its_own_path() {
 /// judged in** (ADR-0037 §3): `branch-two-endings` in the lid room, a stone
 /// course laid round the hall at the lid's height by the keeper's beat (one
 /// region write, over sections the room does not reach), and on the bolt
-/// branch's own path three runs down the hall, each waking a pit volume of its
+/// branch's own path six runs down the hall, each waking a pit volume of its
 /// own with no write. Each run is a configuration of its own, so the branch's
-/// path passes more configurations than its writes number, and the
+/// path passes more configurations than every path's writes number, and the
 /// staged-volume proof holds every one's bytes, the course's sections each,
 /// until it has judged them all. Built by the binary, so the stores' counters
 /// are this build's alone: the most arrays alive at once is at most the
@@ -1241,10 +1241,13 @@ fn the_stated_scratch_holds_every_configuration_a_staged_volume_is_judged_in() {
         v["content"]["areas"][0]["prefab"] = serde_json::json!(format!("prefab/{ROOM}"));
         v["content"]["areas"][0]["mitigation"] = serde_json::json!("night-vision");
     });
-    const RUNS: [(&str, &str); 3] = [
+    const RUNS: [(&str, &str); 6] = [
         ("obj/run-east", "anchor/exit-east"),
         ("obj/run-seat", "anchor/seat"),
         ("obj/run-keeper", "anchor/keeper-stand"),
+        ("obj/run-west", "anchor/exit-west"),
+        ("obj/run-waist", "anchor/waist"),
+        ("obj/run-back", "anchor/exit-east"),
     ];
     common::patch_file(&dir.join("quests.json"), |v| {
         // The lid room has no door: every `open-gate` goes.
@@ -1345,17 +1348,18 @@ fn the_stated_scratch_holds_every_configuration_a_staged_volume_is_judged_in() {
          against {stated_bytes} stated"
     );
     // The binding: the configurations the proof holds outnumber what the
-    // one region write's two states (without it and with it) would own, so
-    // the case reaches the configurations no write makes.
+    // one region write's two states (without it and with it) on each judged
+    // path would own, so the case reaches the configurations no write makes.
     let n = |k: &str| cost["scratch_bytes"][k].as_u64().unwrap() as usize;
+    let paths = cost["summaries_at_most"]["judged_paths"].as_u64().unwrap() as usize;
     let one_write = n("store_sections")
         + n("judged_sections")
         + n("judge_stores") * n("written_sections")
-        + 2 * n("region_sections");
+        + 2 * paths * n("region_sections");
     assert!(
         n("region_sections") > 0 && arrays > one_write,
         "the configurations no write makes bind nothing: {arrays} array(s) alive at once, \
-         {one_write} for the one write's two states"
+         {one_write} for the one write's two states on each of {paths} path(s)"
     );
     assert!(
         arrays <= stated,
