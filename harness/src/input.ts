@@ -41,9 +41,15 @@ export const FACES = BLOCK_FACES;
 export type Face = BlockFace;
 
 /** What a step acts on (§3): a cell, an area with the tile that takes the click, or a body where the story stands it. */
+/** One box of a block's outline, world points (spec-0150 §2.1: the outline the click meets). */
+export interface OutlineBox {
+  readonly lo: readonly [number, number, number];
+  readonly hi: readonly [number, number, number];
+}
+
 export type InputTarget =
-  | { readonly cell: Vec3Tuple }
-  | { readonly area: { readonly lo: Vec3Tuple; readonly hi: Vec3Tuple }; readonly tile: Vec3Tuple }
+  | { readonly cell: Vec3Tuple; readonly outline?: readonly OutlineBox[] }
+  | { readonly area: { readonly lo: Vec3Tuple; readonly hi: Vec3Tuple }; readonly tile: Vec3Tuple; readonly outline?: readonly OutlineBox[] }
   | {
       readonly body: string;
       /** The entity type, namespaced (`minecraft:pig`). */
@@ -198,17 +204,32 @@ function bool(v: unknown, pointer: string): boolean {
   return v;
 }
 
+/** A block's outline as the export states it: a non-empty list of `{lo, hi}` world boxes. */
+function outlineOf(v: unknown, pointer: string): readonly OutlineBox[] {
+  if (!Array.isArray(v) || v.length === 0) throw new InputParseError(pointer, "must be a non-empty list of boxes");
+  return v.map((b, i) => {
+    const o = obj(b, `${pointer}/${i}`);
+    return { lo: pointOf(o["lo"], `${pointer}/${i}/lo`), hi: pointOf(o["hi"], `${pointer}/${i}/hi`) };
+  });
+}
+
 function targetOf(v: unknown, pointer: string): InputTarget {
   const t = obj(v, pointer);
-  const keys = Object.keys(t).sort().join(",");
-  if (keys === "cell") return { cell: cellOf(t["cell"], `${pointer}/cell`) };
+  const outline = t["outline"] === undefined ? undefined : outlineOf(t["outline"], `${pointer}/outline`);
+  const keys = Object.keys(t)
+    .filter((k) => k !== "outline")
+    .sort()
+    .join(",");
+  if (keys === "cell") return { cell: cellOf(t["cell"], `${pointer}/cell`), ...(outline ? { outline } : {}) };
   if (keys === "area,tile") {
     const a = obj(t["area"], `${pointer}/area`);
     return {
       area: { lo: cellOf(a["lo"], `${pointer}/area/lo`), hi: cellOf(a["hi"], `${pointer}/area/hi`) },
       tile: cellOf(t["tile"], `${pointer}/tile`),
+      ...(outline ? { outline } : {}),
     };
   }
+  if (outline !== undefined) throw new InputParseError(`${pointer}/outline`, "a body states its `box`, not an outline");
   if (keys === "at,body,box,kind") {
     const b = obj(t["box"], `${pointer}/box`);
     return {

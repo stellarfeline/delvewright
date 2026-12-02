@@ -492,6 +492,13 @@ impl Prover<'_> {
                         r.lands =
                             click::lands_on(leg, e, &target, a).map(|(p, f)| (thousandths(p), f));
                     }
+                    if let Some(p) = &target.pressed {
+                        r.outline = p
+                            .boxes
+                            .iter()
+                            .map(|b| (thousandths(b.lo), thousandths(b.hi)))
+                            .collect();
+                    }
                     if let Thing::Body(id) = &target.thing {
                         r.body = Some((
                             self.body_kind(id),

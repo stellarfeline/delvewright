@@ -389,7 +389,18 @@ pub fn step_json(plan: &Plan, p: &Performance, hash: &str) -> Value {
                     },
                 }
                 .to_json(),
-                _ => t.to_json(),
+                _ => {
+                    let mut v = t.to_json();
+                    if !r.outline.is_empty() {
+                        v["outline"] = Value::Array(
+                            r.outline
+                                .iter()
+                                .map(|(lo, hi)| json!({ "lo": thousandth(*lo), "hi": thousandth(*hi) }))
+                                .collect(),
+                        );
+                    }
+                    v
+                }
             });
             if let Some(item) = s.item.as_deref().or(s.with.as_deref()) {
                 i = i.with_item(item);

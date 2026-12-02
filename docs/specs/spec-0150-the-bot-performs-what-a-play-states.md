@@ -88,7 +88,8 @@ beside the keys every positioned step carries today where they apply (`census`, 
 | Key | On | What it is | Written from |
 |---|---|---|---|
 | `aim` | `look`, and every act with a target | the point the click meets, a world point | `compiler::click::meets`, from the stance's eye |
-| `face` | an act on a block | the face of the target cell that `aim` lies on, one of the six | the same answer |
+| `face` | an act on a block | the face of the target cell that `aim` lies on, one of the six: a face the use takes effect on (`blockshape::press_faces`, read from the pinned jar), `aim` on the block's own outline *(corrected in round 5 of the live walk: a floor bell aimed at its top is received and never rings)* | the same answer |
+| `target.outline` | a `use-block` | the boxes of the target block's outline, world points: what the bot's pick meets at the target cell, which the bot library's collision shapes are not for a block with no collision (a button, a lever) *(added in the same round)* | `blockshape::outline` |
 | `facing` | `use-item`, `drop` | the `aim` of the nearest earlier step of the same `perform` that has one; absent when none has | the steps before it |
 | `target.kind`, `target.at`, `target.box` | a body target, beside its selector | the entity type, the feet and the box of the body where the story stands it when the step is made | `compiler::presence`, the place a `talk-to` step already exports a body at |
 | `match` | every step that names an `item` | the item predicate the step states: the bare item id. A play's step and a verb's requirement name an item, never a stack, and any stack of it is what the build's supply proof and the engine's own test of the hand admit; a predicate with a supply's components would be narrower than what the step states (§8.6 names two stacks it cannot tell apart) | the step's `item`, namespaced |

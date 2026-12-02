@@ -62,6 +62,7 @@ import {
   wordOf,
   type FindingClass,
   type Input,
+  type OutlineBox,
   type PerformerState,
   type StepResult,
 } from "../input.ts";
@@ -355,9 +356,24 @@ function eyeAndLook(ctx: PerformContext): { eye: Vec3Like; dir: Vec3Like } {
   };
 }
 
-/** The client's pick at a block: the first thing met must be `face` of `cell`. */
-function pickBlock(ctx: PerformContext, cell: Vec3Tuple, face: Input["face"]): string {
-  const world = ctx.world();
+/**
+ * The client's pick at a block: the first thing met must be `face` of `cell`.
+ * The target cell is met by the outline the export states (spec-0150 §2.1:
+ * the block's own outline, which the library's collision shapes are not for a
+ * block a body walks through, a button or a lever).
+ */
+function pickBlock(ctx: PerformContext, cell: Vec3Tuple, face: Input["face"], outline?: readonly OutlineBox[]): string {
+  const base = ctx.world();
+  const world =
+    outline === undefined
+      ? base
+      : {
+          ...base,
+          shapes: (x: number, y: number, z: number) =>
+            x === cell[0] && y === cell[1] && z === cell[2]
+              ? outline.map((b) => ({ min: { x: b.lo[0], y: b.lo[1], z: b.lo[2] }, max: { x: b.hi[0], y: b.hi[1], z: b.hi[2] } }))
+              : base.shapes(x, y, z),
+        };
   const { eye, dir } = eyeAndLook(ctx);
   const bodies = world.bodiesNear(eye, BLOCK_INTERACTION_REACH + 3).map((b) => b.hitbox);
   const body = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
@@ -625,7 +641,8 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       const hand = await setHand(ctx, input.match);
       await turn(ctx, input.aim!);
       const cell = clickedCell(input.target!)!;
-      const picked = pickBlock(ctx, cell, input.face);
+      const t = input.target!;
+      const picked = pickBlock(ctx, cell, input.face, "cell" in t || "tile" in t ? t.outline : undefined);
       const { sequence, acked } = sequenced(ctx, state);
       writeUseBlock(bot, cell, input.face!, input.aim!, sequence);
       if (!(await acked)) fail("input", `the server acknowledged no sequence ${sequence} for the use on ${JSON.stringify(cell)}`);

@@ -977,7 +977,10 @@ pub fn press_of(
                 )));
             }
             act.kind = "use-block";
-            act.target = Some(json!({ "cell": cell }));
+            act.target = Some(match &target.pressed {
+                Some(p) => json!({ "cell": cell, "outline": outline_json(&p.boxes) }),
+                None => json!({ "cell": cell }),
+            });
             act.face = Some(face);
         }
         thing => {
@@ -986,6 +989,18 @@ pub fn press_of(
         }
     }
     Ok(Press { act, stand })
+}
+
+/// **A block's outline as the export states it** (spec-0150 §2.1): its
+/// boxes in world points, each `{lo, hi}` — what the client's pick meets,
+/// which the bot's library does not hold for a block with no collision.
+pub fn outline_json(boxes: &[crate::compiler::nav::BodyBox]) -> Value {
+    Value::Array(
+        boxes
+            .iter()
+            .map(|b| json!({ "lo": round3(b.lo), "hi": round3(b.hi) }))
+            .collect(),
+    )
 }
 
 /// `DW1179`, naming the press and what the click question answered.
