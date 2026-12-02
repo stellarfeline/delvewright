@@ -227,6 +227,63 @@ fn water_the_story_clears_uncovers_a_way_after_and_not_before() {
     .expect_err("water the story never clears still stands after step 3");
 }
 
+/// **A flow is dated by its own causes, not by its step**: the story raises
+/// water in a basin far off and floods the floor at the same step 1, then
+/// clears the floor's source at step 3. The basin's water stands on; the
+/// floor's spread lapses with its own source, and the crossing after the
+/// clear builds. Dated by every write of its step, the floor's spread would
+/// stand while the basin's water does, and keep the drained floor walled.
+#[test]
+fn a_flow_lapses_with_its_own_source_whatever_else_its_step_wrote() {
+    let mut cells = Vec::new();
+    for x in (0..21).chain(100..121) {
+        for z in 0..3 {
+            cells.push(([x, 64, z], "minecraft:stone"));
+        }
+    }
+    let b = blocks(&cells);
+    let w = world(&b);
+    let source = [10, 65, 0];
+    let basin = [110, 65, 0];
+    let writes = vec![
+        wr(source, "minecraft:water"),
+        wr(basin, "minecraft:water"),
+        wr(source, "minecraft:air"),
+    ];
+    let fill =
+        RegionEvent::forced((source, source), RegionWrite::Flood, 1).laying("minecraft:water");
+    let raise =
+        RegionEvent::forced((basin, basin), RegionWrite::Flood, 1).laying("minecraft:water");
+    let clear = RegionEvent::forced((source, source), RegionWrite::Clear, 3);
+    let dated: std::collections::BTreeMap<_, _> = [
+        (((source, source), "minecraft:water".to_string()), 1usize),
+        (((basin, basin), "minecraft:water".to_string()), 1usize),
+    ]
+    .into();
+    let closure = crate::compiler::mayhold::close_dated(&b, &writes, &[], &dated);
+    let floor_spread: Vec<_> = closure
+        .derived
+        .iter()
+        .filter(|d| d.behaviour == Behaviour::Flows && d.write.region.0[0] < 50)
+        .collect();
+    assert!(!floor_spread.is_empty(), "the floor's source spreads");
+    for d in &floor_spread {
+        assert_eq!(
+            d.causes.as_deref(),
+            Some(&[((source, source), "minecraft:water".to_string())][..]),
+            "the floor's spread is caused by the floor's source alone: {}",
+            d.write.label
+        );
+    }
+    let ev = events(&closure, vec![fill, raise, clear]);
+    let (a, z) = ([0, 65, 1], [20, 65, 1]);
+    route_visited(&w, &[at_step(a, 1), at_step(z, 2)], &ev, &linear)
+        .expect_err("while the floor's water stands, the floor is no way");
+    route_visited(&w, &[at_step(a, 3), at_step(z, 4)], &ev, &linear).expect(
+        "once the floor's source is cleared, the floor is a way, whatever the basin holds",
+    );
+}
+
 /// **Rising water as a way up** (spec-0148 §5.1, the nav model's own
 /// reading of the water a forced write lays): two ledges five blocks above
 /// the floor of a walled shaft, too far apart to jump between, and the
