@@ -572,6 +572,18 @@ export const methods = {
       );
       await this.recoverFromDeath();
     }
+    // spec-0148 §10: a volume the content deals is kept out of and never walked
+    // into to die — the engine kills nobody there, and whether the campaign's
+    // own line kills a body is the content's.
+    if (volume.dealtBy === "content") {
+      const deathCase = openLethalCase(volume, volume.region.lo, []);
+      deathCase.dealtByContent =
+        "the engine kills nobody in it; the campaign's own line harms, and whether that kills is " +
+        "the content's (spec-0148 §10)";
+      process.stderr.write(`[death-loop] ${volume.id}: dealt by content — not walked into\n`);
+      this.lethalCases.push(deathCase);
+      return;
+    }
     // spec-0088: a volume live from a story stage is entered only when its gate
     // reads open. Shut, the case records why and is not entered; unread, it
     // establishes nothing, and that is the case's failure.

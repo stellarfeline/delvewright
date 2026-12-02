@@ -4238,7 +4238,12 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
     excludes a staged volume from a walk leg only while its gate reads open
     (asked before each leg; an unanswered term excludes it), enters it in the
     death loop only when it reads open, and refuses a row with no `gate`.
-    `format_version` is `DEATH_PLAN_FORMAT_VERSION`, 6.
+    Each row carries `dealt_by` (spec-0148 §10): `engine`, where the engine
+    kills whatever enters, or `content`, where it kills nobody and the
+    campaign's own line harms. The bot keeps out of both and walks into only
+    an `engine` volume to die; a `content` volume's case records that it was
+    not walked, and why, and counts as no volume entered.
+    `format_version` is `DEATH_PLAN_FORMAT_VERSION`, 7.
   - `crush_gates[]` — every `crush: true` timed gate, in
     declaration order: `id`, the normalized `region` the closing tick's
     selector judges, `open_ticks`/`closed_ticks`/`phase`, `approaches[]` (per
