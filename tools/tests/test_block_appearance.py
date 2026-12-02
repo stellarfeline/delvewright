@@ -1055,23 +1055,35 @@ def test_every_subprocess_run_of_the_tool_goes_through_run_tool():
 def test_gravity_set_agrees_with_the_compilers_own():
     """spec-0035 §3.1: reuse `DW0313`'s set, do NOT re-derive it.
 
-    "Reuse" across a Rust/Python boundary cannot be a call, so it is a binding: this
-    reads `is_falling_block`'s own source and fails if the two ever disagree. Without
-    it the palette layer owns a second, private gravity model that drifts silently —
-    the shape this repo names as a general mechanism privately re-implemented.
+    "Reuse" across a Rust/Python boundary cannot be a call, so it is a binding:
+    `is_falling_block` answers from two tables (a `falls` in the block's `self`
+    row of the behaviour table, a `free` row in the support table), and
+    `tools/lib/falling.py` reads the same two tables by the same rule. This
+    reads the Rust function's own source and fails if its rule stops being
+    that one, and holds the palette's answer to the shared module's. Without
+    it the palette layer owns a second, private gravity model that drifts
+    silently — the shape this repo names as a general mechanism privately
+    re-implemented.
     """
     source = ASSEMBLED.read_text()
     start = source.index("pub fn is_falling_block")
     body = source[start : source.index("\n}", start)]
-    matches = re.search(r"matches!\(\s*id,(.*?)\)", body, re.S)
-    assert matches, "is_falling_block no longer uses matches!(id, ...) — re-read it"
-    exact = {f"minecraft:{name}" for name in re.findall(r'"([a-z_]+)"', matches.group(1))}
-    suffixes = tuple(re.findall(r'ends_with\("([a-z_]+)"\)', body))
-    assert exact == ba.GRAVITY_EXACT, f"rust={sorted(exact)} python={sorted(ba.GRAVITY_EXACT)}"
-    assert suffixes == ba.GRAVITY_SUFFIXES
-    assert ba.is_gravity("minecraft:white_concrete_powder")
-    assert ba.is_gravity("minecraft:sand")
-    assert not ba.is_gravity("minecraft:suspicious_sand")
+    assert "block_self(name).falls" in body and "Needs::Free" in body, (
+        "is_falling_block no longer answers from the behaviour table's `falls` and the "
+        "support table's `free` — re-read it and tools/lib/falling.py together:\n" + body
+    )
+    sys.path.insert(0, str(REPO / "tools" / "lib"))
+    import falling
+
+    ids = falling.falling_ids()
+    print(f"falling blocks: {len(ids)}: {sorted(ids)}")
+    assert {"minecraft:sand", "minecraft:gravel", "minecraft:anvil", "minecraft:white_concrete_powder"} <= ids
+    # Brushable blocks fall in this version (`BrushableBlock.tick`); a pointed
+    # dripstone falls but needs a support, so it breaks rather than falls.
+    assert "minecraft:suspicious_sand" in ids
+    assert "minecraft:pointed_dripstone" not in ids
+    for block in sorted(ids) + ["minecraft:stone", "minecraft:pointed_dripstone", "minecraft:no_such_block"]:
+        assert ba.is_gravity(block) == (block in ids), block
 
 
 # --------------------------------------------------------------------------
