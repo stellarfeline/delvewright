@@ -123,6 +123,16 @@ export interface MemberReading {
   readonly crossed: number | undefined;
   /** The party's (`#party dw.xc`); absent before the first crossing. */
   readonly partyCrossed: number | undefined;
+  /**
+   * **The checkpoint the last crossing was made under** (`#xcp dw.sys`, the
+   * engine's own record, written as the crossing runs); absent in a build
+   * that has no checkpoint or never crosses. A member owed the crossing is
+   * put on its landing while the active checkpoint is still this one, and on
+   * the checkpoint's seat once a later one is set — read here, never
+   * inferred from a reading taken after the crossing, by which time a
+   * checkpoint the next step sets may already stand.
+   */
+  readonly crossCp: number | undefined;
 }
 
 const OBSERVING_TAG = "dw_cutscene";
@@ -152,6 +162,8 @@ export function readingCommands(serial: number, names: readonly string[]): strin
         score(name, "dw.xc"),
         sep,
         score("#party", "dw.xc"),
+        sep,
+        score("#xcp", "dw.sys"),
         { text: "]" },
       ])}`,
     );
@@ -164,7 +176,7 @@ export function readingCommands(serial: number, names: readonly string[]): strin
 }
 
 const READING_RE =
-  /^\[dw:party (\d+) ([A-Za-z0-9_]+)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\]$/;
+  /^\[dw:party (\d+) ([A-Za-z0-9_]+)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\]$/;
 const OBS_RE = /^\[dw:party-obs (\d+) ([A-Za-z0-9_]+)\]$/;
 // The pinned server prints a list's SNBT without a space after the comma
 // (`[15.5d,67.0d,2.5d]`); either spelling is read.
@@ -210,6 +222,7 @@ export function parseReadings(
       cp: int(m[8]!),
       crossed: int(m[9]!),
       partyCrossed: int(m[10]!),
+      crossCp: int(m[11]!),
     });
   }
   return out;
