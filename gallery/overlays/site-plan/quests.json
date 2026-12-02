@@ -125,14 +125,6 @@
               "verb": "opens"
             },
             "type": "open-gate"
-          },
-          {
-            "function": "dais/drift",
-            "type": "run"
-          },
-          {
-            "function": "dais/offer",
-            "type": "run"
           }
         ],
         "trigger": {
@@ -306,6 +298,16 @@
                 "verb": "opens"
               },
               "type": "open-gate"
+            }
+          ],
+          "obj/reach-the-end": [
+            {
+              "function": "dais/drift",
+              "type": "run"
+            },
+            {
+              "function": "dais/offer",
+              "type": "run"
             }
           ]
         },

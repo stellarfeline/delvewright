@@ -5287,7 +5287,7 @@
             "hint": "The water has risen to the foot of the ledge across the pit.",
             "id": "obj/climb-to-the-ledge",
             "radius": 1,
-            "title": "Swim to the ledge",
+            "title": "Reach the ledge",
             "type": "reach-anchor"
           },
           {
