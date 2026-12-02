@@ -22,6 +22,7 @@
 import type { Vec3Tuple } from "../critical-path.ts";
 import type { BracketedReply } from "../command-reply.ts";
 import { isRejection } from "../rejection.ts";
+import { BotDeathError } from "../death.ts";
 import {
   BLOCK_INTERACTION_REACH,
   INTERACTION_REACH,
@@ -107,12 +108,21 @@ export interface PerformWorld {
   bodiesNear(at: Vec3Like, radius: number): readonly TrackedBody[];
 }
 
-/** The walker over the leg the build proved, crouched when the sneak is held. A string says where it stopped. */
+/**
+ * The walker over the leg the build proved, crouched when the sneak is held. A
+ * string says where it stopped; `settled` says the step's own oracle passed
+ * during the walk (a completion that carried the body away), so where the body
+ * stands is not the stance's to judge.
+ */
 export interface Walker {
-  walk(stand: Vec3Tuple, sneaking: boolean): Promise<string | undefined>;
+  walk(stand: Vec3Tuple, sneaking: boolean): Promise<string | undefined | { readonly settled: string }>;
 }
 
-/** The three inputs made aboard, which the performer reaches through this seam. */
+/**
+ * The three inputs made aboard, which the performer reaches through this seam.
+ * `mount` is called after the performer's click on the vehicle's body (the
+ * `use_entity` it writes, §2.1), and reads the seat.
+ */
 export interface AboardSeam {
   mount(input: Input, state: PerformerState): Promise<StepResult>;
   go(input: Input, state: PerformerState): Promise<StepResult>;
@@ -180,6 +190,7 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
   const p = ctx.bot.entity.position;
   if (!sameCell([Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)] as Vec3Tuple, stand)) {
     const stopped = await ctx.walker.walk(stand, state.sneaking);
+    if (typeof stopped === "object") return `the walk was settled before the stance: ${stopped.settled}`;
     if (stopped !== undefined) fail("leg", `the body could not get to ${JSON.stringify(stand)}: ${stopped}`);
   }
   const cell = cellOfPos(await serverPos(ctx));
@@ -438,7 +449,7 @@ export async function perform(ctx: PerformContext, input: Input, state: Performe
   try {
     if (input.granted) return await granted(ctx, input, state);
     const aboard = input.aboard !== undefined || state.aboard !== undefined;
-    if (input.do === "mount") return await ctx.aboard.mount(input, state);
+    if (input.do === "mount") return await mountInput(ctx, input, state);
     if (input.do === "dismount") return await ctx.aboard.dismount(input, state);
     if (input.do === "go" && aboard) return await ctx.aboard.go(input, state);
     const yieldMatch = input.yields === undefined ? undefined : input.yields.item;
@@ -457,9 +468,28 @@ export async function perform(ctx: PerformContext, input: Input, state: Performe
     }
     return result;
   } catch (e) {
+    // A death is the run's, met by the machinery that meets it (§2): never a finding of the input.
+    if (e instanceof BotDeathError) throw e;
     if (e instanceof StepFailure) return { do: input.do, ends: "failed", finding: { class: e.cls, says: e.message } };
     return { do: input.do, ends: "failed", finding: { class: "refused", says: e instanceof Error ? e.message : String(e) } };
   }
+}
+
+/**
+ * **A mount** (§2): as a use on a body, on the vehicle's body — the stance,
+ * the body found, the turn to the aim and the pick — with no sneak held and
+ * the hand as the steps before it left it (a steering item a `hold` set); the
+ * click is the performer's `use_entity`, and the seat is read through the
+ * aboard seam.
+ */
+async function mountInput(ctx: PerformContext, input: Input, state: PerformerState): Promise<StepResult> {
+  if (input.stand !== undefined) await reachStance(ctx, input.stand, state);
+  const body = await findBody(ctx, input);
+  await turn(ctx, input.aim!);
+  const picked = pickBody(ctx, body);
+  writeUseBody(ctx.bot, body.hitbox.id, false);
+  const seated = await ctx.aboard.mount(input, state);
+  return seated.ends === "failed" ? seated : { ...seated, reading: `${picked}; ${seated.reading ?? ""}` };
 }
 
 /** A granted step: its result applied by command, the input not made. */

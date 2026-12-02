@@ -10,12 +10,31 @@
 // `executor/perform.ts` is the impure half: it sends the packets and asks the
 // questions this file writes.
 
-import { PLAY_INPUTS, type PlayInput, type Vec3Tuple } from "./critical-path.ts";
+import type { Vec3Tuple } from "./critical-path.ts";
 import { BLOCK_FACES, type BlockFace, type Vec3Like } from "./crosshair.ts";
 
-/** The alphabet (spec-0147 §2.1): the one list, held by the path's parser. */
-export const INPUT_KINDS = PLAY_INPUTS;
-export type InputKind = PlayInput;
+/**
+ * The alphabet (spec-0147 §2.1): the inputs of a player a step is one of, in
+ * the order the spec's table lists them. Every kind is an input a client
+ * sends; none says what the input is for. The one list; the path's parser
+ * reads every input by {@link parseInput}.
+ */
+export const INPUT_KINDS = [
+  "go",
+  "look",
+  "hold",
+  "use-item",
+  "use-block",
+  "use-body",
+  "strike-body",
+  "mount",
+  "dismount",
+  "sneak",
+  "jump",
+  "drop",
+  "wait",
+] as const;
+export type InputKind = (typeof INPUT_KINDS)[number];
 
 /** The six faces of a cell, in the order the protocol numbers them: the pick's own list. */
 export const FACES = BLOCK_FACES;
