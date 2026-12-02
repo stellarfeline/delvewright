@@ -7404,7 +7404,8 @@
       },
       {
         "answers": {
-          "done": "The lamp is already lifted; the ledge shows across the water."
+          "done": "The lamp is already lifted; the ledge shows across the water.",
+          "not_yet": "The lamp is cold; there is nothing yet for it to show."
         },
         "at": "anchor/cistern-lamp",
         "audience": "presser",
