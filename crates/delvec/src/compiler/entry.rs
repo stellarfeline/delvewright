@@ -30,6 +30,18 @@ use crate::compiler::failure::Failure;
 use crate::compiler::nav::World;
 use crate::compiler::plan::{EntrySet, Plan, Step, WhenOf};
 
+/// **The line that leaves a block in the state an input leaves it in**
+/// (spec-0148 §7.2): `setblock <cell> <id>[<property>=<value>] strict`. No
+/// command presses a block; one dispatch serves every input. The one writer
+/// of it: a generated PackTest's condition drive and a trial's establishment
+/// of a `when` step's `stays` rows both write it.
+pub fn state_line(at: [i32; 3], block: &str, property: &str, value: &str) -> String {
+    format!(
+        "setblock {} {} {} {block}[{property}={value}] strict",
+        at[0], at[1], at[2]
+    )
+}
+
 /// How a value holds, as the behaviour table and the exported path spell it.
 pub fn hold_word(h: Hold) -> String {
     match h {

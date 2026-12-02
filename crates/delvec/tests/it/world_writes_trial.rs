@@ -12,8 +12,9 @@
 //!   watch whether the engine's verb lays it or a campaign line a `run`
 //!   reaches does (spec-0148 §4.2: a `run` is a write's sixth spelling).
 //! * A `when` step's `sets` beside a play's establishment: the establishment
-//!   completes a `when` step by its completion function and lays none of the
-//!   blocks the step sets.
+//!   lays the state each `stays` row leaves, by the line a condition drive
+//!   lays it with, in front of the step's completion function, and lays no
+//!   `while` or `lapses` row, whose state has passed by the next step.
 //!
 //! Every campaign is the hello-world fixture of `play_proof` with its play.
 
@@ -206,13 +207,16 @@ fn a_write_that_answers_the_play_is_the_engines_own_either_way() {
     );
 }
 
-/// **A `when` step's `sets` beside a play's establishment**: the
-/// establishment of a step in front of a play completes a `when` objective
-/// by its completion function and lays none of the blocks the step sets, so
-/// a trial's server holds each such block as the piece placed it. The
-/// binding: the step carries one row, a lever thrown by hand.
+/// **A `when` step's `sets` beside a play's establishment**: a trial of a
+/// play performed after a `when` step starts from the world the party leaves
+/// it in. The establishment lays the state each `stays` row leaves — the
+/// lever thrown — by the one line a condition drive lays an entry with
+/// (`entry::state_line`, spec-0148 §7.2), in front of the step's completion
+/// function; a `while` row — a plate stood on — is not laid, its state gone
+/// once the body steps off. The binding: the step carries two rows, one of
+/// each hold.
 #[test]
-fn the_establishment_lays_none_of_a_when_steps_sets() {
+fn the_establishment_lays_what_a_when_steps_stays_rows_leave() {
     use delvec::compiler::plan::{Drive, EntrySet, Plan, Step, WhenOf, drives_of_path, establish};
     use delvec::compiler::registry::PrefabRegistry;
     use delvewright_dsl::blockshape::{Hold, PlayerInput};
@@ -232,34 +236,48 @@ fn the_establishment_lays_none_of_a_when_steps_sets() {
         value: "true".to_string(),
         hold: Hold::Stays,
     };
+    let plate = EntrySet {
+        anchor: "anchor/plate".to_string(),
+        cell: [5, 65, 3],
+        block: "minecraft:stone_pressure_plate".to_string(),
+        input: PlayerInput::Touch,
+        property: "powered".to_string(),
+        value: "true".to_string(),
+        hold: Hold::While,
+    };
     let step = Step::When {
         of: WhenOf::Objective("obj/pulled".to_string()),
         place: None,
         pos: Some([3, 65, 4]),
         items: Vec::new(),
         hand: None,
-        sets: vec![lever],
+        sets: vec![lever.clone(), plate],
     };
     let Step::When { sets, .. } = &step else {
         unreachable!()
     };
     eprintln!("the step sets {} block(s)", sets.len());
-    assert_eq!(sets.len(), 1);
+    assert_eq!(sets.len(), 2);
     let drives = drives_of_path(&plan, std::slice::from_ref(&step), 1, &BTreeMap::new());
     assert_eq!(
         drives,
-        vec![Drive::Objective {
-            id: "obj/pulled".to_string(),
-            flags: Vec::new()
-        }]
+        vec![
+            Drive::Set(lever),
+            Drive::Objective {
+                id: "obj/pulled".to_string(),
+                flags: Vec::new()
+            }
+        ]
     );
     let lines = establish("hello_world", "@s", &drives);
     eprintln!("{lines:?}");
-    assert!(
-        lines
-            .iter()
-            .all(|l| !l.contains("setblock") && !l.contains("lever")),
-        "the establishment lays a block: {lines:?}"
+    assert_eq!(
+        lines,
+        vec![
+            "setblock 3 65 3 minecraft:lever[powered=true] strict".to_string(),
+            "execute as @s run function hello_world:complete_o_pulled".to_string(),
+        ],
+        "the lever is left thrown in front of the completion, and the plate is not laid"
     );
 }
 
