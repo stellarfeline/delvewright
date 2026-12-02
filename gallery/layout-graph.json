@@ -226,6 +226,11 @@
         "node": "node/long-hall",
         "objective": "obj/walk-the-culvert",
         "quest": "quest/long-hall"
+      },
+      {
+        "node": "node/long-hall",
+        "objective": "obj/read-the-tide-mark",
+        "quest": "quest/long-hall"
       }
     ],
     "critical_path": [
