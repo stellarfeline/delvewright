@@ -4440,7 +4440,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   in one closure; working set before any walk: the stores' ring + the
   snapshot's pages + the lists' buffered pushes = T byte(s), the lists' largest
   chunk at most L byte(s) by its candidates; summaries at most: K face
-  label(s), C configuration(s); scratch: the stores' B byte(s), one region of
+  label(s), C configuration(s) over N judged path(s); scratch: the stores' B byte(s), one region of
   8192 per array alive at once, at most A — W section(s) of the whole, J of
   the judged copy, S written section(s) under the write sequence judge's 4
   stores, and R region section(s) per configuration; the reach graph's G
@@ -4456,8 +4456,15 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   stores (the cells the load leaves, kept; one replay's world, its read faces
   and a function's fall cells) over the sections a build write covers
   (`Reached::sections_written`, every height), and each configuration's own
-  arrays over the sections its region writes cover (`cost::region_sections`)
-  — a copy of a store shares every array it does not write. The premise
+  arrays over the sections its region writes cover (`cost::region_sections`,
+  over the region writes of every judged path) — a copy of a store shares
+  every array it does not write. The configurations are counted over every
+  path the proofs judge configurations on (`view::beat::judged_paths`: the
+  critical path, then each branch's own path a flow world plays): one per
+  step each path arrives at, summed (`summaries_at_most.judged_paths`,
+  `path_steps`) — a staged volume, a loop's slab or a frame that wakes at a
+  step is a configuration of its own with no region write — since the staged-volume proof (`DW0891`) holds the bytes of
+  every configuration of every judged path until it has judged them all. The premise
   variants and counterfactuals the proofs build beside the configurations
   (`reach graphs:`) are not counted, as the configurations figure declares;
   each owns at most the region sections it writes. Computed from the site

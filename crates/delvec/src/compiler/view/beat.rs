@@ -117,6 +117,46 @@ impl PathModel {
         }
     }
 
+    /// This path's region writes, in its own step space.
+    pub fn events(&self) -> &RegionEvents {
+        &self.events
+    }
+
+    /// **The configurations this path passes**, under its own ancestry,
+    /// appended to `configs` where they are new
+    /// ([`crate::compiler::nav::configurations_along`]): per step, the
+    /// configuration's index and every staged volume's liveness.
+    pub fn configurations_along(
+        &self,
+        plan: &Plan,
+        world: &World,
+        configs: &mut Vec<Configuration>,
+    ) -> Vec<(usize, Vec<crate::compiler::nav::Liveness>)> {
+        let steps = self.steps.len();
+        match &self.ancestors {
+            None => {
+                let anc = |g: usize, s: usize| plan.gate_fired_before(g, s);
+                crate::compiler::nav::configurations_along(
+                    world,
+                    &self.events,
+                    &anc,
+                    steps,
+                    configs,
+                )
+            }
+            Some(a) => {
+                let anc = |g: usize, s: usize| g == 0 || a.get(&s).is_some_and(|x| x.contains(&g));
+                crate::compiler::nav::configurations_along(
+                    world,
+                    &self.events,
+                    &anc,
+                    steps,
+                    configs,
+                )
+            }
+        }
+    }
+
     /// The configuration arriving at step `arrival` of this path.
     pub fn at(&self, plan: &Plan, world: &World, arrival: usize) -> Configuration {
         match &self.ancestors {
@@ -153,6 +193,17 @@ impl PathModel {
         }
         out
     }
+}
+
+/// **Every path the proofs judge configurations on**: the critical path,
+/// then each branch's own path that a flow world plays and that can be
+/// built ([`branch_paths`]), in declaration order. The staged-volume proof
+/// (`compiler::lethal`) walks these, and the build's stated cost
+/// (`compiler::cost`) counts their configurations.
+pub fn judged_paths(plan: &Plan) -> Vec<PathModel> {
+    std::iter::once(PathModel::critical(plan))
+        .chain(branch_paths(plan).into_iter().filter_map(|(_, m)| m))
+        .collect()
 }
 
 /// Every branch the build declares, as `(id, slug, path)`: `None` for a

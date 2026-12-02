@@ -1215,3 +1215,156 @@ fn the_branch_that_arms_the_volume_is_refused_on_its_own_path() {
     });
     try_build(&dir, &lib).unwrap_or_else(|e| panic!("both branches walk it dead: {e:?}"));
 }
+
+/// **The stated scratch cost holds every configuration a staged volume is
+/// judged in** (ADR-0037 §3): `branch-two-endings` in the lid room, a stone
+/// course laid round the hall at the lid's height by the keeper's beat (one
+/// region write, over sections the room does not reach), and on the bolt
+/// branch's own path six runs down the hall, each waking a pit volume of its
+/// own with no write. Each run is a configuration of its own, so the branch's
+/// path passes more configurations than every path's writes number, and the
+/// staged-volume proof holds every one's bytes, the course's sections each,
+/// until it has judged them all. Built by the binary, so the stores' counters
+/// are this build's alone: the most arrays alive at once is at most the
+/// arrays the cost stated, and the scratch file at most the bytes it stated.
+#[test]
+fn the_stated_scratch_holds_every_configuration_a_staged_volume_is_judged_in() {
+    let root = scratch("cost");
+    let lib = root.join("prefabs");
+    write_room(&lib, Room::default());
+    let dir = root.join("campaign");
+    common::copy_dir_all(
+        &common::compiler_fixtures_dir().join("branch-two-endings"),
+        &dir,
+    );
+    common::patch_file(&dir.join("world.json"), |v| {
+        v["content"]["areas"][0]["prefab"] = serde_json::json!(format!("prefab/{ROOM}"));
+        v["content"]["areas"][0]["mitigation"] = serde_json::json!("night-vision");
+    });
+    const RUNS: [(&str, &str); 6] = [
+        ("obj/run-east", "anchor/exit-east"),
+        ("obj/run-seat", "anchor/seat"),
+        ("obj/run-keeper", "anchor/keeper-stand"),
+        ("obj/run-west", "anchor/exit-west"),
+        ("obj/run-waist", "anchor/waist"),
+        ("obj/run-back", "anchor/exit-east"),
+    ];
+    common::patch_file(&dir.join("quests.json"), |v| {
+        // The lid room has no door: every `open-gate` goes.
+        for q in v["content"]["quests"].as_array_mut().unwrap() {
+            if let Some(map) = q["on_objective_complete"].as_object_mut() {
+                for list in map.values_mut() {
+                    list.as_array_mut()
+                        .unwrap()
+                        .retain(|e| e["type"] != "open-gate");
+                }
+            }
+        }
+        // One pit volume per run, each woken by its own run's flag.
+        let pits: Vec<serde_json::Value> = (0..RUNS.len())
+            .map(|i| {
+                let mut pit: serde_json::Value = serde_json::from_str(PIT_STAGED).unwrap();
+                pit["id"] = serde_json::json!(format!("lethal/the-pit-{i}"));
+                pit["when"] = serde_json::json!({ "requires_flags": [format!("flag/ran-{i}")] });
+                pit
+            })
+            .collect();
+        v["content"]["lethal_volumes"] = serde_json::json!(pits);
+        // The keeper's beat lays the course, on every path.
+        v["content"]["quests"][0]["on_objective_complete"]["obj/decide"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "type": "fill-region",
+                "region": { "anchor": "anchor/lid", "extent": [40, 0, 40] },
+                "block": "minecraft:stone"
+            }));
+        let bolt = v["content"]["quests"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|q| q["id"] == "quest/bolt")
+            .expect("the fixture's bolt quest");
+        for (i, (id, anchor)) in RUNS.iter().enumerate() {
+            let mut run = serde_json::json!({
+                "type": "reach-anchor", "id": id, "anchor": anchor,
+                "radius": 1, "requires_flags": ["flag/flee"],
+                "happening": {
+                    "text": "The party runs the hall's length once more.",
+                    "verb": "departs"
+                }
+            });
+            if i > 0 {
+                run["after"] = serde_json::json!([RUNS[i - 1].0]);
+            }
+            bolt["objectives"].as_array_mut().unwrap().insert(i, run);
+            bolt["on_objective_complete"][id] =
+                serde_json::json!([{ "type": "set-flag", "flag": format!("flag/ran-{i}") }]);
+        }
+        bolt["objectives"][RUNS.len()]["after"] = serde_json::json!([RUNS[RUNS.len() - 1].0]);
+    });
+    let out = root.join("out");
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_delvec"))
+        .arg("build")
+        .arg(&dir)
+        .arg("-o")
+        .arg(&out)
+        .arg("--prefabs")
+        .arg(&lib)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        run.status.success(),
+        "the case builds: {}",
+        String::from_utf8_lossy(&run.stdout)
+    );
+    let pages: Vec<&str> = stderr
+        .lines()
+        .filter(|l| l.starts_with("world store pages: "))
+        .collect();
+    assert_eq!(pages.len(), 1, "one pages line: {stderr}");
+    let figure = |before: &str| -> usize {
+        let at = pages[0]
+            .find(before)
+            .unwrap_or_else(|| panic!("`{before}` in {}", pages[0]));
+        pages[0][..at]
+            .rsplit(|c: char| !c.is_ascii_digit())
+            .find(|w| !w.is_empty())
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let arrays = figure(" array(s) alive at once");
+    let file = figure(" byte(s) in the scratch file");
+    let cost: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(out.join("validation/resource-cost.json")).unwrap(),
+    )
+    .unwrap();
+    let stated = cost["scratch_bytes"]["arrays_at_most"].as_u64().unwrap() as usize;
+    let stated_bytes = cost["scratch_bytes"]["stores"].as_u64().unwrap() as usize;
+    eprintln!(
+        "arrays alive at once {arrays} against {stated} stated; scratch file {file} byte(s) \
+         against {stated_bytes} stated"
+    );
+    // The binding: the configurations the proof holds outnumber what the
+    // one region write's two states (without it and with it) on each judged
+    // path would own, so the case reaches the configurations no write makes.
+    let n = |k: &str| cost["scratch_bytes"][k].as_u64().unwrap() as usize;
+    let paths = cost["summaries_at_most"]["judged_paths"].as_u64().unwrap() as usize;
+    let one_write = n("store_sections")
+        + n("judged_sections")
+        + n("judge_stores") * n("written_sections")
+        + 2 * paths * n("region_sections");
+    assert!(
+        n("region_sections") > 0 && arrays > one_write,
+        "the configurations no write makes bind nothing: {arrays} array(s) alive at once, \
+         {one_write} for the one write's two states on each of {paths} path(s)"
+    );
+    assert!(
+        arrays <= stated,
+        "{arrays} array(s) alive at once against the {stated} the cost stated: a host \
+         provisioning the stated figure runs out of disk (ADR-0037 §3)"
+    );
+    assert!(file <= stated_bytes, "{file} against {stated_bytes}");
+}
