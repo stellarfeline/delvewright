@@ -279,9 +279,8 @@ fn a_flow_lapses_with_its_own_source_whatever_else_its_step_wrote() {
     let (a, z) = ([0, 65, 1], [20, 65, 1]);
     route_visited(&w, &[at_step(a, 1), at_step(z, 2)], &ev, &linear)
         .expect_err("while the floor's water stands, the floor is no way");
-    route_visited(&w, &[at_step(a, 3), at_step(z, 4)], &ev, &linear).expect(
-        "once the floor's source is cleared, the floor is a way, whatever the basin holds",
-    );
+    route_visited(&w, &[at_step(a, 3), at_step(z, 4)], &ev, &linear)
+        .expect("once the floor's source is cleared, the floor is a way, whatever the basin holds");
 }
 
 /// **Rising water as a way up** (spec-0148 §5.1, the nav model's own
