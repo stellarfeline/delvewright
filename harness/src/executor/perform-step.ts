@@ -165,8 +165,15 @@ export const methods = {
   /** The performer's context: this executor's bot, channel, world, walker and seat. */
   performContext(this: MineflayerExecutor, plan: WalkPlan, leadsTo: string | undefined): PerformContext {
     const bot = this.requireBot();
+    // The performer states a point as `{x, y, z}`; mineflayer's `lookAt` takes
+    // its own vector (it calls `point.minus`): the one look is made through it.
+    const performBot = Object.create(bot) as typeof bot;
+    performBot.lookAt = (point: { x: number; y: number; z: number }, force?: boolean) => {
+      const p = bot.entity.position;
+      return bot.lookAt(p.offset(point.x - p.x, point.y - p.y, point.z - p.z), force);
+    };
     return {
-      bot: bot as unknown as PerformContext["bot"],
+      bot: performBot as unknown as PerformContext["bot"],
       channel: {
         bracketed: (commands) => this.bracketed(commands),
         askBody: (uuid, selects) => this.askBody(uuid, selects),
