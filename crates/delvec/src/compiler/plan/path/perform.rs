@@ -643,11 +643,18 @@ pub fn press_of(
     use crate::compiler::click::{Thing, lands};
     let disagree = |why: String| disagreement(words, &why);
     let aim = met(&verdict, target, stand, words)?;
-    let Some((point, face)) = lands(w, eye, &target.bx, aim) else {
-        return Err(disagree(format!(
-            "aims at {} from inside its box",
-            target.thing.describe()
-        )));
+    // An eye inside a body's box picks it at once (the pick keeps an entity
+    // whose box holds the eye): the point is the one aimed at. A block is
+    // never clicked from inside its own cell.
+    let (point, face) = match lands(w, eye, &target.bx, aim) {
+        Some(l) => l,
+        None if !matches!(target.thing, Thing::Block(_)) => (aim, "up"),
+        None => {
+            return Err(disagree(format!(
+                "aims at {} from inside its cell",
+                target.thing.describe()
+            )));
+        }
     };
     let mut act = Input {
         stand,

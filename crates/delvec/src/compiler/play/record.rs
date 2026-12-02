@@ -405,6 +405,11 @@ pub fn step_json(plan: &Plan, p: &Performance, hash: &str) -> Value {
                     "give": crate::compiler::trial::pack::give_arg(y),
                 })
             });
+            // An eye inside a body's box picks it where it aims: the proven
+            // aim is the point.
+            if r.lands.is_none() {
+                i.aim = r.aim.map(thousandth);
+            }
             if let Some((point, face)) = r.lands {
                 i.aim = Some(thousandth(point));
                 if matches!(r.target, Some(super::Aimed::Cell(_) | super::Aimed::Area { .. }))
