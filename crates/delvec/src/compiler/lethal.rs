@@ -712,42 +712,16 @@ pub fn check_danger_is_visible(
     // (path label, per step: (configuration, liveness)), the critical path first.
     let mut paths: Vec<(String, PathSteps)> = Vec::new();
     let ancestor = |g: usize, s: usize| plan.gate_fired_before(g, s);
+    // The paths are the one enumeration the stated cost counts
+    // (`view::beat::judged_paths`); a branch whose path cannot be built is
+    // refused by the branch proofs, with its own message, and has no
+    // configurations here.
     if staged_any {
-        paths.push((
-            "the critical path".to_string(),
-            crate::compiler::nav::configurations_along(
-                world,
-                &plan.region_events,
-                &ancestor,
-                plan.critical_path.len(),
-                &mut configs,
-            ),
-        ));
-        let realized = crate::compiler::branch::realize(plan.campaign);
-        if !realized.is_empty() {
-            let flow = crate::compiler::flow::Flow::new(plan.campaign);
-            for r in &realized {
-                let Some(widx) = r.world else { continue };
-                // A branch whose path cannot be built is refused by the branch
-                // proofs, with its own message; it has no configurations here.
-                let Ok(cp) = plan.branch_critical_path(&flow, &flow.story_playthrough(widx)) else {
-                    continue;
-                };
-                let (events, ancestors) = plan.branch_gate_model(&cp);
-                let anc = |g: usize, s: usize| {
-                    g == 0 || ancestors.get(&s).is_some_and(|a| a.contains(&g))
-                };
-                paths.push((
-                    format!("branch `{}`'s path", r.branch.id),
-                    crate::compiler::nav::configurations_along(
-                        world,
-                        &events,
-                        &anc,
-                        cp.steps.len(),
-                        &mut configs,
-                    ),
-                ));
-            }
+        for path in crate::compiler::view::beat::judged_paths(plan) {
+            paths.push((
+                path.label(),
+                path.configurations_along(plan, world, &mut configs),
+            ));
         }
     }
     // Per configuration, built on first use: its lethality-free world, its
