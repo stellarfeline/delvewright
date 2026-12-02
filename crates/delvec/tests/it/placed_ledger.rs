@@ -15,8 +15,10 @@
 //! write (a `RegionEvent`, laid by the configuration), or a body present only
 //! once a player has played (a wave, an unleashed or re-stood actor, a
 //! cutscene's stand-in, a volley's projectile, a dropped stake, a wave's
-//! re-seat), or the sweep of bodies an unseen hand-off already removed. A placing
-//! function in no class reds the audit by name.
+//! re-seat), or the sweep of bodies an unseen hand-off already removed, or one
+//! of the campaign's own functions under `content/function/`, whose lines the
+//! world-write ledger reads (spec-0148 §13). A placing function in no class reds
+//! the audit by name.
 
 use crate::common;
 
@@ -110,7 +112,7 @@ fn placing(line: &str) -> Option<&str> {
     (places || unseen).then_some(if unseen { line } else { cmd })
 }
 
-fn class_of(name: &str) -> &'static str {
+fn class_of(name: &str, authored: &BTreeSet<String>) -> &'static str {
     // `tick` is read for its boxed presses' reconciliation pairs (spec-0117).
     if name == "setup_finish" || name == "tick" || LEDGER.iter().any(|p| name.starts_with(p)) {
         "ledger"
@@ -118,6 +120,10 @@ fn class_of(name: &str) -> &'static str {
         "region"
     } else if PLAYED.iter().any(|p| name.starts_with(p)) {
         "played"
+    } else if authored.contains(name) {
+        // The campaign's own function: its lines are rows of the world-write
+        // ledger (`validation/world-writes.json`, spec-0148 §13), not of this.
+        "authored"
     } else if name == "unseen_sweep" {
         // Removes, a tick later, what an unseen hand-off row already took out
         // of every frame's world.
@@ -196,6 +202,23 @@ fn every_placing_line_is_one_row_and_every_row_is_one_line() {
             .or_default() += 1;
     }
 
+    // The campaign's own functions, by the name `functions` keys them by: the
+    // stem of every file under the campaign's `content/function/`.
+    let mut authored: BTreeSet<String> = BTreeSet::new();
+    let mut stack = vec![campaign.join("content/function")];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "mcfunction") {
+                authored.insert(p.file_stem().unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
     let mut counts: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut unclassed = Vec::new();
     let mut lines_held: BTreeSet<(String, String)> = BTreeSet::new();
@@ -204,7 +227,7 @@ fn every_placing_line_is_one_row_and_every_row_is_one_line() {
         if placing_lines.is_empty() {
             continue;
         }
-        let class = class_of(&name);
+        let class = class_of(&name, &authored);
         let c = counts.entry(class).or_default();
         c.0 += 1;
         c.1 += placing_lines.len();

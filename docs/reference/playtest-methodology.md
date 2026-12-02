@@ -41,6 +41,10 @@ eight engine PRs, and the "fix the twin, not just the instance the owner stood
 on" lesson was already written down in round 9. Both were in place while the
 churn continued.
 
+## Where a play's trial stands in the ladder
+
+A play (spec-0147) is a claim that rests on what the campaign's own content does, and the build proves only that the party can get there and reach what it acts on. A **trial** (spec-0149) runs the play on the pinned server by one test body and keeps the verdict in the campaign's `.out/trial-ledger.json`. It is the first rung that starts a server: after a build whose `premises:` line shows an untried premise, `delvec trial` runs the due trials before PackTest and the bot, and the run before a release runs `delvec trial --all` cold. The staging gate refuses an untried or a red premise. A trial is a test from one state; what it does not see — another order, a half-finished attempt, a second member — is the bot's and the owner's. A red trial is repaired in the campaign and never re-run at the same key: an intermittent red is an under-specified test. The engine's own proof is the `gallery trials` job (`tools/ci/check-gallery-trials.py`).
+
 ## What the ladder asserts at a combat encounter
 
 **The machine verifies mechanism. It does not fight, and it makes no claim about
@@ -84,13 +88,13 @@ reading and the clear. A die-retry stage that cannot finish reds on its own
 coverage and does not end the run: suppressing every measurement behind one fight
 is how a ladder learns least from a red.
 
-**Every encounter a world fields is died to in that world.** The stage's coverage has no exemption: an encounter it declined (a governing bonfire never rested at, or a story trigger it could not hold) is red by name in that world, and no other world's run is read in its place. With no checkpoint before the fight, the respawn is the world spawn and the walk back starts there. Where the fight's own bodies may fire a story trigger the world never performs (the kill step's `unattended`), a death would hand the run to that trigger's world, which its own branch run proves; the trial proves the other side of the moment, the party back first, holding still (`NoAI`, tag `dw_retry_held`) every body of each `story_bodies` row whose `waves` names the fight's wave, from its first death to its end, re-taken once a second, its held count read back and a zero refused.
+**Every encounter a world fields is died to in that world.** The stage's coverage has no exemption: an encounter it declined (a governing bonfire never rested at, or a story trigger it could not hold) is red by name in that world, and no other world's run is read in its place. With no checkpoint before the fight, the respawn is the world spawn and the walk back starts there. Where the fight's own bodies may fire a story trigger the world never performs (the kill step's `unattended`), a death would hand the run to that trigger's world, which its own branch run proves; the case proves the other side of the moment, the party back first, holding still (`NoAI`, tag `dw_retry_held`) every body of each `story_bodies` row whose `waves` names the fight's wave, from its first death to its end, re-taken once a second, its held count read back and a zero refused.
 
-**A die-retry trial's verdict reads one server state.** Whether the wave re-engaged and whether the encounter's objective is complete are both read after the re-engage probe settles, from the same chat stream (`harness/src/executor/die-retry.ts`). A body staged away inside the settle can be the wave's last; the server completes the `kill` objective on the tick the live count reaches zero, and a census counts a body through its death animation, so the completion marker arrives ahead of any census that reads the wave empty. `stranded` is nothing standing and the objective still incomplete at that reading.
+**A die-retry case's verdict reads one server state.** Whether the wave re-engaged and whether the encounter's objective is complete are both read after the re-engage probe settles, from the same chat stream (`harness/src/executor/die-retry.ts`). A body staged away inside the settle can be the wave's last; the server completes the `kill` objective on the tick the live count reaches zero, and a census counts a body through its death animation, so the completion marker arrives ahead of any census that reads the wave empty. `stranded` is nothing standing and the objective still incomplete at that reading.
 
 **A walk off the path meets a re-seated wave before it starts.** The death loop's
 approach to a volume and its walk back to the stake are no legs the compiler
-measured, and the deaths before each (the die-retry stage's, then the trial's own)
+measured, and the deaths before each (the die-retry stage's, then the case's own)
 have put back every `respawns_on_rest` wave. Before either walks, every such wave this
 run cleared in an earlier seating than the one in force, nearest the bot first and
 with the anchor's chunk held, is asked of its census; one something of which
@@ -838,7 +842,7 @@ Rules 1–7 govern gates, which answer by themselves. A round also produces
 fight too hard — and a judgement is bounded twice: by the artifact, and by
 whatever took the picture. Only the first is worth recording.
 
-The two are separable and the separation is cheap. Trial 0001 answered R1
+The two are separable and the separation is cheap. Study 0001 answered R1
 `partial` for its second run and, in the same section, recorded that the shot set
 was four fixed 45° orbits with no square-on elevation of any face, and that this
 "alone is the whole of R1's `partial`". Both statements are true and three
@@ -847,7 +851,7 @@ square-on from the same delivered bytes with an aimed camera, the answer is
 `yes`: the record understated its own result, and the number that was wrong was
 the headline one.
 
-**Obligation.** Every judged verdict in a round or trial record carries, beside
+**Obligation.** Every judged verdict in a round or study record carries, beside
 the verdict, one of two declarations:
 
 - **artifact-bound** — the instrument could frame the thing being judged, and
@@ -859,9 +863,9 @@ the verdict, one of two declarations:
   yet. An instrument-bound verdict is re-taken when its blocker closes; it is
   never left standing as though it were about the artifact.
 
-`tools/ci/check-trial-verdicts.py` enforces this over `docs/trials/`, in the docs
+`tools/ci/check-study-verdicts.py` enforces this over `docs/studies/`, in the docs
 job. It enumerates the entry points rather than trusting a checklist — every
-trial record, every `## Run N — result` section in it, every rubric row that
+study record, every `## Run N — result` section in it, every rubric row that
 carries a bolded verdict — so a record cannot gain a run, or an answer, without
 gaining the declaration. It reds three ways: a verdict with no declaration, an
 `instrument-bound` declaration that names no blocker, and a record whose rubric

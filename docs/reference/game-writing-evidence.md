@@ -277,7 +277,7 @@ not a guarantee.
   quote it). The obliqueness is in what the world withholds, not in how a
   prompt is worded.
 
-## 7. Who writes the Chinese — blind trial
+## 7. Who writes the Chinese — a blind test
 
 The question: with the rules of game-writing.md in hand, does the writer of the
 Chinese matter more than the rules? Measured once, blind.

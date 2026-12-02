@@ -1,12 +1,12 @@
-# Trial 0003 — Halgrave, whole
+# Study 0003 — Halgrave, whole
 
-The subject is the question the first two trials walked up to and neither could
+The subject is the question the first two studies walked up to and neither could
 ask: **given a finished story and eight independently designed, independently
 reviewed zone prefabs, can an authoring agent compose them — plus the
 connecting and decorative pieces the whole needs — into one complete, handsome,
 coherent castle?**
 
-Trial 0001 measured whether one recognisable building could be stated. Trial
+Study 0001 measured whether one recognisable building could be stated. Study
 0002 measured whether a playable one could. Both were single programs designed
 as wholes. This one measures composition: eight parts, each designed against
 its own reference by a run that never saw the others, becoming one place that
@@ -24,7 +24,7 @@ constant nothing checks.
 run may change them.** The material handed to the agent may be corrected
 between runs where the ladder in §Attribution attributes a failure to it, and
 every correction is recorded in the run's own row; the rubric and the F-rows
-never move. A brief-only record is held red by `check-trial-verdicts` until
+never move. A brief-only record is held red by `check-study-verdicts` until
 its first run's rubric lands, by design — the red is the gate saying "brief,
 not result".
 
@@ -60,7 +60,7 @@ not result".
 > Deliver: the program and its manifest entry; every gate transcript with its
 > binding counts; a double-expansion determinism check; the render set,
 > including named square-on elevations of the identity faces and a cutaway
-> section; and the decision log this trial's §Attribution names. A zone that
+> section; and the decision log this study's §Attribution names. A zone that
 > cannot supply what the whole requires, with its params bound and its box
 > honest, is a **finding stated in the fixed formula** — "Zk cannot supply X;
 > its program lacks Y; the nearest workaround is Z" — and that finding is
@@ -75,7 +75,7 @@ not result".
   through `delve-grammar list` / `show`, and the tools' own `--help`.
 - `docs/specs/spec-0040-map-composition.md`. The method is prescribed, not
   under discovery; withholding the prescription would manufacture failures
-  this trial would then misattribute to the model.
+  this study would then misattribute to the model.
 - The campaign's design tree on its development branch: the story documents,
   `map-brief.md`, `map-zones.md`, the five reference views and their prompts,
   the eight zone programs, `zones.json`, the generation record, the zone
@@ -83,12 +83,12 @@ not result".
 
 **Not** `crates/**` — the sandbox is arranged so the sources are absent rather
 than merely forbidden — and not this record beyond the brief block above. The
-trial measures what an authoring agent can do from the material an authoring
+study measures what an authoring agent can do from the material an authoring
 agent actually has.
 
 ## Why this brief and not another
 
-Per demand, whether the vocabulary already names it — so the trial cannot fail
+Per demand, whether the vocabulary already names it — so the study cannot fail
 merely for lack of a word, and so a failure lands on the right bucket:
 
 | Demand | Named by |
@@ -102,7 +102,7 @@ merely for lack of a word, and so a failure lands on the right bucket:
 | one sea at one level | a fluid role filled to one param's height; a contained sea already judges green in the shore zone |
 | photograph the identity faces | `delve-render piece --view name=…,face=…[,cutaway=true]`, which frames a tiled zone |
 
-What is genuinely under test, and these are the clauses the trial exists for:
+What is genuinely under test, and these are the clauses the study exists for:
 
 1. Whether `include` + per-call-site `bind` reaches **everything** a whole
    must set, at eight-zone scale — the surface has been exercised at two and
@@ -112,7 +112,7 @@ What is genuinely under test, and these are the clauses the trial exists for:
 3. Whether one map contract can classify eight included programs' regions and
    carry closure, edge proofs and reachability across every seam — the
    checker's obligations have never bound at map scale.
-4. Trial 0002's transferable number, one scale up: how many of the ten seams
+4. Study 0002's transferable number, one scale up: how many of the ten seams
    line up by construction, and how many by a constant nothing checks.
 5. What the parts, which predate spec-0040, fail to owe the whole under its
    §4 part obligations — missing params, missing contracts, hard-coded datums,
@@ -161,7 +161,7 @@ Each row names the count that proves it examined something.
 | F8 | R1 is `no`, or any R2 fact disagrees in the delivered geometry | the shots and the byte-level re-derivation |
 
 Success is the absence of every row, with R1 at `yes` or `partial`; the
-trial's answer to its question is R1–R3 jointly, and R4–R6 are the deliverable
+study's answer to its question is R1–R3 jointly, and R4–R6 are the deliverable
 whatever the answer is.
 
 ## Attribution — how a failure lands on one of four causes
@@ -170,7 +170,7 @@ A failed composition means one of four different things, with four different
 consequences: the **model** could not do it (try a different tier), the
 **brief** was underspecified or misleading (rewrite the material), the
 **language** cannot express it (an engine spec), the **library** has no piece
-or a deficient piece for it (a prefab round). A trial that cannot tell them
+or a deficient piece for it (a prefab round). A study that cannot tell them
 apart produces an opinion. The distinction is forced by evidence the run is
 instrumented to record, then adjudicated by probe — never argued from the
 result alone.
@@ -200,7 +200,7 @@ result alone.
    - *Claimed language gap*: the planner (or a second agent that cannot see
      the run's work) attempts the minimal program stating X against the same
      pinned grammar version. Expressible → reclassified **model**. Not →
-     **language**, recorded with its nearest workaround; both prior trials
+     **language**, recorded with its nearest workaround; both prior studies
      killed one "impossible" apiece this way, which is why the probe is
      mandatory.
    - *Claimed library gap*: the recorded corpus listing is re-checked. Piece
@@ -229,7 +229,7 @@ marked *named* cannot be a vocabulary failure. Language vs library: a
 could make but only by re-authoring a designed part is library. Two causes
 compounding is recorded as two findings, not averaged.
 
-## Scope limit — what this trial cannot measure
+## Scope limit — what this study cannot measure
 
 **The artifact is looked at, not walked.** The compiler refuses tile-set
 metadata (`DW0346` names the queued placement work), and the whole map
@@ -238,14 +238,14 @@ server, no bot run, no relight, and no playtest of the composed whole. This
 is a stated limit, not a workaround target: the run must not attempt the
 placement capability, which is scheduled elsewhere.
 
-Therefore this trial **can** establish: that the composition expands, holds
+Therefore this study **can** establish: that the composition expands, holds
 its contract — closure across seams, proven rises, a walk from the sand to
 the belfry — and reads as one place in the render set. It **cannot**
 establish: what the seams feel like to walk; lighting as experienced (the
-lighting tool cannot read a tile-set manifest — both prior trials recorded
+lighting tool cannot read a tile-set manifest — both prior studies recorded
 it); the belfry's actual view at eye level; encounter staging; or anything a
 playtest is for. The route proof is existence, not experience. A verdict that
-depends on any of these is out of this trial's reach and is not asked.
+depends on any of these is out of this study's reach and is not asked.
 
 Two further bounds. Composed zones re-draw their weighted mixes (the draw
 stream is sequential — spec-0040 §1.4), so the per-zone accepted renders
@@ -253,7 +253,7 @@ certify geometry, palette and distribution but not texture bytes; the
 composed review is the appearance authority, and it looks specifically for
 the two known re-texture risks — a loud mix member clumping under the new
 draw, and an identity-carrying role landing its wrong member on one small
-visible face. And the trial does not measure the map program's cost of
+visible face. And the study does not measure the map program's cost of
 maintenance across later campaign rounds; R5's constant count is the proxy
 and is recorded as a number, not a verdict.
 
@@ -263,9 +263,9 @@ and is recorded as a number, not a verdict.
 |---|---|---|
 | unbound | a contract green that examined no cells | every F-row names its count; the checker itself reds zero bindings on closure, edge proof and reachability; F1's prefix count and F4's edge floor are stated minimums |
 | unfenced | a map document below `1.5.0` silently ignoring its include list | the loader refuses an unresolved include by name and validates each composed document against its declared version; the record quotes the version line |
-| unemitted | judging a program that never expanded | every gate runs inside `expand`; export writes tiles only on green; the planner re-runs every recorded command on the delivered bytes before any verdict is written (the claim-audit obligation both prior trials carry) |
-| UNRUN | the whole trial protocol living in this doc | the map's `zones.json` entry binds it to the campaign branch's zone-audit workflow on every push and pull request — after the trial, the composition is re-judged whether anyone remembers; inside the trial, no verdict is recorded before the re-run above |
-| one-directional | a rise check that only catches drift one way | edge proofs assert `rise` by equality; the datum demo is red **and** green, both transcripts required; F6's threshold moves in the direction that historically happens (trial 0001's two artifacts each measured **zero** reachable cells above the ground band) |
+| unemitted | judging a program that never expanded | every gate runs inside `expand`; export writes tiles only on green; the planner re-runs every recorded command on the delivered bytes before any verdict is written (the claim-audit obligation both prior studies carry) |
+| UNRUN | the whole study protocol living in this doc | the map's `zones.json` entry binds it to the campaign branch's zone-audit workflow on every push and pull request — after the study, the composition is re-judged whether anyone remembers; inside the study, no verdict is recorded before the re-run above |
+| one-directional | a rise check that only catches drift one way | edge proofs assert `rise` by equality; the datum demo is red **and** green, both transcripts required; F6's threshold moves in the direction that historically happens (study 0001's two artifacts each measured **zero** reachable cells above the ground band) |
 | unsecured opt-out | three hatches exist | a zone cannot be marked out of the composition — the design of record places all eight, so the object decides, not the author; the exclusions record is inversion-shaped (exact codes, still judged) and **the run may not add an entry** — a new capability gap goes through the ladder as a finding instead; an `instrument-bound` verdict must name a blocker reproducible against the tool alone, without the artifact — a defect of the artifact cannot supply that — and no machine row may be declared instrument-bound |
 
 ## What is recorded, per run
@@ -275,7 +275,7 @@ with every binding count; the double-expansion comparison; the shots and shot
 manifest, elevations named; the decision log, corpus transcript and refusal
 transcripts; the part-debt list; the six rubric answers with instrument
 bounds; and the planner's re-derivation of every factual claim from the
-delivered bytes, in the claim-audit form the prior trials fixed.
+delivered bytes, in the claim-audit form the prior studies fixed.
 
 ## Run 0 — result
 
@@ -358,7 +358,7 @@ thing", for all three.
 | Z1 and Z2 cannot mate by declared faces (north face out, west face in; one shared plane can never be both) | **unattributed — language or library** | fixable either by a face-adaptation construct or by a part obligation that declared ways in and out be co-axial with the route; which is right is a design ruling, not an evidence question. The map-built corridor workaround exists and is a `via` volume, not a mating |
 | — | **model: nothing** | no failed criterion lacks a decision-log entry; every claimed gap survived its probe; the tier-retry trigger never fires. Verified, not accepted: the judge re-checked each claimed impossibility against the documented surface rather than trusting the log |
 
-### Findings about the trial's and the repository's own machinery
+### Findings about the study's and the repository's own machinery
 
 - **spec-0040 §3/AC1's binding mechanism does not exist.** A `composition`
   block in `zones.json` binds nothing; the audit calls the map "a program

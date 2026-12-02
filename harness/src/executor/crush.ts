@@ -5,8 +5,8 @@ import {
   atSeat,
   crushDueAt,
   governingSeats,
-  openCrushTrial,
-  type CrushTrial,
+  openCrushCase,
+  type CrushCase,
 } from "../crush-death.ts";
 import {
   bodyInVolume,
@@ -84,19 +84,19 @@ export const methods = {
     );
   },
 
-  /** Every crush trial this run made, and what it observed. */
-  crushTrialsMade(this: MineflayerExecutor): readonly CrushTrial[] {
-    return this.crushTrials;
+  /** Every crush case this run made, and what it observed. */
+  crushCasesMade(this: MineflayerExecutor): readonly CrushCase[] {
+    return this.crushCases;
   },
 
-  /** Arm the crush trials at the critical path's step boundaries. */
+  /** Arm the crush cases at the critical path's step boundaries. */
   armCrushOnPath(this: MineflayerExecutor): void {
     this.crushOnPath = true;
   },
 
   /**
    * The crush gates due at the boundary after exported step `index`: not yet
-   * tried, and due by {@link crushDueAt}. Reachability is asked by the trial.
+   * tried, and due by {@link crushDueAt}. Reachability is asked by the case.
    */
   crushGatesDue(this: MineflayerExecutor, index: number): CrushGate[] {
     const plan = this.deathPlan;
@@ -108,7 +108,7 @@ export const methods = {
    * Every crush gate no step boundary walked, after the proven path; `boundary`
    * is the path's last exported step. A gate that cannot be reached here is
    * that gate's failure, never a skip. A gate the build names a boundary for is
-   * never walked here: its trial is recorded as abandoned at the boundary the
+   * never walked here: its case is recorded as abandoned at the boundary the
    * run did not walk it at.
    */
   async runCrushDeaths(this: MineflayerExecutor, boundary: number): Promise<void> {
@@ -119,16 +119,16 @@ export const methods = {
     try {
       for (const g of plan.crushGates) {
         if (this.crushTried.has(g.id)) continue;
-        if (g.trialAt !== undefined) {
+        if (g.caseAt !== undefined) {
           this.crushTried.add(g.id);
-          const trial = openCrushTrial(g, g.trialAt, `after step ${g.trialAt}`);
-          trial.abandoned =
-            `the build names the boundary after step ${g.trialAt} for this death, and the run ` +
+          const deathCase = openCrushCase(g, g.caseAt, `after step ${g.caseAt}`);
+          deathCase.abandoned =
+            `the build names the boundary after step ${g.caseAt} for this death, and the run ` +
             `never walked it there`;
-          this.crushTrials.push(trial);
+          this.crushCases.push(deathCase);
           continue;
         }
-        await this.crushTrial(plan, g, boundary, "after the critical path");
+        await this.crushCase(plan, g, boundary, "after the critical path");
       }
       if (this.death !== undefined) await this.recoverFromDeath();
     } finally {
@@ -142,13 +142,13 @@ export const methods = {
    * read where the death happened and where the respawn put the party, against
    * the seats that govern a death at this boundary ({@link governingSeats}).
    *
-   * At the boundary the build names (`trialAt`) the walk goes to the mouth the
-   * build names (`trialMouth`); nothing is probed, and a walk that falls short
-   * is the trial's failure. After the path, for a gate the build names no
+   * At the boundary the build names (`caseAt`) the walk goes to the mouth the
+   * build names (`caseMouth`); nothing is probed, and a walk that falls short
+   * is the case's failure. After the path, for a gate the build names no
    * boundary for, the first mouth the pathfinder reaches is walked to, and a
    * gate none of whose mouths can be reached is recorded as abandoned.
    */
-  async crushTrial(
+  async crushCase(
     this: MineflayerExecutor,
     plan: DeathPlan,
     gate: CrushGate,
@@ -168,10 +168,10 @@ export const methods = {
       );
       if (verdict.kind !== "open") {
         this.crushTried.add(gate.id);
-        const trial = openCrushTrial(gate, boundary, at);
-        if (verdict.kind === "shut") trial.notLiveAtTrial = verdict.why;
-        else trial.abandoned = `whether the gate's clock still runs could not be read — ${verdict.why}`;
-        this.crushTrials.push(trial);
+        const deathCase = openCrushCase(gate, boundary, at);
+        if (verdict.kind === "shut") deathCase.notLiveAtCase = verdict.why;
+        else deathCase.abandoned = `whether the gate's clock still runs could not be read — ${verdict.why}`;
+        this.crushCases.push(deathCase);
         return;
       }
     }
@@ -181,19 +181,19 @@ export const methods = {
     // gallery the inner door's near mouth is a sealed vestibule, and a cell two
     // away from it lies on the other side of its wall.
     const others = plan.crushGates.filter((g) => g.id !== gate.id).map((g) => g.region);
-    const named = gate.trialMouth;
+    const named = gate.caseMouth;
     const approach =
       named !== undefined
         ? gate.approaches.find((a) => sameCell(a.mouth, named))
         : gate.approaches.find((a) => this.reachableFromHere(a.mouth, 0, [gate.region], others));
     this.crushTried.add(gate.id);
-    const trial = openCrushTrial(gate, boundary, at);
-    this.crushTrials.push(trial);
-    trial.expectedSeats = governingSeats(plan.seats, boundary).map(
+    const deathCase = openCrushCase(gate, boundary, at);
+    this.crushCases.push(deathCase);
+    deathCase.expectedSeats = governingSeats(plan.seats, boundary).map(
       (i) => `${plan.seats[i]!.label} [${plan.seats[i]!.cell.join(", ")}]`,
     );
     if (approach === undefined) {
-      trial.abandoned =
+      deathCase.abandoned =
         gate.approaches.length === 0
           ? "the build lists no side a body can step into the gate from"
           : `none of its ${gate.approaches.length} mouth(s) ` +
@@ -201,11 +201,11 @@ export const methods = {
             `reached from [${(this.feetCell() ?? []).join(", ")}]`;
       return;
     }
-    trial.approach = approach;
+    deathCase.approach = approach;
     process.stderr.write(
       `[crush] ${gate.id} ${at}: walking to the mouth [${approach.mouth.join(", ")}] to stand ` +
         `in [${approach.stand.join(", ")}] on the closing tick; a death here returns the party ` +
-        `to ${trial.expectedSeats.join(" or ")}\n`,
+        `to ${deathCase.expectedSeats.join(" or ")}\n`,
     );
     const deathsBefore = this.deathSeq;
     this.crushApproachRegion = gate.region;
@@ -223,19 +223,19 @@ export const methods = {
       }
     })();
     if (this.deathSeq !== deathsBefore) {
-      trial.abandoned = `the bot died on the walk to the mouth, at ${
+      deathCase.abandoned = `the bot died on the walk to the mouth, at ${
         this.lastDeath?.position ? `[${this.lastDeath.position.join(", ")}]` : "?"
       }`;
       return;
     }
     if (fault !== undefined) {
-      trial.abandoned = fault.why;
+      deathCase.abandoned = fault.why;
       return;
     }
     const tg = asTimedGate(gate);
     const observed = await this.waitForGateWindow([tg], approach.mouth, approach.stand);
     if (!observed) {
-      trial.abandoned = "the gate's closed→open edge could not be observed from its mouth";
+      deathCase.abandoned = "the gate's closed→open edge could not be observed from its mouth";
       return;
     }
     // In, and held. The hold is raw control (the timed-gate machinery's own
@@ -244,7 +244,7 @@ export const methods = {
     try {
       while (this.deathSeq === deathsBefore && Date.now() < deadline) {
         const feet = this.feetCell();
-        if (feet !== undefined && insideGate(feet, tg)) trial.enteredRegion = true;
+        if (feet !== undefined && insideGate(feet, tg)) deathCase.enteredRegion = true;
         const p = bot.entity.position;
         const dx = approach.stand[0] + 0.5 - p.x;
         const dz = approach.stand[2] + 0.5 - p.z;
@@ -263,10 +263,10 @@ export const methods = {
     } finally {
       bot.clearControlStates();
     }
-    trial.died = this.deathSeq > deathsBefore;
-    if (!trial.died) {
+    deathCase.died = this.deathSeq > deathsBefore;
+    if (!deathCase.died) {
       process.stderr.write(
-        `[crush] ${gate.id}: ${trial.enteredRegion ? "stood in the closing cells and is alive" : "never got into the closing cells"}\n`,
+        `[crush] ${gate.id}: ${deathCase.enteredRegion ? "stood in the closing cells and is alive" : "never got into the closing cells"}\n`,
       );
       // A body the closing edge spared is shut inside the fill. It waits for the
       // next window and steps back out onto the mouth, so the path goes on from
@@ -275,29 +275,29 @@ export const methods = {
       return;
     }
     const pos = (this.death ?? this.lastDeath)?.position;
-    trial.deathPos = pos ? ([...pos] as unknown as Vec3Tuple) : undefined;
-    trial.credited = trial.deathPos !== undefined && bodyInVolume(trial.deathPos, gate.region);
-    if (trial.deathPos !== undefined && bodyInVolume(trial.deathPos, gate.region)) {
-      trial.enteredRegion = true;
+    deathCase.deathPos = pos ? ([...pos] as unknown as Vec3Tuple) : undefined;
+    deathCase.credited = deathCase.deathPos !== undefined && bodyInVolume(deathCase.deathPos, gate.region);
+    if (deathCase.deathPos !== undefined && bodyInVolume(deathCase.deathPos, gate.region)) {
+      deathCase.enteredRegion = true;
     }
     await this.recoverFromDeath();
     const p = bot.entity?.position;
-    trial.respawnPos = p ? [p.x, p.y, p.z] : undefined;
-    if (trial.respawnPos !== undefined) {
-      const seat = seatAtRespawn(plan.seats, trial.respawnPos);
-      trial.respawnSeat = seat === undefined ? undefined : plan.seats[seat]!.label;
-      const respawn = trial.respawnPos;
-      trial.respawnedAtGoverning = governingSeats(plan.seats, boundary).some((i) =>
+    deathCase.respawnPos = p ? [p.x, p.y, p.z] : undefined;
+    if (deathCase.respawnPos !== undefined) {
+      const seat = seatAtRespawn(plan.seats, deathCase.respawnPos);
+      deathCase.respawnSeat = seat === undefined ? undefined : plan.seats[seat]!.label;
+      const respawn = deathCase.respawnPos;
+      deathCase.respawnedAtGoverning = governingSeats(plan.seats, boundary).some((i) =>
         atSeat(respawn, plan.seats[i]!),
       );
     }
     process.stderr.write(
       `[crush] ${gate.id}: died at ${
-        trial.deathPos ? `[${trial.deathPos.map((n) => n.toFixed(2)).join(", ")}]` : "?"
-      } (${trial.credited ? "in" : "OUTSIDE"} the closing cells); respawned at ${
-        trial.respawnPos ? `[${trial.respawnPos.map((n) => n.toFixed(2)).join(", ")}]` : "?"
-      } (${trial.respawnSeat ?? "no declared seat"}) — ${
-        trial.respawnedAtGoverning ? "the governing seat" : "NOT the governing seat"
+        deathCase.deathPos ? `[${deathCase.deathPos.map((n) => n.toFixed(2)).join(", ")}]` : "?"
+      } (${deathCase.credited ? "in" : "OUTSIDE"} the closing cells); respawned at ${
+        deathCase.respawnPos ? `[${deathCase.respawnPos.map((n) => n.toFixed(2)).join(", ")}]` : "?"
+      } (${deathCase.respawnSeat ?? "no declared seat"}) — ${
+        deathCase.respawnedAtGoverning ? "the governing seat" : "NOT the governing seat"
       }\n`,
     );
   },

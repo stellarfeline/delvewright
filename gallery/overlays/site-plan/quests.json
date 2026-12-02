@@ -1,6 +1,17 @@
 {
   "campaign_id": "gallery",
   "content": {
+    "frames": [
+      {
+        "function": "dais/drift",
+        "note": "The dais is scenery nobody walks: the frame is the whole place, by its id.",
+        "within": [
+          {
+            "place": "node/dais"
+          }
+        ]
+      }
+    ],
     "quests": [
       {
         "cast": {
@@ -287,6 +298,16 @@
                 "verb": "opens"
               },
               "type": "open-gate"
+            }
+          ],
+          "obj/reach-the-end": [
+            {
+              "function": "dais/drift",
+              "type": "run"
+            },
+            {
+              "function": "dais/offer",
+              "type": "run"
             }
           ]
         },

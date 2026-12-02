@@ -57,7 +57,7 @@ export interface FoundDrop {
  * step's anchor cell (its centre) first, then every position the server last
  * read a body of the dropping wave standing at — a drop lies where the body
  * FELL, and a body that fled the anchor (a struck hen, a wave left alone
- * through a die-retry trial) falls where it fled to.
+ * through a die-retry case) falls where it fled to.
  */
 export function nearestDropOf(
   drops: Iterable<SeenDrop>,

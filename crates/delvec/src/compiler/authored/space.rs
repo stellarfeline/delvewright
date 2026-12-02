@@ -389,6 +389,30 @@ impl Account {
             .collect()
     }
 
+    /// **Every box a `run` of `function` can lay a block in**, whatever its
+    /// date: the boxes of every read write it reaches by any call, and of
+    /// every frame declared for a function it reaches. The `run` is a
+    /// write's sixth spelling (spec-0148 §4.2), so a reader that asks what a
+    /// bundle can lay asks this beside [`crate::compiler::plan::effect_writes`].
+    pub fn boxes_under_run(&self, function: &str) -> Vec<([i32; 3], [i32; 3])> {
+        let Some(reached) = self.reach.get(function) else {
+            return Vec::new();
+        };
+        let mut out: Vec<([i32; 3], [i32; 3])> = self
+            .writes
+            .iter()
+            .filter(|w| reached.contains(&w.function))
+            .flat_map(|w| w.writes.iter().map(|(r, _, _)| *r))
+            .collect();
+        out.extend(
+            self.declared
+                .iter()
+                .filter(|f| reached.contains(&f.function))
+                .flat_map(|f| f.boxes.iter().copied()),
+        );
+        out
+    }
+
     /// Every read write no `run` reaches, in a function something else
     /// enters (an advancement's reward, an enchantment's `run_function`):
     /// taken to fire or not from world load on.

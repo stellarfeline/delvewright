@@ -1,6 +1,6 @@
-"""The instrument-bound verdict gate (`tools/ci/check-trial-verdicts.py`).
+"""The instrument-bound verdict gate (`tools/ci/check-study-verdicts.py`).
 
-The defect this pins: trial 0001 answered R1 `partial` for run 1 and, three
+The defect this pins: study 0001 answered R1 `partial` for run 1 and, three
 paragraphs below the verdict, said the renderer had no camera an author could aim
 and that this "alone is the whole of R1's `partial`". Later rounds cite the
 verdict, not the paragraph. When an aimable camera arrived and the same delivered
@@ -19,25 +19,25 @@ import pathlib
 
 import pytest
 
-SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "ci" / "check-trial-verdicts.py"
+SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "ci" / "check-study-verdicts.py"
 
 
 @pytest.fixture
 def gate(tmp_path, monkeypatch):
-    """The script loaded as a module, re-rooted at an empty synthetic trial tree."""
-    spec = importlib.util.spec_from_file_location("check_trial_verdicts", SCRIPT)
+    """The script loaded as a module, re-rooted at an empty synthetic study tree."""
+    spec = importlib.util.spec_from_file_location("check_study_verdicts", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
-    trials = tmp_path / "docs" / "trials"
-    trials.mkdir(parents=True)
+    studies = tmp_path / "docs" / "studies"
+    studies.mkdir(parents=True)
     monkeypatch.setattr(module, "ROOT", tmp_path)
-    monkeypatch.setattr(module, "TRIALS", trials)
+    monkeypatch.setattr(module, "STUDIES", studies)
     return module
 
 
 def write(gate, name, text):
-    path = gate.TRIALS / name
+    path = gate.STUDIES / name
     path.write_text(text, encoding="utf-8")
     return path
 
@@ -60,7 +60,7 @@ def bounds(rows):
 def test_a_complete_record_passes_and_the_counts_split_by_kind(gate, capsys):
     write(
         gate,
-        "trial-0001-x.md",
+        "study-0001-x.md",
         RUBRIC
         + bounds(
             [
@@ -86,7 +86,7 @@ def test_a_declaration_detached_from_its_table_does_not_declare(gate, capsys):
     standing in for is reported undeclared."""
     write(
         gate,
-        "trial-0001-x.md",
+        "study-0001-x.md",
         RUBRIC
         + bounds([("R1 run 0", "artifact-bound", "elevation")])
         + "\n| R2 run 0 | artifact-bound | gate report |\n",
@@ -102,7 +102,7 @@ def test_the_same_declaration_attached_is_a_declaration(gate):
     """The other direction, so the red above is about the blank line alone."""
     write(
         gate,
-        "trial-0001-x.md",
+        "study-0001-x.md",
         RUBRIC
         + bounds(
             [
@@ -115,14 +115,14 @@ def test_the_same_declaration_attached_is_a_declaration(gate):
 
 
 def test_a_judged_verdict_with_no_declaration_reds(gate):
-    write(gate, "trial-0001-x.md", RUBRIC + bounds([("R1 run 0", "artifact-bound", "elevation")]))
+    write(gate, "study-0001-x.md", RUBRIC + bounds([("R1 run 0", "artifact-bound", "elevation")]))
     assert gate.main() == 1  # R2 run 0 is judged and undeclared
 
 
 def test_instrument_bound_without_a_named_blocker_reds(gate):
     write(
         gate,
-        "trial-0001-x.md",
+        "study-0001-x.md",
         RUBRIC
         + bounds(
             [
@@ -137,7 +137,7 @@ def test_instrument_bound_without_a_named_blocker_reds(gate):
 def test_a_declaration_with_no_instrument_named_reds(gate):
     write(
         gate,
-        "trial-0001-x.md",
+        "study-0001-x.md",
         RUBRIC
         + bounds(
             [
@@ -152,7 +152,7 @@ def test_a_declaration_with_no_instrument_named_reds(gate):
 def test_a_declaration_for_a_verdict_nobody_judged_reds(gate):
     write(
         gate,
-        "trial-0001-x.md",
+        "study-0001-x.md",
         RUBRIC
         + bounds(
             [
@@ -173,7 +173,7 @@ def test_a_reformatted_rubric_reds_on_its_own_zero_binding(gate, capsys):
     """
     write(
         gate,
-        "trial-0001-x.md",
+        "study-0001-x.md",
         "## Run 0 — result\n\nR1: **yes**\nR2: **no**\n\n" + bounds([]),
     )
     assert gate.main() == 1
@@ -183,7 +183,7 @@ def test_a_reformatted_rubric_reds_on_its_own_zero_binding(gate, capsys):
 def test_a_record_with_no_run_section_reds(gate):
     write(
         gate,
-        "trial-0001-x.md",
+        "study-0001-x.md",
         "| # | Question | Answer |\n|---|---|---|\n| R1 | Reads? | **yes** |\n",
     )
     assert gate.main() == 1
@@ -194,7 +194,7 @@ def test_every_run_of_a_multi_run_record_owes_its_own_declaration(gate):
     two_runs = RUBRIC + "\n## Run 1 — result\n\n" + RUBRIC.split("\n", 2)[2]
     write(
         gate,
-        "trial-0001-x.md",
+        "study-0001-x.md",
         two_runs
         + bounds(
             [
@@ -207,6 +207,12 @@ def test_every_run_of_a_multi_run_record_owes_its_own_declaration(gate):
     assert gate.main() == 1  # R2 run 1 rode in undeclared
 
 
-def test_an_empty_trials_directory_passes_rather_than_asserting_coverage(gate, capsys):
+def test_an_empty_studies_directory_passes_rather_than_asserting_coverage(gate, capsys):
     assert gate.main() == 0
-    assert "0 trial record(s)" in capsys.readouterr().out
+    assert "0 study record(s)" in capsys.readouterr().out
+
+
+def test_an_absent_studies_directory_is_a_refusal(gate, capsys):
+    gate.STUDIES.rmdir()
+    assert gate.main() == 1
+    assert "docs/studies/ absent" in capsys.readouterr().out

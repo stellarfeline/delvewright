@@ -107,7 +107,7 @@ The book's own testing recipe produces *"one `.profraw` for each test binary"* a
 - It sets `RUSTC_WRAPPER` by default (`--no-rustc-wrapper` disables); a host that already uses a wrapper (`sccache` on the remote build machine) runs it with `RUSTC_WRAPPER=` empty.
 - Licence: Apache-2.0 OR MIT. Install floor rustc 1.87. Current stable release on crates.io: `0.9.1`.
 
-### 2.4 Per-test attribution **[authored on §2.1 and §2.3; trial in §6]**
+### 2.4 Per-test attribution **[authored on §2.1 and §2.3; measured in §6]**
 
 Nothing in the rustc book or the wrapper's README attributes coverage to one test. Two constructions give it; both are built from cited parts.
 
@@ -179,7 +179,7 @@ rustc's PR CI is *"relatively short (~40 minutes)"* because *"it would take too 
 
 **Authored on the above.** This project's rule is stronger than rustc's (every CI job is a required check on every PR; a scheduled workflow is never a gate), so the whole suite is the PR gate and must fit a PR's patience. The one lever rustc and cargo both pull — a wall-clock bound on the job — is one this repository's `rust` family does not pull: no job, run or test of it carries a time bound of its own (spec-0126 §5); GitHub's job limit is the only one it meets.
 
-## 6. Trial: the instruments on this tree **[authored, measured]**
+## 6. Measured: the instruments on this tree **[authored, measured]**
 
 Run on the remote build machine (16 cores) against `main` at `7d4a1a80d`, toolchain `1.97.1`, `cargo-llvm-cov 0.9.1` installed with `cargo install --locked`, `RUSTC_WRAPPER=` (empty, so sccache does not chain) and `CARGO_INCREMENTAL=0`, over the `delvewright-dsl` crate only. The commands are the ones §2.3 and §2.4 name; the readings are in the body of the commit that lands this page.
 

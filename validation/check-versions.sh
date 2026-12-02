@@ -123,6 +123,15 @@ want_in "toolserver digest -> compose" "$TOOL_DIGEST" "$COMPOSE"
 # a server is started beside it.
 want_in "pack server -> compose" "$PACK_SERVER_REF" "$COMPOSE"
 want_in "pack server -> playtest-server.sh" "$PACK_SERVER_REF" "$ROOT/tools/creator/playtest-server.sh"
+
+echo "== Trial instrument (spec-0149 §8) =="
+# A trial's verdict is keyed by the instrument it ran on, named by content in
+# `compiler::trial::INSTRUMENT`; each of its four pins is the manifest's.
+TRIAL_RS="$ROOT/crates/delvec/src/compiler/trial/mod.rs"
+want_in "MC version -> trial instrument"         "minecraft: \"$MC_VERSION\""             "$TRIAL_RS"
+want_in "server jar sha256 -> trial instrument"  "server_jar_sha256: \"$SERVER_SHA256\""  "$TRIAL_RS"
+want_in "toolserver digest -> trial instrument"  "toolserver_image: \"$TOOL_DIGEST\""     "$TRIAL_RS"
+want_in "packtest version -> trial instrument"   "packtest: \"$PACKTEST_VERSION\""        "$TRIAL_RS"
 # ...and the Fabric LAUNCHER by name. Left at itzg's `LATEST` default this
 # is a meta.fabricmc.net request on every boot of an already-provisioned image — six
 # per `tier 2` run, each its own chance to red a required check.

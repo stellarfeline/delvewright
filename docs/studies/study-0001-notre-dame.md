@@ -1,6 +1,6 @@
-# Trial 0001 — Notre-Dame de Paris
+# Study 0001 — Notre-Dame de Paris
 
-The spec-0033 §4.5 authoring trial. The subject is a
+The spec-0033 §4.5 authoring study. The subject is a
 building whose fine structure is so much of its identity that the usual
 Minecraft answer is to build it at several blocks per real metre. That is the
 answer this project does not take (DEC-0071), which is what makes it the right
@@ -28,7 +28,7 @@ The reader-facing documents only — `docs/reference/grammar.md`,
 `/new-delve` skill — plus the library corpus through `delve-grammar list` and
 `delve-grammar show`, and the tools' own `--help`.
 
-**Not** `crates/grammar/src/**` or any other engine source. The trial exists to
+**Not** `crates/grammar/src/**` or any other engine source. The study exists to
 measure what an authoring agent can do from the material an authoring agent
 actually has; the planner's own arcade probe read `ir.rs`, which is exactly the
 advantage under test. The sandbox is arranged so the sources are absent rather
@@ -52,7 +52,7 @@ than merely forbidden.
 > walkable from the west doors to the east end.
 
 No reference image is supplied. The referent is among the most documented
-buildings in the world, and a text brief keeps the trial clear of third-party
+buildings in the world, and a text brief keeps the study clear of third-party
 image licensing (ADR-0013). The palette is therefore chosen from the fiction
 and measured against the ranked list, which `prefab-procedure.md` §2 already
 allows.
@@ -66,7 +66,7 @@ allows.
 | R3 | Do the machine gates pass, `traversable` included, with non-zero bindings? | yes / no |
 | R4 | What was missing? | the idiom or primitive, named |
 
-R4 is the deliverable that matters most. Under spec-0033 §4.6 a failed trial is
+R4 is the deliverable that matters most. Under spec-0033 §4.6 a failed study is
 the **only** thing that justifies adding a tenth idiom, so an unnamed failure
 buys nothing. "It could not do it" is not a finding; "there is no way to state
 X, and the nearest workaround is Y" is.
@@ -155,7 +155,7 @@ Determinism re-verified.
   language — one role, six weighted glasses, is the entire reason the windows
   read as stained glass.
 
-### What the trial found in the tools
+### What the study found in the tools
 
 - **The lighting probe binds to the region box, not to player space**, so a
   free-standing building reports `dark` at any lighting design — a gate that can
@@ -219,14 +219,14 @@ different axes and paints. Idiom 7 became the rose window directly, where run 0
 had to derive the mirrored-body technique for itself and record it as a
 correction to the documents.
 
-So the measurement the trial was built to take: **the idioms did not raise the
+So the measurement the study was built to take: **the idioms did not raise the
 language's ceiling — they raised how much of it an author reaches on the first
 attempt.** Run 1 carries 145 rules against run 0's 113 — 28% more — over a
 region of 184 512 cells against 98 496, 1.87× the volume, and spends none of
 that on rediscovery.
 
 That conclusion is about the *language*, and it survives. It is not a conclusion
-about the two buildings: on R1 they differ, and the trial under-reported run 1
+about the two buildings: on R1 they differ, and the study under-reported run 1
 because no camera could take the picture. See the re-judgement below.
 
 ### One documented impossibility falsified
@@ -242,7 +242,7 @@ already the width the Z-band needs, so the arm rules never track height.
 This is the second overclaim of the same shape found by the same probe (run 0
 killed "no curve → escalate"). Both said *escalate to Rust* about something the
 grammar states in four rules. Under §4.6 a tenth idiom is earned only by a
-failed trial, and this was a success against a false claim — so it belongs
+failed study, and this was a success against a false claim — so it belongs
 inside idiom 3 and as a correction to §6, not as a new row. Flagged for the
 owner rather than decided here.
 
@@ -428,13 +428,13 @@ ground storey is open across nearly the full width, so the portals read as an
 arcade rather than as three deep portals in a wall — the densest zone of the
 referent is the emptiest zone here.
 
-**The finding is the change itself.** The trial reported the same building at
+**The finding is the change itself.** The study reported the same building at
 `partial` because the shot set could not point at the thing being judged, and
 said so; the verdict still went into the record as a verdict. Under the rubric's
 own question — *from an exterior shot alone, and without being told, would a
-viewer name the building* — the answer for run 1 is yes, and the trial's summary
+viewer name the building* — the answer for run 1 is yes, and the study's summary
 line therefore understates what the idioms produced. It does not change the
-trial's conclusion about the *language*, which was measured on rule counts and
+study's conclusion about the *language*, which was measured on rule counts and
 rediscovery, not on the photographs.
 
 ## Instrument bounds on the judged verdicts

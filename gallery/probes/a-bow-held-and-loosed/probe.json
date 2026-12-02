@@ -1,0 +1,12 @@
+{
+  "code": "DW1164",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "remove",
+      "path": "/content/plays/1/steps/3/granted"
+    }
+  ],
+  "units": [],
+  "why": "The count's bow draw, held a full second, made performed. No command releases a held use, so no trial can make the input: refused where it is written. It declares no unit."
+}

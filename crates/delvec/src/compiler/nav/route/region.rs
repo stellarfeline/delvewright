@@ -338,14 +338,19 @@ pub(in crate::compiler::nav) fn held_blame_over(
     out
 }
 
-/// The frames a route's `cells` stand in or on, each named in words with its
-/// box (spec-0148 §5.3): the cell itself and the cell below it, as
-/// [`unforced_blame_over`] asks.
+/// The frames a route's `cells` stand in, on or under, each named in words
+/// with its box (spec-0148 §5.3): the cell itself, the cell below it, as
+/// [`unforced_blame_over`] asks, and the cell above it, where a body's head
+/// is — a frame over water walls a swimmer there.
 pub(in crate::compiler::nav) fn frame_blame_over(
     regions: &[UnforcedBox],
     cells: &[[i32; 3]],
 ) -> Vec<String> {
-    unforced_blame_over(regions, cells)
+    let with_heads: Vec<[i32; 3]> = cells
+        .iter()
+        .flat_map(|c| [*c, [c[0], c[1] + 1, c[2]]])
+        .collect();
+    unforced_blame_over(regions, &with_heads)
 }
 
 /// The unforced boxes a route's `cells` stand in or on, each named with the beat that

@@ -2,11 +2,32 @@
 
 ## Contents
 
+- [Trials](#trials)
 - [PackTest and the bot](#packtest-and-the-bot)
 - [The written world](#the-written-world)
 - [Reading the run report](#reading-the-run-report)
 - [Branch runs](#branch-runs)
 - [On a red](#on-a-red)
+
+## Trials
+
+**Mandatory, first, when the build states a play.** A trial runs one play on the pinned server with one test body and keeps the verdict in the campaign's `.out/trial-ledger.json`. Run it when the build's `premises:` line shows an untried premise:
+
+```sh
+EULA=TRUE delvec trial <campaign-dir> --build "$DELVE_OUTPUT" --engine "$DELVEWRIGHT_ENGINE"
+```
+
+Only due trials run; a play whose verdict still matches is kept. Before a release, `--all` runs every one again, cold.
+
+| Exit | Means | Do |
+|---|---|---|
+| `0` | every premise tried | go on to PackTest |
+| `2` | a premise is red | read its row and repair the campaign (*On a red*, and the quest reference's *The campaign's own content*) |
+| `3` | a trial was not judged (`DW1177`, `DW1178`) | the engine's or the machine's, not the play's: read the row; run again only after fixing what it names |
+| `4` | a premise is untried (a narrowed run) | run without `--play` |
+| `1` | refused before anything ran | rebuild, or supply what it names (Docker, `EULA=TRUE`, `--engine`) |
+
+**Reading a row.** `trial play/<id>: red — DW1168 at steps/2: use-item minecraft:axolotl_bucket: then did not hold in its window after this step; the game did not take every input; awaited condition/<id> within 40 tick(s); the server said: condition/<id> did not hold within 40 tick(s) of step 2; the first input the game did not take was step 2's; log <path>` names the code, the step after which the window opened as you wrote it, what was awaited, whether the game took every input (and, in the game's own sentence, the first it did not take) and the server log. An input the game did not take is an observation, not the cause: the outcome may rest on another step. Then `trial binding: …` counts what ran, and `premises: N stated — t tried, x red, u untried`. A red is never cleared by running it again, editing the ledger or `--stage-anyway`: change what the play reads, and the next run tries it.
 
 ## PackTest and the bot
 
@@ -48,7 +69,7 @@ The check must exit 0. A red names every cell the server holds differently from 
 - **A ride is read in `rides[]`.** Every `ride` step the path takes is a row: the vehicle, its kind, the cells ridden, the distance the bot reported and the distance the server saw, where the rider arrived and the cell it left at — or, for a ride that stays aboard for an act done from the seat, `left: false`, which is the proof. A row with `passed: false` names why — the server did not seat the bot, did not take the ride to its last cell, or did not unseat it — and it is the delve's: an obstacle on the medium, a vehicle the bot cannot reach, never the ladder.
 - **A body declared `outrun` is walked beside, not removed.** Every step the path walks while it is loose is a row of the `pursuit` stage: the bot does the step with nothing staged away or healed, reads the body once a second, and the row is red on the body gone (`pursuer_lost`) or no reading (`unread`). A death there is a measurement: the bot respawns, walks the step again from the respawn, and the run counts it; only a death loop — more deaths on one step than its proven route has waypoints — fails the step. The run closes with `[pursuit] n pursued step(s) of N, …; closest approach d; x death(s)`: the deaths are the designer's number to read, not a red. A red `pursuit` row or a death loop is the delve's, read like any other: move the body, the lane or the beat, never the proof.
 - **The ladder does not fight, and says nothing about whether a fight can be won.** `staged_removals` lists every body the HARNESS took out of the delve and why; it is the harness acting, not your delve behaving. Whether the delve is too hard is the owner's hour.
-- Reading one death trial: `respawn_pos` is where the bot actually came back and `at_checkpoint` is derived from it; `returned` is the walk back from exactly there. `re_engaged` and `outcome` are observed ONLY when `returned` — a trial that never got back reads `outcome: unproven`, which means the loop was never in a position to be judged, not that the fight vanished. `kit_kept: false` is a broken world seal, not a difficulty knob. A red `die-retry` is a content bug of the most serious kind: the delve is completable but dying is not safe. Never set `DELVEWRIGHT_DIE_RETRY=0` to get green — the report records a skipped stage as skipped, not as passed.
+- Reading one death case: `respawn_pos` is where the bot actually came back and `at_checkpoint` is derived from it; `returned` is the walk back from exactly there. `re_engaged` and `outcome` are observed ONLY when `returned` — a case that never got back reads `outcome: unproven`, which means the loop was never in a position to be judged, not that the fight vanished. `kit_kept: false` is a broken world seal, not a difficulty knob. A red `die-retry` is a content bug of the most serious kind: the delve is completable but dying is not safe. Never set `DELVEWRIGHT_DIE_RETRY=0` to get green — the report records a skipped stage as skipped, not as passed.
 
 ## Branch runs
 

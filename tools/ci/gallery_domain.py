@@ -98,9 +98,11 @@ GALLERY = REPO / "gallery"
 
 # Beside the stage documents, and never part of a campaign: the committed
 # expected-warnings ledger, the sculpt forms (library assets `gallery-prefabs.py` sculpts into the
-# prefab directory), the overlay set, the refusal probes. A point is the gallery MINUS
-# these, plus at most one of the points inside them.
-NOT_CAMPAIGN = ("baseline", "forms", "overlays", "prefab-generator", "probes")
+# prefab directory), the overlay set, the refusal probes, and `.out/`, where a
+# `delvec trial gallery` run leaves its ledger and logs (gitignored, never a stage
+# document: a copied ledger would be read by a probe's own trial). A point is the
+# gallery MINUS these, plus at most one of the points inside them.
+NOT_CAMPAIGN = (".out", "baseline", "forms", "overlays", "prefab-generator", "probes")
 
 # A point's own manifest — what it declares it binds, or which refusal it
 # demonstrates — is tooling metadata, never a stage document.
@@ -393,6 +395,27 @@ def points(langs: list[str] | None = None, overlay_names: list[str] | None = Non
     out += [(None, lang) for lang in langs if lang != "en"]
     out += [(name, "en") for name in names]
     return out
+
+
+def trial_codes(tree: Path) -> set[str]:
+    """The codes a build's trials can end in: every `code` of every line table
+    of `<tree>/validation/trial-plan.json` (spec-0149 §8), the empty set where
+    the build wrote no plan or no trial.
+
+    The one answer to "is this probe's code a trial verdict", asked by the
+    coverage gate of a probe's own build and by `check-gallery-trials.py` of
+    the primary's: the object determines the kind.
+    """
+    plan = Path(tree) / "validation" / "trial-plan.json"
+    if not plan.is_file():
+        return set()
+    doc = json.loads(plan.read_text())
+    return {
+        line["code"]
+        for row in doc.get("trials", [])
+        for line in row.get("lines", [])
+        if isinstance(line.get("code"), str)
+    }
 
 
 def probes() -> list[str]:

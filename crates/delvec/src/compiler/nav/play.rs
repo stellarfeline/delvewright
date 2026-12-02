@@ -311,6 +311,7 @@ impl Prover<'_> {
                     perf.clicks += 1;
                     r.stand = Some(board);
                     r.target = Some(Aimed::Body(format!("@e[tag={},limit=1]", v.tag())));
+                    r.target_cells = v.body_cells().into_iter().collect();
                     r.aboard = Some(v.id.clone());
                     r.cells.extend(self.occupied(board, &block_at));
                     body = Body {
@@ -355,6 +356,7 @@ impl Prover<'_> {
                     } else {
                         self.scene(leg, s)
                     };
+                    let mut aim: Option<[f64; 3]> = None;
                     let stance = match body.aboard {
                         None => {
                             // The bot's own route: the stance the performer is walked to on cue.
@@ -365,6 +367,7 @@ impl Prover<'_> {
                             perf.legs += 1;
                             body.cell = c.stance;
                             body.from_step = self.at;
+                            aim = Some(c.aim);
                             c.stance
                         }
                         Some(vi) => {
@@ -381,6 +384,9 @@ impl Prover<'_> {
                             let v = click::meets(&scene, Eye::At(eye), &target, input);
                             if !v.meets() {
                                 return Err(self.refuse(&words, &target, Some((body.cell, v))));
+                            }
+                            if let Verdict::Meets { aim: a } = v {
+                                aim = Some(a);
                             }
                             body.cell
                         }
@@ -400,6 +406,8 @@ impl Prover<'_> {
                     }
                     r.target = Some(aimed);
                     r.window = window;
+                    r.aim = aim.map(|a| a.map(|v| (v * 1000.0).round() as i64));
+                    r.target_cells = target.bx.cells().into_iter().collect();
                 }
                 _ => {}
             }
