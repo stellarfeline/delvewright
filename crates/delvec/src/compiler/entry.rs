@@ -293,8 +293,9 @@ impl Binding {
 /// world: every `when` step the path performs waits only on entry atoms the
 /// build confirms (`DW1157`), and each block it sets is set from a stance the
 /// party reaches — a use's click lands (`DW0426`), a shot owes a bow and
-/// arrows by the step (`DW1090`) and an arc (`DW1091`), a value that lapses
-/// is pressed from the step's own stand (`DW0850`).
+/// arrows by the step (`DW1090`) and an arc (`DW1091`), and a value that
+/// lapses is set from the step's own stand — a use within the hand's reach of
+/// it, a shot within a shot's own range and arc (`DW0850`).
 pub fn check(plan: &Plan, world: &World, judged: &[Judged]) -> Result<Binding, Failure> {
     use crate::compiler::crosshair::BLOCK_INTERACTION_REACH;
     let stances = crate::compiler::nav::fix_stances(plan, world);
@@ -337,7 +338,7 @@ pub fn check(plan: &Plan, world: &World, judged: &[Judged]) -> Result<Binding, F
             }
             let at = match e.input {
                 PlayerInput::Touch => None,
-                PlayerInput::Use | PlayerInput::Shot if e.lapses() && stand.is_some() => {
+                PlayerInput::Use if e.lapses() && stand.is_some() => {
                     let at = stand.expect("checked");
                     if !crate::compiler::click::reaches(
                         world,
@@ -377,23 +378,59 @@ pub fn check(plan: &Plan, world: &World, judged: &[Judged]) -> Result<Binding, F
                             ),
                         ));
                     }
-                    match stances.get(&EntrySet::stance_key(of, k)) {
-                        Some(c) => Some(*c),
-                        None => {
+                    // A value that lapses is hit from the step's own stand,
+                    // judged by a shot's own range and arc from there.
+                    if e.lapses()
+                        && let Some(at) = stand
+                    {
+                        if crate::compiler::nav::shot_stance_aimed(
+                            world,
+                            &std::iter::once(at).collect(),
+                            e.cell,
+                            crate::compiler::nav::Aim::Face,
+                        )
+                        .is_none()
+                        {
                             return Err(Failure::new(
-                                crate::compiler::nav::DW_SHOT_UNSEEN,
+                                crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
                                 format!(
-                                    "{what} needs `{}` at `{}` hit by a member's arrow, and no \
-                                     full-drawn arrow's arc reaches {:?} from a cell the party \
-                                     stands in between {} and {} blocks of it. Clear the arc, or \
-                                     move the block where one reaches it",
+                                    "{what} needs `{}` at `{}` hit by a member's arrow while a \
+                                     member stands in its place, and the value lapses a few \
+                                     ticks after the hit: no full-drawn arrow's arc reaches \
+                                     {:?} from the member at {at:?} between {} and {} blocks \
+                                     of it, so one body never holds both at once. Put the \
+                                     block in a clear line between {} and {} blocks of the \
+                                     place, or use a block that stays set",
                                     e.block,
                                     e.anchor,
                                     e.cell,
                                     crate::compiler::nav::SHOT_REACH_MIN,
+                                    crate::compiler::nav::SHOT_REACH_MAX,
+                                    crate::compiler::nav::SHOT_REACH_MIN,
                                     crate::compiler::nav::SHOT_REACH_MAX
                                 ),
                             ));
+                        }
+                        Some(at)
+                    } else {
+                        match stances.get(&EntrySet::stance_key(of, k)) {
+                            Some(c) => Some(*c),
+                            None => {
+                                return Err(Failure::new(
+                                    crate::compiler::nav::DW_SHOT_UNSEEN,
+                                    format!(
+                                        "{what} needs `{}` at `{}` hit by a member's arrow, and no \
+                                     full-drawn arrow's arc reaches {:?} from a cell the party \
+                                     stands in between {} and {} blocks of it. Clear the arc, or \
+                                     move the block where one reaches it",
+                                        e.block,
+                                        e.anchor,
+                                        e.cell,
+                                        crate::compiler::nav::SHOT_REACH_MIN,
+                                        crate::compiler::nav::SHOT_REACH_MAX
+                                    ),
+                                ));
+                            }
                         }
                     }
                 }
