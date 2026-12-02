@@ -580,6 +580,7 @@ async function main(): Promise<number> {
               campaignId: criticalPath.campaignId,
               schedule: partySchedule,
               seats: deathPlan?.seats ?? [],
+              steps: criticalPath.steps,
               transports: crossingLandings(criticalPath.steps),
               ask: (commands) => executor.bracketed(commands),
               walker: executor.requireBot(),
@@ -703,7 +704,9 @@ async function main(): Promise<number> {
     report.recordMocks(executor.mockResults);
     // spec-0150 §6: the inputs, verbs and plays the path's perform steps made,
     // every count computed from the path's own steps; the line on every run.
-    const performance = performanceSections(criticalPath.steps, executor.performRecords);
+    // On a party run each play's row carries what every member present read
+    // after it (§7).
+    const performance = performanceSections(criticalPath.steps, executor.performRecords, partyResult?.plays);
     report.recordPerformance(performance);
     process.stderr.write(`${performance.line}\n`);
     report.recordSmallSurfaces(executor.censusResults);
