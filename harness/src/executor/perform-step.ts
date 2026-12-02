@@ -172,6 +172,8 @@ export const methods = {
       const p = bot.entity.position;
       return bot.lookAt(p.offset(point.x - p.x, point.y - p.y, point.z - p.z), force);
     };
+    // The client's physics loop the turn is written in, heard on the bot itself.
+    performBot.once = ((event: "physicsTick", listener: () => void) => bot.once(event, listener)) as typeof bot.once;
     return {
       bot: performBot as unknown as PerformContext["bot"],
       channel: {

@@ -85,6 +85,8 @@ export interface PerformBot<I = unknown> {
   moveSlotItem(source: number, dest: number): Promise<void>;
   lookAt(point: Vec3Like, force?: boolean): Promise<void>;
   setControlState(control: "sneak" | "jump", state: boolean): void;
+  /** The client's physics loop, where the library writes a turn: present on a live client. */
+  once?(event: "physicsTick", listener: () => void): unknown;
   readonly _client: {
     write(name: string, params: Record<string, unknown>): void;
     on(event: "acknowledge_player_digging", listener: (packet: { sequenceId: number }) => void): unknown;
@@ -217,7 +219,33 @@ async function turn(ctx: PerformContext, aim: Vec3Like): Promise<void> {
   const p = ctx.bot.entity.position;
   lastTurnFrom = { x: p.x, y: p.y, z: p.z };
   await ctx.bot.lookAt(aim, true);
+  await lookSent(ctx);
   await ctx.channel.waitForGameTicks(1, "the turn to the aim");
+}
+
+/** How long (ms) the client's next physics tick, which sends a turn, is waited for. */
+export const LOOK_SENT_MS = 1000;
+
+/**
+ * The library writes a turn in the client's next physics tick, after the
+ * `physicsTick` event (`mineflayer/lib/plugins/physics.js`, `tickPhysics`:
+ * the event, then `updatePosition`, which writes the look). A wait on the
+ * server's clock alone can end before that tick, and the server then reads
+ * the look the body had before; so the turn is waited out of the client
+ * first, then given its game tick on the server. A client with no physics
+ * loop (a scripted one) writes nothing later and is not waited for.
+ */
+async function lookSent(ctx: PerformContext): Promise<void> {
+  const once = ctx.bot.once;
+  if (once === undefined) return;
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, LOOK_SENT_MS);
+    once.call(ctx.bot, "physicsTick", () => {
+      clearTimeout(timer);
+      // The listener runs before the tick writes the look: resolve after it.
+      setImmediate(resolve);
+    });
+  });
 }
 
 /** Where the client's body stood when it last turned: named when the server's look disagrees. */
