@@ -1,6 +1,7 @@
 // MineflayerExecutor: the death loop: a lethal volume's cases.
 
 import type { KillStep, Step, Vec3Tuple } from "../critical-path.ts";
+import { stepLabelOf } from "../critical-path.ts";
 import { BotDeathError, formatDeathPos } from "../death.ts";
 import { reseatedWaves, type Encounter } from "../combat.ts";
 import {

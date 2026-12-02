@@ -4,7 +4,7 @@
 
 import type { Step, Vec3Tuple } from "../critical-path.ts";
 import { nearestIndex } from "../waypoints.ts";
-import { pursuersOf } from "../critical-path.ts";
+import { pursuersOf, stepLabelOf } from "../critical-path.ts";
 import { BotDeathError } from "../death.ts";
 import {
   judgePursuedStep,

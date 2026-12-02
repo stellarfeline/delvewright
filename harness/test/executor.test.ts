@@ -5860,7 +5860,7 @@ class LoopFakeBot extends InteractFakeBot {
   recentre = false;
   /** The packet's flags: relative on every axis, as a loop's `tp @s ~dx ~dy ~dz` sends. */
   flags: Record<string, boolean> | number = { x: true, y: true, z: true, yaw: true, pitch: true };
-  _client = new EventEmitter();
+  override _client = new EventEmitter();
   moves = 0;
   constructor() {
     super();
