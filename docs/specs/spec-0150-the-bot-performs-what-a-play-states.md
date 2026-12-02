@@ -144,7 +144,7 @@ Asked of every step kind the wire holds with spec-0147 landed (17, the 16 of the
 |---|---|---|
 | `play` | **collapses** | its own steps; `holds` |
 | `reach` | **collapses** | `go` into the completion volume; no input when the objective completes on a landing; `complete` |
-| `interact` | **collapses** | on a block: `go`, `use-block` with the required item. Over an area: `go`, `use-body` on the tile the stance clicks. `complete` |
+| `interact` | **collapses** | on a block pressed on its own: `go`, `use-block` with the required item. On a block the engine boxes: `go`, `use-body` on its click box. Over an area: `go`, `use-body` on the tile the stance clicks. `complete` |
 | `trigger` | **collapses** | `strike` and `use` on the trigger's box: `go`, `strike-body` or `use-body`; `use` on a block: `go`, `use-block`; `approach` and `step`: `go`; `strike-npc` and `strike-assembly`: `go`, `strike-body`; `shot`: `go`, `hold` the bow, `look` along the arc, `use-item` held for the draw, with `tries`; `use-item`: `go`, `use-item` held. `fired` |
 | `expire` | **collapses** | `go`, or nothing from a seat; `expired` |
 | `when` | **collapses** | for each block its condition sets (spec-0148 §7.2) and whose cell does not already hold the value: a `use`, `go` to the row's stance and `use-block` on the cell; a `shot`, `go` to the row's stance, `hold` the bow, `look` along the arc through the row's aim and `use-item` held for the draw, with `tries`; a `touch` is the `go` into the place and makes no input of its own. Then `go` where the condition has a place, `hold` where it reads the hand, and a value that lapses made last, from the place's stance where the step has one. `complete` or `fired` |
@@ -295,7 +295,7 @@ Unsupported, each owed by round 1 (§15) unless it says otherwise, entered in `d
 - **U3** that the server answers the count of an item a body holds with no change to the body (`clear` with a count of 0). Should it not, a yield is read as present or absent with `if items`.
 - **U4** the `jumpBoost` the pinned client sends for a mount's jump. Owed by whoever first exports one.
 - **U5** that a jump queued for one physics tick is one jump on the pinned server, read as the body leaving the ground and coming back. Nothing rests on it beyond the word *sent*.
-- **U6** that every form of `interact` the compiler exports names a block or an area, so that the chat form `harness/src/executor/interact.ts` still holds is dead. Owed by round 3, by enumerating the forms the path writer can produce.
+- **U6** that every form of `interact` the compiler exports names a block or an area, so that the chat form `harness/src/executor/interact.ts` still holds is dead. Owed by round 3, by enumerating the forms the path writer can produce. Read by round 3 (`docs/reference/player-inputs.md` §5): every form names a block or an area, and a boxed block is clicked through its box, where format 22 still chats; format 23 clicks the box, and the chat form is dead with it.
 
 ## 14. What it changes in ADR-0041, and where spec-0147 and spec-0149 stand
 

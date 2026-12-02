@@ -725,45 +725,81 @@ fn the_entry_bot_fixture_builds_with_one_row_per_act_owed() {
     let path: serde_json::Value =
         serde_json::from_slice(&std::fs::read(out.join("critical-path.json")).unwrap()).unwrap();
     let steps = path["steps"].as_array().unwrap();
-    let rows = |w: &serde_json::Value| -> Vec<(String, serde_json::Value)> {
-        w["sets"]
+    // Format 23 (spec-0150 §5): each `when` step is a `perform` step, and
+    // each row it owes is made as inputs — a shot as the bow held, the look
+    // along its arc and the draw, a use as a `use-block` on the cell, a touch
+    // as the `go` into the place.
+    let inputs = |w: &serde_json::Value| -> Vec<String> {
+        w["steps"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|r| (r["input"].as_str().unwrap().to_string(), r["cell"].clone()))
+            .map(|r| r["do"].as_str().unwrap().to_string())
             .collect()
     };
-    let whens: Vec<(String, Vec<(String, serde_json::Value)>)> = steps
+    let whens: Vec<(String, Vec<String>)> = steps
         .iter()
-        .filter(|s| s["action"] == "when")
-        .map(|s| {
-            let of = s["objective"].as_str().or(s["trigger"].as_str()).unwrap();
-            (of.to_string(), rows(s))
-        })
+        .filter(|s| s["action"] == "perform" && s["of"]["verb"] == "when")
+        .map(|s| (s["of"]["id"].as_str().unwrap().to_string(), inputs(s)))
         .collect();
     println!("when steps: {whens:?}");
     use serde_json::json;
+    let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     assert_eq!(
         whens,
         vec![
-            (
-                "obj/hit".to_string(),
-                vec![("shot".to_string(), json!([9, 67, 1]))]
-            ),
-            (
-                "obj/stand".to_string(),
-                vec![("touch".to_string(), json!([2, 65, 2]))]
-            ),
-            (
-                "trigger/levers".to_string(),
-                vec![("use".to_string(), json!([2, 65, 5]))]
-            ),
+            ("obj/hit".to_string(), v(&["go", "hold", "look", "use-item"])),
+            ("obj/stand".to_string(), v(&["go"])),
+            ("trigger/levers".to_string(), v(&["go", "use-block"])),
         ]
     );
+    let of = |id: &str| {
+        steps
+            .iter()
+            .find(|s| s["of"]["id"] == id)
+            .unwrap_or_else(|| panic!("no step of {id}"))
+    };
+    // The shot is aimed at its block and takes its tries; the lever's use
+    // lands on the lever's cell, on a face.
+    let hit = of("obj/hit");
+    assert_eq!(hit["steps"][2]["target"], json!({"cell": [9, 67, 1]}));
+    assert_eq!(hit["tries"], 20);
+    let levers = of("trigger/levers");
+    assert_eq!(levers["steps"][1]["target"], json!({"cell": [2, 65, 5]}));
+    assert!(levers["steps"][1]["face"].is_string(), "{levers}");
+    assert_eq!(levers["passes"], json!([{"fired": "trigger/levers"}]));
     let at = |f: &dyn Fn(&serde_json::Value) -> bool| steps.iter().position(f).unwrap();
     assert!(
-        at(&|s| s["trigger"] == "trigger/levers") < at(&|s| s["objective"] == "obj/exit"),
+        at(&|s| s["of"]["id"] == "trigger/levers") < at(&|s| s["of"]["id"] == "obj/exit"),
         "the door is opened before the exit is walked"
     );
+    // The fixture the harness's parser is held to (spec-0150 round 3): this
+    // build's path and its waypoints, byte for byte, the `dsl_version` the
+    // path echoes held by name (`tools/lib/version_sites.py`).
+    let harness = root.join("../../harness/test/fixtures");
+    let mut cp = path.clone();
+    assert_eq!(cp["version"], json!(delvewright_dsl::DSL_VERSION));
+    cp["version"] = json!("dsl_version");
+    for (name, want) in [
+        (
+            "critical-path-format-23-built.json",
+            serde_json::to_string_pretty(&cp).unwrap() + "\n",
+        ),
+        (
+            "critical-path-format-23-built-waypoints.json",
+            String::from_utf8(std::fs::read(out.join("validation/critical-path-waypoints.json")).unwrap())
+                .unwrap(),
+        ),
+    ] {
+        let fixture = harness.join(name);
+        if std::env::var_os("DELVEC_BLESS").is_some() {
+            std::fs::write(&fixture, &want).unwrap();
+        }
+        let have = std::fs::read_to_string(&fixture).unwrap_or_default();
+        assert!(
+            have == want,
+            "harness/test/fixtures/{name} is not this build's; rebuild it with DELVEC_BLESS=1"
+        );
+    }
     println!("built at {}", out.display());
 }

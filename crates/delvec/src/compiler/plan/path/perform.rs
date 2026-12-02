@@ -640,22 +640,9 @@ pub fn press_of(
     strike: bool,
     words: &str,
 ) -> Result<Press, Failure> {
-    use crate::compiler::click::{Thing, Verdict, lands};
-    let disagree = |why: String| Failure {
-        code: DW_PRESS_DISAGREES,
-        message: format!(
-            "{words}: the verb's own proof passes, and the click question {why}. The engine \
-             answers one press two ways. This is a compiler bug; stop and escalate"
-        ),
-    };
-    let Verdict::Meets { aim } = verdict else {
-        return Err(disagree(format!(
-            "finds that a click on {} from {} meets {}",
-            target.thing.describe(),
-            stand.map_or_else(|| "the seat".to_string(), |c| format!("{c:?}")),
-            verdict.describe(target)
-        )));
-    };
+    use crate::compiler::click::{Thing, lands};
+    let disagree = |why: String| disagreement(words, &why);
+    let aim = met(&verdict, target, stand, words)?;
     let Some((point, face)) = lands(w, eye, &target.bx, aim) else {
         return Err(disagree(format!(
             "aims at {} from inside its box",
@@ -686,6 +673,40 @@ pub fn press_of(
         }
     }
     Ok(Press { act, stand })
+}
+
+/// `DW1179`, naming the press and what the click question answered.
+fn disagreement(words: &str, why: &str) -> Failure {
+    Failure {
+        code: DW_PRESS_DISAGREES,
+        message: format!(
+            "{words}: the verb's own proof passes, and the click question {why}. The engine \
+             answers one press two ways. This is a compiler bug; stop and escalate"
+        ),
+    }
+}
+
+/// **The point a press is aimed at, when the click question agrees with the
+/// verb's own proof**: a click that meets its target first. Anything else —
+/// something met first, nothing in reach, nothing in sight — is `DW1179`.
+pub fn met(
+    verdict: &crate::compiler::click::Verdict,
+    target: &crate::compiler::click::Target,
+    stand: Option<[i32; 3]>,
+    words: &str,
+) -> Result<[f64; 3], Failure> {
+    match verdict {
+        crate::compiler::click::Verdict::Meets { aim } => Ok(*aim),
+        other => Err(disagreement(
+            words,
+            &format!(
+                "finds that a click on {} from {} meets {}",
+                target.thing.describe(),
+                stand.map_or_else(|| "the seat".to_string(), |c| format!("{c:?}")),
+                other.describe(target)
+            ),
+        )),
+    }
 }
 
 /// **The body an entity press acts on** (spec-0150 §3): a box the engine
@@ -1232,6 +1253,33 @@ mod tests {
         assert_eq!(kinds, ["sneak", "go", "sneak", "hold"]);
         assert_eq!(s[0].held, Some(true));
         assert_eq!(s[2].held, Some(false));
+    }
+
+    /// `DW1179` on a planted disagreement: the press's own proof passed (it
+    /// is being exported), and the click question answers that a box stands
+    /// in front of the block — or that nothing of it is in reach. The click
+    /// that meets its target is the one answer that passes.
+    #[test]
+    fn a_press_the_click_question_answers_otherwise_is_dw1179() {
+        use crate::compiler::click::{BoxOwner, Target, Thing, Verdict};
+        let target = Target::block([5, 65, 4]);
+        let planted = Verdict::Taken {
+            aim: [5.5, 65.5, 4.5],
+            by: Some(Thing::Box {
+                tag: "dw_npc_b".into(),
+                owner: BoxOwner::Dialogue,
+            }),
+        };
+        let f = met(&planted, &target, Some([3, 65, 4]), "step 4 of `critical-path` (interact)")
+            .unwrap_err();
+        assert_eq!(f.code, DW_PRESS_DISAGREES);
+        assert!(f.message.contains("dw_npc_b"), "{}", f.message);
+        assert!(f.message.contains("[3, 65, 4]"), "{}", f.message);
+        let far = met(&Verdict::OutOfReach, &target, None, "w").unwrap_err();
+        assert_eq!(far.code, DW_PRESS_DISAGREES);
+        assert!(far.message.contains("the seat"), "{}", far.message);
+        let ok = met(&Verdict::Meets { aim: [5.0, 65.5, 4.5] }, &target, Some([3, 65, 4]), "w");
+        assert_eq!(ok.unwrap(), [5.0, 65.5, 4.5]);
     }
 
     #[test]

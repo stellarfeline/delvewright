@@ -3384,29 +3384,43 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   the release image's `org.opencontainers.image.revision` and
   `ca.stellarfeline.delvewright.campaign-commit` labels.
 - `<out>/critical-path.json`: the bot contract. `version` is the **campaign's DSL
-  version**; `format_version` is the **contract's own** version, `22`
+  version**; `format_version` is the **contract's own** version, `23`
   (`plan::CRITICAL_PATH_FORMAT_VERSION`) — bumped when what the harness is told
-  about proving the path changes, independently of the DSL. **A `when` step
-  carries `sets`** (format 22, spec-0148 §7.2): each block the party sets for
-  its condition, in clause order — `{cell, block, input, property, value,
-  hold, stand?}`, `input` one of `use`, `touch`, `shot`, `hold` `stays`,
-  `while` or `lapses=<ticks>`; a `use` or a `shot` names the `stand` the build
-  fixed for it (`nav::entry_stances`, keyed `<id>#set-<k>`: among the cells
-  the leg the route proof walks into the step reaches, in that leg's world,
-  and the walk region from every cell the path stands the party in where the
-  step has no such leg), except a lapsing value on a step with a place, made from the step's
-  own `stand`; a `touch` names none. **A step may be
-  `play`** (spec-0147 §9), in front of the `when` step it is for:
-  `{play, premise, for: {objective | trigger}, given, within, transport, steps,
-  then: {condition}, grant: {function, before, after}, pursuers}` — `given`,
-  `before` and `after` scoreboard terms as a `mock` step's, `transport` where the
-  party goes on from, and each of `steps` one input resolved (`do`, `granted`,
-  and as its kind takes them `stand`, `target` (`cell`, `area` with its `tile`,
-  or `body`), `item`, `for`, `aboard`, `held`, `all`, `yields`). The harness
-  grants a play whole until the bot performs plays: it asks the `given` terms,
-  moves to `transport`, hands each `yields` by `/give`, runs `grant.function`
-  between `before` and `after`, and records the play as granted, never as
-  performed (`harness/src/executor/play.ts`). **A step may be
+  about proving the path changes, independently of the DSL. **A step may be
+  `perform`** (format 23, spec-0150 §3, `plan::path::perform`, its page
+  [`delvec/compiler/plan/path/perform.md`](delvec/compiler/plan/path/perform.md)):
+  `{of, given, steps, passes, tries}` — a play's step (`of: {play, premise,
+  for}`, its `given` as scoreboard terms, one `{holds: [term], within}` oracle
+  over the term the engine keeps its `then` condition by, no `grant` and no
+  `transport`), and every walked step of a kind whose acts are inputs of the
+  alphabet (`of: {verb, id}`: a `reach`, an `interact`, a `trigger`, an
+  `expire`, a `when` with the rows of its condition, a `ride`, a `collect`
+  gathered by a use on a body), written at the index the walked step has, its
+  presses aimed from the stance the route proof's leg ends at (`DW1179` where
+  the click question answers otherwise). Each of `steps` is an input of the
+  alphabet with `do`, `granted` and the keys its kind takes (`stand`, `target`
+  as `{cell}`, `{area, tile}` or `{body, kind, at, box}`, `item` with its
+  `match`, `for`, `aboard`, `held`, `all`, `yields` as `{item, count, give}`,
+  `aim` and `face`, `facing`, `medium` and `rate`, `vehicle_kind` and `body`);
+  `passes` holds `{complete}`, `{fired}`, `{expired, within}` or `{holds,
+  within}`; `tries` is 20 where the last input is a shot's draw and 1
+  elsewhere. A `perform` step keeps `census`, `cutscene_seconds`,
+  `en_route_cutscene_seconds`, `race_wait_ticks`, `keep_out`, `transport` and
+  `pursuers`. The build prints `perform binding (spec-0150 §9): …`, every
+  collapsed form named with its count. The kinds that stay are written as
+  before; the paragraphs below on `when`, `interact`, `reach`, `trigger`,
+  `expire`, `ride` and a gathered `collect` say what each walked step proves
+  and what its `perform` step is re-stated from, not a shape the file carries.
+  A `when` step's condition rows (spec-0148 §7.2) are those of
+  `{cell, block, input, property, value, hold, stand?}`, `input` one of `use`,
+  `touch`, `shot`, `hold` `stays`, `while` or `lapses=<ticks>`; a `use` or a
+  `shot` is made from the `stand` the build fixed for it
+  (`nav::entry_stances`, keyed `<id>#set-<k>`: among the cells the leg the
+  route proof walks into the step reaches, in that leg's world, and the walk
+  region from every cell the path stands the party in where the step has no
+  such leg), except a lapsing value on a step with a place, made from the
+  step's own `stand` and written last; a `touch` is the `go` into the place;
+  a row whose cell holds its value when the step comes owes nothing. **A step may be
   `when`** (format 19, spec-0145 §5.2; `trigger` format 20, §5.3): `{objective |
   trigger, items, hand, pos?, stand?, place?}`, naming exactly one of
   `objective` and `trigger` — a `when` objective's condition waited on, or a
