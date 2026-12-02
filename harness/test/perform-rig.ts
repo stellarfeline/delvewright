@@ -64,6 +64,7 @@ export class Server {
       else if (/unless items entity @s weapon\.mainhand \*/.test(c)) holds = this.hand() === null;
       else if ((q = /if items entity @s weapon\.mainhand (\S+)/.exec(c))) holds = Server.matches(this.hand(), q[1]!);
       else if ((q = /unless items entity @s hotbar\.(\d+) \*/.exec(c))) holds = this.hotbar[Number(q[1])] === null;
+      else if ((q = /unless items entity @s inventory\.(\d+) \*/.exec(c))) holds = this.inventory[Number(q[1])] === null;
       else if ((q = /if items entity @s hotbar\.(\d+) (\S+)/.exec(c))) holds = Server.matches(this.hotbar[Number(q[1])]!, q[2]!);
       else if ((q = /if items entity @s inventory\.(\d+) (\S+)/.exec(c))) holds = Server.matches(this.inventory[Number(q[1])]!, q[2]!);
       else throw new Error(`the scripted server does not know ${c}`);
@@ -126,6 +127,15 @@ export function rig(
     setQuickBarSlot(n: number) {
       packets.push({ name: "held_item_slot", params: { slotId: n } });
       if (!server.plant.has("slot")) server.selected = n;
+    },
+    async moveSlotItem(source: number, dest: number) {
+      packets.push({ name: "window_click", params: { slot: source, to: dest } });
+      if (server.plant.has("slot")) return;
+      const at = (w: number): [(Stack | null)[], number] => (w >= 36 ? [server.hotbar, w - 36] : [server.inventory, w - 9]);
+      const [sa, si] = at(source);
+      const [da, di] = at(dest);
+      da[di] = sa[si] ?? null;
+      sa[si] = null;
     },
     async equip(item: Stack | null | undefined) {
       const i = server.inventory.indexOf(item ?? null);

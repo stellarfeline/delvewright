@@ -188,6 +188,27 @@ test("a held use-item writes use_item with the body's look and its sequence, the
   assert.ok(rot.y < 0, "turned up toward `facing` before the use");
 });
 
+test("an empty hand with every hotbar slot full: the last slot's stack moves into the inventory, never dropped", async () => {
+  const r = rig({ bodies: [pig()] });
+  for (let n = 0; n < 9; n += 1) r.server.hotbar[n] = { item: "minecraft:stick", count: 1 };
+  r.server.selected = 0;
+  const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5] };
+  const used = await run(r, raw);
+  assert.equal(used.ends, "sent", JSON.stringify(used.finding));
+  assert.equal(used.by, "inventory");
+  assert.deepEqual(written(r.packets, "window_click")[0]!.params, { slot: 44, to: 9 });
+  assert.equal(r.server.count("minecraft:stick"), 9, "nothing was dropped");
+  assert.equal(written(r.packets, "block_dig").length, 0);
+  // With the inventory full too, the step fails by name.
+  const full = rig({ bodies: [pig()] });
+  for (let n = 0; n < 9; n += 1) full.server.hotbar[n] = { item: "minecraft:stick", count: 1 };
+  for (let n = 0; n < 27; n += 1) full.server.inventory[n] = { item: "minecraft:dirt", count: 1 };
+  full.server.selected = 0;
+  const red = await run(full, raw);
+  assert.equal(red.finding?.class, "input");
+  assert.match(red.finding!.says, /no slot of the inventory to move a stack into/);
+});
+
 test("hold sets a hotbar stack by the slot, and a stack elsewhere by the inventory, recorded so", async () => {
   const r = rig();
   r.server.hotbar[4] = { item: "minecraft:stick", count: 1 };

@@ -542,6 +542,15 @@ export function slotQuestions(serial: number, match: string | "empty"): string[]
   return out;
 }
 
+/** One question a slot of the player's own inventory (not the hotbar): is it empty. */
+export function inventoryEmptyQuestions(serial: number): string[] {
+  const out: string[] = [];
+  for (let n = 0; n < INVENTORY_SLOTS; n += 1) {
+    out.push(`/execute as @s unless items entity @s inventory.${n} * run tellraw @s ${JSON.stringify({ text: sigil(serial, `inventory.${n}`) })}`);
+  }
+  return out;
+}
+
 /** Where the server said `match` is: the first slot whose line came back, the hotbar before the rest. */
 export function slotFound(
   serial: number,

@@ -42,6 +42,9 @@ import {
   grantedActCommand,
   grantedGoCommand,
   handQuestion,
+  HOTBAR_SLOTS,
+  INVENTORY_SLOTS,
+  inventoryEmptyQuestions,
   itemOnly,
   nbtReading,
   parseCount,
@@ -76,6 +79,8 @@ export interface PerformBot<I = unknown> {
   readonly inventory: { readonly slots: readonly (I | null | undefined)[] };
   setQuickBarSlot(slot: number): void;
   equip(item: I, destination: "hand"): Promise<void>;
+  /** Clicks on the player's own inventory moving one window slot's stack to another. */
+  moveSlotItem(source: number, dest: number): Promise<void>;
   lookAt(point: Vec3Like, force?: boolean): Promise<void>;
   setControlState(control: "sneak" | "jump", state: boolean): void;
   readonly _client: {
@@ -233,14 +238,27 @@ async function setHand(ctx: PerformContext, match: string | undefined): Promise<
     if (said(serial, "hand", now)) return { reading: "the main hand is empty" };
     const s2 = nextSerial();
     const slots = await ask(ctx, slotQuestions(s2, "empty"), "which hotbar slot is empty");
-    const free = slotFound(s2, slots, 9);
-    if (free === undefined) return fail("input", "the hand cannot be emptied: no hotbar slot is empty");
+    let free = slotFound(s2, slots, 9);
+    let by: "inventory" | undefined;
+    if (free === undefined) {
+      // No hotbar slot is empty: the last one's stack goes into an empty slot
+      // of the player's own inventory, by clicks on it — never by a drop.
+      const s4 = nextSerial();
+      const room = await ask(ctx, inventoryEmptyQuestions(s4), "which inventory slot is empty");
+      const to = [...Array(INVENTORY_SLOTS).keys()].find((n) => said(s4, `inventory.${n}`, room));
+      if (to === undefined) return fail("input", "the hand cannot be emptied: no hotbar slot is empty, and no slot of the inventory to move a stack into");
+      const last = { kind: "hotbar" as const, n: HOTBAR_SLOTS - 1 };
+      await ctx.bot.moveSlotItem(windowSlotOf(last), windowSlotOf({ kind: "inventory", n: to }));
+      free = last;
+      by = "inventory";
+    }
     ctx.bot.setQuickBarSlot(free.n);
     await ctx.channel.waitForGameTicks(1, "the empty hand's selection");
     const s3 = nextSerial();
     const back = await ask(ctx, [emptyHandQuestion(s3)], "whether the hand is empty");
     if (!said(s3, "hand", back)) fail("input", `the server's main hand is not empty after selecting hotbar slot ${free.n}`);
-    return { reading: `hotbar slot ${free.n}, empty, selected` };
+    const reading = by === undefined ? `hotbar slot ${free.n}, empty, selected` : `hotbar slot ${free.n} emptied into the inventory, selected`;
+    return by === undefined ? { reading } : { by, reading };
   }
   const now = await ask(ctx, [handQuestion(serial, match)], `whether the hand holds ${match}`);
   if (said(serial, "hand", now)) return { reading: `the main hand holds ${match}` };
