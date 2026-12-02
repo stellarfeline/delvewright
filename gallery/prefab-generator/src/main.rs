@@ -5442,6 +5442,15 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
         role: None,
     },
     Anchor {
+        name: "anchor/cistern-outfall",
+        pos: [5, 4, LONG_HALL_CISTERN_Z + LONG_HALL_CISTERN_DEPTH - 1],
+        facing: Some("north"),
+        trigger_block: None,
+        note: "over the low grate across the ledge's far end, at eye height: what the party \
+               faces when it has swum the risen pit and climbed out onto the ledge",
+        role: None,
+    },
+    Anchor {
         name: "anchor/cistern-culvert",
         pos: [1, 2, LONG_HALL_CISTERN_Z + 5],
         facing: Some("south"),
@@ -5452,9 +5461,19 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
     },
 ];
 
-/// The long hall's region anchors: `(name, from, to, block, note)`, inclusive
-/// local corners. A region with a `block` is a gate the world holds shut.
-const LONG_HALL_REGIONS: &[(&str, [i32; 3], [i32; 3], Option<&str>, &str)] = &[
+/// One region anchor: `(name, from, to, block, note)`, inclusive local
+/// corners.
+type RegionRow = (
+    &'static str,
+    [i32; 3],
+    [i32; 3],
+    Option<&'static str>,
+    &'static str,
+);
+
+/// The long hall's region anchors. A region with a `block` is a gate the world
+/// holds shut.
+const LONG_HALL_REGIONS: &[RegionRow] = &[
     (
         "anchor/works-vault-door",
         [5, 1, LONG_HALL_VAULT_Z],
@@ -5675,6 +5694,24 @@ fn build_long_hall() -> Structure {
     // corner, so a body that walks in walks out.
     fill([1, 1, cz + 10], [9, 2, cz + 14], "minecraft:air");
     fill([1, 2, cz + 9], [1, 2, cz + 9], "minecraft:air");
+    // The outfall: a low grate across the ledge's far end, a cell before the
+    // far wall, which the party faces when it climbs out of the pit.
+    // Each bar joins the far wall behind it and the bars beside it.
+    fill(
+        [4, 3, cistern_end - 1],
+        [4, 3, cistern_end - 1],
+        "minecraft:iron_bars[east=true,north=false,south=true,west=false,waterlogged=false]",
+    );
+    fill(
+        [5, 3, cistern_end - 1],
+        [5, 3, cistern_end - 1],
+        "minecraft:iron_bars[east=true,north=false,south=true,west=true,waterlogged=false]",
+    );
+    fill(
+        [6, 3, cistern_end - 1],
+        [6, 3, cistern_end - 1],
+        "minecraft:iron_bars[east=false,north=false,south=true,west=true,waterlogged=false]",
+    );
     // Lanterns over the landing, the pit and the ledge, and in the culvert.
     for z in [cz + 2, cz + 8, cz + 12, cz + 16] {
         for x in [2, 8] {

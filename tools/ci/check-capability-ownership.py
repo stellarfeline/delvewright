@@ -331,6 +331,11 @@ EFFECT_BUNDLES = {
     "on_rest": "NESTED (`bonfire`), via `nested_effect_lists`.",
     "on_caught": "NESTED (`begin-stealth`), via `nested_effect_lists`.",
     "then": "NESTED (`cutscene`, spec-0108), via `nested_effect_lists`.",
+    "read": (
+        "NESTED (`run`, spec-0148 §11), via `nested_effect_lists`: the story effects a "
+        "campaign function's dated lines are read as, installed by the compiler and "
+        "never emitted, so l10n (which reads only what ships) does not walk it."
+    ),
     "on_unlock": (
         "ROOT R6 (`EffectRootKind::ShortcutUnlock`) — CLOSED by spec-0031. It was "
         "the finding this check was written to surface: `shortcuts[].on_unlock` was "

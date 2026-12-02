@@ -5394,6 +5394,10 @@
             {
               "function": "cistern/flood",
               "type": "run"
+            },
+            {
+              "function": "cistern/tide",
+              "type": "run"
             }
           ],
           "obj/enter-the-vault": [
@@ -5403,10 +5407,6 @@
             },
             {
               "function": "works/close",
-              "type": "run"
-            },
-            {
-              "function": "cistern/tide",
               "type": "run"
             }
           ],

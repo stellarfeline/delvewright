@@ -1027,7 +1027,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `particles-1.21.11.json` | `a64121b11f5fe66ea4a03a16d655cd09dfe590e5434ea142688078b780b027c7` |
 | `entity-bodies-1.21.11.json` | `77fd204e55ec3212359dd2bbca5124c403c76c25953924a38d07dcfdb27b14a9` |
 | `entity-engagement-1.21.11.json` | `a15902706bba27d8a8e09825a489fc8d23e6778521287c3f80d288705dc9670c` |
-| `body-classes-1.21.11.tsv` | `e972a7fd578592d2db9927694a911146fdfb9bc904c03ec89808001b8f9bb937` |
+| `body-classes-1.21.11.tsv` | `6428b66fcd13f2d001e0f86e4e571954a20227ca83df82800c7f29e38e8d98c5` |
 | `registries-1.21.11.json` | `736cad122e348b580b734c42c43f3a41bd43406885af42947748aa3aa5b9d150` |
 
 ## Not committed

@@ -4,7 +4,7 @@
     {
       "doc": "content/function/works/supply.mcfunction",
       "op": "replace",
-      "value": "# What the works hands the party and what it makes there, each read as the story's own effect would be.\ngive @a minecraft:arrow 8\ngive @a minecraft:amethyst_shard 1\neffect give @a minecraft:haste 30 0\nsummon minecraft:lightning_bolt {{pos:anchor/works-rod}}\nsummon minecraft:marker {{pos:anchor/works-moth}} {Tags:[\"works_moth\"]}\nsummon minecraft:oak_boat {{pos:anchor/long-hall-down-the-hall}}\n# Behind a test the engine does not read: a slowing and a second bolt that may come at any time.\nexecute if entity @a run effect give @a minecraft:slowness 3 0\nexecute if entity @a run summon minecraft:lightning_bolt {{pos:anchor/works-rod}}\n"
+      "value": "# What the works hands the party and what it makes there, each read as the story's own effect would be.\ngive @a minecraft:arrow 8\ngive @a minecraft:amethyst_shard 1\neffect give @a minecraft:haste 30 0\nsummon minecraft:lightning_bolt {{pos:anchor/works-rod}}\nsummon minecraft:marker {{pos:anchor/works-moth}} {Tags:[\"works_moth\"]}\nsummon minecraft:oak_boat {{pos:anchor/long-hall-down-the-hall}}\nsummon minecraft:arrow {{pos:anchor/works-pen}}\n# Behind a test the engine does not read: a slowing and a second bolt that may come at any time.\nexecute if entity @a run effect give @a minecraft:slowness 3 0\nexecute if entity @a run summon minecraft:lightning_bolt {{pos:anchor/works-rod}}\n"
     }
   ],
   "units": [],

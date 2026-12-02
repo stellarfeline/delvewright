@@ -168,6 +168,36 @@
       "kind": "gate"
     },
     {
+      "area": "area/long-hall",
+      "id": "gate/long_hall/cistern_pit/a",
+      "kind": "gate"
+    },
+    {
+      "area": "area/long-hall",
+      "id": "gate/long_hall/cistern_pit/b",
+      "kind": "gate"
+    },
+    {
+      "area": "area/long-hall",
+      "id": "gate/long_hall/cistern_trough/a",
+      "kind": "gate"
+    },
+    {
+      "area": "area/long-hall",
+      "id": "gate/long_hall/cistern_trough/b",
+      "kind": "gate"
+    },
+    {
+      "area": "area/long-hall",
+      "id": "gate/long_hall/works_vault_door/a",
+      "kind": "gate"
+    },
+    {
+      "area": "area/long-hall",
+      "id": "gate/long_hall/works_vault_door/b",
+      "kind": "gate"
+    },
+    {
       "area": "area/hall",
       "id": "interact/lay_an_emerald",
       "kind": "interact"
@@ -768,67 +798,27 @@
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg28/wp0",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg28/wp1",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
-      "id": "pov/leg28/wp10",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg28/wp2",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
-      "id": "pov/leg28/wp3",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg28/wp4",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg28/wp5",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg28/wp6",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg28/wp7",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg28/wp8",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg28/wp9",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg29/wp0",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg29/wp1",
       "kind": "pov"
     },
@@ -838,247 +828,162 @@
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg30/wp0",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
+      "id": "pov/leg30/wp1",
+      "kind": "pov"
+    },
+    {
+      "area": "area/long-hall",
       "id": "pov/leg31/wp0",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg31/wp1",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg31/wp2",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg31/wp3",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg31/wp4",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg31/wp5",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg31/wp6",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg31/wp7",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
+      "id": "pov/leg31/wp8",
+      "kind": "pov"
+    },
+    {
+      "area": "area/long-hall",
+      "id": "pov/leg31/wp9",
+      "kind": "pov"
+    },
+    {
+      "area": "area/long-hall",
       "id": "pov/leg32/wp0",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg32/wp1",
       "kind": "pov"
     },
     {
-      "area": "",
-      "id": "pov/leg32/wp10",
-      "kind": "pov"
-    },
-    {
-      "area": "",
-      "id": "pov/leg32/wp11",
-      "kind": "pov"
-    },
-    {
-      "area": "",
-      "id": "pov/leg32/wp12",
-      "kind": "pov"
-    },
-    {
-      "area": "",
-      "id": "pov/leg32/wp13",
-      "kind": "pov"
-    },
-    {
-      "area": "",
-      "id": "pov/leg32/wp14",
-      "kind": "pov"
-    },
-    {
-      "area": "",
-      "id": "pov/leg32/wp15",
-      "kind": "pov"
-    },
-    {
-      "area": "",
-      "id": "pov/leg32/wp16",
-      "kind": "pov"
-    },
-    {
-      "area": "",
-      "id": "pov/leg32/wp17",
-      "kind": "pov"
-    },
-    {
-      "area": "",
-      "id": "pov/leg32/wp18",
-      "kind": "pov"
-    },
-    {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg32/wp2",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg32/wp3",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg32/wp4",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg32/wp5",
       "kind": "pov"
     },
     {
-      "area": "",
+      "area": "area/long-hall",
       "id": "pov/leg32/wp6",
       "kind": "pov"
     },
     {
-      "area": "",
-      "id": "pov/leg32/wp7",
-      "kind": "pov"
-    },
-    {
-      "area": "",
-      "id": "pov/leg32/wp8",
-      "kind": "pov"
-    },
-    {
-      "area": "",
-      "id": "pov/leg32/wp9",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp0",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp1",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp10",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp11",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp12",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
-      "id": "pov/leg33/wp13",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg33/wp14",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg33/wp15",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg33/wp16",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg33/wp17",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg33/wp18",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg33/wp19",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp2",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
-      "id": "pov/leg33/wp20",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp3",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp4",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp5",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp6",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp7",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp8",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "area/long-hall",
       "id": "pov/leg33/wp9",
       "kind": "pov"
     },
@@ -1099,127 +1004,12 @@
     },
     {
       "area": "area/hall",
-      "id": "pov/leg34/wp11",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp12",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp13",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp14",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp15",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp16",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp17",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp18",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp19",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
       "id": "pov/leg34/wp2",
       "kind": "pov"
     },
     {
       "area": "area/hall",
-      "id": "pov/leg34/wp20",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp21",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp22",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp23",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp24",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp25",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp26",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp27",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp28",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp29",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
       "id": "pov/leg34/wp3",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp30",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp31",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp32",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg34/wp33",
       "kind": "pov"
     },
     {
@@ -1264,67 +1054,142 @@
     },
     {
       "area": "area/hall",
-      "id": "pov/leg35/wp2",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg35/wp3",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg35/wp4",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg35/wp5",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg35/wp6",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg35/wp7",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg35/wp8",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
-      "id": "pov/leg35/wp9",
-      "kind": "pov"
-    },
-    {
-      "area": "",
       "id": "pov/leg36/wp0",
       "kind": "pov"
     },
     {
       "area": "",
-      "id": "pov/leg36/wp1",
-      "kind": "pov"
-    },
-    {
-      "area": "area/hall",
       "id": "pov/leg37/wp0",
       "kind": "pov"
     },
     {
-      "area": "area/hall",
+      "area": "",
       "id": "pov/leg37/wp1",
       "kind": "pov"
     },
     {
       "area": "",
+      "id": "pov/leg37/wp2",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg37/wp3",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg37/wp4",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg37/wp5",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg37/wp6",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg37/wp7",
+      "kind": "pov"
+    },
+    {
+      "area": "",
       "id": "pov/leg38/wp0",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp1",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp10",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp11",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp12",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp13",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp14",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp15",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp16",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp17",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp18",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp2",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp3",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp4",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp5",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp6",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp7",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp8",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg38/wp9",
       "kind": "pov"
     },
     {
@@ -1339,7 +1204,67 @@
     },
     {
       "area": "area/hall",
+      "id": "pov/leg39/wp10",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp11",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp12",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp13",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp14",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp15",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp16",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp17",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp18",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp19",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
       "id": "pov/leg39/wp2",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp20",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp3",
       "kind": "pov"
     },
     {
@@ -1358,6 +1283,21 @@
       "kind": "pov"
     },
     {
+      "area": "area/hall",
+      "id": "pov/leg39/wp7",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp8",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg39/wp9",
+      "kind": "pov"
+    },
+    {
       "area": "",
       "id": "pov/leg4/wp0",
       "kind": "pov"
@@ -1369,12 +1309,137 @@
     },
     {
       "area": "area/hall",
+      "id": "pov/leg40/wp1",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp10",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp11",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp12",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp13",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp14",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp15",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp16",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp17",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp18",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp19",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
       "id": "pov/leg40/wp2",
       "kind": "pov"
     },
     {
       "area": "area/hall",
+      "id": "pov/leg40/wp20",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp21",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp22",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp23",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp24",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp25",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp26",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp27",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp28",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp29",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
       "id": "pov/leg40/wp3",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp30",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp31",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp32",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp33",
       "kind": "pov"
     },
     {
@@ -1390,6 +1455,156 @@
     {
       "area": "area/hall",
       "id": "pov/leg40/wp6",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp7",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp8",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg40/wp9",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg41/wp0",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg41/wp1",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg41/wp2",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg41/wp3",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg41/wp4",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg41/wp5",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg41/wp6",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg41/wp7",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg41/wp8",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg41/wp9",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg42/wp0",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg42/wp1",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg43/wp0",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg43/wp1",
+      "kind": "pov"
+    },
+    {
+      "area": "",
+      "id": "pov/leg44/wp0",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg45/wp0",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg45/wp1",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg45/wp2",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg45/wp4",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg45/wp5",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg45/wp6",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg46/wp0",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg46/wp2",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg46/wp3",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg46/wp4",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg46/wp5",
+      "kind": "pov"
+    },
+    {
+      "area": "area/hall",
+      "id": "pov/leg46/wp6",
       "kind": "pov"
     },
     {

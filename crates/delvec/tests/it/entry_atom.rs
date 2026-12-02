@@ -264,6 +264,65 @@ fn a_target_is_hit_by_an_arrow_and_one_with_no_bow_in_supply_is_dw1090() {
     assert_eq!(code, "DW1090");
 }
 
+/// **A lapsing shot made from the step's own stand is judged by a shot's
+/// range, not the hand's.** The plate and the target in one condition: the
+/// target's power lapses, so it is hit from the plate. Seven blocks off, out
+/// of the hand's reach and in a shot's, it builds, and its row is loosed
+/// from the plate; with no bow in supply it is `DW1090`, as a shot from any
+/// stance is; a target two blocks off, in the hand's reach and under a
+/// shot's minimum distance, is `DW0850`.
+#[test]
+fn a_lapsing_shot_from_the_stand_is_judged_by_a_shots_range() {
+    let dir = library("plate-target", |s| {
+        plate(s, PLATE);
+        target(s);
+    });
+    let r = build(&dir, &campaign(&[PRESSED, HIT], &armed()));
+    let path = json(&r, "critical-path.json");
+    let sets = sets_of(&path);
+    println!("the rows: {sets:#?}");
+    let shot = sets
+        .iter()
+        .find(|s| s["input"] == "shot")
+        .expect("a shot row");
+    // A momentary row names no stand of its own: it is made from the step's.
+    assert!(shot.get("stand").is_none(), "{shot}");
+    let w = path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["action"] == "when")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        w["stand"],
+        serde_json::json!([2, 65, 2]),
+        "loosed from the plate"
+    );
+    let (code, m) = message(build(&dir, &campaign(&[PRESSED, HIT], OPEN)));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW1090");
+    // The target two cells along the floor from the plate.
+    const NEAR: [i32; 3] = [4, 1, 2];
+    let near = prefabs_with(
+        "entry-plate-target-near",
+        &[("plate-a", PLATE), ("target-a", NEAR)],
+    );
+    let nbt = near.join("hello-room.nbt");
+    let mut st = Structure::read(&std::fs::read(&nbt).unwrap()).unwrap();
+    plate(&mut st, PLATE);
+    st.set_cell(
+        NEAR,
+        PaletteEntry::with_props("minecraft:target", &[("power", "0")]),
+        None,
+    );
+    std::fs::write(&nbt, st.write()).unwrap();
+    let (code, m) = message(build(&near, &campaign(&[PRESSED, HIT], &armed())));
+    println!("{code}: {m}");
+    assert_eq!(code, "DW0850");
+    assert!(m.contains("arrow") && m.contains("target-a"), "{m}");
+}
+
 #[test]
 fn a_lever_whose_cell_a_write_reaches_is_no_entry() {
     let dir = library("lever-written", lever);

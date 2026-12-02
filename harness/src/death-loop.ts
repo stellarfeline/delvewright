@@ -36,7 +36,7 @@ const DEATH_PLAN_SUBPATH = ["validation", "death-plan.json"] as const;
  * one is REFUSED rather than half-read: a bot that silently ignores a field it
  * does not know reports a green over assertions it never made.
  */
-export const SUPPORTED_DEATH_PLAN_FORMAT = 6;
+export const SUPPORTED_DEATH_PLAN_FORMAT = 7;
 
 /** An inclusive world-space box. */
 export interface Box {
@@ -75,6 +75,14 @@ export interface LethalVolume {
    * open, and the death loop enters it only when it does.
    */
   readonly gate: StakeGate;
+  /**
+   * **Who deals the harm** (spec-0148 §10): `engine`, where the engine kills
+   * whatever enters, or `content`, where the engine kills nobody and the
+   * campaign's own line harms — which may or may not kill, the designer's
+   * call. The navigator keeps out of both; the death loop walks into only an
+   * `engine` volume to die.
+   */
+  readonly dealtBy: "engine" | "content";
 }
 
 /** The declared currency a stake wagers, and the ledger spec-0032 keeps it in. */
@@ -380,6 +388,11 @@ function requireString(v: unknown, pointer: string): string {
   return v;
 }
 
+function requireDealtBy(v: unknown, pointer: string): "engine" | "content" {
+  if (v === "engine" || v === "content") return v;
+  throw new DeathPlanParseError(pointer, "must be `engine` or `content`");
+}
+
 function optionalString(v: unknown, pointer: string): string | undefined {
   if (v === undefined || v === null) return undefined;
   if (typeof v !== "string") throw new DeathPlanParseError(pointer, "expected a string or null");
@@ -578,6 +591,7 @@ export function parseDeathPlan(raw: unknown): DeathPlan {
       messageKey: optionalString(v["message_key"], `${p}/message_key`),
       damageType: requireString(v["damage_type"], `${p}/damage_type`),
       gate: parseVolumeGate(v["gate"], `${p}/gate`),
+      dealtBy: requireDealtBy(v["dealt_by"], `${p}/dealt_by`),
     };
   });
 
@@ -1430,6 +1444,13 @@ export interface LethalCase {
    */
   notLiveAtCase: string | undefined;
   /**
+   * **Why a volume the content deals was not walked into** (spec-0148 §10):
+   * the engine kills nobody there, and whether the campaign's own line kills
+   * a body is the content's. Not a failure and never a pass — the volume was
+   * not exercised, and the binding counts it apart.
+   */
+  dealtByContent: string | undefined;
+  /**
    * **Where in the run the case ran**: after which critical-path step, or
    * after the whole path. A volume is tried at the earliest step boundary from
    * which it is live and its near lip can be walked to, so a volume the story
@@ -1465,6 +1486,7 @@ export function openLethalCase(
     approachFailure: undefined,
     walkBackFailure: undefined,
     notLiveAtCase: undefined,
+    dealtByContent: undefined,
     at: undefined,
   };
 }
@@ -1549,7 +1571,7 @@ export function lethalCaseFailures(t: LethalCase, markerTolerance = 0.75): strin
   const out: string[] = [];
   // A staged volume whose gate read shut was not entered: nothing was observed,
   // so nothing is asserted. The binding counts it apart, and the stage states it.
-  if (t.notLiveAtCase !== undefined) return out;
+  if (t.notLiveAtCase !== undefined || t.dealtByContent !== undefined) return out;
   const where = `[${t.entryCell.join(", ")}]`;
   // Before anything about the death: a gate nobody could read leaves the whole
   // question of what this death promised unestablished, and an unestablished
@@ -1808,7 +1830,8 @@ export function deathLoopBinding(
   const staged = new Set(plan.volumes.filter(volumeIsStaged).map((v) => v.id));
   return {
     declaredVolumes: plan.volumes.length,
-    volumesEntered: cases.filter((t) => t.notLiveAtCase === undefined).length,
+    volumesEntered: cases.filter((t) => t.notLiveAtCase === undefined && t.dealtByContent === undefined)
+      .length,
     deathsObserved: cases.filter((t) => t.died).length,
     datumsPromised: datumsPromised(plan),
     stakesExamined: cases.filter((t) => t.markerPos !== undefined).length,
@@ -1902,7 +1925,9 @@ export function deathLoopCoverage(
   const why = (t: LethalCase): string =>
     t.notLiveAtCase !== undefined
       ? `not live (${t.notLiveAtCase})`
-      : (t.abandoned ?? t.approachFailure ?? (t.enteredVolume ? "entered and survived" : "never entered"));
+      : t.dealtByContent !== undefined
+        ? `dealt by content (${t.dealtByContent})`
+        : (t.abandoned ?? t.approachFailure ?? (t.enteredVolume ? "entered and survived" : "never entered"));
   const notExercised = volumes
     .filter((v) => byVolume.has(v) && !exercisedIds.includes(v))
     .map((v) => {
@@ -2020,6 +2045,11 @@ export function deathLoopStage(i: DeathLoopStageInput): StageResult {
         `${t.volume} is live from a story stage and was not live at its case — ` +
         `${t.notLiveAtCase}; it was not entered, so this run exercised none of it`,
     );
+  // A volume the content deals was not walked into: the engine kills nobody
+  // there. Stated per volume, and never counted as a pass.
+  const byContent = i.cases
+    .filter((t) => t.dealtByContent !== undefined)
+    .map((t) => `${t.volume} is dealt by content and was not walked into — ${t.dealtByContent}`);
   return {
     stage: "death-loop",
     ran: true,
@@ -2030,6 +2060,7 @@ export function deathLoopStage(i: DeathLoopStageInput): StageResult {
         ? []
         : [`the stage stopped before entering any volume — ${i.skipReason}`]),
       ...notLive,
+      ...byContent,
     ],
     failures,
   };

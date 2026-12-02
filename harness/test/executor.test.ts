@@ -4753,6 +4753,7 @@ function oneVolumePlan(): ReturnType<typeof parseDeathPlan> {
         message: "The floor gives way.",
         message_key: null,
         damage_type: "minecraft:fall",
+        dealt_by: "engine",
         gate: { terms: [] },
       },
     ],
@@ -4790,6 +4791,7 @@ function westPitPlan(): ReturnType<typeof parseDeathPlan> {
         message: "The floor in the west corner is not a floor.",
         message_key: "lethal.west-pit.message",
         damage_type: "minecraft:fall",
+        dealt_by: "engine",
         gate: { terms: [] },
       },
     ],
@@ -5017,6 +5019,7 @@ function westPitPlanWithLip(): ReturnType<typeof parseDeathPlan> {
         message: "The floor in the west corner is not a floor.",
         message_key: "lethal.west-pit.message",
         damage_type: "minecraft:fall",
+        dealt_by: "engine",
         gate: { terms: [] },
       },
     ],
@@ -6045,6 +6048,7 @@ test("the death-loop walk back stages away a wave the death put back, before it 
       messageKey: undefined,
       damageType: "minecraft:drown",
       gate: { terms: [] },
+      dealtBy: "engine",
     },
     [37, 60, 79],
     [],
@@ -6090,6 +6094,7 @@ test("the bounties a staged clear pays into a wagered purse are taken back befor
       messageKey: undefined,
       damageType: "minecraft:drown",
       gate: { terms: [] },
+      dealtBy: "engine",
     },
     [37, 60, 79],
     [
@@ -6407,6 +6412,7 @@ function stagedVolumePlan(): ReturnType<typeof parseDeathPlan> {
         message: "The floor gives way.",
         message_key: null,
         damage_type: "minecraft:fall",
+        dealt_by: "engine",
         gate: {
           terms: [
             { objective: "dw.f_lid_fell", holder: "#party", min: 1, max: 1, negate: false },

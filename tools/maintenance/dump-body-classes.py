@@ -305,6 +305,15 @@ CHANGES: dict[str, tuple[str, str]] = {
         " ServerLevel.canSpreadFireAround, which every delve's fire_spread_radius_around_player of 0 answers false",
     ),
     **_each(
+        "frog",
+        "yes:frogspawn:frame+1",
+        "LivingEntity's writes as above, and its brain's: FrogAi constructs TryLaySpawnOnWaterNearLand with"
+        " Blocks.FROGSPAWN, whose behaviour runs only while the IS_PREGNANT memory is present (set by breeding)"
+        " and the frog is on the ground and out of water; for each horizontal side of the cell beneath it,"
+        " where that cell's collision shape has an empty top face and its fluid is water, it sets the cell"
+        " above (the frog's own height, one cell to the side) to frogspawn when that cell is air",
+    ),
+    **_each(
         "falling_block",
         "yes:carried:column",
         "FallingBlockEntity.tick lays the block it carries (its BlockState) where it lands, in the column"
@@ -341,6 +350,8 @@ CHANGE_SITES: dict[str, frozenset[str]] = {
             "net.minecraft.world.entity.LightningBolt.spawnFire",
         }
     ),
+    "minecraft:frog": _LIVING_SITES
+    | {"net.minecraft.world.entity.ai.behavior.TryLaySpawnOnWaterNearLand.lambda$create$0"},
     "minecraft:falling_block": frozenset(
         {
             "net.minecraft.world.entity.item.FallingBlockEntity.fall",
@@ -349,7 +360,7 @@ CHANGE_SITES: dict[str, frozenset[str]] = {
     ),
 }
 for _i in (
-    "bee blaze breeze_wind_charge copper_golem creeper end_crystal ender_dragon enderman fireball fox frog"
+    "bee blaze breeze_wind_charge copper_golem creeper end_crystal ender_dragon enderman fireball fox"
     " lingering_potion player rabbit ravager sheep silverfish small_fireball snow_golem"
     " splash_potion tnt tnt_minecart turtle wind_charge wither wither_skull evoker illusioner"
     " pillager piglin piglin_brute acacia_chest_boat bamboo_chest_raft birch_chest_boat cherry_chest_boat"

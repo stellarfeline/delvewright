@@ -245,12 +245,16 @@ pub fn dated_causes(plan: &Plan) -> BTreeMap<Cause, usize> {
 /// **[`close`], each derived write dated by the writes that cause it**
 /// (spec-0148 §5.1): `dated` names the writes of `writes` the region model
 /// dates past world load, with their step. A derived write the undated writes
-/// alone derive stands from world load (`causes: None`). Any other is caused
-/// by the dated writes of each step that, with the undated ones, derives it
-/// alone; it is dated by them only where the dated writes of every other step
-/// together do not derive it — the closure is monotone in its writes, so it
-/// is then present on a path only once one of its causes has fired. A write
-/// only several steps derive together stands from world load.
+/// alone derive stands from world load (`causes: None`). Any other is caused,
+/// first, by each cause (a box and the block laid there) that with the
+/// undated writes derives it alone, where the dated writes of every other
+/// cause together do not: a flow by its own source, never by a source
+/// elsewhere its step also lays. Failing that, it is caused by the dated
+/// writes of each step that, with the undated ones, derives it alone, where
+/// the dated writes of every other step together do not. The closure is
+/// monotone in its writes, so either way it is present on a path only once
+/// one of its causes has fired. A write only several steps derive together
+/// stands from world load.
 pub(crate) fn close_dated(
     blocks: &BlockMap,
     writes: &[Write],
@@ -284,6 +288,21 @@ pub(crate) fn close_dated(
             .collect()
     };
     let base = ids(&undated);
+    // Each cause alone first: the writes of one box and block, with the
+    // undated ones.
+    let mut by_cause: BTreeMap<Cause, Vec<Write>> = BTreeMap::new();
+    for w in &dated_w {
+        by_cause.entry(key(w)).or_default().push(w.clone());
+    }
+    let solo: BTreeMap<&Cause, BTreeSet<Id>> = by_cause
+        .iter()
+        .map(|(k, ws)| {
+            let mut all = undated.clone();
+            all.extend(ws.iter().cloned());
+            (k, ids(&all))
+        })
+        .collect();
+    let mut without_causes: BTreeMap<Vec<Cause>, BTreeSet<Id>> = BTreeMap::new();
     let mut groups: BTreeMap<usize, Vec<Write>> = BTreeMap::new();
     for w in dated_w {
         groups.entry(dated[&key(&w)]).or_default().push(w);
@@ -304,6 +323,35 @@ pub(crate) fn close_dated(
         let me = id(d);
         if base.contains(&me) {
             continue;
+        }
+        let own: Vec<Cause> = solo
+            .iter()
+            .filter(|(_, s)| s.contains(&me))
+            .map(|(k, _)| (*k).clone())
+            .collect();
+        if !own.is_empty() {
+            let rest = without_causes.entry(own.clone()).or_insert_with(|| {
+                let mut all = undated.clone();
+                for (k, ws) in &by_cause {
+                    if !own.contains(k) {
+                        all.extend(ws.iter().cloned());
+                    }
+                }
+                ids(&all)
+            });
+            if !rest.contains(&me) {
+                let mut labels: Vec<&str> = own
+                    .iter()
+                    .flat_map(|k| &by_cause[k])
+                    .map(|w| w.label.as_str())
+                    .collect();
+                labels.sort();
+                labels.dedup();
+                d.write.label =
+                    format!("{}, once {} has fired", d.write.label, labels.join(" or "));
+                d.causes = Some(own);
+                continue;
+            }
         }
         let steps: Vec<usize> = alone
             .iter()

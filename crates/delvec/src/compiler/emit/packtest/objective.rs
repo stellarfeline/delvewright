@@ -1632,9 +1632,11 @@ pub(super) fn condition_drive(
                 .cloned()
         };
         if let Some(v) = value {
-            p.push(format!(
-                "setblock {} {} {} {}[{}={v}] strict",
-                at[0], at[1], at[2], e.block, e.property
+            p.push(crate::compiler::entry::state_line(
+                at,
+                &e.block,
+                &e.property,
+                &v,
             ));
         }
     }
