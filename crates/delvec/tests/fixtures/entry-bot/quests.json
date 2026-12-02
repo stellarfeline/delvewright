@@ -1,137 +1,6 @@
 {
   "campaign_id": "hello-world",
   "content": {
-    "quests": [
-      {
-        "cast": {
-          "npc/keeper": {
-            "at": "anchor/keeper-stand",
-            "dialogue": "dlg/greeting",
-            "doing": "keeping to anchor/keeper-stand"
-          }
-        },
-        "happening": {
-          "text": "the party takes on quest/open-the-door",
-          "verb": "learns"
-        },
-        "id": "quest/open-the-door",
-        "objectives": [
-          {
-            "type": "talk-to",
-            "id": "obj/talk",
-            "npc": "npc/keeper",
-            "title": "Talk to the keeper",
-            "hint": "He keeps the gate room.",
-            "happening": {
-              "text": "the party completes obj/talk",
-              "verb": "learns"
-            }
-          },
-          {
-            "type": "when",
-            "id": "obj/hit",
-            "after": [
-              "obj/talk"
-            ],
-            "condition": "condition/hit",
-            "title": "Hit the target",
-            "hint": "A target is set high in the wall beyond the keeper; put an arrow in its centre.",
-            "happening": {
-              "text": "an arrow strikes the target dead centre",
-              "verb": "learns"
-            }
-          },
-          {
-            "type": "when",
-            "id": "obj/stand",
-            "after": [
-              "obj/hit"
-            ],
-            "condition": "condition/stood",
-            "title": "Stand on the plate",
-            "hint": "A stone plate lies by the far corner from the keeper; stand on it.",
-            "happening": {
-              "text": "the party stands on the plate",
-              "verb": "learns"
-            }
-          },
-          {
-            "type": "reach-anchor",
-            "id": "obj/exit",
-            "after": [
-              "obj/stand"
-            ],
-            "anchor": "anchor/exit",
-            "radius": 2,
-            "title": "Go through the door",
-            "hint": "Throw the lever by the keeper, and leave the other one down.",
-            "happening": {
-              "text": "the party completes obj/exit",
-              "verb": "arrives"
-            }
-          }
-        ],
-        "on_complete": [
-          {
-            "happening": {
-              "text": "the delve is complete",
-              "verb": "survives"
-            },
-            "type": "campaign-complete"
-          }
-        ],
-        "on_objective_complete": {
-          "obj/talk": [
-            {
-              "type": "give-item",
-              "item": "minecraft:bow",
-              "count": 1,
-              "happening": {
-                "text": "the keeper hands over a bow",
-                "verb": "learns"
-              }
-            },
-            {
-              "type": "give-item",
-              "item": "minecraft:arrow",
-              "count": 16,
-              "happening": {
-                "text": "the keeper hands over arrows",
-                "verb": "learns"
-              }
-            }
-          ],
-          "obj/stand": [
-            {
-              "type": "set-flag",
-              "flag": "flag/stood"
-            }
-          ]
-        },
-        "trigger": {
-          "type": "campaign-start"
-        }
-      }
-    ],
-    "triggers": [
-      {
-        "id": "trigger/levers",
-        "on": {
-          "on": "when",
-          "condition": "condition/levers"
-        },
-        "once": true,
-        "requires_flags": [
-          "flag/stood"
-        ],
-        "effects": [
-          {
-            "type": "run",
-            "function": "open"
-          }
-        ]
-      }
-    ],
     "conditions": [
       {
         "id": "condition/hit",
@@ -153,6 +22,137 @@
         "test": [
           "if block {{pos:lever-a}} minecraft:lever[powered=true]",
           "unless block {{pos:lever-b}} minecraft:lever[powered=true]"
+        ]
+      }
+    ],
+    "quests": [
+      {
+        "cast": {
+          "npc/keeper": {
+            "at": "anchor/keeper-stand",
+            "dialogue": "dlg/greeting",
+            "doing": "keeping to anchor/keeper-stand"
+          }
+        },
+        "happening": {
+          "text": "the party takes on quest/open-the-door",
+          "verb": "learns"
+        },
+        "id": "quest/open-the-door",
+        "objectives": [
+          {
+            "happening": {
+              "text": "the party completes obj/talk",
+              "verb": "learns"
+            },
+            "hint": "He keeps the gate room.",
+            "id": "obj/talk",
+            "npc": "npc/keeper",
+            "title": "Talk to the keeper",
+            "type": "talk-to"
+          },
+          {
+            "after": [
+              "obj/talk"
+            ],
+            "condition": "condition/hit",
+            "happening": {
+              "text": "an arrow strikes the target dead centre",
+              "verb": "learns"
+            },
+            "hint": "A target is set high in the wall beyond the keeper; put an arrow in its centre.",
+            "id": "obj/hit",
+            "title": "Hit the target",
+            "type": "when"
+          },
+          {
+            "after": [
+              "obj/hit"
+            ],
+            "condition": "condition/stood",
+            "happening": {
+              "text": "the party stands on the plate",
+              "verb": "learns"
+            },
+            "hint": "A stone plate lies by the far corner from the keeper; stand on it.",
+            "id": "obj/stand",
+            "title": "Stand on the plate",
+            "type": "when"
+          },
+          {
+            "after": [
+              "obj/stand"
+            ],
+            "anchor": "anchor/exit",
+            "happening": {
+              "text": "the party completes obj/exit",
+              "verb": "arrives"
+            },
+            "hint": "Throw the lever by the keeper, and leave the other one down.",
+            "id": "obj/exit",
+            "radius": 2,
+            "title": "Go through the door",
+            "type": "reach-anchor"
+          }
+        ],
+        "on_complete": [
+          {
+            "happening": {
+              "text": "the delve is complete",
+              "verb": "survives"
+            },
+            "type": "campaign-complete"
+          }
+        ],
+        "on_objective_complete": {
+          "obj/stand": [
+            {
+              "flag": "flag/stood",
+              "type": "set-flag"
+            }
+          ],
+          "obj/talk": [
+            {
+              "count": 1,
+              "happening": {
+                "text": "the keeper hands over a bow",
+                "verb": "learns"
+              },
+              "item": "minecraft:bow",
+              "type": "give-item"
+            },
+            {
+              "count": 16,
+              "happening": {
+                "text": "the keeper hands over arrows",
+                "verb": "learns"
+              },
+              "item": "minecraft:arrow",
+              "type": "give-item"
+            }
+          ]
+        },
+        "trigger": {
+          "type": "campaign-start"
+        }
+      }
+    ],
+    "triggers": [
+      {
+        "effects": [
+          {
+            "function": "open",
+            "type": "run"
+          }
+        ],
+        "id": "trigger/levers",
+        "on": {
+          "condition": "condition/levers",
+          "on": "when"
+        },
+        "once": true,
+        "requires_flags": [
+          "flag/stood"
         ]
       }
     ]
