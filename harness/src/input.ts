@@ -153,6 +153,9 @@ export const INPUT_KEYS: Readonly<Record<InputKind, { readonly required: readonl
   wait: { required: ["for"], optional: ["aboard"] },
 };
 
+/** The kinds that stand somewhere on foot and are made from the seat, with no stance, aboard (§2). */
+const FROM_A_SEAT: readonly InputKind[] = ["look", "use-block", "use-body", "strike-body"];
+
 /** The acts a granted step may be, besides `go`: those with a result to apply (spec-0147 §2.4). */
 const GRANTABLE_ACTS: readonly InputKind[] = ["use-item", "use-block", "use-body", "strike-body"];
 
@@ -254,6 +257,9 @@ export function parseInput(value: unknown, pointer: string): Input {
     }
   }
   for (const key of keys.required) {
+    // A step made from a seat makes no leg of its own and has no stance (§2, §3):
+    // its pick is taken from the rider's eye.
+    if (key === "stand" && o["aboard"] !== undefined && FROM_A_SEAT.includes(k)) continue;
     if (o[key] === undefined) throw new InputParseError(`${pointer}/${key}`, `\`${k}\` needs \`${key}\``);
   }
   const granted = bool(o["granted"], `${pointer}/granted`);

@@ -43,6 +43,11 @@ test("an input the bot does not know, a key its kind does not take, and a missin
   assert.throws(() => parseInput({ do: "use-block", granted: false, stand: [0, 64, 0], target: { cell: [1, 64, 0] }, aim: [1, 64.5, 0.5] }, "/p"), /needs `face`/);
   assert.throws(() => parseInput({ do: "look", granted: true, stand: [0, 64, 0], target: { cell: [1, 64, 0] }, aim: [1, 64.5, 0.5] }, "/p"), /never granted/);
   assert.throws(() => parseInput({ do: "hold", granted: false, item: "minecraft:stick" }, "/p"), /needs `match`/);
+  // A use made from a seat has no stance (spec-0150 §2): the gallery's act from a skiff's seat.
+  const seated = parseInput({ aboard: "vehicle/yard-skiff", aim: [521.056, 65.923, 150.0], do: "use-block", face: "north", granted: false, target: { cell: [521, 65, 150] } }, "/p");
+  assert.equal(seated.stand, undefined);
+  assert.throws(() => parseInput({ do: "use-block", granted: false, aim: [1, 64.5, 0.5], face: "west", target: { cell: [1, 64, 0] } }, "/p"), /needs `stand`/, "on foot it needs its stance");
+  assert.throws(() => parseInput({ do: "mount", granted: false, aboard: "vehicle/b", target: bodyTarget, aim: [3.5, 64.45, 0.5], vehicle_kind: "boat", body: [[3, 64, 0]] }, "/p"), /needs `stand`/, "a mount is made on foot");
   assert.equal(selectorAsSelf("@e[type=minecraft:pig,tag=a,limit=1,sort=nearest,nbt={A:[1,2]}]"), "type=minecraft:pig,tag=a,nbt={A:[1,2]}");
 });
 

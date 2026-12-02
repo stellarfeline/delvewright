@@ -3568,7 +3568,7 @@ test("a wave an approach trigger seats is read from its anchor, not reported as 
   assert.equal(verdict.read, 2, `the seated bodies were read: ${JSON.stringify(verdict)}`);
   assert.deepEqual(verdict.failures, []);
   assert.deepEqual(executor.musterFailures(), [], "the provisional zero at the step's open is not a failure");
-  const firstWalk = bot.calls.indexOf("the leg's business");
+  const firstWalk = bot.calls.indexOf("goto");
   const musters = bot.calls.flatMap((c, i) => (c.includes(":wave_muster_") ? [i] : []));
   assert.ok(musters.length === 2 && musters[0]! < firstWalk && firstWalk < musters[1]!, `read, walk, read: ${bot.calls.join(" | ")}`);
 });
@@ -3596,7 +3596,7 @@ test("a wave a beat seats after the step opens is waited for, and read when it s
   assert.equal(verdict.read, 2, `the seated bodies were read: ${JSON.stringify(verdict)}`);
   assert.deepEqual(executor.musterFailures(), [], "the zero before the landing is not a failure");
   const musters = bot.calls.flatMap((c, i) => (c.includes(":wave_muster_") ? [i] : []));
-  const firstWalk = bot.calls.indexOf("the leg's business");
+  const firstWalk = bot.calls.indexOf("goto");
   assert.ok(
     musters.length === 2 && (firstWalk === -1 || musters[1]! < firstWalk),
     `read, wait, read — no walk before the reading: ${bot.calls.join(" | ")}`,
