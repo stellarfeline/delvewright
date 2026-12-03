@@ -1199,7 +1199,7 @@ pub fn write_world(
             key,
             &written,
             &abs,
-            started.elapsed().as_millis(),
+            Some(started.elapsed().as_millis()),
         ),
         path: abs,
         omitted: crate::compiler::view::world::block_entities_omitted(blocks, &bes),

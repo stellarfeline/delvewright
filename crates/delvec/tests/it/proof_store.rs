@@ -197,8 +197,9 @@ fn three(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut Co
     assert_eq!(
         n(&second.ledger, "ran"),
         0,
-        "{name}: the second build ran a check with nothing changed: {}",
-        second.proofs.unwrap_or_default()
+        "{name}: the second build ran a check with nothing changed: {}; ran: {}",
+        second.proofs.clone().unwrap_or_default(),
+        ran_rows(&second.ledger)
     );
     assert_eq!(
         n(&second.ledger, "kept"),
@@ -216,6 +217,30 @@ fn three(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut Co
     c.kept_second += n(&second.ledger, "kept");
     c.ran_third += n(&third.ledger, "ran");
     c.store_bytes += store_bytes;
+}
+
+/// The checks a ledger shows ran, each with the fact that had moved.
+fn ran_rows(ledger: &Option<serde_json::Value>) -> String {
+    ledger
+        .as_ref()
+        .and_then(|l| l["rows"].as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter(|r| r["outcome"] == "ran")
+                .take(8)
+                .map(|r| format!("{} (moved {})", r["check"], r["moved"]))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .unwrap_or_default()
+}
+
+/// The words of a caught panic.
+fn panic_words(e: &(dyn std::any::Any + Send)) -> String {
+    e.downcast_ref::<String>()
+        .cloned()
+        .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+        .unwrap_or_default()
 }
 
 fn scratch(tag: &str) -> PathBuf {
@@ -267,15 +292,30 @@ fn report(what: &str, total: usize, c: &Counts) {
 fn every_fixture_campaign_builds_the_same_cold_kept_and_after_its_store_is_gone() {
     let scratch = scratch("fixtures");
     let mut c = Counts::default();
+    let mut failed: Vec<String> = Vec::new();
     let fixtures = fixture_campaigns();
     for dir in &fixtures {
         let name = dir.file_name().unwrap().to_string_lossy().to_string();
         let campaign = scratch.join(&name);
         copy_dir(dir, &campaign);
-        three(&name, &campaign, &common::prefabs_dir(), &scratch, &mut c);
+        // Every fixture is built before any is judged (`--no-fail-fast` for
+        // one test): a failure names its campaign and the run goes on.
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            three(&name, &campaign, &common::prefabs_dir(), &scratch, &mut c)
+        }));
+        if let Err(e) = r {
+            failed.push(panic_words(&*e));
+        }
     }
     let _ = std::fs::remove_dir_all(&scratch);
     report("fixtures", fixtures.len(), &c);
+    assert!(
+        failed.is_empty(),
+        "{} of {} fixture campaign(s) failed:\n{}",
+        failed.len(),
+        fixtures.len(),
+        failed.join("\n")
+    );
     assert!(c.campaigns > 0 && c.kept_second > 0);
 }
 

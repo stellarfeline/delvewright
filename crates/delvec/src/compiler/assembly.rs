@@ -1704,6 +1704,7 @@ pub struct AssemblyBinding {
     /// Cells locked steps can lock onto, each proved (spec-0094).
     pub locks: usize,
     /// Every locked step's plan — what the emitter writes is what was proved.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     pub plans: Locks,
     /// Refusals.
     pub refused: usize,
