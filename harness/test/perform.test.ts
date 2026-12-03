@@ -25,7 +25,7 @@ import {
   type PerformerState,
   type StepResult,
 } from "../src/input.ts";
-import { perform, YIELD_WINDOW_TICKS } from "../src/executor/perform.ts";
+import { CENTRE_TOLERANCE, perform, YIELD_WINDOW_TICKS } from "../src/executor/perform.ts";
 import { bodyTarget, pig, rig, written } from "./perform-rig.ts";
 
 const go = (stand: Vec3Tuple) => parseInput({ do: "go", granted: false, stand }, "/s");
@@ -429,6 +429,45 @@ test("refused: a jump aboard, a sneak in the saddle, a mount while sneaking, and
   // silent without the cause
   assert.equal((await run(rig(), { do: "jump", granted: false })).finding, undefined);
   assert.equal((await run(rig(), { do: "go", granted: true, stand: [9, 64, 2] })).finding, undefined);
+});
+
+test("a look is turned from its stance's centre: a body off it is brought there, and a server that does not hold it there fails as leg", async () => {
+  // Live run 5 of the closing round: the walk left the body off the centre of
+  // the works' shot stance, and twenty arrows loosed along the proven arc
+  // missed the bullseye the build proved from the centre.
+  const look = { do: "look", granted: false, stand: [0, 64, 0], target: { cell: [2, 64, 0] }, aim: [2, 64.5, 0.5] };
+  const r = rig();
+  const pos = r.entity.position as { x: number; y: number; z: number; set?(x: number, y: number, z: number): void };
+  pos.x = 0.31;
+  pos.z = 0.74;
+  r.server.pos = [0.31, 64, 0.74];
+  pos.set = (x, y, z) => {
+    pos.x = x;
+    pos.y = y;
+    pos.z = z;
+    r.server.pos = [x, y, z];
+  };
+  const centred = await run(r, look);
+  assert.equal(centred.finding, undefined, JSON.stringify(centred));
+  assert.deepEqual(r.server.pos, [0.5, 64, 0.5]);
+  // The server keeps the body where it was: the step fails as leg, naming where.
+  const stuck = rig();
+  const at = stuck.entity.position as { x: number; y: number; z: number; set?(x: number, y: number, z: number): void };
+  at.x = 0.31;
+  stuck.server.pos = [0.31, 64, 0.5];
+  at.set = (x, y, z) => {
+    at.x = x;
+    at.y = y;
+    at.z = z;
+  };
+  const red = await run(stuck, look);
+  assert.equal(red.finding?.class, "leg");
+  assert.match(red.finding!.says, /could not be brought to the centre of \[0,64,0\]: the server holds it at \[0\.31, 64, 0\.5\]/);
+  // Within the tolerance nothing is moved.
+  const near = rig();
+  (near.entity.position as { x: number }).x = 0.5 + CENTRE_TOLERANCE / 2;
+  near.server.pos = [0.5 + CENTRE_TOLERANCE / 2, 64, 0.5];
+  assert.equal((await run(near, look)).finding, undefined);
 });
 
 test("a yield that lands after the first read is read in the window, and one that never lands fails after it", async () => {
