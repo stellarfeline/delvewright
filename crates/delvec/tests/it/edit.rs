@@ -1330,6 +1330,8 @@ fn edit_apply_runs_the_full_build_tier_proof_set() {
         })),
     );
     set_batches(&dir, serde_json::json!([]));
+    // `DW0308` refuses under `shots-read` (spec-0151 §8).
+    common::outcome::declare_intents(&dir, &["shots-read"]);
     let before = std::fs::read_to_string(dir.join("world-edits.json")).unwrap();
 
     // A one-block fill in the dolly's flight path: invisible to the per-batch

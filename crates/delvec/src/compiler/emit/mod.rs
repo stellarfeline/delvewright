@@ -1259,18 +1259,3 @@ delvewright_dsl::dw_code! {
     /// prefab piece provides, so the kill zone / collapse region cannot be resolved.
     pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build, Kind::Validity);
 }
-
-/// Report every refusal of a rule that returns them all: the first is the
-/// build's verdict, the rest are printed as further errors before it.
-fn refuse_first(refusals: Vec<crate::compiler::failure::Failure>) -> Result<(), BuildFailure> {
-    if let Some((first, rest)) = refusals.split_first() {
-        for extra in rest {
-            eprintln!("{} [error] build: {}", extra.code, extra.message);
-        }
-        return Err(BuildFailure::Diagnostic {
-            code: first.code,
-            message: first.message.clone(),
-        });
-    }
-    Ok(())
-}

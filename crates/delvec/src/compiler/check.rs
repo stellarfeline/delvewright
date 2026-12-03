@@ -604,7 +604,30 @@ impl Sink<'_> {
         self.findings.push(d);
     }
 
-    /// Raise findings that do not stop the build.
+    /// **Raise a judgement's refusal as a finding**, and go on: whether it
+    /// stops the build is its code's kind's, computed by the bench after the
+    /// check returns (spec-0151 §7). A check that keeps a value raises
+    /// through here, so a refusal that only reports keeps what it judged.
+    pub fn raise(&mut self, f: Failure) {
+        self.findings
+            .push(Diagnostic::new(f.code, "build", "", f.message));
+    }
+
+    /// [`Sink::raise`] for every refusal of `fs`, in order.
+    pub fn raise_all<'a>(&mut self, fs: impl IntoIterator<Item = &'a Failure>) {
+        for f in fs {
+            self.raise(f.clone());
+        }
+    }
+
+    /// [`Sink::raise`] for a judgement that passed or refused.
+    pub fn raise_err(&mut self, v: Result<(), Failure>) {
+        if let Err(f) = v {
+            self.raise(f);
+        }
+    }
+
+    /// Raise findings. Whether each stops the build is its code's kind's.
     pub fn warn_all(&mut self, ds: impl IntoIterator<Item = Diagnostic>) {
         self.findings.extend(ds);
     }
@@ -813,11 +836,15 @@ impl Checks {
             *d = d.clone().under(intents);
         }
         verdict?;
-        let refused = self.findings[was..]
+        let refused: Vec<&Diagnostic> = self.findings[was..]
             .iter()
             .chain(self.late[was_late..].iter())
-            .find(|d| d.refuses());
-        match refused {
+            .filter(|d| d.refuses())
+            .collect();
+        for extra in refused.iter().skip(1) {
+            eprintln!("{} [error] build: {}", extra.code, extra.message);
+        }
+        match refused.first() {
             Some(d) => {
                 let code = delvewright_dsl::diagnostic::code_of(&d.code)
                     .unwrap_or_else(|| panic!("`{}` is not a declared code", d.code));

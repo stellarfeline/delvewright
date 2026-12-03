@@ -25,7 +25,9 @@
 //!   One question with several answers, so one code: the missing walk plane,
 //!   the piece that would be seated wading, the shore that says nothing about
 //!   where it meets the sea, the water that would run off the edge of a void
-//!   world.
+//!   world. A set whose outside a party can see with nothing answering for it
+//!   is `DW0885`'s question asked before placement, and is raised under that
+//!   code, a report under `world-seamless` (spec-0151 §7).
 //! - [`DW_WATERLINE_FICTION`] (`DW0887`) — *a declared waterline is not in the
 //!   bytes*. A property of the prefab document and its `.nbt`, so it binds
 //!   wherever those two are read together and in no other way, on whatever base
@@ -757,7 +759,10 @@ pub fn set_exposure(base: HorizonBase, label: &str, members: &[&PieceFacts]) -> 
         };
         out.push(Reason {
             shape: Shape::OutsideUnanswered,
-            code: DW_UNSEATABLE,
+            // `DW0885`'s question, asked before anything is placed: it takes
+            // that code and so its kind (spec-0151 §7) — a report under
+            // `world-seamless`, as the build's answer is.
+            code: crate::compiler::burial::DW_PIECE_EXPOSED,
             member: f.id.clone(),
             sides: unanswered.iter().map(|s| (*s).to_string()).collect(),
             short: format!(
@@ -1497,10 +1502,8 @@ mod tests {
         let sealed = room(false, &[], &[0]);
         let r = set_exposure(HorizonBase::Void, "pool/p", &[&open, &sealed]);
         assert_eq!(r.len(), 2, "{r:?}");
-        assert!(
-            r.iter()
-                .all(|r| r.shape == Shape::OutsideUnanswered && r.code == DW_UNSEATABLE)
-        );
+        assert!(r.iter().all(|r| r.shape == Shape::OutsideUnanswered
+            && r.code == crate::compiler::burial::DW_PIECE_EXPOSED));
         assert_eq!(
             named(&r)[0].len(),
             5,

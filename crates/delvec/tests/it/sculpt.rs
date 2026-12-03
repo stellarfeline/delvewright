@@ -776,9 +776,12 @@ fn the_body_builds_lit_by_its_own_lights_and_dark_without_them() {
         gallery_form(),
         &[serde_json::json!({"op": "remove", "path": "/lights"})],
     );
+    // No intent declared: the darkness is a report (spec-0151 §7), a row of
+    // the craft report, and the body ships.
     let (code, said) = carcass_campaign("dark", &dark);
-    assert_eq!(code, 2, "{said}");
-    assert!(said.contains("DW0210 [error]"), "{said}");
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("DW0210 [warning]"), "{said}");
+    assert!(said.contains("by intent: play-in-light 1"), "{said}");
 }
 
 #[test]

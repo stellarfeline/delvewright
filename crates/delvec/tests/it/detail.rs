@@ -1550,6 +1550,8 @@ fn unlit_bound_place(tmp: &Path, node: &str) -> (std::process::Output, String) {
         "the perturbation actually removed something"
     );
     write_piece(&d.prefabs, node.split('/').nth(1).unwrap(), &a, &cells);
+    // `DW0210` refuses under `play-in-light` (spec-0151 §8).
+    common::outcome::declare_intents(&d.campaign, &["play-in-light"]);
 
     let out = delvec(&[
         "--prefabs",
@@ -2952,6 +2954,8 @@ fn a_stand_in_is_not_judged_and_its_detail_is() {
         })
         .collect();
     write_piece(&d.prefabs, dark.split('/').nth(1).unwrap(), &a, &cells);
+    // `DW0210` refuses under `play-in-light` (spec-0151 §8).
+    common::outcome::declare_intents(&d.campaign, &["play-in-light"]);
     let out = delvec(&[
         "--prefabs",
         d.prefabs.to_str().unwrap(),

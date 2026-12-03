@@ -957,14 +957,28 @@ fn a_wave_that_can_drop_into_a_staged_pit_is_dw0922_as_live() {
     let wave = r#", "waves": [{ "id": "wave/sentries", "anchor": "anchor/lid-top",
         "mobs": [{ "entity": "minecraft:zombie", "count": 2 }] }]"#;
     let spawn = r#"{ "type": "spawn-wave", "wave": "wave/sentries" }"#;
-    let (code, msg) = refusal(
-        &Case::new(PIT_STAGED)
-            .room(open)
-            .talk(spawn)
-            .exit(SET_FLAG)
-            .extra(wave),
-        "wave",
+    let case = Case::new(PIT_STAGED)
+        .room(open)
+        .talk(spawn)
+        .exit(SET_FLAG)
+        .extra(wave);
+    // `DW0922` reports under `fights-land` (spec-0151 §7): the campaign ships
+    // with a row undeclared, and is refused declared.
+    let (dir, lib) = case.write("wave-outcome");
+    let n = common::outcome::outcome_by_kind(
+        &dir,
+        &lib,
+        "fights-land",
+        "DW0922",
+        &dir.with_extension("outcome"),
     );
+    println!("DW0922 outcome: {n} player file(s) compared");
+    let (dir, lib) = case.write("wave");
+    common::outcome::declare_intents(&dir, &["fights-land"]);
+    let (code, msg) = match try_build(&dir, &lib) {
+        Err(BuildFailure::Diagnostic { code, message }) => (code.to_string(), message),
+        other => panic!("expected a diagnostic, got {:?}", other.err()),
+    };
     assert_eq!(code, "DW0922", "{msg}");
     assert!(msg.contains("live from a story stage"), "{msg}");
 }

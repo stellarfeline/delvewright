@@ -67,7 +67,10 @@ fn prefabs() -> PrefabRegistry {
     PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap()
 }
 
+/// The refusals of `c` with `shots-read` declared, the intent `DW0944`
+/// reports under (spec-0151 §8).
 fn codes(c: &Campaign) -> Vec<(String, String)> {
+    let c = &common::outcome::with_intents(c.clone(), &[delvewright_dsl::Intent::ShotsRead]);
     validate_campaign_with(
         c,
         &FullItemRegistry::v1_21_11(),
@@ -916,6 +919,19 @@ fn a_sight_grant_that_ends_under_a_camera_is_dw0944() {
         let c = at_talk(vec![sight_timeline(s)]);
         assert_eq!(has(&c, "DW0944"), red, "{s} s: {:#?}", codes(&c));
     }
+    // Undeclared, the same grant is a report (spec-0151 §7).
+    let undeclared = validate_campaign_with(
+        &at_talk(vec![sight_timeline(3)]),
+        &FullItemRegistry::v1_21_11(),
+        &prefabs(),
+        &FullEntityRegistry::v1_21_11(),
+    );
+    assert!(
+        undeclared
+            .iter()
+            .any(|d| d.code == "DW0944" && !d.refuses()),
+        "{undeclared:#?}"
+    );
     // A bundle fires all at once: a timeline of one step at tick 0.
     let bundle = at_talk(vec![
         json!({"type":"give-effect","effect":"minecraft:night_vision","seconds":3}),

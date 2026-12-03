@@ -383,7 +383,10 @@ fn library_page_holds(
         .arg(&out)
         .output()
         .unwrap();
-    assert_eq!(r.status.code(), Some(0), "{r:?}");
+    // A blockstate the pack does not resolve is `DW0790`, of the validity
+    // kind (spec-0151 §7): the page is written and the run exits with the
+    // fidelity status.
+    assert_eq!(r.status.code(), Some(fidelity_status(&r)), "{r:?}");
     let html = std::fs::read_to_string(&out).unwrap();
 
     println!(
@@ -519,9 +522,10 @@ fn an_unresolvable_blockstate_is_dw0790_with_its_cell_count() {
     let out = dir.join("page.html");
 
     let r = viewer(&nbt, &out, &pack);
-    // Unresolved blocks are a warning, not a refusal: the reviewer still needs
-    // to see the rest of the building.
-    assert_eq!(r.status.code(), Some(0), "{r:?}");
+    // An unresolved block refuses (`DW0790`, validity), and the page is still
+    // written: the reviewer sees the rest of the building.
+    assert_eq!(r.status.code(), Some(4), "{r:?}");
+    assert!(out.is_file(), "the page is written beside the refusal");
     let stderr = String::from_utf8_lossy(&r.stderr);
     assert!(stderr.contains("DW0790"), "expected DW0790: {stderr}");
     assert!(
@@ -871,9 +875,10 @@ fn a_block_entity_texture_the_pinned_version_lacks_is_dw0792() {
     let r = viewer(&nbt, &out, &pack);
     assert_eq!(
         r.status.code(),
-        Some(0),
-        "a partial pack is not a refusal: {r:?}"
+        Some(4),
+        "a partial pack's unresolved state refuses, the page written: {r:?}"
     );
+    assert!(out.is_file());
     let stderr = String::from_utf8_lossy(&r.stderr);
     assert!(stderr.contains("DW0790"), "expected DW0790: {stderr}");
     assert!(
@@ -1240,4 +1245,14 @@ fn palette_creates_the_parent_of_its_output() {
         .unwrap();
     assert_eq!(r.status.code(), Some(0), "{r:?}");
     assert!(out.is_file(), "palette wrote nothing at {}", out.display());
+}
+
+/// The status a viewer run exits with: the fidelity status when it reported
+/// an unresolved blockstate (`DW0790`, of the validity kind), 0 otherwise.
+fn fidelity_status(r: &std::process::Output) -> i32 {
+    if String::from_utf8_lossy(&r.stderr).contains("DW0790") {
+        4
+    } else {
+        0
+    }
 }

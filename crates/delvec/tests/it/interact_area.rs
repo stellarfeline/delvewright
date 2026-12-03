@@ -281,9 +281,12 @@ fn neither_a_prop_nor_a_region_names_both_remedies() {
 
 #[test]
 fn a_released_area_is_refused() {
-    let (code, log, _) = build(&fixture("release", |o| {
+    let dir = fixture("release", |o| {
         o["release"] = json!(true);
-    }));
+    });
+    // `DW1051` refuses under `presses-answer` (spec-0151 §8).
+    common::outcome::declare_intents(&dir, &["presses-answer"]);
+    let (code, log, _) = build(&dir);
     assert_ne!(code, 0, "{log}");
     assert!(
         log.lines().any(|l| l.starts_with("DW1051 [error]")

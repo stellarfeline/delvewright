@@ -141,6 +141,12 @@ fn build(c: &Campaign) -> BuildOutput {
     try_build(c).unwrap_or_else(|e| panic!("build fails: {e:?}"))
 }
 
+/// The refusal of `c` with `intent` declared (spec-0151 §8): a `report` code
+/// refuses only under its intent.
+fn refusal_under(c: &Campaign, intent: delvewright_dsl::Intent) -> (String, String) {
+    refusal(&common::outcome::with_intents(c.clone(), &[intent]))
+}
+
 fn refusal(c: &Campaign) -> (String, String) {
     match try_build(c) {
         Err(BuildFailure::Diagnostic { code, message }) => (code.to_string(), message),
@@ -185,7 +191,10 @@ fn dims(line: &str) -> (f64, f64) {
 
 #[test]
 fn a_statue_in_reach_with_no_line_is_dw1055_naming_body_kind_station_stance_and_key() {
-    let (code, msg) = refusal(&campaign(&raw(vec![statue()])));
+    let (code, msg) = refusal_under(
+        &campaign(&raw(vec![statue()])),
+        delvewright_dsl::Intent::HarmlessBodiesSpeak,
+    );
     assert_eq!(code, "DW1055", "{msg}");
     for needle in [
         "actor/statue",
@@ -205,7 +214,10 @@ fn a_statue_in_reach_with_no_line_is_dw1055_naming_body_kind_station_stance_and_
 fn an_actor_with_struck_and_no_touched_is_refused_naming_touched() {
     let mut s = statue();
     s["answers"] = json!({ "struck": "Stone." });
-    let (code, msg) = refusal(&campaign(&raw(vec![s])));
+    let (code, msg) = refusal_under(
+        &campaign(&raw(vec![s])),
+        delvewright_dsl::Intent::HarmlessBodiesSpeak,
+    );
     assert_eq!(code, "DW1055", "{msg}");
     assert!(msg.contains("actor.statue.answers.touched"), "{msg}");
     assert!(!msg.contains("actor.statue.answers.struck"), "{msg}");
@@ -532,7 +544,7 @@ fn a_happy_ghast_npc_wears_a_box_that_encloses_its_four_block_body() {
     );
     // The fixture room cannot hold a body that size, and the build says so
     // naming the 4 x 4 body rather than seating a player-sized box in it.
-    let (code, msg) = refusal(&c);
+    let (code, msg) = refusal_under(&c, delvewright_dsl::Intent::BodiesTrue);
     assert_eq!(code, "DW0450", "{msg}");
     assert!(msg.contains("4 × 4 blocks"), "{msg}");
 }

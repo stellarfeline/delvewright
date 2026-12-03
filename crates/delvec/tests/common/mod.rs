@@ -12,6 +12,7 @@ pub mod built;
 pub mod corridor;
 pub mod ferry;
 pub mod framing_fixture;
+pub mod outcome;
 pub mod pinned;
 pub mod sculpt;
 pub mod source_scan;

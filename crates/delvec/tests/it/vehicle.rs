@@ -2125,6 +2125,8 @@ fn an_actor_seated_on_a_vehicle_rides_and_walks_it() {
         let talk = r#"{ "type": "spawn-actor", "actor": "actor/racer",
                         "happening": { "subject": "actor/racer", "verb": "arrives", "text": "Ulla rides in." } }"#;
         let (dir, lib) = write(tag, bay, &racer_horse(rider), talk);
+        // `DW0450` refuses under `bodies-true` (spec-0151 §8).
+        common::outcome::declare_intents(&dir, &["bodies-true"]);
         try_build(&dir, &lib)
     };
     assert!(

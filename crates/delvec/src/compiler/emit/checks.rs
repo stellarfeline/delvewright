@@ -108,11 +108,6 @@ check!(E_WORLD_WRITES, "tree/world-writes", e_world_writes);
 check!(E_PLAYS, "tree/plays", e_plays);
 check!(E_UNTRANSLATED, "tree/untranslated", e_untranslated);
 
-/// Refuse the first of `refusals`, printing the rest before it.
-fn refuse_listing(refusals: Vec<crate::compiler::failure::Failure>) -> Verdict {
-    refuse_first(refusals)
-}
-
 /// The placement stage's advisories (`DW0498`), first of every finding.
 fn e_plan_findings(r: &Reads, s: &mut Sink) -> Verdict {
     s.warn_all(r.plan().warnings.iter().cloned());
@@ -268,12 +263,7 @@ fn e_relight(r: &Reads, s: &mut Sink) -> Verdict {
         crate::compiler::light::judge_final_darkness(r.plan(), r.get(ASSEMBLED), r.get(LIT));
     s.line(binding.line());
     s.line(binding.cost.line());
-    if let Some(diag) = diagnostics.first() {
-        return Err(BuildFailure::Diagnostic {
-            code: diag.code,
-            message: diag.message.clone(),
-        });
-    }
+    s.raise_all(&diagnostics);
     Ok(())
 }
 
@@ -314,7 +304,7 @@ fn e_holder_census(r: &Reads, s: &mut Sink) -> Verdict {
     let census = census.with_stance(unsupported, unreachable);
     s.line(census.line());
     census.check_declared(&crate::compiler::holders::anchors_by_cell(&plan.anchors))?;
-    census.check_arrangement()?;
+    s.raise_err(census.check_arrangement());
     r.get(SHORTFALLS).refuse(s)?;
     let edits = crate::compiler::holders::check_runtime_edits(plan, owned)?;
     s.line(format!(
@@ -332,7 +322,7 @@ fn e_body_answers(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, verdict) = crate::compiler::bodies::check(plan, r.get(WORLD));
     s.line(binding.line());
     s.line(crate::compiler::bodies::owed_use_line(plan.campaign));
-    verdict?;
+    s.raise_err(verdict);
     s.keep(BODY_ANSWERS, binding);
     Ok(())
 }
@@ -454,7 +444,8 @@ fn e_held_facing(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, findings) =
         crate::compiler::approach::check_held(r.plan(), r.get(POPULATION), r.get(MOVES));
     s.line(binding.line());
-    refuse_listing(findings)
+    s.raise_all(&findings);
+    Ok(())
 }
 
 /// Every `spawn-wave` resolves a spawn position (`DW0310`).
@@ -492,7 +483,8 @@ fn e_acts_found(r: &Reads, s: &mut Sink) -> Verdict {
     s.line(clues.line());
     s.put_json("validation/clues.json", &clues.to_json());
     refusals.extend(clue_refusals);
-    refuse_first(refusals)
+    s.raise_all(&refusals);
+    Ok(())
 }
 
 /// spec-0117 §6: the press proof the placed world decides.
@@ -1007,7 +999,7 @@ fn e_sheets(r: &Reads, s: &mut Sink) -> Verdict {
         &mut sheets,
     );
     if let Some((code, message)) = sheets.first_refusal.clone() {
-        return Err(BuildFailure::Diagnostic { code, message });
+        s.raise(crate::compiler::failure::Failure::new(code, message));
     }
     s.put_json("validation/sheet-gate.json", &sheets.to_json());
     Ok(())

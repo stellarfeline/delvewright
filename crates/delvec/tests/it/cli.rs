@@ -184,6 +184,30 @@ fn invalid_fixtures_exit_1_with_expected_code() {
         let camp = tmp(&format!("inv-{stem}"));
         common::materialize(&patch, &camp);
         common::declare_story_dir(&camp);
+        // A fixture of a `report` code (spec-0151 §7) refuses only under its
+        // declared intent; without it the same campaign validates, the code
+        // reported.
+        if let Some(intent) = delvewright_dsl::diagnostic::kind_of(expect).and_then(|k| k.intent())
+        {
+            let out = delvec(&[
+                "validate",
+                camp.to_str().unwrap(),
+                "--prefabs",
+                pf.to_str().unwrap(),
+                "--json",
+            ]);
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            assert_eq!(
+                code(&out),
+                0,
+                "fixture {stem} reports undeclared:\n{stdout}"
+            );
+            assert!(
+                stdout.contains(expect),
+                "fixture {stem}: {expect} reported:\n{stdout}"
+            );
+            common::outcome::declare_intents(&camp, &[intent.name()]);
+        }
 
         let out = delvec(&[
             "validate",
@@ -1375,19 +1399,16 @@ fn cutscene_clip_exits_3_with_dw0308() {
     let camp = showcase_with_quests_patch("cs-clip", |d| {
         showcase_cutscene(d)["path"][0]["offset"] = serde_json::json!([0, 3, 2]);
     });
-    let out = tmp("cs-clip-out");
-    let b = delvec(&[
-        "build",
-        camp.to_str().unwrap(),
-        "-o",
-        out.to_str().unwrap(),
-        "--prefabs",
-        pf.to_str().unwrap(),
-        "--json",
-    ]);
-    assert_eq!(code(&b), 3, "clipping cutscene should exit 3");
-    let stdout = String::from_utf8_lossy(&b.stdout);
-    assert!(stdout.contains("DW0308"), "expected DW0308:\n{stdout}");
+    // `DW0308` reports under `shots-read` (spec-0151 §7): refused with the
+    // intent declared, a row of the craft report without it.
+    let n = common::outcome::outcome_by_kind(
+        &camp,
+        &pf,
+        "shots-read",
+        "DW0308",
+        &tmp("cs-clip-outcome"),
+    );
+    println!("DW0308 outcome: {n} player file(s) compared");
 }
 
 /// A cutscene whose aim sweeps faster than the 6°/tick angular budget fails the
@@ -1405,19 +1426,14 @@ fn cutscene_over_angular_budget_exits_3_with_dw0347() {
         cs["seconds"] = serde_json::json!(1);
         cs["look_at"] = serde_json::json!({ "anchor": "anchor/objective", "offset": [1, 2, 1] });
     });
-    let out = tmp("cs-spin-out");
-    let b = delvec(&[
-        "build",
-        camp.to_str().unwrap(),
-        "-o",
-        out.to_str().unwrap(),
-        "--prefabs",
-        pf.to_str().unwrap(),
-        "--json",
-    ]);
-    assert_eq!(code(&b), 3, "over-budget pan should exit 3");
-    let stdout = String::from_utf8_lossy(&b.stdout);
-    assert!(stdout.contains("DW0347"), "expected DW0347:\n{stdout}");
+    let n = common::outcome::outcome_by_kind(
+        &camp,
+        &pf,
+        "shots-read",
+        "DW0347",
+        &tmp("cs-spin-outcome"),
+    );
+    println!("DW0347 outcome: {n} player file(s) compared");
 }
 
 /// Wave-capacity guard: a `spawn-wave` whose mob count exceeds the

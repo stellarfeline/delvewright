@@ -432,14 +432,11 @@ fn w_burial(r: &Reads, s: &mut Sink) -> Verdict {
     );
     s.line(exposure.line());
     s.put_json("validation/piece-exposure.json", &exposure.to_json());
-    if let Some((first, rest)) = findings.split_first() {
-        for extra in rest {
-            eprintln!("{} [error] build: {}", extra.code, extra.message);
-        }
-        return Err(BuildFailure::Diagnostic {
-            code: crate::compiler::burial::DW_PIECE_EXPOSED,
-            message: first.message.clone(),
-        });
+    for f in findings.iter() {
+        s.raise(crate::compiler::failure::Failure::new(
+            crate::compiler::burial::DW_PIECE_EXPOSED,
+            f.message.clone(),
+        ));
     }
     Ok(())
 }
@@ -616,7 +613,8 @@ fn w_hop(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, findings) =
         crate::compiler::hop::check(plan, r.get(WORLD), &r.get(ASSEMBLED).blocks);
     s.line(binding.line());
-    refuse_listing(&findings)
+    s.raise_all(&findings);
+    Ok(())
 }
 
 /// **spec-0139: every checkpoint of a race can be passed, one at a time**
@@ -716,7 +714,8 @@ fn w_width(r: &Reads, s: &mut Sink) -> Verdict {
             message: first.message.clone(),
         });
     }
-    refuse_listing(&refused)
+    s.raise_all(&refused);
+    Ok(())
 }
 
 /// The cutscene proofs (`DW0308` and its siblings), over the configurations
@@ -730,6 +729,7 @@ fn w_cutscenes(r: &Reads, s: &mut Sink) -> Verdict {
         r.get(ACTOR_MOVES),
         r.kept(FRAME_WORLDS),
     )?;
+    s.raise_all(&proof.refused);
     s.keep(CUTSCENE_PROOF, proof);
     Ok(())
 }
@@ -782,7 +782,7 @@ fn w_danger(r: &Reads, s: &mut Sink) -> Verdict {
         s.line(wave_lethal.line());
         verdict?;
         s.warn_all(binding.findings());
-        wave_lethal.verdict()?;
+        s.raise_err(wave_lethal.verdict());
         s.put_json("validation/wave-lethal.json", &wave_lethal.to_json());
         binding
     };
@@ -1038,15 +1038,22 @@ fn w_shortcuts(r: &Reads, _s: &mut Sink) -> Verdict {
 }
 
 /// spec-0016 §3 ambush counterplay (DW0376).
-fn w_ambushes(r: &Reads, _s: &mut Sink) -> Verdict {
+fn w_ambushes(r: &Reads, s: &mut Sink) -> Verdict {
     let plan = r.plan();
-    crate::compiler::nav::check_ambushes(plan, r.get(WORLD), campaign_spawn(plan))?;
+    s.raise_err(crate::compiler::nav::check_ambushes(
+        plan,
+        r.get(WORLD),
+        campaign_spawn(plan),
+    ));
     Ok(())
 }
 
 /// spec-0016 §4 timed gates (DW0378).
-fn w_timed_gates(r: &Reads, _s: &mut Sink) -> Verdict {
-    crate::compiler::nav::check_timed_gates(r.plan(), r.get(WORLD))?;
+fn w_timed_gates(r: &Reads, s: &mut Sink) -> Verdict {
+    s.raise_err(crate::compiler::nav::check_timed_gates(
+        r.plan(),
+        r.get(WORLD),
+    ));
     Ok(())
 }
 
@@ -1185,15 +1192,15 @@ fn w_reach_footprint(r: &Reads, s: &mut Sink) -> Verdict {
 }
 
 /// Stair orientation (DW0430) over the proven routes.
-fn w_stairs(r: &Reads, _s: &mut Sink) -> Verdict {
+fn w_stairs(r: &Reads, s: &mut Sink) -> Verdict {
     let routes = r.kept(ROUTES);
     if !routes.is_empty() {
         let route_cells: Vec<Vec<[i32; 3]>> = routes.iter().map(|r| r.cells.clone()).collect();
-        crate::compiler::stairs::check_stair_orientation(
+        s.raise_err(crate::compiler::stairs::check_stair_orientation(
             &r.get(ASSEMBLED).blocks,
             Some(r.plan()),
             &route_cells,
-        )?;
+        ));
     }
     Ok(())
 }
@@ -1395,19 +1402,23 @@ fn w_approach(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, findings) =
         crate::compiler::approach::check(r.plan(), r.kept(PATH_LEGS), r.get(MOVES));
     s.line(binding.line());
-    refuse_listing(&findings)
+    s.raise_all(&findings);
+    Ok(())
 }
 
 /// Body clearance (DW0450/DW0451): no NPC or actor body occupies block
 /// geometry, at its anchor or along a walked leg.
 fn w_clearance(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("body clearance: start");
-    s.warn_all(crate::compiler::clearance::check_body_clearance(
+    match crate::compiler::clearance::check_body_clearance(
         r.plan(),
         r.get(WORLD),
         r.get(MOVES),
         r.get(ACTOR_MOVES),
-    )?);
+    ) {
+        Ok(findings) => s.warn_all(findings),
+        Err(f) => s.raise(f),
+    }
     Ok(())
 }
 
@@ -1427,13 +1438,13 @@ fn w_traversal(r: &Reads, s: &mut Sink) -> Verdict {
 }
 
 /// The sun does not fight the party's battle for it (DW0496).
-fn w_daylight(r: &Reads, _s: &mut Sink) -> Verdict {
-    crate::compiler::daylight::check_daylight_staging(
+fn w_daylight(r: &Reads, s: &mut Sink) -> Verdict {
+    s.raise_err(crate::compiler::daylight::check_daylight_staging(
         r.plan(),
         r.get(WORLD),
         &r.get(ASSEMBLED).blocks,
         r.get(WAVES),
-    )?;
+    ));
     Ok(())
 }
 

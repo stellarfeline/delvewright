@@ -394,6 +394,9 @@ fn the_build_proves_every_showcase_camera_photographs_the_scene() {
                 "hero", source, floor, 0.0, 10.0
             )])),
         );
+        // A showcase eye in a block reports under `shots-read` (spec-0151
+        // §7): declared, it refuses.
+        common::outcome::declare_intents(&camp, &["shots-read"]);
         let (code, out, _) = build(&format!("buried-{source}"), &camp);
         assert_eq!(code, 3, "{source}: {out}");
         assert!(out.contains("DW0724"), "{source}: {out}");

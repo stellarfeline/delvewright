@@ -67,14 +67,15 @@ fn library_with_a_newer_key(tag: &str) -> std::path::PathBuf {
     tmp
 }
 
-/// A key newer than this delvec is **kept, not refused**: the prefab loads, and
-/// the only report is a `DW0543` warning naming every unknown key.
+/// A key newer than this delvec is **kept, and refused**: the prefab loads, and
+/// the only finding is a `DW0543` naming every unknown key. `DW0543` is of the
+/// validity kind (spec-0151 §7), so the finding refuses.
 ///
 /// This is the assertion that would have caught the shipped defect. "The
 /// current fields all parse" would not have: they did, on both sides, right up
 /// until content added one key.
 #[test]
-fn a_key_this_delvec_does_not_model_loads_and_warns() {
+fn a_key_this_delvec_does_not_model_loads_and_is_refused() {
     let tmp = library_with_a_newer_key("unknown-field");
 
     let prefabs = PrefabRegistry::load_dir(&tmp).unwrap();
@@ -85,10 +86,9 @@ fn a_key_this_delvec_does_not_model_loads_and_warns() {
         "exactly one file has anything to report: {d:#?}"
     );
     assert_eq!(d[0].code, DW_PREFAB_META_UNKNOWN_KEY);
-    assert_eq!(
-        d[0].severity(),
-        delvewright_dsl::Severity::Warning,
-        "an unknown key is not a build failure: {d:#?}"
+    assert!(
+        d[0].refuses(),
+        "an unknown key is an input this engine cannot read: {d:#?}"
     );
     assert!(
         d[0].path == "hello-room.json" && d[0].message.contains("hello-room.json"),
@@ -235,16 +235,12 @@ fn syntax_garbage_and_broken_pools_yield_dw0346() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-/// End-to-end, and the assertion the whole change is for: **a campaign still
-/// BUILDS against a prefab library one key newer than this delvec.**
-///
-/// Not "validate exits 0" and not "the file parses" — a real `delvec build`,
-/// producing a datapack, over a library carrying a key this engine has never
-/// heard of, on the piece the campaign actually places. The old reader turned
-/// that key into a failed load, a missing prefab and a `DW0300`, and the build
-/// was over.
+/// End-to-end: **a campaign is refused against a prefab library one key newer
+/// than this delvec**, by `DW0543` naming the key — never by a failed load, a
+/// missing prefab and a `DW0300`. The key is of the validity kind (spec-0151
+/// §7): the engine says which key it cannot read and builds nothing.
 #[test]
-fn a_campaign_builds_against_a_library_one_key_newer_than_this_delvec() {
+fn a_campaign_is_refused_against_a_library_one_key_newer_than_this_delvec() {
     let tmp = library_with_a_newer_key("cli");
     let out_dir =
         std::env::temp_dir().join(format!("dw-registry-load-cli-out-{}", std::process::id()));
@@ -265,16 +261,21 @@ fn a_campaign_builds_against_a_library_one_key_newer_than_this_delvec() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(
         out.status.code(),
-        Some(0),
-        "a newer metadata key must not stop a campaign building:\n{stdout}\n{stderr}"
+        Some(1),
+        "a newer metadata key refuses at validation:\n{stdout}\n{stderr}"
     );
     assert!(
-        out_dir.join("datapack/pack.mcmeta").is_file(),
-        "the datapack must actually be there"
+        !out_dir.join("datapack/pack.mcmeta").exists(),
+        "a refused build writes no datapack"
     );
     assert!(
-        stdout.contains(DW_PREFAB_META_UNKNOWN_KEY.id()) && stdout.contains("from_the_future"),
-        "the unknown key must still be reported, by name: {stdout}"
+        stdout.contains(&format!("{} [error]", DW_PREFAB_META_UNKNOWN_KEY.id()))
+            && stdout.contains("from_the_future"),
+        "the unknown key is refused, by name: {stdout}"
+    );
+    assert!(
+        !stdout.contains("DW0300"),
+        "never as a missing prefab: {stdout}"
     );
 
     // And the file is untouched: reading a document is not editing it.
