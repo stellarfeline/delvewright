@@ -284,87 +284,38 @@ fn no_look_build_of_a_refused_document_ends_in_an_internal_error() {
     assert!(refused > 0);
 }
 
-/// Where a gallery fixture with a shortfall comes from: a committed probe, or
-/// one edit of the materialised primary named here.
-enum Fixture {
-    Probe(&'static str),
-    Edit(fn(&Path)),
-}
-
 /// **Criterion 5 over the gallery**: for a derivation that records shortfalls,
-/// `(the check that refuses them, the code, the fixture that has one)`. The
-/// derivations whose fixtures are their own crate's — the trap gates
-/// (`v06_traps`), the stake table (`rest_behind_opened_door`), the wave seats,
-/// lanes, walks, payloads, the branch transport, the party seats, the
+/// `(the check that refuses them, the code, the committed probe that has
+/// one)`. The derivations whose fixtures are their own crate's — the trap
+/// gates (`v06_traps`), the stake table (`rest_behind_opened_door`), the wave
+/// seats, lanes, walks, payloads, the branch transport, the party seats, the
 /// authored account and the fixture pass — are bound there through
 /// `common::build_and_look`.
-const SHORTFALL_FIXTURES: &[(&str, &str, Fixture)] = &[
+const SHORTFALL_FIXTURES: &[(&str, &str, &str)] = &[
+    ("plan/shortfalls", "DW0850", "two-plates-for-one-body"),
     (
         "plan/shortfalls",
-        "DW0850",
-        Fixture::Probe("two-plates-for-one-body"),
+        "DW0548",
+        "a-way-only-a-free-trigger-opens",
     ),
+    ("plan/shortfalls", "DW1080", "a-latch-no-press-sets"),
     (
-        "build/dispense",
-        "DW1166",
-        Fixture::Probe("a-dispenser-facing-a-wall"),
+        "plan/shortfalls",
+        "DW1107",
+        "a-donkey-ridden-again-from-where-it-was-left",
     ),
+    ("plan/shortfalls", "DW1119", "a-course-nobody-starts"),
     (
-        "build/holder-census",
-        "DW1037",
-        Fixture::Probe("a-stand-on-air"),
+        "plan/shortfalls",
+        "DW1124",
+        "a-mode-that-holds-the-next-step",
     ),
-    (
-        "build/solid-bodies",
-        "DW1149",
-        Fixture::Probe("a-ghast-made-in-the-works"),
-    ),
-    (
-        "build/respawn-seats",
-        "DW0316",
-        Fixture::Edit(bury_the_lectern),
-    ),
-    (
-        "world/pulses",
-        "DW0994",
-        Fixture::Probe("a-beat-in-solid-rock"),
-    ),
+    ("build/dispense", "DW1166", "a-dispenser-facing-a-wall"),
+    ("build/dispense", "DW1167", "a-dispense-with-no-dispenser"),
+    ("build/holder-census", "DW1037", "a-stand-on-air"),
+    ("build/solid-bodies", "DW1149", "a-ghast-made-in-the-works"),
+    ("world/pulses", "DW0994", "a-beat-in-solid-rock"),
 ];
-
-/// The checkpoint at the lectern buried: every cell within the seat's reach
-/// of its anchor filled with stone by a stage-7 batch, so no respawn seat
-/// stands beside it (`DW0316`).
-fn bury_the_lectern(campaign: &Path) {
-    let path = campaign.join("world-edits.json");
-    let mut doc: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    doc["content"]["batches"]
-        .as_array_mut()
-        .unwrap()
-        .push(serde_json::json!({
-            "id": "batch/bury-the-lectern",
-            "area": "area/hall",
-            "note": "The lectern's checkpoint buried in stone.",
-            "edits": [
-                {
-                    "name": "region/bury",
-                    "verb": "select",
-                    "shape": {
-                        "kind": "box",
-                        "frame": { "kind": "anchor-relative", "anchor": "anchor/lectern" },
-                        "min": [-3, 0, -3],
-                        "max": [3, 2, 3]
-                    }
-                },
-                {
-                    "verb": "fill",
-                    "region": "region/bury",
-                    "recipe": { "blocks": [{ "block": "minecraft:stone", "weight": 1.0 }] }
-                }
-            ]
-        }));
-    std::fs::write(&path, serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
-}
 
 /// **Criteria 5 and 6 over the gallery's refusal probes**: every probe under
 /// `gallery/probes/` — the primary plus one declared edit the engine must
@@ -416,26 +367,9 @@ fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
         .collect();
     probes.sort();
     // ---- criterion 5: each derivation's shortfall, refused and counted ----
-    let materialise_primary = |to: &Path| {
-        run(
-            common::python()
-                .arg(root.join("tools/ci/gallery_domain.py"))
-                .arg("materialise")
-                .arg(to),
-            "materialising the primary",
-        );
-    };
     let mut bound: Vec<String> = Vec::new();
-    for (derivation, code, source) in SHORTFALL_FIXTURES {
-        let campaign = match source {
-            Fixture::Probe(name) => points.join(name),
-            Fixture::Edit(edit) => {
-                let dir = scratch.join(format!("edit-{derivation}").replace('/', "-"));
-                materialise_primary(&dir);
-                edit(&dir);
-                dir
-            }
-        };
+    for (derivation, code, probe) in SHORTFALL_FIXTURES {
+        let campaign = points.join(probe);
         let out = scratch.join("short-out");
         let proven = build(&campaign, &prefabs, &out, false);
         let plog = String::from_utf8_lossy(&proven.stderr).into_owned();
@@ -484,9 +418,6 @@ fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
             "{derivation}: the proven refusal is not the shortfall's words `{words}`: {refusal}"
         );
         let _ = std::fs::remove_dir_all(&out);
-        if let Fixture::Edit(_) = source {
-            let _ = std::fs::remove_dir_all(&campaign);
-        }
         bound.push(format!("{derivation} ({code})"));
     }
     let derivations: BTreeMap<&str, ()> = SHORTFALL_FIXTURES
