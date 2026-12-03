@@ -189,6 +189,18 @@ fn acts() -> Vec<(
 #[test]
 fn a_path_performs_the_purchase_the_disarm_and_the_payload_it_owes_a_flag_to() {
     let mut bound = 0usize;
+    // Every act is asked before any is judged, so a red names each act whose
+    // path does not perform it.
+    let mut unperformed: Vec<&str> = Vec::new();
+    for (name, content, _, _, _) in acts() {
+        if mocks(&exported_steps(name, content, true)).is_empty() {
+            unperformed.push(name);
+        }
+    }
+    assert!(
+        unperformed.is_empty(),
+        "the exported path performs no act it owes `flag/paid` to, for: {unperformed:?}"
+    );
     for (name, content, act, kind, function) in acts() {
         let steps = exported_steps(name, content.clone(), true);
         let exit = exit_at(&steps);
