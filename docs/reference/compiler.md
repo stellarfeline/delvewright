@@ -3496,8 +3496,8 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   or waits for the rails to carry a cart the engine pushed at boarding; passes the ride when the server's rider
   stands within the landing tolerance of the last medium cell; leaves by the
   sneak input, passes when the server no longer seats it, and walks to `leave`.
-  The run report's `rides[]` carries each ride's vehicle, kind, medium cells, the
-  distance reported and the distance the server saw, the arrival and the leave.
+  At format 23 the ride is `perform` steps of the verb `ride` (spec-0150 §5),
+  and the run report states it under `inputs` and `verbs`; it has no `rides[]`.
   `rate` is 5 for a boat, 10.4 for a cart (the record §6), and
   `movement_speed × 43.17` for a mount. **A step may be
   `expire`** (format 7, spec-0133 §8): `{objective, wait_ticks, stand, pos, aboard?}` in a

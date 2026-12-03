@@ -1137,6 +1137,31 @@ A **trial** runs one play on the pinned game: `delvec build` writes a test from 
 
 A red trial is repaired in the campaign, never by running it again, editing the ledger or `--stage-anyway`: a change to what the play reads moves its key, and the next `delvec trial` runs it. Nothing about a trial is a question to a person.
 
+## The bot: the play made by a client on the shipped server
+
+On a release candidate the bot ladder walks every exported path, and at each play a client makes every step the way a player's does: it walks the proven leg to each stance, turns to the target, holds what the step says and sends the input. Nothing is applied by command but a step that says `granted`. After the last step it reads the play's `then` on the server; the step after the play passes on the engine's own completion of what the play is for. The engine's own acts — a reach, a press, a trigger, a lapse, a `when` objective's rows, a ride, a gathered use on a body — are made the same way.
+
+**Each step ends in one of five words**: **performed** (the game's state shows it took the input: the body stands there, faces there, holds that, sits in that, crouches, dropped one, the ticks passed), **received** (the server acknowledged a use in the air or on a block; nothing says what it did with it), **sent** (a use of or a blow on a body, a jump: the game says nothing back), **granted**, or **failed**. Steps after a failed one are **not made**. A play is **performed** when no step failed and the `then` held; it is never granted whole. A performed play is neither proven nor tried: the build proves, the trial tries, and the bot's run reaches neither.
+
+**A sneak in the saddle is refused at the run.** The pinned game unseats a rider whose sneak is set, so a `sneak` held while mounted, or a `mount` while a sneak is held, is a dismount the play does not state. The build does not refuse either yet; the bot refuses the step by name (*refused*) before sending anything. Write the `dismount`, or release the sneak before the `mount`.
+
+**Reading a failed play.** Its row in the run report's `plays` names the play, the step by its index as you wrote it, and one finding:
+
+| Class | What happened | Whose | Repair |
+|---|---|---|---|
+| *given* | a `given` term did not hold in front of the play | the engine's | none in the campaign: record it as an engine limit |
+| *leg* | the body could not walk to the step's stance | the engine's | none in the campaign: record it |
+| *target* | what the step acts on is not there | the engine's | none in the campaign: record it |
+| *pick* | from where the body stands, the click lands on something else first, named | the engine's | none in the campaign: record it |
+| *input* | the game did not take the step as written: the hand, the seat, the sneak, the drop | the engine's | none in the campaign: record it |
+| *yield* | a step's `yields` was not in the body's hands after it | the campaign's | make the content leave the stack, or state the `yields` it leaves |
+| *outcome* | every step was made and the `then` did not come true in its window | the campaign's | make the content answer the inputs that ended received or sent; restate the steps as a player makes them; raise `within` |
+| *refused* | the server refused a granted step's command, or the step is one the bot does not make | the toolchain's | a sneak in the saddle: restate the step; otherwise record it |
+
+A *yield* or *outcome* red where the trial was green means the play held for a test body made by the server's own functions from the state the build established, and did not for a client after walking there: the state the walk leaves, the input a client makes and the server that ships are the three things that differ. The staging gate joins the bot's verdict to the trial's (`docs/reference/tools.md`, `staging-gate.py`).
+
+On a party run each play's row also lists `members`: for every member present, what the `then` reads on that member and how many of each yielded item it holds. Nothing a campaign states says what a play leaves for a member who did not make it, so these are reported, never judged.
+
 ## Record: an `execute store` across a fork that runs nowhere
 
 `execute store success score <h> <o> run execute on vehicle run …` stores nothing when the executing body has no vehicle: the fork `on vehicle` selects no entity, the `run` never executes, and the score is left as it was — unset, if it had no value. Read on the pinned image: the gallery's trial of `play/land-the-spark` read its dismount by that form, and with the body on foot PackTest reported `Expected #ride_4 to have a score on dw.trial on tick 178` on each of three runs. A read whose answer may be "nowhere" sets its score first and raises it under the fork (`trial::pack::riding`; `the_ride_read_says_on_foot_when_there_is_no_vehicle`).
