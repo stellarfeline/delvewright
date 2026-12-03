@@ -170,7 +170,7 @@ pub const DW_LETHAL_UNBOUND: DwCode = delvewright_dsl::lethal::LETHAL_UNBOUND;
 
 /// What `DW0891` examined for one volume in one configuration (spec-0062 §5,
 /// spec-0088 §5) — one row of the ledger per (volume, configuration) pair.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VolumeVisibility {
     /// The volume's authored id.
     pub id: String,
@@ -225,7 +225,7 @@ impl VolumeVisibility {
 /// One staged volume's configurations (spec-0088 §9): its gate as terms, and
 /// how many of the path's configurations were judged, may hold it live, and
 /// hold it live on the forced route, out of how many.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StagedRow {
     /// The volume's authored id.
     pub id: String,

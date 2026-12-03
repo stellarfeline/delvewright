@@ -306,7 +306,7 @@ pub fn resume_line(when: &str, selector: &str) -> String {
 }
 
 /// What the drawability proof found for one watcher.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct WatchRecord {
     /// The watcher.
     pub watcher: Watcher,

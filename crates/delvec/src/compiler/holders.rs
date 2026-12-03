@@ -226,12 +226,13 @@ pub const BREWING_BOTTLE_SLOTS: [&str; 3] = ["container.0", "container.1", "cont
 pub const CONTAINER_KIND: &str = "container";
 
 /// One holder of the built world: a container cell or a holder entity.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HolderRow {
     /// The cell (a frame's own cell, a stand's foot cell).
     pub cell: [i32; 3],
     /// The census kind: `container`, `item-frame`, `glow-item-frame` or
     /// `armor-stand`.
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
     pub kind: &'static str,
     /// The container's base block id, or the holder entity's type id.
     pub block: String,

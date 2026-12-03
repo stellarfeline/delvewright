@@ -447,7 +447,7 @@ pub struct AnswerBinding {
 }
 
 /// What `DW1055` read for one body.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AnswerRow {
     /// The body's id.
     pub id: String,
@@ -462,8 +462,10 @@ pub struct AnswerRow {
     /// The station that reaches it and the stance cell, when one does.
     pub reached: Option<([i32; 3], [i32; 3])>,
     /// The presses it owes a line for.
+    #[serde(deserialize_with = "crate::compiler::check::statics::vec")]
     pub owed: Vec<&'static str>,
     /// The presses it declares a line for.
+    #[serde(deserialize_with = "crate::compiler::check::statics::vec")]
     pub declared: Vec<&'static str>,
 }
 

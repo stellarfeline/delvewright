@@ -1325,6 +1325,48 @@ fn leak_id(id: &str) -> &'static str {
     n
 }
 
+/// **Reading back a kept value's names** (spec-0151 §10.5): a kept value whose
+/// type names a thing by a `&'static str` — a kind, a form, a field of the
+/// engine's own vocabulary — reads its names back interned once a process,
+/// so the value a later check is handed is the one the check that kept it
+/// held. Used as `#[serde(deserialize_with = "…")]` on such a field; the
+/// field serializes, and so fingerprints, as the text it holds.
+pub mod statics {
+    use serde::{Deserialize, Deserializer};
+    use std::collections::BTreeMap;
+
+    /// A name.
+    pub fn str<'de, D: Deserializer<'de>>(d: D) -> Result<&'static str, D::Error> {
+        Ok(super::leak_id(&String::deserialize(d)?))
+    }
+
+    /// A list of names.
+    pub fn vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<&'static str>, D::Error> {
+        Ok(Vec::<String>::deserialize(d)?
+            .iter()
+            .map(|s| super::leak_id(s))
+            .collect())
+    }
+
+    /// A map keyed by names.
+    pub fn map<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
+        d: D,
+    ) -> Result<BTreeMap<&'static str, V>, D::Error> {
+        Ok(BTreeMap::<String, V>::deserialize(d)?
+            .into_iter()
+            .map(|(k, v)| (super::leak_id(&k), v))
+            .collect())
+    }
+
+    /// A cell and a name, or none.
+    #[allow(clippy::type_complexity)]
+    pub fn opt_cell_str<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<([i64; 3], &'static str)>, D::Error> {
+        Ok(Option::<([i64; 3], String)>::deserialize(d)?.map(|(c, s)| (c, super::leak_id(&s))))
+    }
+}
+
 /// The shortfalls of one derivation, the fact [`refuse_shortfalls`] reads.
 pub const SHORTFALLS: FactId<Shortfalls> = FactId::varying("shortfalls");
 

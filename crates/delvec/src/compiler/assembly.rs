@@ -783,7 +783,7 @@ pub struct LockedCell {
 
 /// **A locked step's plan** (spec-0094 §4.2): every cell it can lock onto,
 /// proved, and the cell each cell of the lock region resolves to at run time.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LockPlan {
     /// The lock region.
     pub within: Option<CellBox>,
@@ -920,7 +920,7 @@ pub fn lock_plan(
 pub type Locks = BTreeMap<(usize, usize), LockPlan>;
 
 /// One step's record, for the staging artifact.
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StepRecord {
     /// The assembly.
     pub assembly: String,

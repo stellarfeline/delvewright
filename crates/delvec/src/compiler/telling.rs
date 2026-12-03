@@ -1147,7 +1147,6 @@ pub(crate) fn placements(c: &Campaign, inv: &BTreeMap<String, String>) -> Option
 
 /// One walk state: the dialogue on screen and the walk's own progress, with the
 /// keys of the effects that fired to reach it.
-#[derive(serde::Serialize)]
 struct State {
     screen: crate::compiler::flow::DialogueOnScreen,
     active: BTreeSet<String>,

@@ -510,7 +510,7 @@ pub struct ShotRecord {
 }
 
 /// One cutscene's shots.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct CutsceneRecord {
     /// JSON pointer of the `cutscene` effect.
     pub path: String,

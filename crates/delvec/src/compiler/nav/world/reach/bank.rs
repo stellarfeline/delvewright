@@ -523,7 +523,6 @@ fn digest(bytes: &[u8]) -> u64 {
 }
 
 /// The bank of one window, ambient, launch set and non-local world facts.
-#[derive(serde::Serialize)]
 pub(super) struct Bank {
     nodes: Mutex<HashMap<super::FlownKey, Vec<Slot>>>,
     spill: Mutex<Option<super::spill::Spill>>,

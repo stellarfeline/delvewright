@@ -57,9 +57,10 @@ delvewright_dsl::dw_code! {
 }
 
 /// What the proof examined for one blinding grant.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GrantReach {
     /// The stage document the grant lives in.
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
     pub stage: &'static str,
     /// JSON pointer to the grant.
     pub path: String,

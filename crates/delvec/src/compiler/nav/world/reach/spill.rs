@@ -156,7 +156,6 @@ impl Space {
 
 /// **A record kept in a [`Spill`]**: where it lies. Its bytes are the file's
 /// until it is dropped, and then free for the next record (`Space`).
-#[derive(serde::Serialize)]
 pub(crate) struct Extent {
     at: u64,
     len: u32,

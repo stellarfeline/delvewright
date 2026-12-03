@@ -878,7 +878,7 @@ pub fn world_while_next(plan: &Plan, world: &World, step: usize) -> Option<World
 /// One quest configuration the critical path passes (spec-0088 §5): the first
 /// critical step that arrives under it, its region state, and every staged
 /// lethal volume's [`Liveness`] there.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Configuration {
     /// The first critical-path step whose arrival is judged under it.
     pub step: usize,

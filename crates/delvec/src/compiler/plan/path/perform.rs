@@ -422,10 +422,12 @@ pub struct Binding {
     /// Paths written.
     pub paths: usize,
     /// Steps, per form of [`FORMS`].
+    #[serde(deserialize_with = "crate::compiler::check::statics::map")]
     pub forms: BTreeMap<&'static str, usize>,
     /// `perform` steps of a play.
     pub plays: usize,
     /// Inputs written, by kind.
+    #[serde(deserialize_with = "crate::compiler::check::statics::map")]
     pub inputs: BTreeMap<&'static str, usize>,
     /// Presses of a collapsed verb asked of the click question.
     pub presses: usize,

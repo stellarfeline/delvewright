@@ -461,7 +461,7 @@ impl Aimed {
 /// where the body stands, what it acts on, the vehicle it is made on, and
 /// the block state of every cell the stance and the target occupy in the
 /// world as it stands at that step.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Resolved {
     /// The stance, for a kind that stands somewhere.
     pub stand: Option<[i32; 3]>,
@@ -485,6 +485,7 @@ pub struct Resolved {
     /// Where the proven click lands on its target's box, in thousandths of
     /// a block, and the face it lands on (spec-0150 §3: the exported `aim`
     /// and `face`). Read by no premise and by no trial.
+    #[serde(deserialize_with = "crate::compiler::check::statics::opt_cell_str")]
     pub lands: Option<([i64; 3], &'static str)>,
     /// A block target's outline, each box in thousandths of a block
     /// (spec-0150 §2.1: `target.outline`, what the click meets). Read by no

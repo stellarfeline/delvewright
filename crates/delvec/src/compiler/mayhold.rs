@@ -20,7 +20,7 @@ use crate::compiler::plan::Plan;
 
 /// One runtime write a cell may receive: the inclusive box, the block it lays,
 /// and what to call it in a message.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct Write {
     /// The inclusive world box (any corner order).
     pub region: ([i32; 3], [i32; 3]),

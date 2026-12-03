@@ -387,7 +387,7 @@ fn w_fluid(r: &Reads, s: &mut Sink) -> Verdict {
 /// refusal lives inside `verify_boundary_safety`. Keeps the party's walk
 /// region for the ocean walk plane.
 fn w_seepage(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let world = r.get(WORLD);
     crate::compiler::notes::mark("party walk for seepage: start");
     let party_walk = (*r.demand(&PARTY_REACH)).clone();
     let seepage = crate::compiler::nav::measure_sea_seepage(world, &party_walk);

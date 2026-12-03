@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// off" is the shape the capability had while `close-gate` owned it privately, and
 /// it is why the other half — "what is now open" — had no answer for anything but a
 /// gate, whose cells the assembled model happens to hold open unconditionally.
-#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in crate::compiler::nav) struct RegionState {
     /// Cells a runtime fill has made solid by this point.
     pub(in crate::compiler::nav) solid: BTreeSet<[i32; 3]>,

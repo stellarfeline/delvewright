@@ -365,7 +365,7 @@ pub fn riders_gates<'c>(
 }
 
 /// One ride the route proof takes (spec-0135 §4).
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RideTake {
     /// Index into the plan's vehicles.
     pub vehicle: usize,

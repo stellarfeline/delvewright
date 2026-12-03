@@ -715,7 +715,7 @@ pub struct JournalStep {
 /// One play order under construction ([`Flow::walk`]): the replay state
 /// machine, advanced one chosen step at a time. Cloning it is how a caller
 /// looks one step ahead.
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone)]
 pub struct Walk<'f, 'a> {
     flow: &'f Flow<'a>,
     st: ReplayState,

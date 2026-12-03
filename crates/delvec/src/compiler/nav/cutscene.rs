@@ -46,7 +46,7 @@ pub(crate) fn anchor_offset_point(plan: &Plan, anchor: &str, offset: [i32; 3]) -
 /// the cutscene's index among that step's, the shot's index, its length, and
 /// the keyframe poses at the ticks a frame is drawn at — tick 0, and the last
 /// keyframe's tick for a shot whose camera or aim moves.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CutsceneShotFrames {
     pub step: usize,
     pub n: usize,

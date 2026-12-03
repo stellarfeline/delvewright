@@ -122,7 +122,7 @@ impl Clock {
 }
 
 /// One world a review frame stands in.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct FrameWorld {
     /// [`AT_LOAD`], or `after-<step>`.
     pub key: String,
@@ -156,7 +156,7 @@ pub struct FrameWorlds {
 }
 
 /// One walked leg's world: the configuration the route proof walks it under.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct LegWorld {
     pub from: usize,
     pub to: usize,

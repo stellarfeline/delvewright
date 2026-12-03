@@ -110,7 +110,6 @@ pub(in crate::compiler::nav) struct Store<T> {
     inner: Mutex<Inner<T>>,
 }
 
-#[derive(serde::Serialize)]
 struct Inner<T> {
     /// The ids of the pages by the hash of their values.
     by_hash: HashMap<u64, Vec<u32>>,
