@@ -1186,7 +1186,7 @@ mod tests {
             driving: 3,
             judged: 0,
         };
-        assert_eq!(vacuous.finding().unwrap().code, "DW0807");
+        assert_eq!(vacuous.finding().unwrap().code, "DW1195");
     }
 }
 

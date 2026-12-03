@@ -2603,7 +2603,7 @@ mod learned_tests {
         );
         let warnings = b.findings();
         assert_eq!(warnings.len(), 1);
-        assert_eq!(warnings[0].code, "DW1054");
+        assert_eq!(warnings[0].code, "DW1193");
         assert!(
             b.line().contains("1 declared and never met shut"),
             "{}",
@@ -3210,7 +3210,7 @@ mod learned_tests {
         assert_eq!((b.inert, b.hidden_ways), (1, 0), "{}", b.line());
         let w = b.findings();
         assert_eq!(w.len(), 1);
-        assert_eq!(w[0].code, "DW1054");
+        assert_eq!(w[0].code, "DW1193");
     }
 
     /// A small deterministic generator (ADR-0006): no RNG crate, a fixed LCG.
