@@ -2315,6 +2315,7 @@ mod pov_tests {
             look_at: [5.5, 66.62, 8.5],
             expect_line: "x".into(),
             extra_expect: vec![],
+            arriving: Arrival::Walking,
         };
         // Eye at y=66.62 sits in block Y=66 — the head cell above the standing cell,
         // which standability already proves clear (so DW0724 cannot fire here).
