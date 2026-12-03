@@ -207,7 +207,9 @@ check!(
     D_BRANCHES,
     "document/branches",
     d_branches,
-    ["DW0480", "DW0481", "DW0482", "DW0483", "DW0484", "DW0485"]
+    [
+        "DW0480", "DW0481", "DW0482", "DW0483", "DW0484", "DW0485", "DW0927"
+    ]
 );
 check!(
     D_ENDINGS,

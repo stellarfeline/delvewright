@@ -239,7 +239,7 @@ delvewright_dsl::dw_code! {
     /// round-1 lesson was a "kill" objective whose wave never fully appeared, so the
     /// countdown could never reach zero and the delve soft-locked with every other
     /// proof green.
-    pub const DW_AGGRO_EDGE_NO_RING: DwCode = DwCode::new("DW0387", ExitTier::Build, Kind::Validity);
+    pub const DW_AGGRO_EDGE_NO_RING: DwCode = DwCode::new("DW0387", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -253,7 +253,7 @@ delvewright_dsl::dw_code! {
     /// the exported path's crossing is unconditional by construction. The content
     /// fix is to split the objective — one crossing objective per branch, each
     /// gated by that branch's own flags.
-    pub const DW_BRANCH_TRANSPORT_DIVERGES: DwCode = DwCode::new("DW0494", ExitTier::Build, Kind::Validity);
+    pub const DW_BRANCH_TRANSPORT_DIVERGES: DwCode = DwCode::new("DW0494", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 impl From<Failure> for BuildFailure {
@@ -1400,13 +1400,13 @@ delvewright_dsl::dw_code! {
     /// `DW0363`: a trap declares a flag gate (`requires_flags` / `forbids_flags`) but
     /// its trigger hardware cannot be removed and put back exactly as authored, so the
     /// compiler refuses to pretend the gate works.
-    pub const DW_TRAP_GATE_UNSUPPORTED: DwCode = DwCode::new("DW0363", ExitTier::Build, Kind::Validity);
+    pub const DW_TRAP_GATE_UNSUPPORTED: DwCode = DwCode::new("DW0363", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0447`: a trap-payload verb centres its volume on an anchor no placed
     /// prefab piece provides, so the kill zone / collapse region cannot be resolved.
-    pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build, Kind::Validity);
+    pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// Report every refusal of a rule that returns them all: the first is the
