@@ -239,8 +239,10 @@ async function awaitOracles(
     const loose = rows.map((r, j) => [r, j] as const).filter(([r]) => r.ends === "received" || r.ends === "sent");
     return loose.length === 0 ? "" : `; inputs only ${loose.map(([r, j]) => `steps/${j} ${r.do} ${r.ends}`).join(", ")}`;
   };
+  // An outcome is judged after the last input (§4), so its finding names that
+  // step: the one the condition was awaited after (spec-0150 §9).
   const outcome = (cls: "outcome", says: string): never => {
-    throw new Failed(finding(cls, `every input was made${madeWords()}, and ${says}`));
+    throw new Failed(finding(cls, `every input was made${madeWords()}, and ${says}`, rows.length === 0 ? undefined : rows.length - 1));
   };
   void index;
   let firstTrueTick: number | undefined;
