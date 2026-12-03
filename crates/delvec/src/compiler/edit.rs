@@ -865,14 +865,6 @@ fn check_batch_invariants(
     let judged_before = before.and_then(|b| columns.and_then(|(lo, hi)| b.judged_within(lo, hi)));
     let before = judged_before.as_ref().map(|(a, _)| a).or(before);
     let geometry = crate::compiler::light::geometry_world(assembled);
-    // Each act's stance over this batch's geometry, derived once for every
-    // proof of the batch (spec-0151 §2), as the build derives the final
-    // world's.
-    let stanced = plan.act_stances.is_none().then(|| {
-        let (stances, clicks) = crate::compiler::nav::stances(plan, &geometry);
-        plan.clone().with_stances(stances, clicks)
-    });
-    let plan = stanced.as_ref().unwrap_or(plan);
     // The darkness re-check is charged what the batch changes, against the
     // world it was written over (`DW1042`): never the whole island again.
     let since = before.map(crate::compiler::light::geometry_world);
@@ -903,6 +895,13 @@ fn check_batch_invariants(
     // as the final build derives them over its own.
     let with_fixtures = crate::compiler::light::lit_world(assembled, &relight, geometry, premises)
         .with_rest_seats(plan);
+    // Each act's stance over this batch's world, derived once for every proof
+    // of the batch (spec-0151 §2), as the build derives the final world's.
+    let stanced = plan.act_stances.is_none().then(|| {
+        let (stances, clicks) = crate::compiler::nav::stances(plan, &with_fixtures);
+        plan.clone().with_stances(stances, clicks)
+    });
+    let plan = stanced.as_ref().unwrap_or(plan);
     let ctx = |e: Failure| Failure {
         code: e.code,
         message: format!("after world-edits batch `{bid}`: {}", e.message),

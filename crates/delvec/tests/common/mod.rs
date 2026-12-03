@@ -2048,33 +2048,18 @@ pub fn build_and_look(
     language: Option<&str>,
     skins: &std::collections::BTreeMap<String, Vec<u8>>,
 ) -> Result<delvec::compiler::emit::BuildOutput, delvec::compiler::emit::BuildFailure> {
-    use delvec::compiler::emit::{self, BuildFailure, Mode};
+    use delvec::compiler::emit::{self, BuildFailure};
     let proven = emit::build(plan, inputs, structures, tree, prefabs, language, skins);
     let Err(BuildFailure::Diagnostic { code, .. }) = &proven else {
         return proven;
     };
-    let hold = delvec::compiler::notes::hold();
-    let look = emit::build_as(
-        plan,
-        inputs,
-        structures,
-        tree,
-        prefabs,
-        language,
-        skins,
-        Mode::Look,
-    );
-    let notes = hold.take();
+    let look = emit::build_look(plan, inputs, structures, tree, prefabs, language, skins);
     let code = code.to_string();
     match look {
-        Ok((out, _)) => {
+        Ok((out, line)) => {
             let manifest: serde_json::Value =
                 serde_json::from_slice(&out["manifest.json"]).unwrap();
             assert_eq!(manifest["look_only"], true, "{code}: the look build's mark");
-            let line = notes
-                .iter()
-                .find(|l| l.starts_with("look: unproven — "))
-                .unwrap_or_else(|| panic!("{code}: the look build says nothing of itself"));
             let short: usize = line
                 .split("; ")
                 .nth(1)

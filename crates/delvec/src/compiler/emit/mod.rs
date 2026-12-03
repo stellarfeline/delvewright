@@ -376,6 +376,33 @@ pub fn build_as(
         Review::Written,
         mode,
     )
+    .map(|(out, warnings, _)| (out, warnings))
+}
+
+/// A look build (spec-0151 §4), and the line it prints about itself: `look:
+/// unproven — C check(s) not run; S shortfall(s) left unrefused`.
+#[allow(clippy::too_many_arguments)]
+pub fn build_look(
+    plan: &Plan,
+    input_bytes: &BTreeMap<String, Vec<u8>>,
+    structures: &BTreeMap<String, Vec<u8>>,
+    tree: &CommandTree,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    language: Option<&str>,
+    skins: &BTreeMap<String, Vec<u8>>,
+) -> Result<(BuildOutput, String), BuildFailure> {
+    emit_all(
+        plan,
+        input_bytes,
+        structures,
+        tree,
+        prefabs,
+        language,
+        skins,
+        Review::Written,
+        Mode::Look,
+    )
+    .map(|(out, _, line)| (out, line.expect("a look build states its line")))
 }
 
 /// **The verdict [`build_with_warnings`] gives, for a caller that discards the
@@ -405,7 +432,7 @@ pub fn verdict_with_warnings(
         Review::Skipped,
         Mode::Proven,
     )
-    .map(|(_, warnings)| warnings)
+    .map(|(_, warnings, _)| warnings)
 }
 
 /// Whether [`emit_all`] encodes the review worlds.
@@ -426,7 +453,14 @@ fn emit_all(
     skins: &BTreeMap<String, Vec<u8>>,
     review: Review,
     mode: Mode,
-) -> Result<(BuildOutput, Vec<delvewright_dsl::Diagnostic>), BuildFailure> {
+) -> Result<
+    (
+        BuildOutput,
+        Vec<delvewright_dsl::Diagnostic>,
+        Option<String>,
+    ),
+    BuildFailure,
+> {
     use checks::*;
     use facts::*;
     let mut bench = Checks::new(mode, bench::REGISTRY);
@@ -594,18 +628,11 @@ fn emit_all(
             .with(INPUTS, input_bytes),
     )?;
 
-    // The world every route below is walked in. Each act's stance is derived
-    // first, over the geometry the fixture pass surveys (spec-0134 §2), and
-    // carried by the plan; then the fixture pass (spec-0010), and the stance
-    // pass over the holders (spec-0111 §5.2).
+    // The world every route below is walked in: the fixture pass (spec-0010),
+    // and the stance pass over the holders (spec-0111 §5.2).
     crate::compiler::notes::mark("holders: start");
     let owned_holders = crate::compiler::holders::own_holders(plan, &entity_holders);
     let geometry = crate::compiler::light::geometry_world(assembled);
-    let stanced_plan = {
-        let (stances, clicks) = crate::compiler::nav::stances(plan, &geometry);
-        plan.clone().with_stances(stances, clicks)
-    };
-    let plan = &stanced_plan;
     let (walked, lit) =
         crate::compiler::holders::final_walk_lit(plan, assembled, geometry, &owned_holders);
     bench.run(
@@ -660,6 +687,13 @@ fn emit_all(
             .with(STANCE_COUNTS, &stance_counts),
         &stance_short,
     )?;
+    // Each act's stance and each area's click, derived over the world every
+    // route is walked in (spec-0134 §2) and carried by the plan.
+    let stanced_plan = {
+        let (stances, clicks) = crate::compiler::nav::stances(plan, &world);
+        plan.clone().with_stances(stances, clicks)
+    };
+    let plan = &stanced_plan;
     // spec-0119: a harmless body says what it is (`DW1055`).
     bench.run(&E_BODY_ANSWERS, Reads::of(plan).with(WORLD, &world))?;
     // What the camera reads in each carried place (spec-0080 §2.2).
@@ -933,8 +967,9 @@ fn emit_all(
 
     // ---- the index of both trees, written last ----
     let look = mode == Mode::Look;
-    if look {
-        crate::note!("{}", bench.look_line());
+    let look_line = look.then(|| bench.look_line());
+    if let Some(line) = &look_line {
+        crate::note!("{line}");
     }
     let (proving, warnings) = bench.close();
     let mut out: BuildOutput = player_files;
@@ -949,7 +984,7 @@ fn emit_all(
     );
     put_json(&mut out, "manifest.json", &manifest);
     crate::compiler::notes::mark("emit: done");
-    Ok((out, warnings))
+    Ok((out, warnings, look_line))
 }
 
 /// A derivation's input gives it nothing to derive from: the build stops in
