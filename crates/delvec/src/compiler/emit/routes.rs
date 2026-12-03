@@ -1369,6 +1369,9 @@ fn w_export(r: &Reads, s: &mut Sink) -> Verdict {
         });
         for row in proven {
             let row = row?;
+            for line in row.lines {
+                s.line(line);
+            }
             plays.extend(row.plays);
             play_supplies.extend(row.play_supplies);
             branch_takes.insert(row.slug.clone(), row.takes);
@@ -1648,6 +1651,10 @@ struct BranchWorld {
     routes: Vec<crate::compiler::nav::LegRoute>,
     plays: Vec<crate::compiler::play::Performance>,
     play_supplies: Vec<(String, crate::compiler::flow::PlaySupply)>,
+    /// The binding lines it says, said by the fold in row order: a line said
+    /// from a parallel row would print in the order the rows happened to
+    /// finish.
+    lines: Vec<String>,
 }
 
 /// **One story world, walked in a world of its own** (spec-0108 §4.3,
@@ -1721,14 +1728,15 @@ fn prove_branch_world(
     )
     .map_err(label)?;
     crate::compiler::notes::mark("branch world: path checked");
+    let mut lines = Vec::new();
     if !plan.vehicles.is_empty() {
-        crate::note!(
+        lines.push(format!(
             "vehicle binding, {who}: {} ride leg(s) on its path",
             cp.steps
                 .iter()
                 .filter(|s| matches!(s, plan::Step::Ride { .. }))
                 .count()
-        );
+        ));
     }
     let routes = crate::compiler::nav::branch_path_routes(
         world,
@@ -1816,5 +1824,6 @@ fn prove_branch_world(
         routes,
         plays,
         play_supplies,
+        lines,
     })
 }
