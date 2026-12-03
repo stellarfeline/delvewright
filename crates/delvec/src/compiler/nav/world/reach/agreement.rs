@@ -1826,11 +1826,27 @@ fn every_reader_of_where_a_body_rests_agrees_over_the_six_shapes() {
     let fp = crate::compiler::nav::Footprint::player();
     let mut asked = 0usize;
     let mut tally: BTreeMap<Shape, (usize, usize)> = BTreeMap::new();
-    for shape in Shape::ALL {
-        for seed in 0..SEEDS {
-            let course = course(shape, seed);
+    // The six shapes, and the dry course with a fence post a body perches on,
+    // which binds the walk relation's one difference from the graph.
+    let mut perched = 0usize;
+    let mut perch_reached = 0usize;
+    let cases: Vec<(Shape, bool, u64)> = Shape::ALL
+        .into_iter()
+        .flat_map(|s| (0..SEEDS).map(move |seed| (s, false, seed)))
+        .chain((0..SEEDS).map(|seed| (Shape::Dry, true, seed)))
+        .collect();
+    for (shape, post, seed) in cases {
+        {
+            let course = if post {
+                course(shape, seed).with_post()
+            } else {
+                course(shape, seed)
+            };
             let w = course.world();
-            let who = format!("{shape:?} course {seed}");
+            let who = format!(
+                "{shape:?} course {seed}{}",
+                if post { " with a post" } else { "" }
+            );
             let cells = course.cells();
             let all: BTreeSet<[i32; 3]> = cells.iter().copied().collect();
             let built_water = |c: [i32; 3]| {
@@ -1857,8 +1873,14 @@ fn every_reader_of_where_a_body_rests_agrees_over_the_six_shapes() {
                     "{who}: `can_be` (DW1011, DW1057) at {c:?} differs from the reach graph"
                 );
                 assert_eq!(
+                    w.is_perched(c),
+                    course.perched(c),
+                    "{who}: the graph perches a body at {c:?} differently from the blocks"
+                );
+                perched += usize::from(course.perched(c));
+                assert_eq!(
                     w.walk_stands_fp(c, &fp),
-                    built == Some(RestKind::Standing) && !w.is_perched(c),
+                    built == Some(RestKind::Standing) && !course.perched(c),
                     "{who}: the walk relation stands a body at {c:?} differently from the \
                      reach graph's standing less its perches"
                 );
@@ -1981,6 +2003,14 @@ fn every_reader_of_where_a_body_rests_agrees_over_the_six_shapes() {
                         })
                 }
             };
+            if post {
+                perch_reached += usize::from(
+                    region
+                        .iter()
+                        .any(|c| course.perched(*c) && states.contains(c)),
+                );
+                continue;
+            }
             let t = tally.entry(shape).or_default();
             t.0 += 1;
             t.1 += usize::from(made);
@@ -1997,6 +2027,15 @@ fn every_reader_of_where_a_body_rests_agrees_over_the_six_shapes() {
         Shape::ALL.len() as u64 * SEEDS,
         Shape::ALL.len(),
         line.join(", ")
+    );
+    eprintln!(
+        "rest agreement (post): {perched} perched cell(s) asked over {SEEDS} course(s) with a \
+         post; a perch reached in {perch_reached} of {SEEDS}"
+    );
+    assert!(
+        perched > 0 && perch_reached as u64 == SEEDS,
+        "the posted courses bind nothing: {perched} perched cell(s), a perch reached in \
+         {perch_reached} of {SEEDS}"
     );
     for shape in Shape::ALL {
         let (n, m) = tally.get(&shape).copied().unwrap_or((0, 0));

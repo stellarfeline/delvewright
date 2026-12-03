@@ -516,19 +516,16 @@ fn a_stance_over_the_six_shapes_is_a_standing_rest_state_of_its_closure() {
 
 /// **A click stands where a body rests** (spec-0151 §6, criterion 8): a body
 /// perched on a fence post — reached from a stone step beside it, on the
-/// generator's dry course — is offered as the stance a click is made from,
-/// at the eye the perch holds it at, a block and a half over the floor under
-/// the post. The walk relation never stands a body there, and before the
+/// generator's dry course with its post (`Course::with_post`) — is offered
+/// as the stance a click is made from, at the eye the perch holds it at, a
+/// block and a half over the floor under the post. The walk relation never stands a body there, and before the
 /// stance asked the rest relation it was never offered.
 #[test]
 fn a_stance_on_a_fence_top_a_body_perches_on_is_offered() {
     use delvec::compiler::nav::RestKind;
-    use delvec::compiler::nav::courses::{FLOOR, Shape, course};
-    let mut c = course(Shape::Dry, 0);
-    let post = [2, FLOOR + 1, 1];
-    let step = [1, FLOOR + 1, 1];
-    c.blocks.insert(post, "minecraft:oak_fence");
-    c.blocks.insert(step, "minecraft:stone");
+    use delvec::compiler::nav::courses::{Course, Shape, course};
+    let c = course(Shape::Dry, 0).with_post();
+    let post = Course::POST;
     let w = c.world();
     let perch = [post[0], post[1] + 1, post[2]];
     assert_eq!(w.rest_kind(perch), Some(RestKind::Standing));

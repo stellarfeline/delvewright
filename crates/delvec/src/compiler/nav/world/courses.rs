@@ -6,6 +6,7 @@
 //! where a click is made from) — so a course of the six shapes is also a world
 //! a click is asked in.
 //!
+//! A course may carry a fence post a body perches on ([`Course::with_post`]).
 //! Each course carries its blocks, and [`Course::rests`] reads where a body
 //! rests off those blocks and nothing of the engine's: the cases, not a
 //! measurement, drawn from a fixed seed (ADR-0006).
@@ -60,6 +61,8 @@ impl Shape {
 
 /// Stone, the courses' one solid.
 pub const STONE: &str = "minecraft:stone";
+/// The fence a post is built of ([`Course::with_post`]).
+pub const FENCE: &str = "minecraft:oak_fence";
 /// Still water, the courses' one fluid.
 pub const WATER: &str = "minecraft:water";
 /// The course the banks' floor lies in.
@@ -199,11 +202,25 @@ impl Course {
         out
     }
 
+    /// **The course with a fence post a body perches on**: an oak fence on
+    /// the near bank's floor at `x = 2` in the middle lane, and a stone step
+    /// west of it a body climbs onto the post from. The cell over the post is
+    /// a standing rest state the walk relation never stands a body in.
+    pub fn with_post(mut self) -> Self {
+        self.blocks.insert(Self::POST, FENCE);
+        self.blocks.insert([1, FLOOR + 1, 1], STONE);
+        self
+    }
+
+    /// Where [`Course::with_post`] puts its post.
+    pub const POST: [i32; 3] = [2, FLOOR + 1, 1];
+
     /// **Where a body rests in `c`, read off the blocks the course was built
     /// from** and nothing of the engine's: in water, afloat with air over it
     /// and under water otherwise; in air over stone with air over it,
-    /// standing; nowhere else. The courses hold whole stone and still water
-    /// only, which is what makes six lines the whole rule.
+    /// standing; in air over a fence with air over it two courses up, standing
+    /// on its top; nowhere else. The courses hold whole stone, still water and
+    /// a fence post only, which is what makes these lines the whole rule.
     pub fn rests(&self, c: [i32; 3]) -> Option<RestKind> {
         let at = |c: [i32; 3]| self.blocks.get(&c).copied();
         let up = at([c[0], c[1] + 1, c[2]]);
@@ -214,7 +231,20 @@ impl Course {
             None if at([c[0], c[1] - 1, c[2]]) == Some(STONE) && up.is_none() => {
                 Some(RestKind::Standing)
             }
+            None if at([c[0], c[1] - 1, c[2]]) == Some(FENCE)
+                && up.is_none()
+                && at([c[0], c[1] + 2, c[2]]).is_none() =>
+            {
+                Some(RestKind::Standing)
+            }
             None => None,
         }
+    }
+
+    /// Whether a body standing in `c` stands on a fence post's top, read off
+    /// the blocks.
+    pub fn perched(&self, c: [i32; 3]) -> bool {
+        self.blocks.get(&[c[0], c[1] - 1, c[2]]) == Some(&FENCE)
+            && self.rests(c) == Some(RestKind::Standing)
     }
 }
