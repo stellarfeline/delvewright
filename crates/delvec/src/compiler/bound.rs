@@ -99,7 +99,7 @@ pub fn places(plan: &Plan) -> Vec<(String, [i32; 3])> {
     for c in &plan.party_carries {
         let seats = plan
             .party_seats
-            .get()
+            .as_ref()
             .and_then(|m| m.get(&c.to))
             .cloned()
             .unwrap_or_else(|| vec![c.to]);
@@ -109,7 +109,7 @@ pub fn places(plan: &Plan) -> Vec<(String, [i32; 3])> {
     }
     // A crossing is a party carry onto an area's entry point: every seat it
     // fixed beside the party teleports'.
-    if let Some(m) = plan.party_seats.get() {
+    if let Some(m) = plan.party_seats.as_ref() {
         for (mark, seats) in m {
             if plan.party_carries.iter().any(|c| c.to == *mark) {
                 continue;

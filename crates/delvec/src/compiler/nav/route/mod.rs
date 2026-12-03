@@ -87,10 +87,10 @@ impl World {
         &self,
         plan: &Plan,
     ) -> Vec<(LegRoute, BTreeSet<[i32; 3]>)> {
-        crate::compiler::nav::shot::fix_stances(plan, self);
+        let st = crate::compiler::nav::shot::fix_stances(plan, self);
         route_walked_legs(
             self,
-            &critical_positions(plan),
+            &critical_positions_with(plan, Some(&st)),
             &plan.region_events,
             &|g, s| plan.gate_fired_before(g, s),
         )
@@ -455,23 +455,35 @@ pub fn critical_leg_count(plan: &Plan) -> usize {
 }
 
 pub(in crate::compiler::nav) fn critical_positions(plan: &Plan) -> Vec<VisitedPos> {
+    critical_positions_with(plan, plan.act_stances.as_ref())
+}
+
+/// [`critical_positions`] with the act stances `stances`.
+pub(in crate::compiler::nav) fn critical_positions_with(
+    plan: &Plan,
+    stances: Option<&BTreeMap<String, [i32; 3]>>,
+) -> Vec<VisitedPos> {
     positions_of(
         plan.campaign_start().map(|(_, pos)| pos),
         &plan.critical_path,
         &plan.critical_path_transport,
-        plan.act_stances.get(),
+        stances,
         false,
     )
 }
 
 /// [`critical_positions`] as the walk proof and the exported route read
-/// them: with every landing ([`walked_positions_of`]).
-pub(in crate::compiler::nav) fn walked_critical_positions(plan: &Plan) -> Vec<VisitedPos> {
+/// them: with every landing ([`walked_positions_of`]), and the act stances
+/// `stances`.
+pub(in crate::compiler::nav) fn walked_critical_positions_with(
+    plan: &Plan,
+    stances: Option<&BTreeMap<String, [i32; 3]>>,
+) -> Vec<VisitedPos> {
     walked_positions_of(
         plan.campaign_start().map(|(_, pos)| pos),
         &plan.critical_path,
         &plan.critical_path_transport,
-        plan.act_stances.get(),
+        stances,
     )
 }
 
@@ -700,10 +712,10 @@ pub fn check_critical_path_bound(
     plan: &Plan,
     world: &World,
 ) -> (RouteBinding, Result<(), Failure>) {
-    crate::compiler::nav::shot::fix_stances(plan, world);
+    let st = crate::compiler::nav::shot::fix_stances(plan, world);
     let (b, r) = route_with_links(
         world,
-        &walked_critical_positions(plan),
+        &walked_critical_positions_with(plan, Some(&st)),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
         &Carries::of_plan(plan),
@@ -720,10 +732,10 @@ pub fn take_links(plan: &Plan, world: &World) -> Result<crate::compiler::plan::L
     // A shot's leg ends at its stance on this proof as on every other
     // (`shot::fix_stances`): the links and rides a campaign declares are taken
     // over the same legs the walk proof walks.
-    crate::compiler::nav::shot::fix_stances(plan, world);
+    let st = crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
-        &walked_critical_positions(plan),
+        &walked_critical_positions_with(plan, Some(&st)),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
         &Carries::of_plan(plan),
@@ -753,12 +765,9 @@ pub fn with_links_taken<'a>(
     // One stance per shot, whichever plan of the lineage asks: the relinked
     // plan is this plan with carries spliced in, and its shots are loosed from
     // where this plan's are.
-    if let Some(m) = plan.act_stances.get() {
-        let _ = relinked.act_stances.set(m.clone());
-    }
-    if let Some(m) = plan.area_clicks.get() {
-        let _ = relinked.area_clicks.set(m.clone());
-    }
+    let mut relinked = relinked;
+    relinked.act_stances.clone_from(&plan.act_stances);
+    relinked.area_clicks.clone_from(&plan.area_clicks);
     // The relinked path is the proof's own decision: a second pass over it
     // must take nothing more, or the path and the proof disagree.
     if !take_links(&relinked, world)?.is_empty() {
@@ -784,14 +793,14 @@ pub fn take_branch_links(
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
 ) -> Result<crate::compiler::plan::LinkTakes, Failure> {
-    crate::compiler::nav::shot::fix_stances(plan, world);
+    let st = crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
         &walked_positions_of(
             start,
             &cp.steps,
             &cp.transport_by_step,
-            plan.act_stances.get(),
+            Some(&st),
         ),
         region_events,
         ancestor,
@@ -1227,14 +1236,14 @@ pub fn check_branch_path(
     region_events: &RegionEvents,
     ancestor: &dyn Fn(usize, usize) -> bool,
 ) -> Result<(), Failure> {
-    crate::compiler::nav::shot::fix_stances(plan, world);
+    let st = crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
         &walked_positions_of(
             start,
             &cp.steps,
             &cp.transport_by_step,
-            plan.act_stances.get(),
+            Some(&st),
         ),
         region_events,
         ancestor,

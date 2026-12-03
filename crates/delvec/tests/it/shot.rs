@@ -503,14 +503,20 @@ fn the_take_of_rides_and_links_fixes_a_shots_stance() {
     let assembled = delvec::compiler::assembled::assemble(&plan, &structures);
     // The geometry alone: the relight pass over it would ask first.
     let world = delvec::compiler::light::geometry_world(&assembled);
-    assert!(plan.act_stances.get().is_none(), "no proof has asked yet");
+    assert!(plan.act_stances.is_none(), "the plan is built without stances");
+    // The stances are a derivation over the world, carried by the plan it
+    // makes (spec-0151 §2): the take walks the shot's leg to the stance.
+    let (stances, clicks) = delvec::compiler::nav::stances(&plan, &world);
+    assert!(
+        stances.contains_key("trigger/hit-the-mark"),
+        "the shot's stance is derived over the world: {stances:?}"
+    );
+    let plan = plan.with_stances(stances, clicks);
     let _ = delvec::compiler::nav::take_links(&plan, &world);
     assert!(
         plan.act_stances
-            .get()
-            .is_some_and(|m| m.contains_key("trigger/hit-the-mark")),
-        "the take walked the shot's leg with its stance fixed: {:?}",
-        plan.act_stances.get()
+            .as_ref()
+            .is_some_and(|m| m.contains_key("trigger/hit-the-mark"))
     );
 }
 

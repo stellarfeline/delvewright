@@ -187,7 +187,7 @@ fn try_build(dir: &Path, c: &Campaign) -> Result<BuildOutput, (String, String)> 
             }
         }
     }
-    emit::build(
+    common::build_and_look(
         &plan,
         &loaded.inputs,
         &structures,

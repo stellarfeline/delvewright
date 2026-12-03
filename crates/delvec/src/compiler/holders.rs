@@ -1520,6 +1520,19 @@ pub fn final_walk(
     (walk_world(plan, world, owned), relight)
 }
 
+/// [`final_walk`] as the build takes it (spec-0151 §2): the world and its
+/// stances, and the fixture pass that lit it, whose darkness a check judges
+/// ([`crate::compiler::light::judge_final_darkness`]).
+pub fn final_walk_lit(
+    plan: &Plan,
+    assembled: &crate::compiler::assembled::Assembled,
+    geometry: crate::compiler::nav::World,
+    owned: &[OwnedHolder],
+) -> (Walked, crate::compiler::light::Lit) {
+    let (world, lit) = crate::compiler::light::final_lit_with(plan, assembled, geometry);
+    (walk_world(plan, world, owned), lit)
+}
+
 /// **The cells a hand-act's stance is chosen among**: where the critical
 /// path's leg to the step ends and the bot acts — a holder `collect`'s take
 /// (spec-0111 §5.2) and an area `interact`'s click (`nav::area`). A cell the

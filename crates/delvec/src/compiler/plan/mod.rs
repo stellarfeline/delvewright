@@ -242,12 +242,13 @@ pub struct Plan<'a> {
     /// for a campaign that never seals a gate.
     pub seal_hints: Vec<SealHintPlan>,
     /// **Every interaction point this build places** (spec-0117 §3a), derived
-    /// once from the finished plan ([`crate::compiler::pressable::derive`]) and
-    /// read through [`Plan::presses`].
-    pub presses: std::sync::OnceLock<Vec<crate::compiler::pressable::PressPlan>>,
-    /// **Every declared answer** (spec-0117 §5.2), derived once from
-    /// [`Plan::presses`] and read through [`Plan::answers`].
-    pub answer_plans: std::sync::OnceLock<Vec<crate::compiler::pressable::AnswerPlan>>,
+    /// when the plan is built ([`crate::compiler::pressable::derive`]) and read
+    /// through [`Plan::presses`].
+    pub presses: Vec<crate::compiler::pressable::PressPlan>,
+    /// **Every declared answer** (spec-0117 §5.2), derived from
+    /// [`Plan::presses`] when the plan is built and read through
+    /// [`Plan::answers`].
+    pub answer_plans: Vec<crate::compiler::pressable::AnswerPlan>,
     /// Resolved gate open/close firings (DSL v0.6), content-ordered — drives the
     /// `close-gate` completability model in `crate::compiler::nav`. Empty when the campaign
     /// uses no gate effects (byte-identical routing to pre-close-gate behavior).
@@ -390,39 +391,37 @@ pub struct Plan<'a> {
     /// [`crate::compiler::assembled::placed_blocks`] through that iterator, and the
     /// biome paint in [`crate::compiler::emit`].
     pub surround: Option<SurroundPlan>,
-    /// **The acts on every walked path** (spec-0104 §1), derived on first read
-    /// by [`crate::compiler::acts::walks`] — after the plan exists, because a
-    /// branch's path is built from it.
-    pub acts: std::sync::OnceLock<crate::compiler::acts::ActWalks>,
-    /// **Each checkpoint's respawn seat**, by [`CheckpointPlan::index`], fixed
-    /// from the build's final world ([`Plan::fix_seats`]) for the emitter,
-    /// which holds no world. Derived by the one seat rule
+    /// **Each checkpoint's respawn seat**, by [`CheckpointPlan::index`],
+    /// derived over the build's final world ([`crate::compiler::nav::seats`])
+    /// and carried by the plan it makes ([`Plan::with_seats`]) for the
+    /// emitter, which holds no world. Derived by the one seat rule
     /// ([`crate::compiler::nav::World::rest_seat`]); a proof with a world in
     /// hand reads [`crate::compiler::nav::World::rest_seat_of`].
-    pub seats: std::sync::OnceLock<Vec<Option<[i32; 3]>>>,
+    pub seats: Option<Vec<Option<[i32; 3]>>>,
     /// **Each act's stance**, by the id of what is acted on: a `shot`
     /// trigger's (spec-0134 §2), the cell `nav::shot_stance` proved sees the
     /// target, and an area `interact`'s, the cell `nav::area_click` proved
-    /// clicks its area — fixed once from the build's final world
-    /// ([`crate::compiler::nav::fix_stances`]) for the emitter, which holds
-    /// no world, exported on the step as `stand`, and where the route proof's
-    /// leg to the step ends.
-    pub act_stances: std::sync::OnceLock<BTreeMap<String, [i32; 3]>>,
+    /// clicks its area — derived over the build's world
+    /// ([`crate::compiler::nav::shot::stances`]) and carried by the plan it
+    /// makes ([`Plan::with_stances`]), exported on the step as `stand`, and
+    /// where the route proof's leg to the step ends.
+    pub act_stances: Option<BTreeMap<String, [i32; 3]>>,
     /// **The state each entry atom's cell is assembled with** (spec-0148
-    /// §7.1), by cell, fixed when the build judges the atoms
-    /// ([`crate::compiler::entry::judge`]) for the readers that hold no
-    /// world: which rows of a `when` step owe an act
-    /// ([`crate::compiler::entry::owed`]).
-    pub entry_assembled: std::sync::OnceLock<BTreeMap<[i32; 3], String>>,
+    /// §7.1), by cell, derived with the atoms' judgement
+    /// ([`crate::compiler::entry::judge`]) and carried by the plan it makes
+    /// ([`Plan::with_entry_assembled`]) for the readers that hold no world:
+    /// which rows of a `when` step owe an act ([`crate::compiler::entry::owed`]).
+    pub entry_assembled: Option<BTreeMap<[i32; 3], String>>,
     /// **Each area `interact`'s click**, by objective id: its stance, the cell
-    /// of the area's top face it aims at and the aim point, fixed with
+    /// of the area's top face it aims at and the aim point, derived with
     /// [`Self::act_stances`] — what the export hands the bot to click.
-    pub area_clicks: std::sync::OnceLock<BTreeMap<String, crate::compiler::nav::AreaClick>>,
+    pub area_clicks: Option<BTreeMap<String, crate::compiler::nav::AreaClick>>,
     /// **Each party carry's seats**, by its `to` cell: one safe standing cell
-    /// per member, the mark's own first, fixed from the build's final world
-    /// ([`crate::compiler::nav::fix_party_seats`]) for the emitter, which holds
-    /// no world. Derived by [`crate::compiler::nav::World::party_seats`].
-    pub party_seats: std::sync::OnceLock<BTreeMap<[i32; 3], Vec<[i32; 3]>>>,
+    /// per member, the mark's own first, derived over the build's final world
+    /// ([`crate::compiler::nav::party_seats`]) and carried by the plan it makes
+    /// ([`Plan::with_party_seats`]) for the emitter, which holds no world.
+    /// Derived by [`crate::compiler::nav::World::party_seats`].
+    pub party_seats: Option<BTreeMap<[i32; 3], Vec<[i32; 3]>>>,
     /// **What the piece-mating check examined** (`DW0780`/`DW0781`), emitted as
     /// `validation/piece-mating.json`.
     ///
@@ -1555,8 +1554,8 @@ impl<'a> Plan<'a> {
             ambushes,
             timed_gates,
             seal_hints,
-            presses: std::sync::OnceLock::new(),
-            answer_plans: std::sync::OnceLock::new(),
+            presses: Vec::new(),
+            answer_plans: Vec::new(),
             region_events,
             edit_firings,
             run_firings,
@@ -1575,16 +1574,15 @@ impl<'a> Plan<'a> {
             act_binding: None,
             waterline,
             face_binding: binding,
-            acts: std::sync::OnceLock::new(),
-            seats: std::sync::OnceLock::new(),
+            seats: None,
             vehicles: Vec::new(),
             declared_rides: BTreeMap::new(),
             declared_courses: BTreeMap::new(),
             rides_aboard: BTreeSet::new(),
-            act_stances: std::sync::OnceLock::new(),
-            entry_assembled: std::sync::OnceLock::new(),
-            area_clicks: std::sync::OnceLock::new(),
-            party_seats: std::sync::OnceLock::new(),
+            act_stances: None,
+            entry_assembled: None,
+            area_clicks: None,
+            party_seats: None,
         };
         plan.vehicles = crate::compiler::nav::vehicle::vehicle_plans(campaign, &plan.anchors);
         plan.declared_rides = campaign
@@ -1626,7 +1624,48 @@ impl<'a> Plan<'a> {
         // list ([`Plan::load_prop_events`]).
         let props = plan.load_prop_events();
         plan.region_events.extend(props);
+        // Every interaction point and every declared answer, derived from the
+        // finished plan (spec-0117 §3a, §5.2) and carried as values.
+        plan.presses = crate::compiler::pressable::derive(&plan);
+        plan.answer_plans = crate::compiler::pressable::derive_answers(&plan);
         Ok(plan)
+    }
+
+    /// **This plan with each checkpoint's seat** (spec-0151 §2): what
+    /// [`crate::compiler::nav::seats`] derived over the build's final world.
+    #[must_use]
+    pub fn with_seats(mut self, seats: Vec<Option<[i32; 3]>>) -> Self {
+        self.seats = Some(seats);
+        self
+    }
+
+    /// **This plan with each party carry's seats**
+    /// ([`crate::compiler::nav::party_seats`]).
+    #[must_use]
+    pub fn with_party_seats(mut self, seats: BTreeMap<[i32; 3], Vec<[i32; 3]>>) -> Self {
+        self.party_seats = Some(seats);
+        self
+    }
+
+    /// **This plan with each act's stance and each area's click**
+    /// ([`crate::compiler::nav::shot::stances`]).
+    #[must_use]
+    pub fn with_stances(
+        mut self,
+        stances: BTreeMap<String, [i32; 3]>,
+        clicks: BTreeMap<String, crate::compiler::nav::AreaClick>,
+    ) -> Self {
+        self.act_stances = Some(stances);
+        self.area_clicks = Some(clicks);
+        self
+    }
+
+    /// **This plan with the state each entry atom's cell is assembled with**
+    /// ([`crate::compiler::entry::judge`]).
+    #[must_use]
+    pub fn with_entry_assembled(mut self, assembled: BTreeMap<[i32; 3], String>) -> Self {
+        self.entry_assembled = Some(assembled);
+        self
     }
 
     /// Attach the approved reference images the campaign directory holds

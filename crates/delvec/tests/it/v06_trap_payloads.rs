@@ -121,7 +121,7 @@ fn build_payload(
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
     let structures = common::plan_structures_with_trap_triggers(&plan, &prefabs_dir);
     let tree = CommandTree::v1_21_11();
-    emit::build(
+    common::build_and_look(
         &plan,
         &loaded.inputs,
         &structures,

@@ -712,6 +712,60 @@ struct Counts {
     slack: Option<f64>,
 }
 
+/// **How far each assembly a cutscene frames stands from the camera**
+/// (spec-0110 §5.8; spec-0151 §2): per assembly subject, the greatest
+/// distance from a shot's camera to its body over every tick of every shot
+/// that frames it — the reach its `view_range` is derived from
+/// ([`ShotLedger::assembly_reach`] is the same number, as [`judge`] records
+/// it). A derivation: it judges nothing.
+pub fn assembly_reach(
+    plan: &Plan,
+    moves: &[MovePlan],
+    actor_moves: &[ActorMovePlan],
+) -> BTreeMap<String, f64> {
+    let mut out: BTreeMap<String, f64> = BTreeMap::new();
+    for (eff, ctx) in crate::compiler::camera::cutscene_units(plan.campaign) {
+        let Some(shots) = eff.cutscene_shots() else {
+            continue;
+        };
+        let mut offset: i32 = 0;
+        for shot in &shots {
+            let ex = expand_shot(plan, moves, actor_moves, shot, &ctx, offset);
+            let shot_offset = offset;
+            offset += ex.ticks + 1;
+            let poses = ex.client_poses();
+            for subject in [&shot.subject, &shot.subject_b].into_iter().flatten() {
+                let CameraSubject::Assembly(a) = subject else {
+                    continue;
+                };
+                let Some(track) = track_of(
+                    plan,
+                    moves,
+                    actor_moves,
+                    subject,
+                    &ctx,
+                    shot_offset,
+                    ex.ticks,
+                ) else {
+                    continue;
+                };
+                let entity = body_entity(plan, subject).unwrap_or_default();
+                if entity_body(&entity).is_none() {
+                    continue;
+                }
+                let mut far: f64 = 0.0;
+                for (t, (pos, ..)) in poses.iter().enumerate() {
+                    let b = Track::at(&track.body, t as i32);
+                    far = far.max(distances(*pos, b).1);
+                }
+                let e = out.entry(a.assembly.as_str().to_string()).or_insert(0.0);
+                *e = e.max(far);
+            }
+        }
+    }
+    out
+}
+
 /// Judge every cutscene shot (spec-0110 §5): returns the ledger, and every
 /// refusal — the first per judged subject — when a shot does not show its
 /// subject (`DW1033`) or a body subject is not there to be seen (`DW1034`).

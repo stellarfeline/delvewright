@@ -1321,7 +1321,7 @@ fn move_unroutable_exits_3_with_dw0307() {
         String::from_utf8_lossy(&b.stderr)
     );
     let stdout = String::from_utf8_lossy(&b.stdout);
-    assert!(stdout.contains("DW0307"), "expected DW0307:\n{stdout}");
+    assert!(stdout.contains("DW0307"), "expected DW0307:\n{stdout}");    common::cli_look_counts_a_shortfall(&camp, &pf, "DW0307");
 }
 
 /// A `move-actor` whose destination cannot be reached over the assembled geometry
@@ -1360,7 +1360,7 @@ fn move_actor_unroutable_exits_3_with_dw0325() {
         String::from_utf8_lossy(&b.stderr)
     );
     let stdout = String::from_utf8_lossy(&b.stdout);
-    assert!(stdout.contains("DW0325"), "expected DW0325:\n{stdout}");
+    assert!(stdout.contains("DW0325"), "expected DW0325:\n{stdout}");    common::cli_look_counts_a_shortfall(&camp, &pf, "DW0325");
 }
 
 /// A cutscene whose camera dolly clips a solid block fails the build with exit 3
@@ -1461,7 +1461,7 @@ fn oversized_wave_exits_2_with_dw0312() {
     assert!(
         stdout.contains("wave/guards"),
         "the diagnostic must name the offending wave:\n{stdout}"
-    );
+    );    common::cli_look_counts_a_shortfall(&camp, &pf, "DW0312");
 }
 
 fn read_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {

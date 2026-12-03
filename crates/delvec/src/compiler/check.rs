@@ -1,0 +1,994 @@
+//! **A check only reads** (ADR-0040; spec-0151 §1 to §5): the bench a build's
+//! checks run on, the two trees a build writes, and the types that keep what a
+//! check yields away from what emission writes.
+//!
+//! A build does three kinds of work. A *derivation* computes a fact. *Emission*
+//! writes the player tree from the campaign and the derivations. A *check*
+//! judges what was declared against the derivations and the emitted bytes, and
+//! writes the proving tree. Nothing a check yields is read by a derivation or
+//! by emission, and these types are what hold that:
+//!
+//! - [`Derived`] is a derivation's result: the value emission writes from, and
+//!   the [`Shortfalls`] — what it could not derive — which only a check can
+//!   refuse ([`Shortfalls::refuse`] takes a [`Sink`]).
+//! - [`Underivable`] is a derivation whose input gives it nothing to derive
+//!   from. Its code is of the validity kind, and it stops the build in every
+//!   mode.
+//! - [`Check`] is `{ id, codes, run }`, `run` a function item of the one
+//!   signature `fn(&Reads, &mut Sink) -> Verdict`. It captures nothing, so
+//!   whatever it judges it asks of [`Reads`].
+//! - [`Reads`] hands a check the facts it was given, by [`FactId`], and records
+//!   each id it hands, in the order asked. It hands nothing else.
+//! - [`Sink`] is where a check writes: a finding, a binding line, a file of the
+//!   proving tree, and a value kept for a later check, which that check reads
+//!   as a fact. [`Sink::put`] refuses a path of the player tree.
+//! - [`Checks`] is the bench. Checks are registered in one fixed order
+//!   ([`Checks::new`] takes the registry), which is the order their findings
+//!   print in; the bench refuses to run one out of that order. In a look build
+//!   ([`Mode::Look`]) it runs nothing.
+//! - [`PlayerTree`] is what emission is handed. [`PlayerTree::put`] refuses a
+//!   path of the proving tree.
+//!
+//! [`tree_of`] is the one place a path is classed.
+
+use std::any::Any;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::marker::PhantomData;
+
+use delvewright_dsl::{Diagnostic, DwCode, Kind};
+use serde_json::Value;
+
+use crate::compiler::emit::{BuildFailure, BuildOutput};
+use crate::compiler::failure::Failure;
+use crate::compiler::plan::Plan;
+
+// ------------------------------------------------------------------ the trees
+
+/// Which tree a path of a build belongs to (spec-0151 §1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tree {
+    /// What a player's server runs and a player's client loads. Written by
+    /// emission alone.
+    Player,
+    /// Everything a build writes to be judged by. Written by checks alone.
+    Proving,
+    /// `manifest.json`, which indexes both and is written last.
+    Index,
+}
+
+/// The paths of the player tree: a directory (ending `/`) or a file.
+pub const PLAYER_PATHS: &[&str] = &[
+    "datapack/",
+    "server/",
+    "creator-datapack/",
+    "resourcepack.zip",
+    "SKINS.md",
+];
+
+/// The paths of the proving tree: a directory (ending `/`) or a file.
+pub const PROVING_PATHS: &[&str] = &[
+    "validation/",
+    "packtest-datapack/",
+    "trials/",
+    "critical-path.json",
+    "render-plan.json",
+];
+
+/// The index both trees are listed in.
+pub const INDEX_PATH: &str = "manifest.json";
+
+/// **The one table a path of a build is classed by** (spec-0151 §1): the
+/// player tree, the proving tree, or the index. `None` for a path neither row
+/// holds — which no build writes: [`PlayerTree::put`] and [`Sink::put`] refuse
+/// one, and the table's test reds on one.
+pub fn tree_of(path: &str) -> Option<Tree> {
+    let holds = |rows: &[&str]| {
+        rows.iter().any(|r| {
+            if r.ends_with('/') {
+                path.starts_with(r) && path.len() > r.len()
+            } else {
+                path == *r
+            }
+        })
+    };
+    if path == INDEX_PATH {
+        Some(Tree::Index)
+    } else if holds(PLAYER_PATHS) {
+        Some(Tree::Player)
+    } else if holds(PROVING_PATHS) {
+        Some(Tree::Proving)
+    } else {
+        None
+    }
+}
+
+/// Whether `path` is a file of the player tree.
+pub fn is_player_path(path: &str) -> bool {
+    tree_of(path) == Some(Tree::Player)
+}
+
+/// Which build this is (spec-0151 §4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Every check runs; the tree is the one a delve ships from.
+    Proven,
+    /// No check runs: the player tree alone, its manifest marked `look_only`,
+    /// for a person to walk through.
+    Look,
+}
+
+/// **The player tree, as emission is handed it**: a map no path of the
+/// proving tree can enter.
+#[derive(Debug, Default)]
+pub struct PlayerTree {
+    files: BuildOutput,
+}
+
+impl PlayerTree {
+    /// An empty player tree.
+    pub fn new() -> Self {
+        PlayerTree::default()
+    }
+
+    /// Write one file.
+    ///
+    /// # Panics
+    /// When `path` is not a path of the player tree: emission writes no byte
+    /// of the proving tree (ADR-0040 §2).
+    pub fn put(&mut self, path: String, bytes: Vec<u8>) {
+        assert!(
+            is_player_path(&path),
+            "emission wrote `{path}`, which is not a path of the player tree (ADR-0040 §2)"
+        );
+        self.files.insert(path, bytes);
+    }
+
+    /// Write one file as canonical JSON.
+    pub fn put_json(&mut self, path: &str, value: &Value) {
+        self.put(path.to_string(), json_bytes(value));
+    }
+
+    /// The file at `path`, if emission wrote one.
+    pub fn get(&self, path: &str) -> Option<&Vec<u8>> {
+        self.files.get(path)
+    }
+
+    /// Whether emission wrote `path`.
+    pub fn contains(&self, path: &str) -> bool {
+        self.files.contains_key(path)
+    }
+
+    /// The files written so far.
+    pub fn files(&self) -> &BuildOutput {
+        &self.files
+    }
+
+    /// Run a writer that takes the tree as a map, and hold it to the player
+    /// tree: every path the writer added is a player path.
+    ///
+    /// # Panics
+    /// When the writer added a path outside the player tree.
+    pub fn write_with<R>(&mut self, writer: impl FnOnce(&mut BuildOutput) -> R) -> R {
+        let r = writer(&mut self.files);
+        if let Some(stray) = self.files.keys().find(|k| !is_player_path(k)) {
+            panic!(
+                "emission wrote `{stray}`, which is not a path of the player tree (ADR-0040 §2)"
+            );
+        }
+        r
+    }
+
+    /// The finished tree.
+    pub fn into_files(self) -> BuildOutput {
+        self.files
+    }
+}
+
+fn json_bytes(value: &Value) -> Vec<u8> {
+    let mut bytes = serde_json::to_vec_pretty(value).expect("json serializes");
+    bytes.push(b'\n');
+    bytes
+}
+
+// ------------------------------------------------------------- derivations
+
+/// **What a derivation could not derive** (spec-0151 §3): the refusals in
+/// waiting, in the order the derivation met them. Only a check takes them out
+/// ([`Shortfalls::refuse`] asks for a [`Sink`]); anyone may count them.
+#[derive(Debug, Default, Clone)]
+pub struct Shortfalls(Vec<Failure>);
+
+impl Shortfalls {
+    /// None.
+    pub fn none() -> Self {
+        Shortfalls(Vec::new())
+    }
+
+    /// How many.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The words of the first `n`, for the line a look build prints about
+    /// itself. Counting and naming is not judging.
+    pub fn first_words(&self, n: usize) -> Vec<String> {
+        self.0
+            .iter()
+            .take(n)
+            .map(|f| format!("{}: {}", f.code, one_line(&f.message)))
+            .collect()
+    }
+
+    /// Refuse the first, with the code and the words it has at the ground.
+    ///
+    /// # Errors
+    /// The first shortfall, as the build's refusal.
+    pub fn refuse(&self, _sink: &mut Sink<'_>) -> Verdict {
+        match self.0.first() {
+            Some(f) => Err(BuildFailure::Diagnostic {
+                code: f.code,
+                message: f.message.clone(),
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// Refuse the first, printing every further one as an error before it —
+    /// the shape a rule that returns every refusal it found reports in.
+    ///
+    /// # Errors
+    /// The first shortfall, as the build's refusal.
+    pub fn refuse_listing(&self, _sink: &mut Sink<'_>) -> Verdict {
+        if let Some((first, rest)) = self.0.split_first() {
+            for extra in rest {
+                eprintln!("{} [error] build: {}", extra.code, extra.message);
+            }
+            return Err(BuildFailure::Diagnostic {
+                code: first.code,
+                message: first.message.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Join another derivation's shortfalls after these.
+    pub fn extend(&mut self, other: Shortfalls) {
+        self.0.extend(other.0);
+    }
+
+    /// Record one.
+    pub fn push(&mut self, f: Failure) {
+        self.0.push(f);
+    }
+}
+
+fn one_line(s: &str) -> String {
+    let first = s.split(['\n', '.']).next().unwrap_or(s).trim();
+    if first.chars().count() > 120 {
+        let cut: String = first.chars().take(117).collect();
+        format!("{cut}…")
+    } else {
+        first.to_string()
+    }
+}
+
+/// **A derivation's result** (spec-0151 §2, §3): the value emission writes
+/// from, and its [`Shortfalls`].
+///
+/// The value is whole wherever the shortfalls are none. Where they are not,
+/// it holds what could be derived — fewer seats than a wave has mobs, no route
+/// for a walk — and emission writes that.
+#[derive(Debug)]
+pub struct Derived<T> {
+    value: T,
+    short: Shortfalls,
+}
+
+impl<T> Derived<T> {
+    /// A derivation that derived everything.
+    pub fn whole(value: T) -> Self {
+        Derived {
+            value,
+            short: Shortfalls::none(),
+        }
+    }
+
+    /// A derivation and what it could not derive.
+    pub fn with_short(value: T, short: Vec<Failure>) -> Self {
+        Derived {
+            value,
+            short: Shortfalls(short),
+        }
+    }
+
+    /// A derivation that derives all of its value or none of it: `fallback` is
+    /// what emission writes from when it derived none.
+    pub fn or(derived: Result<T, Failure>, fallback: impl FnOnce() -> T) -> Self {
+        match derived {
+            Ok(value) => Derived::whole(value),
+            Err(f) => Derived::with_short(fallback(), vec![f]),
+        }
+    }
+
+    /// The value, for emission and for the derivations after this one.
+    pub fn value(&self) -> &T {
+        &self.value
+    }
+
+    /// The shortfalls, for the check that refuses them.
+    pub fn shortfalls(&self) -> &Shortfalls {
+        &self.short
+    }
+
+    /// The value and the shortfalls, apart.
+    pub fn split(self) -> (T, Shortfalls) {
+        (self.value, self.short)
+    }
+
+    /// The same shortfalls over a value made from this one.
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Derived<U> {
+        Derived {
+            value: f(self.value),
+            short: self.short,
+        }
+    }
+}
+
+/// **A derivation whose input gives it nothing to derive from** (spec-0151
+/// §3): an anchor that resolves nowhere, a layout with no solution, a document
+/// that does not parse. It stops the build in every mode, a look build
+/// included, with a code whose kind is validity.
+#[derive(Debug, Clone)]
+pub struct Underivable(Failure);
+
+impl Underivable {
+    /// The input gives nothing to derive from, under `code`.
+    ///
+    /// # Panics
+    /// When `code` is not of the validity kind: a derivation raises no
+    /// diagnostic of any other kind (ADR-0040 §1).
+    pub fn new(code: DwCode, message: impl Into<String>) -> Self {
+        assert!(
+            matches!(code.kind(), Kind::Validity),
+            "`{code}` is not of the validity kind, and only a validity code stops a \
+             derivation (spec-0151 §3)"
+        );
+        Underivable(Failure::new(code, message))
+    }
+
+    /// The failure it carries.
+    pub fn failure(&self) -> &Failure {
+        &self.0
+    }
+}
+
+impl From<Underivable> for BuildFailure {
+    fn from(u: Underivable) -> Self {
+        BuildFailure::Diagnostic {
+            code: u.0.code,
+            message: u.0.message,
+        }
+    }
+}
+
+// ------------------------------------------------------------------- facts
+
+/// **The name of a fact a check may read** and the type its value has.
+pub struct FactId<T: ?Sized> {
+    id: &'static str,
+    _of: PhantomData<fn() -> *const T>,
+}
+
+impl<T: ?Sized> FactId<T> {
+    /// A fact named `id`.
+    pub const fn new(id: &'static str) -> Self {
+        FactId {
+            id,
+            _of: PhantomData,
+        }
+    }
+
+    /// Its name.
+    pub const fn id(&self) -> &'static str {
+        self.id
+    }
+}
+
+impl<T: ?Sized> Clone for FactId<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: ?Sized> Copy for FactId<T> {}
+
+/// A fact's name and the type of its value, the key [`Reads`] hands a value
+/// by. The value's type is the key's, never inferred from where the value is
+/// used.
+pub trait Fact: Copy {
+    /// The type of the fact's value.
+    type Value: Any;
+    /// The fact's name.
+    fn name(self) -> &'static str;
+}
+
+impl<T: Any> Fact for FactId<T> {
+    type Value = T;
+    fn name(self) -> &'static str {
+        self.id
+    }
+}
+
+/// The plan, a fact every check may read.
+pub const PLAN: &str = "plan";
+/// The player tree, a fact a check that reads the emitted bytes reads.
+pub const PLAYER: &str = "player-tree";
+
+/// **What a check reads** (spec-0151 §2): the facts the bench was handed for
+/// it, and the values earlier checks kept. Each fact handed is recorded, by
+/// id, in the order asked ([`Reads::asked`]).
+pub struct Reads<'f, 'c> {
+    plan: Option<&'f Plan<'c>>,
+    facts: Vec<(&'static str, &'f dyn Any)>,
+    player: Option<&'f BuildOutput>,
+    kept: Option<&'f Kept>,
+    asked: RefCell<Vec<&'static str>>,
+}
+
+impl<'f, 'c> Reads<'f, 'c> {
+    /// The facts of a check that reads the plan.
+    pub fn of(plan: &'f Plan<'c>) -> Self {
+        Reads {
+            plan: Some(plan),
+            ..Reads::new()
+        }
+    }
+
+    /// The facts of a check that reads no plan.
+    pub fn new() -> Self {
+        Reads {
+            plan: None,
+            facts: Vec::new(),
+            player: None,
+            kept: None,
+            asked: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// Hand the check one more fact.
+    #[must_use]
+    pub fn with<I: Fact>(mut self, id: I, value: &'f I::Value) -> Self {
+        self.facts.push((id.name(), value));
+        self
+    }
+
+    /// Hand the check the player tree.
+    #[must_use]
+    pub fn with_player(mut self, tree: &'f BuildOutput) -> Self {
+        self.player = Some(tree);
+        self
+    }
+
+    fn note(&self, id: &'static str) {
+        self.asked.borrow_mut().push(id);
+    }
+
+    /// The plan.
+    ///
+    /// # Panics
+    /// When the bench was not handed it.
+    pub fn plan(&self) -> &'f Plan<'c> {
+        self.note(PLAN);
+        self.plan
+            .expect("a check asked for the plan, which the bench was not handed")
+    }
+
+    /// The fact `id`.
+    ///
+    /// # Panics
+    /// When the bench was not handed it — an engine defect a test of the
+    /// check meets the first time it runs.
+    pub fn get<I: Fact>(&self, id: I) -> &'f I::Value {
+        let name = id.name();
+        self.note(name);
+        let (_, v) = self
+            .facts
+            .iter()
+            .find(|(k, _)| *k == name)
+            .unwrap_or_else(|| panic!("a check asked for the fact `{name}`, not handed"));
+        v.downcast_ref::<I::Value>()
+            .unwrap_or_else(|| panic!("the fact `{name}` was handed as another type"))
+    }
+
+    /// The player tree.
+    ///
+    /// # Panics
+    /// When the bench was not handed it.
+    pub fn player(&self) -> &'f BuildOutput {
+        self.note(PLAYER);
+        self.player
+            .expect("a check asked for the player tree, which the bench was not handed")
+    }
+
+    /// What an earlier check kept under `id`.
+    ///
+    /// # Panics
+    /// When no earlier check kept it — a running check never meets that: the
+    /// check that keeps it ran before this one or refused the build.
+    pub fn kept<I: Fact>(&self, id: I) -> &'f I::Value {
+        let name = id.name();
+        self.note(name);
+        self.kept
+            .and_then(|k| k.get(name))
+            .and_then(|v| v.downcast_ref::<I::Value>())
+            .unwrap_or_else(|| panic!("a check asked for `{name}`, which no earlier check kept"))
+    }
+
+    /// Whether an earlier check kept `id`.
+    pub fn has_kept<I: Fact>(&self, id: I) -> bool {
+        self.kept
+            .and_then(|k| k.get(id.name()))
+            .is_some_and(|v| v.is::<I::Value>())
+    }
+
+    /// The ids of the facts handed, in the order asked.
+    pub fn asked(&self) -> Vec<&'static str> {
+        self.asked.borrow().clone()
+    }
+}
+
+impl Default for Reads<'_, '_> {
+    fn default() -> Self {
+        Reads::new()
+    }
+}
+
+type Kept = BTreeMap<&'static str, Box<dyn Any>>;
+
+// -------------------------------------------------------------------- sink
+
+/// **Where a check writes** (spec-0151 §2): findings, binding lines, files of
+/// the proving tree, and values kept for a later check.
+pub struct Sink<'s> {
+    proving: &'s mut BuildOutput,
+    findings: &'s mut Vec<Diagnostic>,
+    late: &'s mut Vec<Diagnostic>,
+    kept: Vec<(&'static str, Box<dyn Any>)>,
+}
+
+impl Sink<'_> {
+    /// Write one file of the proving tree.
+    ///
+    /// # Panics
+    /// When `path` is not a path of the proving tree: a check writes no byte a
+    /// player is served (ADR-0040 §2).
+    pub fn put(&mut self, path: String, bytes: Vec<u8>) {
+        assert!(
+            tree_of(&path) == Some(Tree::Proving),
+            "a check wrote `{path}`, which is not a path of the proving tree (ADR-0040 §2)"
+        );
+        self.proving.insert(path, bytes);
+    }
+
+    /// Write one file of the proving tree as canonical JSON.
+    pub fn put_json(&mut self, path: &str, value: &Value) {
+        self.put(path.to_string(), json_bytes(value));
+    }
+
+    /// The proving tree written so far.
+    pub fn proving(&self) -> &BuildOutput {
+        self.proving
+    }
+
+    /// Print a binding line.
+    pub fn line(&mut self, line: impl std::fmt::Display) {
+        crate::compiler::notes::say(line.to_string());
+    }
+
+    /// Raise a finding that does not stop the build.
+    pub fn warn(&mut self, d: Diagnostic) {
+        self.findings.push(d);
+    }
+
+    /// Raise findings that do not stop the build.
+    pub fn warn_all(&mut self, ds: impl IntoIterator<Item = Diagnostic>) {
+        self.findings.extend(ds);
+    }
+
+    /// Raise findings reported after every other one.
+    pub fn warn_late(&mut self, ds: impl IntoIterator<Item = Diagnostic>) {
+        self.late.extend(ds);
+    }
+
+    /// Keep a value for a later check, which reads it through
+    /// [`Reads::kept`].
+    pub fn keep<I: Fact>(&mut self, id: I, value: I::Value) {
+        self.kept.push((id.name(), Box::new(value)));
+    }
+
+    /// Run a pass that reads the whole tree as one map — the player tree and
+    /// beside it the proving tree — and writes files of the proving tree into
+    /// it. The player tree is handed as a copy and compared after the pass.
+    ///
+    /// # Panics
+    /// When the pass changed, added or removed a file of the player tree.
+    pub fn whole<R>(
+        &mut self,
+        player: &BuildOutput,
+        pass: impl FnOnce(&mut BuildOutput) -> R,
+    ) -> R {
+        let mut tree: BuildOutput = player.clone();
+        tree.append(self.proving);
+        let r = pass(&mut tree);
+        let (seen, proving): (BuildOutput, BuildOutput) =
+            tree.into_iter().partition(|(k, _)| is_player_path(k));
+        *self.proving = proving;
+        assert!(
+            &seen == player,
+            "a pass over the finished tree changed a file of the player tree (ADR-0040 §2)"
+        );
+        if let Some(stray) = self.proving.keys().find(|k| tree_of(k) != Some(Tree::Proving)) {
+            panic!(
+                "a pass over the finished tree wrote `{stray}`, which is not a path of the \
+                 proving tree (ADR-0040 §2)"
+            );
+        }
+        r
+    }
+}
+
+// ------------------------------------------------------------------- bench
+
+/// A check's verdict: pass, or the refusal that stops the build.
+pub type Verdict = Result<(), BuildFailure>;
+
+/// **A check** (spec-0151 §2): its id, the codes it can raise, and the
+/// function that judges. `run` is a function item: it captures nothing, so
+/// whatever it judges it asks of [`Reads`].
+pub struct Check {
+    /// The check's id, unique on the bench.
+    pub id: &'static str,
+    /// The codes it can raise.
+    pub codes: &'static [DwCode],
+    /// The judgement.
+    pub run: for<'r, 'f, 'c, 's> fn(&'r Reads<'f, 'c>, &mut Sink<'s>) -> Verdict,
+}
+
+/// **The bench** (spec-0151 §2): the registry in its one fixed order, and
+/// what the checks of one build have written.
+pub struct Checks {
+    mode: Mode,
+    registry: &'static [&'static Check],
+    at: Option<usize>,
+    proving: BuildOutput,
+    findings: Vec<Diagnostic>,
+    late: Vec<Diagnostic>,
+    kept: Kept,
+    ran: usize,
+    passed_over: usize,
+    short_unrefused: usize,
+    short_named: Vec<String>,
+}
+
+impl Checks {
+    /// A bench for one build, its checks registered in `registry`'s order.
+    ///
+    /// # Panics
+    /// When two checks of the registry share an id.
+    pub fn new(mode: Mode, registry: &'static [&'static Check]) -> Self {
+        let mut ids: Vec<&str> = registry.iter().map(|c| c.id).collect();
+        ids.sort_unstable();
+        if let Some(w) = ids.windows(2).find(|w| w[0] == w[1]) {
+            panic!("two checks are registered as `{}`", w[0]);
+        }
+        Checks {
+            mode,
+            registry,
+            at: None,
+            proving: BTreeMap::new(),
+            findings: Vec::new(),
+            late: Vec::new(),
+            kept: BTreeMap::new(),
+            ran: 0,
+            passed_over: 0,
+            short_unrefused: 0,
+            short_named: Vec::new(),
+        }
+    }
+
+    /// Which build this bench serves.
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// The registry, in its order.
+    pub fn registry(&self) -> &'static [&'static Check] {
+        self.registry
+    }
+
+    /// Run `check` over `reads`. In a look build it is not called.
+    ///
+    /// # Errors
+    /// The check's refusal.
+    ///
+    /// # Panics
+    /// When `check` is not registered, or is run after a check registered
+    /// after it: the order of the registry is the order of the findings. A
+    /// check runs again only for the next object of its kind (an edit
+    /// batch), before any check after it.
+    pub fn run(&mut self, check: &'static Check, reads: Reads<'_, '_>) -> Verdict {
+        let i = self
+            .registry
+            .iter()
+            .position(|c| std::ptr::eq(*c, check))
+            .unwrap_or_else(|| panic!("the check `{}` is not registered", check.id));
+        if let Some(at) = self.at {
+            assert!(
+                i >= at,
+                "the check `{}` ran after `{}`, which is registered after it",
+                check.id,
+                self.registry[at].id
+            );
+        }
+        self.at = Some(i);
+        if self.mode == Mode::Look {
+            self.passed_over += 1;
+            return Ok(());
+        }
+        self.ran += 1;
+        let reads = Reads {
+            kept: Some(&self.kept),
+            ..reads
+        };
+        let mut sink = Sink {
+            proving: &mut self.proving,
+            findings: &mut self.findings,
+            late: &mut self.late,
+            kept: Vec::new(),
+        };
+        let verdict = (check.run)(&reads, &mut sink);
+        let kept = sink.kept;
+        for (id, v) in kept {
+            self.kept.insert(id, v);
+        }
+        verdict
+    }
+
+    /// Run the check that refuses a derivation's shortfalls; in a look build,
+    /// count them instead.
+    ///
+    /// # Errors
+    /// The first shortfall.
+    pub fn refuse_short<'f>(
+        &mut self,
+        check: &'static Check,
+        reads: Reads<'f, '_>,
+        short: &'f Shortfalls,
+    ) -> Verdict {
+        if self.mode == Mode::Look {
+            self.short_unrefused += short.len();
+            let room = 3usize.saturating_sub(self.short_named.len());
+            self.short_named.extend(short.first_words(room));
+        }
+        self.run(check, reads.with(SHORTFALLS, short))
+    }
+
+    /// How many checks ran, and how many a look build passed over.
+    pub fn counts(&self) -> (usize, usize) {
+        (self.ran, self.passed_over)
+    }
+
+    /// The line a look build prints about itself (spec-0151 §4).
+    pub fn look_line(&self) -> String {
+        let mut line = format!(
+            "look: unproven — {} check(s) not run; {} shortfall(s) left unrefused",
+            self.registry.len(),
+            self.short_unrefused
+        );
+        if !self.short_named.is_empty() {
+            line.push_str(&format!(" ({})", self.short_named.join("; ")));
+        }
+        line
+    }
+
+    /// Close the bench: the proving tree and the findings, in the order they
+    /// were raised, the late ones last.
+    pub fn close(self) -> (BuildOutput, Vec<Diagnostic>) {
+        let Checks {
+            proving,
+            mut findings,
+            late,
+            ..
+        } = self;
+        findings.extend(late);
+        (proving, findings)
+    }
+}
+
+/// The shortfalls of one derivation, the fact [`refuse_shortfalls`] reads.
+pub const SHORTFALLS: FactId<Shortfalls> = FactId::new("shortfalls");
+
+/// **The check every derivation's shortfalls are refused by**: the first, with
+/// the code and the words it has at the ground.
+pub fn refuse_shortfalls(r: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
+    r.get(SHORTFALLS).refuse(s)
+}
+
+/// [`refuse_shortfalls`], printing every further one before the first.
+pub fn refuse_shortfalls_listing(r: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
+    r.get(SHORTFALLS).refuse_listing(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_table_classes_each_row_and_refuses_a_path_neither_holds() {
+        for p in [
+            "datapack/pack.mcmeta",
+            "server/server.properties",
+            "creator-datapack/data/x/function/f.mcfunction",
+            "resourcepack.zip",
+            "SKINS.md",
+        ] {
+            assert_eq!(tree_of(p), Some(Tree::Player), "{p}");
+        }
+        for p in [
+            "validation/x.json",
+            "packtest-datapack/pack.mcmeta",
+            "trials/a/pack.mcmeta",
+            "critical-path.json",
+            "render-plan.json",
+        ] {
+            assert_eq!(tree_of(p), Some(Tree::Proving), "{p}");
+        }
+        assert_eq!(tree_of("manifest.json"), Some(Tree::Index));
+        for p in ["datapack", "SKINS.md.bak", "other.json", "validationx/a", ""] {
+            assert_eq!(tree_of(p), None, "{p}");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "not a path of the player tree")]
+    fn emission_cannot_write_a_proving_path() {
+        PlayerTree::new().put("validation/a.json".to_string(), Vec::new());
+    }
+
+    #[test]
+    #[should_panic(expected = "not of the validity kind")]
+    fn an_underivable_takes_a_validity_code_alone() {
+        let _ = Underivable::new(crate::compiler::emit::DW_NAME_COLLISION, "x");
+    }
+
+    fn judge_one(r: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
+        let n = *r.get(N);
+        s.put_json("validation/n.json", &serde_json::json!({ "n": n }));
+        s.keep(DOUBLED, n * 2);
+        Ok(())
+    }
+    fn judge_two(r: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
+        let d = *r.kept(DOUBLED);
+        if d > 10 {
+            return Err(BuildFailure::Diagnostic {
+                code: crate::compiler::plan::DW_BUILD,
+                message: format!("{d} is too many"),
+            });
+        }
+        s.put_json("validation/d.json", &serde_json::json!({ "d": d }));
+        Ok(())
+    }
+    fn writes_a_player_path(_: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
+        s.put("datapack/x.mcfunction".to_string(), Vec::new());
+        Ok(())
+    }
+    const N: FactId<u32> = FactId::new("n");
+    const DOUBLED: FactId<u32> = FactId::new("doubled");
+    static ONE: Check = Check {
+        id: "one",
+        codes: &[],
+        run: judge_one,
+    };
+    static TWO: Check = Check {
+        id: "two",
+        codes: &[crate::compiler::plan::DW_BUILD],
+        run: judge_two,
+    };
+    static STRAY: Check = Check {
+        id: "stray",
+        codes: &[],
+        run: writes_a_player_path,
+    };
+    static REGISTRY: &[&Check] = &[&ONE, &TWO, &STRAY];
+    static SHORT: Check = Check {
+        id: "short",
+        codes: &[],
+        run: refuse_shortfalls,
+    };
+    static REFUSING: &[&Check] = &[&SHORT];
+
+    #[test]
+    fn a_proven_bench_runs_in_order_and_hands_on_what_one_keeps() {
+        let mut bench = Checks::new(Mode::Proven, REGISTRY);
+        bench.run(&ONE, Reads::new().with(N, &4)).unwrap();
+        bench.run(&TWO, Reads::new()).unwrap();
+        assert_eq!(bench.counts(), (2, 0));
+        let (tree, _) = bench.close();
+        assert_eq!(
+            tree.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["validation/d.json", "validation/n.json"]
+        );
+        let mut refusing = Checks::new(Mode::Proven, REGISTRY);
+        refusing.run(&ONE, Reads::new().with(N, &6)).unwrap();
+        assert!(refusing.run(&TWO, Reads::new()).is_err());
+    }
+
+    #[test]
+    fn a_look_bench_runs_nothing_and_counts_the_shortfalls() {
+        let mut bench = Checks::new(Mode::Look, REGISTRY);
+        bench.run(&ONE, Reads::new()).unwrap();
+        bench.run(&TWO, Reads::new()).unwrap();
+        let short = Shortfalls(vec![Failure::new(
+            crate::compiler::plan::DW_BUILD,
+            "one seat short. More words",
+        )]);
+        bench
+            .refuse_short(&STRAY, Reads::new(), &short)
+            .expect("a look build refuses no shortfall");
+        assert_eq!(bench.counts(), (0, 3));
+        assert!(bench.look_line().contains("1 shortfall(s) left unrefused"));
+        assert!(bench.look_line().contains("one seat short"));
+        let (tree, findings) = bench.close();
+        assert!(tree.is_empty() && findings.is_empty());
+        let mut proven = Checks::new(Mode::Proven, REFUSING);
+        assert!(proven.refuse_short(&SHORT, Reads::new(), &short).is_err());
+    }
+
+    #[test]
+    #[should_panic(expected = "registered after it")]
+    fn a_check_run_out_of_order_is_stopped() {
+        let mut bench = Checks::new(Mode::Look, REGISTRY);
+        bench.run(&TWO, Reads::new()).unwrap();
+        bench.run(&ONE, Reads::new()).unwrap();
+    }
+
+    #[test]
+    #[should_panic(expected = "not a path of the proving tree")]
+    fn a_check_cannot_write_a_player_path() {
+        let mut bench = Checks::new(Mode::Proven, REGISTRY);
+        let _ = bench.run(&STRAY, Reads::new());
+    }
+
+    #[test]
+    fn reads_records_what_it_hands_in_order() {
+        let r = Reads::new().with(N, &1).with(DOUBLED, &2);
+        let _ = r.get(DOUBLED);
+        let _ = r.get(N);
+        assert_eq!(r.asked(), ["doubled", "n"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "changed a file of the player tree")]
+    fn a_whole_pass_that_changes_a_player_file_is_stopped() {
+        let mut proving = BuildOutput::new();
+        let mut findings = Vec::new();
+        let mut late = Vec::new();
+        let mut sink = Sink {
+            proving: &mut proving,
+            findings: &mut findings,
+            late: &mut late,
+            kept: Vec::new(),
+        };
+        let mut player = BuildOutput::new();
+        player.insert("datapack/f.mcfunction".to_string(), b"say a\n".to_vec());
+        sink.whole(&player, |t| {
+            t.insert("datapack/f.mcfunction".to_string(), b"say b\n".to_vec());
+        });
+    }
+}

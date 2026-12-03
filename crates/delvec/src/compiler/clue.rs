@@ -331,8 +331,12 @@ impl ClueBinding {
 /// **Every stated clue is presented before its act** (`DW1137`), over the
 /// plan's own walks. Every refusal is returned; the build reports the first as
 /// its verdict and the rest as further errors.
-pub fn check_presented(plan: &Plan, world: &World) -> (ClueBinding, Vec<Failure>) {
-    judge(plan, world, crate::compiler::acts::walks(plan))
+pub fn check_presented(
+    plan: &Plan,
+    world: &World,
+    walks: &crate::compiler::acts::ActWalks,
+) -> (ClueBinding, Vec<Failure>) {
+    judge(plan, world, walks)
 }
 
 /// The objective whose completion alone sets each flag: `Some(id)` when every

@@ -1604,11 +1604,21 @@ pub fn lit_world(
     geometry: World,
     premises: crate::compiler::nav::Premises,
 ) -> World {
-    if relight.placements.is_empty() {
+    lit_world_of(assembled, &relight.placements, geometry, premises)
+}
+
+/// [`lit_world`] with the fixtures `placements` standing in it.
+pub fn lit_world_of(
+    assembled: &crate::compiler::assembled::Assembled,
+    placements: &[Placement],
+    geometry: World,
+    premises: crate::compiler::nav::Premises,
+) -> World {
+    if placements.is_empty() {
         return geometry.with_premises(premises);
     }
     let mut blocks = (*assembled.blocks).clone();
-    for p in &relight.placements {
+    for p in placements {
         blocks.insert(
             p.pos,
             crate::compiler::blockstate::BlockState::new(&p.block),
@@ -1643,6 +1653,41 @@ pub fn final_world(
         crate::compiler::nav::Premises::of_plan(plan, assembled.gate_seals.clone()),
     );
     (world, relight)
+}
+
+/// **The world the build's proofs walk, as a derivation** (spec-0151 §2): the
+/// fixture pass over `assembled` ([`place_fixtures`]), and the nav model of the
+/// same cells under the campaign's premises with its fixtures standing in it.
+/// It judges no darkness: [`judge_final_darkness`] does, over the same pass.
+pub fn final_lit(plan: &Plan, assembled: &crate::compiler::assembled::Assembled) -> (World, Lit) {
+    final_lit_with(plan, assembled, geometry_world(assembled))
+}
+
+/// [`final_lit`] over `geometry`, the [`geometry_world`] of `assembled` the
+/// caller already holds.
+pub fn final_lit_with(
+    plan: &Plan,
+    assembled: &crate::compiler::assembled::Assembled,
+    geometry: World,
+) -> (World, Lit) {
+    let lit = place_fixtures(plan, assembled, &geometry, None);
+    let world = lit_world_of(
+        assembled,
+        &lit.placements,
+        geometry,
+        crate::compiler::nav::Premises::of_plan(plan, assembled.gate_seals.clone()),
+    );
+    (world, lit)
+}
+
+/// **The darkness check over the build's world** (`DW0210`): [`judge_darkness`]
+/// over the geometry of `assembled` and the fixture pass [`final_lit`] took.
+pub fn judge_final_darkness(
+    plan: &Plan,
+    assembled: &crate::compiler::assembled::Assembled,
+    lit: &Lit,
+) -> (DarkBinding, Vec<Failure>) {
+    judge_darkness(plan, assembled, &geometry_world(assembled), None, lit)
 }
 
 /// **The cells the `DW0210` survey judges in one area**: every standing state
@@ -1706,7 +1751,7 @@ pub(crate) fn surveyed_region(
 
 /// A survey [`surveyed_region`] took: the cells it judges, its closure, and
 /// the closure over the world a batch was written over when one was taken.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Surveyed {
     /// Every standing state of the closure.
     pub cells: BTreeSet<[i32; 3]>,
@@ -1756,38 +1801,294 @@ pub(crate) fn fixture_keep_out(plan: &Plan, nav: &World) -> BTreeSet<[i32; 3]> {
 /// [`relight_over`] over `nav`, the [`geometry_world`] of `assembled`.
 /// `since` is the [`geometry_world`] a batch of writes derived it from, when
 /// one did: each area's survey is then charged what the batch changes
-/// ([`surveyed_region`]).
+/// ([`surveyed_region`]). The fixture pass ([`place_fixtures`]) and the
+/// darkness check ([`judge_darkness`]) composed, for a caller that is itself a
+/// check (an edit batch's re-check) or reads both.
 pub fn relight_with(
     plan: &Plan,
     assembled: &crate::compiler::assembled::Assembled,
     nav: &World,
     since: Option<&World>,
 ) -> Relight {
+    let lit = place_fixtures(plan, assembled, nav, since);
+    let (binding, diagnostics) = judge_darkness(plan, assembled, nav, since, &lit);
+    Relight {
+        placements: lit.placements,
+        diagnostics,
+        binding,
+    }
+}
+
+/// One declared area's survey, as the fixture pass took it: what the
+/// darkness check reads again rather than taking it twice.
+#[derive(Clone, Debug)]
+struct DeclaredSurvey {
+    /// The area's index in `plan.areas`.
+    area: usize,
+    /// The survey; `None` when it could not be taken (`DW1042`, a shortfall).
+    surveyed: Option<Surveyed>,
+    /// The placements this area's pass wrote, as a range of
+    /// [`Lit::placements`].
+    placed: std::ops::Range<usize>,
+}
+
+/// **What the fixture pass derived** (spec-0010; spec-0151 §2): every fixture
+/// a declared `lighting` placed, in emission order, and what it could not
+/// derive — a declared area whose survey could not be taken (`DW1042`), a
+/// fixture that cannot reach `min_light` (`DW0211`). It judges no darkness:
+/// that is [`judge_darkness`]'s.
+#[derive(Clone, Debug, Default)]
+pub struct Lit {
+    /// Fixture placements, in deterministic emission order (area order, then
+    /// greedy-placement order within each area).
+    pub placements: Vec<Placement>,
+    /// What the pass could not derive, in the order it met it.
+    pub short: Vec<Failure>,
+    declared: Vec<DeclaredSurvey>,
+}
+
+/// The lighting an area declares, its bound places and its stand-ins: what
+/// both halves of the pass read of an area, asked once each.
+struct AreaCx<'c> {
+    dsl_area: Option<&'c delvewright_dsl::Area>,
+    lighting: Option<AreaLighting>,
+    frames: Vec<BoundFrame>,
+    standins: Vec<Vec<delvewright_dsl::siteplan::Aabb>>,
+}
+
+fn area_cx<'c>(c: &'c delvewright_dsl::Campaign, area_id: &str) -> AreaCx<'c> {
+    let dsl_area = c
+        .world
+        .content
+        .areas
+        .iter()
+        .find(|a| a.id.as_str() == area_id);
+    // A site-plan campaign has no `areas[]` to carry a lighting declaration
+    // — `DW0839` refuses one that does — and states its one setting on the
+    // plan instead, so a blockout interior is walkable at night without
+    // per-box surface. Read here rather than copied into a synthetic `Area`,
+    // because `AreaLighting` is already the engine's "which fixture, to what
+    // level" object and this pass is already the one that consumes it.
+    let lighting = match dsl_area {
+        Some(a) => a.lighting,
+        None if area_id == delvewright_dsl::SITE_AREA => {
+            c.site_plan.as_ref().and_then(|p| p.content.lighting)
+        }
+        None => None,
+    };
+    // **The fixture pass applies to DERIVED interiors only** (spec-0050 §3).
+    //
+    // A detail piece's frame is the piece's, and lighting is part of what a
+    // place looks like: the whole hanging its own torches inside a building
+    // somebody designed would be the whole writing inside a bound frame,
+    // which is the one thing the fabric split says it does not do.
+    //
+    // The cells are not simply dropped, or a dark detailed place would be a
+    // silence rather than a finding. They go to `survey_undeclared`, which
+    // is the gate an area with no declaration already gets — so the piece
+    // lights itself and is judged on whether it did.
+    //
+    // Empty for every campaign with no detail plan, so nothing moves for
+    // anybody who has not opted in.
+    //
+    // The frame is kept WITH the row that bound it, not as a bare box. What
+    // the author has to be told is not "some cells are dark" but *which
+    // place is dark and which piece stands in it*, because that is the only
+    // document the remedy is taken in — see [`DarkOwner`].
+    let site = area_id == delvewright_dsl::SITE_AREA;
+    let frames: Vec<BoundFrame> = if site {
+        delvewright_dsl::Frame::all(c)
+            .into_iter()
+            .filter_map(|(f, b)| {
+                let row = c
+                    .detail_plan
+                    .as_ref()
+                    .and_then(|e| e.content.detail_of(&b.node))?;
+                Some(BoundFrame {
+                    place: b.node.0.clone(),
+                    piece: row.piece.0.clone(),
+                    lo: [f.lo[0] as i32, f.lo[1] as i32, f.lo[2] as i32],
+                    hi: [f.hi[0] as i32, f.hi[1] as i32, f.hi[2] as i32],
+                    owned: f.owned.clone(),
+                })
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    // **A stand-in is not judged** (spec-0122 §7.4). A massed place — one
+    // the plan allocates a box and no `details[]` row binds — is the
+    // derivation's placeholder for a room nobody has designed yet; its
+    // interior is dark because nobody has placed its light, and the light
+    // is placed while the room is designed. Its cells leave the `DW0210`
+    // survey, counted on the binding line; a declared `lighting` still
+    // relights them, as it relights every cell the whole owns.
+    let standins: Vec<Vec<delvewright_dsl::siteplan::Aabb>> = if site {
+        delvewright_dsl::Frame::all(c)
+            .into_iter()
+            .filter(|(_, b)| {
+                c.detail_plan
+                    .as_ref()
+                    .and_then(|e| e.content.detail_of(&b.node))
+                    .is_none()
+            })
+            .map(|(f, _)| f.owned.clone())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    AreaCx {
+        dsl_area,
+        lighting,
+        frames,
+        standins,
+    }
+}
+
+/// An area's entry anchors: every resolved Point anchor in it, and a gate's
+/// near side. Reachable walkable cells flood out from these; a sealed cavity
+/// has no reachable start and is never counted.
+fn area_starts(plan: &Plan, area_id: &str) -> Vec<[i32; 3]> {
+    plan.anchors
+        .iter()
+        .filter_map(|((aid, _), resolved)| {
+            if aid != area_id {
+                return None;
+            }
+            match resolved {
+                ResolvedAnchor::Point { pos, .. } => Some(*pos),
+                ResolvedAnchor::Gate { from, .. } => Some(*from),
+            }
+        })
+        .collect()
+}
+
+/// The surveyed cells inside the area's bounds, split into the cells each
+/// bound place owns (a cell is owned by at most one place, spec-0098 §2, so
+/// the first owner is the only one) and the cells the whole owns.
+fn split_detailed<'f>(
+    cells: &BTreeSet<[i32; 3]>,
+    frames: &'f [BoundFrame],
+    amin: [i32; 3],
+    amax: [i32; 3],
+) -> (
+    BTreeSet<[i32; 3]>,
+    BTreeMap<&'f BoundFrame, BTreeSet<[i32; 3]>>,
+    BTreeSet<[i32; 3]>,
+) {
+    let reachable: BTreeSet<[i32; 3]> = cells
+        .iter()
+        .copied()
+        .filter(|cell| in_bounds(*cell, amin, amax))
+        .collect();
+    let mut detailed_by_place: BTreeMap<&BoundFrame, BTreeSet<[i32; 3]>> = BTreeMap::new();
+    for cell in &reachable {
+        if let Some(f) = frames.iter().find(|f| f.owns(*cell)) {
+            detailed_by_place.entry(f).or_default().insert(*cell);
+        }
+    }
+    let detailed: BTreeSet<[i32; 3]> = detailed_by_place.values().flatten().copied().collect();
+    let whole: BTreeSet<[i32; 3]> = reachable.difference(&detailed).copied().collect();
+    (reachable, detailed_by_place, whole)
+}
+
+/// **The fixture pass** (spec-0010 §pass step 4; spec-0151 §2): over every
+/// area that declares `lighting`, the cells a body can stand in that the
+/// whole owns, lit by fixtures placed greedily until each reaches
+/// `min_light`. A derivation: it places, and judges no darkness
+/// ([`judge_darkness`]).
+pub fn place_fixtures(
+    plan: &Plan,
+    assembled: &crate::compiler::assembled::Assembled,
+    nav: &World,
+    since: Option<&World>,
+) -> Lit {
+    let c = plan.campaign;
+    let sky = darkest_effective_sky(c);
+    let placement = delvewright_dsl::Placement::of(c);
+    // The base assembled geometry (nav) and required-path cells fixtures must
+    // avoid. **Geometry alone, and the decline is this pass's own**
+    // ([`nav::Premises`]): the darkness survey floods `body_region` from an
+    // area's anchors and asks what a player can SEE; the campaign's premises
+    // are about what a player can survive, and applying them here would
+    // shrink the survey rather than sharpen it.
+    let required = fixture_keep_out(plan, nav);
+    let mut model = LightModel::from_shared(std::sync::Arc::clone(&assembled.blocks));
+    let mut out = Relight::default();
+    let mut declared: Vec<DeclaredSurvey> = Vec::new();
+    for (ai, area) in plan.areas.iter().enumerate() {
+        let cx = area_cx(c, &area.area_id);
+        let Some(spec) = cx.lighting else {
+            continue;
+        };
+        let (amin, amax) = area.bounds();
+        let starts = area_starts(plan, &area.area_id);
+        // Every cell a body can stand in — a ledge a body jumps to is a cell
+        // that must be lit (spec-0113 §5.1) — over a whole reach graph, or no
+        // survey at all (`DW1042`).
+        let surveyed = match surveyed_region(nav, &area.area_id, &starts, None, since) {
+            Ok(s) => s,
+            Err(f) => {
+                out.diagnostics.push(f);
+                declared.push(DeclaredSurvey {
+                    area: ai,
+                    surveyed: None,
+                    placed: 0..0,
+                });
+                continue;
+            }
+        };
+        let from = out.placements.len();
+        let (reachable, _, whole) = split_detailed(&surveyed.cells, &cx.frames, amin, amax);
+        if !reachable.is_empty() && !whole.is_empty() {
+            relight_area(
+                &mut model,
+                nav,
+                &whole,
+                &required,
+                &area.area_id,
+                placement,
+                spec,
+                sky,
+                amin,
+                amax,
+                &mut out,
+            );
+        }
+        declared.push(DeclaredSurvey {
+            area: ai,
+            surveyed: Some(surveyed),
+            placed: from..out.placements.len(),
+        });
+    }
+    Lit {
+        placements: out.placements,
+        short: out.diagnostics,
+        declared,
+    }
+}
+
+/// **The darkness check** (`DW0210`, spec-0010; spec-0122 §7.4): over every
+/// area, the cells a body can stand in measured over the world the fixture
+/// pass `lit` leaves, area by area in its order; an area with no `lighting`
+/// and every bound place judged for measured darkness, every stand-in's cells
+/// left out and counted. Returns the binding and every diagnostic — the fixture
+/// pass's shortfalls among them — sorted by `(code, message)`.
+pub fn judge_darkness(
+    plan: &Plan,
+    assembled: &crate::compiler::assembled::Assembled,
+    nav: &World,
+    since: Option<&World>,
+    lit_pass: &Lit,
+) -> (DarkBinding, Vec<Failure>) {
     let c = plan.campaign;
     let sky = darkest_effective_sky(c);
     // Which surfaces this campaign HAS to declare lighting on, asked once. A
     // refusal below prescribes only those; see `delvewright_dsl::placement`.
     let placement = delvewright_dsl::Placement::of(c);
-
-    // The base assembled geometry (nav) and required-path cells fixtures must avoid.
-    //
-    // **Geometry alone, and the decline is this pass's own** ([`nav::Premises`]).
-    // The darkness survey below floods `body_region` from an area's
-    // anchors and asks what a player can SEE; the campaign's premises are about
-    // what a player can survive, and applying them here would shrink the survey
-    // rather than sharpen it. A declared lethal volume is the concrete case: it
-    // is impassable to the router, so a kill box in the middle of a room would
-    // CUT the flood and drop every cell beyond it out of the `DW0210` survey —
-    // a silent coverage loss, in the direction that reads as a clean pass. A pit
-    // that kills is also a pit the player has to be able to see before stepping
-    // into it, so its own cells stay in the survey too.
-    // move-npc waypoint cells are part of the required paths; plan them on the base
-    // world (an unroutable move is a separate DW0307 handled by emit — here we
-    // just collect paths, ignoring routing errors).
-    let required = fixture_keep_out(plan, nav);
-
     let mut model = LightModel::from_shared(std::sync::Arc::clone(&assembled.blocks));
-    let mut out = Relight::default();
+    let mut binding = DarkBinding::default();
+    let mut diagnostics: Vec<Failure> = lit_pass.short.clone();
     // The dark set of the whole build, kept per SITE and reported once at the end
     // (`dark_diagnostic`). Accumulated rather than raised per area because the
     // build fails on its first diagnostic: raising one per area meant every area
@@ -1803,179 +2104,66 @@ pub fn relight_with(
     // once per place for the same answer.
     let mut lit: Option<LightField> = None;
 
-    for area in &plan.areas {
+    for (ai, area) in plan.areas.iter().enumerate() {
         let (amin, amax) = area.bounds();
-        // Entry anchors: every resolved Point anchor in this area, snapped to a
-        // standable floor cell. Reachable walkable cells flood out from these; a
-        // sealed cavity has no reachable start and is never counted.
-        let starts: Vec<[i32; 3]> = plan
-            .anchors
-            .iter()
-            .filter_map(|((aid, _), resolved)| {
-                if aid != &area.area_id {
-                    return None;
-                }
-                match resolved {
-                    ResolvedAnchor::Point { pos, .. } => Some(*pos),
-                    ResolvedAnchor::Gate { from, .. } => Some(*from),
-                }
-            })
-            .collect();
-        // Every cell a body can stand in — a ledge a body jumps to is a cell
-        // that must be lit (spec-0113 §5.1) — over a whole reach graph, or no
-        // survey at all (`DW1042`).
-        let reachable: BTreeSet<[i32; 3]> =
-            match surveyed_region(nav, &area.area_id, &starts, None, since) {
-                Ok(Surveyed {
-                    cells: r,
-                    prior,
-                    reach,
-                }) => {
-                    if let Some(p) = &prior {
-                        out.binding.cost.add(p);
+        let cx = area_cx(c, &area.area_id);
+        let taken = lit_pass.declared.iter().find(|d| d.area == ai);
+        let computed;
+        let surveyed: &Surveyed = match taken {
+            Some(d) => match &d.surveyed {
+                Some(s) => s,
+                // The fixture pass could not survey it (`DW1042`), and its
+                // shortfall is among the diagnostics.
+                None => continue,
+            },
+            None => {
+                let starts = area_starts(plan, &area.area_id);
+                match surveyed_region(nav, &area.area_id, &starts, None, since) {
+                    Ok(s) => {
+                        computed = s;
+                        &computed
                     }
-                    out.binding.cost.add(&reach);
-                    r.into_iter()
-                        .filter(|cell| in_bounds(*cell, amin, amax))
-                        .collect()
+                    Err(f) => {
+                        diagnostics.push(f);
+                        continue;
+                    }
                 }
-                Err(f) => {
-                    out.diagnostics.push(f);
-                    continue;
-                }
-            };
-        if reachable.is_empty() {
+            }
+        };
+        if let Some(p) = &surveyed.prior {
+            binding.cost.add(p);
+        }
+        binding.cost.add(&surveyed.reach);
+        let (reachable_all, detailed_by_place, reachable) =
+            split_detailed(&surveyed.cells, &cx.frames, amin, amax);
+        if reachable_all.is_empty() {
             continue; // nothing a player can stand on / reach in this area
         }
-
-        let dsl_area = c
-            .world
-            .content
-            .areas
-            .iter()
-            .find(|a| a.id.as_str() == area.area_id);
-        // A site-plan campaign has no `areas[]` to carry a lighting declaration
-        // — `DW0839` refuses one that does — and states its one setting on the
-        // plan instead, so a blockout interior is walkable at night without
-        // per-box surface. Read here rather than copied into a synthetic `Area`,
-        // because `AreaLighting` is already the engine's "which fixture, to what
-        // level" object and this pass is already the one that consumes it.
-        let lighting = match dsl_area {
-            Some(a) => a.lighting,
-            None if area.area_id == delvewright_dsl::SITE_AREA => {
-                c.site_plan.as_ref().and_then(|p| p.content.lighting)
-            }
-            None => None,
-        };
-
-        // **The fixture pass applies to DERIVED interiors only** (spec-0050 §3).
-        //
-        // A detail piece's frame is the piece's, and lighting is part of what a
-        // place looks like: the whole hanging its own torches inside a building
-        // somebody designed would be the whole writing inside a bound frame,
-        // which is the one thing the fabric split says it does not do.
-        //
-        // The cells are not simply dropped, or a dark detailed place would be a
-        // silence rather than a finding. They go to `survey_undeclared`, which
-        // is the gate an area with no declaration already gets — so the piece
-        // lights itself and is judged on whether it did.
-        //
-        // Empty for every campaign with no detail plan, so nothing moves for
-        // anybody who has not opted in.
-        //
-        // The frame is kept WITH the row that bound it, not as a bare box. What
-        // the author has to be told is not "some cells are dark" but *which
-        // place is dark and which piece stands in it*, because that is the only
-        // document the remedy is taken in — see [`DarkOwner`].
-        let frames: Vec<BoundFrame> = if area.area_id == delvewright_dsl::SITE_AREA {
-            delvewright_dsl::Frame::all(c)
-                .into_iter()
-                .filter_map(|(f, b)| {
-                    let row = c
-                        .detail_plan
-                        .as_ref()
-                        .and_then(|e| e.content.detail_of(&b.node))?;
-                    Some(BoundFrame {
-                        place: b.node.0.clone(),
-                        piece: row.piece.0.clone(),
-                        lo: [f.lo[0] as i32, f.lo[1] as i32, f.lo[2] as i32],
-                        hi: [f.hi[0] as i32, f.hi[1] as i32, f.hi[2] as i32],
-                        owned: f.owned.clone(),
-                    })
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        // Per bound place, so the report can name it. A cell is owned by at most
-        // one place (spec-0098 §2), so the first owner is the only one.
-        let mut detailed_by_place: BTreeMap<&BoundFrame, BTreeSet<[i32; 3]>> = BTreeMap::new();
-        for cell in &reachable {
-            if let Some(f) = frames.iter().find(|f| f.owns(*cell)) {
-                detailed_by_place.entry(f).or_default().insert(*cell);
-            }
-        }
-        let detailed: BTreeSet<[i32; 3]> = detailed_by_place.values().flatten().copied().collect();
-        let reachable: BTreeSet<[i32; 3]> = reachable.difference(&detailed).copied().collect();
-
-        // **A stand-in is not judged** (spec-0122 §7.4). A massed place — one
-        // the plan allocates a box and no `details[]` row binds — is the
-        // derivation's placeholder for a room nobody has designed yet; its
-        // interior is dark because nobody has placed its light, and the light
-        // is placed while the room is designed. Its cells leave the `DW0210`
-        // survey, counted on the binding line; a declared `lighting` still
-        // relights them, as it relights every cell the whole owns.
-        let standins: Vec<Vec<delvewright_dsl::siteplan::Aabb>> =
-            if area.area_id == delvewright_dsl::SITE_AREA {
-                delvewright_dsl::Frame::all(c)
-                    .into_iter()
-                    .filter(|(_, b)| {
-                        c.detail_plan
-                            .as_ref()
-                            .and_then(|e| e.content.detail_of(&b.node))
-                            .is_none()
-                    })
-                    .map(|(f, _)| f.owned.clone())
-                    .collect()
-            } else {
-                Vec::new()
-            };
-        out.binding.standins += standins.len();
+        binding.standins += cx.standins.len();
         let under_standin = |cell: &[i32; 3]| {
-            standins.iter().any(|owned| {
+            cx.standins.iter().any(|owned| {
                 owned.iter().any(|(lo, hi)| {
                     (0..3).all(|i| i64::from(cell[i]) >= lo[i] && i64::from(cell[i]) <= hi[i])
                 })
             })
         };
-
         if !reachable.is_empty() {
-            match lighting {
-                Some(spec) => {
-                    // The pass writes its fixtures into the model, and floods
-                    // its own field of it.
+            match (cx.lighting, taken) {
+                (Some(_), Some(d)) => {
+                    // The fixtures the pass wrote into this area, into the
+                    // model every later survey reads.
                     lit = None;
-                    relight_area(
-                        &mut model,
-                        nav,
-                        &reachable,
-                        &required,
-                        &area.area_id,
-                        placement,
-                        spec,
-                        sky,
-                        amin,
-                        amax,
-                        &mut out,
-                    );
+                    for p in &lit_pass.placements[d.placed.clone()] {
+                        model.set(p.pos, &p.block);
+                    }
                 }
-                None => {
+                _ => {
                     // Measured-darkness gate over the assembled reachable walkable
                     // cells the whole owns — every stand-in's left out, counted.
                     let (excluded, judged): (BTreeSet<[i32; 3]>, BTreeSet<[i32; 3]>) =
                         reachable.iter().copied().partition(|c| under_standin(c));
-                    out.binding.excluded += excluded.len();
-                    let night_vision = dsl_area.is_some_and(area_night_vision);
+                    binding.excluded += excluded.len();
+                    let night_vision = cx.dsl_area.is_some_and(area_night_vision);
                     let s = survey_undeclared(&model, &mut lit, &judged, sky, night_vision);
                     dark.entry(DarkSite {
                         area: area.area_id.clone(),
@@ -2012,15 +2200,14 @@ pub fn relight_with(
         }
     }
 
-    out.binding.judged = dark.values().map(|s| s.examined).sum();
-    out.binding.dark = dark.values().map(|s| s.dark.len()).sum();
+    binding.judged = dark.values().map(|s| s.examined).sum();
+    binding.dark = dark.values().map(|s| s.dark.len()).sum();
     if let Some(diag) = dark_diagnostic(&dark, nav, sky, placement) {
-        out.diagnostics.push(diag);
+        diagnostics.push(diag);
     }
 
-    out.diagnostics
-        .sort_by(|a, b| (a.code, &a.message).cmp(&(b.code, &b.message)));
-    out
+    diagnostics.sort_by(|a, b| (a.code, &a.message).cmp(&(b.code, &b.message)));
+    (binding, diagnostics)
 }
 
 /// Greedy relight of one declared area (spec-0010 §pass step 4). Repeatedly pick

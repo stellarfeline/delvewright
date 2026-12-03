@@ -177,6 +177,7 @@ pub mod camera;
 pub mod cast;
 pub mod cellset;
 pub mod chain;
+pub mod check;
 pub mod claims;
 pub mod clearance;
 pub mod click;

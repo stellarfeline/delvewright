@@ -102,6 +102,13 @@ const RULE_MAX: u64 = i32::MAX as u64;
 /// The delve's own datapack, whose `load` carries the declaration.
 const DELVE_PACK: &str = "datapack/";
 
+/// The PackTest pack's root in the tree: it states the quota its own
+/// functions need in a `load` of its own (spec-0151 §2).
+const PACKTEST_PACK: &str = "packtest-datapack/";
+
+/// The function the PackTest pack's `load` names to state its quota.
+pub const PACKTEST_QUOTA_FN: &str = "packtest_load/quota";
+
 /// The first world-build step's function name; step `k` (from 2) is
 /// `world_build_<k>` ([`build_step_fn`]).
 pub const BUILD_STEP_FN: &str = "world_build";
@@ -199,7 +206,20 @@ pub fn populations(out: &BuildOutput) -> (Populations, Vec<(String, String)>) {
         .unwrap_or_default()
         .into_iter()
         .filter_map(|(t, n)| Some((t, n.as_u64()?)))
+        .collect();
+    populations_of(out, &declared)
+}
+
+/// [`populations`] over the populations `declared` states, as the build
+/// derives them (`emit::actor::tag_populations`), each held to `out`.
+pub fn populations_of(
+    out: &BuildOutput,
+    declared: &Populations,
+) -> (Populations, Vec<(String, String)>) {
+    let declared: Populations = declared
+        .iter()
         .filter(|(t, _)| t.starts_with(crate::compiler::reserved::TAG_PREFIX))
+        .map(|(t, n)| (t.clone(), *n))
         .collect();
     let bodies: Vec<Vec<&str>> = out
         .iter()
@@ -582,6 +602,11 @@ pub struct ChainLedger {
     /// The quota the delve's `load` declares for every later context
     /// (`gamerule max_command_sequence_length <n>`), if it declares one.
     pub declared: Option<u64>,
+    /// The quota the PackTest pack's own `load` declares, if it declares one:
+    /// it runs after the delve's, so a PackTest function runs under it.
+    pub packtest_declared: Option<u64>,
+    /// The pack each measured function is shipped by, `ns:path` → root.
+    pub packs: BTreeMap<String, String>,
     /// The functions a `#minecraft:load` entry runs in its own context, with
     /// everything they call in it: held to the limit that stands before the
     /// declaration runs.
@@ -605,6 +630,10 @@ impl ChainLedger {
     pub fn limit_of(&self, f: &str) -> u64 {
         if self.load_rooted.contains(f) {
             self.limit().min(MAX_COMMAND_SEQUENCE_LENGTH)
+        } else if self.packs.get(f).map(String::as_str) == Some(PACKTEST_PACK) {
+            // A PackTest function runs on the server its own pack is loaded
+            // on, after that pack's `load` stated the quota it needs.
+            self.packtest_declared.unwrap_or(self.limit())
         } else {
             self.limit()
         }
@@ -885,13 +914,33 @@ pub fn measure(out: &BuildOutput) -> ChainLedger {
 
 /// [`measure`] at a party of `party` players.
 pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
-    let (pops, unconfirmed) = populations(out);
+    measured(out, party, populations(out))
+}
+
+/// [`measure`] over the populations `declared` states, rather than the ledger
+/// a tree carries: the measure of the player tree, which carries none.
+pub fn measure_with(out: &BuildOutput, declared: &Populations) -> ChainLedger {
+    let mut l = measured(out, PARTY, populations_of(out, declared));
+    l.solo_longest = longest(&measured(out, 1, populations_of(out, declared)).chains)
+        .map(|(f, n)| (f.to_string(), n));
+    l
+}
+
+fn measured(
+    out: &BuildOutput,
+    party: u64,
+    (pops, unconfirmed): (Populations, Vec<(String, String)>),
+) -> ChainLedger {
     let mut bodies: BTreeMap<String, Vec<Line>> = BTreeMap::new();
     let mut tags: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut packs: BTreeMap<String, String> = BTreeMap::new();
     for (path, bytes) in out {
         if let Some(id) = function_id(path)
             && let Ok(body) = std::str::from_utf8(bytes)
         {
+            packs
+                .entry(id.clone())
+                .or_insert_with(|| pack_of(path).to_string());
             bodies
                 .entry(id)
                 .or_default()
@@ -956,15 +1005,25 @@ pub fn measure_at(out: &BuildOutput, party: u64) -> ChainLedger {
         populations: pops,
         unconfirmed,
         declared: declared(out, &bodies),
+        packtest_declared: declared_in(out, &bodies, PACKTEST_PACK),
+        packs,
         load_rooted: load_rooted(&bodies, &tags),
     }
 }
 
+/// The pack a path of the tree belongs to: everything before its `data/`.
+fn pack_of(path: &str) -> &str {
+    path.find("/data/").map_or("", |i| &path[..=i])
+}
+
 /// The functions the delve's own `#minecraft:load` tag runs, in order.
 fn delve_load(out: &BuildOutput) -> Vec<String> {
-    out.get(&format!(
-        "{DELVE_PACK}data/minecraft/tags/function/load.json"
-    ))
+    pack_load(out, DELVE_PACK)
+}
+
+/// The functions `pack`'s own `#minecraft:load` tag runs, in order.
+fn pack_load(out: &BuildOutput, pack: &str) -> Vec<String> {
+    out.get(&format!("{pack}data/minecraft/tags/function/load.json"))
     .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
     .and_then(|v| v["values"].as_array().cloned())
     .unwrap_or_default()
@@ -978,7 +1037,17 @@ fn delve_load(out: &BuildOutput) -> Vec<String> {
 /// max_command_sequence_length <n>` line of a function its `#minecraft:load`
 /// tag names directly, as the game runs them in order.
 fn declared(out: &BuildOutput, bodies: &BTreeMap<String, Vec<Line>>) -> Option<u64> {
-    delve_load(out)
+    declared_in(out, bodies, DELVE_PACK)
+}
+
+/// The quota `pack`'s own `load` declares, read as [`declared`] reads the
+/// delve's.
+fn declared_in(
+    out: &BuildOutput,
+    bodies: &BTreeMap<String, Vec<Line>>,
+    pack: &str,
+) -> Option<u64> {
+    pack_load(out, pack)
         .iter()
         .filter_map(|f| bodies.get(f))
         .flatten()
@@ -1020,7 +1089,15 @@ fn load_rooted(
 /// when no declaration can state the need (past the gamerule's `int`, or no
 /// `load` to carry it), which [`check`] then refuses.
 pub fn declare(out: &mut BuildOutput) -> Option<u64> {
-    let mut need = measure(out).need();
+    let pops = populations(out).0;
+    declare_over(out, &pops)
+}
+
+/// [`declare`] over the player tree `out`, its forks bounded by the
+/// populations `declared` states (spec-0151 §2: the delve's quota is
+/// measured over what the player is served, and read off no proving file).
+pub fn declare_over(out: &mut BuildOutput, declared: &Populations) -> Option<u64> {
+    let mut need = measure_with(out, declared).need();
     if need <= MAX_COMMAND_SEQUENCE_LENGTH || need > RULE_MAX {
         return None;
     }
@@ -1036,6 +1113,51 @@ pub fn declare(out: &mut BuildOutput) -> Option<u64> {
         out.insert(
             path.clone(),
             format!("gamerule {SEQUENCE_RULE} {need}\n{original}").into_bytes(),
+        );
+        let settled = measure_with(out, declared).need();
+        if settled <= need {
+            return Some(need);
+        }
+        need = settled;
+    }
+}
+
+/// **The PackTest pack states the quota its functions need** (spec-0151 §2):
+/// measured over the whole tree — both packs — and written, when it passes
+/// what the delve's own `load` declares (or the default), as `gamerule
+/// max_command_sequence_length <n>` in a function
+/// of the PackTest pack its own `#minecraft:load` names, which the server
+/// runs after the delve's. Returns the declared quota; `None` when the
+/// default holds and the tree is left as it was.
+pub fn declare_packtest(out: &mut BuildOutput, ns: &str) -> Option<u64> {
+    if !out.contains_key(&format!("{PACKTEST_PACK}pack.mcmeta")) {
+        return None;
+    }
+    let ledger = measure(out);
+    let mut need = ledger.need();
+    // The delve's own declaration, or the default, covers it: nothing to state.
+    if need <= ledger.limit() || need > RULE_MAX {
+        return None;
+    }
+    let tag = format!("{PACKTEST_PACK}data/minecraft/tags/function/load.json");
+    let path = format!("{PACKTEST_PACK}data/{ns}/function/{PACKTEST_QUOTA_FN}.mcfunction");
+    let mut values: Vec<serde_json::Value> = out
+        .get(&tag)
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+        .and_then(|v| v["values"].as_array().cloned())
+        .unwrap_or_default();
+    let id = format!("{ns}:{PACKTEST_QUOTA_FN}");
+    if !values.iter().any(|v| v.as_str() == Some(id.as_str())) {
+        values.insert(0, serde_json::Value::String(id));
+    }
+    let mut tag_bytes =
+        serde_json::to_vec_pretty(&serde_json::json!({ "values": values })).expect("json");
+    tag_bytes.push(b'\n');
+    out.insert(tag, tag_bytes);
+    loop {
+        out.insert(
+            path.clone(),
+            format!("gamerule {SEQUENCE_RULE} {need}\n").into_bytes(),
         );
         let settled = measure(out).need();
         if settled <= need {

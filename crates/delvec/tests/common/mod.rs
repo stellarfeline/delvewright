@@ -2030,3 +2030,116 @@ pub fn crouched(step: &serde_json::Value) -> bool {
         .as_array()
         .is_some_and(|i| i.iter().any(|x| x["do"] == "sneak" && x["held"] == true))
 }
+
+/// **A shortfall is refused where it was** (spec-0151 criterion 5): the
+/// proven build of the inputs, and — when it is refused — the look build of
+/// the same inputs, which no check refuses. A refusal of a code a derivation
+/// records as a shortfall leaves the look build written, `look_only`, and
+/// saying it left at least one shortfall unrefused; a refusal of a check's
+/// code leaves it written too. Only an underivable input (a validity code
+/// raised before any check) stops both. Returns the proven build's result.
+#[allow(dead_code, clippy::too_many_arguments)]
+pub fn build_and_look(
+    plan: &delvec::compiler::plan::Plan,
+    inputs: &std::collections::BTreeMap<String, Vec<u8>>,
+    structures: &std::collections::BTreeMap<String, Vec<u8>>,
+    tree: &delvec::compiler::commands::CommandTree,
+    prefabs: &delvec::compiler::registry::PrefabRegistry,
+    language: Option<&str>,
+    skins: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<delvec::compiler::emit::BuildOutput, delvec::compiler::emit::BuildFailure> {
+    use delvec::compiler::emit::{self, BuildFailure, Mode};
+    let proven = emit::build(plan, inputs, structures, tree, prefabs, language, skins);
+    let Err(BuildFailure::Diagnostic { code, .. }) = &proven else {
+        return proven;
+    };
+    let hold = delvec::compiler::notes::hold();
+    let look = emit::build_as(
+        plan, inputs, structures, tree, prefabs, language, skins, Mode::Look,
+    );
+    let notes = hold.take();
+    let code = code.to_string();
+    match look {
+        Ok((out, _)) => {
+            let manifest: serde_json::Value =
+                serde_json::from_slice(&out["manifest.json"]).unwrap();
+            assert_eq!(manifest["look_only"], true, "{code}: the look build's mark");
+            let line = notes
+                .iter()
+                .find(|l| l.starts_with("look: unproven — "))
+                .unwrap_or_else(|| panic!("{code}: the look build says nothing of itself"));
+            let short: usize = line
+                .split("; ")
+                .nth(1)
+                .and_then(|t| t.split(' ').next())
+                .and_then(|n| n.parse().ok())
+                .unwrap_or_else(|| panic!("{code}: the look line `{line}`"));
+            if SHORTFALL_CODES.contains(&code.as_str()) {
+                assert!(
+                    short > 0,
+                    "{code}: the proven build refused a shortfall and the look build counted \
+                     none: `{line}`"
+                );
+            }
+            eprintln!("look binding: {code} refused by the proven build; the look build: {line}");
+        }
+        Err(BuildFailure::Diagnostic { code: look_code, .. }) => {
+            assert!(
+                !SHORTFALL_CODES.contains(&code.as_str()),
+                "{code}: a shortfall stopped the look build (`{look_code}`)"
+            );
+            assert!(
+                delvewright_dsl::diagnostic::declared().iter().any(|d| d.code
+                    == look_code.to_string()
+                    && matches!(d.kind, delvewright_dsl::diagnostic::Kind::Validity)),
+                "{code}: the look build was stopped by `{look_code}`, which is not an \
+                 underivable input's validity code"
+            );
+        }
+        Err(other) => panic!("{code}: the look build failed: {other:?}"),
+    }
+    proven
+}
+
+/// The codes a derivation records as a shortfall (spec-0151 §3), which a
+/// check refuses in a proven build and a look build counts.
+#[allow(dead_code)]
+pub const SHORTFALL_CODES: &[&str] = &[
+    "DW0211", "DW0307", "DW0312", "DW0316", "DW0325", "DW0363", "DW0386", "DW0387", "DW0442",
+    "DW0445", "DW0447", "DW0494", "DW0525", "DW0526", "DW1037", "DW1042", "DW1084", "DW1141",
+    "DW1166", "DW1167",
+];
+
+/// [`build_and_look`] through the command line: `delvec build --look` of a
+/// campaign the proven build refused with the shortfall `code` writes its
+/// tree and counts at least one shortfall left unrefused.
+#[allow(dead_code)]
+pub fn cli_look_counts_a_shortfall(campaign: &Path, prefabs: &Path, code: &str) {
+    let out = campaign.with_extension("look-out");
+    let _ = std::fs::remove_dir_all(&out);
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_delvec"))
+        .arg("build")
+        .arg(campaign)
+        .arg("-o")
+        .arg(&out)
+        .arg("--prefabs")
+        .arg(prefabs)
+        .arg("--look")
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "{code}: the look build failed:\n{log}");
+    let line = log
+        .lines()
+        .find(|l| l.starts_with("look: unproven — "))
+        .unwrap_or_else(|| panic!("{code}: the look build says nothing of itself:\n{log}"));
+    let short: usize = line
+        .split("; ")
+        .nth(1)
+        .and_then(|t| t.split(' ').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    assert!(short > 0, "{code}: the look build counted no shortfall: `{line}`");
+    eprintln!("look binding: {code} refused by the proven build; the look build: {line}");
+    let _ = std::fs::remove_dir_all(&out);
+}
