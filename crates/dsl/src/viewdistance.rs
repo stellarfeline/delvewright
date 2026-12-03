@@ -79,7 +79,7 @@ pub fn distance_f(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 /// What the document-tier check examined, stated on every run, zeroes included.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// The served view distance, in chunks.
     pub chunks: u8,

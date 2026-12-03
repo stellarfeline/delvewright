@@ -176,7 +176,7 @@ pub fn declares_one(plan: &Plan) -> bool {
 
 /// **One resolved strike**: what [`judge`] is asked about, once the plan has
 /// said where the mark is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Strike {
     /// The JSON pointer the effect was found at.
     pub path: String,

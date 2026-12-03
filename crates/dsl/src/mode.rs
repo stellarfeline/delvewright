@@ -92,6 +92,7 @@ crate::dw_code! {
 }
 
 /// One `enter-mode` line: where it stands.
+#[derive(serde::Serialize)]
 struct Entry {
     /// The quest and objective whose completion bundle fires it, when that
     /// is its root.

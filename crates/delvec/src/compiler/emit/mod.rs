@@ -193,7 +193,7 @@ pub const TEMPLATE_DECODE_BYTES: usize = 16 << 20;
 /// Why a build failed. Either emitted vanilla commands failed the command-tree
 /// validator, or a geometry/navigation check raised a `DW03xx` diagnostic
 /// (`DW0307` unroutable `move-npc`, `DW0308` cutscene camera clipping a solid).
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub enum BuildFailure {
     /// One or more emitted `.mcfunction` commands failed validation.
     Validation(Vec<CommandError>),
@@ -368,6 +368,34 @@ pub fn build_as(
     skins: &BTreeMap<String, Vec<u8>>,
     mode: Mode,
 ) -> Result<(BuildOutput, Vec<delvewright_dsl::Diagnostic>), BuildFailure> {
+    build_stored(
+        plan,
+        input_bytes,
+        structures,
+        tree,
+        prefabs,
+        language,
+        skins,
+        mode,
+        None,
+    )
+}
+
+/// [`build_as`] keeping its proofs in `store` (spec-0151 §10): a check whose
+/// trace verifies is kept, its yield replayed; a check that runs and passes
+/// leaves its trace. A look build reads and writes no store.
+#[allow(clippy::too_many_arguments)]
+pub fn build_stored(
+    plan: &Plan,
+    input_bytes: &BTreeMap<String, Vec<u8>>,
+    structures: &BTreeMap<String, Vec<u8>>,
+    tree: &CommandTree,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    language: Option<&str>,
+    skins: &BTreeMap<String, Vec<u8>>,
+    mode: Mode,
+    store: Option<&crate::compiler::check::Store>,
+) -> Result<(BuildOutput, Vec<delvewright_dsl::Diagnostic>), BuildFailure> {
     emit_all(
         plan,
         input_bytes,
@@ -378,6 +406,7 @@ pub fn build_as(
         skins,
         Review::Written,
         mode,
+        store,
     )
     .map(|(out, warnings, _)| (out, warnings))
 }
@@ -404,6 +433,7 @@ pub fn build_look(
         skins,
         Review::Written,
         Mode::Look,
+        None,
     )
     .map(|(out, _, line)| (out, line.expect("a look build states its line")))
 }
@@ -434,12 +464,13 @@ pub fn verdict_with_warnings(
         skins,
         Review::Skipped,
         Mode::Proven,
+        None,
     )
     .map(|(_, warnings, _)| warnings)
 }
 
 /// Whether [`emit_all`] encodes the review worlds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub(super) enum Review {
     Written,
     Skipped,
@@ -456,6 +487,7 @@ fn emit_all(
     skins: &BTreeMap<String, Vec<u8>>,
     review: Review,
     mode: Mode,
+    store: Option<&crate::compiler::check::Store>,
 ) -> Result<
     (
         BuildOutput,
@@ -466,7 +498,13 @@ fn emit_all(
 > {
     use checks::*;
     use facts::*;
-    let mut bench = Checks::new(mode, bench::REGISTRY);
+    let mut bench = Checks::new(mode, bench::REGISTRY).with_store(store);
+    if store.is_some() {
+        bench.plan_basis(crate::compiler::check::fingerprint::of(&(
+            input_bytes,
+            language,
+        )));
+    }
     // What the plan could not derive (spec-0151 §3): refused first, as the
     // plan's own refusals are; a look build counts them.
     let plan_short = plan_shortfalls(&plan.shortfalls);
@@ -545,6 +583,7 @@ fn emit_all(
         }
     };
 
+    bench.plan_stage("plan@authored");
     // Stage-7 edit-script replay (spec-0017): the replay lays each batch, and
     // the bench judges each as it is laid (gravity, relight, walkability,
     // boundary safety — each failure names its batch). `None` for a campaign
@@ -579,6 +618,7 @@ fn emit_all(
         }
         None => plan,
     };
+    bench.plan_stage("plan@edited");
     // The one assembled world every pass below reads.
     let assembled: &crate::compiler::assembled::Assembled = match &edit_replay {
         Some(er) => &er.assembled,
@@ -618,6 +658,7 @@ fn emit_all(
         }
     };
     crate::compiler::notes::mark("closure: done");
+    bench.plan_stage("plan@framed");
 
     // spec-0111 §3.1: the holder entities the placed pieces carry, in world
     // space — read once off the template bytes and handed to every reader.
@@ -705,13 +746,17 @@ fn emit_all(
         plan.clone().with_stances(stances, clicks)
     };
     let plan = &stanced_plan;
+    bench.plan_stage("plan@stanced");
     // spec-0119: a harmless body says what it is (`DW1055`).
-    bench.run(&E_BODY_ANSWERS, Reads::of(plan).with(WORLD, &world))?;
+    bench.run(
+        &E_BODY_ANSWERS,
+        Reads::of(plan).with(WORLD_UNSEATED, &world),
+    )?;
     // What the camera reads in each carried place (spec-0080 §2.2).
     bench.run(
         &E_ATMOSPHERE_REACH,
         Reads::of(plan)
-            .with(WORLD, &world)
+            .with(WORLD_UNSEATED, &world)
             .with(BIOME_MAP, &biome_map),
     )?;
 
@@ -737,6 +782,7 @@ fn emit_all(
         }
     };
 
+    bench.plan_stage("plan@bodied");
     // ---- the links the route proof takes (spec-0083 §3.4) ----
     crate::compiler::notes::mark("links taken: start");
     let (relinked, links_short) = Derived::or(
@@ -746,6 +792,7 @@ fn emit_all(
     .split();
     bench.refuse_short(&E_LINKS, Reads::of(plan), &links_short)?;
     let plan: &Plan = relinked.as_ref().unwrap_or(plan);
+    bench.plan_stage("plan@relinked");
     // The respawn seats, derived over the final world for the plan every
     // proof below reads; a checkpoint with no safe cell beside it is a
     // shortfall (`DW0316`).
@@ -786,6 +833,7 @@ fn emit_all(
         }
     };
     let plan = &seated_plan;
+    bench.plan_stage("plan@seated");
 
     // ---- spec-0082: the assemblies (`DW0936`–`DW0938`) ----
     crate::compiler::notes::mark("seats fixed; walked population: start");
@@ -1004,6 +1052,7 @@ fn underivable(f: crate::compiler::failure::Failure) -> BuildFailure {
 }
 
 /// The pinned registries the document checks read, as one fact.
+#[derive(serde::Serialize)]
 pub struct DocRegistries {
     /// Every item of the pinned game.
     pub items: crate::compiler::registry::FullItemRegistry,
@@ -1043,7 +1092,11 @@ pub fn validate_on_bench(
             .with(facts::PREFABS, prefabs)
             .with(facts::DOC_ENCHANTMENTS, enchantments)
             .with(facts::DOC_REGISTRIES, &registries)
-            .with(facts::DOC_LOADED, loaded)
+            .with(facts::DOC_L10N, &loaded.l10n)
+            .with(facts::DOC_TEXTURES, &loaded.textures)
+            .with(facts::DOC_SKINS, &loaded.skins)
+            .with(facts::DOC_CONTENT, &loaded.content)
+            .with(facts::DOC_DESIGN_FILES, &loaded.design_files)
             .with(facts::DOC_PREFABS_DIR, &prefabs_dir)
     };
     for check in bench::REGISTRY
@@ -1056,9 +1109,7 @@ pub fn validate_on_bench(
             .expect("a document check writes findings and refuses nothing itself");
     }
     let examined = bench.take_examined();
-    let sidecars = bench
-        .take_kept(facts::DOC_SIDECARS)
-        .expect("`document/l10n` keeps the parsed sidecars");
+    let sidecars = document::sidecars(&reads());
     DocumentFindings {
         findings: bench.close().1,
         examined,

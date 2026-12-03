@@ -170,7 +170,7 @@ fn strike_nested_writes(list: &[QuestEffect], out: &mut BTreeSet<String>) {
 }
 
 /// One replay state of the search.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 struct Held {
     /// Each driven datum's value.
     data: BTreeMap<String, i64>,
@@ -184,6 +184,7 @@ struct Held {
 }
 
 /// What a press did.
+#[derive(serde::Serialize)]
 enum Pressed {
     /// The trigger's gate held and its bundle ran; the state after it.
     Ran(Held),
@@ -194,6 +195,7 @@ enum Pressed {
 }
 
 /// The context one press is replayed in.
+#[derive(serde::Serialize)]
 struct Scene<'s> {
     initial: &'s BTreeMap<String, i64>,
     /// The flags the path holds walking up to this step.
@@ -611,6 +613,7 @@ fn counted_opens(campaign: &Campaign, t: &EnvTrigger, flags: &[&str]) -> bool {
 /// The presses a path performs, by the step they are performed in front of,
 /// and every flag a trigger other than the one the flow model named came to
 /// pay.
+#[derive(serde::Serialize)]
 pub(super) struct Schedule {
     /// The whole schedule: what was due, with every owed press in place.
     pub due: BTreeMap<usize, Vec<Step>>,
@@ -621,6 +624,7 @@ pub(super) struct Schedule {
 
 /// A flag a path performs a trigger to pay (`Flow::act_debts`), and the
 /// objective that reads it.
+#[derive(serde::Serialize)]
 pub(super) struct Owed {
     /// The flag.
     pub flag: String,

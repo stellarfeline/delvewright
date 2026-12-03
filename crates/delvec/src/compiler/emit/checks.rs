@@ -577,7 +577,7 @@ fn e_holder_census(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0119: a harmless body says what it is (`DW1055`).
 fn e_body_answers(r: &Reads, s: &mut Sink) -> Verdict {
     let plan = r.plan();
-    let (binding, verdict) = crate::compiler::bodies::check(plan, r.get(WORLD));
+    let (binding, verdict) = crate::compiler::bodies::check(plan, r.get(WORLD_UNSEATED));
     s.line(binding.line());
     s.line(crate::compiler::bodies::owed_use_line(plan.campaign));
     verdict?;
@@ -588,7 +588,7 @@ fn e_body_answers(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0080 §2.2: how much of each carried place's paint a standing eye
 /// reads whole.
 fn e_atmosphere_reach(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world, biome_map) = (r.plan(), r.get(WORLD), r.get(BIOME_MAP));
+    let (plan, world, biome_map) = (r.plan(), r.get(WORLD_UNSEATED), r.get(BIOME_MAP));
     if biome_map.places().next().is_some() {
         let walk = world.body_region_rooted(&crate::compiler::edit::anchor_starts(plan));
         for p in biome_map.places() {

@@ -113,7 +113,7 @@ delvewright_dsl::dw_code! {
 /// table of authored content gives its rows. `Any` is the class of whatever
 /// no row reaches, so a table is total by construction and an unmeasured
 /// entry is never read as harmless.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum WriteClass {
     /// Nothing the proofs or the engine hold: what is shown, said, heard or
     /// drawn.

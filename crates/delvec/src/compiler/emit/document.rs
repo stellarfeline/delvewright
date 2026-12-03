@@ -234,6 +234,12 @@ check!(D_PRESENCE, "document/presence", d_presence, ["DW1026"]);
 check!(D_DESIGN, "document/design", d_design, ["DW0890", "DW0900"]);
 check!(D_CENSUS, "document/census", d_census, []);
 
+/// The parsed l10n sidecars (a malformed one is `document/l10n`'s finding and
+/// is dropped here).
+pub(super) fn sidecars(r: &Reads<'_, '_>) -> BTreeMap<String, delvewright_dsl::L10nDoc> {
+    parse_sidecars(r.get(DOC_L10N), &mut Vec::new())
+}
+
 fn campaign<'f>(r: &Reads<'f, '_>) -> &'f Campaign {
     r.get(DOC_CAMPAIGN)
 }
@@ -295,10 +301,9 @@ fn d_prefab_library(r: &Reads, s: &mut Sink) -> Verdict {
 /// independent, no-op for English-only campaigns. Keeps the parsed sidecars.
 fn d_l10n(r: &Reads, s: &mut Sink) -> Verdict {
     let mut findings = Vec::new();
-    let sidecars = parse_sidecars(&r.get(DOC_LOADED).l10n, &mut findings);
+    let sidecars = parse_sidecars(r.get(DOC_L10N), &mut findings);
     findings.extend(delvewright_dsl::validate_l10n(campaign(r), &sidecars));
     s.warn_all(findings);
-    s.keep(DOC_SIDECARS, sidecars);
     Ok(())
 }
 
@@ -307,7 +312,7 @@ fn d_l10n(r: &Reads, s: &mut Sink) -> Verdict {
 fn d_marker_channel(r: &Reads, s: &mut Sink) -> Verdict {
     s.warn_all(delvewright_dsl::validate_marker_channel(
         campaign(r),
-        r.kept(DOC_SIDECARS),
+        &sidecars(r),
     ));
     Ok(())
 }
@@ -317,7 +322,7 @@ fn d_marker_channel(r: &Reads, s: &mut Sink) -> Verdict {
 fn d_tr_sigil(r: &Reads, s: &mut Sink) -> Verdict {
     s.warn_all(delvewright_dsl::validate_tr_sigil(
         campaign(r),
-        r.kept(DOC_SIDECARS),
+        &sidecars(r),
     ));
     Ok(())
 }
@@ -326,11 +331,11 @@ fn d_tr_sigil(r: &Reads, s: &mut Sink) -> Verdict {
 /// and every sidecar parse (`DW0975`), and a translation carries exactly the
 /// English's styled spans (`DW0976`).
 fn d_inline_styles(r: &Reads, s: &mut Sink) -> Verdict {
-    let (campaign, sidecars) = (campaign(r), r.kept(DOC_SIDECARS));
+    let (campaign, sidecars) = (campaign(r), sidecars(r));
     s.warn_all(delvewright_dsl::textstyle::validate_inline_styles(
-        campaign, sidecars,
+        campaign, &sidecars,
     ));
-    s.examined(delvewright_dsl::textstyle::InlineStyleBinding::of(campaign, sidecars).line());
+    s.examined(delvewright_dsl::textstyle::InlineStyleBinding::of(campaign, &sidecars).line());
     Ok(())
 }
 
@@ -348,9 +353,7 @@ fn d_compass_words(r: &Reads, s: &mut Sink) -> Verdict {
 /// The compiler's own chrome namespace is reserved (`DW0186`): a sidecar row
 /// under `delvewright.*` would replace product chrome.
 fn d_chrome_namespace(r: &Reads, s: &mut Sink) -> Verdict {
-    s.warn_all(delvewright_dsl::validate_chrome_namespace(
-        r.kept(DOC_SIDECARS),
-    ));
+    s.warn_all(delvewright_dsl::validate_chrome_namespace(&sidecars(r)));
     Ok(())
 }
 
@@ -359,7 +362,7 @@ fn d_chrome_namespace(r: &Reads, s: &mut Sink) -> Verdict {
 fn d_l10n_provenance(r: &Reads, s: &mut Sink) -> Verdict {
     s.warn_all(delvewright_dsl::validate_l10n_provenance(
         campaign(r),
-        r.kept(DOC_SIDECARS),
+        &sidecars(r),
     ));
     Ok(())
 }
@@ -377,9 +380,10 @@ fn d_language_codes(r: &Reads, s: &mut Sink) -> Verdict {
 /// (`DW0939`) and its own file (`DW0309`, `DW0940`) — the resolution the build
 /// bakes the pack from. Keeps the rows for the skin check.
 fn d_textures(r: &Reads, s: &mut Sink) -> Verdict {
-    let (campaign, loaded) = (campaign(r), r.get(DOC_LOADED));
+    let campaign = campaign(r);
+    let textures = r.get(DOC_TEXTURES);
     let (rows, findings) =
-        crate::compiler::textures::resolve(campaign, |p| loaded.textures.get(p).map(Vec::as_slice));
+        crate::compiler::textures::resolve(campaign, |p| textures.get(p).map(Vec::as_slice));
     s.warn_all(findings.iter().map(|f| f.diagnostic()));
     s.examined(format!(
         "textures: {} row(s) resolved of {} declared, against a census of {} vanilla texture(s)",
@@ -387,22 +391,23 @@ fn d_textures(r: &Reads, s: &mut Sink) -> Verdict {
         campaign.world.content.textures.len(),
         crate::compiler::textures::census().textures.len()
     ));
-    s.keep(DOC_TEXTURE_ROWS, (rows, findings));
     Ok(())
 }
 
 /// spec-0097: every sheet a model's boxes can judge — the mannequin skins the
 /// bodies wear, and the texture rows an entity model is drawn with.
 fn d_skins(r: &Reads, s: &mut Sink) -> Verdict {
-    let (campaign, loaded) = (campaign(r), r.get(DOC_LOADED));
-    let (rows, findings) = r.kept(DOC_TEXTURE_ROWS);
+    let campaign = campaign(r);
+    let textures = r.get(DOC_TEXTURES);
+    let (rows, findings) =
+        crate::compiler::textures::resolve(campaign, |p| textures.get(p).map(Vec::as_slice));
     let mut sheets = crate::compiler::skinparts::Binding::default();
     s.warn_all(crate::compiler::skinparts::check_skins(
         campaign,
-        &loaded.skins,
+        r.get(DOC_SKINS),
         &mut sheets,
     ));
-    crate::compiler::skinparts::count_texture_rows(campaign, rows, findings, &mut sheets);
+    crate::compiler::skinparts::count_texture_rows(campaign, &rows, &findings, &mut sheets);
     s.examined(sheets.line());
     Ok(())
 }
@@ -416,10 +421,7 @@ fn d_sounds(r: &Reads, s: &mut Sink) -> Verdict {
 /// v0.6 art-title glyph coverage against the `delve:art` font over the source
 /// text and every declared-language sidecar (`DW0328`).
 fn d_art(r: &Reads, s: &mut Sink) -> Verdict {
-    s.warn_all(crate::compiler::atmos::check_art(
-        campaign(r),
-        r.kept(DOC_SIDECARS),
-    ));
+    s.warn_all(crate::compiler::atmos::check_art(campaign(r), &sidecars(r)));
     Ok(())
 }
 
@@ -444,11 +446,8 @@ fn d_components(r: &Reads, s: &mut Sink) -> Verdict {
 /// refused (`DW1145`), every name resolves (`DW1146`), every function line is
 /// judged by the one walk (`DW1147` to `DW1151`).
 fn d_content(r: &Reads, s: &mut Sink) -> Verdict {
-    let (findings, binding) = crate::compiler::authored::content::check(
-        campaign(r),
-        r.get(PREFABS),
-        &r.get(DOC_LOADED).content,
-    );
+    let (findings, binding) =
+        crate::compiler::authored::content::check(campaign(r), r.get(PREFABS), r.get(DOC_CONTENT));
     s.examined(binding.line());
     s.warn_all(findings);
     Ok(())
@@ -457,10 +456,9 @@ fn d_content(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0145 §2, §8: every condition's clauses (`DW1146` to `DW1158`); and
 /// the plays and trials that name the same offers (`DW0112`, `DW1164`).
 fn d_conditions(r: &Reads, s: &mut Sink) -> Verdict {
-    let (campaign, loaded) = (campaign(r), r.get(DOC_LOADED));
-    let offers =
-        crate::compiler::authored::content::offers(campaign, r.get(PREFABS), &loaded.content);
-    let (findings, binding) = crate::compiler::condition::check(campaign, &offers, &loaded.content);
+    let (campaign, content) = (campaign(r), r.get(DOC_CONTENT));
+    let offers = crate::compiler::authored::content::offers(campaign, r.get(PREFABS), content);
+    let (findings, binding) = crate::compiler::condition::check(campaign, &offers, content);
     s.examined(binding.line());
     s.warn_all(findings);
     // spec-0147 §2.1, §8: every place and body a play's steps name resolves
@@ -477,7 +475,7 @@ fn d_conditions(r: &Reads, s: &mut Sink) -> Verdict {
 fn d_text_fits(r: &Reads, s: &mut Sink) -> Verdict {
     s.warn_all(crate::compiler::textfit::check_text_fits(
         campaign(r),
-        r.kept(DOC_SIDECARS),
+        &sidecars(r),
     ));
     Ok(())
 }
@@ -487,7 +485,7 @@ fn d_text_fits(r: &Reads, s: &mut Sink) -> Verdict {
 fn d_option_labels(r: &Reads, s: &mut Sink) -> Verdict {
     s.warn_all(crate::compiler::textfit::check_option_labels(
         campaign(r),
-        r.kept(DOC_SIDECARS),
+        &sidecars(r),
     ));
     Ok(())
 }
@@ -496,7 +494,7 @@ fn d_option_labels(r: &Reads, s: &mut Sink) -> Verdict {
 /// (`DW0330`, advisory), in the English and every declared sidecar.
 fn d_book_pages(r: &Reads, s: &mut Sink) -> Verdict {
     let (findings, measured) =
-        crate::compiler::textfit::check_book_pages(campaign(r), r.kept(DOC_SIDECARS));
+        crate::compiler::textfit::check_book_pages(campaign(r), &sidecars(r));
     let widest = measured.iter().map(|m| m.2).max().unwrap_or(0);
     s.examined(format!(
         "journal pages: {} page(s) measured over the source and every declared language, the \
@@ -514,7 +512,7 @@ fn d_book_pages(r: &Reads, s: &mut Sink) -> Verdict {
 fn d_questions(r: &Reads, s: &mut Sink) -> Verdict {
     s.warn_all(crate::compiler::telling::check_questions(
         campaign(r),
-        r.kept(DOC_SIDECARS),
+        &sidecars(r),
     ));
     Ok(())
 }
@@ -762,8 +760,7 @@ fn d_names_told(r: &Reads, s: &mut Sink) -> Verdict {
 /// `DW1060` (spec-0118 §6.4): a hidden way's secret is told by the shot that
 /// shows it and by no string before it, in English and every sidecar.
 fn d_secrets(r: &Reads, s: &mut Sink) -> Verdict {
-    let (findings, binding) =
-        crate::compiler::telling::check_secrets(campaign(r), r.kept(DOC_SIDECARS));
+    let (findings, binding) = crate::compiler::telling::check_secrets(campaign(r), &sidecars(r));
     s.examined(binding.line());
     s.warn_all(findings);
     Ok(())
@@ -784,7 +781,7 @@ fn d_presence(r: &Reads, s: &mut Sink) -> Verdict {
 /// effects can reach.
 fn d_design(r: &Reads, s: &mut Sink) -> Verdict {
     let (findings, binding, _) =
-        crate::compiler::design::check(campaign(r), &r.get(DOC_LOADED).design_files);
+        crate::compiler::design::check(campaign(r), r.get(DOC_DESIGN_FILES));
     s.examined(binding.line());
     s.warn_all(findings);
     Ok(())

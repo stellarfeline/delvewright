@@ -65,7 +65,7 @@ pub(super) fn rows(c: &Campaign) -> Vec<GatedFlag> {
 }
 
 /// What a step of a path waits on a stated condition for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Owed {
     /// A `when` objective, by id: its own step.
     Objective(String),
@@ -112,24 +112,26 @@ pub struct PlayDebts {
 
 /// One item a play's step names, and the supply that answered it
 /// (spec-0147 §5.4).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ItemSupply {
     /// The play's step, from 0.
     pub step: usize,
     /// The field the item is written in: `with` or `item`.
-    pub field: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub field: crate::compiler::check::statics::Name,
     /// The item, namespaced.
     pub item: String,
     /// The kind of supply, as the binding line counts it: `kit`,
     /// `collect`, `drop`, `give-item` or `yields`.
-    pub source: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub source: crate::compiler::check::statics::Name,
     /// The supply, in words: a kit, a `collect`, a wave's drop, a
     /// `give-item` at its pointer, a `yields` at its step.
     pub from: String,
 }
 
 /// The items one play a path performs reads, each with its supply.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PlaySupply {
     /// Index into [`Playthrough::steps`] of the step it is performed in front
     /// of.

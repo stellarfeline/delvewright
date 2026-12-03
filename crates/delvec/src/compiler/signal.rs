@@ -728,7 +728,7 @@ pub fn at_door_pieces(
 pub type BoundedLine = (String, String, Option<String>);
 
 /// What [`emitted_coverage`] enumerated over an emitted tree.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EmittedCoverage {
     /// Vanilla function lines read.
     pub lines: usize,
@@ -739,7 +739,8 @@ pub struct EmittedCoverage {
     pub covered: usize,
     /// Of which excluded, by reason: the reason and the count, in reason
     /// order.
-    pub excluded: BTreeMap<&'static str, usize>,
+    #[serde(deserialize_with = "crate::compiler::check::statics::map")]
+    pub excluded: BTreeMap<crate::compiler::check::statics::Name, usize>,
     /// Lines that lay a block the model does not hold possible: the file,
     /// the line and the first such cell.
     pub uncovered: Vec<(String, String, [i32; 3])>,

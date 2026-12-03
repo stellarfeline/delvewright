@@ -15,7 +15,7 @@ use super::*;
 /// attaches it to the [`Campaign`] (`Campaign::heightmap`), and everything here
 /// reads that. Grey values only, row-major over `z` then `x`, so
 /// `grey[pz * width + px]` is column `(region.min.x + px, region.min.z + pz)`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum HeightmapRead {
     /// The decoded image.
     Read {
@@ -38,7 +38,7 @@ pub enum HeightmapRead {
 }
 
 /// The fill, resolved: what the whole holds wherever no place claims a cell.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Ground {
     kind: GroundKind,
     region_min: [i64; 3],
@@ -48,7 +48,7 @@ pub struct Ground {
     grade: Option<Box<super::grade::Grade>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 enum GroundKind {
     /// No plan, or a plan whose fill does not parse — nothing is written.
     None,
@@ -97,7 +97,7 @@ fn patch_reading(seed: u64, p: &Patch, x: i64, z: i64) -> u32 {
     u32::try_from((top * (1000 - ez) + bot * ez) / 1_000_000).unwrap_or(0)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 enum Tops {
     /// One surface `y` everywhere.
     Flat(i64),

@@ -141,7 +141,7 @@ delvewright_dsl::dw_code! {
 pub const MODEL_MARGIN: f64 = 0.2;
 
 /// Where a body volume comes from, for the diagnostic text.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 enum Where {
     /// The body stands here from its summon: a stage-2 NPC's `anchor`, or a
     /// stage-5 actor's spawn `anchor`.
@@ -165,7 +165,7 @@ enum Where {
 }
 
 /// One body volume to prove clear: an entity of known dims at a known position.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 struct Volume {
     /// The declaring id (`actor/polyphemus-walker`).
     id: String,

@@ -5,7 +5,7 @@ use super::*;
 /// A resolved `begin-stealth` beat (DSL v0.6, spec-0014), collected in
 /// deterministic content order; its `index` (1-based) is the active-session id
 /// written to `#stealth dw.sys` (0 = inactive).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct StealthBeat {
     /// Stable content-ordered session id (1-based).
     pub index: usize,

@@ -179,7 +179,7 @@ pub struct Stats {
 /// origin, because that is what a structure template's metadata means by a
 /// position — and because it keeps the ADR-0006 promise that moving the box
 /// moves nothing in the output.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Anchor {
     /// Local cell `[x, y, z]`.
     pub pos: [i32; 3],

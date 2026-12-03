@@ -52,6 +52,16 @@ pub fn default_dir(dir: PathBuf) {
     let _ = DEFAULT.set(dir);
 }
 
+/// Set when this run reads no bank and writes every one back ([`cold`]).
+static COLD: OnceLock<()> = OnceLock::new();
+
+/// Read no bank this run; every bank it grows is still written back, over
+/// what the directory held. A process-wide cell read outside a check's reads:
+/// it changes how long a closure takes and never its answer.
+pub fn cold() {
+    let _ = COLD.set(());
+}
+
 /// The directory, and the running executable's sha256, when the cache is on.
 fn root() -> Option<&'static (PathBuf, [u8; 32])> {
     static ROOT: OnceLock<Option<(PathBuf, [u8; 32])>> = OnceLock::new();
@@ -113,6 +123,9 @@ fn reclaim_others() {
 /// where the cache is off, the file is absent, or it does not decode — and
 /// then whatever `put` was handed before the failure is not the bank's.
 pub(super) fn load(key: &str, put: &mut dyn FnMut(Section)) -> bool {
+    if COLD.get().is_some() {
+        return false;
+    }
     let Some(path) = file_of(key) else {
         return false;
     };
@@ -336,6 +349,7 @@ fn write_to(
 }
 
 /// The reader of the format; [`super::chunks`] reads its records with it too.
+#[derive(serde::Serialize)]
 pub(super) struct Dec<'a> {
     pub(super) b: &'a [u8],
     pub(super) at: usize,

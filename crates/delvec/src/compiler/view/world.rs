@@ -161,7 +161,7 @@ impl Ground {
 /// key order and two writes agree (ADR-0006); a compound taken from a decoded
 /// template ([`Nbt::from_value`]) is sorted by key, since its source is a hash
 /// map.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub enum Nbt {
     Byte(i8),
     Short(i16),

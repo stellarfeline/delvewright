@@ -28,9 +28,9 @@ pub(super) const BIOME_MAP: FactId<crate::compiler::horizon::BiomeMap> = FactId:
 pub(super) const PRISTINE: FactId<crate::compiler::assembled::Assembled> = FactId::new("pristine");
 /// The edit replay's world after the batch just laid.
 pub(super) const EDIT_WORLD: FactId<crate::compiler::assembled::Assembled> =
-    FactId::new("edit-world");
+    FactId::varying("edit-world");
 /// The edit batch just laid.
-pub(super) const EDIT_LAID: FactId<crate::compiler::edit::Laid> = FactId::new("edit-laid");
+pub(super) const EDIT_LAID: FactId<crate::compiler::edit::Laid> = FactId::varying("edit-laid");
 /// The edit replay, done.
 pub(super) const EDIT_REPLAY: FactId<Option<crate::compiler::edit::EditReplay>> =
     FactId::new("edit-replay");
@@ -52,7 +52,11 @@ pub(super) const LIT: FactId<crate::compiler::light::Lit> = FactId::new("lit");
 /// The fixtures the pass placed.
 pub(super) const PLACEMENTS: FactId<Vec<crate::compiler::light::Placement>> =
     FactId::new("placements");
-/// The world every route is walked in.
+/// The world the holders' stance pass walked, before the respawn seats join
+/// it: a fact of its own, since the seated world is another value.
+pub(super) const WORLD_UNSEATED: FactId<crate::compiler::nav::World> =
+    FactId::new("world-unseated");
+/// The world every route is walked in, its respawn seats joined.
 pub(super) const WORLD: FactId<crate::compiler::nav::World> = FactId::new("world");
 /// Each entry atom, judged against the world as assembled.
 pub(super) const ENTRY_JUDGED: FactId<Vec<crate::compiler::entry::Judged>> =
@@ -110,6 +114,24 @@ pub(super) const HOLDER_STANCES: FactId<Vec<crate::compiler::holders::Stance>> =
     FactId::new("holder-stances");
 /// How many frame cells a solid body the content makes may stand in.
 pub(super) const FRAME_COUNT: FactId<usize> = FactId::new("frame-count");
+// ------------------------------------------------------- demanded facts
+
+/// **Where a body can be from every anchor the party starts at**: the reach
+/// closure of the world handed as [`WORLD`], rooted at the plan's anchor
+/// starts. A demanded fact (spec-0151 §10.7): derived when a check that runs
+/// asks for it, once per world in a build, and shown to stand by its own
+/// trace.
+pub(super) static PARTY_REACH: crate::compiler::check::Demand<BTreeSet<[i32; 3]>> =
+    crate::compiler::check::Demand {
+        id: "party-reach",
+        derive: party_reach,
+    };
+
+fn party_reach(r: &crate::compiler::check::Reads<'_, '_>) -> BTreeSet<[i32; 3]> {
+    r.get(WORLD)
+        .body_region_rooted(&crate::compiler::edit::anchor_starts(r.plan()))
+}
+
 /// The derivations' shortfalls a check refuses.
 pub(super) use crate::compiler::check::SHORTFALLS;
 
@@ -218,16 +240,17 @@ pub(super) const DOC_ENCHANTMENTS: FactId<crate::compiler::authored::content::En
     FactId::new("enchantments");
 /// The pinned item and entity registries.
 pub(super) const DOC_REGISTRIES: FactId<super::DocRegistries> = FactId::new("registries");
-/// The campaign directory's files the document checks read.
-pub(super) const DOC_LOADED: FactId<crate::compiler::load::LoadedCampaign> = FactId::new("loaded");
+/// The raw l10n sidecars, language code to bytes.
+pub(super) const DOC_L10N: FactId<BTreeMap<String, Vec<u8>>> = FactId::new("l10n");
+/// The images `world.textures[]` rows name, campaign-relative path to bytes.
+pub(super) const DOC_TEXTURES: FactId<BTreeMap<String, Vec<u8>>> = FactId::new("textures");
+/// The mannequin skins, texture id to bytes.
+pub(super) const DOC_SKINS: FactId<BTreeMap<String, Vec<u8>>> = FactId::new("skins");
+/// The campaign's `content/`.
+pub(super) const DOC_CONTENT: FactId<crate::compiler::authored::content::Content> =
+    FactId::new("content");
+/// The approved reference images under `design/`.
+pub(super) const DOC_DESIGN_FILES: FactId<crate::compiler::design::DesignFiles> =
+    FactId::new("design-files");
 /// The directory the prefab library was read from.
 pub(super) const DOC_PREFABS_DIR: FactId<std::path::PathBuf> = FactId::new("prefabs-dir");
-/// The parsed l10n sidecars, kept by `document/l10n`.
-pub(super) const DOC_SIDECARS: FactId<BTreeMap<String, delvewright_dsl::L10nDoc>> =
-    FactId::new("kept:sidecars");
-/// The texture rows that resolved and the findings of those that did not, kept
-/// by `document/textures`.
-pub(super) const DOC_TEXTURE_ROWS: FactId<(
-    Vec<crate::compiler::textures::Resolved>,
-    Vec<crate::compiler::textures::Finding>,
-)> = FactId::new("kept:texture-rows");

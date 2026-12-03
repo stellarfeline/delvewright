@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use super::{LEDGER, canonical_sha, self_hash_holds};
 
 /// The ledger as read.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Ledger {
     /// Every row whose own hash holds, by play.
     rows: BTreeMap<String, Value>,

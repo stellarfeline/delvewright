@@ -51,6 +51,7 @@ delvewright_dsl::dw_code! {
 /// Cells the template does not mention are air: a vanilla structure template is
 /// sparse, and absent means nothing is there. Shared with
 /// [`crate::compiler::view::sight`], which stands a room camera by the same rule.
+#[derive(serde::Serialize)]
 pub struct Cells<'a> {
     size: [i32; 3],
     names: Vec<&'a str>,
@@ -113,7 +114,7 @@ impl Voxels for Cells<'_> {
 // ---------------------------------------------------------------------------
 
 /// One lump of floor the walk never entered.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Pocket {
     /// How many standable cells it holds.
     pub cells: usize,

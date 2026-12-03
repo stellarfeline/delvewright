@@ -124,7 +124,7 @@ delvewright_dsl::dw_code! {
 /// `critical-path.json`, formatted into the `tick` selector by
 /// [`ReachCompletion::selector_args`], and judged by [`judge_reach_completion`]
 /// below — three readers of one value, none of them re-deriving it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ReachCompletion {
     /// An axis-aligned block region about the anchor cell, inclusive
     /// corners. Emitted as `x=<lo.x>,dx=<hi.x-lo.x>,…`, and vanilla's `dx=n`
@@ -163,7 +163,7 @@ pub fn reach_completion(pos: [i32; 3], radius: u32) -> ReachCompletion {
 ///   performs the step and which the path never performs — a body inside fires
 ///   it, and the world played is no longer the one planned. Its firing volume
 ///   is carried as the boxes [`trigger_keep_out`] covers it with.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KeepOut {
     /// The act whose volume this is: an objective id or a trigger id.
     pub act: String,
@@ -175,7 +175,7 @@ pub struct KeepOut {
 }
 
 /// Which kind of act a [`KeepOut`] belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum KeepOutBy {
     /// An armed `reach` objective, due later.
     Objective,

@@ -23,7 +23,7 @@ const ACTS_TSV: &str = include_str!("../data/dispenser-acts-1.21.11.tsv");
 pub const PROJECTILE_BEHAVIOUR: &str = "net.minecraft.core.dispenser.ProjectileDispenseBehavior";
 
 /// One item's row: what the dispenser does with it, and its command form.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DispenserAct {
     /// The item id (`minecraft:arrow`).
     pub item: String,
@@ -45,7 +45,7 @@ impl DispenserAct {
 
 /// A sound the dispenser makes, as the pinned client plays the level event
 /// the server posts.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DispenserSound {
     /// The level event the server posts (`1002`, `1001`).
     pub event: u32,
@@ -60,7 +60,7 @@ pub struct DispenserSound {
 }
 
 /// The shot a dispenser fires a projectile with, read from the pinned jar.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct DispenserShot {
     /// How far along the facing from the dispenser's centre the projectile is
     /// placed.
@@ -77,6 +77,7 @@ pub struct DispenserShot {
     pub fail: DispenserSound,
 }
 
+#[derive(serde::Serialize)]
 struct Table {
     rows: BTreeMap<String, DispenserAct>,
     shot: DispenserShot,

@@ -38,7 +38,7 @@
 //! primary present, one line; primary absent, the secondary fires per item as
 //! before.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// **Which exit status a hard failure carrying this code ends the run with.**
 ///
@@ -186,7 +186,7 @@ impl PartialEq<&str> for DwCode {
 }
 
 /// Diagnostic severity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     /// A hard rejection.
@@ -202,7 +202,7 @@ pub enum Severity {
 /// One diagnostic, serialized as one JSON object per line by `delvec --json`.
 ///
 /// Field order matches spec-0002: `code`, `severity`, `stage`, `path`, `message`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
     /// Stable machine code, e.g. `DW0101`.
     pub code: String,
@@ -360,7 +360,7 @@ impl Serialize for Kind {
 /// **The claim a `Claim` code rests on**: one of ADR-0041 §1's ten, or
 /// `Declared` for an intent a field of a document states (a `lighting`
 /// declaration, `"watch": "none"`, `learned: hidden`, a declared count).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum Claim {
     /// A place the story needs can be reached.
     Reachable,
@@ -409,7 +409,7 @@ impl Claim {
 /// creator can want held, in a phrase; a campaign that declares one turns every
 /// `Report` code naming it into a refusal. `None` is the report no intent can
 /// make refuse. An intent has at least one code, and none spans two families.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum Intent {
     /// The report no declaration can turn into a refusal.
     None,
