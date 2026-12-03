@@ -312,6 +312,10 @@ fn the_wither_twin_charges_up() {
         let case = dir.join(format!("case-{n}"));
         let _ = std::fs::remove_dir_all(&case);
         common::copy_dir_all(&campaign, &case);
+        // The case judges the twin's charge, not the gallery's craft: the
+        // intents the gallery declares are left out (spec-0151 §8), so a
+        // property a staged wither does not hold is a row and not a refusal.
+        common::outcome::declare_intents(&case, &[]);
         common::patch_file(&case.join("quests.json"), |v| {
             let mut a = json!({
                 "id": "actor/the-withered",
