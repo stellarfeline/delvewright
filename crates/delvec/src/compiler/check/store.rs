@@ -278,9 +278,7 @@ impl Store {
         all.insert(0, trace);
         all.truncate(8);
         let bytes = encode_demands(id, &all);
-        self.demands_loaded
-            .borrow_mut()
-            .insert(id.to_string(), all);
+        self.demands_loaded.borrow_mut().insert(id.to_string(), all);
         self.write(&self.file("demand", id), &bytes);
     }
 

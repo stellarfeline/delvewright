@@ -1281,7 +1281,9 @@ pub const CLIMBABLE_1_21_11: &[&str] = &[
 
 /// One of a block's six faces, in the order the face table spells them
 /// (`d u n s w e`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum Face {
     /// `-y`.
     Down,
@@ -2005,7 +2007,9 @@ const BLOCK_BEHAVIOUR_TSV: &str = include_str!("../data/block-behaviour-1.21.11.
 
 /// One of a player's inputs on a block (ADR-0041 §4.6), each the game's hooks
 /// the behaviour table measures it by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum PlayerInput {
     /// Use a block: `BlockBehaviour.useWithoutItem`, `useItemOn`.
     Use,
@@ -2084,7 +2088,9 @@ impl SetBy {
 }
 
 /// How a value an input set holds (spec-0148 §6.1, the `sets` column).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum Hold {
     /// It stands until an input sets it again.
     Stays,

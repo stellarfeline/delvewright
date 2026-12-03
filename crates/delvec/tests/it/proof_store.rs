@@ -120,10 +120,7 @@ struct Counts {
 }
 
 fn n(ledger: &Option<serde_json::Value>, key: &str) -> usize {
-    ledger
-        .as_ref()
-        .and_then(|l| l[key].as_u64())
-        .unwrap_or(0) as usize
+    ledger.as_ref().and_then(|l| l[key].as_u64()).unwrap_or(0) as usize
 }
 
 /// Build `campaign` cold, again, and again with its store deleted; hold the
@@ -192,14 +189,22 @@ fn three(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut Co
     }
     let checks = n(&first.ledger, "checks");
     assert!(checks > 0, "{name}: the cold build ran no check");
-    assert_eq!(n(&first.ledger, "kept"), 0, "{name}: a cold build kept a check");
+    assert_eq!(
+        n(&first.ledger, "kept"),
+        0,
+        "{name}: a cold build kept a check"
+    );
     assert_eq!(
         n(&second.ledger, "ran"),
         0,
         "{name}: the second build ran a check with nothing changed: {}",
         second.proofs.unwrap_or_default()
     );
-    assert_eq!(n(&second.ledger, "kept"), checks, "{name}: the second build's count");
+    assert_eq!(
+        n(&second.ledger, "kept"),
+        checks,
+        "{name}: the second build's count"
+    );
     assert_eq!(
         n(&third.ledger, "ran"),
         checks,
@@ -294,7 +299,128 @@ fn the_gallery_primary_builds_the_same_cold_kept_and_after_its_store_is_gone() {
 /// encodes by a function of its own, is not in the fingerprint as itself.
 /// Each row: the file, the attribute or impl, the item it stands on, and why
 /// the hole is not one a check can be kept across.
-const HOLES: &[(&str, &str, &str, &str)] = &[];
+const HOLES: &[(&str, &str, &str, &str)] = &[
+    (
+        "crates/dsl/src/celestial.rs",
+        "impl Serialize",
+        "impl Serialize for MoonPhase",
+        "a unit enum written as its variant's name: one name a variant, nothing left out",
+    ),
+    (
+        "crates/dsl/src/diagnostic.rs",
+        "impl Serialize",
+        "impl Serialize for DwCode",
+        "the code's id; its tier and kind are the one declaration's of that id",
+    ),
+    (
+        "crates/dsl/src/diagnostic.rs",
+        "impl Serialize",
+        "impl Serialize for Kind",
+        "the kind's name with its claim or intent: every field of every variant",
+    ),
+    (
+        "crates/dsl/src/world.rs",
+        "impl Serialize",
+        "impl Serialize for WorldTime",
+        "each variant as its keyword or its whole inner value: nothing left out",
+    ),
+    (
+        "crates/dsl/src/quest/mod.rs",
+        "skip_serializing",
+        "pub ambushes: Vec<Ambush>",
+        "a field of the campaign, which reaches a check only inside the plan; the plan's fingerprint carries the input documents and the build language the campaign is derived from (`Checks::plan_basis`)",
+    ),
+    (
+        "crates/dsl/src/quest/mod.rs",
+        "skip",
+        "pub ambushes_expanded: bool",
+        "a field of the campaign, which reaches a check only inside the plan; the plan's fingerprint carries the input documents and the build language the campaign is derived from (`Checks::plan_basis`)",
+    ),
+    (
+        "crates/dsl/src/quest/verb.rs",
+        "skip",
+        "read: Vec<QuestEffect>",
+        "a field of the campaign, which reaches a check only inside the plan; the plan's fingerprint carries the input documents and the build language the campaign is derived from (`Checks::plan_basis`)",
+    ),
+    (
+        "crates/dsl/src/siteplan/mod.rs",
+        "serialize_with = \"whole_as_integer\"",
+        "pub eye: [f64; 3]",
+        "every coordinate, in its shortest round-trip spelling: nothing left out",
+    ),
+    (
+        "crates/dsl/src/siteplan/mod.rs",
+        "serialize_with = \"whole_as_integer\"",
+        "pub look_at: [f64; 3]",
+        "every coordinate, in its shortest round-trip spelling: nothing left out",
+    ),
+    (
+        "crates/delvec/src/grammar/block.rs",
+        "impl Serialize",
+        "impl Serialize for BlockState",
+        "the block state's canonical text, its id and every property",
+    ),
+    (
+        "crates/delvec/src/grammar/gates.rs",
+        "skip",
+        "pub stranded_sheltered: BTreeSet<[i32; 3]>",
+        "a field of a grammar program's gate report, which no fact a check reads holds",
+    ),
+    (
+        "crates/delvec/src/schem/nbt.rs",
+        "impl Serialize",
+        "impl Serialize for Nbt",
+        "the tag tree whole, as the NBT it is",
+    ),
+    (
+        "crates/delvec/src/compiler/cellset.rs",
+        "impl Serialize",
+        "impl<V: Copy + Eq + serde::Serialize> serde::Serialize for CellMap<V>",
+        "every (cell, value) the map holds, in cell order: the contents, never the shared storage",
+    ),
+    (
+        "crates/delvec/src/compiler/cellset.rs",
+        "impl Serialize",
+        "impl serde::Serialize for CellSet",
+        "every cell the set holds, in cell order: the contents, never the shared storage",
+    ),
+    (
+        "crates/delvec/src/compiler/light.rs",
+        "skip",
+        "pub prior: Option<std::sync::Arc<crate::compiler::nav::Reach>>",
+        "the survey's own reach closure, derived from the world and the plan's starts; the only check that reads `lit`, `build/darkness`, reads the plan and `assembled` it is derived from, and the closure's standing cells are `cells`, which the fingerprint carries",
+    ),
+    (
+        "crates/delvec/src/compiler/light.rs",
+        "skip",
+        "pub reach: std::sync::Arc<crate::compiler::nav::Reach>",
+        "the survey's own reach closure, derived from the world and the plan's starts; the only check that reads `lit`, `build/darkness`, reads the plan and `assembled` it is derived from, and the closure's standing cells are `cells`, which the fingerprint carries",
+    ),
+    (
+        "crates/delvec/src/compiler/sections.rs",
+        "impl Serialize",
+        "impl<V: Copy + Eq + serde::Serialize> serde::Serialize for SectionMap<V>",
+        "every (cell, value) the map holds, in cell order: the contents, never the sections and scratch records that hold them",
+    ),
+    (
+        "crates/delvec/src/compiler/view/viewer/resources.rs",
+        "skip",
+        "pub opaque: bool",
+        "a field of the viewer's texture atlas, which no fact a check reads holds",
+    ),
+    (
+        "crates/delvec/src/compiler/view/viewer/resources.rs",
+        "skip",
+        "pub translucent: bool",
+        "a field of the viewer's texture atlas, which no fact a check reads holds",
+    ),
+    (
+        "crates/delvec/src/compiler/nav/world/mod.rs",
+        "skip",
+        "pub(in crate::compiler::nav) fingerprint: std::sync::OnceLock<[u8; 32]>",
+        "a memo of the world's own content digest, computed from the other fields",
+    ),
+];
 
 /// Every place under `crates/*/src` where the derive is told to leave a field
 /// out or to encode it by hand, and every hand-written `Serialize`.
@@ -378,7 +504,10 @@ fn every_hole_in_a_fingerprint_is_listed_with_its_reason() {
     let listed: Vec<(String, String, String)> = HOLES
         .iter()
         .map(|(f, h, i, why)| {
-            assert!(!why.trim().is_empty(), "{f}: `{i}` is listed with no reason");
+            assert!(
+                !why.trim().is_empty(),
+                "{f}: `{i}` is listed with no reason"
+            );
             (f.to_string(), h.to_string(), i.to_string())
         })
         .collect();
@@ -394,5 +523,8 @@ fn every_hole_in_a_fingerprint_is_listed_with_its_reason() {
         "a field the fingerprint leaves out is not listed with its reason \
          (tests/it/proof_store.rs HOLES): {unlisted:#?}"
     );
-    assert!(stale.is_empty(), "a listed hole the tree no longer has: {stale:#?}");
+    assert!(
+        stale.is_empty(),
+        "a listed hole the tree no longer has: {stale:#?}"
+    );
 }

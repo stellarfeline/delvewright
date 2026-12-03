@@ -496,6 +496,12 @@ fn emit_all(
     use checks::*;
     use facts::*;
     let mut bench = Checks::new(mode, bench::REGISTRY).with_store(store);
+    if store.is_some() {
+        bench.plan_basis(crate::compiler::check::fingerprint::of(&(
+            input_bytes,
+            language,
+        )));
+    }
     // What the plan could not derive (spec-0151 §3): refused first, as the
     // plan's own refusals are; a look build counts them.
     let plan_short = plan_shortfalls(&plan.shortfalls);

@@ -1449,7 +1449,10 @@ fn write_proof_ledger(
         let _ = std::fs::create_dir_all(parent);
     }
     if let Err(e) = std::fs::write(&path, bytes) {
-        eprintln!("note: the proof ledger was not written to {}: {e}", path.display());
+        eprintln!(
+            "note: the proof ledger was not written to {}: {e}",
+            path.display()
+        );
     }
     eprintln!("{}", store.line());
 }

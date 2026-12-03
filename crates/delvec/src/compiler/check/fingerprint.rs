@@ -453,7 +453,13 @@ mod tests {
             })
         );
         assert_ne!(of(&a), of(&A { x: 1, y: None }));
-        assert_ne!(of(&a), of(&A { x: 2, y: Some("a".into()) }));
+        assert_ne!(
+            of(&a),
+            of(&A {
+                x: 2,
+                y: Some("a".into())
+            })
+        );
         // The struct's name is part of its print.
         assert_ne!(
             of(&a),

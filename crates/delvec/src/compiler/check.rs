@@ -519,6 +519,7 @@ struct Lent<'b> {
     printing: bool,
     prints: &'b RefCell<HashMap<&'static str, Print>>,
     plan_id: &'static str,
+    plan_basis: Option<Print>,
     kept: &'b Kept,
     memos: &'b RefCell<Vec<Memo>>,
     store: Option<&'b Store>,
@@ -580,6 +581,7 @@ impl<'f, 'c> Reads<'f, 'c> {
                 printing: l.printing,
                 prints: l.prints,
                 plan_id: l.plan_id,
+                plan_basis: l.plan_basis,
                 kept: l.kept,
                 memos: l.memos,
                 store: l.store,
@@ -625,7 +627,8 @@ impl<'f, 'c> Reads<'f, 'c> {
     }
 
     fn plan_print(&self, plan: &Plan<'c>) -> Print {
-        self.print_by(self.plan_id(), false, || fingerprint::of(plan))
+        let basis = self.lent.as_ref().and_then(|l| l.plan_basis);
+        self.print_by(self.plan_id(), false, || fingerprint::of(&(basis, plan)))
     }
 
     fn note(&self, id: &str, print: impl FnOnce() -> Option<Print>) {
@@ -703,9 +706,10 @@ impl<'f, 'c> Reads<'f, 'c> {
                 .encoded
                 .as_ref()
                 .expect("a kept value with no value has its encoding");
-            Box::new(ron::from_str::<I::Value>(encoded).unwrap_or_else(|e| {
-                panic!("the kept value `{name}` does not decode: {e}")
-            }))
+            Box::new(
+                ron::from_str::<I::Value>(encoded)
+                    .unwrap_or_else(|e| panic!("the kept value `{name}` does not decode: {e}")),
+            )
         });
         v.downcast_ref::<I::Value>()
             .unwrap_or_else(|| panic!("a check asked for `{name}` as another type"))
@@ -788,11 +792,11 @@ impl<'f, 'c> Reads<'f, 'c> {
             if memo.is_some() {
                 return Some(memo);
             }
-            let stood = lent.store?.demand_traces(d).into_iter().find(|t| {
-                t.reads
-                    .iter()
-                    .all(|r| self.current(&r.id) == Some(r.print))
-            })?;
+            let stood = lent
+                .store?
+                .demand_traces(d)
+                .into_iter()
+                .find(|t| t.reads.iter().all(|r| self.current(&r.id) == Some(r.print)))?;
             return Some(Some(stood.print));
         }
         let lent = self.lent.as_ref()?;
@@ -1008,6 +1012,7 @@ pub struct Checks<'s> {
     runs: BTreeMap<&'static str, usize>,
     prints: RefCell<HashMap<&'static str, Print>>,
     plan_id: &'static str,
+    plan_basis: Option<Print>,
     memos: RefCell<Vec<Memo>>,
 }
 
@@ -1038,6 +1043,7 @@ impl Checks<'static> {
             runs: BTreeMap::new(),
             prints: RefCell::new(HashMap::new()),
             plan_id: PLAN,
+            plan_basis: None,
             memos: RefCell::new(Vec::new()),
         }
     }
@@ -1051,9 +1057,24 @@ impl<'s> Checks<'s> {
         's: 't,
     {
         Checks {
-            store: if self.mode == Mode::Proven { store } else { None },
+            store: if self.mode == Mode::Proven {
+                store
+            } else {
+                None
+            },
             ..self
         }
+    }
+
+    /// **What the plan is derived from, beside itself**: the fingerprint of
+    /// the input documents and the build language, which the plan's
+    /// fingerprint carries with its own. The campaign the plan holds is
+    /// parsed from those documents, and a field of the campaign the
+    /// document's own `Serialize` leaves out (a field written by the
+    /// compiler, an authored list kept only for attribution) still moves the
+    /// plan's fingerprint through them (spec-0151 §15.2).
+    pub fn plan_basis(&mut self, basis: Print) {
+        self.plan_basis = Some(basis);
     }
 
     /// **The plan of a new stage**: from here on the checks read the plan
@@ -1124,6 +1145,7 @@ impl<'s> Checks<'s> {
                 printing: store.is_some(),
                 prints: &self.prints,
                 plan_id: self.plan_id,
+                plan_basis: self.plan_basis,
                 kept: &self.kept,
                 memos: &self.memos,
                 store,
@@ -1592,6 +1614,7 @@ mod tests {
             findings: &mut findings,
             late: &mut late,
             kept: Vec::new(),
+            record: None,
         };
         let mut player = BuildOutput::new();
         player.insert("datapack/f.mcfunction".to_string(), b"say a\n".to_vec());
