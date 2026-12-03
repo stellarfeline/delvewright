@@ -305,7 +305,7 @@ impl HolderRow {
 }
 
 /// The census of one build.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Census {
     /// Every holder, in cell order (a container before an entity at one cell).
     pub rows: Vec<HolderRow>,

@@ -1686,7 +1686,7 @@ pub fn subject<'a>(plan: &'a Plan<'a>, p: &Placed<'a>) -> Subject<'a> {
 
 /// What the assembly rules examined on one build (spec-0082 §5.6), printed on
 /// every build, zeroes included.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AssemblyBinding {
     /// Assemblies declared.
     pub declared: usize,

@@ -1116,7 +1116,7 @@ pub fn configurations_along(
 /// `critical-path.json` step positions, so the harness can key a leg by its
 /// destination); `cells` is the standable-cell polyline between their snapped floor
 /// endpoints, inclusive of both.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct LegRoute {
     /// The raw visited anchor the leg walks FROM (the previous critical position).
     pub from: [i32; 3],

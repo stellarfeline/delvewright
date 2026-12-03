@@ -58,7 +58,7 @@ pub struct CutsceneShotFrames {
 /// What [`check_cutscenes`] judged: how many shots, the frames of every shot a
 /// critical step fires, and the cutscenes no critical step fires, by where they
 /// are declared.
-#[derive(Debug, Clone, Default, serde::Serialize)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct CutsceneProof {
     pub judged: usize,
     pub frames: Vec<CutsceneShotFrames>,

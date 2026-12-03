@@ -1223,7 +1223,7 @@ impl Walk<'_, '_> {
 }
 
 /// The dialogue a player can read at one walk state ([`Walk::dialogue_on_screen`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DialogueOnScreen {
     /// `(npc, node id)` of every node whose text a right-click can bring up.
     pub nodes: BTreeSet<(String, String)>,
@@ -1399,7 +1399,6 @@ impl StateWalk {
 // ---------------------------------------------------------------------------
 
 /// The branch/flag flow model of a campaign.
-#[derive(serde::Serialize)]
 pub struct Flow<'a> {
     c: &'a Campaign,
     groups: Vec<ChoiceGroup>,

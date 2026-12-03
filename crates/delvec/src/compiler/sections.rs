@@ -62,7 +62,6 @@ const CELLS: usize = 4096;
 const NARROW_PALETTE: usize = 255;
 
 /// A cell→value map stored by section; see the module docs.
-#[derive(serde::Serialize)]
 pub struct SectionMap<V> {
     /// Sections by section coordinate `[sx, sy, sz]`, each holding at least
     /// one cell: a section emptied by removals is dropped.
@@ -75,7 +74,6 @@ pub struct SectionMap<V> {
 
 /// One section: a palette and one index per cell into it (`0`: absent;
 /// `i`: `palette[i - 1]`), the index array a paged holding.
-#[derive(serde::Serialize)]
 struct Section<V> {
     palette: Vec<V>,
     idx: Arc<Paged>,
@@ -107,7 +105,7 @@ impl<V: Clone> Section<V> {
 }
 
 /// A section's indices: one byte per cell while the palette fits, two after.
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone)]
 enum Idx {
     Narrow(Box<[u8; CELLS]>),
     Wide(Box<[u16; CELLS]>),
@@ -187,7 +185,6 @@ impl Idx {
 /// the stores' scratch file and read back when next asked. Every access goes
 /// through its lock, so a store's owner reading one cell and the budget
 /// giving the array up on another thread never see half an array.
-#[derive(serde::Serialize)]
 struct Paged {
     slot: Mutex<Slot>,
     /// The use clock ([`budget::tick`]) when the array was last asked for:
@@ -198,7 +195,6 @@ struct Paged {
     tally: Arc<Tally>,
 }
 
-#[derive(serde::Serialize)]
 enum Slot {
     /// Resident, with the region of the scratch file its record last lay in
     /// when it has one, the record's length, and whether the array still
@@ -234,7 +230,6 @@ enum Slot {
 /// bounded by the most arrays alive at once over every store — what the
 /// computed cost states from the stores (`compiler::cost`) — never by the
 /// give-ups a run made.
-#[derive(serde::Serialize)]
 struct Region {
     at: u64,
 }
@@ -366,7 +361,7 @@ fn here() -> (u64, u64) {
 /// it, never over another thread's; and a store that held an array under a
 /// test's budget is given up by that relief alone, never by another thread's
 /// relief over every store.
-#[derive(Default, serde::Serialize)]
+#[derive(Default)]
 struct Tally {
     /// Bytes of this store's arrays resident now.
     held: AtomicUsize,
@@ -464,7 +459,6 @@ const SAMPLE: u64 = 64;
 
 /// The one structure the budget asks: every store's paged arrays, weakly
 /// ([`Listed`]).
-#[derive(serde::Serialize)]
 struct Store {
     pages: Mutex<Vec<Listed>>,
 }
@@ -477,7 +471,6 @@ struct Store {
 /// holds another's array, which, were that reference the last, would drop
 /// the array on the relieving thread and free its region into that thread's
 /// list.
-#[derive(serde::Serialize)]
 struct Listed {
     fenced: bool,
     /// The address of the array's [`Tally`]: unique among live arrays, since
@@ -1324,6 +1317,16 @@ impl<'a, V: Copy + Eq> IntoIterator for &'a SectionMap<V> {
     }
 }
 
+/// A map serializes as what it holds — every `(cell, value)` in cell order,
+/// as serde writes a `BTreeMap` — and never as the sections, palettes and
+/// scratch-file records it holds them in: two maps that hold the same are
+/// one value to a fingerprint (spec-0151 §10.2).
+impl<V: Copy + Eq + serde::Serialize> serde::Serialize for SectionMap<V> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(self.iter())
+    }
+}
+
 impl<V: Copy + Eq> PartialEq for SectionMap<V> {
     fn eq(&self, other: &Self) -> bool {
         self.len == other.len && self.iter().eq(other.iter())
@@ -1345,7 +1348,7 @@ type Col<'a, V> = (Cell, &'a Section<V>, Arc<Idx>, usize, usize);
 /// The sections of one section-`x` slab, in `(sy, sz)` order, with the local
 /// ranges the iterator's box clips each to and each one's index array pinned
 /// for the walk.
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone)]
 struct Slab<'a, V> {
     /// `(section key, section, its pinned index array, lz0, lz1)`, in
     /// `(sy, sz)` order.

@@ -97,7 +97,7 @@ impl GrantReach {
 }
 
 /// What the proof examined over the whole campaign.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BlindReach {
     /// One row per blinding grant, in root-walk order.
     pub grants: Vec<GrantReach>,

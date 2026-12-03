@@ -117,7 +117,7 @@ delvewright_dsl::dw_code! {
 }
 
 /// The binding ledger for the teleport proof.
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct TeleportGate {
     /// `teleport` effects the campaign declared, at every nesting depth, of a
     /// box or of the party.

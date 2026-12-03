@@ -419,7 +419,7 @@ impl BodyAnswer<'_> {
 // ---------------------------------------------------------------------------
 
 /// What `DW1055` found, over every body the campaign declares.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AnswerBinding {
     /// `B`: every body declared (the denominator).
     pub bodies: usize,

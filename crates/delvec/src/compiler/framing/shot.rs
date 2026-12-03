@@ -524,7 +524,7 @@ pub struct CutsceneRecord {
 }
 
 /// Every judged cutscene, plus what the assemblies' `view_range` reads from it.
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct ShotLedger {
     /// The cutscenes, in emission order.
     pub cutscenes: Vec<CutsceneRecord>,

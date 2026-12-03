@@ -20,7 +20,7 @@ use crate::compiler::plan::Plan;
 
 /// One runtime write a cell may receive: the inclusive box, the block it lays,
 /// and what to call it in a message.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Write {
     /// The inclusive world box (any corner order).
     pub region: ([i32; 3], [i32; 3]),
@@ -107,7 +107,6 @@ pub fn runtime_clears(plan: &Plan) -> Vec<Write> {
 /// One runtime write as [`each_write`] hands it: its box, the block it lays
 /// (`None` where it lays none), whether it empties its box, and its words,
 /// made only when asked.
-#[derive(serde::Serialize)]
 struct Seen<'a> {
     region: ([i32; 3], [i32; 3]),
     block: Option<&'a str>,

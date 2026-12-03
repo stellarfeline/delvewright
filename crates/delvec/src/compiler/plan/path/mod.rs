@@ -41,7 +41,7 @@ pub const STEP_REACH: f64 = 1.5;
 /// it a step could only be checked positionally — arriving somewhere is not
 /// completing anything — which is how a run once passed 22/22 on a path whose
 /// campaign had in fact completed at step 12.
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub enum Step {
     /// Select a class by chatting `command`.
     SelectClass {
@@ -1164,7 +1164,7 @@ pub enum Exported {
 }
 
 /// An exported path's entries, in the order `critical-path.json` carries them.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ExportedLayout {
     pub entries: Vec<Exported>,
 }

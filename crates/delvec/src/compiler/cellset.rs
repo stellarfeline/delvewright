@@ -23,7 +23,6 @@ use crate::compiler::sections::SectionMap;
 type Cell = [i32; 3];
 
 /// A cell→value map whose bulk is shared between copies; see the module docs.
-#[derive(serde::Serialize)]
 pub struct CellMap<V> {
     /// The shared map, the section store of ADR-0037 §1. Never mutated once
     /// shared.
@@ -222,7 +221,24 @@ impl<'a, V: Copy + Eq> Iterator for Iter<'a, V> {
 /// otherwise. Either way it iterates in cell order: a bit's index within the
 /// box is `((x - x0) * ny + (y - y0)) * nz + (z - z0)`, which orders cells
 /// exactly as `[i32; 3]` compares.
-#[derive(Debug, Clone, serde::Serialize)]
+/// A map serializes as what it holds — every `(cell, value)` in cell order —
+/// and never as its shared base and this copy's edits: two copies that hold
+/// the same are one value to a fingerprint (spec-0151 §10.2).
+impl<V: Copy + Eq + serde::Serialize> serde::Serialize for CellMap<V> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(self.iter())
+    }
+}
+
+/// A set serializes as the cells it holds, in cell order, as serde writes a
+/// `BTreeSet`.
+impl serde::Serialize for CellSet {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(self.iter())
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct CellSet {
     base: Arc<Base>,
     /// This copy's edits: `true` adds a cell `base` lacks, `false` removes one
@@ -232,7 +248,7 @@ pub struct CellSet {
 }
 
 /// The shared part of a [`CellSet`].
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug)]
 enum Base {
     Sparse(BTreeSet<Cell>),
     Dense(Bits),
@@ -244,7 +260,7 @@ enum Base {
 const DENSE_CELLS_PER_BIT: usize = 64;
 
 /// A bitset over an inclusive box.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug)]
 struct Bits {
     lo: Cell,
     /// Box extent along x, y, z.

@@ -93,7 +93,7 @@ const SECTOR: usize = 4096;
 /// such cell is air. Which cells a write reached is the assembled world's
 /// [`crate::compiler::assembled::Reached`], widened by the caller with what the
 /// configuration's own writes and the shipped setup writes reach.
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone)]
 pub struct Ground {
     /// The generator's block at a height, or `None` where it lays air.
     layer: Option<fn(i32) -> Option<&'static str>>,

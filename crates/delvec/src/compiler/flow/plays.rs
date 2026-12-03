@@ -129,7 +129,7 @@ pub struct ItemSupply {
 }
 
 /// The items one play a path performs reads, each with its supply.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PlaySupply {
     /// Index into [`Playthrough::steps`] of the step it is performed in front
     /// of.

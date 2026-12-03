@@ -144,7 +144,7 @@ pub struct FrameWorld {
 /// (`0..=critical_path.len()`) the index of its world and its own
 /// configuration — the one the proofs ask of a frame standing there, which
 /// may hold a write no world lays (an unforced fill).
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct FrameWorlds {
     pub worlds: Vec<FrameWorld>,
     pub per_arrival: Vec<usize>,

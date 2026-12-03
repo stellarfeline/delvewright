@@ -331,7 +331,7 @@ impl WatchRecord {
 }
 
 /// The binding the drawability proof states on every build.
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct WatchBinding {
     /// Cells in the walked population `P`.
     pub population: usize,

@@ -233,7 +233,7 @@ pub struct Way {
 
 /// One runtime write as a state: the region, what it leaves there (`None` =
 /// air) and the state in words.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StateWrite {
     /// The region's inclusive corners.
     pub region: ([i32; 3], [i32; 3]),
@@ -253,7 +253,6 @@ impl StateWrite {
 /// What the world holds for every state: the blocks as shipped, the fence
 /// gates authored open, every runtime write, and every gate region sealed at
 /// world load with its name.
-#[derive(serde::Serialize)]
 pub struct Ground<'a> {
     /// The blocks as shipped inside one inclusive box
     /// ([`crate::compiler::assembled::shipped_within`]): a judgement reads its

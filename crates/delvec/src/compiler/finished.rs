@@ -209,7 +209,7 @@ pub const CHECKS: &[&Check] = &[
 
 /// **The files of the finished tree a campaign's `content/` shipped**: path
 /// in the tree to the campaign-relative file it was read at.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Authored {
     files: BTreeMap<String, String>,
 }

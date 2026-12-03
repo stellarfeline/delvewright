@@ -417,7 +417,7 @@ pub const FORMS: &[&str] = &[
 /// **What the export wrote** (spec-0150 §9): per collapsed form, the steps
 /// that are that form; the plays performed; the inputs by kind; the presses
 /// asked of the click question (`DW1179`'s denominator).
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Binding {
     /// Paths written.
     pub paths: usize,

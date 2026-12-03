@@ -502,7 +502,7 @@ pub struct Resolved {
 /// **One performance of a play, proven** (spec-0147 §5): on which path, in
 /// front of which step, each of its steps resolved, where the party goes on
 /// from, and what the proofs counted.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Performance {
     /// The path's slug: `critical-path` or `world-<k>`.
     pub path: String,

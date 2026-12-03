@@ -87,7 +87,7 @@ delvewright_dsl::dw_code! {
 }
 
 /// The binding ledger for the lethal-volume proofs.
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct LethalGate {
     /// Volumes the campaign declared.
     pub declared: usize,
@@ -249,7 +249,7 @@ pub struct StagedRow {
 /// A volume that catches nothing prints its zero **beside the population**, so a
 /// pit whose keep-out lies wholly under the floor reads as *checked and clear*
 /// rather than as *unbound*: the denominator is what tells the two apart.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DangerVisibility {
     /// Resolved volumes — the denominator `N`.
     pub declared: usize,

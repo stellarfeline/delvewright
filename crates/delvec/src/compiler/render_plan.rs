@@ -236,7 +236,7 @@ fn spawn_of(plan: &Plan) -> Option<(String, [i32; 3], Option<String>)> {
 /// proven critical-path waypoint, looking the way the player walks. This is the
 /// tier that lets a vision review judge the scene as the player actually sees it —
 /// not from the overhead/orbit cameras of the other shot kinds.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PovShot {
     /// Stable shot id (`pov/leg{L}/wp{W}`).
     pub(crate) id: String,

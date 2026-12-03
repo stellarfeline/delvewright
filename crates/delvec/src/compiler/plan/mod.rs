@@ -708,7 +708,7 @@ delvewright_dsl::dw_code! {
 /// deterministic, so the same campaign rebuilds the same unlinked path and the
 /// keys mean the same steps. Empty for every campaign the walk proof routes
 /// without a link — which is what keeps those builds byte-identical.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LinkTakes {
     /// Leg end (unlinked step index) → the links taken on that leg, in the order
     /// taken, each `(index into Plan::links, stand cell)`. Each becomes a
