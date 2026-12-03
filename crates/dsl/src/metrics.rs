@@ -716,7 +716,7 @@ pub struct Datum {
 
 /// One entry's value. `untagged`, so the export reads as the number or object it
 /// is rather than as a wrapper a consumer has to unpick.
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum MetricValue {
     /// A count of cells, blocks or ticks.

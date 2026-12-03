@@ -734,7 +734,7 @@ pub static DECLARED: [Declared];
 
 /// One registered declaration: the code, the constant that names it, and the
 /// properties the code carries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Declared {
     /// The code string (`DW0944`).
     pub code: &'static str,
