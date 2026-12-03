@@ -52,7 +52,11 @@ pub(super) const LIT: FactId<crate::compiler::light::Lit> = FactId::new("lit");
 /// The fixtures the pass placed.
 pub(super) const PLACEMENTS: FactId<Vec<crate::compiler::light::Placement>> =
     FactId::new("placements");
-/// The world every route is walked in.
+/// The world the holders' stance pass walked, before the respawn seats join
+/// it: a fact of its own, since the seated world is another value.
+pub(super) const WORLD_UNSEATED: FactId<crate::compiler::nav::World> =
+    FactId::new("world-unseated");
+/// The world every route is walked in, its respawn seats joined.
 pub(super) const WORLD: FactId<crate::compiler::nav::World> = FactId::new("world");
 /// Each entry atom, judged against the world as assembled.
 pub(super) const ENTRY_JUDGED: FactId<Vec<crate::compiler::entry::Judged>> =

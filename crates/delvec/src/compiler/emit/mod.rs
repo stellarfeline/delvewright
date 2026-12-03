@@ -574,6 +574,7 @@ fn emit_all(
         }
     };
 
+    bench.plan_stage("plan@authored");
     // Stage-7 edit-script replay (spec-0017): the replay lays each batch, and
     // the bench judges each as it is laid (gravity, relight, walkability,
     // boundary safety — each failure names its batch). `None` for a campaign
@@ -608,6 +609,7 @@ fn emit_all(
         }
         None => plan,
     };
+    bench.plan_stage("plan@edited");
     // The one assembled world every pass below reads.
     let assembled: &crate::compiler::assembled::Assembled = match &edit_replay {
         Some(er) => &er.assembled,
@@ -647,6 +649,7 @@ fn emit_all(
         }
     };
     crate::compiler::notes::mark("closure: done");
+    bench.plan_stage("plan@framed");
 
     // spec-0111 §3.1: the holder entities the placed pieces carry, in world
     // space — read once off the template bytes and handed to every reader.
@@ -734,13 +737,17 @@ fn emit_all(
         plan.clone().with_stances(stances, clicks)
     };
     let plan = &stanced_plan;
+    bench.plan_stage("plan@stanced");
     // spec-0119: a harmless body says what it is (`DW1055`).
-    bench.run(&E_BODY_ANSWERS, Reads::of(plan).with(WORLD, &world))?;
+    bench.run(
+        &E_BODY_ANSWERS,
+        Reads::of(plan).with(WORLD_UNSEATED, &world),
+    )?;
     // What the camera reads in each carried place (spec-0080 §2.2).
     bench.run(
         &E_ATMOSPHERE_REACH,
         Reads::of(plan)
-            .with(WORLD, &world)
+            .with(WORLD_UNSEATED, &world)
             .with(BIOME_MAP, &biome_map),
     )?;
 
@@ -767,6 +774,7 @@ fn emit_all(
         }
     };
 
+    bench.plan_stage("plan@bodied");
     // ---- the links the route proof takes (spec-0083 §3.4) ----
     crate::compiler::notes::mark("links taken: start");
     let (relinked, links_short) = Derived::or(
@@ -776,11 +784,11 @@ fn emit_all(
     .split();
     bench.refuse_short(&E_LINKS, Reads::of(plan), &links_short)?;
     let plan: &Plan = relinked.as_ref().unwrap_or(plan);
+    bench.plan_stage("plan@relinked");
     // The respawn seats, derived over the final world for the plan every
     // proof below reads; a checkpoint with no safe cell beside it is a
     // shortfall (`DW0316`).
     let world = world.with_rest_seats(plan);
-    bench.moved(WORLD);
     let (seats, seats_short) = crate::compiler::nav::seats(plan, &world).split();
     bench.refuse_short(&E_SEATS, Reads::of(plan), &seats_short)?;
     // The inter-area crossings that exist only on a branch (`DW0494`).
@@ -817,6 +825,7 @@ fn emit_all(
         }
     };
     let plan = &seated_plan;
+    bench.plan_stage("plan@seated");
 
     // ---- spec-0082: the assemblies (`DW0936`–`DW0938`) ----
     crate::compiler::notes::mark("seats fixed; walked population: start");

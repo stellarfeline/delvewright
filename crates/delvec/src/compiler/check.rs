@@ -517,7 +517,8 @@ struct Memo {
 /// of fingerprints, the values kept and the facts demanded.
 struct Lent<'b> {
     printing: bool,
-    prints: &'b RefCell<HashMap<(&'static str, usize), Print>>,
+    prints: &'b RefCell<HashMap<&'static str, Print>>,
+    plan_id: &'static str,
     kept: &'b Kept,
     memos: &'b RefCell<Vec<Memo>>,
     store: Option<&'b Store>,
@@ -578,6 +579,7 @@ impl<'f, 'c> Reads<'f, 'c> {
             lent: self.lent.as_ref().map(|l| Lent {
                 printing: l.printing,
                 prints: l.prints,
+                plan_id: l.plan_id,
                 kept: l.kept,
                 memos: l.memos,
                 store: l.store,
@@ -593,46 +595,37 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// The fingerprint of a handed value, from the build's memory where the
     /// same fact at the same place was printed before.
     fn print_of(&self, name: &'static str, varies: bool, v: &dyn FactValue) -> Print {
-        let at = std::ptr::from_ref(v).cast::<()>() as usize;
-        self.print_at(name, varies, at, || v.print())
+        self.print_by(name, varies, || v.print())
     }
 
-    /// The fingerprint of the value at `at`, `print` taking it.
-    fn print_at(
-        &self,
-        name: &'static str,
-        varies: bool,
-        at: usize,
-        print: impl Fn() -> Print,
-    ) -> Print {
+    /// The fingerprint of the fact `name`, `print` taking it: taken once a
+    /// build. A fact is a derivation's result, which does not change once it
+    /// is handed to the bench, so its id names one value for the whole build;
+    /// a value that changes during the build is handed under an id of its own
+    /// (the plan of each stage, the world before its seats) or as a
+    /// [`FactId::varying`] fact, printed each time it is read.
+    fn print_by(&self, name: &'static str, varies: bool, print: impl Fn() -> Print) -> Print {
         let Some(lent) = &self.lent else {
             return print();
         };
         if varies {
             return print();
         }
-        if let Some(p) = lent.prints.borrow().get(&(name, at)).copied() {
-            // The memory is by place, and a place can hold another value once
-            // the first is gone: a build with debug assertions (every test's)
-            // prints again and stops on a difference, which names a fact to
-            // hand as `FactId::varying`.
-            if cfg!(debug_assertions) {
-                assert!(
-                    print() == p,
-                    "the fact `{name}` was handed at the place of an earlier value of it, and \
-                     differs from it: hand it as `FactId::varying`"
-                );
-            }
+        if let Some(p) = lent.prints.borrow().get(name).copied() {
             return p;
         }
         let p = print();
-        lent.prints.borrow_mut().insert((name, at), p);
+        lent.prints.borrow_mut().insert(name, p);
         p
     }
 
+    /// The id the plan is read under: the plan of the build's current stage.
+    fn plan_id(&self) -> &'static str {
+        self.lent.as_ref().map_or(PLAN, |l| l.plan_id)
+    }
+
     fn plan_print(&self, plan: &Plan<'c>) -> Print {
-        let at = std::ptr::from_ref(plan).cast::<()>() as usize;
-        self.print_at(PLAN, false, at, || fingerprint::of(plan))
+        self.print_by(self.plan_id(), false, || fingerprint::of(plan))
     }
 
     fn note(&self, id: &str, print: impl FnOnce() -> Option<Print>) {
@@ -655,7 +648,7 @@ impl<'f, 'c> Reads<'f, 'c> {
         let plan = self
             .plan
             .expect("a check asked for the plan, which the bench was not handed");
-        self.note(PLAN, || Some(self.plan_print(plan)));
+        self.note(self.plan_id(), || Some(self.plan_print(plan)));
         plan
     }
 
@@ -774,7 +767,7 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// kept value no check kept, `None` where it cannot be told without
     /// computing it.
     fn current(&self, id: &str) -> Option<Option<Print>> {
-        if id == PLAN {
+        if id == self.plan_id() {
             return self.plan.map(|p| Some(self.plan_print(p)));
         }
         if id == PLAYER {
@@ -1013,7 +1006,8 @@ pub struct Checks<'s> {
     short_named: Vec<String>,
     store: Option<&'s Store>,
     runs: BTreeMap<&'static str, usize>,
-    prints: RefCell<HashMap<(&'static str, usize), Print>>,
+    prints: RefCell<HashMap<&'static str, Print>>,
+    plan_id: &'static str,
     memos: RefCell<Vec<Memo>>,
 }
 
@@ -1043,6 +1037,7 @@ impl Checks<'static> {
             store: None,
             runs: BTreeMap::new(),
             prints: RefCell::new(HashMap::new()),
+            plan_id: PLAN,
             memos: RefCell::new(Vec::new()),
         }
     }
@@ -1061,12 +1056,21 @@ impl<'s> Checks<'s> {
         }
     }
 
-    /// Forget every fingerprint the build took of the fact `id`: its value
-    /// was moved, and its place may hold another value of it next.
-    pub fn moved<I: Fact>(&mut self, id: I) {
-        self.prints
-            .get_mut()
-            .retain(|(name, _), _| *name != id.name());
+    /// **The plan of a new stage**: from here on the checks read the plan
+    /// under `id` (`plan@<stage>`), a fact of its own. Each stage's plan is a
+    /// value the build derives once (the campaign's own writes joined, the
+    /// frames joined, the seats fixed) and never changes after.
+    ///
+    /// # Panics
+    /// When `id` does not start `plan`, or names a stage the build has
+    /// already left.
+    pub fn plan_stage(&mut self, id: &'static str) {
+        assert!(id.starts_with(PLAN), "a plan stage's id starts `{PLAN}`");
+        assert!(
+            !self.prints.get_mut().contains_key(id) || id == self.plan_id,
+            "the plan stage `{id}` was left before"
+        );
+        self.plan_id = id;
     }
 
     /// Which build this bench serves.
@@ -1119,6 +1123,7 @@ impl<'s> Checks<'s> {
             lent: Some(Lent {
                 printing: store.is_some(),
                 prints: &self.prints,
+                plan_id: self.plan_id,
                 kept: &self.kept,
                 memos: &self.memos,
                 store,
@@ -1132,7 +1137,7 @@ impl<'s> Checks<'s> {
         {
             match self.first_moved(&trace.reads, &reads) {
                 None => {
-                    let whole_plan = trace.reads.iter().any(|r| r.id == PLAN);
+                    let whole_plan = trace.reads.iter().any(|r| r.id.starts_with(PLAN));
                     let key = store::key(check.id, store.engine(), &trace.reads);
                     drop(reads);
                     self.replay(trace.yields);
@@ -1165,7 +1170,7 @@ impl<'s> Checks<'s> {
         let asked = reads.asked.take();
         drop(reads);
         if let Some(store) = store {
-            let whole_plan = asked.iter().any(|r| r.id == PLAN);
+            let whole_plan = asked.iter().any(|r| r.id.starts_with(PLAN));
             let key = verdict
                 .is_ok()
                 .then(|| store::key(check.id, store.engine(), &asked));
