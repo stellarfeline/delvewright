@@ -43,7 +43,13 @@ PATH = {
         {
             "action": "perform",
             "of": {"play": "play/blade", "premise": "0" * 64, "for": {"objective": "obj/f"}},
-            "steps": [{"do": "go"}, {"do": "strike-body"}],
+            "steps": [
+                {"do": "go"},
+                {"do": "strike-body"},
+                {"do": "strike-body", "aboard": "vehicle/gull"},
+                {"do": "go", "granted": True},
+                {"do": "use-block", "granted": True},
+            ],
         },
         {"action": "assert-complete"},
     ]
@@ -51,12 +57,12 @@ PATH = {
 
 REPORT = {
     "inputs": {
-        "steps": 10,
-        "by_kind": {"go": 4, "mount": 3, "dismount": 1, "use-block": 1, "strike-body": 1},
+        "steps": 13,
+        "by_kind": {"go": 5, "mount": 3, "dismount": 1, "use-block": 2, "strike-body": 2},
         "performed": 8,
         "received": 1,
-        "sent": 1,
-        "granted": 0,
+        "sent": 2,
+        "granted": 2,
         "failed": 0,
         "not_made": 0,
     },
@@ -70,7 +76,13 @@ REPORT = {
                 "play": "play/blade",
                 "premise": "0" * 64,
                 "verdict": "performed",
-                "steps": [{"do": "go", "ends": "performed"}, {"do": "strike-body", "ends": "sent"}],
+                "steps": [
+                    {"do": "go", "ends": "performed"},
+                    {"do": "strike-body", "ends": "sent"},
+                    {"do": "strike-body", "ends": "sent"},
+                    {"do": "go", "ends": "granted"},
+                    {"do": "use-block", "ends": "granted"},
+                ],
                 "outcome": {"held": True, "yields": []},
                 "members": [
                     {"name": "party_idle", "holds": [{"term": "`dw.c_blade` for @s in 1..", "reads": False}], "yields": []}
@@ -95,12 +107,12 @@ def test_a_green_run_passes_with_every_count_printed():
     reds, out = run()
     assert reds == []
     text = "\n".join(out)
-    assert "inputs: 10 stated by the report of 10 on the path's 6 perform step(s)" in text
+    assert "inputs: 13 stated by the report of 13 on the path's 6 perform step(s)" in text
     assert "verbs: 5 performed, 0 failed of 5 on the path (5 in the path)" in text
     assert "plays: 1 performed, 0 failed of 1 on the path (1 in the path), 1 row(s)" in text
     assert "collapsed forms: 3 of 3 present" in text
     assert "collapsed verbs performed on the path: 3 of 3" in text
-    assert "rides: 3 mount(s) on 3 ride step(s) (boat, minecart, mount); 1 act(s) made from a seat (interact obj/c)" in text
+    assert "rides: 3 mount(s) on 3 ride step(s) (boat, minecart, mount); 2 act(s) made from a seat (interact obj/c, play/blade)" in text
     assert "members: 1 of 1 play row(s) read on 1 member reading(s)" in text
     # A member's reading that is false is printed, never judged.
     assert "play/blade on party_idle: `dw.c_blade` for @s in 1.. False" in text
@@ -121,8 +133,8 @@ def test_an_input_failed_or_not_made_is_red():
 
 
 def test_a_count_that_is_not_the_paths_is_red():
-    reds = perturbed(lambda p, r: r["inputs"].update(steps=9))
-    assert any("the report counts 9 input(s), the path states 10" in x for x in reds)
+    reds = perturbed(lambda p, r: r["inputs"].update(steps=12))
+    assert any("the report counts 12 input(s), the path states 13" in x for x in reds)
     reds = perturbed(lambda p, r: r["plays"].update(on_path=2, performed=2))
     assert any("the report counts 2 play(s) on the path, the path states 1" in x for x in reds)
 
@@ -164,7 +176,11 @@ def test_a_whole_play_granted_is_red():
 
 def test_a_row_that_does_not_list_the_paths_inputs_is_red():
     reds = perturbed(lambda p, r: r["plays"]["rows"][0]["steps"].pop())
-    assert any("play/blade: its row lists ['go'], the path states ['go', 'strike-body']" in x for x in reds)
+    assert any(
+        "play/blade: its row lists ['go', 'strike-body', 'strike-body', 'go'], the path states "
+        "['go', 'strike-body', 'strike-body', 'go', 'use-block']" in x
+        for x in reds
+    )
 
 
 def test_a_form_absent_from_the_build_is_red():
@@ -188,6 +204,7 @@ def test_rides_of_every_kind_and_an_act_from_a_seat():
 
     def no_seat(p, r):
         p["steps"][3]["steps"][0].pop("aboard")
+        p["steps"][6]["steps"][2].pop("aboard")
 
     reds = perturbed(no_seat)
     assert any("no ride stays aboard" in x for x in reds)
@@ -218,13 +235,41 @@ def test_the_command_line_prints_and_exits(tmp_path: Path):
     assert "::error::plays: 1 performed and 1 failed of 1" in red.stdout
 
 
-def test_what_the_path_cannot_hold_is_named_unbound_and_never_passed():
-    log = LOG.replace("3 of 3 collapsed form(s) present (reach:walk 1, interact:block 1, ride:board 3)", "4 of 4 collapsed form(s) present (reach:walk 1, interact:block 1, ride:board 3, expire:walk 2)")
-    reds, out = run(log=log)
-    assert reds == []
+def test_every_input_case_the_path_must_make_is_bound():
+    reds, out = run()
     text = "\n".join(out)
-    assert "UNBOUND (a recorded debt): collapsed verb(s) on no step of the path this job walks: expire" in text
-    assert "collapsed verbs performed on the path: 3 of 4" in text
-    # No granted step on the path: both granted cases named.
-    assert "UNBOUND (a recorded debt): input case(s) no step of the path this job walks makes: granted go, granted act" in text
-    assert "input cases on the path: 8 of 10" in text
+    # Five kinds: go and the two acts on foot and aboard, a mount and a
+    # dismount; and a granted go and a granted act.
+    assert "input cases on the path: 10 of 10" in text
+    assert reds == []
+
+
+def test_a_case_the_path_does_not_make_is_red_and_never_passed():
+    def no_grant(p, r):
+        for s in p["steps"][6]["steps"]:
+            s.pop("granted", None)
+
+    reds = perturbed(no_grant)
+    assert any("input case(s) no step of the path this job walks makes: granted go, granted act" in x for x in reds)
+
+    def no_jump(p, r):
+        r["inputs"]["by_kind"]["jump"] = 0
+
+    reds = perturbed(no_jump)
+    # A jump is made on foot only: its aboard case is never owed.
+    assert any(x.endswith("makes: jump on foot") for x in reds)
+
+    def no_act_aboard(p, r):
+        p["steps"][6]["steps"][2].pop("aboard")
+
+    reds = perturbed(no_act_aboard)
+    assert any(x.endswith("makes: strike-body aboard") for x in reds)
+
+
+def test_a_collapsed_verb_off_the_path_is_red_but_a_lapse_is_a_worlds():
+    log = LOG.replace("3 of 3 collapsed form(s) present (reach:walk 1, interact:block 1, ride:board 3)", "5 of 5 collapsed form(s) present (reach:walk 1, interact:block 1, ride:board 3, expire:walk 2, collect:use-body 1)")
+    reds, out = run(log=log)
+    text = "\n".join(out)
+    assert "a story world's, not the critical path's: expire" in text
+    assert "collapsed verbs performed on the path: 3 of 5" in text
+    assert reds == ["collapsed verb(s) on no step of the path this job walks: collect"]
