@@ -1256,6 +1256,9 @@ fn build_as(
     // a literal — so a build with no `--perturb` reaches the derivation through
     // exactly the code path it always did.
     let built = match &kind {
+        // A look plans as derived (spec-0151 §3): what the plan could not
+        // derive is counted by the look build, never refused.
+        BuildKind::Ship(_, emit::Mode::Look) => Plan::derive(&campaign, &prefabs),
         BuildKind::Ship(..) | BuildKind::LoadWorld(_) => Plan::build(&campaign, &prefabs),
         BuildKind::Demonstrate(knob, p) => {
             eprintln!(

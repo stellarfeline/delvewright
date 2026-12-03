@@ -464,6 +464,10 @@ fn emit_all(
     use checks::*;
     use facts::*;
     let mut bench = Checks::new(mode, bench::REGISTRY);
+    // What the plan could not derive (spec-0151 §3): refused first, as the
+    // plan's own refusals are; a look build counts them.
+    let plan_short = plan_shortfalls(&plan.shortfalls);
+    bench.refuse_short(&P_PLAN_SHORT, Reads::new(), &plan_short)?;
     // Advisory findings the PLACEMENT stage raised (`DW0498`) lead, since they
     // describe the world every later pass reasons over.
     bench.run(&E_PLAN_FINDINGS, Reads::of(plan))?;
@@ -995,6 +999,40 @@ fn emit_all(
 /// every mode, a look build included.
 fn underivable(f: crate::compiler::failure::Failure) -> BuildFailure {
     Underivable::new(f.code, f.message).into()
+}
+
+/// The plan's shortfalls as the bench counts and refuses them.
+fn plan_shortfalls(short: &[plan::PlanShort]) -> crate::compiler::check::Shortfalls {
+    let mut s = crate::compiler::check::Shortfalls::none();
+    for p in short {
+        s.push(p.failure.clone());
+    }
+    s
+}
+
+/// **The check `plan/shortfalls`, run where the plan is built**
+/// ([`plan::Plan::build`]): the first claim the plan could not derive,
+/// refused with its code, its words and the advisories raised before it —
+/// the refusal the plan meets first, in every verb that plans proven.
+///
+/// # Errors
+/// The first shortfall, as the plan's refusal.
+pub fn refuse_plan_shortfalls(short: &[plan::PlanShort]) -> Result<(), plan::PlanError> {
+    let mut bench = Checks::new(Mode::Proven, bench::REGISTRY);
+    match bench.refuse_short(&checks::P_PLAN_SHORT, Reads::new(), &plan_shortfalls(short)) {
+        Ok(()) => Ok(()),
+        Err(BuildFailure::Diagnostic { code, message }) => Err(plan::PlanError {
+            failure: crate::compiler::failure::Failure::new(code, message),
+            warnings: short
+                .first()
+                .map(|s| s.warnings.clone())
+                .unwrap_or_default(),
+            short: Vec::new(),
+        }),
+        Err(BuildFailure::Validation(_)) => {
+            unreachable!("`plan/shortfalls` raises a coded refusal alone")
+        }
+    }
 }
 
 /// **The writes `DW1047` reads that only the build knows** (spec-0146 §4):

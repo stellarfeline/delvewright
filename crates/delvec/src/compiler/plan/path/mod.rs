@@ -604,6 +604,7 @@ fn choices_before(
     area: &str,
     begun: &BTreeSet<String>,
     journal: &[crate::compiler::flow::JournalStep],
+    short: &mut ShortSink,
 ) -> Result<Vec<Step>, PlanError> {
     let Some(ctx) = &path.story else {
         return Ok(Vec::new());
@@ -652,7 +653,9 @@ fn choices_before(
         let Some((_, pos)) =
             triggers::npc_beat_cell(campaign, anchors, &c.npc, qid, area, begun, &held)
         else {
-            return Err(PlanError::new(
+            // Derived past: the path takes no step for a choice with no
+            // body to take it from.
+            short.push(PlanShort::new(
                 crate::compiler::flow::DW_PATH_INCOHERENT,
                 format!(
                     "a story world's path takes option #{} of `{}` in front of its step for \
@@ -660,6 +663,7 @@ fn choices_before(
                     c.n, c.npc, path.steps[si].objective, c.npc
                 ),
             ));
+            continue;
         };
         out.push(Step::TalkTo {
             objective_id: None,
@@ -890,7 +894,10 @@ impl<'a> Plan<'a> {
         path: &crate::compiler::flow::Playthrough,
         takes: &LinkTakes,
     ) -> Result<CriticalPath, PlanError> {
-        build_critical_path(
+        // A branch's path is judged where it is built: the first claim it
+        // cannot derive is its refusal, as the refusal met first.
+        let mut short: ShortSink = Vec::new();
+        let cp = build_critical_path(
             self.campaign,
             &self.areas,
             &self.anchors,
@@ -902,7 +909,12 @@ impl<'a> Plan<'a> {
                 links: &self.links,
                 takes,
             },
-        )
+            &mut short,
+        );
+        match (cp, short.first()) {
+            (_, Some(s)) => Err(s.refusal()),
+            (cp, None) => cp,
+        }
     }
 
     /// The gate/seal model of ONE branch's exported path (spec-0025):
@@ -1327,6 +1339,7 @@ fn when_box(
     of: &WhenOf,
     places: &[String],
     plates: &[(String, [i32; 3])],
+    short: &mut ShortSink,
 ) -> Result<Option<crate::compiler::region_fill::Region>, PlanError> {
     let what = when_words(of);
     let mut acc: Option<crate::compiler::region_fill::Region> = None;
@@ -1363,7 +1376,9 @@ fn when_box(
     if let Some((lo, hi)) = acc
         && (0..3).any(|i| lo[i] > hi[i])
     {
-        return Err(PlanError::new(
+        // Derived past: the condition has no box one body stands in, so the
+        // step waits at no place.
+        short.push(PlanShort::new(
             crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
             format!(
                 "{what} happens only while a member stands in every one of {}, and those boxes \
@@ -1380,6 +1395,7 @@ fn when_box(
                     .join(", ")
             ),
         ));
+        return Ok(None);
     }
     Ok(acc)
 }
@@ -1403,15 +1419,16 @@ pub(super) fn when_step(
     anchors: &AnchorTable,
     of: WhenOf,
     condition: &delvewright_dsl::ConditionId,
+    short: &mut ShortSink,
 ) -> Result<Step, PlanError> {
     let places = crate::compiler::condition::places_of(campaign, Some(condition));
-    let sets = entry_sets(campaign, anchors, &of, condition)?;
+    let sets = entry_sets(campaign, anchors, &of, condition, short)?;
     let plates: Vec<(String, [i32; 3])> = sets
         .iter()
         .filter(|s| s.input == delvewright_dsl::blockshape::PlayerInput::Touch)
         .map(|s| (s.anchor.clone(), s.cell))
         .collect();
-    let place = when_box(campaign, areas, anchors, &of, &places, &plates)?;
+    let place = when_box(campaign, areas, anchors, &of, &places, &plates, short)?;
     Ok(Step::When {
         of,
         place,
@@ -1441,6 +1458,7 @@ fn entry_sets(
     anchors: &AnchorTable,
     of: &WhenOf,
     condition: &delvewright_dsl::ConditionId,
+    short: &mut ShortSink,
 ) -> Result<Vec<EntrySet>, PlanError> {
     let Some(read) = delvewright_dsl::Conditions::of(campaign).get(condition) else {
         return Ok(Vec::new());
@@ -1478,7 +1496,8 @@ fn entry_sets(
     }
     let lapsing: Vec<&EntrySet> = out.iter().filter(|s| s.lapses()).collect();
     if lapsing.len() > 1 {
-        return Err(PlanError::new(
+        // Derived past: the step sets every block the condition names.
+        short.push(PlanShort::new(
             crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
             format!(
                 "{} needs {} at once, and each holds its value only for a few ticks after it is \
@@ -1507,6 +1526,7 @@ pub(super) fn build_critical_path(
     path: &crate::compiler::flow::Playthrough,
     start: Option<&(String, [i32; 3])>,
     carry: PathLinks<'_>,
+    short: &mut ShortSink,
 ) -> Result<CriticalPath, PlanError> {
     let PathLinks { links, takes } = carry;
     let vehicles = crate::compiler::nav::vehicle::vehicle_plans(campaign, anchors);
@@ -1613,7 +1633,9 @@ pub(super) fn build_critical_path(
     }
     // The environment triggers this path performs, keyed by the path step each
     // is performed in front of. See [`path_triggers`].
-    let due = path_triggers(campaign, areas, anchors, flow, path, &flags_at, &begun)?;
+    let due = path_triggers(
+        campaign, areas, anchors, flow, path, &flags_at, &begun, short,
+    )?;
     // Every flag each trigger is performed to pay, and the objective that
     // reads it: a flag whose `set-flag` waits on a numeric term is credited
     // only once the presses that make the term hold are on the path (`DW1080`).
@@ -1639,7 +1661,8 @@ pub(super) fn build_critical_path(
             &due,
             &owed,
             &before.data_before,
-        )?;
+            short,
+        );
         // A flag another declared trigger came to pay is recorded against the
         // trigger the path performs for it.
         for (flag, payer) in schedule.repaid {
@@ -1744,7 +1767,9 @@ pub(super) fn build_critical_path(
         // A story world's choices due here (`flow::StoryCtx::choices`): each
         // option taken as a `talk-to` with no objective, before the triggers
         // due here, whose gates a choice may be what opens.
-        for step in choices_before(campaign, anchors, npcs, path, si, area, &begun, &journal)? {
+        for step in choices_before(
+            campaign, anchors, npcs, path, si, area, &begun, &journal, short,
+        )? {
             if let Some(pos) = step.pos()
                 && !loops.is_empty()
             {
@@ -1969,7 +1994,9 @@ pub(super) fn build_critical_path(
                                                 (ha, hp),
                                             )
                                         };
-                                        return Err(PlanError::new(
+                                        // Derived past: the step stands where
+                                        // the ledger stations the body.
+                                        short.push(PlanShort::new(
                                             crate::compiler::cast::DW_CAST_PLACEMENT,
                                             message,
                                         ));
@@ -2189,6 +2216,7 @@ pub(super) fn build_critical_path(
                         anchors,
                         WhenOf::Objective(id.as_str().to_string()),
                         condition,
+                        short,
                     )?);
                     obj_areas.push((id.as_str().to_string(), area.to_string(), steps.len() - 1));
                 }

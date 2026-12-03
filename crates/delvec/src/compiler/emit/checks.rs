@@ -19,6 +19,7 @@ macro_rules! check {
     };
 }
 
+check!(P_PLAN_SHORT, "plan/shortfalls", refuse_shortfalls);
 check!(E_PLAN_FINDINGS, "plan/placement-findings", e_plan_findings);
 check!(E_BIOME_PAINTS, "build/biome-paints", e_biome_paints);
 check!(

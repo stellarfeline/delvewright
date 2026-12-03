@@ -45,7 +45,7 @@ pub(super) fn check_gate_reachability(
     pieces: &[PiecePlacement],
     registry: &PrefabRegistry,
     severed: Option<&BTreeSet<[i32; 3]>>,
-) -> Result<(), PlanError> {
+) -> Result<(), PlanShort> {
     // Gates carried by a piece in this area.
     let mut gates: BTreeMap<String, GateInfo> = BTreeMap::new();
     for name in collect_open_gate_anchors(campaign) {
@@ -118,7 +118,7 @@ pub(super) fn check_gate_reachability(
             } else {
                 ""
             };
-            return Err(PlanError::new(
+            return Err(PlanShort::new(
                 DW_GATE_DEADLOCK,
                 format!(
                     "objective `{}` (anchor `{tname}` in area `{area_id}`) is only reachable \

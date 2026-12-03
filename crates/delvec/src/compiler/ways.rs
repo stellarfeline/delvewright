@@ -54,7 +54,7 @@ use delvewright_dsl::prefab::SpatialContract;
 use delvewright_dsl::{Diagnostic, DwCode, ExitTier};
 use serde_json::json;
 
-use crate::compiler::plan::{AreaPlacement, PlanError};
+use crate::compiler::plan::{AreaPlacement, PlanError, PlanShort};
 use crate::compiler::registry::PrefabRegistry;
 use crate::compiler::solver::Rotation;
 
@@ -470,6 +470,7 @@ pub fn judge(
     areas: &[AreaPlacement],
     prefabs: &PrefabRegistry,
     precedes: &dyn Fn(usize, usize) -> bool,
+    short: &mut Vec<PlanShort>,
 ) -> Result<WayGate, PlanError> {
     // **Every reference names exactly one staged way, first.** A reference that
     // names none is not a way that fails to open in time — it is a way that is
@@ -572,7 +573,9 @@ pub fn judge(
             .iter()
             .map(|d| why_not(d, element, precedes))
             .collect();
-        return Err(PlanError::new(
+        // Derived past: the element is judged unreached, and the next is
+        // examined.
+        short.push(PlanShort::new(
             DW_WAY_UNOPENED,
             format!(
                 "{} stands in space `{space}` of `{prefab_id}`, which that piece's contract \

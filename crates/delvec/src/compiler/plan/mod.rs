@@ -128,6 +128,11 @@ pub struct Plan<'a> {
     /// carrier. Reported by [`crate::compiler::emit::build_with_warnings`], which prepends
     /// them to the build's own advisories; never fatal.
     pub warnings: Vec<Diagnostic>,
+    /// **The claims the plan could not derive** (spec-0151 §3), in the order
+    /// met: each a [`PlanShort`] the plan derived past. Empty for a plan
+    /// [`Plan::build`] returns, which refuses the first; a look build
+    /// ([`Plan::derive`]) counts them.
+    pub shortfalls: Vec<PlanShort>,
     /// Resolved absolute anchors, keyed by `(area_id, anchor_name)`, plus the
     /// roles their pieces declared ([`AnchorTable`]). Derefs to the map, so a
     /// consumer that knows the name it wants reads it as one.
@@ -431,9 +436,12 @@ pub struct Plan<'a> {
     pub face_binding: crate::compiler::faces::FaceBinding,
 }
 
-/// Errors that stop planning (map to build failure, exit 3). Carries a stable
-/// `DW03xx` build/solver diagnostic code (catalogued in
-/// `docs/reference/compiler.md` §5).
+/// **What stops planning** (map to build failure, exit 3): an input the plan
+/// has nothing to derive from (spec-0151 §3). Its code is of the validity
+/// kind — [`PlanError::new`] takes no other, as
+/// [`crate::compiler::check::Underivable::new`] does — and it stops the build
+/// in every mode, a look build included. A claim the plan cannot derive is
+/// not one: it is a [`PlanShort`], which the plan derives past.
 #[derive(Debug)]
 pub struct PlanError {
     /// The rule that refused and what the author does about it — the same
@@ -446,14 +454,25 @@ pub struct PlanError {
     /// describes at the declaration, and dropping the explanation because the
     /// build failed is exactly the silence `DW0498` exists to remove.
     pub warnings: Vec<Diagnostic>,
+    /// The shortfalls the plan recorded before this stopped it, in the order
+    /// met: a proven build refuses the first of them, as the refusal met
+    /// first ([`Plan::build`]).
+    pub short: Vec<PlanShort>,
 }
 
 impl PlanError {
     /// Build a plan error with an explicit code.
+    ///
+    /// # Panics
+    /// When `code` is not of the validity kind: a claim the plan cannot
+    /// derive is a [`PlanShort`] (spec-0151 §3).
     pub fn new(code: DwCode, message: impl Into<String>) -> Self {
         PlanError {
-            failure: Failure::new(code, message),
+            failure: crate::compiler::check::Underivable::new(code, message)
+                .failure()
+                .clone(),
             warnings: Vec::new(),
+            short: Vec::new(),
         }
     }
 
@@ -462,7 +481,78 @@ impl PlanError {
         self.warnings = warnings;
         self
     }
+
+    /// The same error, after the shortfalls `short` the plan recorded before
+    /// it: the first of them, when there is one, is what a proven build
+    /// refuses.
+    fn after(mut self, short: &[PlanShort]) -> Self {
+        let mut all = short.to_vec();
+        all.append(&mut self.short);
+        self.short = all;
+        self
+    }
+
+    /// The refusal a proven build makes of this: the first shortfall met
+    /// before it, or itself.
+    fn proven(self) -> Self {
+        match self.short.first() {
+            Some(s) => s.refusal(),
+            None => self,
+        }
+    }
 }
+
+/// **A claim the plan could not derive** (spec-0151 §3): a shortfall of the
+/// plan's own derivation — a gate only a later objective opens, a link whose
+/// geometry does not hold, a path that cannot perform what it owes. The plan
+/// records it with the code and the words its refusal has, derives past it,
+/// and the check `plan/shortfalls` refuses the first in a proven build.
+#[derive(Clone, Debug)]
+pub struct PlanShort {
+    /// The code and the words.
+    pub failure: Failure,
+    /// The advisories raised before it, printed with its refusal.
+    pub warnings: Vec<Diagnostic>,
+}
+
+impl PlanShort {
+    /// A shortfall under `code`.
+    ///
+    /// # Panics
+    /// When `code` is of the validity kind: an input the plan has nothing to
+    /// derive from is a [`PlanError`].
+    pub fn new(code: DwCode, message: impl Into<String>) -> Self {
+        assert!(
+            !matches!(code.kind(), delvewright_dsl::Kind::Validity),
+            "`{code}` is of the validity kind, and the plan stops at one (spec-0151 §3)"
+        );
+        PlanShort {
+            failure: Failure::new(code, message),
+            warnings: Vec::new(),
+        }
+    }
+
+    /// The same shortfall, carrying the advisories that explain it.
+    #[must_use]
+    pub fn with_warnings(mut self, warnings: Vec<Diagnostic>) -> Self {
+        self.warnings = warnings;
+        self
+    }
+
+    /// This shortfall as the refusal of a proven build: its code, its words
+    /// and its advisories.
+    pub fn refusal(&self) -> PlanError {
+        PlanError {
+            failure: self.failure.clone(),
+            warnings: self.warnings.clone(),
+            short: Vec::new(),
+        }
+    }
+}
+
+/// The shortfalls a derivation of the plan's records as it goes, handed down
+/// to every pass of it that can meet one.
+pub(crate) type ShortSink = Vec<PlanShort>;
 
 delvewright_dsl::dw_code! {
     /// `DW0300`: generic build/resolution failure (missing prefab metadata, unknown
@@ -753,7 +843,10 @@ impl<'a> Plan<'a> {
 }
 
 impl<'a> Plan<'a> {
-    /// Build the plan. Requires a validated campaign and loaded prefab metadata.
+    /// Build the plan, proven: [`Plan::derive`], with the check
+    /// `plan/shortfalls` run over what it could not derive — the first
+    /// shortfall refused with its code and words, as the refusal met first.
+    /// Requires a validated campaign and loaded prefab metadata.
     pub fn build(campaign: &'a Campaign, prefabs: &PrefabRegistry) -> Result<Self, PlanError> {
         Self::build_with(campaign, prefabs, Perturb::none())
     }
@@ -765,6 +858,25 @@ impl<'a> Plan<'a> {
     /// [`Perturb::none`](crate::compiler::blockout::Perturb::none) as a literal; a test
     /// asserts that, so this cannot quietly acquire another.
     pub fn build_with(
+        campaign: &'a Campaign,
+        prefabs: &PrefabRegistry,
+        perturb: Perturb,
+    ) -> Result<Self, PlanError> {
+        let plan = Self::derive_with(campaign, prefabs, perturb).map_err(PlanError::proven)?;
+        crate::compiler::emit::refuse_plan_shortfalls(&plan.shortfalls)?;
+        Ok(plan)
+    }
+
+    /// **The plan as derived** (spec-0151 §3): every claim it cannot derive
+    /// recorded in [`Plan::shortfalls`] and derived past; `Err` only for an
+    /// input it has nothing to derive from (a validity code), carrying the
+    /// shortfalls met before it. What a look build plans from.
+    pub fn derive(campaign: &'a Campaign, prefabs: &PrefabRegistry) -> Result<Self, PlanError> {
+        Self::derive_with(campaign, prefabs, Perturb::none())
+    }
+
+    /// [`Plan::derive`] under a perturbation.
+    fn derive_with(
         campaign: &'a Campaign,
         prefabs: &PrefabRegistry,
         perturb: Perturb,
@@ -784,8 +896,20 @@ impl<'a> Plan<'a> {
     /// is a question about blocks; `takes` is what [`crate::compiler::nav::take_links`]
     /// decided over them.
     pub fn relinked(&self, prefabs: &PrefabRegistry, takes: LinkTakes) -> Result<Self, PlanError> {
-        let p = Self::build_linked(self.campaign, prefabs, self.perturb.clone(), takes, false)?
-            .with_design_files(self.design_files.clone());
+        let p = Self::build_linked(self.campaign, prefabs, self.perturb.clone(), takes, false)
+            .map_err(PlanError::proven)?;
+        // A claim the relinked path cannot derive that this plan could is the
+        // relinked path's own refusal (the links shortfall); one this plan
+        // already carries is carried on.
+        if let Some(new) = p.shortfalls.iter().find(|s| {
+            !self
+                .shortfalls
+                .iter()
+                .any(|o| o.failure.code == s.failure.code && o.failure.message == s.failure.message)
+        }) {
+            return Err(new.refusal());
+        }
+        let p = p.with_design_files(self.design_files.clone());
         // What the content writes is read once, at the build; the relinked
         // path dates it again at its own steps.
         let p = match p.with_authored(self.authored.clone()) {
@@ -817,6 +941,26 @@ impl<'a> Plan<'a> {
         perturb: Perturb,
         link_takes: LinkTakes,
         announce: bool,
+    ) -> Result<Self, PlanError> {
+        let mut short: ShortSink = Vec::new();
+        match Self::plan_linked(campaign, prefabs, perturb, link_takes, announce, &mut short) {
+            Ok(mut p) => {
+                p.shortfalls = short;
+                Ok(p)
+            }
+            Err(e) => Err(e.after(&short)),
+        }
+    }
+
+    /// The plan's derivation, recording into `short` every claim it cannot
+    /// derive and deriving past it (spec-0151 §3).
+    fn plan_linked(
+        campaign: &'a Campaign,
+        prefabs: &PrefabRegistry,
+        perturb: Perturb,
+        link_takes: LinkTakes,
+        announce: bool,
+        short: &mut ShortSink,
     ) -> Result<Self, PlanError> {
         let namespace = namespace_of(campaign);
         let seed = campaign.world.content.seed;
@@ -1145,14 +1289,16 @@ impl<'a> Plan<'a> {
         // gate that only a later objective opens (an unwinnable deadlock the anchor
         // resolver alone cannot see).
         for area in &areas {
-            check_gate_reachability(
+            if let Err(s) = check_gate_reachability(
                 campaign,
                 &area.area_id,
                 anchors.entry_anchor_name(&area.area_id).as_deref(),
                 &area.pieces,
                 prefabs,
                 severed.get(&area.area_id),
-            )?;
+            ) {
+                short.push(s);
+            }
         }
 
         // ---- ocean waterline invariant (DW0344) ----
@@ -1237,7 +1383,9 @@ impl<'a> Plan<'a> {
         let party_carries = crate::compiler::link::collect_party(campaign, &anchors);
         for l in &links {
             if let Some(message) = crate::compiler::link::static_fault(l) {
-                return Err(PlanError::new(DW_TELEPORT_LINK, message).with_warnings(warnings));
+                short.push(
+                    PlanShort::new(DW_TELEPORT_LINK, message).with_warnings(warnings.clone()),
+                );
             }
         }
 
@@ -1256,6 +1404,7 @@ impl<'a> Plan<'a> {
                 links: &links,
                 takes: &link_takes,
             },
+            short,
         )?;
 
         // ---- v0.6 checkpoints + stealth beats (spec-0012 / spec-0014) ----
@@ -1455,10 +1604,22 @@ impl<'a> Plan<'a> {
                         .get(&s)
                         .is_some_and(|anc| anc.contains(&g))
             };
+            let mut unopened = Vec::new();
             let gate = crate::compiler::ways::judge(
-                &ways, &openings, &elements, &areas, prefabs, &precedes,
+                &ways,
+                &openings,
+                &elements,
+                &areas,
+                prefabs,
+                &precedes,
+                &mut unopened,
             )
             .map_err(|e| e.with_warnings(warnings.clone()))?;
+            short.extend(
+                unopened
+                    .into_iter()
+                    .map(|s| s.with_warnings(warnings.clone())),
+            );
             if let Some(finding) = crate::compiler::ways::unbound_finding(&gate) {
                 warnings.push(finding);
             }
@@ -1495,23 +1656,30 @@ impl<'a> Plan<'a> {
 
         // spec-0132 §4: an `outrun` actor loose on no step of the exported
         // path is `DW1082`'s second arm.
-        check_outrun_loose(campaign, &namespace, &cp.steps, &path_firing)
-            .map_err(|e| e.with_warnings(warnings.clone()))?;
+        // Each a claim of the path the plan derives past: recorded, in the
+        // order the build meets them, with the advisories raised before.
+        if let Err(s) = check_outrun_loose(campaign, &namespace, &cp.steps, &path_firing) {
+            short.push(s.with_warnings(warnings.clone()));
+        }
         // spec-0135 §4: a leg declared ridden on a vehicle the path has
         // despawned is `DW0311`.
-        check_ridden_vehicles_stand(campaign, &path_firing)
-            .map_err(|e| e.with_warnings(warnings.clone()))?;
+        if let Err(s) = check_ridden_vehicles_stand(campaign, &path_firing) {
+            short.push(s.with_warnings(warnings.clone()));
+        }
         // spec-0139 §4: a course whose race is not running at its objective's
         // step is `DW1119`.
-        check_courses_started(campaign, &path_firing)
-            .map_err(|e| e.with_warnings(warnings.clone()))?;
+        if let Err(s) = check_courses_started(campaign, &path_firing) {
+            short.push(s.with_warnings(warnings.clone()));
+        }
         // spec-0139 §4: a reach that runs a course is reached at its finish
         // (`DW1144`).
         crate::compiler::nav::race::check_course_finishes(campaign, &|a| point_any_in(&anchors, a))
             .map_err(|e| e.with_warnings(warnings.clone()))?;
         // spec-0140 §5: a step that performs an objective the mode then on
         // holds is `DW1124`.
-        walk_modes(campaign, &path_firing).map_err(|e| e.with_warnings(warnings.clone()))?;
+        if let Err(s) = walk_modes(campaign, &path_firing) {
+            short.push(s.with_warnings(warnings.clone()));
+        }
 
         let movement = crate::compiler::nav::movement_items(campaign, &cp.steps);
 
@@ -1521,6 +1689,7 @@ impl<'a> Plan<'a> {
             seed,
             areas,
             warnings,
+            shortfalls: Vec::new(),
             anchors,
             classes,
             npcs,

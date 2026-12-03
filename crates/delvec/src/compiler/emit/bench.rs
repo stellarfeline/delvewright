@@ -7,6 +7,7 @@ use crate::compiler::check::Check;
 
 /// Every registered check, in order.
 pub static REGISTRY: &[&Check] = &[
+    &checks::P_PLAN_SHORT,
     &checks::E_PLAN_FINDINGS,
     &checks::E_BIOME_PAINTS,
     &checks::E_TEMPLATE_EXTENTS,
