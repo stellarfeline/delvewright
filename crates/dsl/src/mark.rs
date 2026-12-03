@@ -27,7 +27,6 @@ use crate::{Actor, CastPlace, Npc, SoundAt, Verb};
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(deny_unknown_fields)]
-
 pub struct Mark {
     /// The anchor the mark is relative to.
     pub anchor: AnchorId,

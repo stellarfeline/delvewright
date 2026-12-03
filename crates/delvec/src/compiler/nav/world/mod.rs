@@ -302,7 +302,7 @@ use crate::compiler::plan::FurnitureRegion;
 /// the region, or the author is sent to look at geometry that was never wrong.
 pub type BuiltPiece = (String, ([i32; 3], [i32; 3]));
 
-
+#[derive(serde::Serialize)]
 pub struct World {
     /// **The box of the one piece this world is**, `[lo, hi)`, when it was
     /// built by [`World::of_piece`]; `None` for every other world. A body

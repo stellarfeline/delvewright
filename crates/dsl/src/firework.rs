@@ -115,7 +115,6 @@ pub fn burst_height(flight: u8) -> i32 {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
-
 pub enum FireworkShape {
     /// A small ball — the plain firework star.
     SmallBall,

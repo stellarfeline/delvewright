@@ -24,7 +24,6 @@ use crate::WaveMob;
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
-
 pub enum Locomotion {
     /// Walks, steps and jumps — the default and the CHECKED class.
     Ground,

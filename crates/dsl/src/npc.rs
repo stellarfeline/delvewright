@@ -126,7 +126,6 @@ pub struct NpcSkin {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
-
 pub enum SkinLayer {
     /// The cape, where the profile carries one.
     Cape,

@@ -184,7 +184,6 @@ pub enum LightMode {
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
-
 pub enum Surface {
     /// Faces air sideways.
     Wall,

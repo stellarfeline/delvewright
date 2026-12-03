@@ -298,7 +298,6 @@ prefixed_id!(
 )]
 #[serde(transparent)]
 #[schemars(transparent)]
-
 pub struct CampaignId(pub String);
 
 impl CampaignId {

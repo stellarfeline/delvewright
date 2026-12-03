@@ -243,7 +243,6 @@ pub struct HappeningSubject<'a> {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
-
 pub enum HappeningVerb {
     /// The subject is killed / destroyed. Terminal: nothing the subject does may
     /// follow it on the same branch.

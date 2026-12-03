@@ -328,7 +328,6 @@ impl Body {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
-
 pub enum Position {
     /// The disc's centre on the eastern horizon.
     Rising,

@@ -533,7 +533,6 @@ pub struct EdgeGating {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
-
 pub enum Learned {
     /// The bar is the first thing the player's eye meets from the junction
     /// where the branch to it leaves the open route.
