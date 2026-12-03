@@ -1424,7 +1424,6 @@ fn battery(
     count_for: Option<(&Path, &Path)>,
 ) -> Result<(), u8> {
     let check = count_for.is_some();
-    use delvec::compiler::analyze::analyze_campaign;
     use delvec::compiler::commands::CommandTree;
     use delvec::compiler::emit;
     use delvec::compiler::plan::Plan;
@@ -1441,7 +1440,7 @@ fn battery(
         );
         return Err(1);
     }
-    let adiags = analyze_campaign(&v.campaign, &v.prefabs);
+    let adiags = delvec::compiler::emit::analyze_on_bench(&v.campaign, &v.prefabs);
     if !adiags.is_empty() {
         print_diags(&adiags, json);
         return Err(2);

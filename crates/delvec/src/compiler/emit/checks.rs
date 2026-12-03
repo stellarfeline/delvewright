@@ -19,6 +19,55 @@ macro_rules! check {
     };
 }
 
+check!(D_VALIDATE, "document/validate", d_validate);
+check!(D_ANALYZE, "document/analyze", d_analyze);
+/// The plan's own claim refusals, each a shortfall it derives past
+/// (spec-0151 §3), in the order `Plan::derive` can meet them.
+pub(super) static P_PLAN_SHORT: Check = Check {
+    id: "plan/shortfalls",
+    codes: &[
+        plan::DW_GATE_DEADLOCK,
+        plan::DW_TELEPORT_LINK,
+        crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
+        crate::compiler::flow::DW_PATH_INCOHERENT,
+        plan::DW_GATE_UNDRIVABLE,
+        plan::DW_FLAG_GATE_UNPAID,
+        crate::compiler::cast::DW_CAST_PLACEMENT,
+        crate::compiler::ways::DW_WAY_UNOPENED,
+        delvewright_dsl::entrance::DW_FREE_BODY_NEVER_FREED,
+        crate::compiler::nav::DW_CRITICAL_UNROUTABLE,
+        crate::compiler::nav::vehicle::DW_VEHICLE_LEFT_ELSEWHERE,
+        crate::compiler::nav::race::DW_COURSE_NOT_STARTED,
+        crate::compiler::mode::DW_PATH_WALKS_HELD,
+    ],
+    run: refuse_shortfalls,
+};
+
+/// **The document checks `delvec validate` runs** (spec-0151 §5): every
+/// finding of the DSL's validation over the parsed campaign and the pinned
+/// registries, each written as a finding; whether one refuses is its
+/// severity's, read by the verb.
+fn d_validate(r: &Reads, s: &mut Sink) -> Verdict {
+    let d = r.get(DOC_REGISTRIES);
+    s.warn_all(delvewright_dsl::validate_campaign_with_enchantments(
+        r.get(DOC_CAMPAIGN),
+        &d.items,
+        r.get(PREFABS),
+        &d.entities,
+        r.get(DOC_ENCHANTMENTS),
+    ));
+    Ok(())
+}
+
+/// **The analysis `delvec analyze` runs** (spec-0151 §5), after the document
+/// checks: every finding of `compiler::analyze` over the validated campaign.
+fn d_analyze(r: &Reads, s: &mut Sink) -> Verdict {
+    s.warn_all(crate::compiler::analyze::analyze_campaign(
+        r.get(DOC_CAMPAIGN),
+        r.get(PREFABS),
+    ));
+    Ok(())
+}
 check!(E_PLAN_FINDINGS, "plan/placement-findings", e_plan_findings);
 check!(E_BIOME_PAINTS, "build/biome-paints", e_biome_paints);
 check!(
@@ -1503,11 +1552,43 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
         })?;
         // DW0984, widened (spec-0149 §13): each trial pack's helpers run in the
         // delve's own contexts, so their chains are measured over the whole
-        // tree with the packs beside it.
-        let files = written.files.clone();
+        // tree with the packs beside it. Each pack states the quota its own
+        // functions need in its own `load`, as the PackTest pack does, and
+        // each function is judged against the quota of the pack that ships it
+        // (spec-0151 §2).
+        let mut files = written.files.clone();
+        {
+            let mut view: BuildOutput = player.clone();
+            view.extend(std::mem::take(&mut files));
+            let roots: BTreeSet<String> = view
+                .keys()
+                .filter_map(|k| {
+                    let rest = k.strip_prefix(&format!("{}/", pack::TRIALS))?;
+                    Some(format!("{}/{}/", pack::TRIALS, rest.split('/').next()?))
+                })
+                .collect();
+            for root in &roots {
+                let k = root
+                    .trim_end_matches('/')
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or_default();
+                crate::compiler::chain::declare_trial_pack(
+                    &mut view,
+                    root,
+                    pack::NS,
+                    &format!("{k}/{TRIAL_QUOTA_FN}"),
+                );
+            }
+            files = view
+                .into_iter()
+                .filter(|(k, _)| k.starts_with(&format!("{}/", pack::TRIALS)))
+                .collect();
+        }
+        let judged = files.clone();
         s.whole(player, |out| {
             let mut view: BuildOutput = out.clone();
-            view.extend(files);
+            view.extend(judged);
             crate::compiler::chain::check(&view, authored)
         })
         .map_err(|e| BuildFailure::Diagnostic {
@@ -1515,7 +1596,7 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
             message: e.message,
         })?;
         s.line(written.binding.line());
-        for (k, v) in written.files {
+        for (k, v) in files {
             s.put(k, v);
         }
         s.put_json(pack::PLAN, &written.plan);
@@ -1535,3 +1616,7 @@ fn e_untranslated(r: &Reads, s: &mut Sink) -> Verdict {
         })
     })
 }
+
+/// The function, under a trial pack's own `<kebab>/`, its `load` names first
+/// to state the pack's quota ([`crate::compiler::chain::declare_trial_pack`]).
+const TRIAL_QUOTA_FN: &str = "quota";

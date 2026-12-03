@@ -49,6 +49,7 @@ pub(super) fn path_triggers(
     path: &crate::compiler::flow::Playthrough,
     flags_at: &[BTreeSet<String>],
     begun: &BTreeSet<String>,
+    short: &mut ShortSink,
 ) -> Result<BTreeMap<usize, Vec<Step>>, PlanError> {
     let mut out: BTreeMap<usize, Vec<Step>> = BTreeMap::new();
     if path.steps.is_empty() {
@@ -277,6 +278,7 @@ pub(super) fn path_triggers(
                 anchors,
                 super::WhenOf::Trigger(t.id.as_str().to_string()),
                 condition,
+                short,
             )?;
             let times = if deed.is_some() {
                 1

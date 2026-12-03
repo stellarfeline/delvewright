@@ -169,7 +169,8 @@ fn compare(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut 
 }
 
 fn scratch(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("dw-look-{tag}-{}", std::process::id()));
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("dw-look-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -281,4 +282,220 @@ fn no_look_build_of_a_refused_document_ends_in_an_internal_error() {
          stopped with a diagnostic's tier)"
     );
     assert!(refused > 0);
+}
+
+/// **Criterion 5 over the gallery**: for a derivation that records shortfalls,
+/// `(the check that refuses them, the code, the committed probe that has
+/// one)`. The derivations whose fixtures are their own crate's — the trap
+/// gates (`v06_traps`), the stake table (`rest_behind_opened_door`), the wave
+/// seats, lanes, walks, payloads, the branch transport, the party seats, the
+/// authored account and the fixture pass — are bound there through
+/// `common::build_and_look`.
+const SHORTFALL_FIXTURES: &[(&str, &str, &str)] = &[
+    ("plan/shortfalls", "DW0850", "two-plates-for-one-body"),
+    (
+        "plan/shortfalls",
+        "DW0548",
+        "a-way-only-a-free-trigger-opens",
+    ),
+    ("plan/shortfalls", "DW1080", "a-latch-no-press-sets"),
+    (
+        "plan/shortfalls",
+        "DW1107",
+        "a-donkey-ridden-again-from-where-it-was-left",
+    ),
+    ("plan/shortfalls", "DW1119", "a-course-nobody-starts"),
+    (
+        "plan/shortfalls",
+        "DW1124",
+        "a-mode-that-holds-the-next-step",
+    ),
+    ("build/dispense", "DW1166", "a-dispenser-facing-a-wall"),
+    ("build/dispense", "DW1167", "a-dispense-with-no-dispenser"),
+    ("build/holder-census", "DW1037", "a-stand-on-air"),
+    ("build/solid-bodies", "DW1149", "a-ghast-made-in-the-works"),
+    ("world/pulses", "DW0994", "a-beat-in-solid-rock"),
+];
+
+/// **Criteria 5 and 6 over the gallery's refusal probes**: every probe under
+/// `gallery/probes/` — the primary plus one declared edit the engine must
+/// refuse — materialised by `tools/ci/gallery_domain.py`, the one authority on
+/// what a point is, and built `--look` against the prefab directory
+/// `tools/ci/gallery-prefabs.py` produces, as the coverage gate builds them.
+/// Each ends with success or a diagnostic's tier, never the internal one.
+/// States how many it built and how each of the rest stopped, and refuses a
+/// run that examined fewer probes than the directory holds.
+#[test]
+fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
+    let root = common::repo_root();
+    let scratch = scratch("probes");
+    let prefabs = scratch.join("prefabs");
+    let delvec = common::installed_delvec("look-probes");
+    let run = |cmd: &mut Command, what: &str| {
+        let o = cmd.output().unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(
+            o.status.success(),
+            "{what} exited {:?}\n{}{}",
+            o.status,
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+    };
+    run(
+        common::python()
+            .arg(root.join("tools/ci/gallery-prefabs.py"))
+            .arg("--delvec")
+            .arg(&delvec)
+            .arg("--out")
+            .arg(&prefabs),
+        "gallery-prefabs.py",
+    );
+    let _ = std::fs::remove_file(&delvec);
+    let points = scratch.join("points");
+    run(
+        common::python()
+            .arg(root.join("tools/ci/gallery_domain.py"))
+            .arg("probes")
+            .arg(&points),
+        "materialising the probes",
+    );
+    let mut probes: Vec<String> = std::fs::read_dir(root.join("gallery/probes"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.join("probe.json").is_file())
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    probes.sort();
+    // ---- criterion 5: each derivation's shortfall, refused and counted ----
+    let mut bound: Vec<String> = Vec::new();
+    for (derivation, code, probe) in SHORTFALL_FIXTURES {
+        let campaign = points.join(probe);
+        let out = scratch.join("short-out");
+        let proven = build(&campaign, &prefabs, &out, false);
+        let plog = String::from_utf8_lossy(&proven.stderr).into_owned();
+        assert!(
+            matches!(proven.status.code(), Some(1..=3)),
+            "{derivation} ({code}): the proven build did not refuse ({:?}):\n{plog}",
+            proven.status.code()
+        );
+        let refusal = plog
+            .lines()
+            .find(|l| l.starts_with(&format!("{code} [error]")) || l.contains(&format!("{code}]")))
+            .unwrap_or_else(|| {
+                panic!("{derivation}: the proven build refused without {code}:\n{plog}")
+            })
+            .to_string();
+        let look = build(&campaign, &prefabs, &out, true);
+        let llog = String::from_utf8_lossy(&look.stderr).into_owned();
+        assert!(
+            look.status.success(),
+            "{derivation} ({code}): the look build failed ({:?}):\n{llog}",
+            look.status.code()
+        );
+        let line = llog
+            .lines()
+            .find(|l| l.starts_with("look: unproven — "))
+            .unwrap_or_else(|| panic!("{derivation}: the look build says nothing of itself"));
+        let short: usize = line
+            .split("; ")
+            .nth(1)
+            .and_then(|t| t.split(' ').next())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        assert!(
+            short > 0 && line.contains(&format!("{code}: ")),
+            "{derivation}: the look build did not count the {code} shortfall: `{line}`"
+        );
+        let words = line
+            .split(&format!("{code}: "))
+            .nth(1)
+            .and_then(|w| w.split(['…', ';', ')']).next())
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        assert!(
+            !words.is_empty() && refusal.contains(&words),
+            "{derivation}: the proven refusal is not the shortfall's words `{words}`: {refusal}"
+        );
+        let _ = std::fs::remove_dir_all(&out);
+        bound.push(format!("{derivation} ({code})"));
+    }
+    let derivations: BTreeMap<&str, ()> = SHORTFALL_FIXTURES
+        .iter()
+        .map(|(d, _, _)| (*d, ()))
+        .collect();
+    eprintln!(
+        "shortfall binding (gallery): {} derivation(s) bound by {} fixture(s), each refused by \
+         the proven build with its code and counted by the look build: {}",
+        derivations.len(),
+        bound.len(),
+        bound.join(", ")
+    );
+    let lanes = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .clamp(1, 8);
+    let outcomes: Vec<(String, Option<i32>, String)> = std::thread::scope(|s| {
+        let chunks: Vec<&[String]> = probes.chunks(probes.len().div_ceil(lanes).max(1)).collect();
+        let handles: Vec<_> = chunks
+            .into_iter()
+            .map(|chunk| {
+                let (points, prefabs, scratch) = (&points, &prefabs, &scratch);
+                s.spawn(move || {
+                    chunk
+                        .iter()
+                        .map(|name| {
+                            let out = scratch.join(format!("{name}-out"));
+                            let o = build(&points.join(name), prefabs, &out, true);
+                            let _ = std::fs::remove_dir_all(&out);
+                            let _ = std::fs::remove_dir_all(points.join(name));
+                            (
+                                name.clone(),
+                                o.status.code(),
+                                String::from_utf8_lossy(&o.stderr).into_owned(),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap())
+            .collect()
+    });
+    let _ = std::fs::remove_dir_all(&scratch);
+    let internal: Vec<String> = outcomes
+        .iter()
+        .filter(|(_, code, _)| !matches!(code, Some(0..=3)))
+        .map(|(name, code, log)| {
+            let tail: Vec<&str> = log.lines().rev().take(6).collect();
+            format!("{name} ({code:?}): {}", tail.join(" / "))
+        })
+        .collect();
+    let by = |c: i32| {
+        outcomes
+            .iter()
+            .filter(|(_, code, _)| *code == Some(c))
+            .count()
+    };
+    eprintln!(
+        "look binding (gallery probes): {} of {} probe(s) built --look — {} built, {} stopped \
+         with a validation tier, {} with an analysis tier, {} with a build tier, {} internal",
+        outcomes.len(),
+        probes.len(),
+        by(0),
+        by(1),
+        by(2),
+        by(3),
+        internal.len()
+    );
+    assert!(
+        internal.is_empty(),
+        "{} look build(s) of a gallery probe ended in an internal error:\n{}",
+        internal.len(),
+        internal.join("\n")
+    );
+    assert_eq!(outcomes.len(), probes.len(), "every probe is examined");
+    assert!(!probes.is_empty(), "the gallery holds no probe");
 }

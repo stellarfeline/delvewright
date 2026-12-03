@@ -652,6 +652,7 @@ pub(super) struct Owed {
 ///
 /// `data_before` is the guaranteed replay's value of every datum walking up
 /// to each objective, read for the data this module does not drive.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn drive_presses(
     campaign: &Campaign,
     anchors: &AnchorTable,
@@ -660,7 +661,8 @@ pub(super) fn drive_presses(
     due: &BTreeMap<usize, Vec<Step>>,
     owed: &BTreeMap<String, Vec<Owed>>,
     data_before: &BTreeMap<String, BTreeMap<String, Option<i64>>>,
-) -> Result<Schedule, PlanError> {
+    short: &mut ShortSink,
+) -> Schedule {
     let mut out: BTreeMap<usize, Vec<Step>> = BTreeMap::new();
     let mut repaid: Vec<(String, String)> = Vec::new();
     let driven = driven_data(campaign, false);
@@ -921,7 +923,9 @@ pub(super) fn drive_presses(
                     undecidable: u,
                     capped,
                 } => {
-                    return Err(unpaid(
+                    // Derived past: the path performs the press as declared,
+                    // and the flag it pays is not credited.
+                    short.push(unpaid(
                         t,
                         &gated,
                         &terms.iter().collect::<Vec<_>>(),
@@ -931,6 +935,7 @@ pub(super) fn drive_presses(
                         capped,
                         u || undecidable,
                     ));
+                    out.entry(si).or_default().extend(run);
                 }
             }
         }
@@ -985,7 +990,8 @@ pub(super) fn drive_presses(
                         .collect::<Vec<_>>()
                         .join(", ")
                 };
-                return Err(PlanError::new(
+                // Derived past: the path schedules no press for this gate.
+                short.push(PlanShort::new(
                     DW_GATE_UNDRIVABLE,
                     format!(
                         "objective `{}` waits on {terms}, and only presses write that datum. \
@@ -1004,7 +1010,7 @@ pub(super) fn drive_presses(
             }
         }
     }
-    Ok(Schedule { due: out, repaid })
+    Schedule { due: out, repaid }
 }
 
 /// How a search that found nothing ended.
@@ -1044,7 +1050,7 @@ fn unpaid(
     reached: &BTreeMap<String, BTreeSet<i64>>,
     capped: bool,
     undecidable: bool,
-) -> PlanError {
+) -> PlanShort {
     let reads = gated
         .iter()
         .map(|o| format!("`{}` reads `{}`", o.reader, o.flag))
@@ -1083,7 +1089,7 @@ fn unpaid(
             reach_phrase(reached)
         )
     };
-    PlanError::new(
+    PlanShort::new(
         DW_FLAG_GATE_UNPAID,
         format!(
             "{reads}, and the path performs trigger `{}` to set it; that `set-flag` waits on \

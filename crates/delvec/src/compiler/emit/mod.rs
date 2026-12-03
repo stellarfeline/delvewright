@@ -471,6 +471,10 @@ fn emit_all(
     use facts::*;
     let mut bench =
         Checks::new(mode, bench::REGISTRY).under(plan.campaign.world.content.declared_intents());
+    // What the plan could not derive (spec-0151 §3): refused first, as the
+    // plan's own refusals are; a look build counts them.
+    let plan_short = plan_shortfalls(&plan.shortfalls);
+    bench.refuse_short(&P_PLAN_SHORT, Reads::new(), &plan_short)?;
     // Advisory findings the PLACEMENT stage raised (`DW0498`) lead, since they
     // describe the world every later pass reasons over.
     bench.run(&E_PLAN_FINDINGS, Reads::of(plan))?;
@@ -1021,6 +1025,95 @@ fn underivable(f: crate::compiler::failure::Failure) -> BuildFailure {
     Underivable::new(f.code, f.message).into()
 }
 
+/// The pinned registries the document checks read, as one fact.
+pub struct DocRegistries {
+    /// Every item of the pinned game.
+    pub items: crate::compiler::registry::FullItemRegistry,
+    /// Every entity of the pinned game.
+    pub entities: crate::compiler::registry::FullEntityRegistry,
+}
+
+/// **`delvec validate`'s checks** (spec-0151 §5): the first check of the
+/// bench's registry, `document/validate`, run over the parsed campaign and
+/// the bench stopped there. Returns its findings, in order.
+pub fn validate_on_bench(
+    campaign: &delvewright_dsl::Campaign,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    enchantments: &crate::compiler::authored::content::Enchantments,
+) -> Vec<delvewright_dsl::Diagnostic> {
+    let registries = DocRegistries {
+        items: crate::compiler::registry::FullItemRegistry::v1_21_11(),
+        entities: crate::compiler::registry::FullEntityRegistry::v1_21_11(),
+    };
+    // The findings carry their outcome (spec-0151 §7): a refusal among them
+    // is the caller's to act on, read from the findings themselves.
+    let mut bench = Checks::new(Mode::Proven, bench::REGISTRY)
+        .under(campaign.world.content.declared_intents())
+        .returning();
+    let _ = bench.run(
+        &checks::D_VALIDATE,
+        Reads::new()
+            .with(facts::DOC_CAMPAIGN, campaign)
+            .with(facts::PREFABS, prefabs)
+            .with(facts::DOC_ENCHANTMENTS, enchantments)
+            .with(facts::DOC_REGISTRIES, &registries),
+    );
+    bench.close().1
+}
+
+/// **`delvec analyze`'s checks** (spec-0151 §5): the registry's checks up to
+/// and including `document/analyze`, run over a campaign `document/validate`
+/// passed, the bench stopped there. Returns the analysis's findings, in order.
+pub fn analyze_on_bench(
+    campaign: &delvewright_dsl::Campaign,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+) -> Vec<delvewright_dsl::Diagnostic> {
+    let mut bench = Checks::new(Mode::Proven, bench::REGISTRY)
+        .under(campaign.world.content.declared_intents())
+        .returning();
+    let _ = bench.run(
+        &checks::D_ANALYZE,
+        Reads::new()
+            .with(facts::DOC_CAMPAIGN, campaign)
+            .with(facts::PREFABS, prefabs),
+    );
+    bench.close().1
+}
+
+/// The plan's shortfalls as the bench counts and refuses them.
+fn plan_shortfalls(short: &[plan::PlanShort]) -> crate::compiler::check::Shortfalls {
+    let mut s = crate::compiler::check::Shortfalls::none();
+    for p in short {
+        s.push(p.failure.clone());
+    }
+    s
+}
+
+/// **The check `plan/shortfalls`, run where the plan is built**
+/// ([`plan::Plan::build`]): the first claim the plan could not derive,
+/// refused with its code, its words and the advisories raised before it —
+/// the refusal the plan meets first, in every verb that plans proven.
+///
+/// # Errors
+/// The first shortfall, as the plan's refusal.
+pub fn refuse_plan_shortfalls(short: &[plan::PlanShort]) -> Result<(), plan::PlanError> {
+    let mut bench = Checks::new(Mode::Proven, bench::REGISTRY);
+    match bench.refuse_short(&checks::P_PLAN_SHORT, Reads::new(), &plan_shortfalls(short)) {
+        Ok(()) => Ok(()),
+        Err(BuildFailure::Diagnostic { code, message }) => Err(plan::PlanError {
+            failure: crate::compiler::failure::Failure::new(code, message),
+            warnings: short
+                .first()
+                .map(|s| s.warnings.clone())
+                .unwrap_or_default(),
+            short: Vec::new(),
+        }),
+        Err(BuildFailure::Validation(_)) => {
+            unreachable!("`plan/shortfalls` raises a coded refusal alone")
+        }
+    }
+}
+
 /// **The writes `DW1047` reads that only the build knows** (spec-0146 §4):
 /// every block a `collapse` leaves its debris cells holding and the floor it
 /// paves over them (`nav::CollapseGeometry::laid`), and every block the world
@@ -1258,4 +1351,9 @@ delvewright_dsl::dw_code! {
     /// `DW0447`: a trap-payload verb centres its volume on an anchor no placed
     /// prefab piece provides, so the kill zone / collapse region cannot be resolved.
     pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build, Kind::Validity);
+}
+/// The codes the check `plan/shortfalls` lists: the only codes a
+/// [`plan::PlanShort`] is raised under.
+pub fn plan_short_codes() -> &'static [delvewright_dsl::DwCode] {
+    checks::P_PLAN_SHORT.codes
 }
