@@ -32,6 +32,7 @@ pub(super) struct WorldInputs<'a> {
     pub(super) prefabs: &'a crate::compiler::registry::PrefabRegistry,
     pub(super) structures: &'a BTreeMap<String, Vec<u8>>,
     pub(super) placements: &'a Vec<crate::compiler::light::Placement>,
+    pub(super) entry_judged: &'a Vec<crate::compiler::entry::Judged>,
 }
 
 /// The facts every world check is handed.
@@ -42,6 +43,7 @@ fn base<'f, 'c>(plan: &'f Plan<'c>, w: &WorldInputs<'f>) -> Reads<'f, 'c> {
         .with(PREFABS, w.prefabs)
         .with(STRUCTURES, w.structures)
         .with(PLACEMENTS, w.placements)
+        .with(ENTRY_JUDGED, w.entry_judged)
 }
 
 /// A derivation that derives all of its value or none of it, its refusal a

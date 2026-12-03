@@ -780,6 +780,7 @@ fn emit_all(
             prefabs,
             structures,
             placements: &lit.placements,
+            entry_judged: &entry_judged,
         },
     )?;
     let after = || {
