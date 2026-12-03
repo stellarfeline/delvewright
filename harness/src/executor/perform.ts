@@ -559,6 +559,13 @@ export function writeUseBlock(bot: PerformBot, cell: Vec3Tuple, face: NonNullabl
   });
 }
 
+/**
+ * **The window a step's yield is read in** (§3.1): game ticks of the server's
+ * clock after the input, read once a tick until the count rises. The same
+ * slack the window of a `holds` gets past its `within` (`HOLDS_SLACK_TICKS`).
+ */
+export const YIELD_WINDOW_TICKS = 20;
+
 /** Write a use on a body: `use_entity`, interact, the main hand, and the sneak the play holds. */
 export function writeUseBody(bot: PerformBot, entityId: number, sneaking: boolean): void {
   bot._client.write("use_entity", { target: entityId, mouse: 0, hand: 0, sneaking });
@@ -608,7 +615,15 @@ export async function perform(ctx: PerformContext, input: Input, state: Performe
     const before = yieldMatch === undefined ? undefined : await countOf(ctx, yieldMatch, `the count of ${yieldMatch}`);
     const result = await made(ctx, input, state, aboard);
     if (yieldMatch !== undefined && before !== undefined) {
-      const after = await countOf(ctx, yieldMatch, `the count of ${yieldMatch}`);
+      // Read in the window after the input (§3.1), not once: a use on a body
+      // has no acknowledgement to wait on, and the server answers a command
+      // the body sends after it before the use itself has landed (live: the
+      // salmon bucketed, its advancement granted, the one read 0).
+      let after = await countOf(ctx, yieldMatch, `the count of ${yieldMatch}`);
+      for (let t = 0; after <= before && t < YIELD_WINDOW_TICKS; t += 1) {
+        await ctx.channel.waitForGameTicks(1, `the yield of ${yieldMatch}`);
+        after = await countOf(ctx, yieldMatch, `the count of ${yieldMatch}`);
+      }
       if (after <= before) {
         return {
           ...result,

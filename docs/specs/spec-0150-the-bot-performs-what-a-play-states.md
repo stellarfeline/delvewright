@@ -122,7 +122,7 @@ A `perform` step with no oracle passes when none of its inputs failed. A step's 
 
 The window of `holds` is counted on the server's clock from a reading taken as the last input is sent. The bot reads a term once a round trip, not once a tick, so it passes on the first reading that is true and fails only when a reading taken after `within` plus 20 game ticks is still false; the row states the tick of the first true reading. Whether a window is long enough is the designer's (ADR-0041 §1), and the trial is what holds a play to `within` exactly.
 
-A stated or a read `yields` of a performed step is read as the count of that item on the body, asked of the server before the step and in the window after it (U3): it rose, or the step is *failed* as a yield.
+A stated or a read `yields` of a performed step is read as the count of that item on the body, asked of the server before the step and in the window after it (U3): it rose, or the step is *failed* as a yield. The window is 20 game ticks of the server's clock, read once a tick until the count rises *(corrected in round 7: read once, right after a use on a body, the count answered before the use had landed — live, the salmon bucketed and its advancement granted after the one read said 0)*.
 
 ## 4. A play under the bot
 
