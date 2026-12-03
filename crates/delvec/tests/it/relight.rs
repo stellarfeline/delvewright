@@ -12,7 +12,7 @@ use crate::common;
 use std::collections::BTreeMap;
 
 use delvec::compiler::commands::CommandTree;
-use delvec::compiler::emit::{self, BuildFailure, BuildOutput};
+use delvec::compiler::emit::{BuildFailure, BuildOutput};
 use delvec::compiler::light;
 use delvec::compiler::load::load_campaign_dir;
 use delvec::compiler::plan::Plan;

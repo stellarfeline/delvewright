@@ -1087,6 +1087,7 @@ enum BuildKind<'a> {
     LoadWorld(&'a Path),
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_build(
     campaign_dir: &Path,
     out: Option<&Path>,

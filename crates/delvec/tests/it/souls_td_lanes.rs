@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use delvec::compiler::commands::CommandTree;
-use delvec::compiler::emit::{self, BuildFailure, BuildOutput};
+use delvec::compiler::emit::{BuildFailure, BuildOutput};
 use delvec::compiler::load::load_campaign_dir;
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::{FullEntityRegistry, FullItemRegistry, PrefabRegistry};

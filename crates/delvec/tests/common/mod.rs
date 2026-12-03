@@ -2100,7 +2100,7 @@ pub fn build_and_look(
             assert!(
                 delvewright_dsl::diagnostic::declared()
                     .iter()
-                    .any(|d| d.code == look_code.to_string()
+                    .any(|d| look_code == d.code
                         && matches!(d.kind, delvewright_dsl::diagnostic::Kind::Validity)),
                 "{code}: the look build was stopped by `{look_code}`, which is not an \
                  underivable input's validity code"
