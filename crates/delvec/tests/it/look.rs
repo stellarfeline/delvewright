@@ -98,6 +98,12 @@ fn compare(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut 
         look.status.code(),
         String::from_utf8_lossy(&look.stderr)
     );
+    assert!(
+        not_internal(&proven.status),
+        "{name}: the proven build ended in an internal error ({:?}):\n{}",
+        proven.status.code(),
+        String::from_utf8_lossy(&proven.stderr)
+    );
     if !proven.status.success() {
         c.refused.push(name.to_string());
         return;
