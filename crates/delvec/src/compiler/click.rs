@@ -19,7 +19,7 @@
 //! The engine models a block as its cell ([`World::solid_at`]) and an entity
 //! as its box, and asks the sight rule every press proof has always asked: a
 //! ray from the eye to the target's centre or one of its eight corners pulled
-//! inward, sampled each tenth of a block, that crosses no solid cell but the
+//! inward, walked cell by cell, that crosses no solid cell but the
 //! eye's own feet cell and the target's cells, and that enters the target
 //! within its reach — the pick is cut at the reach along the ray it casts, so
 //! a box whose nearest point is in reach is still missed along a ray that
@@ -1157,22 +1157,49 @@ fn aims(bx: &BodyBox) -> Vec<[f64; 3]> {
 
 /// Whether the line from `eye` to `aim` crosses no solid cell but the eye's
 /// own (`own`, or the cell the eye is in when it has none) and the cells `bx`
-/// stands in, sampled each tenth of a block.
+/// stands in: every cell the line passes through for a length, walked
+/// exactly (a line sampled each tenth of a block missed a corner it cut).
 fn clear(world: &World, eye: [f64; 3], own: Option<[i32; 3]>, bx: &BodyBox, aim: [f64; 3]) -> bool {
     let p = own.unwrap_or_else(|| eye.map(|v| v.floor() as i32));
     let cells = bx.cells();
     let d = [aim[0] - eye[0], aim[1] - eye[1], aim[2] - eye[2]];
-    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-    let steps = (len / 0.1).ceil().max(1.0) as i32;
-    (1..steps).all(|i| {
-        let f = f64::from(i) / f64::from(steps);
-        let c = [
-            (eye[0] + d[0] * f).floor() as i32,
-            (eye[1] + d[1] * f).floor() as i32,
-            (eye[2] + d[2] * f).floor() as i32,
-        ];
-        c == p || cells.contains(&c) || !world.solid_at(c)
-    })
+    // Every cell the segment from the eye to the aim passes through for a
+    // length, in order (a voxel walk, as the client's `traverseBlocks` does):
+    // the parameter `t` runs from 0 at the eye to 1 at the aim. A crossing
+    // through an edge or a corner steps every axis it crosses at once, so a
+    // cell the segment only touches along a line is not entered.
+    let mut c = eye.map(|v| v.floor() as i32);
+    let mut next = [f64::INFINITY; 3];
+    let mut delta = [f64::INFINITY; 3];
+    let mut step = [0i32; 3];
+    for i in 0..3 {
+        if d[i].abs() > 1e-12 {
+            step[i] = if d[i] > 0.0 { 1 } else { -1 };
+            let edge = if d[i] > 0.0 {
+                f64::from(c[i]) + 1.0
+            } else {
+                f64::from(c[i])
+            };
+            next[i] = (edge - eye[i]) / d[i];
+            delta[i] = 1.0 / d[i].abs();
+        }
+    }
+    loop {
+        let t = next[0].min(next[1]).min(next[2]);
+        // The aim is reached: what lies at or past it is the target's.
+        if t >= 1.0 - 1e-9 {
+            return true;
+        }
+        for i in 0..3 {
+            if next[i] - t <= 1e-12 {
+                c[i] += step[i];
+                next[i] += delta[i];
+            }
+        }
+        if !(c == p || cells.contains(&c) || !world.solid_at(c)) {
+            return false;
+        }
+    }
 }
 
 /// The distance from `eye`, along the ray through `aim`, at which the ray
@@ -1425,6 +1452,39 @@ mod tests {
         let v = meets(&Scene::new(&w), Eye::Foot([2, 65, 4]), &t, Input::Use);
         assert!(v.meets(), "{v:?}");
         assert!(reaches(&w, Eye::Foot([2, 65, 4]), &t.bx, INTERACTION_REACH));
+    }
+
+    /// The live gallery walk of the closing round: from the skiff's seat the
+    /// spark's hand on the slip stone was aimed at the stone's south face near
+    /// its east edge, and the line to that point cuts the corner of the rim
+    /// block south of it for a sixtieth of a block. Sampled each tenth of a
+    /// block, the sight rule stepped over that corner and passed; the
+    /// client's pick met the neighbour's east face first (the bot: "the click
+    /// lands on the east face of polished_deepslate at [517,65,143], not the
+    /// south face of [517,65,142]"). Red before: a proof passed that no
+    /// player can make, so it could let something ship. Walked cell by cell,
+    /// the line is blocked; a line that only touches a cell along an edge is
+    /// not.
+    #[test]
+    fn a_line_that_cuts_a_corner_of_a_solid_cell_is_blocked() {
+        let w = World::from_solid_cells(BTreeSet::from([[5, 64, 2], [5, 64, 3]]));
+        let target = BodyBox::block([5, 64, 2]);
+        let eye = [7.5, 66.2, 5.5];
+        assert!(!clear(&w, eye, None, &target, [5.99, 64.9, 3.0]));
+        // Clear of the corner, a point well inside the face is blocked too:
+        // the whole south face is behind its neighbour.
+        assert!(!clear(&w, eye, None, &target, [5.5, 64.5, 3.0]));
+        // The top face, over which nothing stands, is in sight.
+        assert!(clear(&w, eye, None, &target, [5.9, 65.0, 2.9]));
+        // A line through the corner two cells share touches neither's inside.
+        let edge = World::from_solid_cells(BTreeSet::from([[1, 0, 0], [0, 0, 1]]));
+        assert!(clear(
+            &edge,
+            [0.5, 0.5, 0.5],
+            None,
+            &BodyBox::block([2, 0, 2]),
+            [2.5, 0.5, 2.5]
+        ));
     }
 
     /// The live gallery walk of the closing round: a salmon in the basin,
