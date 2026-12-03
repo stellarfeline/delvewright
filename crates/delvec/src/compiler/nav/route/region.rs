@@ -126,7 +126,7 @@ pub(in crate::compiler::nav) struct RegionState {
 /// The step each laid write fires at, beside [`RegionState::laid`]. Provenance,
 /// never state: two states that lay the same blocks over the same regions are
 /// one state whichever steps laid them, so this compares equal to any other.
-#[derive(Debug, Default, Clone, serde::Serialize)]
+#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
 pub(in crate::compiler::nav) struct FiredAt(pub(in crate::compiler::nav) Vec<usize>);
 
 impl PartialEq for FiredAt {

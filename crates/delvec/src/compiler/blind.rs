@@ -61,7 +61,7 @@ delvewright_dsl::dw_code! {
 pub struct GrantReach {
     /// The stage document the grant lives in.
     #[serde(deserialize_with = "crate::compiler::check::statics::str")]
-    pub stage: &'static str,
+    pub stage: crate::compiler::check::statics::Name,
     /// JSON pointer to the grant.
     pub path: String,
     /// The blinding effect id.

@@ -157,7 +157,7 @@ pub enum Step {
         /// The event, as its kebab tag (`strike` / `use` / `approach` /
         /// `strike-npc` / `strike-assembly`) — what the harness does.
         #[serde(deserialize_with = "crate::compiler::check::statics::str")]
-        on: &'static str,
+        on: crate::compiler::check::statics::Name,
         /// The watched anchor (absent for `strike-npc` and `strike-assembly`).
         anchor_id: Option<String>,
         /// The watched NPC (`strike-npc` only).
@@ -254,7 +254,7 @@ pub enum Step {
         vehicle_id: String,
         /// Its kind token (`boat`, `minecart`, `mount`).
         #[serde(deserialize_with = "crate::compiler::check::statics::str")]
-        kind: &'static str,
+        kind: crate::compiler::check::statics::Name,
         /// The boarding cell.
         pos: [i32; 3],
         /// The medium cells ridden, the seat first.

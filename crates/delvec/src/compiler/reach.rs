@@ -175,7 +175,7 @@ pub struct KeepOut {
 }
 
 /// Which kind of act a [`KeepOut`] belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum KeepOutBy {
     /// An armed `reach` objective, due later.
     Objective,

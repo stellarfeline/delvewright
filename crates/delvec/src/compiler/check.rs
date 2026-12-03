@@ -1335,13 +1335,18 @@ pub mod statics {
     use serde::{Deserialize, Deserializer};
     use std::collections::BTreeMap;
 
+    /// A name of the engine's own vocabulary, as a kept value's field holds
+    /// it. Spelled through this alias so serde's derive does not read the
+    /// field as text borrowed from the input it is read from.
+    pub type Name = &'static str;
+
     /// A name.
-    pub fn str<'de, D: Deserializer<'de>>(d: D) -> Result<&'static str, D::Error> {
+    pub fn str<'de, D: Deserializer<'de>>(d: D) -> Result<Name, D::Error> {
         Ok(super::leak_id(&String::deserialize(d)?))
     }
 
     /// A list of names.
-    pub fn vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<&'static str>, D::Error> {
+    pub fn vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Name>, D::Error> {
         Ok(Vec::<String>::deserialize(d)?
             .iter()
             .map(|s| super::leak_id(s))
@@ -1351,7 +1356,7 @@ pub mod statics {
     /// A map keyed by names.
     pub fn map<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
         d: D,
-    ) -> Result<BTreeMap<&'static str, V>, D::Error> {
+    ) -> Result<BTreeMap<Name, V>, D::Error> {
         Ok(BTreeMap::<String, V>::deserialize(d)?
             .into_iter()
             .map(|(k, v)| (super::leak_id(&k), v))
@@ -1362,7 +1367,7 @@ pub mod statics {
     #[allow(clippy::type_complexity)]
     pub fn opt_cell_str<'de, D: Deserializer<'de>>(
         d: D,
-    ) -> Result<Option<([i64; 3], &'static str)>, D::Error> {
+    ) -> Result<Option<([i64; 3], Name)>, D::Error> {
         Ok(Option::<([i64; 3], String)>::deserialize(d)?.map(|(c, s)| (c, super::leak_id(&s))))
     }
 }

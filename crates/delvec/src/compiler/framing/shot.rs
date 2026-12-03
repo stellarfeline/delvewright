@@ -495,7 +495,7 @@ pub struct SubjectRecord {
 }
 
 /// One judged shot.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct ShotRecord {
     /// Shot index within its cutscene.
     pub index: usize,

@@ -426,7 +426,7 @@ delvewright_dsl::dw_code! {
 /// **What a step of a play acts on, resolved in the built world** (spec-0147
 /// §9): a block's cell, a cell of an area's box that takes the click, or a
 /// body by the selector the engine writes it with.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Aimed {
     /// A block.
     Cell([i32; 3]),
@@ -486,7 +486,7 @@ pub struct Resolved {
     /// a block, and the face it lands on (spec-0150 §3: the exported `aim`
     /// and `face`). Read by no premise and by no trial.
     #[serde(deserialize_with = "crate::compiler::check::statics::opt_cell_str")]
-    pub lands: Option<([i64; 3], &'static str)>,
+    pub lands: Option<([i64; 3], crate::compiler::check::statics::Name)>,
     /// A block target's outline, each box in thousandths of a block
     /// (spec-0150 §2.1: `target.outline`, what the click meets). Read by no
     /// premise and by no trial.

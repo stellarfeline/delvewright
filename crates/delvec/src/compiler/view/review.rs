@@ -31,7 +31,7 @@ use crate::compiler::view::world::{EntityRecord, Ground, Nbt, WorldInput, Writte
 /// **A configuration's clock** (spec-0112 §7.6): the latest forced `set-time`
 /// and `set-weather` whose step is a causal ancestor of the arrival, else the
 /// world's declared `time` and `weather`.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Clock {
     pub time: WorldTime,
     /// Whether `time` is the world's own (`Sky`) or a cut's (`Cut`).

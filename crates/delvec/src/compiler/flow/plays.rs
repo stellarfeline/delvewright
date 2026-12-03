@@ -118,13 +118,13 @@ pub struct ItemSupply {
     pub step: usize,
     /// The field the item is written in: `with` or `item`.
     #[serde(deserialize_with = "crate::compiler::check::statics::str")]
-    pub field: &'static str,
+    pub field: crate::compiler::check::statics::Name,
     /// The item, namespaced.
     pub item: String,
     /// The kind of supply, as the binding line counts it: `kit`,
     /// `collect`, `drop`, `give-item` or `yields`.
     #[serde(deserialize_with = "crate::compiler::check::statics::str")]
-    pub source: &'static str,
+    pub source: crate::compiler::check::statics::Name,
     /// The supply, in words: a kit, a `collect`, a wave's drop, a
     /// `give-item` at its pointer, a `yields` at its step.
     pub from: String,

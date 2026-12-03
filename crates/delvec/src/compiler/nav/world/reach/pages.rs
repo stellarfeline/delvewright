@@ -105,7 +105,6 @@ static HITS: AtomicU64 = AtomicU64::new(0);
 static MISSES: AtomicU64 = AtomicU64::new(0);
 
 /// Every page of one value type.
-#[derive(serde::Serialize)]
 pub(in crate::compiler::nav) struct Store<T> {
     inner: Mutex<Inner<T>>,
 }

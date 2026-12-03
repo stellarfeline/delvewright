@@ -68,7 +68,7 @@ pub const WATCH_FN: &str = "watch_tick";
 pub const OBSERVABLE_DEGREES: f64 = 10.0;
 
 /// One watching body, resolved.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Watcher {
     /// The body's declared id.
     pub id: String,

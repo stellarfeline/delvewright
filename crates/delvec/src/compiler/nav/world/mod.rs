@@ -170,7 +170,7 @@ pub(crate) struct StagedVolume {
 /// `may` is the route proofs' reading — live unless the campaign can prove it is
 /// not, so every proof that walks past it survives it; `is` is the ladder's —
 /// live only where the forced route guarantees it. `is` implies `may`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Liveness {
     /// The volume may be live here.
     pub may: bool,

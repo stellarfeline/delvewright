@@ -463,10 +463,10 @@ pub struct AnswerRow {
     pub reached: Option<([i32; 3], [i32; 3])>,
     /// The presses it owes a line for.
     #[serde(deserialize_with = "crate::compiler::check::statics::vec")]
-    pub owed: Vec<&'static str>,
+    pub owed: Vec<crate::compiler::check::statics::Name>,
     /// The presses it declares a line for.
     #[serde(deserialize_with = "crate::compiler::check::statics::vec")]
-    pub declared: Vec<&'static str>,
+    pub declared: Vec<crate::compiler::check::statics::Name>,
 }
 
 impl AnswerBinding {

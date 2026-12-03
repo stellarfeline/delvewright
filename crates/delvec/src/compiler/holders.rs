@@ -173,7 +173,7 @@ pub fn check_collect_attribution(plan: &Plan) -> Result<(usize, usize, usize), F
 pub const OUTSIDE_EVERY_PLACE: &str = "(outside every place)";
 
 /// What a declaration claims a container cell as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum ClaimKind {
     /// A `loot[]` fill.
     Loot,
@@ -233,7 +233,7 @@ pub struct HolderRow {
     /// The census kind: `container`, `item-frame`, `glow-item-frame` or
     /// `armor-stand`.
     #[serde(deserialize_with = "crate::compiler::check::statics::str")]
-    pub kind: &'static str,
+    pub kind: crate::compiler::check::statics::Name,
     /// The container's base block id, or the holder entity's type id.
     pub block: String,
     /// The holder's slot vocabulary, in its family's order.

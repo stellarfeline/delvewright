@@ -204,7 +204,7 @@ const CADENCES: [i32; 5] = [10, 5, 4, 2, 1];
 /// One emitted camera keyframe: the `tp` issued at shot-relative `tick`,
 /// carrying the pose the client reaches `cadence` ticks later (instantly for
 /// the tick-0 snap).
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Frame {
     /// Shot-relative tick the `tp` is issued at.
     pub tick: i32,

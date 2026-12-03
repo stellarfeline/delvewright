@@ -764,7 +764,7 @@ pub fn yaw_for_turn(turn: f64, base: f64) -> f64 {
 }
 
 /// One cell a locked step can lock onto, proved (spec-0094 §4.2).
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LockedCell {
     /// The standable cell a body's feet stand in.
     pub cell: [i32; 3],
@@ -948,7 +948,7 @@ pub struct StepRecord {
 }
 
 /// One facing of one step, for the staging artifact and the bot.
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FacingRecord {
     /// The facing's index, `0..facing_count`.
     pub k: u32,

@@ -740,7 +740,7 @@ pub struct EmittedCoverage {
     /// Of which excluded, by reason: the reason and the count, in reason
     /// order.
     #[serde(deserialize_with = "crate::compiler::check::statics::map")]
-    pub excluded: BTreeMap<&'static str, usize>,
+    pub excluded: BTreeMap<crate::compiler::check::statics::Name, usize>,
     /// Lines that lay a block the model does not hold possible: the file,
     /// the line and the first such cell.
     pub uncovered: Vec<(String, String, [i32; 3])>,
