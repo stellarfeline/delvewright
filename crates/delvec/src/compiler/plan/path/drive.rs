@@ -619,7 +619,7 @@ pub(super) struct Schedule {
     pub repaid: Vec<(String, String)>,
 }
 
-/// A flag a path performs a trigger to pay (`Flow::trigger_debts`), and the
+/// A flag a path performs a trigger to pay (`Flow::act_debts`), and the
 /// objective that reads it.
 pub(super) struct Owed {
     /// The flag.
