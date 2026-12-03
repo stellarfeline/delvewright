@@ -339,7 +339,7 @@ mod tests {
         let none: Vec<&Check> = Vec::new();
         assert_eq!(
             unbound(&none, &[], &all).len(),
-            pipeline - NO_BENCH.len() - DEBT.len(),
+            all.iter().filter(|d| d.tier.is_some()).count() - NO_BENCH.len() - DEBT.len(),
             "with no check and no stop, every pipeline code is unbound"
         );
     }
