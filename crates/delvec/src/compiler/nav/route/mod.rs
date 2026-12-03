@@ -796,12 +796,7 @@ pub fn take_branch_links(
     let st = crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
-        &walked_positions_of(
-            start,
-            &cp.steps,
-            &cp.transport_by_step,
-            Some(&st),
-        ),
+        &walked_positions_of(start, &cp.steps, &cp.transport_by_step, Some(&st)),
         region_events,
         ancestor,
         &Carries {
@@ -1239,12 +1234,7 @@ pub fn check_branch_path(
     let st = crate::compiler::nav::shot::fix_stances(plan, world);
     route_with_links(
         world,
-        &walked_positions_of(
-            start,
-            &cp.steps,
-            &cp.transport_by_step,
-            Some(&st),
-        ),
+        &walked_positions_of(start, &cp.steps, &cp.transport_by_step, Some(&st)),
         region_events,
         ancestor,
         &Carries {

@@ -40,29 +40,109 @@ pub(super) struct ForEmission<'a, 'c> {
 /// check; `tests/it/look.rs` holds this table to the struct's own definition
 /// and to the bench's registry.
 pub const TRACE: &[(&str, &str, &str)] = &[
-    ("plan", "&'a Plan<'c>", "Plan::build, then the plan derivations of emit_all (with_authored, with_edit_writes, with_frames, with_stances, with_body_frames, nav::with_links_taken, nav::seats, nav::party_seats, entry::judge)"),
+    (
+        "plan",
+        "&'a Plan<'c>",
+        "Plan::build, then the plan derivations of emit_all (with_authored, with_edit_writes, with_frames, with_stances, with_body_frames, nav::with_links_taken, nav::seats, nav::party_seats, entry::judge)",
+    ),
     ("language", "Option<&'a str>", "the build's --lang"),
-    ("skins", "&'a BTreeMap<String, Vec<u8>>", "the loader (skin PNGs)"),
-    ("shipped", "&'a BTreeMap<String, Vec<u8>>", "emit::shipped_templates (admit::structure::as_placed)"),
-    ("sentinels", "&'a Sentinels", "emit::shipped_templates (structure_sentinel)"),
-    ("moves", "&'a [crate::compiler::nav::MovePlan]", "nav::plan_moves"),
-    ("actor_moves", "&'a [crate::compiler::nav::ActorMovePlan]", "nav::plan_actor_moves"),
-    ("placements", "&'a [crate::compiler::light::Placement]", "light::place_fixtures"),
-    ("wave_placements", "&'a WavePlacements", "emit::plan_wave_spawns"),
-    ("lane_routes", "&'a crate::compiler::nav::LaneRoutes", "nav::plan_lanes"),
-    ("edit_replay", "Option<&'a crate::compiler::edit::EditReplay>", "edit::Replay"),
-    ("trap_gates", "&'a BTreeMap<String, String>", "emit::trap_gate_hardware"),
-    ("dispense", "&'a crate::compiler::dispense::Acts", "dispense::resolve"),
+    (
+        "skins",
+        "&'a BTreeMap<String, Vec<u8>>",
+        "the loader (skin PNGs)",
+    ),
+    (
+        "shipped",
+        "&'a BTreeMap<String, Vec<u8>>",
+        "emit::shipped_templates (admit::structure::as_placed)",
+    ),
+    (
+        "sentinels",
+        "&'a Sentinels",
+        "emit::shipped_templates (structure_sentinel)",
+    ),
+    (
+        "moves",
+        "&'a [crate::compiler::nav::MovePlan]",
+        "nav::plan_moves",
+    ),
+    (
+        "actor_moves",
+        "&'a [crate::compiler::nav::ActorMovePlan]",
+        "nav::plan_actor_moves",
+    ),
+    (
+        "placements",
+        "&'a [crate::compiler::light::Placement]",
+        "light::place_fixtures",
+    ),
+    (
+        "wave_placements",
+        "&'a WavePlacements",
+        "emit::plan_wave_spawns",
+    ),
+    (
+        "lane_routes",
+        "&'a crate::compiler::nav::LaneRoutes",
+        "nav::plan_lanes",
+    ),
+    (
+        "edit_replay",
+        "Option<&'a crate::compiler::edit::EditReplay>",
+        "edit::Replay",
+    ),
+    (
+        "trap_gates",
+        "&'a BTreeMap<String, String>",
+        "emit::trap_gate_hardware",
+    ),
+    (
+        "dispense",
+        "&'a crate::compiler::dispense::Acts",
+        "dispense::resolve",
+    ),
     ("payloads", "&'a PayloadPlans", "emit::plan_payload_verbs"),
-    ("branch_transport", "&'a BranchTransportOverlay", "emit::branch_transport_overlay"),
-    ("stake_table", "Option<&'a crate::compiler::stake::StakeTable>", "stake::build"),
-    ("locks", "&'a crate::compiler::assembly::Locks", "assembly::locks"),
-    ("pulses", "&'a [crate::compiler::pulse::PulseRow]", "pulse::measure"),
-    ("holders", "&'a [crate::compiler::holders::OwnedHolder]", "holders::own_holders"),
+    (
+        "branch_transport",
+        "&'a BranchTransportOverlay",
+        "emit::branch_transport_overlay",
+    ),
+    (
+        "stake_table",
+        "Option<&'a crate::compiler::stake::StakeTable>",
+        "stake::build",
+    ),
+    (
+        "locks",
+        "&'a crate::compiler::assembly::Locks",
+        "assembly::locks",
+    ),
+    (
+        "pulses",
+        "&'a [crate::compiler::pulse::PulseRow]",
+        "pulse::measure",
+    ),
+    (
+        "holders",
+        "&'a [crate::compiler::holders::OwnedHolder]",
+        "holders::own_holders",
+    ),
     ("guide", "&'a guidance::Guide", "emit::guidance::guide"),
-    ("assembly_ranges", "&'a [crate::compiler::framing::AssemblyRange]", "framing::view_ranges over framing::assembly_reach and framing::place_reach"),
-    ("authored_files", "&'a [(String, Vec<u8>)]", "authored::content::expansions"),
-    ("populations", "&'a crate::compiler::chain::Populations", "emit::actor::tag_populations"),
+    (
+        "assembly_ranges",
+        "&'a [crate::compiler::framing::AssemblyRange]",
+        "framing::view_ranges over framing::assembly_reach and framing::place_reach",
+    ),
+    (
+        "authored_files",
+        "&'a [(String, Vec<u8>)]",
+        "authored::content::expansions",
+    ),
+    (
+        "populations",
+        "&'a crate::compiler::chain::Populations",
+        "emit::actor::tag_populations",
+    ),
     ("resource", "&'a Resource", "emit::player::resource"),
 ];
 
@@ -398,11 +478,7 @@ pub(super) fn shipped_templates(
              decoded at once (ADR-0037 §5 item 3)",
             files.len()
         );
-        files
-            .into_iter()
-            .map(str::to_string)
-            .zip(bytes)
-            .collect()
+        files.into_iter().map(str::to_string).zip(bytes).collect()
     };
     // Placement sentinels: one known block per distinct structure, read off
     // the bytes that ship, so the runtime can verify each `place template`

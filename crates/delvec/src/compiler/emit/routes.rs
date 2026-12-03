@@ -46,10 +46,7 @@ fn base<'f, 'c>(plan: &'f Plan<'c>, w: &WorldInputs<'f>) -> Reads<'f, 'c> {
 
 /// A derivation that derives all of its value or none of it, its refusal a
 /// shortfall.
-pub(super) fn derived<T>(
-    r: Result<T, BuildFailure>,
-    fallback: impl FnOnce() -> T,
-) -> Derived<T> {
+pub(super) fn derived<T>(r: Result<T, BuildFailure>, fallback: impl FnOnce() -> T) -> Derived<T> {
     Derived::or(
         r.map_err(|e| match e {
             BuildFailure::Diagnostic { code, message } => {
@@ -113,8 +110,10 @@ pub(super) fn prove_world(
     // world (the footing the room really offers), which no reading of the
     // plan alone can produce. Everything below is a consumer of this answer.
     let (waves, rings) = {
-        let (v, short) =
-            derived(plan_wave_spawns(plan, world), || (BTreeMap::new(), BTreeMap::new())).split();
+        let (v, short) = derived(plan_wave_spawns(plan, world), || {
+            (BTreeMap::new(), BTreeMap::new())
+        })
+        .split();
         bench.refuse_short(&W_WAVES_SHORT, Reads::of(plan), &short)?;
         v
     };
@@ -149,10 +148,7 @@ pub(super) fn prove_world(
         // spec-0110 §5.8: how far each assembly a cutscene frames stands
         // from its camera — the floor its `view_range` is derived to.
         d.assembly_reach = crate::compiler::framing::assembly_reach(plan, &m, &am);
-        let mr = || {
-            wr().with(MOVES, &m)
-                .with(ACTOR_MOVES, &am)
-        };
+        let mr = || wr().with(MOVES, &m).with(ACTOR_MOVES, &am);
         crate::compiler::notes::mark("cutscenes: start");
         bench.run(&W_CUTSCENES, mr())?;
         bench.run(&W_FRAMING, mr())?;
@@ -180,7 +176,11 @@ pub(super) fn prove_world(
             || None,
         )
         .split();
-        bench.refuse_short(&W_STAKE_SHORT, Reads::of(plan).with(STAKE, &stake), &stake_short)?;
+        bench.refuse_short(
+            &W_STAKE_SHORT,
+            Reads::of(plan).with(STAKE, &stake),
+            &stake_short,
+        )?;
         let sr = || mr().with(STAKE, &stake);
         bench.run(&W_STEALTH_ZONES, sr())?;
         bench.run(&W_STEALTH_ONSET, sr())?;
@@ -221,7 +221,11 @@ pub(super) fn prove_world(
             })
             .split()
         };
-        bench.refuse_short(&W_PULSES, Reads::of(plan).with(PULSES, &pulse), &pulse_short)?;
+        bench.refuse_short(
+            &W_PULSES,
+            Reads::of(plan).with(PULSES, &pulse),
+            &pulse_short,
+        )?;
         bench.run(&W_EXPORT, rr())?;
         bench.run(&W_APPROACH, rr())?;
         d.moves = m;
@@ -320,12 +324,24 @@ world_check!(W_SHORTCUTS, "world/shortcuts", w_shortcuts);
 world_check!(W_AMBUSHES, "world/ambushes", w_ambushes);
 world_check!(W_TIMED_GATES, "world/timed-gates", w_timed_gates);
 world_check!(W_DISARMS, "world/timed-gate-disarms", w_disarms);
-world_check!(W_HAZARD_OBSERVABILITY, "world/hazard-observability", w_hazard_observability);
+world_check!(
+    W_HAZARD_OBSERVABILITY,
+    "world/hazard-observability",
+    w_hazard_observability
+);
 world_check!(W_PACING, "world/pacing", w_pacing);
 world_check!(W_ROUTES, "world/critical-path-routes", w_routes);
 world_check!(W_DOOR_LEAVES, "world/door-leaves", w_door_leaves);
-world_check!(W_REACH_COMPLETION, "world/reach-completion", w_reach_completion);
-world_check!(W_REACH_FOOTPRINT, "world/reach-footprint", w_reach_footprint);
+world_check!(
+    W_REACH_COMPLETION,
+    "world/reach-completion",
+    w_reach_completion
+);
+world_check!(
+    W_REACH_FOOTPRINT,
+    "world/reach-footprint",
+    w_reach_footprint
+);
 world_check!(W_STAIRS, "world/stair-orientation", w_stairs);
 world_check!(W_PULSES, "world/pulses", w_pulses);
 world_check!(W_EXPORT, "world/exported-paths", w_export);
@@ -384,11 +400,8 @@ fn w_seepage(r: &Reads, s: &mut Sink) -> Verdict {
 /// placement. The binding prints before the refusal.
 fn w_ocean_walk(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("ocean walk plane: start");
-    let (sea_walk, findings) = crate::compiler::plan::check_ocean_walk_plane(
-        r.plan(),
-        r.get(PREFABS),
-        r.kept(PARTY_WALK),
-    );
+    let (sea_walk, findings) =
+        crate::compiler::plan::check_ocean_walk_plane(r.plan(), r.get(PREFABS), r.kept(PARTY_WALK));
     s.line(sea_walk.line());
     if let Some((first, rest)) = findings.split_first() {
         for extra in rest {
@@ -723,12 +736,8 @@ fn w_cutscenes(r: &Reads, s: &mut Sink) -> Verdict {
 /// there to be seen (`DW1034`). Keeps the ledger for `shot-subjects.json`.
 fn w_framing(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("framing: start");
-    let (ledger, verdict) = crate::compiler::framing::judge(
-        r.plan(),
-        r.get(WORLD),
-        r.get(MOVES),
-        r.get(ACTOR_MOVES),
-    );
+    let (ledger, verdict) =
+        crate::compiler::framing::judge(r.plan(), r.get(WORLD), r.get(MOVES), r.get(ACTOR_MOVES));
     if !ledger.cutscenes.is_empty() {
         s.line(ledger.line());
         s.keep(SHOT_LEDGER, ledger);
@@ -911,7 +920,10 @@ fn w_leave(r: &Reads, s: &mut Sink) -> Verdict {
     s.line(leave_binding.hatch_line());
     leave_verdict?;
     s.put_json("validation/leave-proof.json", &leave_binding.to_json());
-    s.put_json("validation/reach-graph.json", &leave_binding.reach.to_json());
+    s.put_json(
+        "validation/reach-graph.json",
+        &leave_binding.reach.to_json(),
+    );
     Ok(())
 }
 
@@ -1107,10 +1119,7 @@ fn w_door_leaves(r: &Reads, s: &mut Sink) -> Verdict {
     let mut walked: Vec<crate::compiler::nav::WalkedLeg<'_>> = routes
         .iter()
         .map(|r| crate::compiler::nav::WalkedLeg {
-            label: format!(
-                "the critical path's leg to step {} ({:?})",
-                r.to_step, r.to
-            ),
+            label: format!("the critical path's leg to step {} ({:?})", r.to_step, r.to),
             cells: &r.cells,
             fp: crate::compiler::nav::Footprint::player(),
             may_use: true,
@@ -1480,7 +1489,12 @@ fn w_combat_plan(r: &Reads, s: &mut Sink) -> Verdict {
         let run_backs = crate::compiler::combat::run_backs(plan, world, &legs, &sources);
         s.put_json(
             "validation/combat-plan.json",
-            &crate::compiler::combat::combat_plan_json(plan, &mandatory, &run_backs, r.kept(LAYOUT)),
+            &crate::compiler::combat::combat_plan_json(
+                plan,
+                &mandatory,
+                &run_backs,
+                r.kept(LAYOUT),
+            ),
         );
     }
     Ok(())

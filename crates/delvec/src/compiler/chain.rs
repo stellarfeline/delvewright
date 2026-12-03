@@ -1024,13 +1024,13 @@ fn delve_load(out: &BuildOutput) -> Vec<String> {
 /// The functions `pack`'s own `#minecraft:load` tag runs, in order.
 fn pack_load(out: &BuildOutput, pack: &str) -> Vec<String> {
     out.get(&format!("{pack}data/minecraft/tags/function/load.json"))
-    .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
-    .and_then(|v| v["values"].as_array().cloned())
-    .unwrap_or_default()
-    .iter()
-    .filter_map(|e| e.as_str().or_else(|| e["id"].as_str()))
-    .map(str::to_string)
-    .collect()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+        .and_then(|v| v["values"].as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|e| e.as_str().or_else(|| e["id"].as_str()))
+        .map(str::to_string)
+        .collect()
 }
 
 /// The quota the delve's `load` declares: the last unconditional `gamerule
@@ -1042,11 +1042,7 @@ fn declared(out: &BuildOutput, bodies: &BTreeMap<String, Vec<Line>>) -> Option<u
 
 /// The quota `pack`'s own `load` declares, read as [`declared`] reads the
 /// delve's.
-fn declared_in(
-    out: &BuildOutput,
-    bodies: &BTreeMap<String, Vec<Line>>,
-    pack: &str,
-) -> Option<u64> {
+fn declared_in(out: &BuildOutput, bodies: &BTreeMap<String, Vec<Line>>, pack: &str) -> Option<u64> {
     pack_load(out, pack)
         .iter()
         .filter_map(|f| bodies.get(f))

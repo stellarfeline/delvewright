@@ -41,6 +41,7 @@ use delvewright_dsl::{DwCode, ExitTier};
 mod actor;
 mod advancement;
 mod atmosphere;
+pub mod bench;
 mod board;
 mod boundary;
 mod branch;
@@ -48,11 +49,10 @@ mod cast;
 pub(crate) mod census;
 mod checkpoint;
 mod checks;
-mod facts;
-pub mod bench;
-mod player;
 mod class;
 mod condition;
+mod facts;
+mod player;
 pub(crate) use condition::CONDITION_TICK_FN;
 mod coords;
 mod cutscene;
@@ -172,8 +172,8 @@ use wave::*;
 pub(crate) use wave::{party_size, party_threshold};
 use world::*;
 
-use crate::compiler::check::{Checks, Derived, PlayerTree, Reads, Underivable};
 pub use crate::compiler::check::Mode;
+use crate::compiler::check::{Checks, Derived, PlayerTree, Reads, Underivable};
 pub use player::TRACE;
 
 /// The emitted build tree: relative path → file bytes.
@@ -709,11 +709,8 @@ fn emit_all(
     let (seats, seats_short) = crate::compiler::nav::seats(plan, &world).split();
     bench.refuse_short(&E_SEATS, Reads::of(plan), &seats_short)?;
     // The inter-area crossings that exist only on a branch (`DW0494`).
-    let (branch_transport, transport_short) = routes::derived(
-        branch_transport_overlay(plan),
-        BTreeMap::new,
-    )
-    .split();
+    let (branch_transport, transport_short) =
+        routes::derived(branch_transport_overlay(plan), BTreeMap::new).split();
     bench.refuse_short(&E_BRANCH_TRANSPORT, Reads::of(plan), &transport_short)?;
     let crossing_marks: Vec<([i32; 3], String)> = teleport::crossings(plan, &branch_transport)
         .into_iter()

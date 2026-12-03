@@ -116,9 +116,11 @@ fn every_check_is_a_function_item_and_the_plan_holds_no_cell() {
     let cells: Vec<&(String, String)> = plan
         .iter()
         .filter(|(_, ty)| {
-            ["OnceLock", "OnceCell", "Cell<", "RefCell", "Mutex", "RwLock", "LazyLock"]
-                .iter()
-                .any(|c| ty.contains(c))
+            [
+                "OnceLock", "OnceCell", "Cell<", "RefCell", "Mutex", "RwLock", "LazyLock",
+            ]
+            .iter()
+            .any(|c| ty.contains(c))
         })
         .collect();
     assert!(

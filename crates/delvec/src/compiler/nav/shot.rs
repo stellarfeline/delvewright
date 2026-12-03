@@ -310,11 +310,10 @@ pub fn stances(
 ) {
     let clicks = super::area::clicks(plan, world);
     // An area `interact` is used from its own stance (`nav::area`).
-    let mut m: std::collections::BTreeMap<String, [i32; 3]> =
-        clicks
-            .iter()
-            .map(|(id, c)| (id.clone(), c.stance))
-            .collect();
+    let mut m: std::collections::BTreeMap<String, [i32; 3]> = clicks
+        .iter()
+        .map(|(id, c)| (id.clone(), c.stance))
+        .collect();
     // A `shot` trigger is loosed from a stance chosen by the one rule an
     // act at a block is placed by ([`act_stance`]), in path order, each
     // leg starting where the one before it ended.

@@ -296,7 +296,8 @@ fn a_side_puzzle_is_owed_nothing() {
     );
     let c = load(&dir);
     let plan = Plan::build(&c, &prefabs()).expect("plan");
-    let (b, r) = clue::check_presented(&plan, &walls(&[]), &acts::walks(&plan, &Default::default()));
+    let (b, r) =
+        clue::check_presented(&plan, &walls(&[]), &acts::walks(&plan, &Default::default()));
     assert!(r.is_empty(), "{r:?}");
     assert_eq!(
         (b.stated, b.main, b.optional, b.judged, b.refused),
@@ -409,7 +410,8 @@ fn a_sight_clue_is_presented_from_a_cell_the_main_line_stands_on() {
         .point_any("anchor/latch")
         .expect("the anchor has a cell");
 
-    let (b, r) = clue::check_presented(&plan, &walls(&[]), &acts::walks(&plan, &Default::default()));
+    let (b, r) =
+        clue::check_presented(&plan, &walls(&[]), &acts::walks(&plan, &Default::default()));
     assert!(r.is_empty(), "{r:?}");
     assert_eq!(
         (b.main, b.sight_presented, b.refused),
@@ -428,7 +430,11 @@ fn a_sight_clue_is_presented_from_a_cell_the_main_line_stands_on() {
             }
         }
     }
-    let (b, r) = clue::check_presented(&plan, &walls(&shell), &acts::walks(&plan, &Default::default()));
+    let (b, r) = clue::check_presented(
+        &plan,
+        &walls(&shell),
+        &acts::walks(&plan, &Default::default()),
+    );
     assert_eq!((b.sight_presented, b.refused), (0, 1), "{}", b.line());
     assert_eq!(r[0].code, clue::DW_CLUE_UNPRESENTED);
     assert!(
@@ -439,7 +445,8 @@ fn a_sight_clue_is_presented_from_a_cell_the_main_line_stands_on() {
 
     let c = shape("sight-nowhere", "anchor/no-such-place");
     let plan = Plan::build(&c, &prefabs).expect("plan");
-    let (_, r) = clue::check_presented(&plan, &walls(&[]), &acts::walks(&plan, &Default::default()));
+    let (_, r) =
+        clue::check_presented(&plan, &walls(&[]), &acts::walks(&plan, &Default::default()));
     assert!(
         r.iter()
             .any(|f| f.code == clue::DW_CLUE_NAMES_NOTHING

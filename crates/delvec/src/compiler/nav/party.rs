@@ -35,6 +35,7 @@ impl World {
     /// them: `to` first, then the nearest safe cells a body on `to` reaches, up
     /// to [`PARTY_SEATS`]. Empty when `to` itself is not a safe seat; shorter
     /// than [`PARTY_SEATS`] when the mark has fewer seats around it.
+    #[allow(clippy::type_complexity)]
     pub fn party_seats(&self, to: [i32; 3]) -> Vec<[i32; 3]> {
         if !self.is_safe_seat(to) {
             return Vec::new();
@@ -76,12 +77,12 @@ impl World {
 ///
 /// `crossings` are the compiler's own crossings (`emit::teleport::crossings`),
 /// each a party carry onto an area's entry point, as `(entry point, words)`.
+#[allow(clippy::type_complexity)]
 pub fn party_seats(
     plan: &Plan,
     world: &World,
     crossings: &[([i32; 3], String)],
-) -> crate::compiler::check::Derived<Option<std::collections::BTreeMap<[i32; 3], Vec<[i32; 3]>>>>
-{
+) -> crate::compiler::check::Derived<Option<std::collections::BTreeMap<[i32; 3], Vec<[i32; 3]>>>> {
     if plan.party_carries.is_empty() && crossings.is_empty() {
         return crate::compiler::check::Derived::whole(None);
     }

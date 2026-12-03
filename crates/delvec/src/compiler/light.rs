@@ -1966,6 +1966,7 @@ fn area_starts(plan: &Plan, area_id: &str) -> Vec<[i32; 3]> {
 /// The surveyed cells inside the area's bounds, split into the cells each
 /// bound place owns (a cell is owned by at most one place, spec-0098 §2, so
 /// the first owner is the only one) and the cells the whole owns.
+#[allow(clippy::type_complexity)]
 fn split_detailed<'f>(
     cells: &BTreeSet<[i32; 3]>,
     frames: &'f [BoundFrame],

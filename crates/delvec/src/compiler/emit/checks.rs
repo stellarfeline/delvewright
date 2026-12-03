@@ -21,9 +21,17 @@ macro_rules! check {
 
 check!(E_PLAN_FINDINGS, "plan/placement-findings", e_plan_findings);
 check!(E_BIOME_PAINTS, "build/biome-paints", e_biome_paints);
-check!(E_TEMPLATE_EXTENTS, "build/template-extents", e_template_extents);
+check!(
+    E_TEMPLATE_EXTENTS,
+    "build/template-extents",
+    e_template_extents
+);
 check!(E_GRAVITY, "build/gravity-despawn", e_gravity);
-check!(E_AUTHORED_ACCOUNT, "build/authored-writes", refuse_shortfalls);
+check!(
+    E_AUTHORED_ACCOUNT,
+    "build/authored-writes",
+    refuse_shortfalls
+);
 check!(E_EDIT_BATCH, "build/edit-batch", e_edit_batch);
 check!(E_RESOURCE_COST, "build/resource-cost", e_resource_cost);
 check!(E_CONTAINERS, "build/containers", e_containers);
@@ -32,11 +40,19 @@ check!(E_RELIGHT, "build/darkness", e_relight);
 check!(E_DISPENSE, "build/dispense", e_dispense);
 check!(E_HOLDER_CENSUS, "build/holder-census", e_holder_census);
 check!(E_BODY_ANSWERS, "build/body-answers", e_body_answers);
-check!(E_ATMOSPHERE_REACH, "build/atmosphere-reach", e_atmosphere_reach);
+check!(
+    E_ATMOSPHERE_REACH,
+    "build/atmosphere-reach",
+    e_atmosphere_reach
+);
 check!(E_SOLID_BODIES, "build/solid-bodies", e_solid_bodies);
 check!(E_LINKS, "build/links-taken", refuse_shortfalls);
 check!(E_SEATS, "build/respawn-seats", refuse_shortfalls);
-check!(E_BRANCH_TRANSPORT, "build/branch-transport", refuse_shortfalls);
+check!(
+    E_BRANCH_TRANSPORT,
+    "build/branch-transport",
+    refuse_shortfalls
+);
 check!(E_PARTY_SEATS, "build/party-seats", refuse_shortfalls);
 check!(E_ASSEMBLIES, "build/assemblies", e_assemblies);
 check!(E_BLOCKOUT, "build/blockout-battery", e_blockout);
@@ -50,11 +66,19 @@ check!(E_WAVE_SPAWNS, "build/wave-spawns", e_wave_spawns);
 check!(E_SHOT_SUBJECTS, "build/shot-subjects", e_shot_subjects);
 check!(E_ACTS_FOUND, "build/acts-found", e_acts_found);
 check!(E_PRESS, "build/press-proof", e_press);
-check!(E_ATTACHED_LOAD, "build/attached-over-the-load", e_attached_load);
+check!(
+    E_ATTACHED_LOAD,
+    "build/attached-over-the-load",
+    e_attached_load
+);
 check!(E_TRAP_GATES, "build/trap-gates", refuse_shortfalls);
 check!(E_PULSES_UNHEARD, "build/pulses-unheard", e_pulses_unheard);
 check!(E_MUSIC, "build/music", e_music);
-check!(E_PLACEMENTS_LEDGER, "tree/placements-ledger", e_placements_ledger);
+check!(
+    E_PLACEMENTS_LEDGER,
+    "tree/placements-ledger",
+    e_placements_ledger
+);
 check!(E_ATTACHED_WRITES, "tree/attached-writes", e_attached_writes);
 check!(E_STEALTH_JUDGE, "tree/stealth-judge", e_stealth_judge);
 check!(E_PACKTEST, "tree/packtest", e_packtest);
@@ -72,7 +96,11 @@ check!(E_POPULATIONS, "tree/tag-populations", e_populations);
 check!(E_PACKTEST_QUOTA, "tree/packtest-quota", e_packtest_quota);
 check!(E_FINISHED_TREE, "tree/finished", e_finished_tree);
 check!(E_SHEETS, "tree/sheets", e_sheets);
-check!(E_BRANCH_ARTIFACTS, "tree/branch-artifacts", e_branch_artifacts);
+check!(
+    E_BRANCH_ARTIFACTS,
+    "tree/branch-artifacts",
+    e_branch_artifacts
+);
 check!(E_BRANCH_PATHS, "tree/branch-paths", e_branch_paths);
 check!(E_LEDGERS, "tree/ledgers", e_ledgers);
 check!(E_SIGNAL_COVERAGE, "tree/signal-coverage", e_signal_coverage);
@@ -124,7 +152,12 @@ fn e_gravity(r: &Reads, _s: &mut Sink) -> Verdict {
 /// One laid edit batch, judged (spec-0017).
 fn e_edit_batch(r: &Reads, s: &mut Sink) -> Verdict {
     let mut warnings = Vec::new();
-    crate::compiler::edit::judge_batch(r.plan(), r.get(EDIT_WORLD), r.get(EDIT_LAID), &mut warnings)?;
+    crate::compiler::edit::judge_batch(
+        r.plan(),
+        r.get(EDIT_WORLD),
+        r.get(EDIT_LAID),
+        &mut warnings,
+    )?;
     s.warn_all(warnings);
     Ok(())
 }
@@ -168,7 +201,12 @@ fn e_containers(r: &Reads, s: &mut Sink) -> Verdict {
             &plan.loot,
             &plan.collect_fills,
         );
-        crate::compiler::loot::check_loot_containers(blocks, entity_holders, &judged_loot, &available)?;
+        crate::compiler::loot::check_loot_containers(
+            blocks,
+            entity_holders,
+            &judged_loot,
+            &available,
+        )?;
         crate::compiler::loot::check_collect_containers(
             blocks,
             entity_holders,
@@ -855,7 +893,9 @@ fn e_own_cells(r: &Reads, s: &mut Sink) -> Verdict {
 /// A template's dummy enters as a new player (`crate::compiler::freshbody`).
 fn e_fresh_bodies(r: &Reads, s: &mut Sink) -> Verdict {
     let ns = &r.plan().namespace;
-    let fresh = s.whole(r.player(), |out| crate::compiler::freshbody::fresh_bodies(ns, out));
+    let fresh = s.whole(r.player(), |out| {
+        crate::compiler::freshbody::fresh_bodies(ns, out)
+    });
     s.line(fresh.line());
     s.put_json("validation/packtest-fresh.json", &fresh.to_json());
     Ok(())
@@ -894,7 +934,10 @@ fn e_content(r: &Reads, s: &mut Sink) -> Verdict {
         );
     }
     if let Some(ledger) = tree.remove(crate::compiler::authored::content::LEDGER) {
-        s.put(crate::compiler::authored::content::LEDGER.to_string(), ledger);
+        s.put(
+            crate::compiler::authored::content::LEDGER.to_string(),
+            ledger,
+        );
     }
     let authored = Authored::of(&tree);
     s.keep(AUTHORED, authored);
@@ -933,7 +976,9 @@ fn e_populations(r: &Reads, s: &mut Sink) -> Verdict {
 /// both packs, in a `load` of its own that runs after the delve's.
 fn e_packtest_quota(r: &Reads, s: &mut Sink) -> Verdict {
     let ns = r.plan().namespace.clone();
-    s.whole(r.player(), |out| crate::compiler::chain::declare_packtest(out, &ns));
+    s.whole(r.player(), |out| {
+        crate::compiler::chain::declare_packtest(out, &ns)
+    });
     Ok(())
 }
 
@@ -1069,7 +1114,8 @@ fn e_branch_paths(r: &Reads, s: &mut Sink) -> Verdict {
                 .split_once(':')
                 .map(|(ns, name)| format!("datapack/data/{ns}/function/{name}.mcfunction"));
             if !file.is_some_and(|k| {
-                player.contains_key(&k) && crate::compiler::finished::MOCK_TARGET.judges(authored, &k)
+                player.contains_key(&k)
+                    && crate::compiler::finished::MOCK_TARGET.judges(authored, &k)
             }) {
                 return Err(BuildFailure::Diagnostic {
                     code: plan::DW_BUILD,
@@ -1090,7 +1136,10 @@ fn e_branch_paths(r: &Reads, s: &mut Sink) -> Verdict {
                 Value::Array(watch_binding.watcher_rows()),
             );
         }
-        s.put_json(&format!("validation/{}.json", world_file(&slug, "path")), &path);
+        s.put_json(
+            &format!("validation/{}.json", world_file(&slug, "path")),
+            &path,
+        );
     }
     limit_binding.unproven = limit_binding
         .rows
@@ -1105,7 +1154,10 @@ fn e_branch_paths(r: &Reads, s: &mut Sink) -> Verdict {
     limit_verdict?;
     if r.has_kept(BRANCH_WAYPOINTS) {
         for (slug, wp) in r.kept(BRANCH_WAYPOINTS) {
-            s.put_json(&format!("validation/{}.json", world_file(slug, "waypoints")), wp);
+            s.put_json(
+                &format!("validation/{}.json", world_file(slug, "waypoints")),
+                wp,
+            );
         }
     }
     s.keep(PERFORM_BINDING_ALL, perform_binding);
@@ -1158,7 +1210,9 @@ fn e_ledgers(r: &Reads, s: &mut Sink) -> Verdict {
     }
     if r.has_kept(LETHAL_GATE) {
         let mut gate = r.kept(LETHAL_GATE).clone();
-        gate.packtests = s.whole(r.player(), |out| packtest::emitted_lethal_templates(plan, out));
+        gate.packtests = s.whole(r.player(), |out| {
+            packtest::emitted_lethal_templates(plan, out)
+        });
         s.put_json("validation/lethal-gate.json", &gate.to_json());
     }
     let pulses = r.get(PULSES);
@@ -1279,7 +1333,11 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
     let (plan, assembled) = (r.plan(), r.get(ASSEMBLED));
     let (m, am) = (r.get(MOVES), r.get(ACTOR_MOVES));
     let no_plays = Vec::new();
-    let plays = if r.has_kept(PLAYS) { r.kept(PLAYS) } else { &no_plays };
+    let plays = if r.has_kept(PLAYS) {
+        r.kept(PLAYS)
+    } else {
+        &no_plays
+    };
     let no_supplies = Vec::new();
     let play_supplies = if r.has_kept(PLAY_SUPPLIES) {
         r.kept(PLAY_SUPPLIES)
@@ -1390,15 +1448,15 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
                     .flatten()
                     .filter(|g| g["clocked"].as_bool() == Some(true))
                     .filter_map(|g| {
-                        let cell =
-                            |k: &str| -> Option<[i32; 3]> { serde_json::from_value(g[k].clone()).ok() };
+                        let cell = |k: &str| -> Option<[i32; 3]> {
+                            serde_json::from_value(g[k].clone()).ok()
+                        };
                         Some((cell("from")?, cell("to")?))
                     })
                     .collect()
             })
             .unwrap_or_default();
-        let settled =
-            |b: &[delvewright_dsl::QuestEffect]| manifest::settled_tail(b, m, am);
+        let settled = |b: &[delvewright_dsl::QuestEffect]| manifest::settled_tail(b, m, am);
         let load_ticks = u32::try_from(
             player
                 .keys()
@@ -1408,7 +1466,10 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
         )
         .unwrap_or(u32::MAX)
         .saturating_add(pack::LOAD_MARGIN_TICKS);
-        let meta = player.get("datapack/pack.mcmeta").cloned().unwrap_or_default();
+        let meta = player
+            .get("datapack/pack.mcmeta")
+            .cloned()
+            .unwrap_or_default();
         let written = pack::write(&pack::Inputs {
             plan,
             performances: plays,

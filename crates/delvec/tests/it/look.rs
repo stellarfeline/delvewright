@@ -19,7 +19,11 @@ fn read_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
             if p.is_dir() {
                 walk(root, &p, out);
             } else {
-                let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+                let rel = p
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 out.insert(rel, std::fs::read(&p).unwrap());
             }
         }
@@ -248,7 +252,12 @@ fn no_look_build_of_a_refused_document_ends_in_an_internal_error() {
             continue;
         }
         refused += 1;
-        let look = build(&dst, &common::prefabs_dir(), &scratch.join(format!("{name}-out")), true);
+        let look = build(
+            &dst,
+            &common::prefabs_dir(),
+            &scratch.join(format!("{name}-out")),
+            true,
+        );
         assert!(
             not_internal(&look.status),
             "{name}: the look build of a refused document ended in an internal error ({:?}):\n{}",

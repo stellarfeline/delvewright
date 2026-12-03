@@ -633,7 +633,11 @@ impl Sink<'_> {
             &seen == player,
             "a pass over the finished tree changed a file of the player tree (ADR-0040 §2)"
         );
-        if let Some(stray) = self.proving.keys().find(|k| tree_of(k) != Some(Tree::Proving)) {
+        if let Some(stray) = self
+            .proving
+            .keys()
+            .find(|k| tree_of(k) != Some(Tree::Proving))
+        {
             panic!(
                 "a pass over the finished tree wrote `{stray}`, which is not a path of the \
                  proving tree (ADR-0040 §2)"
@@ -850,7 +854,13 @@ mod tests {
             assert_eq!(tree_of(p), Some(Tree::Proving), "{p}");
         }
         assert_eq!(tree_of("manifest.json"), Some(Tree::Index));
-        for p in ["datapack", "SKINS.md.bak", "other.json", "validationx/a", ""] {
+        for p in [
+            "datapack",
+            "SKINS.md.bak",
+            "other.json",
+            "validationx/a",
+            "",
+        ] {
             assert_eq!(tree_of(p), None, "{p}");
         }
     }

@@ -2055,7 +2055,14 @@ pub fn build_and_look(
     };
     let hold = delvec::compiler::notes::hold();
     let look = emit::build_as(
-        plan, inputs, structures, tree, prefabs, language, skins, Mode::Look,
+        plan,
+        inputs,
+        structures,
+        tree,
+        prefabs,
+        language,
+        skins,
+        Mode::Look,
     );
     let notes = hold.take();
     let code = code.to_string();
@@ -2083,15 +2090,18 @@ pub fn build_and_look(
             }
             eprintln!("look binding: {code} refused by the proven build; the look build: {line}");
         }
-        Err(BuildFailure::Diagnostic { code: look_code, .. }) => {
+        Err(BuildFailure::Diagnostic {
+            code: look_code, ..
+        }) => {
             assert!(
                 !SHORTFALL_CODES.contains(&code.as_str()),
                 "{code}: a shortfall stopped the look build (`{look_code}`)"
             );
             assert!(
-                delvewright_dsl::diagnostic::declared().iter().any(|d| d.code
-                    == look_code.to_string()
-                    && matches!(d.kind, delvewright_dsl::diagnostic::Kind::Validity)),
+                delvewright_dsl::diagnostic::declared()
+                    .iter()
+                    .any(|d| d.code == look_code.to_string()
+                        && matches!(d.kind, delvewright_dsl::diagnostic::Kind::Validity)),
                 "{code}: the look build was stopped by `{look_code}`, which is not an \
                  underivable input's validity code"
             );
@@ -2139,7 +2149,10 @@ pub fn cli_look_counts_a_shortfall(campaign: &Path, prefabs: &Path, code: &str) 
         .and_then(|t| t.split(' ').next())
         .and_then(|n| n.parse().ok())
         .unwrap_or(0);
-    assert!(short > 0, "{code}: the look build counted no shortfall: `{line}`");
+    assert!(
+        short > 0,
+        "{code}: the look build counted no shortfall: `{line}`"
+    );
     eprintln!("look binding: {code} refused by the proven build; the look build: {line}");
     let _ = std::fs::remove_dir_all(&out);
 }

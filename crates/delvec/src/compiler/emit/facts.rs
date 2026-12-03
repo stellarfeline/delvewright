@@ -145,8 +145,7 @@ pub(super) const CUTSCENE_PROOF: FactId<crate::compiler::nav::CutsceneProof> =
 pub(super) const SHOT_LEDGER: FactId<crate::compiler::framing::ShotLedger> =
     FactId::new("kept:shot-ledger");
 /// How many posted places the lethal-seat proof judged.
-pub(super) const LETHAL_SEATS: FactId<usize> =
-    FactId::new("kept:lethal-seats");
+pub(super) const LETHAL_SEATS: FactId<usize> = FactId::new("kept:lethal-seats");
 /// The danger-visibility binding.
 pub(super) const DANGER: FactId<crate::compiler::lethal::DangerVisibility> =
     FactId::new("kept:danger");
@@ -166,16 +165,12 @@ pub(super) const UNOBSERVED: FactId<Vec<delvewright_dsl::Diagnostic>> =
 /// The critical path's proven routes.
 pub(super) const ROUTES: FactId<Vec<crate::compiler::nav::LegRoute>> = FactId::new("kept:routes");
 /// Every exported path's steps and proven routes.
-pub(super) const PATH_LEGS: FactId<
-    Vec<(
-        String,
-        Vec<plan::Step>,
-        Vec<crate::compiler::nav::LegRoute>,
-    )>,
-> = FactId::new("kept:path-legs");
+pub(super) const PATH_LEGS: FactId<Vec<PathLegs>> = FactId::new("kept:path-legs");
+
+/// One exported path: its slug, its steps and its proven routes.
+pub(super) type PathLegs = (String, Vec<plan::Step>, Vec<crate::compiler::nav::LegRoute>);
 /// Every play the exported paths perform.
-pub(super) const PLAYS: FactId<Vec<crate::compiler::play::Performance>> =
-    FactId::new("kept:plays");
+pub(super) const PLAYS: FactId<Vec<crate::compiler::play::Performance>> = FactId::new("kept:plays");
 /// The supply of each item a play's steps name.
 pub(super) const PLAY_SUPPLIES: FactId<Vec<(String, crate::compiler::flow::PlaySupply)>> =
     FactId::new("kept:play-supplies");

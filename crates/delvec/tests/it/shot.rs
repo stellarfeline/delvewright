@@ -503,7 +503,10 @@ fn the_take_of_rides_and_links_fixes_a_shots_stance() {
     let assembled = delvec::compiler::assembled::assemble(&plan, &structures);
     // The geometry alone: the relight pass over it would ask first.
     let world = delvec::compiler::light::geometry_world(&assembled);
-    assert!(plan.act_stances.is_none(), "the plan is built without stances");
+    assert!(
+        plan.act_stances.is_none(),
+        "the plan is built without stances"
+    );
     // The stances are a derivation over the world, carried by the plan it
     // makes (spec-0151 §2): the take walks the shot's leg to the stance.
     let (stances, clicks) = delvec::compiler::nav::stances(&plan, &world);
