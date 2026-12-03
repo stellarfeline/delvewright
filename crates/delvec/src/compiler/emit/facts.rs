@@ -110,6 +110,24 @@ pub(super) const HOLDER_STANCES: FactId<Vec<crate::compiler::holders::Stance>> =
     FactId::new("holder-stances");
 /// How many frame cells a solid body the content makes may stand in.
 pub(super) const FRAME_COUNT: FactId<usize> = FactId::new("frame-count");
+// ------------------------------------------------------- demanded facts
+
+/// **Where a body can be from every anchor the party starts at**: the reach
+/// closure of the world handed as [`WORLD`], rooted at the plan's anchor
+/// starts. A demanded fact (spec-0151 §10.7): derived when a check that runs
+/// asks for it, once per world in a build, and shown to stand by its own
+/// trace.
+pub(super) static PARTY_REACH: crate::compiler::check::Demand<BTreeSet<[i32; 3]>> =
+    crate::compiler::check::Demand {
+        id: "party-reach",
+        derive: party_reach,
+    };
+
+fn party_reach(r: &crate::compiler::check::Reads<'_, '_>) -> BTreeSet<[i32; 3]> {
+    r.get(WORLD)
+        .body_region_rooted(&crate::compiler::edit::anchor_starts(r.plan()))
+}
+
 /// The derivations' shortfalls a check refuses.
 pub(super) use crate::compiler::check::SHORTFALLS;
 

@@ -389,7 +389,7 @@ fn w_fluid(r: &Reads, s: &mut Sink) -> Verdict {
 fn w_seepage(r: &Reads, s: &mut Sink) -> Verdict {
     let (plan, world) = (r.plan(), r.get(WORLD));
     crate::compiler::notes::mark("party walk for seepage: start");
-    let party_walk = world.body_region_rooted(&crate::compiler::edit::anchor_starts(plan));
+    let party_walk = (*r.demand(&PARTY_REACH)).clone();
     let seepage = crate::compiler::nav::measure_sea_seepage(world, &party_walk);
     s.line(seepage.line());
     s.put_json("validation/sea-seepage.json", &seepage.ledger());
@@ -500,7 +500,7 @@ fn w_bound(r: &Reads, s: &mut Sink) -> Verdict {
     let starts = crate::compiler::edit::anchor_starts(plan);
     let (reachable, sea_entry) = if region.is_some() && !returns {
         (
-            world.body_region_rooted(&starts),
+            (*r.demand(&PARTY_REACH)).clone(),
             crate::compiler::nav::open_sea_entry(world, &starts),
         )
     } else {
@@ -536,7 +536,7 @@ fn w_link_gather(r: &Reads, s: &mut Sink) -> Verdict {
     let reachable = if gathered.is_empty() {
         BTreeSet::new()
     } else {
-        world.body_region_rooted(&crate::compiler::edit::anchor_starts(plan))
+        (*r.demand(&PARTY_REACH)).clone()
     };
     let mut outside_cells = 0usize;
     for l in &gathered {

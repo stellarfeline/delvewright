@@ -730,7 +730,7 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// is what it was.
     pub fn demand<T: Any + Serialize>(&self, d: &'static Demand<T>) -> Rc<T> {
         let key = format!("{DEMANDED}{}", d.id);
-        if let Some(lent) = &self.lent {
+        if let Some(lent) = self.lent.as_ref().filter(|l| l.printing) {
             let found = lent
                 .memos
                 .borrow()
