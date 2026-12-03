@@ -431,7 +431,7 @@ fn the_perform_fixture_holds_the_collapsed_forms() {
     // The fixtures the harness's parser is held to: the critical path with
     // its waypoints, and each world path that holds a form the critical path
     // does not, each the build's own bytes but for the `dsl_version` the
-    // path echoes (held by name, `tools/lib/version_sites.py`).
+    // path and the waypoints echo (held by name, `tools/lib/version_sites.py`).
     let harness = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../harness/test/fixtures");
     let mut want: Vec<(String, String)> = Vec::new();
     let echo = |v: &Value| -> String {
@@ -446,10 +446,12 @@ fn the_perform_fixture_holds_the_collapsed_forms() {
     ));
     want.push((
         "critical-path-format-23-built-waypoints.json".to_string(),
-        String::from_utf8(
-            std::fs::read(a.join("validation/critical-path-waypoints.json")).unwrap(),
-        )
-        .unwrap(),
+        echo(
+            &serde_json::from_slice(
+                &std::fs::read(a.join("validation/critical-path-waypoints.json")).unwrap(),
+            )
+            .unwrap(),
+        ),
     ));
     for (name, path, _) in &exported[1..] {
         if path.to_string().contains("\"expire\"") {
