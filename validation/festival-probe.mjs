@@ -48,7 +48,8 @@
 //   T18 the belfry's shot, rebuilt on the pad: a target block 17 up, 17 east and
 //       15 south of the bot's feet over a top slab, loosed at as the harness
 //       aimed until critical-path format 23 (`harness/src/shot.ts` as it stood
-//       at d30a06757, the last revision that held it, read with `git show`: the
+//       at d30a06757, the last revision that held it, kept byte for byte as
+//       `validation/festival-probe-t18-shot.ts`: the
 //       low arc through the centre, the arc the compiler's `metrics::arrow`
 //       replays within 1e-9 and now exports); for every arrow, on its first tick (a tick function),
 //       the shooter's position and rotation and the arrow's position and
@@ -1263,22 +1264,13 @@ const T18_WALL_DRAW_MS = 1200
 function t18Numbers(s) {
   return (s ?? '').match(/-?\d+(?:\.\d+)?(?:E-?\d+)?/gi)?.map(Number) ?? []
 }
-// The solver T18 measures, named by exact revision: `harness/src/shot.ts` as it
-// stood at the last revision that held it, before format 23 moved the aim into
-// the compiler's export.
-const T18_SHOT_REV = 'd30a06757f353ee17f197baaf76497ace77d2d0f'
+// The solver T18 measures: `harness/src/shot.ts` as it stood at the last
+// revision that held it (d30a06757), before format 23 moved the aim into the
+// compiler's export, kept beside this probe byte for byte as
+// `festival-probe-t18-shot.ts`, so the instrument is a file of this tree and
+// survives whatever becomes of the branch that revision is on.
 async function t18Solver() {
-  const { mkdtemp, writeFile } = await import('node:fs/promises')
-  const { tmpdir } = await import('node:os')
-  const { join } = await import('node:path')
-  const { pathToFileURL, fileURLToPath } = await import('node:url')
-  const { stdout } = await promisify(execFile)('git', ['show', `${T18_SHOT_REV}:harness/src/shot.ts`], {
-    cwd: fileURLToPath(new URL('..', import.meta.url)),
-    maxBuffer: 1 << 22,
-  })
-  const file = join(await mkdtemp(join(tmpdir(), 'dw-t18-')), 'shot.ts')
-  await writeFile(file, stdout)
-  return import(pathToFileURL(file).href)
+  return import(new URL('./festival-probe-t18-shot.ts', import.meta.url).href)
 }
 async function t18(bot) {
   const shot = await t18Solver()
