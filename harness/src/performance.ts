@@ -13,6 +13,7 @@
 import type { GateTerm } from "./death-loop.ts";
 import { BotDeathError } from "./death.ts";
 import type { Oracle, PerformOf, PerformStep, Step } from "./critical-path.ts";
+import type { MemberPlayReading } from "./party.ts";
 import { INPUT_KINDS, JUDGES, stepSays, type Ending, type FindingClass, type Input, type StepResult } from "./input.ts";
 
 /** One input of a performed step, as the run report states it. */
@@ -319,9 +320,15 @@ export interface PerformanceSections {
 /**
  * Every count computed from the path's own steps (§6): the inputs and the
  * verbs and plays on the path, and what the records say of those reached. An
- * input of a step the run never reached is counted not made.
+ * input of a step the run never reached is counted not made. On a party run,
+ * `members` holds, by the play's step index, what every member present read
+ * after it (§7); a play's row carries it, reported and never judged.
  */
-export function performanceSections(steps: readonly Step[], records: readonly PerformRecord[]): PerformanceSections {
+export function performanceSections(
+  steps: readonly Step[],
+  records: readonly PerformRecord[],
+  members?: ReadonlyMap<number, readonly MemberPlayReading[]>,
+): PerformanceSections {
   const performs = steps.flatMap((s, i) => (s.action === "perform" ? [{ s, i }] : []));
   const byIndex = new Map(records.map((r) => [r.index, r]));
   const byKind: Record<string, number> = Object.fromEntries(INPUT_KINDS.map((k) => [k, 0]));
@@ -365,6 +372,7 @@ export function performanceSections(steps: readonly Step[], records: readonly Pe
         yields: r.outcome.yields,
       },
       ...(r.finding === undefined ? {} : { finding: r.finding }),
+      ...(members?.has(r.index) ? { members: members.get(r.index) } : {}),
     };
   });
   const playsDone = playRecords.filter((r) => r.verdict === "performed").length;

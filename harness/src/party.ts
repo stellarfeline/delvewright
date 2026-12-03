@@ -24,12 +24,21 @@
 //   member, and a member never hears one it was away for (a beat is not
 //   replayed).
 //
+// And what it reports without judging (spec-0150 §7): a play is made by the
+// walking bot alone, and after each play it performs, every member present
+// is read for what each term of the play's `holds` reads on that member's own
+// holder and for the count of each item the play yields. Nothing a campaign
+// declares says what a play leaves true for a member who did not make it, so
+// no such reading fails the run; only a play read on no member does, as a
+// binding of zero.
+//
 // Pure: the schedule, the reading's wire format, and the verdicts. The live
 // side is `party-live.ts`. No campaign knowledge: everything comes from the
 // critical path and the build's death plan.
 
-import type { Seat } from "./death-loop.ts";
-import type { Step, Vec3Tuple } from "./critical-path.ts";
+import { termClause, termText, type GateTerm, type Seat } from "./death-loop.ts";
+import { stepObjective, type PerformStep, type Step, type Vec3Tuple } from "./critical-path.ts";
+import { countReading, itemOnly, parseCount } from "./input.ts";
 
 /** The environment switch that turns a run into a party run. */
 export const PARTY_ENV = "DELVEWRIGHT_PARTY";
@@ -295,13 +304,26 @@ export function owedPlace(
 
 /**
  * **Where a crossing made at each step lands** (spec-0141 §6), by step index:
- * the step's own `transport`. A play's step carries none (spec-0150 §3): the
- * performer makes its inputs, and a crossing the play brings about is the
- * completion of the step it is for, which names its own landing.
+ * the step's own `transport`, except at a play's step, which carries none
+ * (spec-0150 §3). A crossing the play brings about is the completion of what
+ * it is `for`, which the engine runs as soon as the play's outcome makes the
+ * condition true — at the boundary after the play's step — and lands on the
+ * landing of the step that is for the same objective or trigger: the first
+ * later step that passes on it.
  */
 export function crossingLandings(steps: readonly Step[]): (Vec3Tuple | undefined)[] {
   const own = (st: Step | undefined) => (st !== undefined && "transport" in st ? st.transport : undefined);
-  return steps.map((st) => own(st));
+  return steps.map((st, i) => {
+    if (st.action !== "perform" || !("play" in st.of)) return own(st);
+    const f = st.of.for;
+    const token = "objective" in f ? f.objective : f.trigger;
+    const passesOn = (s: Step): boolean =>
+      s.action === "perform"
+        ? s.passes.some((o) => ("complete" in o && o.complete === token) || ("fired" in o && o.fired === token))
+        : stepObjective(s) === token;
+    const target = steps.slice(i + 1).find(passesOn);
+    return own(target);
+  });
 }
 
 /** A carried member against a crossing's landing: on one of its seats, and level with the party's count. */
@@ -476,4 +498,115 @@ export function judgeTellings(
     }
   }
   return { owed, heard, edge, missing, replayed: unused.map((m) => m.token) };
+}
+
+// ---------------------------------------------------------------------------
+// What a play leaves on each member (spec-0150 §7): reported, never judged.
+// ---------------------------------------------------------------------------
+
+/** One term of a play's `holds` oracle, as the server answered it of one member's holder. */
+export interface MemberTermReading {
+  readonly term: string;
+  /** `null`: no answer came back for this member. */
+  readonly reads: boolean | null;
+}
+
+/** One item a play's step yields, counted on one member. */
+export interface MemberYieldReading {
+  readonly item: string;
+  /** `null`: no count came back for this member. */
+  readonly count: number | null;
+}
+
+/** What one member present at a play read after its outcome. */
+export interface MemberPlayReading {
+  readonly name: string;
+  readonly holds: readonly MemberTermReading[];
+  readonly yields: readonly MemberYieldReading[];
+}
+
+/** Every term of a play's `holds` oracles, in the order the step states them. */
+export function playTerms(step: PerformStep): GateTerm[] {
+  return step.passes.flatMap((o) => ("holds" in o ? [...o.holds] : []));
+}
+
+/** The items a play's inputs yield, each once, in the order the inputs state them. */
+export function playYieldItems(step: PerformStep): string[] {
+  const out: string[] = [];
+  for (const s of step.steps) {
+    if (s.yields !== undefined) {
+      const item = itemOnly(s.yields.item);
+      if (!out.includes(item)) out.push(item);
+    }
+  }
+  return out;
+}
+
+const PLAY_TAG = "dw:party-play";
+
+/**
+ * **The serial a member's count is parked under**, kept clear of the
+ * performer's own serials, which count up from 1 over a run: the two share
+ * the harness's storage (`countReading`).
+ */
+export function memberCountSerial(serial: number, member: number, item: number): number {
+  return 1_000_000_000 + serial * 1_000 + member * 100 + item;
+}
+
+/**
+ * **The commands that read a play on each member**, asked through the walking
+ * bot's channel. A term is asked as the clause the engine's guard is written
+ * in (`termClause`), run as the member, so a `player` term (`@s`) reads the
+ * member's own holder and a `party` term reads the one holder for all; the
+ * clause and its negation are both asked, so exactly one line answers for a
+ * member on the server and none for one who is not. A yield is counted on the
+ * member by the performer's own count reading (`countReading`), run as the
+ * member.
+ */
+export function memberPlayCommands(
+  serial: number,
+  names: readonly string[],
+  terms: readonly GateTerm[],
+  items: readonly string[],
+  walker: string,
+): string[] {
+  const out: string[] = [];
+  const to = `@a[name=${walker},limit=1]`;
+  names.forEach((name, m) => {
+    const as = `/execute as @a[name=${name},limit=1]`;
+    terms.forEach((t, k) => {
+      for (const [clause, bit] of [
+        [termClause(t), 1],
+        [termClause({ ...t, negate: !t.negate }), 0],
+      ] as const) {
+        out.push(`${as} ${clause} run tellraw ${to} ${JSON.stringify({ text: `[${PLAY_TAG} ${serial} ${name} ${k} ${bit}]` })}`);
+      }
+    });
+    items.forEach((item, j) => {
+      const [store, speak] = countReading(memberCountSerial(serial, m, j), item);
+      out.push(`${as} run ${store!.slice(1)}`, speak!);
+    });
+  });
+  return out;
+}
+
+/** Parse what {@link memberPlayCommands} was answered with: one reading per name, unanswered parts `null`. */
+export function parseMemberPlay(
+  serial: number,
+  lines: readonly string[],
+  names: readonly string[],
+  terms: readonly GateTerm[],
+  items: readonly string[],
+): MemberPlayReading[] {
+  const said = new Map<string, boolean>();
+  const re = new RegExp(`^\\[${PLAY_TAG} ${serial} ([A-Za-z0-9_]+) (\\d+) ([01])\\]$`);
+  for (const line of lines) {
+    const m = re.exec(line);
+    if (m) said.set(`${m[1]} ${m[2]}`, m[3] === "1");
+  }
+  return names.map((name, m) => ({
+    name,
+    holds: terms.map((t, k) => ({ term: termText(t), reads: said.get(`${name} ${k}`) ?? null })),
+    yields: items.map((item, j) => ({ item, count: parseCount(memberCountSerial(serial, m, j), lines) ?? null })),
+  }));
 }

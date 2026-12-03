@@ -1751,7 +1751,7 @@ jobs:
           if-no-files-found: error
 
   gallery-coverage-shard:
-    name: gallery coverage shard (${{ matrix.k }} of 6)
+    name: gallery coverage shard (${{ matrix.k }} of 12)
     needs: [changes, delvec-binary, gallery-pieces]
     # The probes' engine runs are the coverage gate's whole cost (2884 s over
     # 313 probes on one runner, past 57 minutes at 315), so they are split:
@@ -1759,14 +1759,21 @@ jobs:
     # listing (`check-gallery-coverage.py --shard`), judges each, and writes
     # its records. A matrix job skipped at JOB level is never expanded, so the
     # job always runs and each STEP is guarded, as `rust partition` is.
+    # The cost is the probes that reach `delvec build` or `detail` (about
+    # 180 of 419), each a whole gallery build. At six shards the heaviest took 26 of
+    # its 30 minutes, then five of six ran past 30 once the gallery's own
+    # build grew to about 1.5 times its cost (more step worlds to prove; the
+    # engine's cost on an unchanged campaign did not move). Twelve shards put
+    # at most 18 such probes in one, an estimated 19 to 28 minutes on a
+    # runner; 40 leaves at least 30 % of the limit over the higher estimate.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       # Every shard runs to its end: the aggregate needs all N reports.
       fail-fast: false
       matrix:
-        k: [1, 2, 3, 4, 5, 6]
+        k: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
         if: ${{ needs.changes.outputs.gallery-coverage == 'true' || github.event_name != 'pull_request' }}
@@ -2129,11 +2136,14 @@ jobs:
       # The primary point, materialised and built, and refused unless the tree
       # is the one the baseline job measured — so the bot walks the build the
       # baseline measured, never a neighbour of it.
+      # Its stderr is kept: it carries the build's `perform binding:` line,
+      # which the performance check reads.
       - name: build the primary point the baseline measured
         run: |
+          set -o pipefail
           python3 tools/ci/gallery-build.py --point primary \
             --delvec target/debug/delvec --prefabs gallery-prefabs \
-            --manifests .gallery-baseline/report/manifests.json
+            --manifests .gallery-baseline/report/manifests.json 2>&1 | tee gallery-build.log
       - name: the bot walks the gallery
         run: |
           set -o pipefail
@@ -2168,38 +2178,22 @@ jobs:
           if b["asserted"] != b["within_reach"]:
               sys.exit("a watcher the path reached was not asserted")
           PY
-      # spec-0135 §7: the gallery owes a declared ride of each kind, and the bot
-      # rides every ride step the build exported — boarded, arrived and left,
-      # or kept aboard where the step stays for an act from the seat (§5),
-      # each read on the server. The count is the build's own, never written
-      # here.
-      - name: the gallery's rides are ridden, one of each kind
+      # spec-0150 §9, criteria 6 and 7: the bot made every input the build
+      # exported. Every collapsed form is in the build's `perform binding:`
+      # line and every collapsed verb performed with none failed; every play
+      # performed (`plays.performed` equal to `plays.on_path`, not zero, none
+      # failed), each row listing its inputs with the word each ended in; every
+      # input made and none failed. spec-0135 §7, re-stated as inputs: a ride
+      # is `mount`, `go` aboard and `dismount` made by a `perform` step of the
+      # verb `ride`, and the gallery's path mounts a boat, a minecart and a
+      # mount and makes an act from a seat. Each count is the build's or the
+      # run's own, printed with its denominator, never written here.
+      - name: the gallery's plays, verbs and rides are performed
         run: |
-          python3 - <<'PY'
-          import json
-          import sys
-          sys.stdout.reconfigure(newline="\n")
-          path = json.load(open("validation/delve-output-gallery-primary/critical-path.json"))
-          steps = [s for s in path["steps"] if s["action"] == "ride"]
-          r = json.load(open("validation/run-out/dw-ci-gallery-bot/run-report.json"))
-          rides = r.get("rides") or []
-          kinds = sorted({s["kind"] for s in steps})
-          print(f"ride steps in the build: {len(steps)} ({', '.join(kinds)}); rides in the bot's record: {len(rides)}, passed {sum(1 for x in rides if x.get('passed'))}")
-          if kinds != ["boat", "minecart", "mount"]:
-              sys.exit(f"the gallery's path rides {kinds}, not one of each kind")
-          if [x["vehicle"] for x in rides] != [s["vehicle"] for s in steps]:
-              sys.exit("the bot's record does not carry the build's ride steps, in order")
-          stays = sum(1 for s in steps if s["stays"])
-          print(f"ride steps that stay aboard for an act from the seat: {stays} of {len(steps)}")
-          if stays < 1:
-              sys.exit("no ride step stays aboard: the gallery's act from a seat binds nothing")
-          for s, x in zip(steps, rides):
-              if not (x.get("passed") and x.get("seat") is not None):
-                  sys.exit(f"ride {x['vehicle']} ({x['kind']}) was not boarded and ridden to its end: {x.get('why')}")
-              if bool(x.get("left")) == s["stays"]:
-                  want = "left aboard for the act from its seat" if s["stays"] else "left"
-                  sys.exit(f"ride {x['vehicle']} ({x['kind']}) was not {want}: {x.get('why')}")
-          PY
+          python3 tools/ci/check-gallery-performance.py \
+            --path validation/delve-output-gallery-primary/critical-path.json \
+            --report validation/run-out/dw-ci-gallery-bot/run-report.json \
+            --build-log gallery-build.log --rides
       # A crush gate's death is walked at the one boundary the build names
       # (`death-plan.json` `trial_at`), never at one the run's pathfinder found:
       # the seat a death returns to is judged at that boundary, so a run that
@@ -2334,11 +2328,14 @@ jobs:
         with:
           name: gallery-baseline
           path: .gallery-baseline/report
+      # Its stderr is kept: it carries the build's `perform binding:` line,
+      # which the performance check reads.
       - name: build the primary point the baseline measured
         run: |
+          set -o pipefail
           python3 tools/ci/gallery-build.py --point primary \
             --delvec target/debug/delvec --prefabs gallery-prefabs \
-            --manifests .gallery-baseline/report/manifests.json
+            --manifests .gallery-baseline/report/manifests.json 2>&1 | tee gallery-build.log
       - name: the party walks the gallery
         env:
           DELVEWRIGHT_PARTY: "1"
@@ -2374,6 +2371,17 @@ jobs:
           if sum(t["owed"] for t in p["tellings"].values()) < 1:
               sys.exit("no member was owed a telling")
           PY
+      # spec-0150 §9 and §7, criteria 6, 7 and 13: the party's walker made
+      # every input the build exported, as the solo walk must, and every play
+      # it performed was read on each member present — what its `then` reads
+      # on that member and the count of what it yields, printed and never
+      # judged. Each count is the build's or the run's own.
+      - name: the gallery's plays are performed, and read on every member present
+        run: |
+          python3 tools/ci/check-gallery-performance.py \
+            --path validation/delve-output-gallery-primary/critical-path.json \
+            --report validation/run-out/dw-ci-gallery-party/run-report.json \
+            --build-log gallery-build.log --party
       - uses: actions/upload-artifact@v4
         if: always()
         with:
