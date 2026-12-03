@@ -652,6 +652,7 @@ pub(super) struct Owed {
 ///
 /// `data_before` is the guaranteed replay's value of every datum walking up
 /// to each objective, read for the data this module does not drive.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn drive_presses(
     campaign: &Campaign,
     anchors: &AnchorTable,

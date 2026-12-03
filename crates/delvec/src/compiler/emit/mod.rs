@@ -1001,6 +1001,59 @@ fn underivable(f: crate::compiler::failure::Failure) -> BuildFailure {
     Underivable::new(f.code, f.message).into()
 }
 
+/// The pinned registries the document checks read, as one fact.
+pub struct DocRegistries {
+    /// Every item of the pinned game.
+    pub items: crate::compiler::registry::FullItemRegistry,
+    /// Every entity of the pinned game.
+    pub entities: crate::compiler::registry::FullEntityRegistry,
+}
+
+/// **`delvec validate`'s checks** (spec-0151 §5): the first check of the
+/// bench's registry, `document/validate`, run over the parsed campaign and
+/// the bench stopped there. Returns its findings, in order.
+pub fn validate_on_bench(
+    campaign: &delvewright_dsl::Campaign,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    enchantments: &crate::compiler::authored::content::Enchantments,
+) -> Vec<delvewright_dsl::Diagnostic> {
+    let registries = DocRegistries {
+        items: crate::compiler::registry::FullItemRegistry::v1_21_11(),
+        entities: crate::compiler::registry::FullEntityRegistry::v1_21_11(),
+    };
+    let mut bench = Checks::new(Mode::Proven, bench::REGISTRY);
+    bench
+        .run(
+            &checks::D_VALIDATE,
+            Reads::new()
+                .with(facts::DOC_CAMPAIGN, campaign)
+                .with(facts::PREFABS, prefabs)
+                .with(facts::DOC_ENCHANTMENTS, enchantments)
+                .with(facts::DOC_REGISTRIES, &registries),
+        )
+        .expect("`document/validate` writes findings and refuses nothing itself");
+    bench.close().1
+}
+
+/// **`delvec analyze`'s checks** (spec-0151 §5): the registry's checks up to
+/// and including `document/analyze`, run over a campaign `document/validate`
+/// passed, the bench stopped there. Returns the analysis's findings, in order.
+pub fn analyze_on_bench(
+    campaign: &delvewright_dsl::Campaign,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+) -> Vec<delvewright_dsl::Diagnostic> {
+    let mut bench = Checks::new(Mode::Proven, bench::REGISTRY);
+    bench
+        .run(
+            &checks::D_ANALYZE,
+            Reads::new()
+                .with(facts::DOC_CAMPAIGN, campaign)
+                .with(facts::PREFABS, prefabs),
+        )
+        .expect("`document/analyze` writes findings and refuses nothing itself");
+    bench.close().1
+}
+
 /// The plan's shortfalls as the bench counts and refuses them.
 fn plan_shortfalls(short: &[plan::PlanShort]) -> crate::compiler::check::Shortfalls {
     let mut s = crate::compiler::check::Shortfalls::none();
@@ -1287,4 +1340,10 @@ fn refuse_first(refusals: Vec<crate::compiler::failure::Failure>) -> Result<(), 
         });
     }
     Ok(())
+}
+
+/// The codes the check `plan/shortfalls` lists: the only codes a
+/// [`plan::PlanShort`] is raised under.
+pub fn plan_short_codes() -> &'static [delvewright_dsl::DwCode] {
+    checks::P_PLAN_SHORT.codes
 }

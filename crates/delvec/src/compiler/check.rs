@@ -877,6 +877,47 @@ mod tests {
         let _ = Underivable::new(crate::compiler::emit::DW_NAME_COLLISION, "x");
     }
 
+    /// spec-0151 §3: the plan stops at a validity code alone — a claim it
+    /// cannot derive is a shortfall it derives past.
+    #[test]
+    #[should_panic(expected = "not of the validity kind")]
+    fn the_plan_stops_at_a_validity_code_alone() {
+        let _ = crate::compiler::plan::PlanError::new(crate::compiler::plan::DW_GATE_DEADLOCK, "x");
+    }
+
+    #[test]
+    #[should_panic(expected = "the plan stops at one")]
+    fn a_plan_shortfall_is_never_a_validity_code() {
+        let _ = crate::compiler::plan::PlanShort::new(crate::compiler::plan::DW_BUILD, "x");
+    }
+
+    /// A shortfall of the plan is raised under a code the check that refuses
+    /// it lists, and under no other.
+    #[test]
+    #[should_panic(expected = "does not list it")]
+    fn a_plan_shortfall_is_under_a_code_its_check_lists() {
+        let _ = crate::compiler::plan::PlanShort::new(
+            crate::compiler::nav::DW_CHECKPOINT_UNSTANDABLE,
+            "x",
+        );
+    }
+
+    /// The plan's shortfalls refused where the plan is built: the first, with
+    /// its words and the advisories raised before it.
+    #[test]
+    fn the_plan_refuses_its_first_shortfall_with_its_words() {
+        use crate::compiler::plan::{DW_GATE_DEADLOCK, DW_TELEPORT_LINK, PlanShort};
+        assert!(crate::compiler::emit::refuse_plan_shortfalls(&[]).is_ok());
+        let first = PlanShort::new(DW_GATE_DEADLOCK, "a gate nobody opens");
+        let e = crate::compiler::emit::refuse_plan_shortfalls(&[
+            first,
+            PlanShort::new(DW_TELEPORT_LINK, "a link"),
+        ])
+        .unwrap_err();
+        assert_eq!(e.failure.code, DW_GATE_DEADLOCK);
+        assert_eq!(e.failure.message, "a gate nobody opens");
+    }
+
     fn judge_one(r: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
         let n = *r.get(N);
         s.put_json("validation/n.json", &serde_json::json!({ "n": n }));
