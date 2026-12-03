@@ -15,7 +15,8 @@ import { RESPAWN_TIMEOUT_MS } from "./executor/death.ts";
 import { RESPAWN_PROTECTION_TIMEOUT_MS, REENGAGE_SETTLE_MS } from "./executor/die-retry.ts";
 import { LETHAL_DEATH_TIMEOUT_MS } from "./executor/lethal.ts";
 import { OBJECTIVE_TIMEOUT_MS } from "./executor/objective.ts";
-import { DRIVE_HELD_BUDGET_MS } from "./executor/ride.ts";
+import { DRIVE_HELD_BUDGET_MS } from "./executor/aboard.ts";
+import { SHOT_FLIGHT_MS } from "./executor/perform-step.ts";
 import { KILL_TIMEOUT_MS } from "./executor/wave.ts";
 import type { WaypointLeg } from "./waypoints.ts";
 
@@ -95,9 +96,18 @@ function stepWaitsMs(step: Step): number {
   ms += (s.endingTailTicks ?? 0) * TICK_MS;
   if (step.action === "kill") ms += KILL_TIMEOUT_MS;
   if (step.action === "loop") ms += (s.times ?? 1) * OBJECTIVE_TIMEOUT_MS;
-  if (step.action === "ride" && s.medium !== undefined) {
-    const rate = s.rate !== undefined && s.rate > 0 ? s.rate : WALK_FLOOR_BLOCKS_PER_S;
-    ms += DRIVE_HELD_BUDGET_MS + (polyline(s.medium) / Math.min(rate, WALK_FLOOR_BLOCKS_PER_S)) * 1000;
+  if (step.action === "perform") {
+    // spec-0150: a drive aboard, a lapse's window, a wait, a condition's
+    // window, and a shot made again up to its tries.
+    for (const input of step.steps) {
+      if (input.do === "go" && input.medium !== undefined) {
+        const rate = input.rate !== undefined && input.rate > 0 ? input.rate : WALK_FLOOR_BLOCKS_PER_S;
+        ms += DRIVE_HELD_BUDGET_MS + (polyline(input.medium) / Math.min(rate, WALK_FLOOR_BLOCKS_PER_S)) * 1000;
+      }
+      if (input.for !== undefined) ms += input.for * TICK_MS;
+    }
+    for (const o of step.passes) if ("within" in o) ms += o.within * TICK_MS;
+    ms += (step.tries - 1) * SHOT_FLIGHT_MS;
   }
   return ms;
 }

@@ -425,6 +425,24 @@ not third-party reconstructions.
   its class set, bytecode read and mapped names `dump-redstone.py`'s, imported; it
   and its Java dumper name no obfuscated member; `--drop` removes one reading
   entry, under which the dumper refuses naming the blocks.
+- **`press-faces-1.21.11.tsv`** (in `crates/dsl/data/`) — where on a block a
+  player's use takes effect (spec-0150 §2.1), 68 rows over 3 block classes (same
+  jar sha256 and mappings sha1 as the collision table, both in the file's header).
+  The measure: every block whose use hooks (`BlockBehaviour.useWithoutItem`,
+  `useItemOn`), through methods of the block's own class set, read the click's
+  hit (`BlockHitResult.getDirection`, `HitResult.getLocation`) or hand it to a
+  method outside that set — 59 blocks over 9 classes, the walk and the class set
+  `dump-block-behaviour.py`'s. The reading, each entry with its read site in the
+  dumper: `BellBlock` (`isProperHit`: no face of the Y axis, no hit above
+  0.8124f of its height; floor along `facing`'s axis, wall across it, ceiling
+  any side), `ChiseledBookShelfBlock` and `ShelfBlock` (`getHitSlot`: the
+  `facing` face only); six classes whose hit chooses what a use does only under a
+  held item are named and write no row. A block the table does not hold takes a
+  use on every face; `blockshape::press_faces` reads it.
+  **Reproduce it**: `python3 tools/maintenance/dump-press-faces.py [--check]
+  [--work DIR] [--drop CLASS]` (JDK ≥ 21 with `javap` on `PATH`, network); it
+  refuses while a found class has no entry, or an entry names a class no found
+  block has, and `--drop` proves it.
 - **`block-entities-1.21.11.tsv`** — the block entity type of every 1.21.11
   block that carries one (200 of 1,166 blocks over 29,671 states, 48 types;
   same jar sha256 and mappings sha1 as the collision table, both recorded in
@@ -1020,6 +1038,7 @@ What it establishes, all verified against 1.21.11 client bytecode rather than as
 | `light-block-1.21.11.tsv` | `78125571c524732059d502b5144307d34dcb62a15c897f3e943f2793a19f4de9` |
 | `redstone-1.21.11.tsv` | `89d9aec6b59532b8bdd52ee80fc701b359aee938e4779422528e16c54427df12` |
 | `block-behaviour-1.21.11.tsv` | `6075f3f27793155c1ec6fa305992038a4356dffb1031a39733fe6d3a1f7b7a4d` |
+| `press-faces-1.21.11.tsv` | `2e61e2b426b77a0292bd96cab6c2cd5ce173ede94008ff256161d397360cab97` |
 | `dispenser-acts-1.21.11.tsv` | `b07dde05f2682edbba2c8b650d7033df6b753c91ef786a87673a635fe7f73d77` |
 | `block-entities-1.21.11.tsv` | `0c302bdc0e3830886accc0c7f1305e65cceae0faf7b936050e1db635ddab2ca0` |
 | `support-1.21.11.tsv` | `c70c0fab67a9c236b7df85f7107a667f4c56f9142f3c1300f7ead807ca45cd4b` |

@@ -493,12 +493,12 @@ fn the_path_strikes_three_times_after_the_spawn() {
     let steps = cp["steps"].as_array().unwrap();
     let talk = steps
         .iter()
-        .position(|s| s["objective"] == "obj/talk")
+        .position(|s| crate::common::id_of(s) == Some("obj/talk"))
         .unwrap();
     let strikes: Vec<usize> = steps
         .iter()
         .enumerate()
-        .filter(|(_, s)| s["action"] == "trigger")
+        .filter(|(_, s)| crate::common::kind_of(s) == "trigger")
         .map(|(i, _)| i)
         .collect();
     // The bot's witness of the blow stands between the spawn and the first
@@ -511,10 +511,15 @@ fn the_path_strikes_three_times_after_the_spawn() {
     assert_eq!(struck["amount"], 4);
     assert_eq!(spared["expect"], "spared");
     assert_eq!(struck["window_ticks"], spared["window_ticks"]);
+    // Format 23 (spec-0150 §5): each is a `perform` step whose act is a
+    // blow on the assembly's hitbox, which stands on its mark.
     for i in strikes {
-        assert_eq!(steps[i]["on"], "strike-assembly");
-        assert_eq!(steps[i]["assembly"], "assembly/limb");
-        assert_eq!(steps[i]["pos"], json!([5, 65, 8]));
+        assert_eq!(steps[i]["action"], "perform");
+        let blows = crate::common::inputs_of(&steps[i], "strike-body");
+        assert_eq!(blows.len(), 1, "{}", steps[i]);
+        let t = &blows[0]["target"];
+        assert_eq!(t["body"], "@e[type=minecraft:interaction,tag=dw_asm_limb]");
+        assert_eq!(t["at"], json!([5.5, 65.0, 8.5]), "{}", steps[i]);
         assert!(steps[i].get("anchor").is_none());
     }
 }

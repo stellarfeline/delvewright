@@ -1,11 +1,11 @@
-// MineflayerExecutor: movement: a reach step, the leg walk, the goto, stall recovery.
+// MineflayerExecutor: movement: the leg walk, the goto, stall recovery.
 
 // mineflayer-pathfinder is CommonJS; import the default and destructure (the only
 // harness dependency added for v0.3 — replaces the naive "face + hold forward"
 // walk so turns/branches in jigsaw layouts are walkable).
 import pathfinderPkg from "mineflayer-pathfinder";
-import type { ReachStep, Transport, Vec3Tuple } from "../critical-path.ts";
-import { describeKeepOut, insideCompletion, reachGoal } from "../critical-path.ts";
+import type { Transport, Vec3Tuple } from "../critical-path.ts";
+import { describeKeepOut } from "../critical-path.ts";
 import { BotDeathError } from "../death.ts";
 import { lethalStepCost, sameBox, spanStepCost } from "../death-loop.ts";
 import {
@@ -393,95 +393,6 @@ export const methods = {
   },
 
   /**
-   * Walk into the objective's completion volume, then prove the bot is in it.
-   *
-   * The goal comes from `step.completion` — what the SERVER adjudicates — and
-   * never from the authored `radius`. Those were the same number until DSL v0.3
-   * and have not been since: the datapack moved to a fixed ±1 cube and this bot
-   * kept aiming at `radius - 1`, so a `radius: 3` reach let it stop three blocks
-   * out, outside the region, and hang on the wait below. It failed intermittently,
-   * because a `GoalNear` usually overshoots inward — which is the worst way for it
-   * to be wrong.
-   *
-   * Standing in the volume is not success — the objective's own marker is
-   * (AUDIT-P0) — so the position is read on the FAILURE path and nowhere else.
-   * That placement is not squeamishness, it is the only correct one: this
-   * objective's completion may TELEPORT the player (an exported `transport`), so
-   * a bot that did everything right is legitimately somewhere else by the time
-   * anyone could look, and a positive precondition here would fail exactly the
-   * runs that worked. On the failure path there is no race and nothing to
-   * false-fail: the marker did not arrive, so nothing moved the bot, and where it
-   * is standing is where its walk left it. That turns the timeout this defect
-   * used to produce — sixty seconds of silence blamed on the datapack — into a
-   * sentence naming the volume, the position, and which of the two is wrong.
-   */
-  async reach(this: MineflayerExecutor, step: ReachStep): Promise<void> {
-    if (step.completedOnLanding) {
-      // The compiler says the previous step's carry put the party down inside
-      // this volume, so the objective completed on that landing. Nothing is
-      // walked; the marker is asserted, and its absence is the compiler's claim
-      // failing, never a reason to go looking for the volume.
-      //
-      // The compiler still exported this position's leg (from the landing to the
-      // anchor), so the lockstep cursor consumes it unwalked. Left in place, the
-      // next walk's leg sits one behind: on the gallery the cabin tiller's stand
-      // walk took this leg, its own was never consumed, and both walks after the
-      // carry — up the cabin ladder and on to the exit — ran with no proven leg.
-      if (this.waypoints) {
-        const landed = nextLegWaypoints(this.waypoints.legs, this.legCursor, reachGoal(step.completion).pos);
-        this.legCursor = landed.cursor;
-      }
-      // The landing put the party where it stands: that is the stance.
-      await this.atStance();
-      const done = this.completedObjectives.get(step.objective);
-      if (done !== undefined) {
-        process.stderr.write(
-          `[reach] ${step.objective} completed on the landing (step ${done}), as the path says\n`,
-        );
-        return;
-      }
-      try {
-        await this.requireObjective(step.objective, `reach ${step.anchor} (on the landing)`);
-      } catch (err) {
-        if (err instanceof BotDeathError) throw err;
-        throw new Error(
-          `reach ${step.anchor}: the path says the previous carry's landing completes ` +
-            `${step.objective} (completed_on_landing), and no marker arrived — the bot is at ` +
-            `${fmt(this.requireBot().entity.position)}, volume ${JSON.stringify(step.completion)}. ` +
-            `The landing and the volume disagree with the compiler's reading of them. ` +
-            `Original: ${(err as Error).message}`,
-        );
-      }
-      return;
-    }
-    const goal = reachGoal(step.completion);
-    await this.walkTo(goal.pos, goal.range, `anchor ${step.anchor}`, step.sneak, {
-      objective: step.objective,
-      transport: step.transport,
-    });
-    await this.atStance();
-    try {
-      await this.requireObjective(step.objective, `reach ${step.anchor}`);
-    } catch (err) {
-      const p = this.bot?.entity?.position;
-      if (p) {
-        const here: Vec3Tuple = [p.x, p.y, p.z];
-        if (!insideCompletion(here, step.completion)) {
-          throw new Error(
-            `reach ${step.anchor}: the objective never completed, and the bot is at ` +
-              `${here.map((n) => n.toFixed(2)).join(", ")} — OUTSIDE the volume the server ` +
-              `adjudicates this objective in (${JSON.stringify(step.completion)}; authored ` +
-              `radius ${step.radius}). The fault is the walk, not the datapack: no marker ` +
-              `can arrive from here. Fix the navigation or the exported volume — do not ` +
-              `widen either to make this pass. Original: ${(err as Error).message}`,
-          );
-        }
-      }
-      throw err;
-    }
-  },
-
-  /**
    * Pathfind to within `range` blocks of the absolute target (mineflayer-pathfinder
    * `GoalNear`). Replaces the pre-v0.3 "face + hold forward" walk, so turns and
    * branches in jigsaw layouts are walkable. Digging is disabled (adventure mode).
@@ -673,6 +584,7 @@ export const methods = {
           this.legCursor,
           legTo ?? [pos[0], pos[1], pos[2]],
           this.feetCell(),
+          legTo === undefined ? this.walkLegBy : "to",
         );
         legWaypoints = match.waypoints;
         // spec-0134 §10: liquid is admitted on a leg the compiler proved swims.

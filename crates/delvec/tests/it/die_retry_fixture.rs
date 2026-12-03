@@ -324,7 +324,7 @@ fn a_fight_whose_bodies_may_fire_an_unperformed_trigger_names_it() {
     let at = |a: &str| {
         steps
             .iter()
-            .position(|s| s["action"] == a || s["trigger"] == a)
+            .position(|s| crate::common::kind_of(s) == a || crate::common::id_of(s) == Some(a))
     };
     let (trigger, kill) = (
         at("trigger/stone-overrun").expect("the path performs the trigger"),

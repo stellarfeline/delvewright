@@ -1,6 +1,7 @@
 // MineflayerExecutor: the pulse plan, its stations and its verdicts (spec-0102 §5.3).
 
 import type { Step } from "../critical-path.ts";
+import { firstLegKey, stepToken } from "../critical-path.ts";
 import type { Vibration } from "../sculk.ts";
 import {
   isBeat,
@@ -66,20 +67,15 @@ export const methods = {
   async listenAtPulseStations(this: MineflayerExecutor, step: Step): Promise<void> {
     const plan = this.pulsePlan;
     if (!plan) return;
-    const token =
-      "objective" in step && typeof step.objective === "string"
-        ? step.objective
-        : step.action === "trigger"
-          ? step.trigger
-          : undefined;
+    const token = stepToken(step);
     if (token === undefined) return;
     const due = stationsBefore(plan, token, new Set(this.pulseRecorded.keys()));
     if (due.length === 0) return;
     const bot = this.requireBot();
-    const pos = "pos" in step ? step.pos : undefined;
+    const key = firstLegKey(step);
     const leg =
-      pos && this.waypoints
-        ? nextLegWaypoints(this.waypoints.legs, this.legCursor, [pos[0], pos[1], pos[2]])
+      key && this.waypoints
+        ? nextLegWaypoints(this.waypoints.legs, this.legCursor, key.pos, undefined, key.by)
         : undefined;
     const cells = leg?.matched ? leg.waypoints : undefined;
     // Where along the leg a station lies, read on the route the compiler

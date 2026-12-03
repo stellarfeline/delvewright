@@ -230,7 +230,7 @@ fn bolt_transport(out: &BuildOutput) -> Option<Value> {
     doc["steps"]
         .as_array()?
         .iter()
-        .find(|s| s["objective"] == "obj/bolt")
+        .find(|s| common::id_of(s) == Some("obj/bolt"))
         .and_then(|s| s.get("transport").cloned())
 }
 

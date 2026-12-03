@@ -1232,16 +1232,7 @@ fn the_runner_fixture_exports_every_world_and_mocks_the_purchase() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|s| {
-            format!(
-                "{} {}",
-                s["action"].as_str().unwrap(),
-                s["objective"]
-                    .as_str()
-                    .or(s["trigger"].as_str())
-                    .unwrap_or("")
-            )
-        })
+        .map(|s| format!("{} {}", common::kind_of(s), common::id_of(s).unwrap_or("")))
         .collect();
     assert_eq!(
         actions,
@@ -1256,17 +1247,20 @@ fn the_runner_fixture_exports_every_world_and_mocks_the_purchase() {
     // The bell stands inside the completion volume of `obj/walk-out`, armed
     // once the door opens and due only after the bell: the press is performed
     // from a cell outside it, and the step names the volume it keeps out of.
+    // Format 23 (spec-0150 §3): the reach's own volume is not exported; the
+    // bell's `keep_out` row names it, and the reach walks into it.
     let bell = &path["steps"][2];
-    let walk_out = &path["steps"][3]["completion"];
     assert_eq!(bell["keep_out"][0]["objective"], "obj/walk-out", "{bell:#}");
-    assert_eq!(bell["keep_out"][0]["lo"], walk_out["lo"]);
-    assert_eq!(bell["keep_out"][0]["hi"], walk_out["hi"]);
-    let stand: Vec<i64> = bell["stand"]
-        .as_array()
+    let walk_out = &bell["keep_out"][0];
+    let reach_stand = common::stand_of(&path["steps"][3]).expect("the reach is walked to");
+    assert!(
+        (0..3).all(|i| walk_out["lo"][i].as_i64().unwrap() <= reach_stand[i]
+            && reach_stand[i] <= walk_out["hi"][i].as_i64().unwrap()),
+        "the reach walks into the volume the bell keeps out of: {walk_out}"
+    );
+    let stand: Vec<i64> = common::stand_of(bell)
         .unwrap_or_else(|| panic!("the bell step names no stand: {bell:#}"))
-        .iter()
-        .map(|v| v.as_i64().unwrap())
-        .collect();
+        .to_vec();
     let lo: Vec<i64> = walk_out["lo"]
         .as_array()
         .unwrap()
@@ -1392,7 +1386,7 @@ fn a_census_deed_is_performed_by_putting_one_body_in_the_box() {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|s| s["trigger"] == "trigger/bell")
+            .filter(|s| common::kind_of(s) == "when" && common::id_of(s) == Some("trigger/bell"))
             .collect();
         if !performs {
             assert!(deeds.is_empty(), "{}: {deeds:?}", row["id"]);
@@ -1401,9 +1395,19 @@ fn a_census_deed_is_performed_by_putting_one_body_in_the_box() {
         }
         assert_eq!(deeds.len(), 1, "{}: the deed is not performed", row["id"]);
         let d = deeds[0];
-        assert_eq!(d["action"], "when", "{d}");
+        // Format 23 (spec-0150 §5): the `when` step is a `perform` step of
+        // the verb, passing on the trigger's firing, standing nowhere.
+        assert_eq!(d["action"], "perform", "{d}");
+        assert_eq!(
+            d["passes"],
+            serde_json::json!([{"fired": "trigger/bell"}]),
+            "{d}"
+        );
         assert!(d.get("objective").is_none(), "{d}");
-        assert!(d.get("anchor").is_none() && d.get("stand").is_none(), "{d}");
+        assert!(
+            d.get("anchor").is_none() && common::stand_of(d).is_none(),
+            "{d}"
+        );
         let census = d["census"].as_array().expect("the deed carries its census");
         assert_eq!(census.len(), 1, "{d}");
         assert_eq!(census[0]["state"], "state/villager-at-the-door", "{d}");

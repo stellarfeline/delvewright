@@ -293,6 +293,9 @@
       },
       {
         "anchor": "anchor/long-hall-slip",
+        "attributes": {
+          "max_health": 20.0
+        },
         "entity": "minecraft:frog",
         "facing": "east",
         "id": "actor/basin-frog",
@@ -300,6 +303,22 @@
           0,
           0,
           4
+        ],
+        "vulnerable": true
+      },
+      {
+        "anchor": "anchor/long-hall-slip",
+        "answers": {
+          "struck": "The salmon darts off under the rim.",
+          "touched": "The salmon slips through your fingers."
+        },
+        "entity": "minecraft:salmon",
+        "facing": "north",
+        "id": "actor/basin-salmon",
+        "offset": [
+          1,
+          -1,
+          5
         ]
       }
     ],
@@ -1098,7 +1117,7 @@
           ]
         },
         "id": "play/land-the-spark",
-        "note": "Take the blade with the Tide Spark on it and land a blow on the yard's hen; then row half-way down the basin, try the frog on the rim from the saddle, and come ashore up the slip.",
+        "note": "Take the blade with the Tide Spark on it and land a blow on the frog on the rim; then row half-way down the basin, try the frog from the saddle, and come ashore up the slip; hop, leave the hen's feather on the slip, and be granted the walk to the yard's lane and the crate's last cod.",
         "steps": [
           {
             "do": "hold",
@@ -1106,9 +1125,9 @@
             "note": "The Gallery Blade, the Tide Spark on it."
           },
           {
-            "body": "wave/yard-hen",
+            "body": "actor/basin-frog",
             "do": "strike-body",
-            "note": "A blow on the yard's hen, from the bank.",
+            "note": "A blow on the frog on the rim, from the bank.",
             "with": "minecraft:iron_sword"
           },
           {
@@ -1137,7 +1156,7 @@
             "note": "The rod waved over the water."
           },
           {
-            "at": "anchor/long-hall-slip",
+            "at": "anchor/long-hall-slip-stone",
             "do": "use-block",
             "note": "A hand on the slip's stone."
           },
@@ -1175,6 +1194,31 @@
             "do": "wait",
             "note": "The spark's count settles.",
             "ticks": 10
+          },
+          {
+            "do": "jump",
+            "note": "A hop on the slip, to shake the basin off."
+          },
+          {
+            "do": "drop",
+            "item": "minecraft:feather",
+            "note": "The hen's feather left on the slip's stone."
+          },
+          {
+            "do": "go",
+            "granted": true,
+            "note": "Down to the yard's middle lane, wherever the party stands.",
+            "to": "anchor/long-hall-yard"
+          },
+          {
+            "at": "anchor/long-hall-crate",
+            "do": "use-block",
+            "granted": true,
+            "note": "The crate's last cod, taken off its screen: granted, for a click on a screen is no input of a play.",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:cod"
+            }
           }
         ],
         "then": {
@@ -1599,7 +1643,8 @@
             ],
             "requires_flags": [
               "flag/sentinel-sunk",
-              "flag/valves-turned"
+              "flag/valves-turned",
+              "flag/warden-told"
             ],
             "requires_state": [
               {
@@ -3066,7 +3111,8 @@
             "radius": 1,
             "record": "Nobody had told us there was an end to the hall worth reaching.",
             "requires_flags": [
-              "flag/muster-cleared"
+              "flag/muster-cleared",
+              "flag/exit-sighted"
             ],
             "requires_state": [
               {
@@ -4500,6 +4546,16 @@
               "type": "start-race"
             }
           ],
+          "obj/climb-onto-the-cabin": [
+            {
+              "flag": "flag/on-the-cabin-roof",
+              "happening": {
+                "text": "the party stands on the cabin roof",
+                "verb": "learns"
+              },
+              "type": "set-flag"
+            }
+          ],
           "obj/climb-the-loft": [
             {
               "line": "We climbed while the lamps still burned.",
@@ -5145,6 +5201,20 @@
             "id": "obj/open-the-crate",
             "item": "minecraft:cod",
             "item_name": "Salted Cod",
+            "limit": {
+              "on_expire": [
+                {
+                  "style": "chat",
+                  "text": "The crate drifts out of reach under the far wall; the groom calls the race anyway.",
+                  "type": "narrate"
+                },
+                {
+                  "race": "race/down-the-yard",
+                  "type": "start-race"
+                }
+              ],
+              "ticks": 600
+            },
             "ride": "vehicle/yard-skiff",
             "title": "Take the catch from the floating crate",
             "type": "collect"
@@ -5189,7 +5259,7 @@
           },
           {
             "after": [
-              "obj/ride-the-line"
+              "obj/bucket-a-salmon"
             ],
             "announcement": "shown",
             "condition": "condition/spark-landed",
@@ -5199,7 +5269,7 @@
             },
             "hint": "The blade the Tide Spark is on answers a blow it lands.",
             "id": "obj/land-the-spark",
-            "title": "Hit the yard's hen with the Tide Spark",
+            "title": "Strike the basin's frog with the Tide Spark",
             "type": "when"
           },
           {
@@ -5272,6 +5342,9 @@
             "hint": "A doorway in the vault's far wall opens on the cistern.",
             "id": "obj/enter-the-cistern",
             "radius": 1,
+            "requires_flags": [
+              "flag/cistern-sill-crossed"
+            ],
             "title": "Enter the cistern",
             "type": "reach-anchor"
           },
@@ -5287,6 +5360,9 @@
             "hint": "The water has risen to the foot of the ledge across the pit.",
             "id": "obj/climb-to-the-ledge",
             "radius": 1,
+            "requires_flags": [
+              "flag/landing-lamp-lifted"
+            ],
             "title": "Reach the ledge",
             "type": "reach-anchor"
           },
@@ -5304,6 +5380,46 @@
             "radius": 1,
             "title": "Walk the culvert",
             "type": "reach-anchor"
+          },
+          {
+            "after": [
+              "obj/climb-to-the-ledge"
+            ],
+            "anchor": "anchor/cistern-tide-mark",
+            "answers": {
+              "done": "The highest mark is the one you swam to.",
+              "not_yet": "The marks are under the water's line from here."
+            },
+            "happening": {
+              "subject": "anchor/cistern-tide-mark",
+              "text": "the party reads the tide post on the ledge",
+              "verb": "learns"
+            },
+            "hint": "Once you are out of the water, the post on the ledge is cut with every mark the water has reached.",
+            "id": "obj/read-the-tide-mark",
+            "prop": {
+              "block": "minecraft:stripped_oak_log[axis=y]"
+            },
+            "title": "Read the tide post",
+            "type": "interact"
+          },
+          {
+            "after": [
+              "obj/ride-the-line"
+            ],
+            "anchor": "anchor/long-hall-slip",
+            "count": 1,
+            "gathered": true,
+            "happening": {
+              "subject": "anchor/long-hall-slip",
+              "text": "the party scoops a salmon out of the shallows by the slip in a bucket",
+              "verb": "gains"
+            },
+            "hint": "A salmon has strayed into the shallows by the slip; the groom's bucket will hold it.",
+            "id": "obj/bucket-a-salmon",
+            "item": "minecraft:salmon_bucket",
+            "title": "Collect the salmon by the slip in a bucket",
+            "type": "collect"
           }
         ],
         "on_complete": [],
@@ -5398,6 +5514,14 @@
             {
               "function": "cistern/tide",
               "type": "run"
+            },
+            {
+              "flag": "flag/cistern-landed",
+              "happening": {
+                "text": "the party stands on the cistern's landing",
+                "verb": "learns"
+              },
+              "type": "set-flag"
             }
           ],
           "obj/enter-the-vault": [
@@ -5408,6 +5532,14 @@
             {
               "function": "works/close",
               "type": "run"
+            },
+            {
+              "flag": "flag/vault-entered",
+              "happening": {
+                "text": "the party stands in the vault",
+                "verb": "learns"
+              },
+              "type": "set-flag"
             }
           ],
           "obj/enter-the-works": [
@@ -5467,6 +5599,23 @@
             {
               "race": "race/down-the-basin",
               "type": "start-race"
+            }
+          ],
+          "obj/ride-the-line": [
+            {
+              "actor": "actor/basin-salmon",
+              "happening": {
+                "subject": "actor/basin-salmon",
+                "text": "A salmon strays into the shallows by the slip.",
+                "verb": "arrives"
+              },
+              "type": "spawn-actor"
+            },
+            {
+              "carrier": "one",
+              "count": 1,
+              "item": "minecraft:water_bucket",
+              "type": "give-item"
             }
           ],
           "obj/row-the-basin": [
@@ -6447,6 +6596,10 @@
                 }
               ]
             }
+          },
+          {
+            "flag": "flag/warden-told",
+            "type": "set-flag"
           }
         ],
         "forbids_flags": [
@@ -7287,6 +7440,82 @@
         "once": true,
         "requires_flags": [
           "flag/works-plate-stood"
+        ]
+      },
+      {
+        "at": "anchor/cabin-roof",
+        "audience": "presser",
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "Through the glass, the exit's lit lintel shows over the far hall.",
+            "type": "narrate"
+          },
+          {
+            "flag": "flag/exit-sighted",
+            "type": "set-flag"
+          }
+        ],
+        "id": "trigger/sight-the-exit",
+        "on": {
+          "item": "minecraft:spyglass",
+          "on": "use-item",
+          "range": 2
+        },
+        "requires_flags": [
+          "flag/on-the-cabin-roof"
+        ]
+      },
+      {
+        "at": "anchor/cistern-sill",
+        "audience": "presser",
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "The sill plate sinks under you, and somewhere below the cistern a sluice answers.",
+            "type": "narrate"
+          },
+          {
+            "flag": "flag/cistern-sill-crossed",
+            "type": "set-flag"
+          }
+        ],
+        "id": "trigger/step-on-the-sill",
+        "on": {
+          "on": "step"
+        },
+        "once": false,
+        "requires_flags": [
+          "flag/vault-entered"
+        ]
+      },
+      {
+        "answers": {
+          "done": "The lamp is already lifted; the ledge shows across the water.",
+          "not_yet": "The lamp is cold; there is nothing yet for it to show."
+        },
+        "at": "anchor/cistern-lamp",
+        "audience": "presser",
+        "effects": [
+          {
+            "style": "actionbar",
+            "text": "You lift the lamp, and the ledge shows across the pit.",
+            "type": "narrate"
+          },
+          {
+            "flag": "flag/landing-lamp-lifted",
+            "type": "set-flag"
+          }
+        ],
+        "id": "trigger/lift-the-landing-lamp",
+        "on": {
+          "on": "use"
+        },
+        "prop": {
+          "block": "minecraft:lantern[hanging=false,waterlogged=false]"
+        },
+        "requires_flags": [
+          "flag/cistern-landed"
         ]
       }
     ],

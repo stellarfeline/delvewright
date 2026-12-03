@@ -155,7 +155,8 @@ fn an_optional_quests_opening_is_open_for_its_own_later_legs() {
             .as_array()
             .unwrap()
             .iter()
-            .filter_map(|s| s["objective"].as_str())
+            .filter_map(crate::common::id_of)
+            .filter(|o| o.starts_with("obj/"))
             .collect();
         let look = objectives.iter().position(|o| *o == "obj/look");
         let through = objectives.iter().position(|o| *o == "obj/through");

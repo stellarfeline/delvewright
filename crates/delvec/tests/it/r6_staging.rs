@@ -316,7 +316,11 @@ fn verb_forbid_gate_packtest_emitted() {
 /// walks; the second driver must also re-tp through intermediate cells.
 #[test]
 fn chained_moves_plan_from_last_staged_location() {
-    // Actor anchored at the keeper stand; leg 1 → exit, leg 2 → back home.
+    // Actor anchored at the spawn; leg 1 → exit, leg 2 → back home. The way
+    // home ends at the spawn, never on `anchor/keeper-stand`, where `obj/lever`
+    // is pressed after it: a body the story parks on the torch's cell stands
+    // between every eye and its click box, and the press is no press
+    // (spec-0150 §3, the bodies stood where the story has them).
     let quests = QUESTS_V06
         .replacen(
             r#""quests": ["#,
@@ -329,7 +333,7 @@ fn chained_moves_plan_from_last_staged_location() {
             r#"{ "type": "open-gate", "anchor": "anchor/door" },
             { "type": "spawn-actor", "actor": "actor/walker" },
             { "type": "move-actor", "actor": "actor/walker", "to": { "anchor": "anchor/exit" } },
-            { "type": "move-actor", "actor": "actor/walker", "to": { "anchor": "anchor/keeper-stand" } },"#,
+            { "type": "move-actor", "actor": "actor/walker", "to": { "anchor": "spawn" } },"#,
             1,
         );
     let raw = RawCampaign {
@@ -350,13 +354,10 @@ fn chained_moves_plan_from_last_staged_location() {
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let out = build(&campaign, &prefabs);
 
-    // Leg 2 (exit → keeper-stand) is a REAL walk: its per-tick driver carries
+    // Leg 2 (exit → spawn) is a REAL walk: its per-tick driver carries
     // multiple waypoint teleports, not the degenerate single tp of a
     // start==target plan.
-    let tick2 = file(
-        &out,
-        &format!("{FN_DIR}/ma_tick_walker_keeper_stand.mcfunction"),
-    );
+    let tick2 = file(&out, &format!("{FN_DIR}/ma_tick_walker_spawn.mcfunction"));
     let tp_lines = tick2
         .lines()
         .filter(|l| l.contains("run tp @e[tag=dw_pup_walker]"))
@@ -374,7 +375,7 @@ fn chained_moves_plan_from_last_staged_location() {
               "on_arrive": [ { "type": "set-flag", "flag": "flag/arrived" } ] }"#,
         r#"{ "type": "move-npc", "npc": "npc/keeper", "to": { "anchor": "anchor/exit" },
               "on_arrive": [ { "type": "set-flag", "flag": "flag/arrived" } ] },
-            { "type": "move-npc", "npc": "npc/keeper", "to": { "anchor": "anchor/keeper-stand" } }"#,
+            { "type": "move-npc", "npc": "npc/keeper", "to": { "anchor": "spawn" } }"#,
         1,
     );
     let raw = RawCampaign {
@@ -393,10 +394,7 @@ fn chained_moves_plan_from_last_staged_location() {
     };
     let campaign = parse_campaign(&raw).expect("campaign parses");
     let out = build(&campaign, &prefabs);
-    let tick2 = file(
-        &out,
-        &format!("{FN_DIR}/mv_tick_keeper_keeper_stand.mcfunction"),
-    );
+    let tick2 = file(&out, &format!("{FN_DIR}/mv_tick_keeper_spawn.mcfunction"));
     let tp_lines = tick2
         .lines()
         .filter(|l| l.contains("run tp @e[tag=dw_npc_keeper]"))

@@ -482,6 +482,21 @@ pub struct Resolved {
     /// The cells the target's box meets — a block's, an area's, a body's at
     /// its mark (spec-0149 §5: the watched box). Read by no premise.
     pub target_cells: Vec<[i32; 3]>,
+    /// Where the proven click lands on its target's box, in thousandths of
+    /// a block, and the face it lands on (spec-0150 §3: the exported `aim`
+    /// and `face`). Read by no premise and by no trial.
+    pub lands: Option<([i64; 3], &'static str)>,
+    /// A block target's outline, each box in thousandths of a block
+    /// (spec-0150 §2.1: `target.outline`, what the click meets). Read by no
+    /// premise and by no trial.
+    pub outline: Vec<([i64; 3], [i64; 3])>,
+    /// A body target's entity type and its box where it stands, the box in
+    /// thousandths of a block (spec-0150 §3: `target.kind`, `at`, `box`).
+    /// Read by no premise and by no trial.
+    pub body: Option<(String, [i64; 3], [i64; 3])>,
+    /// A `go` made aboard: the medium cells ridden, the start first
+    /// (spec-0150 §3: `medium`). Read by no premise and by no trial.
+    pub medium: Vec<[i32; 3]>,
 }
 
 /// **One performance of a play, proven** (spec-0147 §5): on which path, in

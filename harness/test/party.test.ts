@@ -5,7 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Seat } from "../src/death-loop.ts";
-import type { Step } from "../src/critical-path.ts";
+import { EventEmitter } from "node:events";
+import type { PerformStep, Step } from "../src/critical-path.ts";
 import {
   IDLER,
   MEMBERS,
@@ -20,9 +21,17 @@ import {
   readingCommands,
   owedPlace,
   scheduleParty,
+  memberCountSerial,
+  memberPlayCommands,
+  parseMemberPlay,
+  playTerms,
+  playYieldItems,
   type Crossing,
   type MemberReading,
 } from "../src/party.ts";
+import { PartyRun } from "../src/party-live.ts";
+import { performanceSections } from "../src/performance.ts";
+import type { GateTerm } from "../src/death-loop.ts";
 
 const seats: Seat[] = [
   { cp: -1, label: "entry", cell: [0, 64, 0], inForceAfter: -1 },
@@ -223,16 +232,211 @@ test("a crossing carries the idler onto a seat by its landing, and a member owed
   assert.equal(judgeArrival(reading({ pos: [40.5, 70, 8.5] }), seats, crossing).ok, false);
 });
 
-// spec-0147 §9: the harness moves only itself to a play's `transport`; a party
-// crossing at a play step is its grant's, the completion of the step after it.
-test("a crossing at a play step lands where the step it is for lands", () => {
+// spec-0150 §3: a play's step carries no `transport` and no grant. A crossing
+// the play brings about is the completion of what it is for, which the engine
+// runs at the boundary after the play: it lands on the landing of the step
+// that passes on the same objective or trigger.
+test("a crossing lands on the step's own transport, and a play's on the landing of what it is for", () => {
   const path = [
-    { action: "reach", transport: [1, 64, 1] },
-    { action: "play", transport: [517, 66, 145] },
-    { action: "when", objective: "obj/land-the-spark", transport: [15, 67, 2] },
-    { action: "reach" },
+    { action: "perform", of: { verb: "reach", id: "obj/a" }, passes: [{ complete: "obj/a" }], transport: [1, 64, 1] },
+    { action: "perform", of: { play: "play/spark", premise: "0", for: { objective: "obj/land-the-spark" } }, passes: [] },
+    { action: "perform", of: { verb: "when", id: "obj/land-the-spark" }, passes: [{ complete: "obj/land-the-spark" }], transport: [15, 67, 2] },
+    { action: "perform", of: { play: "play/bell", premise: "0", for: { trigger: "trigger/bell" } }, passes: [] },
+    { action: "perform", of: { verb: "when", id: "trigger/bell" }, passes: [{ fired: "trigger/bell" }], transport: [30, 70, 4] },
+    { action: "perform", of: { play: "play/still", premise: "0", for: { objective: "obj/still" } }, passes: [] },
+    { action: "perform", of: { verb: "when", id: "obj/still" }, passes: [{ complete: "obj/still" }] },
+    { action: "perform", of: { verb: "reach", id: "obj/b" }, passes: [{ complete: "obj/b" }] },
   ] as unknown as Step[];
-  assert.deepEqual(crossingLandings(path), [[1, 64, 1], [15, 67, 2], [15, 67, 2], undefined]);
-  // Driven red: the play's own transport is not where its grant carries the party.
-  assert.notDeepEqual(crossingLandings(path)[1], [517, 66, 145]);
+  assert.deepEqual(crossingLandings(path), [
+    [1, 64, 1],
+    [15, 67, 2],
+    [15, 67, 2],
+    [30, 70, 4],
+    [30, 70, 4],
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+// ---------------------------------------------------------------------------
+// spec-0150 §7: a play read on every member present, reported and never judged.
+
+const playerTerm: GateTerm = { objective: "dw.c_blade", holder: "@s", min: 1, max: undefined, negate: false };
+const partyTerm: GateTerm = { objective: "dw.c_raced", holder: "#party", min: 1, max: 1, negate: false };
+
+/**
+ * A scripted server for the members' reading: `holds(name, k)` is what term
+ * `k` reads on that member, `count(name, item)` its stack count, and a name
+ * in `away` has no body, so nothing run as it answers.
+ */
+function answer(
+  commands: readonly string[],
+  holds: (name: string, k: number) => boolean,
+  count: (name: string, item: string) => number,
+  away: readonly string[] = [],
+): string[] {
+  const out: string[] = [];
+  const stored = new Map<string, number>();
+  for (const c of commands) {
+    const as = /^\/execute as @a\[name=([A-Za-z0-9_]+),limit=1\] (.*)$/.exec(c);
+    if (as) {
+      const [, name, rest] = as as unknown as [string, string, string];
+      if (away.includes(name)) continue;
+      const store = /^run execute store result storage \S+ (n\d+) int 1 run clear @s (\S+) 0$/.exec(rest);
+      if (store) {
+        stored.set(store[1]!, count(name, store[2]!));
+        continue;
+      }
+      const term = /^(if|unless) score .* run tellraw \S+ (.*)$/.exec(rest);
+      assert.ok(term, `an unexpected command run as a member: ${c}`);
+      const text = (JSON.parse(term[2]!) as { text: string }).text;
+      const m = /^\[dw:party-play \d+ \S+ (\d+) ([01])\]$/.exec(text)!;
+      const k = Number(m[1]);
+      const asked = m[2] === "1";
+      if (holds(name, k) === asked) out.push(text);
+      continue;
+    }
+    const speak = /^\/tellraw @s (.*)$/.exec(c);
+    assert.ok(speak, `an unexpected command: ${c}`);
+    const parts = JSON.parse(speak[1]!) as (string | { nbt: string })[];
+    const key = (parts[1] as { nbt: string }).nbt;
+    out.push(`${parts[0] as string}${stored.has(key) ? String(stored.get(key)) : ""}${parts[2] as string}`);
+  }
+  return out;
+}
+
+const playStep = {
+  action: "perform",
+  of: { play: "play/blade", premise: "0".repeat(64), for: { objective: "obj/blade" } },
+  given: [],
+  steps: [
+    { do: "go", granted: false, stand: [1, 64, 1] },
+    { do: "use-block", granted: false, yields: { item: "minecraft:emerald", count: 1, give: "minecraft:emerald 1" } },
+    { do: "use-block", granted: false, yields: { item: "minecraft:emerald", count: 1, give: "minecraft:emerald 1" } },
+  ],
+  passes: [{ holds: [playerTerm, partyTerm], within: 20 }],
+  tries: 1,
+} as unknown as PerformStep;
+
+test("a play's terms and yields are asked of each member as that member, and parsed back, an unanswered member unread", () => {
+  assert.deepEqual(playTerms(playStep), [playerTerm, partyTerm]);
+  assert.deepEqual(playYieldItems(playStep), ["minecraft:emerald"], "one item, counted once");
+  const names = [IDLER, "party_away"];
+  const cmds = memberPlayCommands(7, names, playTerms(playStep), playYieldItems(playStep), "walker");
+  // Per member: each term and its negation, then the count stored and spoken.
+  assert.equal(cmds.length, names.length * (2 * 2 + 2));
+  assert.ok(cmds.includes(`/execute as @a[name=${IDLER},limit=1] if score @s dw.c_blade matches 1.. run tellraw @a[name=walker,limit=1] {"text":"[dw:party-play 7 ${IDLER} 0 1]"}`));
+  assert.ok(cmds.includes(`/execute as @a[name=${IDLER},limit=1] unless score @s dw.c_blade matches 1.. run tellraw @a[name=walker,limit=1] {"text":"[dw:party-play 7 ${IDLER} 0 0]"}`));
+  assert.ok(cmds.some((c) => c.startsWith(`/execute as @a[name=${IDLER},limit=1] run execute store result storage`) && c.endsWith("clear @s minecraft:emerald 0")));
+  const lines = answer(
+    cmds,
+    (name, k) => (k === 1 ? true : name === "nobody"),
+    () => 0,
+    ["party_away"],
+  );
+  const rows = parseMemberPlay(7, lines, names, playTerms(playStep), playYieldItems(playStep));
+  assert.deepEqual(rows[0], {
+    name: IDLER,
+    holds: [
+      { term: "`dw.c_blade` for @s in 1..", reads: false },
+      { term: "`dw.c_raced` for #party in 1", reads: true },
+    ],
+    yields: [{ item: "minecraft:emerald", count: 0 }],
+  });
+  assert.deepEqual(rows[1], {
+    name: "party_away",
+    holds: [
+      { term: "`dw.c_blade` for @s in 1..", reads: null },
+      { term: "`dw.c_raced` for #party in 1", reads: null },
+    ],
+    yields: [{ item: "minecraft:emerald", count: null }],
+  });
+  // A reading of another serial is never taken for this one.
+  const other = parseMemberPlay(8, lines, names, playTerms(playStep), playYieldItems(playStep));
+  assert.deepEqual(other[0]!.holds.map((h) => h.reads), [null, null]);
+});
+
+test("a member's count is parked clear of the performer's own serials", () => {
+  const seen = new Set<number>();
+  for (let s = 1; s < 50; s++) for (let m = 0; m < MEMBERS.length; m++) for (let j = 0; j < 3; j++) seen.add(memberCountSerial(s, m, j));
+  assert.equal(seen.size, 49 * MEMBERS.length * 3, "no two readings share a key");
+  assert.ok([...seen].every((n) => n > 100_000), "none in the performer's range");
+});
+
+/** A walker that hears nothing, and an `ask` that answers as `answer` does, every member read in play at the entry. */
+function scripted(holds: (name: string, k: number) => boolean) {
+  const walker = Object.assign(new EventEmitter(), { username: "walker" });
+  const asked: string[][] = [];
+  const ask = async (commands: readonly string[]) => {
+    asked.push([...commands]);
+    if (commands[0]?.startsWith("/tellraw @s [{\"text\":\"[dw:party ")) {
+      const serial = /\[dw:party (\d+) /.exec(commands[0])![1];
+      const lines = MEMBERS.map((n) => `[dw:party ${serial} ${n}|[0.5d,64.0d,0.5d]|2|0|0|0|-1|||]`);
+      return { lines, answered: true };
+    }
+    return { lines: answer(commands, holds, () => 1), answered: true };
+  };
+  return { walker, ask, asked };
+}
+
+function partyRun(path: readonly Step[], present: readonly string[], holds: (name: string, k: number) => boolean) {
+  const { walker, ask, asked } = scripted(holds);
+  const log: string[] = [];
+  const run = new PartyRun({
+    connection: { host: "localhost", port: 0, version: "1.21.11", auth: "offline" },
+    campaignId: "gallery",
+    schedule: { lateJoinAfter: 90, dropAfter: 90, rejoinAfter: 91, classCommand: undefined, boundaries: path.length },
+    seats: [],
+    steps: path,
+    transports: crossingLandings(path),
+    ask,
+    walker: walker as unknown as import("mineflayer").Bot,
+    log: (l) => log.push(l),
+  });
+  // The members' connections, as `join` leaves them: the reading asks of those present.
+  const members = (run as unknown as { members: Map<string, { bot: unknown }> }).members;
+  for (const n of present) members.get(n)!.bot = {};
+  return { run, asked, log };
+}
+
+const twoSteps = [
+  { action: "perform", of: { verb: "reach", id: "obj/a" }, given: [], steps: [], passes: [{ complete: "obj/a" }], tries: 1 },
+  playStep,
+  { action: "perform", of: { verb: "when", id: "obj/blade" }, given: [], steps: [], passes: [{ complete: "obj/blade" }], tries: 1 },
+] as unknown as Step[];
+
+test("the party run reads a play on every member present after it, and no reading fails the run", async () => {
+  // Every term false on every member, and no count: reported, not judged.
+  const { run, log } = partyRun(twoSteps, [IDLER, "party_away"], () => false);
+  for (let i = 0; i < twoSteps.length; i++) await run.boundary(i);
+  const result = await run.finish(false);
+  const rows = result.plays.get(1)!;
+  assert.equal(result.plays.size, 1, "the one play, and no verb");
+  assert.deepEqual(rows.map((r) => r.name), [IDLER, "party_away"], "the members present, and not the one who has not joined");
+  assert.deepEqual(rows[0]!.holds.map((h) => h.reads), [false, false]);
+  assert.deepEqual(rows[0]!.yields, [{ item: "minecraft:emerald", count: 1 }]);
+  assert.ok(!result.failures.some((f) => f.includes("play/blade")), `no member's reading fails: ${result.failures.join("; ")}`);
+  assert.match(result.line, /1 play\(s\) of 1 on the path read on 2 member reading\(s\), reported/);
+  assert.ok(log.some((l) => l.includes("play/blade after step 1, read on 2 member(s) present")));
+  // The report's row carries them.
+  const sections = performanceSections(
+    twoSteps,
+    [{ index: 1, of: playStep.of, steps: [], verdict: "performed", outcome: { held: true, yields: [] }, makings: 1 }],
+    result.plays,
+  );
+  assert.deepEqual(sections.plays.rows[0]!["members"], rows);
+  assert.equal(performanceSections(twoSteps, [{ index: 1, of: playStep.of, steps: [], verdict: "performed", outcome: { held: true, yields: [] }, makings: 1 }]).plays.rows[0]!["members"], undefined, "a run walked alone carries no members");
+});
+
+test("a play read on no member present is the party's reading binding nothing", async () => {
+  const { run } = partyRun(twoSteps, [], () => true);
+  for (let i = 0; i < twoSteps.length; i++) await run.boundary(i);
+  const result = await run.finish(true);
+  assert.ok(result.failures.includes("play/blade (step 1) was read on no member present"), result.failures.join("; "));
+  // With a member present the same path binds.
+  const bound = partyRun(twoSteps, [IDLER], () => true);
+  for (let i = 0; i < twoSteps.length; i++) await bound.run.boundary(i);
+  const ok = await bound.run.finish(true);
+  assert.ok(!ok.failures.some((f) => f.includes("read on no member")), ok.failures.join("; "));
 });

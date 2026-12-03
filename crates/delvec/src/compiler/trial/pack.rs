@@ -457,8 +457,9 @@ fn aimed_cell(a: &Aimed) -> Option<[i32; 3]> {
     }
 }
 
-/// The give argument of a stack, every component included.
-fn give_arg(s: &delvewright_dsl::Stack) -> String {
+/// The give argument of a stack, every component included: the one writer
+/// a trial's hand-over and the exported `yields.give` (spec-0150 §3) share.
+pub(crate) fn give_arg(s: &delvewright_dsl::Stack) -> String {
     format!(
         "{}{} {}",
         delvewright_dsl::ns_item(&s.item),

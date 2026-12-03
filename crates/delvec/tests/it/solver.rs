@@ -129,11 +129,20 @@ fn keep_crawl_critical_path_crosses_pieces_and_areas() {
         serde_json::from_slice(out.get("critical-path.json").unwrap()).unwrap();
     let steps = cp["steps"].as_array().unwrap();
     // select-class, talk-to, reach (the keep's hall), reach (the shrine), assert-complete.
+    // Format 23 (spec-0150 §5): a reach is a `perform` step of the verb,
+    // walked to the stance its `go` names.
     assert_eq!(steps[1]["action"], "talk-to");
-    assert_eq!(steps[2]["action"], "reach");
-    assert_eq!(steps[3]["action"], "reach");
+    assert_eq!(steps[2]["action"], "perform");
+    assert_eq!(common::kind_of(&steps[2]), "reach");
+    assert_eq!(steps[3]["action"], "perform");
+    assert_eq!(common::kind_of(&steps[3]), "reach");
     let talk_x = steps[1]["pos"][0].as_i64().unwrap();
-    let reach_x = steps[2]["pos"][0].as_i64().unwrap();
+    // The hall's reach completes on the landing the talk's crossing puts the
+    // party down on, so it is walked to nowhere: its place is that landing.
+    let reach_x = common::stand_of(&steps[2])
+        .map(|c| c[0])
+        .or_else(|| steps[1]["transport"][0].as_i64())
+        .expect("the reach is walked to, or completed on the talk's landing");
     // gatehouse is at x≈0, the keep at x≈256 — different areas.
     assert!(
         talk_x < 128 && reach_x >= 128,
@@ -226,7 +235,7 @@ fn keep_trial_builds_all_verbs_and_is_deterministic() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|s| s["action"].as_str().unwrap())
+        .map(common::kind_of)
         .collect();
     for verb in ["talk-to", "kill", "collect", "interact", "reach"] {
         assert!(
@@ -376,8 +385,9 @@ fn keep_vertical_builds_vertical_and_is_deterministic() {
         .unwrap();
     let reach_y = steps
         .iter()
-        .find(|s| s["action"] == "reach")
-        .and_then(|s| s["pos"][1].as_i64())
+        .find(|s| common::kind_of(s) == "reach")
+        .and_then(common::stand_of)
+        .map(|c| c[1])
         .unwrap();
     assert!(
         reach_y > spawn_y,
