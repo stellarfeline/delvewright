@@ -1230,11 +1230,12 @@ pub(crate) struct PathFiring {
     /// because it is the same kind of step to the ancestry — a party act no DAG
     /// orders, which precedes every step after it on this path.
     pub trigger_step: BTreeMap<String, usize>,
-    /// Trigger id → the objective whose `requires_flags` (or taken option's
-    /// `requires`) first reads a flag only that trigger pays on this path
-    /// ([`crate::compiler::flow::Flow::trigger_debts`]) — the step that needs
-    /// the trigger performed. A trigger absent here is performed for the way it
-    /// opens, or not at all. Read by the threshold proof (`DW1044`).
+    /// Act id → the objective whose `requires_flags` (or taken option's
+    /// `requires`) first reads a flag only that act pays on this path
+    /// ([`crate::compiler::flow::Flow::act_debts`]) — the step that needs
+    /// the act performed: a trigger, or an act a `mock` step performs. A
+    /// trigger absent here is performed for the way it opens, or not at all.
+    /// Read by the threshold proof (`DW1044`).
     /// Each entry is `(objective, flag)`.
     pub trigger_debts: BTreeMap<String, (String, String)>,
     /// The quests this path completes. A quest's `on_complete` fires on this
@@ -1601,12 +1602,12 @@ pub(super) fn build_critical_path(
 
     // Which objective needs each flag-paying trigger: the first reader of the
     // flag it pays, by the same withheld replay `path_triggers` performs it for.
-    let debts = flow.trigger_debts(path);
+    let debts = flow.act_debts(path);
     let mut trigger_debts: BTreeMap<String, (String, String)> = BTreeMap::new();
     for d in &debts {
         if let Some(st) = path.steps.get(d.step) {
             trigger_debts
-                .entry(d.trigger.clone())
+                .entry(d.act.clone())
                 .or_insert_with(|| (st.objective.clone(), d.flag.clone()));
         }
     }
@@ -1619,7 +1620,7 @@ pub(super) fn build_critical_path(
     let mut owed: BTreeMap<String, Vec<drive::Owed>> = BTreeMap::new();
     for d in debts {
         if let Some(st) = path.steps.get(d.step) {
-            owed.entry(d.trigger).or_default().push(drive::Owed {
+            owed.entry(d.act).or_default().push(drive::Owed {
                 flag: d.flag,
                 reader: st.objective.clone(),
             });
@@ -1698,7 +1699,12 @@ pub(super) fn build_critical_path(
                 guaranteed.gate_open_triggers().into_iter().collect();
             let before_unattended: BTreeSet<String> =
                 guaranteed.unattended_triggers().into_iter().collect();
-            for t in due.get(&si).into_iter().flatten().filter_map(Step::trigger) {
+            // A trigger due here, and an act a debt performs by mock
+            // ([`triggers::acts_owed`]), in the order the path performs them.
+            for t in due.get(&si).into_iter().flatten().filter_map(|s| match s {
+                Step::Mock { act, .. } => Some(act.as_str()),
+                s => s.trigger(),
+            }) {
                 guaranteed = guaranteed.performing(t);
             }
             let ahead = guaranteed.with_due_deeds(st);
@@ -2861,6 +2867,12 @@ fn path_fired_lines(
     let mut walk = flow.walk_performing();
     for (si, step) in path.steps.iter().enumerate() {
         for performed in due.get(&si).into_iter().flatten() {
+            // An act a debt performs by mock ([`triggers::acts_owed`]): its
+            // bundle fired by the one gate test, its writes held from here.
+            if let Step::Mock { act, .. } = performed {
+                walk = walk.performing(act);
+                continue;
+            }
             let Some(trigger_id) = performed.trigger() else {
                 continue;
             };

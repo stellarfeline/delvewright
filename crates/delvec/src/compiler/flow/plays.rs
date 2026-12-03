@@ -277,7 +277,7 @@ impl Flow<'_> {
     /// **The plays path `p` performs, and the debts no play pays**
     /// (spec-0147 §4.2): in front of each step that waits on a stated
     /// condition — a `when` objective at its own step, a `when` trigger the
-    /// path performs there to pay a flag ([`Self::trigger_debts`]) or as a
+    /// path performs there to pay a flag ([`Self::act_debts`]) or as a
     /// story world's entry deed — the first play, in `plays[]` order, that
     /// names the condition and is performable in the state the walk holds
     /// there. A step the story settles (failed, expired) waits on nothing.
@@ -287,14 +287,14 @@ impl Flow<'_> {
         if self.c.quests.content.plays.is_empty() {
             return out;
         }
-        let debts = self.trigger_debts(p);
+        let debts = self.act_debts(p);
         let mut w = self.walk_for(p);
         for (i, step) in p.steps.iter().enumerate() {
             let ahead = w.with_due_deeds(step);
             let mut triggers: Vec<String> = debts
                 .iter()
                 .filter(|d| d.step == i)
-                .map(|d| d.trigger.clone())
+                .map(|d| d.act.clone())
                 .collect();
             if let Some(ctx) = &p.story {
                 for a in ctx.deeds_before(&step.objective) {

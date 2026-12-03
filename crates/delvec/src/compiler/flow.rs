@@ -149,7 +149,7 @@ struct GatedFlag {
     /// The environment trigger whose effects produce it, when it is one. A
     /// trigger is ambient only in the sense that nothing on the quest DAG orders
     /// it: somebody still has to strike, use, approach or hit it, and
-    /// [`Flow::trigger_debts`] is where the path is made to say who and when.
+    /// [`Flow::act_debts`] is where the path is made to say who and when.
     trigger: Option<String>,
     /// The ambient act that fires it, by id (spec-0108 §4.3) — a trigger, a
     /// trap's payload or disarm, a timed gate's disarm, a shortcut's unlock, a
@@ -404,8 +404,8 @@ pub struct StoryCtx {
     /// ([`Flow::story_debts`]).
     pub choices: Vec<(usize, PathChoice)>,
     /// Each environment trigger the path performs to pay a flag a step reads,
-    /// in path order — what [`Flow::trigger_debts`] answers for this world.
-    pub triggers: Vec<TriggerDebt>,
+    /// in path order — what [`Flow::act_debts`] answers for this world.
+    pub triggers: Vec<ActDebt>,
     /// The path position of each objective on the path: what the index of a
     /// deed or a choice names. A deed or a choice belongs to the STEP at that
     /// index, so a walk in another order ([`Walk`]) performs it in front of
@@ -655,14 +655,17 @@ impl DivisionFailure {
     }
 }
 
-/// One flag the exported path reads that only an environment trigger produces,
-/// and the trigger the path performs to produce it ([`Flow::trigger_debts`]).
+/// One flag the exported path reads that only an ambient act produces, and
+/// the act the path performs to produce it ([`Flow::act_debts`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TriggerDebt {
-    /// Index into [`Playthrough::steps`] of the first step that reads the flag.
+pub struct ActDebt {
+    /// Index into [`Playthrough::steps`] of the first step that reads the flag
+    /// (for a chain, the flag the chain's last payment pays).
     pub step: usize,
-    /// The trigger the path performs, before that step, to pay it.
-    pub trigger: String,
+    /// The act the path performs, before that step, to pay it: a trigger's id,
+    /// or another ambient act's (`flow::story` act ids — a shop offer, a trap's
+    /// payload, a disarm, a shortcut's unlock).
+    pub act: String,
     /// The flag it pays.
     pub flag: String,
 }
@@ -1669,83 +1672,167 @@ impl<'a> Flow<'a> {
         p.steps.iter().map(|step| w.take(step)).collect()
     }
 
-    /// **The flags `p` owes to an environment trigger, and which trigger pays
-    /// each one** — the flag half of the path-performs-its-triggers rule.
+    /// **The flags `p` owes to an ambient act, and which act pays each one** —
+    /// the flag half of the path-performs-what-it-reads rule.
     ///
-    /// The replay credits a trigger's `set-flag` the moment the trigger's own flag
-    /// gate holds, because a player *can* fire it then. The exported path is what a
-    /// bot walks, and a bot only does what a step tells it: a flag the path reads
-    /// that only a trigger produces is a party action the path must contain, or the
-    /// walk the replay proved is a walk nobody makes.
+    /// The replay credits an ambient producer's `set-flag` the moment its gate
+    /// holds, because a player *can* perform its act then: strike a trigger,
+    /// make a purchase, disarm a trap or a timed gate, spring a trap, pull a
+    /// shortcut's unlock. The exported path is what a bot walks, and a bot only
+    /// does what a step tells it: a flag the path reads that only an ambient
+    /// act produces is a party action the path must contain, or the walk the
+    /// replay proved is a walk nobody makes. The rule is the producer's, not
+    /// the trigger's: every ambient producer with an act is withheld alike
+    /// ([`Self::withheld_act`]).
     ///
-    /// This is the same state machine ([`Self::advance`]) with trigger-rooted
-    /// producers withheld until the path performs them. At each step, every flag
-    /// the step reads — its objective's `requires_flags`, and for a `talk-to` the
-    /// taken option's own `requires` — that the withheld walk does not hold is a
-    /// debt; it is paid by the first declared trigger that produces the flag and
-    /// whose gate holds there, and from then on that trigger's producers are
-    /// credited. A debt no trigger can pay is not reported here: the unwithheld
-    /// replay (`DW0204`) owns every flag nothing produces.
+    /// This is the same state machine ([`Self::advance`]) with every such
+    /// producer withheld until the path performs its act. At each step, every
+    /// flag the step reads — its objective's `requires_flags`, and for a
+    /// `talk-to` the taken option's own `requires` — that the withheld walk does
+    /// not hold is a debt, paid in front of that step by [`Self::pay_act`]: the
+    /// first act whose producer of the flag has its gate held, a trigger before
+    /// any other act (a trigger is performed as a player's input makes it; the
+    /// others by their own function), each in declaration order; else the first
+    /// whose gate's missing flags are themselves paid first. From then on that
+    /// act's producers are credited. A debt no act can pay is not reported here:
+    /// the unwithheld replay (`DW0204`) owns every flag nothing produces.
     ///
-    /// Returned in path order; `step` indexes `p.steps`.
+    /// Returned in path order, a chain's innermost payment first; `step`
+    /// indexes `p.steps` and is the step that reads the flag the chain pays.
     ///
     /// A story world's playthrough carries its own answer: the triggers its
     /// debt walk performs ([`Self::story_debts`]), which also takes the
-    /// world's dialogue choices and entry deeds, so the trigger a flag is owed
-    /// to may be one whose gate only a choice opens.
-    pub fn trigger_debts(&self, p: &Playthrough) -> Vec<TriggerDebt> {
+    /// world's dialogue choices and entry deeds (every other act it performs
+    /// is a deed), so the trigger a flag is owed to may be one whose gate only
+    /// a choice opens.
+    pub fn act_debts(&self, p: &Playthrough) -> Vec<ActDebt> {
         if let Some(ctx) = &p.story {
             return ctx.triggers.clone();
         }
         let mut performed: BTreeSet<String> = BTreeSet::new();
         let mut complete_at: Option<(usize, String)> = None;
-        let conseq = &self.consequences;
-        let mut st = self.initial_state_with(&|g: &GatedFlag| {
-            g.trigger.as_ref().is_none_or(|t| conseq.contains(t)) && default_credit(g)
-        });
-        let mut out: Vec<TriggerDebt> = Vec::new();
+        let mut st =
+            self.initial_state_with(&|g: &GatedFlag| self.debt_walk_credits(g, &performed));
+        let mut out: Vec<ActDebt> = Vec::new();
         for (i, step) in p.steps.iter().enumerate() {
             for flag in self.step_reads(step) {
                 if st.flags.contains(&flag) {
                     continue;
                 }
-                let payer = self.ambient.iter().find_map(|g| {
-                    let t = g.trigger.as_ref()?;
-                    (g.flag == flag
-                        && !performed.contains(t)
-                        && !conseq.contains(t)
-                        && g.requires.iter().all(|f| st.flags.contains(f)))
-                    .then(|| t.clone())
-                });
-                let Some(trigger) = payer else { continue };
-                performed.insert(trigger.clone());
-                out.push(TriggerDebt {
-                    step: i,
-                    trigger,
-                    flag,
-                });
-                let paid = &performed;
-                self.saturate_ambient_with(&mut st.flags, &|g: &GatedFlag| {
-                    default_credit(g)
-                        && g.trigger
-                            .as_ref()
-                            .is_none_or(|t| paid.contains(t) || conseq.contains(t))
-                });
+                let Some(pays) = self.pay_act(&mut st.flags, &mut performed, &flag, 0) else {
+                    continue;
+                };
+                out.extend(
+                    pays.into_iter()
+                        .map(|(act, flag)| ActDebt { step: i, act, flag }),
+                );
             }
             let paid = &performed;
             self.advance_with(&mut st, step, i + 1, &mut complete_at, &|g: &GatedFlag| {
-                default_credit(g)
-                    && g.trigger
-                        .as_ref()
-                        .is_none_or(|t| paid.contains(t) || conseq.contains(t))
+                self.debt_walk_credits(g, paid)
             });
         }
         out
     }
 
+    /// **The act that must be performed before ambient producer `g` writes** —
+    /// a trigger's id, or the act of a trap's payload or disarm, a timed gate's
+    /// disarm, a shortcut's unlock or a shop offer — or `None` for a producer
+    /// nobody performs: a consequence (spec-0145 §5.3), which fires by itself,
+    /// and a play's term (spec-0147 §4.2), which [`Self::play_debts`] pays.
+    fn withheld_act<'g>(&self, g: &'g GatedFlag) -> Option<&'g str> {
+        if g.play.is_some() {
+            return None;
+        }
+        match &g.trigger {
+            Some(t) => (!self.consequences.contains(t)).then_some(t.as_str()),
+            None => g.act.as_deref(),
+        }
+    }
+
+    /// Whether [`Self::act_debts`]' walk credits producer `g` once the acts in
+    /// `performed` are performed: today's model's producers, a withheld one only
+    /// once its act is.
+    fn debt_walk_credits(&self, g: &GatedFlag, performed: &BTreeSet<String>) -> bool {
+        default_credit(g) && self.withheld_act(g).is_none_or(|a| performed.contains(a))
+    }
+
+    /// Pay `flag` against `flags` ([`Self::act_debts`]): the first act whose
+    /// producer of `flag` has its gate held — triggers first, then every other
+    /// act, each in declaration order — else the first whose gate's missing
+    /// flags can themselves be paid (to `story::MAX_DEBT_DEPTH`). On success
+    /// `flags` and `performed` carry the payments, which are returned innermost
+    /// first, each with the flag it pays; on failure both are unchanged.
+    fn pay_act(
+        &self,
+        flags: &mut BTreeSet<String>,
+        performed: &mut BTreeSet<String>,
+        flag: &str,
+        depth: usize,
+    ) -> Option<Vec<(String, String)>> {
+        if depth >= story::MAX_DEBT_DEPTH {
+            return None;
+        }
+        let mut payers: Vec<&GatedFlag> = self
+            .ambient
+            .iter()
+            .filter(|g| {
+                g.flag == flag
+                    && default_credit(g)
+                    && self.withheld_act(g).is_some_and(|a| !performed.contains(a))
+            })
+            .collect();
+        // A trigger is performed as a player's input makes it; another act by
+        // its own function: the trigger is tried first.
+        payers.sort_by_key(|g| g.trigger.is_none());
+        for direct in [true, false] {
+            for g in &payers {
+                let missing: Vec<&String> =
+                    g.requires.iter().filter(|f| !flags.contains(*f)).collect();
+                if direct != missing.is_empty() {
+                    continue;
+                }
+                let (mut f, mut p) = (flags.clone(), performed.clone());
+                let mut pays: Vec<(String, String)> = Vec::new();
+                let mut ok = true;
+                for m in missing {
+                    if f.contains(m) {
+                        continue;
+                    }
+                    match self.pay_act(&mut f, &mut p, m, depth + 1) {
+                        Some(more) => pays.extend(more),
+                        None => {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                if !ok || !g.requires.iter().all(|r| f.contains(r)) {
+                    continue;
+                }
+                let Some(act) = self.withheld_act(g) else {
+                    continue;
+                };
+                p.insert(act.to_string());
+                let paid = &p;
+                self.saturate_ambient_with(&mut f, &|x: &GatedFlag| {
+                    self.debt_walk_credits(x, paid)
+                });
+                if !f.contains(flag) {
+                    continue;
+                }
+                pays.push((act.to_string(), flag.to_string()));
+                *flags = f;
+                *performed = p;
+                return Some(pays);
+            }
+        }
+        None
+    }
+
     /// **The items `p` presents that nothing on it has handed the party** —
     /// the item half of the path-performs-what-it-reads rule, beside the
-    /// flags [`Self::story_debts`] and [`Self::trigger_debts`] pay.
+    /// flags [`Self::story_debts`] and [`Self::act_debts`] pay.
     ///
     /// An `interact` with `requires_item` completes only for a player holding
     /// the item, so the item must reach the party's hands on the path, in
@@ -1754,7 +1841,7 @@ impl<'a> Flow<'a> {
     /// path takes whose wave drops it ([`delvewright_dsl::wave_drop_items`]),
     /// a `give-item` the walk of `p` fires (an objective's or a quest's bundle,
     /// an entry deed — a purchase, an elective trigger), or a `give-item` of a
-    /// trigger the path performs to pay a flag ([`Self::trigger_debts`]), or
+    /// trigger the path performs to pay a flag ([`Self::act_debts`]), or
     /// a `yields` of a play the path performs ([`Self::play_debts`],
     /// spec-0147 §4.2). A `loot` container is no supply: no step of any path opens one. The
     /// direction is generous: a gated `give-item` of a performed trigger
@@ -1815,7 +1902,7 @@ impl<'a> Flow<'a> {
                     from: (&'static str, String)| {
             held.entry(item).or_insert(from);
         };
-        let debts = self.trigger_debts(p);
+        let debts = self.act_debts(p);
         // spec-0147 §4.2: a play the path performs is a supply of every stack
         // its steps yield, in front of the step it is performed for.
         let plays = self.play_debts(p).paid;
@@ -1823,7 +1910,7 @@ impl<'a> Flow<'a> {
         let mut out = Supply::default();
         for (i, step) in p.steps.iter().enumerate() {
             for d in debts.iter().filter(|d| d.step == i) {
-                for (item, at) in trigger_gives.get(&d.trigger).into_iter().flatten() {
+                for (item, at) in trigger_gives.get(&d.act).into_iter().flatten() {
                     hold(
                         &mut held,
                         item.clone(),
@@ -2010,7 +2097,7 @@ impl<'a> Flow<'a> {
 
     /// **The flags taking `step` reads**: its objective's `requires_flags`,
     /// and for a `talk-to` the taken option's own `requires` — the reads a path
-    /// owes an act for when nothing on it sets them ([`Self::trigger_debts`],
+    /// owes an act for when nothing on it sets them ([`Self::act_debts`],
     /// [`Self::story_debts`]).
     fn step_reads(&self, step: &PathStep) -> Vec<String> {
         let mut reads: Vec<String> = self
@@ -2319,7 +2406,7 @@ impl<'a> Flow<'a> {
     /// credited only once the path performs its trigger ([`Walk::perform`]), and
     /// a producer no trigger owns is never credited. The same state machine
     /// ([`Self::advance_with`], [`Self::saturate_ambient_with`]) the replay and
-    /// [`Self::trigger_debts`] run, with the one predicate that says which
+    /// [`Self::act_debts`] run, with the one predicate that says which
     /// producers have fired — so "this flag is set at this step" has one model,
     /// asked at the strength the question needs. Read by the forcing rule
     /// (`plan::PathFiring`).
