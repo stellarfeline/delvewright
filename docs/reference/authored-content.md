@@ -1154,7 +1154,7 @@ On a release candidate the bot ladder walks every exported path, and at each pla
 | *target* | what the step acts on is not there | the engine's | none in the campaign: record it |
 | *pick* | from where the body stands, the click lands on something else first, named | the engine's | none in the campaign: record it |
 | *input* | the game did not take the step as written: the hand, the seat, the sneak, the drop | the engine's | none in the campaign: record it |
-| *yield* | a step's `yields` was not in the body's hands after it | the campaign's | make the content leave the stack, or state the `yields` it leaves |
+| *yield* | a step's `yields` was not in the body's hands within 20 game ticks after it | the campaign's | make the content leave the stack, or state the `yields` it leaves |
 | *outcome* | every step was made and the `then` did not come true in its window | the campaign's | make the content answer the inputs that ended received or sent; restate the steps as a player makes them; raise `within` |
 | *refused* | the server refused a granted step's command, or the step is one the bot does not make | the toolchain's | a sneak in the saddle: restate the step; otherwise record it |
 

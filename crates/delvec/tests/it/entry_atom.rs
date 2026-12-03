@@ -820,12 +820,19 @@ fn the_entry_bot_fixture_builds_with_one_row_per_act_owed() {
             .unwrap_or_else(|| panic!("no step of {id}"))
     };
     // The shot is aimed at its block and takes its tries; the lever's use
-    // lands on the lever's cell, on a face.
+    // lands on the lever's cell, on a face, and states the lever's outline
+    // (spec-0150 §3, `target.outline`: what the bot's pick meets there).
     let hit = of("obj/hit");
     assert_eq!(hit["steps"][2]["target"], json!({"cell": [9, 67, 1]}));
     assert_eq!(hit["tries"], 20);
     let levers = of("trigger/levers");
-    assert_eq!(levers["steps"][1]["target"], json!({"cell": [2, 65, 5]}));
+    assert_eq!(levers["steps"][1]["target"]["cell"], json!([2, 65, 5]));
+    assert!(
+        levers["steps"][1]["target"]["outline"]
+            .as_array()
+            .is_some_and(|o| !o.is_empty()),
+        "{levers}"
+    );
     assert!(levers["steps"][1]["face"].is_string(), "{levers}");
     assert_eq!(levers["passes"], json!([{"fired": "trigger/levers"}]));
     let at = |f: &dyn Fn(&serde_json::Value) -> bool| steps.iter().position(f).unwrap();

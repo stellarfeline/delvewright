@@ -5418,7 +5418,7 @@
             "hint": "A salmon has strayed into the shallows by the slip; the groom's bucket will hold it.",
             "id": "obj/bucket-a-salmon",
             "item": "minecraft:salmon_bucket",
-            "title": "Bucket the salmon by the slip",
+            "title": "Collect the salmon by the slip in a bucket",
             "type": "collect"
           }
         ],
