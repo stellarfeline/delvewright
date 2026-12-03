@@ -11,6 +11,7 @@ mod support;
 mod absent;
 mod absent_vocabulary;
 mod act_check;
+mod act_debts;
 mod actor_take;
 mod admit_audit;
 mod admit_catalog;
