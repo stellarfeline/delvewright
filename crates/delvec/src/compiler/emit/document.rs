@@ -29,122 +29,209 @@ check!(
     D_PREFAB_LIBRARY,
     "document/prefab-library",
     d_prefab_library,
-    []
+    ["DW0346", "DW0543"]
 );
-check!(D_L10N, "document/l10n", d_l10n, []);
+check!(D_L10N, "document/l10n", d_l10n, ["DW0180", "DW0181"]);
 check!(
     D_MARKER_CHANNEL,
     "document/marker-channel",
     d_marker_channel,
-    []
+    ["DW0182"]
 );
-check!(D_TR_SIGIL, "document/tr-sigil", d_tr_sigil, []);
+check!(D_TR_SIGIL, "document/tr-sigil", d_tr_sigil, ["DW0183"]);
 check!(
     D_INLINE_STYLES,
     "document/inline-styles",
     d_inline_styles,
-    []
+    ["DW0975", "DW0976"]
 );
 check!(
     D_COMPASS_WORDS,
     "document/compass-words",
     d_compass_words,
-    []
+    ["DW1049"]
 );
 check!(
     D_CHROME_NAMESPACE,
     "document/chrome-namespace",
     d_chrome_namespace,
-    []
+    ["DW0186"]
 );
 check!(
     D_L10N_PROVENANCE,
     "document/l10n-provenance",
     d_l10n_provenance,
-    []
+    ["DW0187", "DW0188"]
 );
 check!(
     D_LANGUAGE_CODES,
     "document/language-codes",
     d_language_codes,
-    []
+    ["DW0184"]
 );
-check!(D_TEXTURES, "document/textures", d_textures, []);
-check!(D_SKINS, "document/skins", d_skins, []);
-check!(D_SOUNDS, "document/sounds", d_sounds, []);
-check!(D_ART, "document/art", d_art, []);
-check!(D_ATMOSPHERES, "document/atmospheres", d_atmospheres, []);
-check!(D_COMPONENTS, "document/components", d_components, []);
-check!(D_CONTENT, "document/content", d_content, []);
-check!(D_CONDITIONS, "document/conditions", d_conditions, []);
-check!(D_TEXT_FITS, "document/text-fits", d_text_fits, []);
+check!(
+    D_TEXTURES,
+    "document/textures",
+    d_textures,
+    ["DW0309", "DW0939", "DW0940", "DW0978", "DW0979"]
+);
+check!(D_SKINS, "document/skins", d_skins, ["DW0978"]);
+check!(D_SOUNDS, "document/sounds", d_sounds, ["DW0326"]);
+check!(D_ART, "document/art", d_art, ["DW0328"]);
+check!(
+    D_ATMOSPHERES,
+    "document/atmospheres",
+    d_atmospheres,
+    ["DW0928", "DW0929", "DW0930"]
+);
+check!(
+    D_COMPONENTS,
+    "document/components",
+    d_components,
+    ["DW1149", "DW1150", "DW1152"]
+);
+check!(
+    D_CONTENT,
+    "document/content",
+    d_content,
+    [
+        "DW0731", "DW1145", "DW1146", "DW1147", "DW1148", "DW1149", "DW1150", "DW1151", "DW1171",
+        "DW1173", "DW1174"
+    ]
+);
+check!(
+    D_CONDITIONS,
+    "document/conditions",
+    d_conditions,
+    [
+        "DW0112", "DW1146", "DW1147", "DW1148", "DW1154", "DW1155", "DW1156", "DW1157", "DW1158",
+        "DW1164"
+    ]
+);
+check!(D_TEXT_FITS, "document/text-fits", d_text_fits, ["DW0330"]);
 check!(
     D_OPTION_LABELS,
     "document/option-labels",
     d_option_labels,
-    []
+    ["DW0331"]
 );
 check!(D_BOOK_PAGES, "document/book-pages", d_book_pages, []);
-check!(D_QUESTIONS, "document/questions", d_questions, []);
-check!(D_NAME_TAGS, "document/name-tags", d_name_tags, []);
+check!(D_QUESTIONS, "document/questions", d_questions, ["DW0981"]);
+check!(D_NAME_TAGS, "document/name-tags", d_name_tags, ["DW0983"]);
 check!(
     D_OBJECTIVE_ACTS,
     "document/objective-acts",
     d_objective_acts,
-    []
+    ["DW1045"]
 );
 check!(D_ACTIVITY, "document/activity", d_activity, []);
-check!(D_CLOSE_GATES, "document/close-gates", d_close_gates, []);
+check!(
+    D_CLOSE_GATES,
+    "document/close-gates",
+    d_close_gates,
+    ["DW0343", "DW0857"]
+);
 check!(
     D_TELEPORT_UNDER_CUTSCENE,
     "document/teleport-under-cutscene",
     d_teleport_under_cutscene,
-    []
+    ["DW0933"]
 );
 check!(
     D_CARRY_REALISED,
     "document/carry-realised",
     d_carry_realised,
-    []
+    ["DW0934"]
 );
 check!(
     D_HEALTH_BAR_WORDS,
     "document/health-bar-words",
     d_health_bar_words,
-    []
+    ["DW0911"]
 );
 check!(
     D_ON_KILL_FIRES,
     "document/on-kill-fires",
     d_on_kill_fires,
-    []
+    ["DW0914", "DW0915"]
 );
 check!(
     D_NPC_CONTINUITY,
     "document/npc-continuity",
     d_npc_continuity,
-    []
+    ["DW0351"]
 );
-check!(D_CAST, "document/cast", d_cast, []);
+check!(
+    D_CAST,
+    "document/cast",
+    d_cast,
+    [
+        "DW0460", "DW0462", "DW0463", "DW0464", "DW0466", "DW0467", "DW0846", "DW0858"
+    ]
+);
 check!(
     D_SHARED_CAST_ANCHOR,
     "document/shared-cast-anchor",
     d_shared_cast_anchor,
-    []
+    ["DW0884"]
 );
-check!(D_SEATING, "document/seating", d_seating, []);
-check!(D_GUARANTEE, "document/anchor-guarantee", d_guarantee, []);
-check!(D_PROMISES, "document/promises", d_promises, []);
-check!(D_DETAIL_PLAN, "document/detail-plan", d_detail_plan, []);
-check!(D_BRANCHES, "document/branches", d_branches, []);
-check!(D_ENDINGS, "document/endings", d_endings, []);
-check!(D_RECORDING, "document/recording", d_recording, []);
-check!(D_LOSS, "document/loss", d_loss, []);
-check!(D_STATE_PATH, "document/state-path", d_state_path, []);
-check!(D_NAMES_TOLD, "document/names-told", d_names_told, []);
-check!(D_SECRETS, "document/secrets", d_secrets, []);
-check!(D_PRESENCE, "document/presence", d_presence, []);
-check!(D_DESIGN, "document/design", d_design, []);
+check!(
+    D_SEATING,
+    "document/seating",
+    d_seating,
+    ["DW0344", "DW0886", "DW0887", "DW0888"]
+);
+check!(
+    D_GUARANTEE,
+    "document/anchor-guarantee",
+    d_guarantee,
+    ["DW0889"]
+);
+check!(
+    D_PROMISES,
+    "document/promises",
+    d_promises,
+    [
+        "DW0860", "DW0861", "DW0862", "DW0961", "DW0964", "DW1016", "DW1017", "DW1136"
+    ]
+);
+check!(
+    D_DETAIL_PLAN,
+    "document/detail-plan",
+    d_detail_plan,
+    [
+        "DW0842", "DW0843", "DW0844", "DW0845", "DW0987", "DW0990", "DW1063", "DW1074"
+    ]
+);
+check!(
+    D_BRANCHES,
+    "document/branches",
+    d_branches,
+    ["DW0480", "DW0481", "DW0482", "DW0483", "DW0484", "DW0485"]
+);
+check!(
+    D_ENDINGS,
+    "document/endings",
+    d_endings,
+    ["DW1029", "DW1030"]
+);
+check!(D_RECORDING, "document/recording", d_recording, ["DW1104"]);
+check!(D_LOSS, "document/loss", d_loss, ["DW1112"]);
+check!(
+    D_STATE_PATH,
+    "document/state-path",
+    d_state_path,
+    ["DW0879"]
+);
+check!(
+    D_NAMES_TOLD,
+    "document/names-told",
+    d_names_told,
+    ["DW0982"]
+);
+check!(D_SECRETS, "document/secrets", d_secrets, ["DW1060"]);
+check!(D_PRESENCE, "document/presence", d_presence, ["DW1026"]);
+check!(D_DESIGN, "document/design", d_design, ["DW0890", "DW0900"]);
 check!(D_CENSUS, "document/census", d_census, []);
 
 fn campaign<'f>(r: &Reads<'f, '_>) -> &'f Campaign {

@@ -190,6 +190,44 @@ mod tests {
     use delvewright_dsl::diagnostic::{Declared, declared};
     use std::collections::BTreeSet;
 
+    /// **Codes raised where no bench runs**, `(code, who raises it)`: a verb
+    /// with no build (`delvec fmt`, `delvec metrics calibrate`, `delvec gym`,
+    /// `delvec detail`, `delvec sculpt`, the view verbs) and the stages before
+    /// the bench (loading a campaign directory, reading the prefab library,
+    /// claiming an output directory). Each is a code of a verb's own exit
+    /// table that no build's checks can raise.
+    const NO_BENCH: &[(&str, &str)] = &[
+        ("DW0390", "delvec metrics calibrate"),
+        ("DW0391", "delvec metrics calibrate"),
+        ("DW0392", "delvec metrics calibrate"),
+        ("DW0770", "delvec fmt"),
+        ("DW0771", "delvec fmt"),
+        ("DW0772", "delvec fmt"),
+        ("DW0773", "delvec fmt"),
+        ("DW0774", "delvec fmt"),
+        ("DW0840", "delvec gym"),
+        ("DW0874", "loading a campaign directory"),
+        ("DW0882", "delvec detail"),
+        ("DW0951", "delvec sculpt"),
+        ("DW0952", "delvec sculpt"),
+        ("DW0955", "the view verbs"),
+        ("DW0967", "claiming an output directory"),
+        ("DW1010", "the view verbs"),
+        ("DW1039", "the view verbs"),
+        ("DW1040", "the view verbs"),
+        ("DW1062", "reading the prefab library"),
+        ("DW1100", "the view verbs"),
+        ("DW1192", "the view verbs"),
+    ];
+
+    /// **Recorded debt**, `(code, what is owed)`: a code a check does not yet
+    /// raise. Each is a finding about the tree, never a pass.
+    const DEBT: &[(&str, &str)] = &[(
+        "DW0361",
+        "emission refuses two different files under one name (`insert_unique`); the refusal \
+         is a check's once emission records the collision instead of judging it",
+    )];
+
     /// The codes of the campaign pipeline `registry` and `underivable` leave
     /// unbound: declared with an exit tier — a bare `&str` code belongs to a
     /// verb with its own exit table (`prefab`, `schem`, `render`, the view
@@ -202,7 +240,12 @@ mod tests {
             .chain(underivable.iter().copied())
             .collect();
         all.iter()
-            .filter(|d| d.tier.is_some() && !held.contains(d.code))
+            .filter(|d| {
+                d.tier.is_some()
+                    && !held.contains(d.code)
+                    && !NO_BENCH.iter().any(|(c, _)| *c == d.code)
+                    && !DEBT.iter().any(|(c, _)| *c == d.code)
+            })
             .map(|d| d.code)
             .collect()
     }
@@ -232,12 +275,25 @@ mod tests {
         }
         let pipeline = all.iter().filter(|d| d.tier.is_some()).count();
         let unbound = unbound(REGISTRY, UNDERIVABLE, &all);
+        for (code, who) in NO_BENCH {
+            assert!(
+                ids.contains(code),
+                "`NO_BENCH` names `{code}`, which no declaration names"
+            );
+            assert!(
+                !REGISTRY.iter().any(|c| c.codes.contains(code)) && !UNDERIVABLE.contains(code),
+                "`{code}` is raised by {who} and a check lists it: the exemption is stale"
+            );
+        }
         eprintln!(
             "codes binding: {} check(s) listing {listed} code(s), {} code(s) bound to underivable; \
-             {} of {pipeline} pipeline code(s) unbound ({} bare verb code(s) outside the pipeline)",
+             {} of {pipeline} pipeline code(s) unbound, {} raised where no bench runs, {} recorded as \
+             debt ({} bare verb code(s) outside the pipeline)",
             REGISTRY.len(),
             UNDERIVABLE.len(),
             unbound.len(),
+            NO_BENCH.len(),
+            DEBT.len(),
             all.len() - pipeline,
         );
         assert!(
@@ -283,7 +339,7 @@ mod tests {
         let none: Vec<&Check> = Vec::new();
         assert_eq!(
             unbound(&none, &[], &all).len(),
-            all.iter().filter(|d| d.tier.is_some()).count(),
+            pipeline - NO_BENCH.len() - DEBT.len(),
             "with no check and no stop, every pipeline code is unbound"
         );
     }

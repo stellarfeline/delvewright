@@ -268,9 +268,8 @@ impl Shortfalls {
     /// When its code is of the validity kind: an input that gives nothing to
     /// derive from is [`Underivable`], never a shortfall (spec-0151 §3).
     pub fn push(&mut self, f: Failure) {
-        assert!(
-            std::env::var_os("DELVEC_CODES_TRACE").is_some() // TEMPORARY-TRACE
-                || !matches!(f.code.kind(), Kind::Validity),
+        debug_assert!(
+            !matches!(f.code.kind(), Kind::Validity),
             "`{}` is of the validity kind, and a derivation records no shortfall under one: \
              it is underivable (spec-0151 §3)",
             f.code
@@ -359,7 +358,11 @@ impl<T> Derived<T> {
 /// validity code [`Underivable::new`] accepts. A test holds every declared code
 /// to a check that lists it or to this list, and the constructor refuses a
 /// code outside it.
-pub const UNDERIVABLE: &[&str] = &[];
+pub const UNDERIVABLE: &[&str] = &[
+    "DW0300", "DW0301", "DW0302", "DW0303", "DW0304", "DW0305", "DW0323", "DW0324", "DW0345",
+    "DW0547", "DW0549", "DW0780", "DW0804", "DW0853", "DW0855", "DW0859", "DW0872", "DW0873",
+    "DW1142", "DW1144", "DW1146", "DW1149",
+];
 
 /// **A derivation whose input gives it nothing to derive from** (spec-0151
 /// §3): an anchor that resolves nowhere, a layout with no solution, a document
@@ -387,22 +390,10 @@ impl Underivable {
             "`{code}` is not of the validity kind, and only a validity code stops a \
              derivation (spec-0151 §3)"
         );
-        assert!(
-            listed.contains(&code.id()) || std::env::var_os("DELVEC_CODES_TRACE").is_some(), // TEMPORARY-TRACE
+        debug_assert!(
+            listed.contains(&code.id()),
             "`{code}` stops a derivation and is not in `check::UNDERIVABLE` (spec-0151 §5)"
         );
-        // TEMPORARY-TRACE-BEGIN
-        if let Some(path) = std::env::var_os("DELVEC_CODES_TRACE") {
-            use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-            {
-                let _ = f.write_all(format!("<underivable>\t{}\n", code.id()).as_bytes());
-            }
-        }
-        // TEMPORARY-TRACE-END
         Underivable(Failure::new(code, message))
     }
 
@@ -897,25 +888,14 @@ impl Checks {
 
 /// **A check raises only the codes it lists** (spec-0151 §5): a code raised by
 /// a check that does not list it is an engine defect, stopped where it is
-/// raised, naming both.
+/// raised, naming both. The stop is the tests' and the gates' (a build of the
+/// debug profile); a creator's build never turns the book-keeping into an
+/// internal error.
 ///
 /// # Panics
-/// When `check` does not list `code`.
+/// In a build with debug assertions, when `check` does not list `code`.
 fn hold_to_listed(check: &Check, code: &str) {
-    // TEMPORARY-TRACE-BEGIN
-    if let Some(path) = std::env::var_os("DELVEC_CODES_TRACE") {
-        use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-        {
-            let _ = f.write_all(format!("{}\t{code}\n", check.id).as_bytes());
-        }
-        return;
-    }
-    // TEMPORARY-TRACE-END
-    assert!(
+    debug_assert!(
         check.codes.contains(&code),
         "the check `{}` raised `{code}`, which it does not list in `codes` (spec-0151 §5)",
         check.id
