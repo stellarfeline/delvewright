@@ -1622,12 +1622,13 @@ impl<'a> Plan<'a> {
             .collect();
         // The props the datapack sets at load, which only the finished plan can
         // list ([`Plan::load_prop_events`]).
-        let props = plan.load_prop_events();
-        plan.region_events.extend(props);
         // Every interaction point and every declared answer, derived from the
-        // finished plan (spec-0117 §3a, §5.2) and carried as values.
+        // plan (spec-0117 §3a, §5.2) and carried as values: the props the
+        // datapack sets at load are read off them.
         plan.presses = crate::compiler::pressable::derive(&plan);
         plan.answer_plans = crate::compiler::pressable::derive_answers(&plan);
+        let props = plan.load_prop_events();
+        plan.region_events.extend(props);
         Ok(plan)
     }
 

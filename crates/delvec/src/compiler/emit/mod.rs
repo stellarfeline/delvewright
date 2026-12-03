@@ -635,9 +635,13 @@ fn emit_all(
     let geometry = crate::compiler::light::geometry_world(assembled);
     let (walked, lit) =
         crate::compiler::holders::final_walk_lit(plan, assembled, geometry, &owned_holders);
-    bench.run(
+    // The darkness check, refusing the fixture pass's shortfalls among its own
+    // findings (`DW0211`, `DW1042`).
+    let lit_short = Derived::with_short((), lit.short.clone()).split().1;
+    bench.refuse_short(
         &E_RELIGHT,
         Reads::of(plan).with(ASSEMBLED, assembled).with(LIT, &lit),
+        &lit_short,
     )?;
 
     // spec-0146 §7 (DW1167, DW1166): every trap's dispenser, its facing and its

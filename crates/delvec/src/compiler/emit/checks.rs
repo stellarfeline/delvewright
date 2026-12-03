@@ -933,13 +933,13 @@ fn e_content(r: &Reads, s: &mut Sink) -> Verdict {
             "the ship wrote `{at}` with bytes emission did not (ADR-0040 §1)"
         );
     }
+    let authored = Authored::of(&tree);
     if let Some(ledger) = tree.remove(crate::compiler::authored::content::LEDGER) {
         s.put(
             crate::compiler::authored::content::LEDGER.to_string(),
             ledger,
         );
     }
-    let authored = Authored::of(&tree);
     s.keep(AUTHORED, authored);
     Ok(())
 }
