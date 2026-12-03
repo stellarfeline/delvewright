@@ -455,8 +455,7 @@ fn holes_in_tree() -> Vec<(String, String, String)> {
             if t.starts_with("//") {
                 continue;
             }
-            let hole = if t.starts_with("#[serde(") {
-                let inner = &t["#[serde(".len()..];
+            let hole = if let Some(inner) = t.strip_prefix("#[serde(") {
                 inner
                     .split(',')
                     .map(str::trim)
