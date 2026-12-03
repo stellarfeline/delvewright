@@ -1210,6 +1210,7 @@ impl<'s> Checks<'s> {
                     let key = store::key(check.id, store.engine(), &trace.reads);
                     drop(reads);
                     self.replay(trace.yields);
+                    crate::compiler::notes::mark(&format!("check {} kept", check.id));
                     store.row(Row {
                         check: check.id,
                         ordinal,
@@ -1223,6 +1224,7 @@ impl<'s> Checks<'s> {
             }
         }
         self.ran += 1;
+        let started = std::time::Instant::now();
         let tap = store.map(|_| crate::compiler::notes::tap());
         let (findings_at, late_at) = (self.findings.len(), self.late.len());
         let mut sink = Sink {
@@ -1281,6 +1283,13 @@ impl<'s> Checks<'s> {
         for (id, v) in kept {
             self.kept.insert(id, v);
         }
+        // The phase log's per-check time (`DELVEC_PHASE_TIMING`); nothing
+        // otherwise.
+        crate::compiler::notes::mark(&format!(
+            "check {} ran in {} ms",
+            check.id,
+            started.elapsed().as_millis()
+        ));
         verdict
     }
 
