@@ -286,24 +286,25 @@ use delvewright_dsl::metrics::{FULL_16, step_allowed, unarmoured_survivable_fall
 pub(in crate::compiler::nav) const AFLOAT_CLIMB_OUT_CELLS: i32 = 1;
 
 impl World {
-    /// Whether a cell is a valid standing position (feet + head passable, solid
-    /// ground below). Public wrapper over the internal walkability rule so the
-    /// relight pass (spec-0010) can collect reachable walkable cells.
-    pub fn is_standable(&self, c: [i32; 3]) -> bool {
-        self.standable(c)
-    }
-
     /// **Where a standing body's feet actually are**, in blocks, for a body
     /// standing in cell `c` — the cell's own floor unless the support under it is
     /// partial, in which case it is lower (a bottom slab puts them half a block
     /// down).
     ///
-    /// Public wrapper over [`World::feet_16_fp`] at the player footprint, for the
-    /// same reason [`World::is_standable`] is one: a caller that needs the height a
-    /// body's hitbox starts at must read this model's own measurement rather than
-    /// assume the cell floor. [`crate::compiler::reach`] is that caller — vanilla adjudicates
-    /// a completion volume against the body's AABB, and the AABB starts at the feet.
+    /// Public wrapper over [`World::feet_16_fp`] at the player footprint: a
+    /// caller that needs the height a body's hitbox starts at must read this
+    /// model's own measurement rather than assume the cell floor.
+    /// [`crate::compiler::reach`] is that caller — vanilla adjudicates a
+    /// completion volume against the body's AABB, and the AABB starts at the
+    /// feet — and so is the eye a click is made from ([`crate::compiler::click`]).
+    ///
+    /// A body perched on a fence, wall or gate top ([`World::is_perched`]) rests
+    /// on the barrier's collision top, a block and a half over the support's
+    /// floor, as the reach graph's own feet do.
     pub fn feet_y(&self, c: [i32; 3]) -> f64 {
+        if let Some(feet) = self.perched_feet(c) {
+            return feet;
+        }
         self.feet_16_fp(c, &Footprint::player()) as f64 / FULL_16 as f64
     }
 
@@ -795,7 +796,7 @@ impl World {
             for (dx, dz) in [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)] {
                 for dy in -2..=1 {
                     let c = [t[0] + dx, t[1] + dy, t[2] + dz];
-                    if blind.is_standable(c) {
+                    if blind.standable(c) {
                         out.insert(c);
                     }
                 }
@@ -837,7 +838,7 @@ impl World {
     /// use-gate cell is deliberately NOT occupied here: the player passes it with
     /// a right-click (walkers that cannot are routed on
     /// [`World::without_gate_use`]).
-    pub(in crate::compiler::nav) fn is_occupied(&self, c: [i32; 3]) -> bool {
+    pub(in crate::compiler::nav::world) fn is_occupied(&self, c: [i32; 3]) -> bool {
         self.solid.contains(&c)
             || self.tall.contains(&c)
             || self.flooded.contains(&c)
@@ -849,7 +850,7 @@ impl World {
     /// **solid** ground directly below (an entity is 2 blocks tall and needs a
     /// floor — a water surface is not standable, so the floor must be solid, not
     /// merely occupied).
-    pub(in crate::compiler::nav) fn standable(&self, c: [i32; 3]) -> bool {
+    pub(in crate::compiler::nav::world) fn standable(&self, c: [i32; 3]) -> bool {
         self.standable_fp(c, &Footprint::player())
     }
 
@@ -862,7 +863,11 @@ impl World {
     /// volume's selector would reach it ([`World::meets_lethal_fp`]). It is asked
     /// here, at the one predicate every route proof, snap, flood and export in
     /// this model funnels through, rather than at any of them.
-    pub(in crate::compiler::nav) fn standable_fp(&self, c: [i32; 3], fp: &Footprint) -> bool {
+    pub(in crate::compiler::nav::world) fn standable_fp(
+        &self,
+        c: [i32; 3],
+        fp: &Footprint,
+    ) -> bool {
         if self.meets_lethal_fp(c, fp) || self.meets_keep_out_fp(c, fp) {
             return false;
         }
@@ -883,6 +888,28 @@ impl World {
                 && !self.floors.tipping.contains(&support)
                 && (0..fp.height).all(|dy| !self.is_occupied([base[0], base[1] + dy, base[2]]))
         })
+    }
+
+    /// **Where the walk relation stands a walker of footprint `fp`**: the node
+    /// of the cell router a footprinted walker — an NPC, a mob, a mount, a
+    /// racer, a census's bodies, and the player's walked legs — is routed over
+    /// ([`World::neighbors_fp`], [`World::find_path`]). Not the body question:
+    /// where a player's body rests is [`World::rest_kind`], and at the player's
+    /// footprint this node is exactly its
+    /// [`RestKind::Standing`](crate::compiler::nav::RestKind::Standing) without the
+    /// fence, wall and gate tops a body perches on ([`World::is_perched`]),
+    /// which the walk relation never stands a body in (spec-0113 §4.1). The
+    /// six-shape agreement holds the two to that one difference.
+    pub(in crate::compiler::nav) fn walk_stands_fp(&self, c: [i32; 3], fp: &Footprint) -> bool {
+        self.standable_fp(c, fp)
+    }
+
+    /// [`World::walk_stands_fp`] at the player's footprint: a cell the walk
+    /// relation stands the player's body in, which is where a walked leg may
+    /// begin or end — a seat, a stance the leg walks to, the cell a link or a
+    /// mount puts a body down on.
+    pub(in crate::compiler::nav) fn walk_stands(&self, c: [i32; 3]) -> bool {
+        self.walk_stands_fp(c, &Footprint::player())
     }
 
     /// The nearest standable cell to `c` (itself if already standable), searched

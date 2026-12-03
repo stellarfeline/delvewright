@@ -291,7 +291,7 @@ fn standable_in(world: &World, heard: ([i32; 3], [i32; 3])) -> Vec<[i32; 3]> {
     for x in lo[0]..=hi[0] {
         for y in lo[1]..=hi[1] {
             for z in lo[2]..=hi[2] {
-                if world.is_standable([x, y, z]) {
+                if world.rest_kind([x, y, z]) == Some(crate::compiler::nav::RestKind::Standing) {
                     out.push([x, y, z]);
                 }
             }

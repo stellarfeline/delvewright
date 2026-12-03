@@ -1214,7 +1214,7 @@ mod tests {
         // The half that was wrong. Judged against the bare world these cells have
         // no floor; judged against the world the leg was proven over, they do.
         assert!(
-            !world.is_standable([2, 65, 0]),
+            world.rest_kind([2, 65, 0]) != Some(crate::compiler::nav::RestKind::Standing),
             "the bare assembled world really does lack the floor — otherwise this \
              test proves nothing"
         );
@@ -1333,7 +1333,7 @@ mod tests {
         // anything that stands at [2,65,0] is standing on something a runtime
         // write laid.
         assert!(
-            !world.is_standable([2, 65, 0]),
+            world.rest_kind([2, 65, 0]) != Some(crate::compiler::nav::RestKind::Standing),
             "the chasm must really be a chasm, or neither verdict below means anything"
         );
 

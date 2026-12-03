@@ -1080,7 +1080,7 @@ fn a_box_over_no_standable_cell_is_refused_with_zero() {
                     .collect();
             let open = world.without_exclusions().with_extra_solid(&wall);
             assert!(
-                !open.is_standable(cell),
+                open.rest_kind(cell) != Some(delvec::compiler::nav::RestKind::Standing),
                 "the box's one cell is no place to stand"
             );
             let (b, v) =

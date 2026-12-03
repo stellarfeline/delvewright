@@ -167,7 +167,7 @@ fn verify_hazard_observability(
         let samples: Vec<[i32; 3]> = span
             .iter()
             .copied()
-            .filter(|c| world.standable(*c))
+            .filter(|c| world.rest_kind(*c) == Some(crate::compiler::nav::RestKind::Standing))
             .collect();
         if samples.is_empty() {
             continue; // an unusable region is DW0444 / DW0311's business

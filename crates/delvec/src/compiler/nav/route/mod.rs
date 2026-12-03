@@ -197,9 +197,9 @@ impl World {
         for (dx, dz) in HORIZ {
             let up = [c[0] + dx, c[1] + rise, c[2] + dz];
             let headroom = (c[1] + 1..=c[1] + rise + 1)
-                .all(|y| !self.is_occupied([c[0], y, c[2]]) || self.is_water([c[0], y, c[2]]));
+                .all(|y| self.is_clear([c[0], y, c[2]]) || self.is_water([c[0], y, c[2]]));
             if headroom
-                && self.standable_fp(up, fp)
+                && self.walk_stands_fp(up, fp)
                 && self.feet_16_fp(up, fp) <= band_top_16
                 && self.climbs_out_onto(c, up)
             {
@@ -213,7 +213,7 @@ impl World {
     /// feet (never lava, never a lethal volume) and water or air at the head.
     pub fn swims_in(&self, c: [i32; 3]) -> bool {
         let head = [c[0], c[1] + 1, c[2]];
-        self.is_water(c) && (self.is_water(head) || !self.is_occupied(head))
+        self.is_water(c) && (self.is_water(head) || self.is_clear(head))
     }
 
     /// A body in `c` with water over its head too: a submerged cell, the run
@@ -248,16 +248,15 @@ impl World {
             for (dx, dz) in HORIZ {
                 for rise in 0..=AFLOAT_CLIMB_OUT_CELLS {
                     let up = [c[0] + dx, c[1] + rise, c[2] + dz];
-                    let headroom = (c[1] + 1..=c[1] + rise + 1).all(|y| {
-                        !self.is_occupied([c[0], y, c[2]]) || self.is_water([c[0], y, c[2]])
-                    });
-                    if headroom && self.standable_fp(up, fp) {
+                    let headroom = (c[1] + 1..=c[1] + rise + 1)
+                        .all(|y| self.is_clear([c[0], y, c[2]]) || self.is_water([c[0], y, c[2]]));
+                    if headroom && self.walk_stands_fp(up, fp) {
                         out.push(up);
                         break;
                     }
                 }
             }
-        } else if self.standable_fp(c, fp) {
+        } else if self.walk_stands_fp(c, fp) {
             for (dx, dz) in HORIZ {
                 for dy in [0, -1] {
                     let n = [c[0] + dx, c[1] + dy, c[2] + dz];
@@ -310,9 +309,9 @@ impl World {
             return None;
         }
         if start == goal {
-            return self.standable_fp(start, fp).then(|| vec![start]);
+            return self.walk_stands_fp(start, fp).then(|| vec![start]);
         }
-        if !self.standable_fp(start, fp) || !self.standable_fp(goal, fp) {
+        if !self.walk_stands_fp(start, fp) || !self.walk_stands_fp(goal, fp) {
             return None;
         }
         let h =
@@ -1474,8 +1473,10 @@ pub fn verify_exported_routes(world: &World, routes: &[LegRoute]) -> Result<(), 
             // A cell a route holds a body in on a climb (spec-0099) is a cell the
             // body can be in, though it stands on nothing.
             // A water cell of a route (spec-0134 §10) holds a body afloat.
-            if !leg_world.holds_body(cell)
-                && !(leg.water.contains(&cell) && leg_world.swims_in(cell))
+            if !matches!(
+                leg_world.rest_kind(cell),
+                Some(super::RestKind::Standing | super::RestKind::Holding)
+            ) && !(leg.water.contains(&cell) && leg_world.swims_in(cell))
             {
                 return Err(Failure {
                     code: DW_WAYPOINT_NOT_STANDABLE,

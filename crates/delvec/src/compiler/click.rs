@@ -513,11 +513,14 @@ pub struct NoStance {
     pub tried: Option<([i32; 3], Verdict)>,
 }
 
-/// **The stance a click from which meets `target` first**: among the
-/// standable cells of `walk` within the target's reach plus two, outside the
-/// target's own cells, the one nearest `near` (ties in cell order) whose click
-/// [`meets`] the target. A refusal names the nearest stance tried and what it
-/// met instead.
+/// **The stance a click from which meets `target` first**: among the cells
+/// of `walk` — the closure the caller hands — that hold a standing body
+/// ([`World::rest_kind`], a fence, wall or gate top a body perches on
+/// included), within the target's reach plus two, outside the target's own
+/// cells, the one nearest `near` (ties in cell order) whose click [`meets`]
+/// the target. The click question rests on the body question and never
+/// answers it: where a body stands is the rest relation's. A refusal names
+/// the nearest stance tried and what it met instead.
 pub fn stance(
     scene: &Scene<'_>,
     target: &Target,
@@ -538,7 +541,10 @@ pub fn stance(
         for y in lo[1] - span..=hi[1] + span {
             for z in lo[2] - span..=hi[2] + span {
                 let c = [x, y, z];
-                if !walk.contains(&c) || !world.is_standable(c) || own.contains(&c) {
+                if !walk.contains(&c)
+                    || world.rest_kind(c) != Some(crate::compiler::nav::RestKind::Standing)
+                    || own.contains(&c)
+                {
                     continue;
                 }
                 let v = meets(scene, Eye::Foot(c), target, input);
