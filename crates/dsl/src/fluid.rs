@@ -50,7 +50,7 @@ crate::dw_code! {
     /// A body of fluid in a piece is not still, or not where it was authored.
     pub const DW_FLUID_ESCAPES: &str = bare("DW0800", Kind::Validity);
 }
-delvewright_dsl::dw_code! {
+crate::dw_code! {
     /// A body of fluid reaches a piece's own outer face: what is beyond a face is not
     /// in the piece's bytes, so the run directions are counted and not judged (a
     /// warning). A body that leaks inside the piece refuses under `DW0800`.

@@ -250,7 +250,7 @@ crate::dw_code! {
     /// by [`crate::validate`].
     pub const LETHAL_INVISIBLE: DwCode = DwCode::new("DW0891", ExitTier::Build, Kind::Protection);
 }
-delvewright_dsl::dw_code! {
+crate::dw_code! {
     /// A lethal volume the visibility proof judged in no configuration it could reach,
     /// because no body the engine models can be caught by it: a zero binding stated
     /// with its count (a warning). A killing volume the player cannot see refuses under

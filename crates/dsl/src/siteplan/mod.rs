@@ -148,7 +148,7 @@ crate::dw_code! {
     /// [`DW_STAIR_STAND_IN`].
     pub const DW_STAIR_PITCH: DwCode = DwCode::new("DW0830", ExitTier::Build, Kind::Validity);
 }
-delvewright_dsl::dw_code! {
+crate::dw_code! {
     /// `DW0830`'s finding about the STAND-IN, never a refusal of the plan: no standard
     /// pitch fits inside the host, so the stand-in cannot lay its treads. A piece bound
     /// to the host carries its own stair, which the byte observers judge. A warning.
