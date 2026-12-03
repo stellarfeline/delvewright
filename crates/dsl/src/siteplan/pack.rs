@@ -8,7 +8,7 @@ use super::*;
 // ---------------------------------------------------------------------------
 
 /// How a box came to stand where it stands.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Provenance {
     /// The author pinned its `min`.
     Pinned,
@@ -72,7 +72,7 @@ pub(super) struct Packed {
 
 /// A seam resolved far enough to place a box: its two box indices and its two
 /// offsets, each `[u, v]` on a horizontal face and `[u, 0]` on a vertical one.
-#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 struct Link {
     a: usize,
     b: usize,

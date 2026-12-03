@@ -14,7 +14,7 @@ use super::*;
 /// map pipeline's documents are counted by one struct with one constructor, so
 /// the number the CLI prints and the number a diagnostic quotes cannot disagree
 /// about how many places there are.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct PlanBinding {
     /// Places embedded — what `DW0826` examines.
     pub boxes: usize,

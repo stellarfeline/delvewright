@@ -30,7 +30,7 @@ pub type Aabb = ([i64; 3], [i64; 3]);
 pub type Contest = (Vec<NodeId>, Vec<[i64; 3]>);
 
 /// Who writes a cell (spec-0098 §2, rules 0–4).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Owner {
     /// The named place — its piece once bound, its stand-in while not.
     Place(NodeId),
@@ -706,7 +706,7 @@ pub fn merge_cells(cells: &BTreeSet<[i64; 3]>) -> Vec<Aabb> {
 
 /// A run of cells inside a place's frame that the place does not own, and who
 /// does.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Void {
     /// Low corner, inclusive, in world coordinates.
     pub lo: [i64; 3],

@@ -76,7 +76,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// There is no `Default` and no constructor that leaves it unsaid — a new
 /// code cannot be added without answering.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum ExitTier {
     /// Exit 2: the content is the defect, not the build.
     Analysis,
@@ -360,7 +360,7 @@ impl Serialize for Kind {
 /// **The claim a `Claim` code rests on**: one of ADR-0041 §1's ten, or
 /// `Declared` for an intent a field of a document states (a `lighting`
 /// declaration, `"watch": "none"`, `learned: hidden`, a declared count).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum Claim {
     /// A place the story needs can be reached.
     Reachable,
@@ -409,7 +409,7 @@ impl Claim {
 /// creator can want held, in a phrase; a campaign that declares one turns every
 /// `Report` code naming it into a refusal. `None` is the report no intent can
 /// make refuse. An intent has at least one code, and none spans two families.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum Intent {
     /// The report no declaration can turn into a refusal.
     None,

@@ -496,7 +496,7 @@ impl Answers {
 }
 
 /// One of the three states a press can be answered in (spec-0117 §3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum AnswerState {
     /// Shut: the window has not opened.
     NotYet,
@@ -1276,7 +1276,7 @@ pub fn names_upper_door_half(block: &str) -> bool {
 }
 
 /// The kind of interaction point a [`PressSite`] is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum PressKind {
     /// An `interact` objective.
     Interact,

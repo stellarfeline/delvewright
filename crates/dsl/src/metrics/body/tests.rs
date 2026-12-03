@@ -168,7 +168,7 @@ fn the_simulator_matches_the_bot_physics() {
 }
 
 /// A rig of full stone cubes (and, where named, slabs).
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize)]
 struct Rig {
     cells: BTreeMap<[i32; 3], f64>,
 }

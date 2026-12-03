@@ -21,7 +21,7 @@ use crate::quest::{Act, Quest};
 /// Read through [`ActivityRates::read`], which reads **every** act's entry —
 /// a zero count of an act is still priced at the table's rate, and the price
 /// list is printed whole — so `DW0813` names each seed the estimate rests on.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ActivityRates {
     minutes: BTreeMap<Act, u32>,
 }
@@ -79,7 +79,7 @@ impl ActivityRates {
 
 /// One line of the plan: a planned quest and what its expansion has the
 /// player do.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct LineActivity {
     /// The planned quest's id.
     pub quest: String,
@@ -130,7 +130,7 @@ impl LineActivity {
 }
 
 /// The census over every line of the plan.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ActivityCensus {
     /// Every planned quest that has a stage-5 expansion, in plan order.
     pub lines: Vec<LineActivity>,

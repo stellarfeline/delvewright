@@ -306,7 +306,7 @@ pub fn moon_period_ticks() -> i64 {
 /// **A body in the sky**: the sun or the moon. The moon stands exactly opposite
 /// the sun (`moon_angle` is `sun_angle` + 180), so the two are one position seen
 /// from two sides.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Body {
     Sun,
     Moon,
@@ -646,7 +646,7 @@ impl JsonSchema for Daytime {
 
 /// **The clock one time value sets**: `dayTime` split the way the game's two
 /// read-backs split it. Two time values are equal when their clocks are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct Clock {
     /// `time query day`: `dayTime / 24000`.
     pub day: i64,

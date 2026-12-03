@@ -72,7 +72,7 @@ impl Placed<'_> {
 /// against the plan. Two of those computing "where is this box" independently is
 /// how a builder and its observer come to agree about a world neither of them
 /// describes.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PlacedBox {
     /// The place this embeds.
     pub node: NodeId,
@@ -170,7 +170,7 @@ impl PlacedBox {
 }
 
 /// One side a place declares open (spec-0123 §5.3), in world cells.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct OpenSide {
     /// The face.
     pub face: super::Face,
@@ -210,7 +210,7 @@ impl OpenSide {
 
 /// One connection, resolved into world cells: the wall the two places share and
 /// the hole the plan cut in it.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PlacedSeam {
     /// The connection this allocates.
     pub edge: EdgeId,
@@ -709,7 +709,7 @@ pub struct Contact {
 /// each reader, so that the derivation and the byte observer cannot disagree
 /// about which kind a seam is — the same reason `shared_face` has one
 /// implementation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Crossing {
     /// A standard opening. Every allocated cell must be passable (`DW0836`).

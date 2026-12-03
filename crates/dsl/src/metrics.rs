@@ -500,7 +500,7 @@ pub fn passable_clearance_cells() -> u32 {
 /// while the runtime selected on hitbox intersection, so the engine routed a
 /// player along a cell whose occupant the volume kills, chose that same cell as
 /// the "safe" lip a stake stands on, and reported both green.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Body {
     /// Collision-box width and depth, in blocks.
     pub width: f64,
@@ -660,7 +660,7 @@ pub fn feet_can_meet_volume(
 
 /// Where a number came from. The four are not interchangeable — see the module
 /// docs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Provenance {
     /// The number **is** a constant this module defines and the rest of the
@@ -677,7 +677,7 @@ pub enum Provenance {
 }
 
 /// A named opening in the standard seam set, in cells.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Opening {
     /// Clear width, in cells.
     pub width: u32,
@@ -688,7 +688,7 @@ pub struct Opening {
 /// A named stair-pitch standard: a rise:run pattern together with the vanilla
 /// blocks that realize it, and the per-step rise the realization actually
 /// presents to a walking body.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Pitch {
     /// Blocks of rise per `run` blocks of horizontal travel.
     pub rise: u32,
@@ -707,7 +707,7 @@ pub struct Pitch {
 }
 
 /// The datum convention: what a box's declared floor `y` names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Datum {
     /// What a box's declared datum `y` names. `floor-surface`: the walk plane is
     /// at `y`, and whatever stands in the box later puts its own floor there.
@@ -734,7 +734,7 @@ pub enum MetricValue {
 }
 
 /// One player metric: a fact of the pinned game.
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PlayerEntry {
     /// The value.
     pub value: MetricValue,
@@ -752,7 +752,7 @@ pub struct PlayerEntry {
 /// The value is deliberately not a public field. [`BuildingEntry::value`] is the
 /// only way to read it and it takes `&mut `[`Reads`], so nothing can rest a
 /// verdict on an uncalibrated standard without saying that it did.
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BuildingEntry {
     /// The entry's own key, carried so a read records itself without the caller
     /// having to repeat the name it looked up under.
@@ -916,7 +916,7 @@ impl UnknownMetric {
 // ---------------------------------------------------------------------------
 
 /// The metrics standard, as exported and as read.
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Metrics {
     /// The table's revision.
     pub metrics_version: u32,
@@ -929,7 +929,7 @@ pub struct Metrics {
 }
 
 /// Kinds of building entry a document can name, for [`Metrics::resolve`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum MetricKind {
     /// A seam opening (`opening.<name>`).
     Opening,

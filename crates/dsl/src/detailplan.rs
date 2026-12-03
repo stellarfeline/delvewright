@@ -128,7 +128,7 @@ impl DetailPlanContent {
 /// structure template and a template is a box. Cells inside it the place does
 /// not own are its [`Frame::voids`]: the piece holds `structure_void` there and
 /// the owner's block shows through, in the game and in the model alike.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Frame {
     /// The place this frames.
     pub node: NodeId,
