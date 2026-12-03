@@ -17,7 +17,7 @@ use super::*;
 /// neighbours, `extent` is therefore the interior footprint the author
 /// declared, and two connected places sit exactly
 /// [`SHARED_FACE_GAP_CELLS`] apart on the face they share (`DW0828`).
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub(super) struct Placed<'a> {
     pub(super) index: usize,
     pub(super) plan: &'a PlanBox,

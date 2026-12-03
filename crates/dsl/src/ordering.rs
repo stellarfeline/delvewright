@@ -42,7 +42,7 @@ use crate::envelope::Campaign;
 use crate::{QuestEffect, Verb};
 
 /// A moment the order is asked about.
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub enum Beat<'a> {
     /// World init: before every effect.
     Setup,

@@ -284,7 +284,7 @@ pub struct Node {
 
 /// **What a layout graph's plots declare** (spec-0125 §3.4), counted for the
 /// validation line.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct PlotCount {
     /// Nodes declaring `holds[]`.
     pub plots: usize,
@@ -533,7 +533,7 @@ pub struct EdgeGating {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
-#[derive(serde::Serialize, serde::Deserialize)]
+
 pub enum Learned {
     /// The bar is the first thing the player's eye meets from the junction
     /// where the branch to it leaves the open route.
@@ -581,7 +581,7 @@ pub struct CarryGating {
 
 /// The terms a connection demands, read the same way whichever class carries
 /// them — what the closure, `DW0818` and every ledger read.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct GatingTerms<'a> {
     /// Flags a body must already have.
     pub flags: &'a [FlagId],
@@ -1242,7 +1242,7 @@ impl Grants {
 /// point: a site plan's boxes are counted beside the graph's places, so a run
 /// that embeds five of six places states both numbers on one line and the
 /// mismatch is visible without arithmetic.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct LayoutBinding {
     /// Places declared — what `DW0816` examines.
     pub nodes: usize,

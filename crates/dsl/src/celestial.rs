@@ -328,7 +328,7 @@ impl Body {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
-#[derive(serde::Serialize, serde::Deserialize)]
+
 pub enum Position {
     /// The disc's centre on the eastern horizon.
     Rising,
@@ -425,7 +425,7 @@ pub fn moon_up(daytime: i64) -> bool {
 /// phase of day 0). Written in a document as the pinned game's own name,
 /// kebab-cased; the names are DATA, read from the vendored `moon.json`, never an
 /// enum this engine authors (spec-0039: vanilla registry values are data).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MoonPhase(u8);
 
 impl MoonPhase {

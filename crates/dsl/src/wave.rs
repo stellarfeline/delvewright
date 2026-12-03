@@ -404,7 +404,7 @@ impl MobEquipment {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
-#[derive(serde::Serialize, serde::Deserialize)]
+
 pub enum EquipSlot {
     /// Head slot.
     Head,

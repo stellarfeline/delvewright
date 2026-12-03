@@ -115,7 +115,7 @@ impl Stack {
 /// actor's `equipment` declares in that slot, emptied from the actor in the
 /// same bundle. A taken stack is never spelled a second time: `from` beside any
 /// stack key is refused (`DW0100`).
-#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum GiveSource {
     /// A stack written out.

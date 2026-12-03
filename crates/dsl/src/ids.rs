@@ -298,7 +298,7 @@ prefixed_id!(
 )]
 #[serde(transparent)]
 #[schemars(transparent)]
-#[derive(serde::Serialize, serde::Deserialize)]
+
 pub struct CampaignId(pub String);
 
 impl CampaignId {

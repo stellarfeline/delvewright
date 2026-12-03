@@ -356,7 +356,7 @@ pub struct RespawnWait {
 /// sky. Removing the impl is what makes that unwritable rather than merely
 /// discouraged: `WorldContent::time` is required, and nothing can supply an hour
 /// the author did not.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WorldTime {
     /// Morning daylight (`/time set day`, 1000 ticks).
     Day,

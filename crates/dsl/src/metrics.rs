@@ -808,7 +808,7 @@ impl BuildingEntry {
 /// Deterministic (ADR-0006): a `BTreeSet` of `&'static str`, so the order a
 /// `DW0813` line names them in is the table's own order and not the order the
 /// checks happened to run in.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Reads {
     read: BTreeSet<&'static str>,
     provisional: BTreeSet<&'static str>,

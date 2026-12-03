@@ -104,7 +104,7 @@ impl ExitTier {
 /// properties, and they travel with it to every site that raises it. Every
 /// rule applies to every document the engine accepts (ADR-0024): there is one
 /// `dsl_version`, so a code carries nothing about when it starts binding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DwCode {
     id: &'static str,
     tier: ExitTier,
@@ -276,7 +276,7 @@ impl Diagnostic {
 ///
 /// A `Claim` names its claim ([`Claim`]); a `Report` names the intent
 /// ([`Intent`]) whose declaration makes it refuse, or `Intent::None`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     /// An input that is malformed, unresolved, unknown, unbuildable or unlicensed.
     Validity,

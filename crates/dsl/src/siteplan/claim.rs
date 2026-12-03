@@ -827,7 +827,7 @@ impl Site<'_> {
 }
 
 /// A campaign's resolved plan, owned: what a [`Site`] borrows.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct SitePlan {
     /// The plan's places.
     pub boxes: Vec<PlacedBox>,

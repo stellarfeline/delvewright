@@ -494,7 +494,7 @@ pub struct PieceTemplate<'a> {
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
-#[derive(serde::Serialize, serde::Deserialize)]
+
 pub enum AnchorRole {
     /// **The cell a body arrives at when it enters the area this piece is
     /// placed in.** One per area: `setworldspawn`, the class-apply teleport,

@@ -73,7 +73,7 @@ use std::borrow::Cow;
 ///
 /// The two lowered views take the campaign's [`Conditions`]. A gate with no
 /// condition term reads the same through all three.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Gate<'a> {
     /// Flags that must all be set (DSL v0.3/v0.4).
     requires_flags: &'a [FlagId],
