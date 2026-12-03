@@ -138,7 +138,7 @@ impl TemplateExtentBinding {
     pub fn finding(&self) -> Option<delvewright_dsl::Diagnostic> {
         (self.placed > 0 && self.checked == 0).then(|| {
             delvewright_dsl::Diagnostic::warning(
-                DW_TEMPLATE_EXTENT,
+                DW_TEMPLATE_EXTENT_UNBOUND,
                 "build",
                 "template-extent binding",
                 format!(
@@ -236,4 +236,41 @@ pub(super) fn chunk_span(min: [i32; 3], max: [i32; 3]) -> Vec<(i32, i32)> {
     (x0..=x1)
         .flat_map(|cx| (z0..=z1).map(move |cz| (cx, cz)))
         .collect()
+}
+
+#[cfg(test)]
+mod extent_binding_tests {
+    use super::*;
+
+    /// A world whose placed templates none decoded states the zero binding as the
+    /// `DW1194` warning, and says how many it did not compare; one whose
+    /// templates decoded states nothing.
+    #[test]
+    fn a_zero_binding_is_the_dw1194_warning_and_a_bound_check_is_silent() {
+        let f = TemplateExtentBinding {
+            placed: 3,
+            checked: 0,
+        }
+        .finding()
+        .expect("none of three decoded");
+        assert_eq!(f.code, "DW1194");
+        assert_eq!(f.severity, delvewright_dsl::Severity::Warning);
+        assert!(f.message.contains("0 of 3"), "{}", f.message);
+        assert!(
+            TemplateExtentBinding {
+                placed: 3,
+                checked: 2
+            }
+            .finding()
+            .is_none()
+        );
+        assert!(
+            TemplateExtentBinding {
+                placed: 0,
+                checked: 0
+            }
+            .finding()
+            .is_none()
+        );
+    }
 }

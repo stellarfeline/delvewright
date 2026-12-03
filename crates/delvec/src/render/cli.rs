@@ -24,7 +24,9 @@ use crate::compiler::view::cli::{fail, resolve_textures};
 use crate::compiler::view::showing;
 use crate::compiler::view::tileset;
 use crate::render::detect;
-use crate::render::diag::{DW_INPUT, DW_MISSING_TEXTURE, DW_OUTPUT, DW_RENDER, Diagnostic, exit};
+use crate::render::diag::{
+    DW_INPUT, DW_MISSING_TEXTURE, DW_MISSING_TEXTURE_NOTE, DW_OUTPUT, DW_RENDER, Diagnostic, exit,
+};
 use crate::render::fidelity;
 use crate::render::gpu::{self, RenderParams};
 use crate::render::meta::PrefabMeta;
@@ -321,7 +323,7 @@ fn render_piece(
         // the enforcing command).
         if let Some(m) = detect::scan_default(&frame.rgba, frame.width, frame.height) {
             Diagnostic::warning(
-                DW_MISSING_TEXTURE,
+                DW_MISSING_TEXTURE_NOTE,
                 format!(
                     "{stem}/{}: missing-texture pixels ({} px)",
                     shot.name, m.count

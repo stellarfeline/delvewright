@@ -1899,8 +1899,17 @@ delvewright_dsl::dw_code! {
 }
 
 delvewright_dsl::dw_code! {
-    /// `DW0821`: a sightline is blocked. Warning in the slice — see [`sightlines`].
+    /// `DW0821`: a sightline is blocked and every place on the map is detailed, so
+    /// nothing is left to carve: a refusal. While a box is still massing the
+    /// same line is [`DW_SIGHTLINE_MASSING`].
     pub const DW_SIGHTLINE_BLOCKED: DwCode = DwCode::new("DW0821", ExitTier::Build, Kind::Claim(Claim::Declared));
+}
+delvewright_dsl::dw_code! {
+    /// `DW0821`'s shape while any box of the plan is still derived massing: a vista
+    /// blocked by the shells themselves, which the detail pass will carve a landform
+    /// for. A warning (exit 0); once `details[]` binds every node the same line is
+    /// `DW0821` and refuses.
+    pub const DW_SIGHTLINE_MASSING: DwCode = DwCode::new("DW1189", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// What the battery examined. Stated on every build, zero or not.
@@ -4135,16 +4144,22 @@ fn sightlines(
              refusal the moment `details[]` binds every node, which is a fact computed from the \
              campaign rather than a severity anyone selects."
         };
-        let make = if owed {
-            Diagnostic::error
+        let (code, make) = if owed {
+            (
+                DW_SIGHTLINE_BLOCKED,
+                Diagnostic::error as fn(_, _, _, _) -> _,
+            )
         } else {
-            Diagnostic::warning
+            (
+                DW_SIGHTLINE_MASSING,
+                Diagnostic::warning as fn(_, _, _, _) -> _,
+            )
         };
         raise(
             d,
-            DW_SIGHTLINE_BLOCKED,
+            code,
             make(
-                DW_SIGHTLINE_BLOCKED,
+                code,
                 "site-plan",
                 format!("/content/sightlines[{}]", s.edge),
                 format!(

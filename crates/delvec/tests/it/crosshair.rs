@@ -18,7 +18,7 @@ use crate::common;
 use std::collections::BTreeMap;
 
 use delvec::compiler::commands::CommandTree;
-use delvec::compiler::crosshair::{DW_CROSSHAIR_CONTEST, threshold};
+use delvec::compiler::crosshair::{DW_CROSSHAIR_CONTEST, DW_CROSSHAIR_CROWDING, threshold};
 use delvec::compiler::emit::{self, BuildFailure};
 use delvec::compiler::plan::Plan;
 use delvec::compiler::registry::PrefabRegistry;
@@ -238,7 +238,7 @@ fn a_contest_between_two_barks_is_the_warning_tier() {
         build("anchor/keeper-stand", SHARED_CELL_ALL_BARKS).expect("barks must not fail the build");
     let d = warnings
         .iter()
-        .find(|d| d.code == DW_CROSSHAIR_CONTEST)
+        .find(|d| d.code == DW_CROSSHAIR_CROWDING)
         .expect("an inconsequential contest must still be reported");
     assert_eq!(d.severity, Severity::Warning);
     assert_eq!(d.stage, "quests");
@@ -256,7 +256,9 @@ fn a_contest_between_two_barks_is_the_warning_tier() {
 fn npcs_four_cells_apart_are_silent() {
     let warnings = build("anchor/exit", APART).expect("a well-staged scene must build");
     assert!(
-        !warnings.iter().any(|d| d.code == DW_CROSSHAIR_CONTEST),
+        !warnings
+            .iter()
+            .any(|d| d.code == DW_CROSSHAIR_CONTEST || d.code == DW_CROSSHAIR_CROWDING),
         "a clean scene must raise no contest: {warnings:#?}"
     );
 }

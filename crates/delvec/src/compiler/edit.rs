@@ -96,10 +96,19 @@ delvewright_dsl::dw_code! {
     /// has no valid support in the post-batch world — its support block was carved
     /// or replaced by a later batch, or flora was scattered onto a block flowers
     /// cannot stand on. Vanilla pops such a block off as an item the moment the
-    /// chunk ticks, silently undoing the edit. **Advisory** for decoration;
-    /// **error** when the popped block is a fixture the script's own `relight` verb
-    /// placed (a declared minimum-light guarantee, not decoration).
+    /// chunk ticks, silently undoing the edit. Advisory: the finished world is
+    /// judged by `DW1002`. A fixture the script's own `relight` verb placed is
+    /// [`DW_EDIT_RELIGHT_SUPPORT`].
     pub const DW_EDIT_SUPPORT: DwCode = DwCode::new("DW0354", ExitTier::Build, Kind::Report(Intent::DressingHolds));
+}
+
+delvewright_dsl::dw_code! {
+    /// A fixture the edit script's own `relight` verb placed has no valid support
+    /// in the post-batch world: a later batch carved or replaced its support, so
+    /// vanilla pops the light source off as an item and the region silently loses
+    /// the `min_light` the `DW0211` proof accepted. A declared minimum-light
+    /// guarantee, not decoration, so it refuses (exit 3).
+    pub const DW_EDIT_RELIGHT_SUPPORT: DwCode = DwCode::new("DW1180", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -118,7 +127,19 @@ delvewright_dsl::dw_code! {
     /// The diagnostic states four numbers, and the denominator is the point: the
     /// declared quantity, what was delivered, how many cells the declared region
     /// holds, and how many of those the verb could act on.
+    ///
+    /// Refuses a `plant` that misses its declared `count` and a verb that could
+    /// act on no cell at all; a `scatter` whose sample came up empty is
+    /// [`DW_PLACEMENT_SPARSE`].
     pub const DW_PLACEMENT_SHORTFALL: DwCode = DwCode::new("DW0864", ExitTier::Build, Kind::Claim(Claim::Declared));
+}
+
+delvewright_dsl::dw_code! {
+    /// A `scatter` whose declared domain held cells it could have dressed and
+    /// whose noise sample came up empty: a low enough density legitimately does
+    /// that, so it states the four numbers of [`DW_PLACEMENT_SHORTFALL`] and
+    /// refuses nothing (advisory, exit 0).
+    pub const DW_PLACEMENT_SPARSE: DwCode = DwCode::new("DW1191", ExitTier::Build, Kind::Report(Intent::DressingHolds));
 }
 
 /// What one placement verb declared and what it delivered, over the domain the
@@ -141,10 +162,9 @@ struct Delivery {
     usable: usize,
 }
 
-/// What `DW0864` makes of one delivery. Two tiers, one code, on the shape
-/// `DW0354` already uses: the error tier is reserved for the cases where the
-/// verdict cannot be argued with, and everything else states its numbers and
-/// lets the author judge.
+/// What a delivery earns. The error tier (`DW0864`) is reserved for the cases
+/// where the verdict cannot be argued with; everything else states its numbers
+/// (`DW1191`) and lets the author judge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Shortfall {
     /// The declaration was met.
@@ -203,8 +223,8 @@ impl Delivery {
     }
 }
 
-/// The `DW0864` finding one delivery earns: `Err` at the error tier, `Ok(Some)`
-/// at the advisory tier, `Ok(None)` when the declaration was met.
+/// The finding one delivery earns: `Err` (`DW0864`) at the error tier, `Ok(Some)`
+/// (`DW1191`) at the advisory tier, `Ok(None)` when the declaration was met.
 ///
 /// One authority rather than a `match` at each verb's call site: two call sites
 /// deciding a tier is two rules that agree right up until they do not, and the
@@ -222,7 +242,7 @@ fn placement_finding(
             message: shortfall_message(bid, verb, d),
         }),
         Shortfall::Advise => Ok(Some(Diagnostic::warning(
-            DW_PLACEMENT_SHORTFALL,
+            DW_PLACEMENT_SPARSE,
             "world-edits",
             format!("/content/batches/{bid}/edits/{ei}"),
             shortfall_message(bid, verb, d),
@@ -1077,7 +1097,7 @@ fn check_support(
         // naming the cell precisely (there are never many).
         if fixture_cells.contains(cell) {
             return Err(Failure {
-                code: DW_EDIT_SUPPORT,
+                code: DW_EDIT_RELIGHT_SUPPORT,
                 message: format!(
                     "after world-edits batch `{bid}`: the `relight` fixture `{block}` at \
                      [{}, {}, {}] is held by none of its neighbours — it needs {asks} — so \
@@ -2762,7 +2782,7 @@ mod tests {
         );
     }
 
-    /// **`DW0864`, both tiers on `scatter`.**
+    /// **`DW0864` and `DW1191` on `scatter`.**
     ///
     /// A density states no target, so the two zeros are different facts and the
     /// code splits on which one it is. Acting on **no cell of the declared
@@ -2809,8 +2829,8 @@ mod tests {
         assert_eq!(dressed.shortfall(), Shortfall::None);
         assert_eq!(dressed.delivered, dressed.usable);
 
-        // Same code, different tier — the property that makes `DW0864` one rule
-        // rather than two that could drift apart.
+        // One kind a code: the refusing shape keeps `DW0864`, the advisory one
+        // is `DW1191`, and the two share their message.
         assert_eq!(
             placement_finding("batch/x", 0, "scatter", on_the_solid_course)
                 .expect_err("a verb that can act on nothing is refused")
@@ -2820,7 +2840,8 @@ mod tests {
         let advisory = placement_finding("batch/x", 0, "scatter", sampled_empty)
             .expect("an empty sample is not refused")
             .expect("an empty sample is stated");
-        assert_eq!(advisory.code, DW_PLACEMENT_SHORTFALL);
+        assert_eq!(advisory.code, DW_PLACEMENT_SPARSE);
+        assert_eq!(DW_PLACEMENT_SPARSE.id(), "DW1191");
         assert_eq!(advisory.severity, delvewright_dsl::Severity::Warning);
         assert!(
             placement_finding("batch/x", 0, "scatter", dressed)

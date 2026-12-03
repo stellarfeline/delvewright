@@ -821,7 +821,7 @@ fn stair(ctx: &SeamCtx<'_>, table: &Metrics, reads: &mut Reads, d: &mut Vec<Diag
     // (`DW0836`, `DW0837`); an unbound host whose stand-in cannot lay a standard
     // run lays none, and the place it leads to is unreached (`DW0837`).
     d.push(Diagnostic::warning(
-        DW_STAIR_PITCH,
+        DW_STAIR_STAND_IN,
         "site-plan",
         format!("/content/seams/{i}"),
         format!(

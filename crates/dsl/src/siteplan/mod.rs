@@ -143,8 +143,16 @@ crate::dw_code! {
 }
 
 crate::dw_code! {
-    /// `DW0830`: a stair seam cannot be built at standard pitch.
+    /// `DW0830`: a stair seam cannot be built: no stated host, a stair that climbs
+    /// nothing, or a host that is the higher place. The stand-in's own pitch is
+    /// [`DW_STAIR_STAND_IN`].
     pub const DW_STAIR_PITCH: DwCode = DwCode::new("DW0830", ExitTier::Build, Kind::Validity);
+}
+delvewright_dsl::dw_code! {
+    /// `DW0830`'s finding about the STAND-IN, never a refusal of the plan: no standard
+    /// pitch fits inside the host, so the stand-in cannot lay its treads. A piece bound
+    /// to the host carries its own stair, which the byte observers judge. A warning.
+    pub const DW_STAIR_STAND_IN: DwCode = DwCode::new("DW1190", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 crate::dw_code! {

@@ -164,6 +164,10 @@ impl LethalGate {
 /// here would be one number for two rules.
 pub const DW_LETHAL_INVISIBLE: DwCode = delvewright_dsl::lethal::LETHAL_INVISIBLE;
 
+/// `DW1196`: a volume no body the engine models can be caught by — the
+/// zero-binding notice of the visibility proof, declared with `DW0891`.
+pub const DW_LETHAL_UNBOUND: DwCode = delvewright_dsl::lethal::LETHAL_UNBOUND;
+
 /// What `DW0891` examined for one volume in one configuration (spec-0062 §5,
 /// spec-0088 §5) — one row of the ledger per (volume, configuration) pair.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -395,7 +399,7 @@ impl DangerVisibility {
                     )
                 };
                 delvewright_dsl::Diagnostic::warning(
-                    DW_LETHAL_INVISIBLE,
+                    DW_LETHAL_UNBOUND,
                     "build",
                     "danger-visibility binding",
                     format!(
@@ -1884,9 +1888,9 @@ mod tests {
     }
 
     /// A volume no modelled body gets into is a zero binding, and it is said:
-    /// one `DW0891` warning per such volume, none for a reached one.
+    /// one `DW1196` warning per such volume, none for a reached one.
     #[test]
-    fn a_volume_no_body_reaches_is_a_dw0891_warning() {
+    fn a_volume_no_body_reaches_is_a_dw1196_warning() {
         let d = DangerVisibility {
             declared: 2,
             population: 10,
@@ -1902,7 +1906,7 @@ mod tests {
         };
         let f = d.findings();
         assert_eq!(f.len(), 1);
-        assert_eq!(f[0].code, "DW0891");
+        assert_eq!(f[0].code, "DW1196");
         assert_eq!(f[0].severity, delvewright_dsl::Severity::Warning);
         assert!(f[0].message.contains("lethal/well"), "{}", f[0].message);
         assert!(

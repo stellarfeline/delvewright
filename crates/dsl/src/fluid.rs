@@ -50,6 +50,12 @@ crate::dw_code! {
     /// A body of fluid in a piece is not still, or not where it was authored.
     pub const DW_FLUID_ESCAPES: &str = bare("DW0800", Kind::Validity);
 }
+delvewright_dsl::dw_code! {
+    /// A body of fluid reaches a piece's own outer face: what is beyond a face is not
+    /// in the piece's bytes, so the run directions are counted and not judged (a
+    /// warning). A body that leaks inside the piece refuses under `DW0800`.
+    pub const DW_FLUID_AT_EDGE: &str = bare("DW1188", Kind::Report(Intent::None));
+}
 
 /// Minecraft's two fluids, as this module's callers spell them. The membership
 /// question is [`delvewright_dsl::blockshape::is_fluid`]; this is the list a

@@ -131,8 +131,16 @@ use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
     /// `DW0489`: two crosshair targets stand close enough that a player cannot aim
-    /// at one without risking the other.
+    /// at one without risking the other, and one of them opens a dialogue root the
+    /// cast ledger declares consequential. Two bodies that only bark are
+    /// [`DW_CROSSHAIR_CROWDING`].
     pub const DW_CROSSHAIR_CONTEST: DwCode = DwCode::new("DW0489", ExitTier::Build, Kind::Claim(Claim::Performable));
+}
+delvewright_dsl::dw_code! {
+    /// Two crosshair targets stand close enough that a player cannot aim at one
+    /// without risking the other, and neither right-click is consequential (both
+    /// bark, or `none`): a staging measurement for playtest, an advisory (exit 0).
+    pub const DW_CROSSHAIR_CROWDING: DwCode = DwCode::new("DW1182", ExitTier::Build, Kind::Report(Intent::BodiesApart));
 }
 
 /// The vanilla player hitbox width (1.21.11), in blocks. The player is a body:
@@ -341,7 +349,7 @@ pub fn check_crosshair_contests(plan: &Plan) -> Result<Vec<Diagnostic>, Failure>
                 let path = format!("/content/quests/{qi}/cast/{}", a.id);
                 match (a.root, b.root) {
                     (None, None) => warnings.push(Diagnostic::warning(
-                        DW_CROSSHAIR_CONTEST,
+                        DW_CROSSHAIR_CROWDING,
                         "quests",
                         path,
                         message(&qid, a, b, sep, tau, false),
@@ -519,5 +527,6 @@ mod tests {
     #[test]
     fn code_is_dw0489() {
         assert_eq!(DW_CROSSHAIR_CONTEST, "DW0489");
+        assert_eq!(DW_CROSSHAIR_CROWDING, "DW1182");
     }
 }

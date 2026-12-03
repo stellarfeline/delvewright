@@ -914,12 +914,12 @@ fn dw0821_is_a_warning_until_every_node_is_bound_and_then_a_refusal() {
     let partial = detailed(&tmp, &some);
     assert!(!detail::fully_detailed(&campaign_at(&partial.campaign)));
     let (battery, found) = battery_at(&partial);
-    assert!(found.iter().any(|c| c == "DW0821"), "{found:?}");
+    assert!(found.iter().any(|c| c == "DW1189"), "{found:?}");
     assert!(
         battery
             .findings
             .iter()
-            .any(|(_, d)| d.code == "DW0821" && d.severity == Severity::Warning),
+            .any(|(_, d)| d.code == "DW1189" && d.severity == Severity::Warning),
         "one box still massed, so the vista is still the walk sheet's business"
     );
 
@@ -2004,11 +2004,11 @@ fn dw0821_clears_when_the_places_own_walls_are_carved() {
     let tmp = tempdir("dw0821-pair-massed");
     let massed = detailed_from(&src, &tmp, &[], &|_, _| None);
     let (b, found) = battery_at(&massed);
-    assert!(found.iter().any(|c| c == "DW0821"), "{found:?}");
+    assert!(found.iter().any(|c| c == "DW1189"), "{found:?}");
     let m = b
         .findings
         .iter()
-        .find(|(_, d)| d.code == "DW0821")
+        .find(|(_, d)| d.code == "DW1189")
         .unwrap()
         .1
         .message
@@ -2039,7 +2039,10 @@ fn dw0821_clears_when_the_places_own_walls_are_carved() {
     let (dd, _) = check_at(&carved);
     assert!(errors(&dd).is_empty(), "{:?}", codes(&dd));
     let (_, found) = battery_at(&carved);
-    assert!(!found.iter().any(|c| c == "DW0821"), "{found:?}");
+    assert!(
+        !found.iter().any(|c| c == "DW0821" || c == "DW1189"),
+        "{found:?}"
+    );
     assert!(
         !found.iter().any(|c| c == "DW0838"),
         "a window over head height is no way: {found:?}"

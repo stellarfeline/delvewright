@@ -12,6 +12,12 @@ delvewright_dsl::dw_code! {
     pub const DW_MISSING_TEXTURE: &str = bare("DW0720", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
+    /// A missing-texture (magenta) placeholder was noted in one piece's render. The
+    /// per-piece render only notes it (a warning); the fidelity gate, which enforces,
+    /// refuses under `DW0720`.
+    pub const DW_MISSING_TEXTURE_NOTE: &str = bare("DW1183", Kind::Report(Intent::None));
+}
+delvewright_dsl::dw_code! {
     /// The input (`.nbt`, prefab metadata, or `render-plan.json`) could not be read
     /// or parsed.
     pub const DW_INPUT: &str = bare("DW0721", Kind::Validity);
@@ -39,6 +45,13 @@ delvewright_dsl::dw_code! {
     /// zero is an error (nothing was ranked), a partial binding a warning. A gate
     /// that binds to nothing is vacuous, not a pass (CLAUDE.md).
     pub const DW_BINDING: &str = bare("DW0726", Kind::Engine);
+}
+delvewright_dsl::dw_code! {
+    /// A contact sheet's score set bound to some but not all candidates, a score row
+    /// matched no candidate, or a page's view bound zero blockstates or zero anchors:
+    /// a count stated, the page still produced (a warning). A score set bound to zero
+    /// candidates refuses under `DW0726`.
+    pub const DW_BINDING_NOTE: &str = bare("DW1184", Kind::Report(Intent::None));
 }
 delvewright_dsl::dw_code! {
     /// An anchor's eye-level camera does not stand on the anchor's own cell — or

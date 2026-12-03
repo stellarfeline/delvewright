@@ -183,6 +183,12 @@ ALLOWLIST: dict[str, str] = {
         "(see crates/delvec/tests/it/render_gpu.rs, #[ignore]d); the detector algorithm "
         "it wraps is unit-tested in crates/delvec/src/compiler/view/detect.rs"
     ),
+    # The per-piece render note of the same detection: raised only from
+    # `delvec render`'s `run_piece`, after a real GPU frame.
+    "DW1183": (
+        "raised only after a real GPU frame (`delvec render`'s `run_piece`), like DW0720; the "
+        "detection it reports is unit-tested in crates/delvec/src/compiler/view/detect.rs"
+    ),
 }
 
 

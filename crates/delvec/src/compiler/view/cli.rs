@@ -26,8 +26,8 @@ use crate::compiler::view::assets::Assets;
 use crate::compiler::view::blockcolor::Deriver;
 use crate::compiler::view::camera::{self, Bracket, DRAFT_DIVISOR, DRAFT_SPP, EmitOptions};
 use crate::compiler::view::diag::{
-    DW_BINDING, DW_INPUT, DW_OUTPUT, DW_RANK_ORDER, DW_RENDER, DW_UNDERSPECIFIED_STATE,
-    DW_UNRESOLVED_BLOCK, DW_VIEWER_RESOURCES, Diagnostic, exit,
+    DW_BINDING, DW_BINDING_NOTE, DW_INPUT, DW_OUTPUT, DW_RANK_ORDER, DW_RENDER,
+    DW_UNDERSPECIFIED_STATE, DW_UNRESOLVED_BLOCK, DW_VIEWER_RESOURCES, Diagnostic, exit,
 };
 use crate::compiler::view::frames::Backend;
 use crate::compiler::view::panorama::{self, Bearing, PanoramaOptions, Subject};
@@ -1765,7 +1765,7 @@ fn sheet_exit(d: &Diagnostic) -> u8 {
     match d.code {
         DW_RANK_ORDER => exit::INTERNAL,
         DW_OUTPUT => exit::OUTPUT,
-        DW_INPUT | DW_BINDING => exit::INPUT,
+        DW_INPUT | DW_BINDING | DW_BINDING_NOTE => exit::INPUT,
         _ => exit::INTERNAL,
     }
 }
@@ -2002,7 +2002,7 @@ fn report_page(stats: &viewer::BuildStats, models: usize, json: bool) {
     // for two very different reasons, and only these numbers tell them apart.
     if stats.states == 0 {
         Diagnostic::warning(
-            DW_BINDING,
+            DW_BINDING_NOTE,
             format!(
                 "0 blockstates bound over {models} prefab(s): the resolution and \
                  completeness checks examined nothing, so a clean page here means \
@@ -2013,7 +2013,7 @@ fn report_page(stats: &viewer::BuildStats, models: usize, json: bool) {
     }
     if stats.anchors == 0 {
         Diagnostic::warning(
-            DW_BINDING,
+            DW_BINDING_NOTE,
             format!(
                 "0 anchors bound over {models} prefab(s): no `<basename>.json` \
                  declared any anchor or socket, so the page offers the exterior and \

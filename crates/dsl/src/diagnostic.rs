@@ -1143,8 +1143,8 @@ mod tests {
         // reads every `crates/**/*.rs` — it refuses one code declared twice, and
         // it is right to. Measured: this test written with `const` reds that gate
         // on all three codes.
-        let analysis_spelt_dw03 = DwCode::new("DW0312", ExitTier::Analysis);
-        let build_spelt_dw03 = DwCode::new("DW0311", ExitTier::Build);
+        let analysis_spelt_dw03 = DwCode::new("DW0312", ExitTier::Analysis, Kind::Validity);
+        let build_spelt_dw03 = DwCode::new("DW0311", ExitTier::Build, Kind::Validity);
 
         assert_eq!(analysis_spelt_dw03.exit_tier(), ExitTier::Analysis);
         assert_eq!(analysis_spelt_dw03.exit_tier().exit_status(), 2);

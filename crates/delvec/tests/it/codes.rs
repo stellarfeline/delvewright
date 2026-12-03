@@ -193,6 +193,7 @@ fn the_census_by_kind_sums_to_the_registry() {
         .lines()
         .find_map(|l| l.strip_prefix("kinds: "))
         .unwrap_or_else(|| panic!("no census on stderr:\n{stderr}"));
+    let rows = rows();
     let mut total = 0usize;
     for (part, name) in line.split(", ").zip(delvewright_dsl::Kind::NAMES) {
         let n: usize = part
@@ -201,12 +202,12 @@ fn the_census_by_kind_sums_to_the_registry() {
             .unwrap_or_else(|| panic!("`{part}` is not `{name} <n>`"));
         assert_eq!(
             n,
-            kinds().values().filter(|k| k.name() == name).count(),
+            rows.iter().filter(|r| r["kind"] == name).count(),
             "{name}"
         );
         total += n;
     }
-    assert_eq!(total, rows().len());
+    assert_eq!(total, rows.len());
 }
 
 /// **One code, one kind**, also where a second constant tiers a bare code for

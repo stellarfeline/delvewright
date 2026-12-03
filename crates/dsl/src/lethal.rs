@@ -250,6 +250,13 @@ crate::dw_code! {
     /// by [`crate::validate`].
     pub const LETHAL_INVISIBLE: DwCode = DwCode::new("DW0891", ExitTier::Build, Kind::Protection);
 }
+delvewright_dsl::dw_code! {
+    /// A lethal volume the visibility proof judged in no configuration it could reach,
+    /// because no body the engine models can be caught by it: a zero binding stated
+    /// with its count (a warning). A killing volume the player cannot see refuses under
+    /// `DW0891`.
+    pub const LETHAL_UNBOUND: DwCode = DwCode::new("DW1196", ExitTier::Build, Kind::Report(Intent::None));
+}
 
 /// Stage-5 lethal-volume structural checks (DSL v0.10, spec-0031): id syntax and
 /// uniqueness, a resolvable region anchor, and a wording the player can actually

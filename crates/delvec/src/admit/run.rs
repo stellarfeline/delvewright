@@ -14,7 +14,8 @@ use crate::admit::audit::{self, audit};
 use crate::admit::catalog::CatalogCard;
 use crate::admit::cli::{CatalogCmd, PrefabArgs, PrefabCommand};
 use crate::admit::diag::{
-    DW_FRAGMENT, DW_GALLERY, DW_INPUT, DW_NO_PROVENANCE, DW_TOOLING, DW_UNBOUND, Diagnostic,
+    DW_FRAGMENT, DW_GALLERY, DW_INPUT, DW_NO_PROVENANCE, DW_TOOLING, DW_TOOLING_NOTE, DW_UNBOUND,
+    Diagnostic,
 };
 use crate::admit::gallery::{self, Candidate};
 use crate::admit::light::{self, Zone};
@@ -992,9 +993,12 @@ fn run_resolve_jigsaw(nbt: &Path, json: bool) -> ExitCode {
     };
     let resolved = crate::admit::jigsaw::resolve(&mut structure);
     for r in &resolved {
-        Diagnostic::warning(DW_TOOLING, format!("resolved jigsaw -> `{}`", r.became))
-            .at(r.pos)
-            .print(json);
+        Diagnostic::warning(
+            DW_TOOLING_NOTE,
+            format!("resolved jigsaw -> `{}`", r.became),
+        )
+        .at(r.pos)
+        .print(json);
     }
     if resolved.is_empty() {
         eprintln!("no jigsaw markers to resolve");
@@ -1676,7 +1680,7 @@ fn run_curate_merge(report: &Path, catalog: &Path, json: bool) -> ExitCode {
         let card_path = catalog.join(format!("{}.json", gallery::sanitize(asset_id)));
         if !card_path.exists() {
             Diagnostic::warning(
-                DW_TOOLING,
+                DW_TOOLING_NOTE,
                 format!(
                     "no catalog card for `{asset_id}` at {}",
                     card_path.display()
@@ -1724,7 +1728,7 @@ fn load_piece(nbt: &Path, json: bool) -> Result<(Structure, PrefabMeta), ExitCod
         Ok(Some(m)) => m,
         Ok(None) => {
             Diagnostic::warning(
-                DW_TOOLING,
+                DW_TOOLING_NOTE,
                 "no sibling metadata; created a skeleton — set license before admission",
             )
             .print(json);

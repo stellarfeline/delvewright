@@ -53,6 +53,13 @@ delvewright_dsl::dw_code! {
     pub const DW_CAMERA_STEP_WORLD: DwCode = DwCode::new("DW0955", ExitTier::Build, Kind::Engine);
 }
 delvewright_dsl::dw_code! {
+    /// `DW1192`: **a differing cell a named class explains** — a gravity settle, a fluid
+    /// flow, a state re-derived on a block update, a clock's phase — counted and printed
+    /// with its cells by `tools/ci/check-written-world.py`, never red. A cell no class
+    /// explains is `DW0955`.
+    pub const DW_CAMERA_STEP_WORLD_CLASS: DwCode = DwCode::new("DW1192", ExitTier::Build, Kind::Report(Intent::None));
+}
+delvewright_dsl::dw_code! {
     /// `DW1040`: **the objects the engine writes are not the objects the pinned
     /// server places** (spec-0112 §8.2). Raised by
     /// `tools/ci/check-written-world.py`, which compares every block entity of

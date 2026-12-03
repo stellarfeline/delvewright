@@ -59,6 +59,12 @@ delvewright_dsl::dw_code! {
     pub const DW_TOOLING: &str = bare("DW0750", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
+    /// A note an admission step prints and acts on: a resolved jigsaw marker, a
+    /// catalog card that is absent, a skeleton made for a piece with no sibling
+    /// metadata (a warning). A step that cannot run refuses under `DW0750`.
+    pub const DW_TOOLING_NOTE: &str = bare("DW1185", Kind::Report(Intent::None));
+}
+delvewright_dsl::dw_code! {
     pub const DW_UNBOUND: &str = bare("DW0752", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
@@ -72,6 +78,12 @@ delvewright_dsl::dw_code! {
     /// (spec-0036 §2). The second door onto the one checker; the first is
     /// `delvec grammar expand`.
     pub const DW_CONTRACT: &str = bare("DW0782", Kind::Validity);
+}
+delvewright_dsl::dw_code! {
+    /// A line of the spatial contract's second door that judges nothing wrong: the
+    /// enumeration and findings it prints for a judged piece, and the binding line that
+    /// states what it examined (a warning). A failed obligation refuses under `DW0782`.
+    pub const DW_CONTRACT_NOTE: &str = bare("DW1186", Kind::Report(Intent::None));
 }
 delvewright_dsl::dw_code! {
     /// **The second door did not judge these bytes**, with what it did not examine.
@@ -89,6 +101,14 @@ delvewright_dsl::dw_code! {
     /// was asked about is a different rule and needs a different name, or the
     /// silence keeps reading as the pass.
     pub const DW_UNJUDGED: &str = bare("DW0783", Kind::Validity);
+}
+delvewright_dsl::dw_code! {
+    /// **The second door examined nothing here, and says so with the count**: the
+    /// declaration document declares no `spatial_contract`, or there is no document
+    /// beside the bytes (a warning). A door that could not judge — the document does
+    /// not parse, or it declares no contract while its anchors carry a resolved one —
+    /// refuses under `DW0783`.
+    pub const DW_UNJUDGED_NOTE: &str = bare("DW1187", Kind::Report(Intent::None));
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

@@ -39,7 +39,9 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::compiler::view::diag::{DW_BINDING, DW_INPUT, DW_RANK_ORDER, Diagnostic};
+use crate::compiler::view::diag::{
+    DW_BINDING, DW_BINDING_NOTE, DW_INPUT, DW_RANK_ORDER, Diagnostic,
+};
 use crate::compiler::view::font;
 
 /// One candidate on the sheet: an id the owner can name it by, and the render
@@ -349,7 +351,7 @@ impl Binding {
             ));
         } else if !self.unscored.is_empty() {
             out.push(Diagnostic::warning(
-                DW_BINDING,
+                DW_BINDING_NOTE,
                 format!(
                     "score set bound to {} of {} candidate(s); unscored (placed last, never \
                      dropped): {}",
@@ -361,7 +363,7 @@ impl Binding {
         }
         if !self.unmatched_score_rows.is_empty() && self.scored > 0 {
             out.push(Diagnostic::warning(
-                DW_BINDING,
+                DW_BINDING_NOTE,
                 format!(
                     "{} score row(s) matched no candidate on this sheet: {}",
                     self.unmatched_score_rows.len(),
@@ -999,7 +1001,7 @@ mod tests {
         let d = b.diagnose(true);
         assert_eq!(d.len(), 2, "unscored candidates AND an unmatched row");
         assert!(d.iter().all(|x| !x.is_error()));
-        assert!(d.iter().all(|x| x.code == "DW0726"));
+        assert!(d.iter().all(|x| x.code == "DW1184"));
         assert!(d[0].message.contains("1 of 3"), "{}", d[0].message);
     }
 

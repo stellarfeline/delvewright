@@ -277,6 +277,13 @@ delvewright_dsl::dw_code! {
     /// Build tier: the world would be wrong, so it is not built.
     pub const DW_TEMPLATE_EXTENT: DwCode = DwCode::new("DW0803", ExitTier::Build, Kind::Validity);
 }
+delvewright_dsl::dw_code! {
+    /// The template-extent invariant examined none of the placed structure templates:
+    /// their bytes were not loaded or decodable, so the check passed without comparing
+    /// anything (a warning stating the count). A template whose declared size differs
+    /// from its bytes refuses under `DW0803`.
+    pub const DW_TEMPLATE_EXTENT_UNBOUND: DwCode = DwCode::new("DW1194", ExitTier::Build, Kind::Report(Intent::None));
+}
 
 /// Build the full `<out>/` tree from a plan and the prefab structure bytes
 /// (`structure_file` → raw `.nbt`). Runs the command-tree validator over every
