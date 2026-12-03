@@ -827,6 +827,17 @@ pub struct Sink<'s> {
     /// Where the bench keeps proofs: the reads this check made, which a read
     /// of the proving tree joins, and its changes to the proving tree.
     record: Option<(&'s RefCell<Vec<Read>>, Vec<FileOp>)>,
+    /// Where the bench keeps proofs: each proving file's fingerprint, kept
+    /// as the tree is written.
+    file_prints: Option<&'s mut BTreeMap<String, Print>>,
+    /// The proving tree's fingerprint as the checks before this one left it,
+    /// taken at this check's first write: what a read of it reads.
+    before: Option<Print>,
+}
+
+/// The fingerprint of a proving tree, from its files' fingerprints.
+fn tree_print(files: &BTreeMap<String, Print>) -> Print {
+    fingerprint::of(files)
 }
 
 impl Sink<'_> {
@@ -840,8 +851,12 @@ impl Sink<'_> {
             tree_of(&path) == Some(Tree::Proving),
             "a check wrote `{path}`, which is not a path of the proving tree (ADR-0040 §2)"
         );
+        self.mark_before();
         if let Some((_, ops)) = &mut self.record {
             ops.push(FileOp::Put(path.clone(), bytes.clone()));
+        }
+        if let Some(fp) = &mut self.file_prints {
+            fp.insert(path.clone(), fingerprint::of_bytes(&bytes));
         }
         self.proving.insert(path, bytes);
     }
@@ -851,13 +866,22 @@ impl Sink<'_> {
         self.put(path.to_string(), json_bytes(value));
     }
 
+    /// Take the tree's fingerprint before this check's first write.
+    fn mark_before(&mut self) {
+        if self.before.is_none()
+            && let Some(fp) = &self.file_prints
+        {
+            self.before = Some(tree_print(fp));
+        }
+    }
+
     fn note_proving(&self) {
-        if let Some((asked, _)) = &self.record {
+        if let (Some((asked, _)), Some(fp)) = (&self.record, &self.file_prints) {
             let mut asked = asked.borrow_mut();
             if !asked.iter().any(|r| r.id == PROVING) {
                 asked.push(Read {
                     id: PROVING.to_string(),
-                    print: Some(fingerprint::of(&*self.proving)),
+                    print: Some(self.before.unwrap_or_else(|| tree_print(fp))),
                 });
             }
         }
@@ -907,11 +931,25 @@ impl Sink<'_> {
             let back: I::Value = serde_json::from_str(&s).unwrap_or_else(|e| {
                 panic!("the kept value `{}` does not read back: {e}", id.name())
             });
-            assert!(
-                fingerprint::of(&back) == print,
-                "the kept value `{}` reads back as another value",
-                id.name()
-            );
+            if fingerprint::of(&back) != print {
+                let again = serde_json::to_string(&back).unwrap_or_default();
+                let at = s
+                    .bytes()
+                    .zip(again.bytes())
+                    .position(|(a, b)| a != b)
+                    .unwrap_or(s.len().min(again.len()));
+                let window = |t: &str| {
+                    t.get(at.saturating_sub(80)..(at + 80).min(t.len()))
+                        .unwrap_or_default()
+                        .to_string()
+                };
+                panic!(
+                    "the kept value `{}` reads back as another value: kept `…{}…`, read back `…{}…`",
+                    id.name(),
+                    window(&s),
+                    window(&again)
+                );
+            }
             s
         });
         let cell = OnceCell::new();
@@ -938,6 +976,7 @@ impl Sink<'_> {
         pass: impl FnOnce(&mut BuildOutput) -> R,
     ) -> R {
         self.note_proving();
+        self.mark_before();
         let before = self.record.is_some().then(|| self.proving.clone());
         let mut tree: BuildOutput = player.clone();
         tree.append(self.proving);
@@ -963,11 +1002,17 @@ impl Sink<'_> {
             for k in before.keys() {
                 if !self.proving.contains_key(k) {
                     ops.push(FileOp::Remove(k.clone()));
+                    if let Some(fp) = &mut self.file_prints {
+                        fp.remove(k);
+                    }
                 }
             }
             for (k, v) in self.proving.iter() {
                 if before.get(k) != Some(v) {
                     ops.push(FileOp::Put(k.clone(), v.clone()));
+                    if let Some(fp) = &mut self.file_prints {
+                        fp.insert(k.clone(), fingerprint::of_bytes(v));
+                    }
                 }
             }
         }
@@ -1014,6 +1059,7 @@ pub struct Checks<'s> {
     plan_id: &'static str,
     plan_basis: Option<Print>,
     memos: RefCell<Vec<Memo>>,
+    file_prints: BTreeMap<String, Print>,
 }
 
 impl Checks<'static> {
@@ -1045,6 +1091,7 @@ impl Checks<'static> {
             plan_id: PLAN,
             plan_basis: None,
             memos: RefCell::new(Vec::new()),
+            file_prints: BTreeMap::new(),
         }
     }
 }
@@ -1184,6 +1231,8 @@ impl<'s> Checks<'s> {
             late: &mut self.late,
             kept: Vec::new(),
             record: store.map(|_| (&reads.asked, Vec::new())),
+            file_prints: store.map(|_| &mut self.file_prints),
+            before: None,
         };
         let verdict = (check.run)(&reads, &mut sink);
         let lines = tap.map(crate::compiler::notes::Tap::take);
@@ -1240,7 +1289,7 @@ impl<'s> Checks<'s> {
     fn first_moved(&self, recorded: &[Read], reads: &Reads<'_, '_>) -> Option<String> {
         for r in recorded {
             let now = if r.id == PROVING {
-                Some(Some(fingerprint::of(&self.proving)))
+                Some(Some(tree_print(&self.file_prints)))
             } else {
                 reads.current(&r.id)
             };
@@ -1262,9 +1311,12 @@ impl<'s> Checks<'s> {
         for op in y.files {
             match op {
                 FileOp::Put(path, bytes) => {
+                    self.file_prints
+                        .insert(path.clone(), fingerprint::of_bytes(&bytes));
                     self.proving.insert(path, bytes);
                 }
                 FileOp::Remove(path) => {
+                    self.file_prints.remove(&path);
                     self.proving.remove(&path);
                 }
             }
@@ -1643,6 +1695,8 @@ mod tests {
             late: &mut late,
             kept: Vec::new(),
             record: None,
+            file_prints: None,
+            before: None,
         };
         let mut player = BuildOutput::new();
         player.insert("datapack/f.mcfunction".to_string(), b"say a\n".to_vec());

@@ -32,6 +32,16 @@ pub fn of<T: Serialize + ?Sized>(value: &T) -> Print {
     c.h.finalize().into()
 }
 
+/// The fingerprint of a file's bytes: the encoding of a byte string,
+/// hashed straight through.
+pub fn of_bytes(bytes: &[u8]) -> Print {
+    let mut c = Canon::default();
+    c.tag(T_BYTES);
+    c.len(bytes.len());
+    c.h.update(bytes);
+    c.h.finalize().into()
+}
+
 /// A fingerprint as 64 lowercase hex digits.
 pub fn hex(p: &Print) -> String {
     p.iter().map(|b| format!("{b:02x}")).collect()

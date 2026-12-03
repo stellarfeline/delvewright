@@ -324,7 +324,7 @@ impl Store {
 
     /// The proof ledger (spec-0151 §10.9): the manifest's SHA-256, the counts,
     /// and a row a check.
-    pub fn ledger(&self, manifest_sha256: &str) -> serde_json::Value {
+    pub fn ledger(&self, manifest_sha256: Option<&str>) -> serde_json::Value {
         let rows = self.rows.borrow();
         let ran = rows
             .iter()

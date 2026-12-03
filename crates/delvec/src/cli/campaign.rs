@@ -1339,6 +1339,9 @@ fn build_with_store(
             for e in errors.iter().take(20) {
                 eprintln!("  {}: {}", e.reason, e.line);
             }
+            if let Some(store) = store {
+                write_proof_ledger(campaign_dir, store, None);
+            }
             return ExitCode::from(3);
         }
         Err(emit::BuildFailure::Diagnostic { code, message }) => {
@@ -1348,6 +1351,9 @@ fn build_with_store(
             // re-derived here from the code's spelling, in a copy of the same
             // expression this verb, `edit` and `edit --check` each kept.
             print_build_error(code, &message, json);
+            if let Some(store) = store {
+                write_proof_ledger(campaign_dir, store, None);
+            }
             if let BuildKind::Demonstrate(knob, _) = &kind {
                 let got = code.to_string();
                 eprintln!(
@@ -1420,30 +1426,29 @@ fn build_with_store(
         }
     }
     if let Some(store) = store {
-        write_proof_ledger(campaign_dir, store, &output);
+        write_proof_ledger(campaign_dir, store, Some(&output));
     }
     ExitCode::SUCCESS
 }
 
 /// The proof ledger (spec-0151 §10.9), `<campaign>/.out/proof-ledger.json`,
-/// and the build's `proofs:` line, its last. Neither enters the build tree.
+/// and the build's `proofs:` line, its last — for a refused build too, which
+/// has no manifest and whose last check is the one that refused.
 fn write_proof_ledger(
     campaign_dir: &Path,
     store: &delvec::compiler::check::Store,
-    output: &emit::BuildOutput,
+    output: Option<&emit::BuildOutput>,
 ) {
     use sha2::{Digest, Sha256};
-    let manifest = output
-        .get("manifest.json")
-        .map(|b| {
-            Sha256::digest(b)
-                .iter()
-                .map(|x| format!("{x:02x}"))
-                .collect::<String>()
-        })
-        .unwrap_or_default();
+    let manifest = output.and_then(|o| o.get("manifest.json")).map(|b| {
+        Sha256::digest(b)
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect::<String>()
+    });
     let path = campaign_dir.join(".out").join("proof-ledger.json");
-    let mut bytes = serde_json::to_vec_pretty(&store.ledger(&manifest)).expect("json serializes");
+    let mut bytes =
+        serde_json::to_vec_pretty(&store.ledger(manifest.as_deref())).expect("json serializes");
     bytes.push(b'\n');
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);

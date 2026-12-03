@@ -461,6 +461,12 @@ const HOLES: &[(&str, &str, &str, &str)] = &[
         "a memo of the world's own content digest, computed from the other fields",
     ),
     (
+        "crates/delvec/src/compiler/assembly.rs",
+        "with = \"crate::compiler::check::statics::pairs\"",
+        "pub plans: Locks",
+        "every entry, key and value, as the list of the map's entries in key order: nothing left out",
+    ),
+    (
         "crates/delvec/src/compiler/nav/route/region.rs",
         "with = \"crate::compiler::check::statics::pairs\"",
         "pub(in crate::compiler::nav) framed_floors: BTreeMap<[i32; 3], u8>",
