@@ -263,7 +263,18 @@ impl Shortfalls {
     }
 
     /// Record one.
+    ///
+    /// # Panics
+    /// When its code is of the validity kind: an input that gives nothing to
+    /// derive from is [`Underivable`], never a shortfall (spec-0151 §3).
     pub fn push(&mut self, f: Failure) {
+        assert!(
+            std::env::var_os("DELVEC_CODES_TRACE").is_some() // TEMPORARY-TRACE
+                || !matches!(f.code.kind(), Kind::Validity),
+            "`{}` is of the validity kind, and a derivation records no shortfall under one: \
+             it is underivable (spec-0151 §3)",
+            f.code
+        );
         self.0.push(f);
     }
 }
@@ -301,9 +312,13 @@ impl<T> Derived<T> {
 
     /// A derivation and what it could not derive.
     pub fn with_short(value: T, short: Vec<Failure>) -> Self {
+        let mut shortfalls = Shortfalls::none();
+        for f in short {
+            shortfalls.push(f);
+        }
         Derived {
             value,
-            short: Shortfalls(short),
+            short: shortfalls,
         }
     }
 
@@ -362,7 +377,11 @@ impl Underivable {
         // TEMPORARY-TRACE-BEGIN
         if let Some(path) = std::env::var_os("DELVEC_CODES_TRACE") {
             use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
                 let _ = f.write_all(format!("<underivable>\t{}\n", code.id()).as_bytes());
             }
         }
@@ -674,7 +693,7 @@ pub struct Check {
     /// The check's id, unique on the bench.
     pub id: &'static str,
     /// The codes it can raise.
-    pub codes: &'static [DwCode],
+    pub codes: &'static [&'static str],
     /// The judgement.
     pub run: for<'r, 'f, 'c, 's> fn(&'r Reads<'f, 'c>, &mut Sink<'s>) -> Verdict,
 }
@@ -869,14 +888,18 @@ fn hold_to_listed(check: &Check, code: &str) {
     // TEMPORARY-TRACE-BEGIN
     if let Some(path) = std::env::var_os("DELVEC_CODES_TRACE") {
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
             let _ = f.write_all(format!("{}\t{code}\n", check.id).as_bytes());
         }
         return;
     }
     // TEMPORARY-TRACE-END
     assert!(
-        check.codes.iter().any(|c| c.id() == code),
+        check.codes.contains(&code),
         "the check `{}` raised `{code}`, which it does not list in `codes` (spec-0151 §5)",
         check.id
     );
@@ -1015,7 +1038,7 @@ mod tests {
     };
     static TWO: Check = Check {
         id: "two",
-        codes: &[crate::compiler::plan::DW_BUILD],
+        codes: &["DW0300"],
         run: judge_two,
     };
     static STRAY: Check = Check {
@@ -1026,7 +1049,7 @@ mod tests {
     static REGISTRY: &[&Check] = &[&ONE, &TWO, &STRAY, &SHORT];
     static SHORT: Check = Check {
         id: "short",
-        codes: &[crate::compiler::plan::DW_BUILD],
+        codes: &["DW0300"],
         run: refuse_shortfalls,
     };
     static REFUSING: &[&Check] = &[&SHORT];

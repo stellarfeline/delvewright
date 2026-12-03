@@ -272,91 +272,104 @@ pub(super) fn prove_world(
 }
 
 macro_rules! world_check {
-    ($name:ident, $id:literal, $run:ident) => {
+    ($name:ident, $id:literal, $run:ident, [$($code:literal),* $(,)?]) => {
         pub(super) static $name: Check = Check {
             id: $id,
-            codes: &[],
+            codes: &[$($code),*],
             run: $run,
         };
     };
 }
 
-world_check!(W_GATE_SEAL, "world/gate-seal-ledger", w_gate_seal);
-world_check!(W_FLUID, "world/fluid-escape", w_fluid);
-world_check!(W_SEEPAGE, "world/sea-seepage", w_seepage);
-world_check!(W_OCEAN_WALK, "world/ocean-walk-plane", w_ocean_walk);
-world_check!(W_BURIAL, "world/piece-exposure", w_burial);
-world_check!(W_VALLEY, "world/valley-unclimbable", w_valley);
-world_check!(W_BOUNDARY, "world/boundary-safety", w_boundary);
-world_check!(W_BOUND, "world/bound", w_bound);
-world_check!(W_LINK_GATHER, "world/link-gathering", w_link_gather);
-world_check!(W_WAVES_SHORT, "world/wave-seats", refuse_shortfalls);
-world_check!(W_FIREWORK, "world/firework", w_firework);
-world_check!(W_HOP, "world/hop", w_hop);
-world_check!(W_RACE, "world/race", w_race);
-world_check!(W_MODE, "world/mode", w_mode);
-world_check!(W_LIGHTNING, "world/lightning", w_lightning);
-world_check!(W_SCULK, "world/sculk", w_sculk);
-world_check!(W_DOORS, "world/doors-by-hand", w_doors);
-world_check!(W_GRADE, "world/grade-ledger", w_grade);
-world_check!(W_WIDTH, "world/clear-width", w_width);
-world_check!(W_MOVES_SHORT, "world/npc-walks", refuse_shortfalls);
-world_check!(W_ACTOR_MOVES_SHORT, "world/actor-walks", refuse_shortfalls);
-world_check!(W_CUTSCENES, "world/cutscenes", w_cutscenes);
-world_check!(W_FRAMING, "world/framing", w_framing);
-world_check!(W_LETHAL_SEATS, "world/lethal-seats", w_lethal_seats);
-world_check!(W_DANGER, "world/danger-visible", w_danger);
-world_check!(W_BLIND, "world/blinding", w_blind);
-world_check!(W_LOOP, "world/loops", w_loop);
-world_check!(W_JUMPS, "world/declared-jumps", w_jumps);
-world_check!(W_ROUTE, "world/critical-path", w_route);
-world_check!(W_THRESHOLD, "world/threshold-triggers", w_threshold);
-world_check!(W_CHECKPOINTS, "world/checkpoints", w_checkpoints);
-world_check!(W_LEAVE, "world/bodies-can-leave", w_leave);
-world_check!(W_SEPARATE, "world/gates-separate", w_separate);
-world_check!(W_SHUT_WAYS, "world/shut-ways-learned", w_shut_ways);
-world_check!(W_STRAND, "world/strand", w_strand);
-world_check!(W_LETHAL_GATE, "world/lethal-gate", w_lethal_gate);
-world_check!(W_STAKE_SHORT, "world/stake", w_stake);
-world_check!(W_STEALTH_ZONES, "world/stealth-zones", w_stealth_zones);
-world_check!(W_STEALTH_ONSET, "world/stealth-onset", w_stealth_onset);
-world_check!(W_TRAPS, "world/traps", w_traps);
-world_check!(W_PRESS_BODIES, "world/press-bodies", w_press_bodies);
-world_check!(W_SHORTCUTS, "world/shortcuts", w_shortcuts);
-world_check!(W_AMBUSHES, "world/ambushes", w_ambushes);
-world_check!(W_TIMED_GATES, "world/timed-gates", w_timed_gates);
-world_check!(W_DISARMS, "world/timed-gate-disarms", w_disarms);
+world_check!(W_GATE_SEAL, "world/gate-seal-ledger", w_gate_seal, []);
+world_check!(W_FLUID, "world/fluid-escape", w_fluid, []);
+world_check!(W_SEEPAGE, "world/sea-seepage", w_seepage, []);
+world_check!(W_OCEAN_WALK, "world/ocean-walk-plane", w_ocean_walk, []);
+world_check!(W_BURIAL, "world/piece-exposure", w_burial, []);
+world_check!(W_VALLEY, "world/valley-unclimbable", w_valley, []);
+world_check!(W_BOUNDARY, "world/boundary-safety", w_boundary, []);
+world_check!(W_BOUND, "world/bound", w_bound, []);
+world_check!(W_LINK_GATHER, "world/link-gathering", w_link_gather, []);
+world_check!(W_WAVES_SHORT, "world/wave-seats", refuse_shortfalls, []);
+world_check!(W_FIREWORK, "world/firework", w_firework, []);
+world_check!(W_HOP, "world/hop", w_hop, []);
+world_check!(W_RACE, "world/race", w_race, []);
+world_check!(W_MODE, "world/mode", w_mode, []);
+world_check!(W_LIGHTNING, "world/lightning", w_lightning, []);
+world_check!(W_SCULK, "world/sculk", w_sculk, []);
+world_check!(W_DOORS, "world/doors-by-hand", w_doors, []);
+world_check!(W_GRADE, "world/grade-ledger", w_grade, []);
+world_check!(W_WIDTH, "world/clear-width", w_width, []);
+world_check!(W_MOVES_SHORT, "world/npc-walks", refuse_shortfalls, []);
+world_check!(
+    W_ACTOR_MOVES_SHORT,
+    "world/actor-walks",
+    refuse_shortfalls,
+    []
+);
+world_check!(W_CUTSCENES, "world/cutscenes", w_cutscenes, []);
+world_check!(W_FRAMING, "world/framing", w_framing, []);
+world_check!(W_LETHAL_SEATS, "world/lethal-seats", w_lethal_seats, []);
+world_check!(W_DANGER, "world/danger-visible", w_danger, []);
+world_check!(W_BLIND, "world/blinding", w_blind, []);
+world_check!(W_LOOP, "world/loops", w_loop, []);
+world_check!(W_JUMPS, "world/declared-jumps", w_jumps, []);
+world_check!(W_ROUTE, "world/critical-path", w_route, []);
+world_check!(W_THRESHOLD, "world/threshold-triggers", w_threshold, []);
+world_check!(W_CHECKPOINTS, "world/checkpoints", w_checkpoints, []);
+world_check!(W_LEAVE, "world/bodies-can-leave", w_leave, []);
+world_check!(W_SEPARATE, "world/gates-separate", w_separate, []);
+world_check!(W_SHUT_WAYS, "world/shut-ways-learned", w_shut_ways, []);
+world_check!(W_STRAND, "world/strand", w_strand, []);
+world_check!(W_LETHAL_GATE, "world/lethal-gate", w_lethal_gate, []);
+world_check!(W_STAKE_SHORT, "world/stake", w_stake, []);
+world_check!(W_STEALTH_ZONES, "world/stealth-zones", w_stealth_zones, []);
+world_check!(W_STEALTH_ONSET, "world/stealth-onset", w_stealth_onset, []);
+world_check!(W_TRAPS, "world/traps", w_traps, []);
+world_check!(W_PRESS_BODIES, "world/press-bodies", w_press_bodies, []);
+world_check!(W_SHORTCUTS, "world/shortcuts", w_shortcuts, []);
+world_check!(W_AMBUSHES, "world/ambushes", w_ambushes, []);
+world_check!(W_TIMED_GATES, "world/timed-gates", w_timed_gates, []);
+world_check!(W_DISARMS, "world/timed-gate-disarms", w_disarms, []);
 world_check!(
     W_HAZARD_OBSERVABILITY,
     "world/hazard-observability",
-    w_hazard_observability
+    w_hazard_observability,
+    []
 );
-world_check!(W_PACING, "world/pacing", w_pacing);
-world_check!(W_ROUTES, "world/critical-path-routes", w_routes);
-world_check!(W_DOOR_LEAVES, "world/door-leaves", w_door_leaves);
+world_check!(W_PACING, "world/pacing", w_pacing, []);
+world_check!(W_ROUTES, "world/critical-path-routes", w_routes, []);
+world_check!(W_DOOR_LEAVES, "world/door-leaves", w_door_leaves, []);
 world_check!(
     W_REACH_COMPLETION,
     "world/reach-completion",
-    w_reach_completion
+    w_reach_completion,
+    []
 );
 world_check!(
     W_REACH_FOOTPRINT,
     "world/reach-footprint",
-    w_reach_footprint
+    w_reach_footprint,
+    []
 );
-world_check!(W_STAIRS, "world/stair-orientation", w_stairs);
-world_check!(W_PULSES, "world/pulses", w_pulses);
-world_check!(W_EXPORT, "world/exported-paths", w_export);
-world_check!(W_APPROACH, "world/approach", w_approach);
-world_check!(W_CLEARANCE, "world/body-clearance", w_clearance);
-world_check!(W_TRAVERSAL, "world/traversal", w_traversal);
-world_check!(W_DAYLIGHT, "world/daylight", w_daylight);
-world_check!(W_ENGAGE, "world/engagement", w_engage);
-world_check!(W_WINNABILITY, "world/winnability", w_winnability);
-world_check!(W_LANES_SHORT, "world/lanes", refuse_shortfalls);
-world_check!(W_COMBAT_PLAN, "world/combat-plan", w_combat_plan);
-world_check!(W_RESPAWN_SAFETY, "world/respawn-safety", w_respawn_safety);
-world_check!(W_PAYLOADS_SHORT, "world/payloads", refuse_shortfalls);
+world_check!(W_STAIRS, "world/stair-orientation", w_stairs, []);
+world_check!(W_PULSES, "world/pulses", w_pulses, []);
+world_check!(W_EXPORT, "world/exported-paths", w_export, []);
+world_check!(W_APPROACH, "world/approach", w_approach, []);
+world_check!(W_CLEARANCE, "world/body-clearance", w_clearance, []);
+world_check!(W_TRAVERSAL, "world/traversal", w_traversal, []);
+world_check!(W_DAYLIGHT, "world/daylight", w_daylight, []);
+world_check!(W_ENGAGE, "world/engagement", w_engage, []);
+world_check!(W_WINNABILITY, "world/winnability", w_winnability, []);
+world_check!(W_LANES_SHORT, "world/lanes", refuse_shortfalls, []);
+world_check!(W_COMBAT_PLAN, "world/combat-plan", w_combat_plan, []);
+world_check!(
+    W_RESPAWN_SAFETY,
+    "world/respawn-safety",
+    w_respawn_safety,
+    []
+);
+world_check!(W_PAYLOADS_SHORT, "world/payloads", refuse_shortfalls, []);
 
 /// The world-load gate ledger (`compiler::assembled`): what the completability
 /// model measured about every gate the layout resolved. Absent for a campaign

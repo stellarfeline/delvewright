@@ -527,7 +527,7 @@ impl PlanShort {
             "`{code}` is of the validity kind, and the plan stops at one (spec-0151 §3)"
         );
         assert!(
-            crate::compiler::emit::plan_short_codes().contains(&code),
+            crate::compiler::emit::plan_short_codes().contains(&code.id()),
             "`{code}` is raised as a shortfall of the plan, and the check `plan/shortfalls` does \
              not list it"
         );

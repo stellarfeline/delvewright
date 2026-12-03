@@ -15,66 +15,137 @@ use crate::compiler::check::{Check, Reads, Sink, Verdict};
 use delvewright_dsl::Campaign;
 
 macro_rules! check {
-    ($name:ident, $id:literal, $run:path) => {
+    ($name:ident, $id:literal, $run:path, [$($code:literal),* $(,)?]) => {
         pub(super) static $name: Check = Check {
             id: $id,
-            codes: &[],
+            codes: &[$($code),*],
             run: $run,
         };
     };
 }
 
-check!(D_BINDINGS, "document/bindings", d_bindings);
-check!(D_PREFAB_LIBRARY, "document/prefab-library", d_prefab_library);
-check!(D_L10N, "document/l10n", d_l10n);
-check!(D_MARKER_CHANNEL, "document/marker-channel", d_marker_channel);
-check!(D_TR_SIGIL, "document/tr-sigil", d_tr_sigil);
-check!(D_INLINE_STYLES, "document/inline-styles", d_inline_styles);
-check!(D_COMPASS_WORDS, "document/compass-words", d_compass_words);
-check!(D_CHROME_NAMESPACE, "document/chrome-namespace", d_chrome_namespace);
-check!(D_L10N_PROVENANCE, "document/l10n-provenance", d_l10n_provenance);
-check!(D_LANGUAGE_CODES, "document/language-codes", d_language_codes);
-check!(D_TEXTURES, "document/textures", d_textures);
-check!(D_SKINS, "document/skins", d_skins);
-check!(D_SOUNDS, "document/sounds", d_sounds);
-check!(D_ART, "document/art", d_art);
-check!(D_ATMOSPHERES, "document/atmospheres", d_atmospheres);
-check!(D_COMPONENTS, "document/components", d_components);
-check!(D_CONTENT, "document/content", d_content);
-check!(D_CONDITIONS, "document/conditions", d_conditions);
-check!(D_TEXT_FITS, "document/text-fits", d_text_fits);
-check!(D_OPTION_LABELS, "document/option-labels", d_option_labels);
-check!(D_BOOK_PAGES, "document/book-pages", d_book_pages);
-check!(D_QUESTIONS, "document/questions", d_questions);
-check!(D_NAME_TAGS, "document/name-tags", d_name_tags);
-check!(D_OBJECTIVE_ACTS, "document/objective-acts", d_objective_acts);
-check!(D_ACTIVITY, "document/activity", d_activity);
-check!(D_CLOSE_GATES, "document/close-gates", d_close_gates);
+check!(D_BINDINGS, "document/bindings", d_bindings, []);
+check!(
+    D_PREFAB_LIBRARY,
+    "document/prefab-library",
+    d_prefab_library,
+    []
+);
+check!(D_L10N, "document/l10n", d_l10n, []);
+check!(
+    D_MARKER_CHANNEL,
+    "document/marker-channel",
+    d_marker_channel,
+    []
+);
+check!(D_TR_SIGIL, "document/tr-sigil", d_tr_sigil, []);
+check!(
+    D_INLINE_STYLES,
+    "document/inline-styles",
+    d_inline_styles,
+    []
+);
+check!(
+    D_COMPASS_WORDS,
+    "document/compass-words",
+    d_compass_words,
+    []
+);
+check!(
+    D_CHROME_NAMESPACE,
+    "document/chrome-namespace",
+    d_chrome_namespace,
+    []
+);
+check!(
+    D_L10N_PROVENANCE,
+    "document/l10n-provenance",
+    d_l10n_provenance,
+    []
+);
+check!(
+    D_LANGUAGE_CODES,
+    "document/language-codes",
+    d_language_codes,
+    []
+);
+check!(D_TEXTURES, "document/textures", d_textures, []);
+check!(D_SKINS, "document/skins", d_skins, []);
+check!(D_SOUNDS, "document/sounds", d_sounds, []);
+check!(D_ART, "document/art", d_art, []);
+check!(D_ATMOSPHERES, "document/atmospheres", d_atmospheres, []);
+check!(D_COMPONENTS, "document/components", d_components, []);
+check!(D_CONTENT, "document/content", d_content, []);
+check!(D_CONDITIONS, "document/conditions", d_conditions, []);
+check!(D_TEXT_FITS, "document/text-fits", d_text_fits, []);
+check!(
+    D_OPTION_LABELS,
+    "document/option-labels",
+    d_option_labels,
+    []
+);
+check!(D_BOOK_PAGES, "document/book-pages", d_book_pages, []);
+check!(D_QUESTIONS, "document/questions", d_questions, []);
+check!(D_NAME_TAGS, "document/name-tags", d_name_tags, []);
+check!(
+    D_OBJECTIVE_ACTS,
+    "document/objective-acts",
+    d_objective_acts,
+    []
+);
+check!(D_ACTIVITY, "document/activity", d_activity, []);
+check!(D_CLOSE_GATES, "document/close-gates", d_close_gates, []);
 check!(
     D_TELEPORT_UNDER_CUTSCENE,
     "document/teleport-under-cutscene",
-    d_teleport_under_cutscene
+    d_teleport_under_cutscene,
+    []
 );
-check!(D_CARRY_REALISED, "document/carry-realised", d_carry_realised);
-check!(D_HEALTH_BAR_WORDS, "document/health-bar-words", d_health_bar_words);
-check!(D_ON_KILL_FIRES, "document/on-kill-fires", d_on_kill_fires);
-check!(D_NPC_CONTINUITY, "document/npc-continuity", d_npc_continuity);
-check!(D_CAST, "document/cast", d_cast);
-check!(D_SHARED_CAST_ANCHOR, "document/shared-cast-anchor", d_shared_cast_anchor);
-check!(D_SEATING, "document/seating", d_seating);
-check!(D_GUARANTEE, "document/anchor-guarantee", d_guarantee);
-check!(D_PROMISES, "document/promises", d_promises);
-check!(D_DETAIL_PLAN, "document/detail-plan", d_detail_plan);
-check!(D_BRANCHES, "document/branches", d_branches);
-check!(D_ENDINGS, "document/endings", d_endings);
-check!(D_RECORDING, "document/recording", d_recording);
-check!(D_LOSS, "document/loss", d_loss);
-check!(D_STATE_PATH, "document/state-path", d_state_path);
-check!(D_NAMES_TOLD, "document/names-told", d_names_told);
-check!(D_SECRETS, "document/secrets", d_secrets);
-check!(D_PRESENCE, "document/presence", d_presence);
-check!(D_DESIGN, "document/design", d_design);
-check!(D_CENSUS, "document/census", d_census);
+check!(
+    D_CARRY_REALISED,
+    "document/carry-realised",
+    d_carry_realised,
+    []
+);
+check!(
+    D_HEALTH_BAR_WORDS,
+    "document/health-bar-words",
+    d_health_bar_words,
+    []
+);
+check!(
+    D_ON_KILL_FIRES,
+    "document/on-kill-fires",
+    d_on_kill_fires,
+    []
+);
+check!(
+    D_NPC_CONTINUITY,
+    "document/npc-continuity",
+    d_npc_continuity,
+    []
+);
+check!(D_CAST, "document/cast", d_cast, []);
+check!(
+    D_SHARED_CAST_ANCHOR,
+    "document/shared-cast-anchor",
+    d_shared_cast_anchor,
+    []
+);
+check!(D_SEATING, "document/seating", d_seating, []);
+check!(D_GUARANTEE, "document/anchor-guarantee", d_guarantee, []);
+check!(D_PROMISES, "document/promises", d_promises, []);
+check!(D_DETAIL_PLAN, "document/detail-plan", d_detail_plan, []);
+check!(D_BRANCHES, "document/branches", d_branches, []);
+check!(D_ENDINGS, "document/endings", d_endings, []);
+check!(D_RECORDING, "document/recording", d_recording, []);
+check!(D_LOSS, "document/loss", d_loss, []);
+check!(D_STATE_PATH, "document/state-path", d_state_path, []);
+check!(D_NAMES_TOLD, "document/names-told", d_names_told, []);
+check!(D_SECRETS, "document/secrets", d_secrets, []);
+check!(D_PRESENCE, "document/presence", d_presence, []);
+check!(D_DESIGN, "document/design", d_design, []);
+check!(D_CENSUS, "document/census", d_census, []);
 
 fn campaign<'f>(r: &Reads<'f, '_>) -> &'f Campaign {
     r.get(DOC_CAMPAIGN)
@@ -110,7 +181,9 @@ fn parse_sidecars(
 fn d_bindings(r: &Reads, s: &mut Sink) -> Verdict {
     let campaign = campaign(r);
     // spec-0067: what the equipment fit rule (`DW0898`) examined.
-    s.examined(delvewright_dsl::EquipmentBinding::of(campaign, &r.get(DOC_REGISTRIES).items).line());
+    s.examined(
+        delvewright_dsl::EquipmentBinding::of(campaign, &r.get(DOC_REGISTRIES).items).line(),
+    );
     // spec-0071 §2: the charges the purchase rule (`DW0901`) counts, the
     // `(list, datum)` pairs they bind, and the effect lists walked.
     s.examined(delvewright_dsl::PurchaseBinding::of(campaign).line());
@@ -188,9 +261,9 @@ fn d_compass_words(r: &Reads, s: &mut Sink) -> Verdict {
 /// The compiler's own chrome namespace is reserved (`DW0186`): a sidecar row
 /// under `delvewright.*` would replace product chrome.
 fn d_chrome_namespace(r: &Reads, s: &mut Sink) -> Verdict {
-    s.warn_all(delvewright_dsl::validate_chrome_namespace(r.kept(
-        DOC_SIDECARS,
-    )));
+    s.warn_all(delvewright_dsl::validate_chrome_namespace(
+        r.kept(DOC_SIDECARS),
+    ));
     Ok(())
 }
 
@@ -218,9 +291,8 @@ fn d_language_codes(r: &Reads, s: &mut Sink) -> Verdict {
 /// bakes the pack from. Keeps the rows for the skin check.
 fn d_textures(r: &Reads, s: &mut Sink) -> Verdict {
     let (campaign, loaded) = (campaign(r), r.get(DOC_LOADED));
-    let (rows, findings) = crate::compiler::textures::resolve(campaign, |p| {
-        loaded.textures.get(p).map(Vec::as_slice)
-    });
+    let (rows, findings) =
+        crate::compiler::textures::resolve(campaign, |p| loaded.textures.get(p).map(Vec::as_slice));
     s.warn_all(findings.iter().map(|f| f.diagnostic()));
     s.examined(format!(
         "textures: {} row(s) resolved of {} declared, against a census of {} vanilla texture(s)",
@@ -301,8 +373,7 @@ fn d_conditions(r: &Reads, s: &mut Sink) -> Verdict {
     let (campaign, loaded) = (campaign(r), r.get(DOC_LOADED));
     let offers =
         crate::compiler::authored::content::offers(campaign, r.get(PREFABS), &loaded.content);
-    let (findings, binding) =
-        crate::compiler::condition::check(campaign, &offers, &loaded.content);
+    let (findings, binding) = crate::compiler::condition::check(campaign, &offers, &loaded.content);
     s.examined(binding.line());
     s.warn_all(findings);
     // spec-0147 §2.1, §8: every place and body a play's steps name resolves
@@ -395,7 +466,11 @@ fn d_activity(r: &Reads, s: &mut Sink) -> Verdict {
             s.examined(line);
         }
     }
-    s.examined(delvewright_dsl::quest::check::check_activity(campaign).1.line());
+    s.examined(
+        delvewright_dsl::quest::check::check_activity(campaign)
+            .1
+            .line(),
+    );
     Ok(())
 }
 
@@ -473,11 +548,8 @@ fn d_shared_cast_anchor(r: &Reads, s: &mut Sink) -> Verdict {
 /// check opens the `.nbt`, because a verdict from declarations alone reports a
 /// library of fictions as seatable.
 fn d_seating(r: &Reads, s: &mut Sink) -> Verdict {
-    let (binding, findings) = crate::compiler::seating::check(
-        campaign(r),
-        r.get(PREFABS),
-        r.get(DOC_PREFABS_DIR),
-    );
+    let (binding, findings) =
+        crate::compiler::seating::check(campaign(r), r.get(PREFABS), r.get(DOC_PREFABS_DIR));
     s.examined(binding.line());
     s.warn_all(findings);
     Ok(())

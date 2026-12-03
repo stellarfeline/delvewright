@@ -10,35 +10,24 @@ use crate::compiler::check::{Check, Reads, Sink, Verdict, refuse_shortfalls};
 use crate::compiler::finished::{self, Authored};
 
 macro_rules! check {
-    ($name:ident, $id:literal, $run:path) => {
+    ($name:ident, $id:literal, $run:path, [$($code:literal),* $(,)?]) => {
         pub(super) static $name: Check = Check {
             id: $id,
-            codes: &[],
+            codes: &[$($code),*],
             run: $run,
         };
     };
 }
 
-check!(D_VALIDATE, "document/validate", d_validate);
-check!(D_ANALYZE, "document/analyze", d_analyze);
+check!(D_VALIDATE, "document/validate", d_validate, []);
+check!(D_ANALYZE, "document/analyze", d_analyze, []);
 /// The plan's own claim refusals, each a shortfall it derives past
 /// (spec-0151 §3), in the order `Plan::derive` can meet them.
 pub(super) static P_PLAN_SHORT: Check = Check {
     id: "plan/shortfalls",
     codes: &[
-        plan::DW_GATE_DEADLOCK,
-        plan::DW_TELEPORT_LINK,
-        crate::compiler::reach::DW_REACH_UNCOMPLETABLE,
-        crate::compiler::flow::DW_PATH_INCOHERENT,
-        plan::DW_GATE_UNDRIVABLE,
-        plan::DW_FLAG_GATE_UNPAID,
-        crate::compiler::cast::DW_CAST_PLACEMENT,
-        crate::compiler::ways::DW_WAY_UNOPENED,
-        delvewright_dsl::entrance::DW_FREE_BODY_NEVER_FREED,
-        crate::compiler::nav::DW_CRITICAL_UNROUTABLE,
-        crate::compiler::nav::vehicle::DW_VEHICLE_LEFT_ELSEWHERE,
-        crate::compiler::nav::race::DW_COURSE_NOT_STARTED,
-        crate::compiler::mode::DW_PATH_WALKS_HELD,
+        "DW0306", "DW0932", "DW0850", "DW0204", "DW0985", "DW1080", "DW0461", "DW0548", "DW1082",
+        "DW0311", "DW1107", "DW1119", "DW1124",
     ],
     run: refuse_shortfalls,
 };
@@ -68,94 +57,131 @@ fn d_analyze(r: &Reads, s: &mut Sink) -> Verdict {
     ));
     Ok(())
 }
-check!(E_PLAN_FINDINGS, "plan/placement-findings", e_plan_findings);
-check!(E_BIOME_PAINTS, "build/biome-paints", e_biome_paints);
+check!(
+    E_PLAN_FINDINGS,
+    "plan/placement-findings",
+    e_plan_findings,
+    []
+);
+check!(E_BIOME_PAINTS, "build/biome-paints", e_biome_paints, []);
 check!(
     E_TEMPLATE_EXTENTS,
     "build/template-extents",
-    e_template_extents
+    e_template_extents,
+    []
 );
-check!(E_GRAVITY, "build/gravity-despawn", e_gravity);
+check!(E_GRAVITY, "build/gravity-despawn", e_gravity, []);
 check!(
     E_AUTHORED_ACCOUNT,
     "build/authored-writes",
-    refuse_shortfalls
+    refuse_shortfalls,
+    []
 );
-check!(E_EDIT_BATCH, "build/edit-batch", e_edit_batch);
-check!(E_RESOURCE_COST, "build/resource-cost", e_resource_cost);
-check!(E_CONTAINERS, "build/containers", e_containers);
-check!(E_SIGNS, "build/signs", e_signs);
-check!(E_RELIGHT, "build/darkness", e_relight);
-check!(E_DISPENSE, "build/dispense", e_dispense);
-check!(E_HOLDER_CENSUS, "build/holder-census", e_holder_census);
-check!(E_BODY_ANSWERS, "build/body-answers", e_body_answers);
+check!(E_EDIT_BATCH, "build/edit-batch", e_edit_batch, []);
+check!(E_RESOURCE_COST, "build/resource-cost", e_resource_cost, []);
+check!(E_CONTAINERS, "build/containers", e_containers, []);
+check!(E_SIGNS, "build/signs", e_signs, []);
+check!(E_RELIGHT, "build/darkness", e_relight, []);
+check!(E_DISPENSE, "build/dispense", e_dispense, []);
+check!(E_HOLDER_CENSUS, "build/holder-census", e_holder_census, []);
+check!(E_BODY_ANSWERS, "build/body-answers", e_body_answers, []);
 check!(
     E_ATMOSPHERE_REACH,
     "build/atmosphere-reach",
-    e_atmosphere_reach
+    e_atmosphere_reach,
+    []
 );
-check!(E_SOLID_BODIES, "build/solid-bodies", e_solid_bodies);
-check!(E_LINKS, "build/links-taken", refuse_shortfalls);
-check!(E_SEATS, "build/respawn-seats", refuse_shortfalls);
+check!(E_SOLID_BODIES, "build/solid-bodies", e_solid_bodies, []);
+check!(E_LINKS, "build/links-taken", refuse_shortfalls, []);
+check!(E_SEATS, "build/respawn-seats", refuse_shortfalls, []);
 check!(
     E_BRANCH_TRANSPORT,
     "build/branch-transport",
-    refuse_shortfalls
+    refuse_shortfalls,
+    []
 );
-check!(E_PARTY_SEATS, "build/party-seats", refuse_shortfalls);
-check!(E_ASSEMBLIES, "build/assemblies", e_assemblies);
-check!(E_BLOCKOUT, "build/blockout-battery", e_blockout);
-check!(E_DECLARATIONS, "build/declarations", e_declarations);
-check!(E_WATCHERS, "build/watchers", e_watchers);
-check!(E_FRAME_WORLDS, "build/frame-worlds", e_frame_worlds);
-check!(E_LAYOUT, "build/exported-layout", e_layout);
-check!(E_SIGNAL, "build/no-signal-changes-a-block", e_signal);
-check!(E_HELD_FACING, "build/held-facing", e_held_facing);
-check!(E_WAVE_SPAWNS, "build/wave-spawns", e_wave_spawns);
-check!(E_SHOT_SUBJECTS, "build/shot-subjects", e_shot_subjects);
-check!(E_ACTS_FOUND, "build/acts-found", e_acts_found);
-check!(E_PRESS, "build/press-proof", e_press);
+check!(E_PARTY_SEATS, "build/party-seats", refuse_shortfalls, []);
+check!(E_ASSEMBLIES, "build/assemblies", e_assemblies, []);
+check!(E_BLOCKOUT, "build/blockout-battery", e_blockout, []);
+check!(E_DECLARATIONS, "build/declarations", e_declarations, []);
+check!(E_WATCHERS, "build/watchers", e_watchers, []);
+check!(E_FRAME_WORLDS, "build/frame-worlds", e_frame_worlds, []);
+check!(E_LAYOUT, "build/exported-layout", e_layout, []);
+check!(E_SIGNAL, "build/no-signal-changes-a-block", e_signal, []);
+check!(E_HELD_FACING, "build/held-facing", e_held_facing, []);
+check!(E_WAVE_SPAWNS, "build/wave-spawns", e_wave_spawns, []);
+check!(E_SHOT_SUBJECTS, "build/shot-subjects", e_shot_subjects, []);
+check!(E_ACTS_FOUND, "build/acts-found", e_acts_found, []);
+check!(E_PRESS, "build/press-proof", e_press, []);
 check!(
     E_ATTACHED_LOAD,
     "build/attached-over-the-load",
-    e_attached_load
+    e_attached_load,
+    []
 );
-check!(E_TRAP_GATES, "build/trap-gates", refuse_shortfalls);
-check!(E_PULSES_UNHEARD, "build/pulses-unheard", e_pulses_unheard);
-check!(E_MUSIC, "build/music", e_music);
+check!(E_TRAP_GATES, "build/trap-gates", refuse_shortfalls, []);
+check!(
+    E_PULSES_UNHEARD,
+    "build/pulses-unheard",
+    e_pulses_unheard,
+    []
+);
+check!(E_MUSIC, "build/music", e_music, []);
 check!(
     E_PLACEMENTS_LEDGER,
     "tree/placements-ledger",
-    e_placements_ledger
+    e_placements_ledger,
+    []
 );
-check!(E_ATTACHED_WRITES, "tree/attached-writes", e_attached_writes);
-check!(E_STEALTH_JUDGE, "tree/stealth-judge", e_stealth_judge);
-check!(E_PACKTEST, "tree/packtest", e_packtest);
-check!(E_CLICK_AGREEMENT, "tree/click-agreement", e_click_agreement);
-check!(E_CRITICAL_PATH, "tree/critical-path", e_critical_path);
-check!(E_RENDER_PLAN, "tree/render-plan", e_render_plan);
-check!(E_SOLO, "tree/packtest-solo", e_solo);
-check!(E_HANDBACK, "tree/packtest-handback", e_handback);
-check!(E_OWN_CELLS, "tree/packtest-own-cells", e_own_cells);
-check!(E_FRESH_BODIES, "tree/packtest-fresh", e_fresh_bodies);
-check!(E_OWN_GATES, "tree/packtest-own-gates", e_own_gates);
-check!(E_CONTENT, "tree/content", e_content);
-check!(E_CONDITIONS, "tree/conditions", e_conditions);
-check!(E_POPULATIONS, "tree/tag-populations", e_populations);
-check!(E_PACKTEST_QUOTA, "tree/packtest-quota", e_packtest_quota);
-check!(E_FINISHED_TREE, "tree/finished", e_finished_tree);
-check!(E_SHEETS, "tree/sheets", e_sheets);
+check!(
+    E_ATTACHED_WRITES,
+    "tree/attached-writes",
+    e_attached_writes,
+    []
+);
+check!(E_STEALTH_JUDGE, "tree/stealth-judge", e_stealth_judge, []);
+check!(E_PACKTEST, "tree/packtest", e_packtest, []);
+check!(
+    E_CLICK_AGREEMENT,
+    "tree/click-agreement",
+    e_click_agreement,
+    []
+);
+check!(E_CRITICAL_PATH, "tree/critical-path", e_critical_path, []);
+check!(E_RENDER_PLAN, "tree/render-plan", e_render_plan, []);
+check!(E_SOLO, "tree/packtest-solo", e_solo, []);
+check!(E_HANDBACK, "tree/packtest-handback", e_handback, []);
+check!(E_OWN_CELLS, "tree/packtest-own-cells", e_own_cells, []);
+check!(E_FRESH_BODIES, "tree/packtest-fresh", e_fresh_bodies, []);
+check!(E_OWN_GATES, "tree/packtest-own-gates", e_own_gates, []);
+check!(E_CONTENT, "tree/content", e_content, []);
+check!(E_CONDITIONS, "tree/conditions", e_conditions, []);
+check!(E_POPULATIONS, "tree/tag-populations", e_populations, []);
+check!(
+    E_PACKTEST_QUOTA,
+    "tree/packtest-quota",
+    e_packtest_quota,
+    []
+);
+check!(E_FINISHED_TREE, "tree/finished", e_finished_tree, []);
+check!(E_SHEETS, "tree/sheets", e_sheets, []);
 check!(
     E_BRANCH_ARTIFACTS,
     "tree/branch-artifacts",
-    e_branch_artifacts
+    e_branch_artifacts,
+    []
 );
-check!(E_BRANCH_PATHS, "tree/branch-paths", e_branch_paths);
-check!(E_LEDGERS, "tree/ledgers", e_ledgers);
-check!(E_SIGNAL_COVERAGE, "tree/signal-coverage", e_signal_coverage);
-check!(E_WORLD_WRITES, "tree/world-writes", e_world_writes);
-check!(E_PLAYS, "tree/plays", e_plays);
-check!(E_UNTRANSLATED, "tree/untranslated", e_untranslated);
+check!(E_BRANCH_PATHS, "tree/branch-paths", e_branch_paths, []);
+check!(E_LEDGERS, "tree/ledgers", e_ledgers, []);
+check!(
+    E_SIGNAL_COVERAGE,
+    "tree/signal-coverage",
+    e_signal_coverage,
+    []
+);
+check!(E_WORLD_WRITES, "tree/world-writes", e_world_writes, []);
+check!(E_PLAYS, "tree/plays", e_plays, []);
+check!(E_UNTRANSLATED, "tree/untranslated", e_untranslated, []);
 
 /// Refuse the first of `refusals`, printing the rest before it.
 fn refuse_listing(refusals: Vec<crate::compiler::failure::Failure>) -> Verdict {
@@ -412,10 +438,9 @@ fn e_atmosphere_reach(r: &Reads, s: &mut Sink) -> Verdict {
     Ok(())
 }
 
-/// spec-0148 §8.4: a solid body the content makes whose write reaches the
-/// proofs (`DW1149`), and the binding line.
+/// spec-0148 §8.4: the frames of the solid bodies the content makes, as a
+/// binding line. A body whose reach nothing bounds (`DW1149`) is underivable.
 fn e_solid_bodies(r: &Reads, s: &mut Sink) -> Verdict {
-    r.get(SHORTFALLS).refuse(s)?;
     s.line(format!(
         "solid bodies made: {} frame cell(s) where a body the content makes may stand",
         r.get(FRAME_COUNT)

@@ -32,7 +32,11 @@ pub(crate) fn print_build_error(code: DwCode, message: &str, json: bool) {
     // TEMPORARY-TRACE-BEGIN
     if let Some(path) = std::env::var_os("DELVEC_CODES_TRACE") {
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
             let _ = f.write_all(format!("<printed>\t{}\n", code.id()).as_bytes());
         }
     }

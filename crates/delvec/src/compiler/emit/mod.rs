@@ -49,9 +49,9 @@ mod cast;
 pub(crate) mod census;
 mod checkpoint;
 mod checks;
-mod document;
 mod class;
 mod condition;
+mod document;
 mod facts;
 mod player;
 pub(crate) use condition::CONDITION_TICK_FN;
@@ -214,7 +214,9 @@ delvewright_dsl::dw_code! {
     /// letting mobs pile into blocks or spill across a socket seam. Analysis-tier
     /// (exit 2, like reachability `DW02xx`): the fix is a content-design capacity
     /// choice — shrink the wave or use a larger room — not a compiler/geometry defect.
-    pub const DW_WAVE_NO_ROOM: DwCode = DwCode::new("DW0312", ExitTier::Analysis, Kind::Validity);
+    /// The wave's declared count is the claim: a derivation that seats fewer bodies
+    /// than it declares records a shortfall, which only a claim's code may be.
+    pub const DW_WAVE_NO_ROOM: DwCode = DwCode::new("DW0312", ExitTier::Analysis, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -717,15 +719,14 @@ fn emit_all(
     // the region model as frames before any route or shut proof reads it.
     let bodied_plan;
     let plan = {
-        let (frames, short) = Derived::or(
-            crate::compiler::sculk::solid_body_frames(plan, &world, &assembled.blocks),
-            Vec::new,
-        )
-        .split();
-        bench.refuse_short(
+        // A solid body whose reach nothing bounds has no frame to derive:
+        // the content line is an input that gives nothing to derive from, a
+        // validity code stopping the build in every mode (spec-0151 §3).
+        let frames = crate::compiler::sculk::solid_body_frames(plan, &world, &assembled.blocks)
+            .map_err(underivable)?;
+        bench.run(
             &E_SOLID_BODIES,
             Reads::of(plan).with(FRAME_COUNT, &frames.len()),
-            &short,
         )?;
         match plan.with_body_frames(std::sync::Arc::new(frames)) {
             Some(p) => {
@@ -1374,6 +1375,6 @@ fn refuse_first(refusals: Vec<crate::compiler::failure::Failure>) -> Result<(), 
 
 /// The codes the check `plan/shortfalls` lists: the only codes a
 /// [`plan::PlanShort`] is raised under.
-pub fn plan_short_codes() -> &'static [delvewright_dsl::DwCode] {
+pub fn plan_short_codes() -> &'static [&'static str] {
     checks::P_PLAN_SHORT.codes
 }
