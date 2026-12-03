@@ -171,9 +171,25 @@ pub fn write_campaign(campaign: &delvewright_dsl::Campaign, dir: &Path) {
     }
 }
 
-/// A stage document as JSON.
+/// A stage document as JSON, every translation tag a test's campaign was
+/// tagged with read back as its English (`delvewright_dsl::untag`): the
+/// document an author writes.
 fn json<T: serde::Serialize>(v: &T) -> serde_json::Value {
-    serde_json::to_value(v).expect("a document serializes")
+    fn untagged(v: &mut serde_json::Value) {
+        match v {
+            serde_json::Value::String(s) => {
+                if let Some((_, english)) = delvewright_dsl::untag(s) {
+                    *s = english.to_string();
+                }
+            }
+            serde_json::Value::Array(a) => a.iter_mut().for_each(untagged),
+            serde_json::Value::Object(o) => o.values_mut().for_each(untagged),
+            _ => {}
+        }
+    }
+    let mut v = serde_json::to_value(v).expect("a document serializes");
+    untagged(&mut v);
+    v
 }
 
 /// [`outcome_by_kind`] over a campaign made in process: written to
