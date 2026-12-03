@@ -463,7 +463,7 @@ fn track_of(
 // ---------------------------------------------------------------------------
 
 /// One judged subject of one shot: what the ledger keeps.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct SubjectRecord {
     /// `subject` or `subject_b`.
     pub field: &'static str,
@@ -506,7 +506,8 @@ pub struct ShotRecord {
     /// The subjects judged (empty for a `"landscape"`).
     pub subjects: Vec<SubjectRecord>,
     /// The declared subject's kind token.
-    pub kind: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub kind: crate::compiler::check::statics::Name,
 }
 
 /// One cutscene's shots.

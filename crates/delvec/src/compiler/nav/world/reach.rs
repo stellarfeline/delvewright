@@ -958,7 +958,6 @@ thread_local! {
 /// [`Local::next_run`]), and a read a slot answers still grows the run's and
 /// the scope's box by the cell. A read that notes nothing ([`Local::peek`]) is
 /// the flight memo's walk, which reads the same slots and leaves no mark.
-#[derive(serde::Serialize)]
 pub(super) struct Local<'a> {
     dense: &'a Dense,
     at: [i32; 3],
@@ -5004,7 +5003,7 @@ impl Ceiling {
 /// Its edge lists are kept by reach chunk ([`chunks`], ADR-0037 §2) and read
 /// back when asked for ([`Reach::succ`], [`Reach::preds`]); the states and the
 /// flags stay in memory.
-#[derive(Debug, Clone, Default, serde::Serialize)]
+#[derive(Debug, Clone, Default)]
 pub struct Reach {
     /// Every rest state reached, roots included: a bit per window cell and
     /// the kinds by block ([`states::States`]).

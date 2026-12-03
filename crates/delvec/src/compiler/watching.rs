@@ -73,7 +73,8 @@ pub struct Watcher {
     /// The body's declared id.
     pub id: String,
     /// `npc` or `actor`.
-    pub class: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub class: crate::compiler::check::statics::Name,
     /// The body's own marker tag: `dw_npc_<n>` (with `dw_npc`, the body and
     /// never the hitbox) or `dw_pup_<id>` (the puppet, never the unleashed twin).
     pub tag: String,

@@ -626,7 +626,7 @@ impl WorldTime {
 
 /// Where a time value is written, which decides the day a keyword names
 /// ([`WorldTime::clock`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TimeSite {
     /// A statement of a sky: the world's own time, a design row, a camera.
     Sky,
