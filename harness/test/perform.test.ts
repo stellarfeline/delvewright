@@ -340,6 +340,29 @@ test("pick: a block the export says the ray crosses is met by its stated outline
   assert.equal(met.finding, undefined, JSON.stringify(met));
 });
 
+test("a look from a seat is written by the performer: the library sends none while mounted", async () => {
+  // The live gallery walk: the play's look at the frog from the skiff was
+  // 122.72° off on the server, because the library's physics loop, which
+  // sends a look, stops at a mount. The scripted server takes a look only
+  // from a written `look` packet here (`turn` planted: the library's look
+  // never reaches it).
+  const raw = { do: "look", granted: false, aboard: "vehicle/boat", target: { cell: [5, 64, 0] }, aim: [5.5, 65, 0.5] };
+  const r = rig({
+    onWrite: (name, params, server) => {
+      if (name === "look") server.rot = [params["yaw"] as number, params["pitch"] as number];
+    },
+  });
+  r.server.plant.add("turn");
+  const state = { ...freshState(), aboard: "vehicle/boat" };
+  const met = await run(r, raw, state);
+  assert.equal(met.finding, undefined, JSON.stringify(met));
+  assert.equal(written(r.packets, "look").filter((p) => p.params["yaw"] !== undefined).length, 1, "one look written");
+  // On foot no look packet is written by the performer: the library sends it.
+  const foot = rig({ blocks: [] });
+  await run(foot, { do: "look", granted: false, stand: [0, 64, 0], target: { cell: [5, 64, 0] }, aim: [5.5, 65, 0.5] });
+  assert.equal(written(foot.packets, "look").filter((p) => p.params["yaw"] !== undefined).length, 0);
+});
+
 test("pick: a block in front of a body takes the click", async () => {
   const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5] };
   const red = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0], [2, 65, 0]] }), raw);

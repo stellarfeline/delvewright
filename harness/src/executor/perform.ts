@@ -241,8 +241,30 @@ async function turn(ctx: PerformContext, aim: Vec3Like, aboard = false): Promise
   const p = ctx.bot.entity.position;
   lastTurnFrom = { x: p.x, y: p.y, z: p.z };
   await ctx.bot.lookAt(aim, true);
-  await lookSent(ctx);
+  if (aboard) {
+    // The library sends a look only from its physics loop, which it stops
+    // at a mount (`mineflayer/lib/plugins/physics.js`: `shouldUsePhysics`
+    // false on `mount`): a rider's turn is written by the performer.
+    writeLook(ctx.bot, ctx.bot.entity.yaw, ctx.bot.entity.pitch, ctx.bot.entity.onGround);
+  } else {
+    await lookSent(ctx);
+  }
   await ctx.channel.waitForGameTicks(1, "the turn to the aim");
+}
+
+/**
+ * Write a turn: `look {yaw, pitch, flags}` in the protocol's degrees, from the
+ * library's radians (`mineflayer/lib/conversions.js`: `toNotchianYaw`,
+ * `toNotchianPitch`), as the library's own `sendPacketLook` writes it.
+ */
+export function writeLook(bot: PerformBot, yaw: number, pitch: number, onGround: boolean): void {
+  const deg = (r: number) => (r * 180) / Math.PI;
+  bot._client.write("look", {
+    yaw: Math.fround(deg(Math.PI - yaw)),
+    pitch: Math.fround(deg(-pitch)),
+    onGround,
+    flags: { onGround, hasHorizontalCollision: undefined },
+  });
 }
 
 /** How long (ms) the client's next physics tick, which sends a turn, is waited for. */
