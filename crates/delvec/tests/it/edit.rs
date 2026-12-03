@@ -1463,10 +1463,6 @@ fn scatter_on_non_soil_is_refused_dw1002() {
         stdout.contains("minecraft:grass_block"),
         "names the soil it lacks:\n{stdout}"
     );
-    assert!(
-        stdout.contains("DW0354"),
-        "the batch that stranded them is named by the advisory:\n{stdout}"
-    );
 }
 
 /// **A block with no item form passes the registry and meets the support

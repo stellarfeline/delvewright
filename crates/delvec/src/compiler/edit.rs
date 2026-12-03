@@ -2526,6 +2526,43 @@ mod tests {
         }
     }
 
+    /// **One rule, two kinds.** A torch the batches left hanging over nothing is
+    /// the advisory `DW0354`; the same torch placed by the script's own `relight`
+    /// verb is the refusal `DW1180`, which names the fixture's cell.
+    #[test]
+    fn an_unheld_torch_is_dw0354_and_an_unheld_relight_fixture_is_dw1180() {
+        let torch = "minecraft:torch".to_string();
+        let blocks: BTreeMap<[i32; 3], String> = [
+            ([0, 0, 0], "minecraft:stone".to_string()),
+            ([1, 1, 1], torch.clone()),
+        ]
+        .into();
+        let world = Assembled {
+            blocks: std::sync::Arc::new(crate::compiler::blockstate::interned(blocks)),
+            settled: Vec::new(),
+            open_gates: BTreeSet::new(),
+            gate_seals: Vec::new(),
+            reached: Default::default(),
+            overwritten: Default::default(),
+        };
+        let watch: BTreeMap<[i32; 3], String> = [([1, 1, 1], torch)].into();
+
+        let mut warnings = Vec::new();
+        check_support(&world, "batch/b", &watch, &BTreeSet::new(), &mut warnings)
+            .expect("decoration is advised, never refused");
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].code, "DW0354");
+        assert_eq!(warnings[0].severity, delvewright_dsl::Severity::Warning);
+
+        let fixture: BTreeSet<[i32; 3]> = [[1, 1, 1]].into();
+        let mut none = Vec::new();
+        let refused = check_support(&world, "batch/b", &watch, &fixture, &mut none)
+            .expect_err("a relight fixture the world drops is refused");
+        assert_eq!(refused.code, DW_EDIT_RELIGHT_SUPPORT);
+        assert_eq!(DW_EDIT_RELIGHT_SUPPORT.id(), "DW1180");
+        assert!(none.is_empty());
+    }
+
     /// The air band over a slab (the standable dressing candidates).
     fn air_band(w: i32, d: i32) -> BTreeSet<[i32; 3]> {
         let mut cells = BTreeSet::new();
