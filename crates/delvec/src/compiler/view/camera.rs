@@ -1009,7 +1009,7 @@ pub fn camera_stem(campaign_id: &str, name: &str, draft: bool) -> String {
 
 /// A frame of a stated or solved camera: where, which way, how wide, how big,
 /// how many samples. The one thing every showcase frame is drawn from.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Frame {
     pub pos: [f64; 3],
     /// Minecraft yaw: 0 south, 90 west.

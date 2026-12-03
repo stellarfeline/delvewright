@@ -577,7 +577,7 @@ mod tests {
             yields: Yield {
                 lines: vec!["a line".into()],
                 findings: vec![Diagnostic {
-                    code: "DW0001".into(),
+                    code: "DW0210".into(),
                     severity: delvewright_dsl::Severity::Warning,
                     stage: "world".into(),
                     path: "/a".into(),
