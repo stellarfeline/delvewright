@@ -5398,7 +5398,7 @@
             "hint": "Once you are out of the water, the post on the ledge is cut with every mark the water has reached.",
             "id": "obj/read-the-tide-mark",
             "prop": {
-              "block": "minecraft:oak_sign[rotation=8,waterlogged=false]"
+              "block": "minecraft:stripped_oak_log[axis=y]"
             },
             "title": "Read the tide post",
             "type": "interact"
