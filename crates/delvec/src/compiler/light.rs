@@ -1756,8 +1756,10 @@ pub(crate) struct Surveyed {
     /// Every standing state of the closure.
     pub cells: BTreeSet<[i32; 3]>,
     /// The closure over the world before the batch, taken first.
+    #[serde(skip)]
     pub prior: Option<std::sync::Arc<crate::compiler::nav::Reach>>,
     /// The closure the cells are read from.
+    #[serde(skip)]
     pub reach: std::sync::Arc<crate::compiler::nav::Reach>,
 }
 

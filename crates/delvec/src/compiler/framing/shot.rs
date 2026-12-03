@@ -466,9 +466,11 @@ fn track_of(
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct SubjectRecord {
     /// `subject` or `subject_b`.
-    pub field: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub field: crate::compiler::check::statics::Name,
     /// The subject's kind token.
-    pub kind: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub kind: crate::compiler::check::statics::Name,
     /// The subject's canonical rendering.
     pub canon: String,
     /// Its reference point at tick 0.
