@@ -261,7 +261,7 @@ fn seat_declaring(tag: &str, nbt: &[u8], shown: Option<&[&str]>) -> Vec<(String,
     let (_, diags) = delvec::compiler::seating::check(&hello_world(), &prefabs, &dir);
     diags
         .into_iter()
-        .filter(|d| d.code == "DW0885")
+        .filter(|d| d.code == "DW0885" || d.code == "DW0886")
         .map(|d| (d.code.to_string(), d.message))
         .collect()
 }

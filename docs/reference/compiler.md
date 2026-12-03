@@ -584,26 +584,16 @@ directory that exists and cannot be read. `delvec detail` reads the library and
 never creates it.
 
 **`--json` diagnostic shape**:
-`{ "code":"DW####", "severity":"error|warning", "stage":"<stage>",
-"path":"<json-pointer-ish>", "message":"…" }`.
+`{ "code":"DW####", "severity":"error|warning", "kind":"<kind>", "claim"|"intent":"…",
+"outcome":"refuses|reports", "stage":"<stage>", "path":"<json-pointer-ish>",
+"message":"…" }` — `claim` for a `claim` code, `intent` for a `report` code.
 
-**Severity is load-bearing.** `delvec` exits non-zero only on `error`. A `warning`
-is printed and emitted in `--json` exactly like an error but never fails
-`validate`/`analyze`/`build`. The tier is reserved for rules whose verdict depends
-on something outside the campaign — `DW0330`, where how much text fits depends on
-the player's window size and GUI scale; `DW0359`'s crowding tier, where whether a
-neighbouring body shadows an affordance depends on the approach angle a player
-takes; `DW0451`, where how far a mob model renders past its hitbox is client
-geometry the compiler has no data for; `DW0489`'s barks tier, where two bodies
-really are ambiguous but the campaign has declared that neither right-click
-carries a consequence — or on authorial judgement the compiler
-may measure but must not overrule (`DW0351`, `DW0353`, `DW0354`'s decoration
-tier, `DW0379`, `DW0380`, `DW0453`, where a one-block course of a wall line may
-be a decorative kerb, a deliberate stile or an enclosure that was meant to hold,
-`DW0498`, where a pool repeating an anchored piece
-is a legal shape shipping content relies on, and `DW0889`, where an anchor
-carried only by a pool's filler pieces is one the draw may well seat and
-shipping content does rest on).
+**The outcome is the kind's** (spec-0151 §7, §5 below). `delvec` exits non-zero
+only on a finding that refuses, and a finding refuses when its code's kind is
+not `report`, or when it is a `report` whose intent the campaign declares in
+`world.intents`. Every other finding reports: it is printed (`[warning]`) and,
+in a proven build, is a row of `validation/craft-report.json`, and it never
+fails `validate`/`analyze`/`build`. No raising site chooses a severity.
 
 ---
 
@@ -639,6 +629,7 @@ Envelope (every stage): `{ dsl_version, campaign_id, stage, content }`,
 | `boundary {margin?,message?,returns?}` (opt) | spec-0013: declares a **derived** playable region (union of final placed-piece AABBs, inflated horizontally by `margin` (`0..=64`, default 16; else `DW0321`), unbounded up, floor = lowest placed block − 8). A 1s clock returns any player outside it to the last checkpoint (`dw:cp`) with an actionbar `message` (l10n `world.boundary.message`, English default when absent) + a soft sound; no damage, no item loss. The clock skips a player watching a cutscene (`dw_cutscene`) and a creator flying with the overlay's free camera (`dw_free`). `returns: false` (spec-0092 §10, default `true`) keeps the region and emits no clock: the creator's switch for a world nobody can leave, legal only where the build proves no body walks out of the region or into the open sea (`DW0960`). `horizon:"ocean"` without a `boundary` = `DW0320`. | 0.6 |
 | `textures[] {id,replaces,license}` (opt) | spec-0084: the vanilla textures this delve replaces. Each row names one texture the pinned client ships (`replaces`, a `minecraft:` resource location without `textures/` and `.png`, resolved against the census `crates/delvec/data/textures-1.21.11.json`) and the campaign's image for it, `textures/<id>.png` (with an optional `textures/<id>.png.mcmeta` animation sidecar), under a `license` recorded in `LicenseEvidence` — the catalog card's shape, `delvewright_dsl::license`. The build copies the bytes verbatim into `resourcepack.zip` at `assets/minecraft/textures/<path>.png` (and `.png.mcmeta`), through `emit`'s one pack funnel; the files are manifest inputs. Refusals: `DW0190` (id malformed or duplicated), `DW0939` (a path off the census, or two rows replacing one texture), `DW0940` (not an image that texture can be replaced by), `DW0741` (the licence), `DW0309` (no file), and — where the replaced texture is one a humanoid entity model is drawn with in the model-part table — `DW0978` (paint no box of that model samples) and `DW0979` (paint only on faces nobody standing level with it sees) — all at `delvec validate`, and again at build over the same bytes. See [A delve wears its own textures](#a-delve-wears-its-own-textures) and [a sheet is drawn to its own model's boxes](delvec/compiler/skinparts.md#dw0978dw0979dw0980--a-sheet-is-drawn-to-its-own-models-boxes-compilerskinparts--dslnpc-error). | 0.35 |
 | `require_resource_pack` (opt, bool) | spec-0084 §11: `true` writes `require-resource-pack=true` into `server/server.properties` (absent/`false` writes nothing, so a campaign that does not declare it is byte-identical). Every server honours the file: the playtest server copies it, and the delve image's entrypoint exports itzg's `RESOURCE_PACK_ENFORCE=TRUE` from it unless the operator named `RESOURCE_PACK_ENFORCE`, which is obeyed in either direction. A player who declines a required pack is disconnected by the server. | 0.35 |
+| `intents` (opt) | spec-0151 §8: the members of the engine's vocabulary of intents (`delvewright_dsl::Intent`, kebab-case: `play-in-light`, `tasks-findable`, …) the campaign declares. A finding under a `report` code naming a declared intent refuses; one naming an undeclared intent is a row of `validation/craft-report.json`. Absent or empty: every such finding reports. A declared intent whose checks judge zero objects passes and the build prints its zero. A new campaign is handed `play-in-light` and `tasks-findable` (`Intent::handed_by_default`) | 0.94 |
 | `test_level` (opt, bool) | spec-0122 §7.2: `true` declares a **test level** — a level built to try something, with no approved design record. Written to `manifest.json` as `test_level: true`; absent/`false` writes nothing, and nothing emitted moves either way. A test level's `design/cameras.json` rows may omit `answers` and name what they frame in `note` (each then states its own `sky`); `delvec cameras` draws the record with no `design.json`, and a camera with no `answers` on any other campaign is `DW0721`. A test level that also carries `design.json` is `DW1061` (validation tier): a level with an approved design is not a test level. `tools/creator/staging-gate.py` measures the design-record rows (`drill3-01`, `drill3-03`) zero over a test level, as over every campaign carrying no design record, and refuses a source and a build that disagree about the key. | 0.63 |
 
 #### Celestial time (spec-0081)
@@ -7166,9 +7157,49 @@ no list beside the declarations, and no code without its kind.
 A code with two arms of different kinds is two codes. `Intent` is the closed
 vocabulary of intents (spec-0151 §8): each variant states one property in one
 family of craft (`Intent::family`, `Intent::property`), and `Intent::ALL` lists them.
-A diagnostic's severity is still chosen at each raising site; computing it from
-the kind is the next step of spec-0151, and the kinds are declared first so that
-step changes no code's meaning. `delvec codes` prints the registry, sorted by
+
+**The outcome is computed** (spec-0151 §7). No raising site chooses a severity:
+every diagnostic type (`delvewright_dsl::Diagnostic`, and the bare verbs'
+`schem::diag`, `admit::diag`, `compiler::view::diag`) has one constructor,
+`Diagnostic::new(code, …)`, and its severity is its code's kind's — `error` for
+every kind but `report`, `warning` for a `report`. The one input is the
+campaign's declared intents (`world.intents`, §2): `Diagnostic::under` and
+`under_intents` raise a `report` whose intent is declared to an `error`. They
+are applied where findings are judged: at the end of
+`dsl::validate_campaign_with_enchantments`, over the compiler's validation
+funnel (`cli::campaign`), at the end of `analyze_campaign`, over the design
+record's answers, and on the bench — `check::Checks::under` takes the intents,
+and `Checks::run` computes each check's outcome: a refusal under a `report`
+code whose intent is not declared becomes a row and the build goes on (the
+check stops at it, so a check that returns at its first finding reports one),
+and a finding that refuses under the declared intents is the build's refusal.
+The exit tiers are unchanged; a run's exit status is set by refusals alone.
+`--json` prints each diagnostic as `{code, severity, kind, claim|intent,
+outcome, stage, path, message}`, `outcome` being `refuses` or `reports`; a
+refusal printed as text ends `[refuses: <kind>]`.
+
+**The craft report** (spec-0151 §9, `compiler::craft`). Every proven build
+writes `validation/craft-report.json` (`format` 1): `intents`, one entry for
+each member of the vocabulary — `intent`, `property`, `declared`, `codes`,
+`judged` (the objects its codes' checks stated they judged, summed),
+`codes_stating_no_count`, `reports` — and `reports`, one row a finding that
+reported (`code`, `intent`, `at`, `message`), in the order the phases raised
+them: validation, analysis, the design answers, the bench. It is written with
+zero rows when there are none. After the last check the build prints `intent
+<name>: declared — N object(s) judged` for each declared intent, a zero
+included, and `checks: N on the bench — refused 0; M report(s) under C
+code(s), by intent: <intent> n, …; → validation/craft-report.json`. A check
+on the bench states its count through `Sink::judged(code, n)`, and
+`craft::Craft::judged` takes a count from any phase; a code whose check states
+none is listed under `codes_stating_no_count` and its declared intent's line
+names it.
+
+**What a new campaign is handed.** The intents a player would be stuck or lost
+without (`Intent::handed_by_default`): `play-in-light` and `tasks-findable`.
+The skill writes them into a new campaign's `world.json`; looks, tuning and
+prose are not handed.
+
+`delvec codes` prints the registry, sorted by
 code, one JSON object per line:
 
 ```
@@ -7314,7 +7345,7 @@ this doc is current behavior).
 | Visual authoring loop: `delvec frames --campaign` + `delvec blocking-chart`, the frame manifest and cutaway floor plans (§7) | spec-0015 |
 | Review frames drawn in-process by Lumenwright from the worlds the build writes, the placements ledger, cutscene frames, `DW1039`/`DW1040` (§4, §7) | spec-0112 |
 | Souls-mode timed gates: stage-5 `timed_gates[]`, the two-function schedule clock, `DW0377`/`DW0378` (≥20% of cycle) (v0.6) | spec-0016 §4 |
-| Hazard observability: every `timed-gate` span and `volley` kill zone needs a watch cell — standoff, pre-commit reachability, sightline (`DW0388`; error for a bonfire campaign, warning otherwise) | spec-0016 §4 addendum |
+| Hazard observability: every `timed-gate` span and `volley` kill zone needs a watch cell — standoff, pre-commit reachability, sightline (`DW0388`, of the protection kind: it refuses in every campaign) | spec-0016 §4 addendum |
 | Timed-gate `disarm`: the hazard ladder's third rung — a jam lever that stops the clock with the gate resting open, permanently (`DW0377` structural, `DW0389` no re-arm, `DW0393` reachable while shut; its `prop` a real block, spec-0117) | spec-0016 §4 |
 | Timed-gate `crush`: the closing edge kills players caught in the region, by command (default off, byte-identical when unset) | spec-0016 §4 addendum |
 | The pressable class: every interaction point is a real block, boxed where the game would act or report nothing, and answers every press in every state; `DW1051`/`DW1052`/`DW1059`/`DW0429` | spec-0117 |

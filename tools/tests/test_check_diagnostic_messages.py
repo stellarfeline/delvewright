@@ -183,7 +183,7 @@ def test_a_new_message_with_a_hole_reds_the_gate(gate, capsys):
         gate,
         "dsl",
         'fn f(d: &mut Vec<u8>) {\n'
-        '    d.push(Diagnostic::error(\n'
+        '    d.push(Diagnostic::new(\n'
         '        codes::ID_SYNTAX,\n'
         '        "quests",\n'
         '        format!("/content/quests/{i}/id"),\n'
@@ -217,7 +217,7 @@ def test_an_unrenderable_expression_is_named_not_skipped(gate, capsys):
         gate,
         "dsl",
         'fn f(msg: String) {\n'
-        '    d.push(Diagnostic::error(codes::X, "quests", path, msg));\n'
+        '    d.push(Diagnostic::new(codes::X, "quests", path, msg));\n'
         '    eprintln!("a whole sentence with nothing wrong with it");\n'
         '}\n',
     )
@@ -248,7 +248,7 @@ def test_a_message_assembled_into_a_local_is_reached(gate, capsys):
         "dsl",
         'fn f() {\n'
         '    let msg = format!("the flag `{}` is set by no  effect", id);\n'
-        '    d.push(Diagnostic::error(codes::X, "quests", path, msg));\n'
+        '    d.push(Diagnostic::new(codes::X, "quests", path, msg));\n'
         '}\n',
     )
     assert gate.main() == 1
@@ -260,7 +260,7 @@ def test_a_forwarded_message_is_counted_not_reported_as_unreachable(gate, capsys
         gate,
         "dsl",
         'fn f(e: E) {\n'
-        '    d.push(Diagnostic::error(codes::X, "quests", path, e.message));\n'
+        '    d.push(Diagnostic::new(codes::X, "quests", path, e.message));\n'
         '    eprintln!("a whole sentence with nothing wrong with it");\n'
         '}\n',
     )

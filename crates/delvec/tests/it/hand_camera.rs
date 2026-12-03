@@ -412,6 +412,15 @@ fn the_build_proves_every_showcase_camera_photographs_the_scene() {
             "hero", "hand", sky, 0.0, -45.0
         )])),
     );
+    let n = common::outcome::outcome_by_kind(
+        &camp,
+        &common::prefabs_dir(),
+        "shots-read",
+        "DW0724",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0724"),
+    );
+    println!("DW0724 outcome: {n} player file(s) compared");
+    common::outcome::declare_intents(&camp, &["shots-read"]);
     let (code, out, _) = build("sky", &camp);
     assert_eq!(code, 3, "{out}");
     assert!(

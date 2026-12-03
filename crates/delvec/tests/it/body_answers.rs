@@ -191,6 +191,14 @@ fn dims(line: &str) -> (f64, f64) {
 
 #[test]
 fn a_statue_in_reach_with_no_line_is_dw1055_naming_body_kind_station_stance_and_key() {
+    let n = common::outcome::outcome_of(
+        &campaign(&raw(vec![statue()])),
+        &common::prefabs_dir(),
+        "harmless-bodies-speak",
+        "DW1055",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw1055"),
+    );
+    println!("DW1055 outcome: {n} player file(s) compared");
     let (code, msg) = refusal_under(
         &campaign(&raw(vec![statue()])),
         delvewright_dsl::Intent::HarmlessBodiesSpeak,

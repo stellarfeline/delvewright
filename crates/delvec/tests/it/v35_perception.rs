@@ -919,6 +919,14 @@ fn a_sight_grant_that_ends_under_a_camera_is_dw0944() {
         let c = at_talk(vec![sight_timeline(s)]);
         assert_eq!(has(&c, "DW0944"), red, "{s} s: {:#?}", codes(&c));
     }
+    let n = common::outcome::outcome_of(
+        &at_talk(vec![sight_timeline(3)]),
+        &common::prefabs_dir(),
+        "shots-read",
+        "DW0944",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0944"),
+    );
+    println!("DW0944 outcome: {n} player file(s) compared");
     // Undeclared, the same grant is a report (spec-0151 §7).
     let undeclared = validate_campaign_with(
         &at_talk(vec![sight_timeline(3)]),

@@ -148,3 +148,45 @@ pub fn outcome_by_kind(
     }
     a.len()
 }
+
+/// Write `campaign`'s stage documents into `dir`, as `delvec build` reads
+/// them: each document serialized as it parsed.
+pub fn write_campaign(campaign: &delvewright_dsl::Campaign, dir: &Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    let put = |name: &str, v: serde_json::Value| {
+        std::fs::write(
+            dir.join(name),
+            delvewright_dsl::to_canonical_string(&v).expect("a document serializes"),
+        )
+        .unwrap();
+    };
+    put("world.json", json(&campaign.world));
+    put("npcs.json", json(&campaign.npcs));
+    put("classes.json", json(&campaign.classes));
+    put("quest-plan.json", json(&campaign.quest_plan));
+    put("quests.json", json(&campaign.quests));
+    put("dialogue.json", json(&campaign.dialogue));
+    if let Some(e) = &campaign.world_edits {
+        put("world-edits.json", json(e));
+    }
+}
+
+/// A stage document as JSON.
+fn json<T: serde::Serialize>(v: &T) -> serde_json::Value {
+    serde_json::to_value(v).expect("a document serializes")
+}
+
+/// [`outcome_by_kind`] over a campaign made in process: written to
+/// `scratch/campaign` first.
+pub fn outcome_of(
+    campaign: &delvewright_dsl::Campaign,
+    prefabs: &Path,
+    intent: &str,
+    code: &str,
+    scratch: &Path,
+) -> usize {
+    let dir = scratch.with_extension("campaign");
+    let _ = std::fs::remove_dir_all(&dir);
+    write_campaign(campaign, &dir);
+    outcome_by_kind(&dir, prefabs, intent, code, scratch)
+}

@@ -781,7 +781,10 @@ fn the_body_builds_lit_by_its_own_lights_and_dark_without_them() {
     let (code, said) = carcass_campaign("dark", &dark);
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("DW0210 [warning]"), "{said}");
-    assert!(said.contains("by intent: play-in-light 1"), "{said}");
+    assert!(
+        said.contains("checks: ") && said.contains("play-in-light 1"),
+        "{said}"
+    );
 }
 
 #[test]

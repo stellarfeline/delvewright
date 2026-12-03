@@ -193,6 +193,14 @@ fn a_class_watched_keeper_with_its_back_to_the_approach_is_refused() {
 /// goes on and the finding is `DW1025`'s.
 #[test]
 fn an_undeclared_cast_faces_party_reports_the_back_turned_keeper() {
+    let n = common::outcome::outcome_of(
+        &campaign(class_watch()),
+        &prefabs("east"),
+        "cast-faces-party",
+        "DW1025",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw1025"),
+    );
+    println!("DW1025 outcome: {n} player file(s) compared");
     let findings = build_as(&campaign(class_watch()), "east").expect("the build goes on");
     let f = findings
         .iter()

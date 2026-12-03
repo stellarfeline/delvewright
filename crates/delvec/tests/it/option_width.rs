@@ -136,6 +136,14 @@ fn overlong_english_label_is_dw0331_error() {
         &dialogue_doc("I don't know — are you sure there isn't another way out of the cave?"),
         None,
     );
+    let n = common::outcome::outcome_of(
+        &c,
+        &common::prefabs_dir(),
+        "text-fits",
+        "DW0331",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0331"),
+    );
+    println!("DW0331 outcome: {n} player file(s) compared");
     let d = textfit::check_option_labels(&c, &BTreeMap::new());
     assert!(
         d.iter()

@@ -67,6 +67,14 @@ fn a_question_that_closes_the_dialog_is_dw0981() {
     let c = with_dialogue(|d| {
         option(d, 0, 1)["label"] = "Will you open the door?".into();
     });
+    let n = common::outcome::outcome_of(
+        &c,
+        &common::prefabs_dir(),
+        "dialogue-answers",
+        "DW0981",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0981"),
+    );
+    println!("DW0981 outcome: {n} player file(s) compared");
     let d = telling::check_questions(&c, &BTreeMap::new());
     assert_eq!(d.len(), 1, "{d:#?}");
     assert_eq!(d[0].code, "DW0981");
@@ -132,6 +140,14 @@ fn a_name_shown_only_as_a_label_is_dw0982() {
     let c = with_dialogue(|d| {
         option(d, 0, 1)["label"] = "Open the keep, please.".into();
     });
+    let n = common::outcome::outcome_of(
+        &c,
+        &common::prefabs_dir(),
+        "names-introduced",
+        "DW0982",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0982"),
+    );
+    println!("DW0982 outcome: {n} player file(s) compared");
     let (d, bind) = telling::check_names_told_bound(&c);
     assert_eq!(d.len(), 1, "{d:#?}");
     assert_eq!(d[0].code, "DW0982");
@@ -238,6 +254,14 @@ fn with_wave(rows: &[(&str, u32, Option<&str>)], actor: Option<&str>) -> Campaig
 #[test]
 fn a_name_tag_on_a_crowd_is_dw0983() {
     let c = with_wave(&[("minecraft:zombie", 3, Some("The Watch"))], None);
+    let n = common::outcome::outcome_of(
+        &c,
+        &common::prefabs_dir(),
+        "names-introduced",
+        "DW0983",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0983"),
+    );
+    println!("DW0983 outcome: {n} player file(s) compared");
     let (d, bind) = telling::check_name_tags(&c);
     assert_eq!(d.len(), 1, "{d:#?}");
     assert_eq!(d[0].code, "DW0983");

@@ -5574,6 +5574,14 @@ fn narrowed_by_the_run(tag: &str, at: i64, cell_opening: Option<serde_json::Valu
 fn dw1057_moving_the_structure_out_of_the_ways_columns_makes_it_whole() {
     let prefabs = tmp("dw1057-move-prefabs");
     let camp = narrowed_by_the_run("dw1057-move-red", 14, None);
+    let n = common::outcome::outcome_by_kind(
+        &camp,
+        &prefabs,
+        "ways-full-width",
+        "DW1057",
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw1057"),
+    );
+    println!("DW1057 outcome: {n} player file(s) compared");
     common::outcome::declare_intents(&camp, &["ways-full-width"]);
     let (code, before) = build("dw1057-move-red", &camp, &prefabs);
     assert_eq!(code, 3, "{before}");

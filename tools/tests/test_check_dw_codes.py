@@ -502,7 +502,7 @@ def test_an_ambiguous_constant_name_is_matched_through_its_path(gate):
         gate,
         "dsl",
         "validate.rs",
-        'let d = Diagnostic::error(codes::OTHER, "Split the pool: give the campaign a `prefab` it can place");\n',
+        'let d = Diagnostic::new(codes::OTHER, "Split the pool: give the campaign a `prefab` it can place");\n',
     )
     assert gate.ambiguous_code_names({"DSL_VERSION", "OTHER"}) == set()
     assert set(gate.codes_that_prescribe_a_move()) == {"DW0855"}
@@ -531,7 +531,7 @@ def test_the_qualifier_is_not_applied_to_an_unambiguous_name(gate):
         gate,
         "dsl",
         "validate.rs",
-        'let d = Diagnostic::error(LONE, "Split the pool: give the campaign a `prefab` it can place");\n',
+        'let d = Diagnostic::new(LONE, "Split the pool: give the campaign a `prefab` it can place");\n',
     )
     assert gate.ambiguous_code_names({"LONE"}) == set()
     assert set(gate.codes_that_prescribe_a_move()) == {"DW0855"}

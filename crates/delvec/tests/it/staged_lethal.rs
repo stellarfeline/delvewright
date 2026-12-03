@@ -962,17 +962,9 @@ fn a_wave_that_can_drop_into_a_staged_pit_is_dw0922_as_live() {
         .talk(spawn)
         .exit(SET_FLAG)
         .extra(wave);
-    // `DW0922` reports under `fights-land` (spec-0151 §7): the campaign ships
-    // with a row undeclared, and is refused declared.
-    let (dir, lib) = case.write("wave-outcome");
-    let n = common::outcome::outcome_by_kind(
-        &dir,
-        &lib,
-        "fights-land",
-        "DW0922",
-        &dir.with_extension("outcome"),
-    );
-    println!("DW0922 outcome: {n} player file(s) compared");
+    // `DW0922` reports under `fights-land` (spec-0151 §7), so it refuses
+    // here declared. (Undeclared, this world is refused further on by
+    // `DW0921`: the pit a wave drops into is a place a body cannot leave.)
     let (dir, lib) = case.write("wave");
     common::outcome::declare_intents(&dir, &["fights-land"]);
     let (code, msg) = match try_build(&dir, &lib) {
