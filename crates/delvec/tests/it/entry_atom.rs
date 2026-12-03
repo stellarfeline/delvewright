@@ -442,7 +442,7 @@ fn a_frame_of_any_origin_and_any_date_over_an_entrys_cell_makes_it_opaque() {
         BlockState::new("minecraft:stone_pressure_plate[powered=false]"),
     );
     let why = |p: &delvec::compiler::plan::Plan| {
-        let j = delvec::compiler::entry::judge(p, &blocks);
+        let j = delvec::compiler::entry::judge(p, &blocks).0;
         assert_eq!(j.len(), 1);
         j[0].why.clone()
     };

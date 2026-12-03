@@ -289,17 +289,18 @@ pub(crate) fn earliest_reaching_config(
     })
 }
 
-/// **Fix every checkpoint's seat for the emitter** ([`Plan::fix_seats`]) from
-/// the build's final world, refusing a checkpoint with none (`DW0316`) before
-/// anything reads its seat.
-pub fn fix_seats(plan: &Plan, world: &World) -> Result<(), Failure> {
-    for c in &plan.checkpoints {
-        if world.rest_seat_of(c).is_none() {
-            return Err(unseated(&c.anchor, c.at, None));
-        }
-    }
-    plan.fix_seats(world.rest_seats());
-    Ok(())
+/// **Every checkpoint's seat** (spec-0151 §2), derived over the build's final
+/// world for the emitter ([`Plan::with_seats`]): a checkpoint with none is a
+/// shortfall (`DW0316`), refused by the build's check before anything reads
+/// its seat.
+pub fn seats(plan: &Plan, world: &World) -> crate::compiler::check::Derived<Vec<Option<[i32; 3]>>> {
+    let short: Vec<Failure> = plan
+        .checkpoints
+        .iter()
+        .filter(|c| world.rest_seat_of(c).is_none())
+        .map(|c| unseated(&c.anchor, c.at, None))
+        .collect();
+    crate::compiler::check::Derived::with_short(world.rest_seats(), short)
 }
 
 /// `DW0316`: checkpoint `anchor`, whose rest object is at `at`, has no safe

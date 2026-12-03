@@ -768,7 +768,11 @@ fn signposts(name: &str, mut quests: Value) -> (promise::ActBinding, Result<(), 
     let prefabs = PrefabRegistry::load_dir(&common::prefabs_dir()).unwrap();
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");
     let world = delvec::compiler::nav::World::from_solid_cells(Default::default());
-    let (b, v) = promise::check_acts_found(&plan, &world);
+    let (b, v) = promise::check_acts_found(
+        &plan,
+        &world,
+        &delvec::compiler::acts::walks(&plan, &Default::default()),
+    );
     let v = match v.first() {
         None => Ok(()),
         Some(f) => Err(format!("{}: {}", f.code, f.message)),

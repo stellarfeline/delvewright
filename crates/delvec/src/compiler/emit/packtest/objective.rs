@@ -1533,7 +1533,7 @@ fn when_template(
         .unwrap_or((None, None));
     let stand = plan
         .act_stances
-        .get()
+        .as_ref()
         .and_then(|m| m.get(id))
         .copied()
         .or(pos);
@@ -1751,7 +1751,7 @@ pub(super) fn emit_condition_packtests(plan: &Plan, out: &mut BuildOutput) {
         };
         let stand = plan
             .act_stances
-            .get()
+            .as_ref()
             .and_then(|m| {
                 m.iter()
                     .find(|(id, _)| waits_here(id.as_str()))

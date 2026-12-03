@@ -59,7 +59,7 @@ pub(super) const TPP_SEAT: &str = "dw.tpp";
 pub(super) const TPP_KEEP_FN: &str = "tpp_keep";
 
 /// **A party carry's seats**, as the build fixed them
-/// ([`crate::compiler::nav::fix_party_seats`]).
+/// ([`crate::compiler::nav::party_seats`]).
 ///
 /// # Panics
 ///
@@ -68,7 +68,7 @@ pub(super) const TPP_KEEP_FN: &str = "tpp_keep";
 /// anything is emitted, so either is a compiler defect.
 pub(super) fn party_seats<'p>(plan: &'p Plan<'_>, to: [i32; 3]) -> &'p [[i32; 3]] {
     plan.party_seats
-        .get()
+        .as_ref()
         .and_then(|m| m.get(&to))
         .map(Vec::as_slice)
         .unwrap_or_else(|| {

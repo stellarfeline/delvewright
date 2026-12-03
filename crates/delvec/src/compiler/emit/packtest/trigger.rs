@@ -271,7 +271,7 @@ pub(super) fn emit_when_trigger_packtests(plan: &Plan, out: &mut BuildOutput, sk
         };
         let stand = plan
             .act_stances
-            .get()
+            .as_ref()
             .and_then(|m| m.get(t.id.as_str()))
             .copied()
             .or_else(|| place.map(super::objective::place_stand));

@@ -800,6 +800,30 @@ pub struct Expanded {
     pub enchantments: Vec<(String, String)>,
 }
 
+/// **Every file of a campaign's `content/` as it ships** (spec-0144 §2;
+/// spec-0151 §2): `(path in the tree, bytes)`, each name replaced by its
+/// expansion in `plan`'s world — the bytes [`ship`] writes. A derivation: a
+/// file that cannot ship, a name that does not resolve and a path the emitter
+/// also writes are [`ship`]'s to refuse, never this one's to judge.
+pub fn expansions(plan: &Plan, inputs: &BTreeMap<String, Vec<u8>>) -> Vec<(String, Vec<u8>)> {
+    let content = from_inputs(inputs);
+    let (files, _) = readable(&content);
+    let ns = plan.namespace.clone();
+    files
+        .iter()
+        .map(|f| {
+            let (text, _, _) = named_text(
+                f,
+                |k, id| names::expand(plan, k, id),
+                &mut BTreeMap::new(),
+                &mut Vec::new(),
+                |_, _| String::new(),
+            );
+            (f.ships_at(&ns), text.into_bytes())
+        })
+        .collect()
+}
+
 /// **Read `content`'s functions and their doors at the build**, each name
 /// replaced by its expansion in `plan`'s world. A name that does not resolve
 /// is left as written: its refusal is the judgement's.

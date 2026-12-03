@@ -545,8 +545,9 @@ pub fn unseen(
 pub fn check_acts_found(
     plan: &crate::compiler::plan::Plan,
     world: &crate::compiler::nav::World,
+    walks: &crate::compiler::acts::ActWalks,
 ) -> (ActBinding, Vec<crate::compiler::failure::Failure>) {
-    judge_acts(plan, world, crate::compiler::acts::walks(plan))
+    judge_acts(plan, world, walks)
 }
 
 /// [`check_acts_found`] over the walks it is handed — the plan's own, or a

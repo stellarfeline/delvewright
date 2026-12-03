@@ -832,6 +832,18 @@ fn validate_loaded_with(
 /// decide with certainty (e.g. `DW0330`, where the true limit depends on the
 /// player's window size and GUI scale), so failing on them would dress a judgement
 /// call as a fact. Every `Severity::Error` still exits non-zero exactly as before.
+/// Whether `diags` holds an error of the validity kind: a document the build
+/// has nothing to derive from (spec-0151 §3).
+pub(crate) fn has_validity_error(diags: &[Diagnostic]) -> bool {
+    let declared = delvewright_dsl::diagnostic::declared();
+    diags.iter().any(|d| {
+        d.severity == delvewright_dsl::Severity::Error
+            && declared.iter().any(|c| {
+                c.code == d.code && matches!(c.kind, delvewright_dsl::diagnostic::Kind::Validity)
+            })
+    })
+}
+
 pub(crate) fn has_error(diags: &[Diagnostic]) -> bool {
     diags
         .iter()
@@ -1066,8 +1078,8 @@ pub(crate) fn read_structures_over(
 /// exactly that file: *a tree with no manifest has no identity and therefore
 /// cannot be admitted at all*.
 enum BuildKind<'a> {
-    /// The build as it ships.
-    Ship(&'a Path),
+    /// The build as it ships, or a look at it (spec-0151 §4).
+    Ship(&'a Path, emit::Mode),
     /// The derivation asked for a named defect, so its observer can be watched.
     Demonstrate(Knob, Perturb),
     /// The build, of which only the load world (`validation/worlds/at-load`)
@@ -1075,16 +1087,23 @@ enum BuildKind<'a> {
     LoadWorld(&'a Path),
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_build(
     campaign_dir: &Path,
     out: Option<&Path>,
     perturb: &[Knob],
     perturb_place: Option<&str>,
+    look: bool,
     prefabs_dir: &Path,
     lang: &str,
     json: bool,
 ) -> ExitCode {
-    let kind = match resolve_build_kind(out, perturb, perturb_place) {
+    let mode = if look {
+        emit::Mode::Look
+    } else {
+        emit::Mode::Proven
+    };
+    let kind = match resolve_build_kind(out, perturb, perturb_place, mode) {
         Ok(k) => k,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -1123,7 +1142,11 @@ fn build_as(
         Ok(v) => v,
         Err(code) => return ExitCode::from(code),
     };
-    if has_error(&v.diags) {
+    let look = matches!(kind, BuildKind::Ship(_, emit::Mode::Look));
+    // A look stops at a document it has nothing to derive from — a finding
+    // of the validity kind (spec-0151 §3) — and judges nothing else: every
+    // other finding is a check's, and a look runs none.
+    if (look && has_validity_error(&v.diags)) || (!look && has_error(&v.diags)) {
         return ExitCode::from(1);
     }
     let Validated {
@@ -1133,10 +1156,12 @@ fn build_as(
         sidecars,
         ..
     } = v;
-    let adiags = analyze_campaign(&campaign, &prefabs);
-    if !adiags.is_empty() {
-        print_diags(&adiags, json);
-        return ExitCode::from(2);
+    if !look {
+        let adiags = analyze_campaign(&campaign, &prefabs);
+        if !adiags.is_empty() {
+            print_diags(&adiags, json);
+            return ExitCode::from(2);
+        }
     }
 
     // **Every approved picture is answered** (`DW0900`, spec-0070), and the
@@ -1231,7 +1256,7 @@ fn build_as(
     // a literal — so a build with no `--perturb` reaches the derivation through
     // exactly the code path it always did.
     let built = match &kind {
-        BuildKind::Ship(_) | BuildKind::LoadWorld(_) => Plan::build(&campaign, &prefabs),
+        BuildKind::Ship(..) | BuildKind::LoadWorld(_) => Plan::build(&campaign, &prefabs),
         BuildKind::Demonstrate(knob, p) => {
             eprintln!(
                 "perturbed build: the derivation is asked for `{}` ({}{}); the observer this \
@@ -1272,7 +1297,11 @@ fn build_as(
 
     let tree = CommandTree::v1_21_11();
     delvec::compiler::notes::mark("validated, analysed, planned: emit starts");
-    let output = match emit::build_with_warnings(
+    let mode = match &kind {
+        BuildKind::Ship(_, m) => *m,
+        _ => emit::Mode::Proven,
+    };
+    let output = match emit::build_as(
         &plan,
         &loaded.inputs,
         &structures,
@@ -1280,6 +1309,7 @@ fn build_as(
         &prefabs,
         build_lang,
         &skins,
+        mode,
     ) {
         Ok((o, warnings)) => {
             delvec::compiler::notes::mark("emit returned");
@@ -1340,7 +1370,7 @@ fn build_as(
     // carries no path, so this is a statement about what did not happen rather
     // than a decision not to do it.
     let out = match kind {
-        BuildKind::Ship(out) => out,
+        BuildKind::Ship(out, _) => out,
         BuildKind::LoadWorld(dir) => return write_load_world(&output, dir, json),
         BuildKind::Demonstrate(knob, p) => {
             eprintln!(
@@ -1449,7 +1479,13 @@ fn resolve_build_kind<'a>(
     out: Option<&'a Path>,
     perturb: &[Knob],
     place: Option<&str>,
+    mode: emit::Mode,
 ) -> Result<BuildKind<'a>, String> {
+    if mode == emit::Mode::Look && !perturb.is_empty() {
+        return Err(
+            "`--look` runs no check, and `--perturb` exists to watch one refuse".to_string(),
+        );
+    }
     let knob = match perturb {
         [] => {
             let out = out.ok_or_else(|| {
@@ -1462,7 +1498,7 @@ fn resolve_build_kind<'a>(
                         .to_string(),
                 );
             }
-            return Ok(BuildKind::Ship(out));
+            return Ok(BuildKind::Ship(out, mode));
         }
         [one] => *one,
         many => {

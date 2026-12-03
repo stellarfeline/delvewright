@@ -295,41 +295,55 @@ fn distance(cell: [i32; 3], target: [i32; 3]) -> f64 {
         .sqrt()
 }
 
-/// **Every shot's stance, fixed once per plan** (spec-0134 §2), and every
-/// area `interact`'s ([`super::fix_area_clicks`]): the first
-/// proof over a world that asks — the route proof's legs, the relight pass's
-/// required cells, the shot proof — chooses each `shot` trigger's
+/// **Every shot's stance, and every area `interact`'s click** (spec-0134 §2),
+/// derived over `world` (spec-0151 §2: a derivation's result, carried by the
+/// plan it makes, [`Plan::with_stances`]): each `shot` trigger's
 /// [`shot_stance`] over that world's [`stance_walk`], and every later reader
 /// (the legs, the export's `stand`, the binding) reads the same cells. A
 /// target with no stance is left out, for `DW1091` to name.
+pub fn stances(
+    plan: &Plan,
+    world: &World,
+) -> (
+    std::collections::BTreeMap<String, [i32; 3]>,
+    std::collections::BTreeMap<String, super::AreaClick>,
+) {
+    let clicks = super::area::clicks(plan, world);
+    // An area `interact` is used from its own stance (`nav::area`).
+    let mut m: std::collections::BTreeMap<String, [i32; 3]> = clicks
+        .iter()
+        .map(|(id, c)| (id.clone(), c.stance))
+        .collect();
+    // A `shot` trigger is loosed from a stance chosen by the one rule an
+    // act at a block is placed by ([`act_stance`]), in path order, each
+    // leg starting where the one before it ended.
+    let shots = shot_trigger_stances(plan, world, &m);
+    m.extend(shots);
+    // A `when` with a place is waited on from a standable cell of the box
+    // its places share (spec-0145 §5.2), chosen in the world the leg to
+    // it is walked in.
+    let whens = when_stances(plan, world, &m);
+    m.extend(whens);
+    // spec-0148 §7.2: each block a `when` step sets by a use or a shot
+    // is set from a stance of its own, except a value that lapses where
+    // the step has a stand: that one is pressed from the stand.
+    let entries = entry_stances(plan, world, &m);
+    m.extend(entries);
+    (m, clicks)
+}
+
+/// **The stances a reader of `plan` over `world` reads**: the plan's own, once
+/// the build derived them ([`stances`]); derived over `world` otherwise, for a
+/// reader handed a plan the build never derived them for (a view, an edit
+/// batch's re-check).
 pub fn fix_stances<'p>(
     plan: &'p Plan,
     world: &World,
-) -> &'p std::collections::BTreeMap<String, [i32; 3]> {
-    plan.act_stances.get_or_init(|| {
-        // An area `interact` is used from its own stance (`nav::area`).
-        let mut m: std::collections::BTreeMap<String, [i32; 3]> =
-            super::fix_area_clicks(plan, world)
-                .iter()
-                .map(|(id, c)| (id.clone(), c.stance))
-                .collect();
-        // A `shot` trigger is loosed from a stance chosen by the one rule an
-        // act at a block is placed by ([`act_stance`]), in path order, each
-        // leg starting where the one before it ended.
-        let shots = shot_trigger_stances(plan, world, &m);
-        m.extend(shots);
-        // A `when` with a place is waited on from a standable cell of the box
-        // its places share (spec-0145 §5.2), chosen in the world the leg to
-        // it is walked in.
-        let whens = when_stances(plan, world, &m);
-        m.extend(whens);
-        // spec-0148 §7.2: each block a `when` step sets by a use or a shot
-        // is set from a stance of its own, except a value that lapses where
-        // the step has a stand: that one is pressed from the stand.
-        let entries = entry_stances(plan, world, &m);
-        m.extend(entries);
-        m
-    })
+) -> std::borrow::Cow<'p, std::collections::BTreeMap<String, [i32; 3]>> {
+    match &plan.act_stances {
+        Some(m) => std::borrow::Cow::Borrowed(m),
+        None => std::borrow::Cow::Owned(stances(plan, world).0),
+    }
 }
 
 /// **Where each block a `when` step sets is set from** (spec-0148 §7.2),

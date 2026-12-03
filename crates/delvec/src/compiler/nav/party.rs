@@ -35,6 +35,7 @@ impl World {
     /// them: `to` first, then the nearest safe cells a body on `to` reaches, up
     /// to [`PARTY_SEATS`]. Empty when `to` itself is not a safe seat; shorter
     /// than [`PARTY_SEATS`] when the mark has fewer seats around it.
+    #[allow(clippy::type_complexity)]
     pub fn party_seats(&self, to: [i32; 3]) -> Vec<[i32; 3]> {
         if !self.is_safe_seat(to) {
             return Vec::new();
@@ -69,20 +70,23 @@ impl World {
     }
 }
 
-/// **Fix every party carry's seats for the emitter** ([`Plan::party_seats`])
-/// from the build's final world, refusing a carry without a seat for every
-/// member (`DW1141`). Returns the seats fixed, counted over the distinct marks.
+/// **Every party carry's seats** (spec-0151 §2), derived over the build's
+/// final world for the emitter ([`Plan::with_party_seats`]); `None` when the
+/// campaign carries no party. A carry without a seat for every member is a
+/// shortfall (`DW1141`), its mark holding the seats there are.
 ///
 /// `crossings` are the compiler's own crossings (`emit::teleport::crossings`),
 /// each a party carry onto an area's entry point, as `(entry point, words)`.
-pub fn fix_party_seats(
+#[allow(clippy::type_complexity)]
+pub fn party_seats(
     plan: &Plan,
     world: &World,
     crossings: &[([i32; 3], String)],
-) -> Result<usize, Failure> {
+) -> crate::compiler::check::Derived<Option<std::collections::BTreeMap<[i32; 3], Vec<[i32; 3]>>>> {
     if plan.party_carries.is_empty() && crossings.is_empty() {
-        return Ok(0);
+        return crate::compiler::check::Derived::whole(None);
     }
+    let mut short: Vec<Failure> = Vec::new();
     let shipped = world.seating_world(plan);
     let seating = shipped.as_ref().unwrap_or(world);
     let mut seats: std::collections::BTreeMap<[i32; 3], Vec<[i32; 3]>> =
@@ -94,7 +98,7 @@ pub fn fix_party_seats(
         let s = seating.party_seats(c.to);
         if s.len() < PARTY_SEATS {
             let found = unseated(c.to, &s);
-            return Err(Failure {
+            short.push(Failure {
                 code: DW_PARTY_CARRY_UNSEATED,
                 message: format!(
                     "the party `teleport` at `{}` (fired by {}) puts every member on mark `{}` \
@@ -115,7 +119,7 @@ pub fn fix_party_seats(
         }
         let s = seating.party_seats(*to);
         if s.len() < PARTY_SEATS {
-            return Err(Failure {
+            short.push(Failure {
                 code: DW_PARTY_CARRY_UNSEATED,
                 message: format!(
                     "{words} carries every member present onto the area's entry point at {to:?}, \
@@ -130,9 +134,7 @@ pub fn fix_party_seats(
         }
         seats.insert(*to, s);
     }
-    let n = seats.values().map(Vec::len).sum();
-    let _ = plan.party_seats.set(seats);
-    Ok(n)
+    crate::compiler::check::Derived::with_short(Some(seats), short)
 }
 
 /// What a mark with too few seats has, in words.

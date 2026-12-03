@@ -820,7 +820,7 @@ pub fn judge_reach_completion(
             // The cell the export hands the party to wait on is the cell the
             // walk delivers it to: a stance the leg stops short of sends a
             // body to stand where the story has not opened.
-            match plan.act_stances.get().and_then(|m| m.get(of.id())) {
+            match plan.act_stances.as_ref().and_then(|m| m.get(of.id())) {
                 Some(&at) if at != arrival => {
                     return Err(Failure {
                         code: DW_REACH_UNCOMPLETABLE,

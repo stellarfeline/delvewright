@@ -12,7 +12,7 @@ use crate::common;
 use std::collections::BTreeMap;
 
 use delvec::compiler::commands::CommandTree;
-use delvec::compiler::emit::{self, BuildFailure, BuildOutput};
+use delvec::compiler::emit::{BuildFailure, BuildOutput};
 use delvec::compiler::light;
 use delvec::compiler::load::load_campaign_dir;
 use delvec::compiler::plan::Plan;
@@ -121,7 +121,7 @@ fn build_with_structure(campaign: &Campaign, nbt: Vec<u8>) -> Result<BuildOutput
         }
     }
     let tree = CommandTree::v1_21_11();
-    emit::build(
+    common::build_and_look(
         &plan,
         &load_campaign_dir(&common::hello_world_dir())
             .unwrap()
@@ -156,7 +156,7 @@ fn build_localized(
         }
     }
     let tree = CommandTree::v1_21_11();
-    emit::build(
+    common::build_and_look(
         &plan,
         &load_campaign_dir(&common::hello_world_dir())
             .unwrap()
@@ -189,7 +189,7 @@ fn build(campaign: &Campaign) -> Result<BuildOutput, BuildFailure> {
         }
     }
     let tree = CommandTree::v1_21_11();
-    emit::build(
+    common::build_and_look(
         &plan,
         &load_campaign_dir(&common::hello_world_dir())
             .unwrap()
@@ -766,7 +766,7 @@ fn dw0210_on_a_built_site_plan_leaves_stand_ins_and_names_a_reachable_remedy() {
     c.site_plan.as_mut().unwrap().content.lighting = Some(lit);
     let plan = Plan::build(&c, &prefabs).expect("the blockout fixture plans");
     let tree = CommandTree::v1_21_11();
-    let err = emit::build(
+    let err = common::build_and_look(
         &plan,
         &loaded.inputs,
         &BTreeMap::new(),

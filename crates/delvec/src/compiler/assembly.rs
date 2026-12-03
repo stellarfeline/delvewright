@@ -1795,6 +1795,30 @@ impl AssemblyBinding {
     }
 }
 
+/// **Every locked strike step's plan** (spec-0094; spec-0151 §2): what the
+/// emitter writes for each lock, derived over the walked population `P` by
+/// the one rule the assembly check proves ([`judge`] reads the same plans),
+/// keyed by `(placed assembly, step)`.
+pub fn locks(plan: &Plan<'_>, population: &BTreeSet<[i32; 3]>) -> Locks {
+    let within = |c: [i32; 3]| population.contains(&c);
+    let mut out = Locks::new();
+    for p in placed(plan) {
+        let s = subject(plan, &p);
+        if let Some((arming, steps)) = &s.strikes {
+            let base = rig::facing_angle(s.facing);
+            for st in steps {
+                if let Some(l) = &st.lock {
+                    out.insert(
+                        (p.index, st.index),
+                        lock_plan(s.mark, base, s.rig, l, *arming, &within),
+                    );
+                }
+            }
+        }
+    }
+    out
+}
+
 /// **Judge every assembly in the build** and return what was examined beside
 /// the refusals. `population` is the walked population `P`; `walk` is the
 /// walk relation's region from where the party is put (spec-0113 §4.5), which

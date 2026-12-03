@@ -94,12 +94,12 @@ pub fn prove_plays(
     if debts.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    crate::compiler::nav::shot::fix_stances(plan, world);
+    let st = crate::compiler::nav::shot::fix_stances(plan, world);
     let positions = super::route::walked_positions_of(
         plan.campaign_start().map(|(_, pos)| pos),
         path.steps,
         path.transports,
-        plan.act_stances.get(),
+        Some(&st),
     );
     let standing = click::standing(plan);
     let mut out = Vec::new();

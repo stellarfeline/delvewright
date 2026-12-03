@@ -50,7 +50,7 @@ fn try_build_campaign(dir: &Path) -> Result<BuildOutput, BuildFailure> {
             }
         }
     }
-    emit::build(
+    common::build_and_look(
         &plan,
         &loaded.inputs,
         &structures,
