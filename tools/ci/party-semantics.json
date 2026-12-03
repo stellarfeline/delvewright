@@ -556,8 +556,8 @@
     },
     "Play": {
       "class": "no-runtime",
-      "evidence": "`compiler::play`, `compiler::nav::play`: a play emits nothing into either datapack; the proofs read it, `validation/plays.json` records it, and the exported paths carry it to the bot (spec-0147).",
-      "semantics": "What a player does and what the campaign's own content then holds, stated by the author and proven for the party as one (its `given` is a party gate). What answers at run time is that content, whose own lines say whom they reach."
+      "evidence": "`compiler::play`, `compiler::nav::play`: a play emits nothing into either datapack; the proofs read it, `validation/plays.json` records it, and the exported paths carry it to the bot (spec-0147), whose party run reads each member present after it (`harness/src/party.ts`, spec-0150 §7).",
+      "semantics": "What a player does and what the campaign's own content then holds, stated by the author and proven for the party as one (its `given` is a party gate). One body makes it: under the bot, the walking bot. What answers at run time is that content, whose own lines say whom they reach; what it leaves true for a member who did not make it is declared nowhere, so the party run reports it per member and never judges it."
     },
     "PlayStep": {
       "class": "no-runtime",
