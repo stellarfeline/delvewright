@@ -57,10 +57,11 @@ delvewright_dsl::dw_code! {
 }
 
 /// What the proof examined for one blinding grant.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GrantReach {
     /// The stage document the grant lives in.
-    pub stage: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub stage: crate::compiler::check::statics::Name,
     /// JSON pointer to the grant.
     pub path: String,
     /// The blinding effect id.
@@ -97,7 +98,7 @@ impl GrantReach {
 }
 
 /// What the proof examined over the whole campaign.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BlindReach {
     /// One row per blinding grant, in root-walk order.
     pub grants: Vec<GrantReach>,
@@ -138,7 +139,7 @@ impl BlindReach {
 }
 
 /// Where a nested bundle's audience stands, when it is not its root's answer.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize)]
 enum Seat<'a> {
     /// The root's own answer.
     Root,

@@ -433,6 +433,7 @@ crate::dw_code! {
 }
 
 /// The ids a shot subject may name, by kind (`DW0112`).
+#[derive(serde::Serialize)]
 struct Known<'a> {
     npcs: &'a BTreeSet<&'a str>,
     actors: &'a BTreeSet<&'a str>,

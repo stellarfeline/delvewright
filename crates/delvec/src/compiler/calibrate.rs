@@ -61,7 +61,7 @@ pub const PATCH_VERSION: &str = "0.1.0";
 // ---------------------------------------------------------------------------
 
 /// One resolved anchor from the overlay's `layout.json`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Anchor {
     /// Anchor id (`anchor/…`).
     pub id: String,

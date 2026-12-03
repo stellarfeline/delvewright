@@ -24,7 +24,7 @@ use super::reading::{Target, TargetKind, read_parse};
 use crate::compiler::commands::{CommandTree, Selector};
 
 /// Whether a selector may reach a body the engine owns.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Engine {
     /// It reaches none.
     None,
@@ -35,7 +35,7 @@ pub enum Engine {
 }
 
 /// **Whom a target reaches.**
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct Reach {
     /// Whether it may reach a member of the party.
     pub party: bool,

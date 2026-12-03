@@ -249,7 +249,7 @@ pub struct BodyAnswers {
 /// One press a body can be answered for ([`BodyAnswers`]): the blow or the
 /// touch. The closed set, stated once, so the l10n key, the synthesized trigger
 /// and the criterion that dispatches it are all read off one value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum BodyPress {
     /// A left-click — `struck`.
     Struck,
@@ -323,7 +323,7 @@ impl BodyAnswers {
 /// (`crates/dsl/tests/it/body_skin_sites.rs`). It becomes a member the day the lane
 /// proof reasons about how its bodies move — and it joins here, through this
 /// same type, rather than through a field of its own.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub enum BodyRef<'a> {
     /// A stage-2 NPC, walked by `move-npc`.
     Npc(&'a Npc),

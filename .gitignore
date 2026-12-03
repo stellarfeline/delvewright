@@ -187,3 +187,8 @@ determinism-macos.txt
 gallery/baseline/header.json
 gallery/baseline/manifests.json
 gallery/baseline/delta.json
+# What a build keeps beside the campaign it built (spec-0151 §10.9): the store
+# of proofs, the proof ledger and the reach bank under `<campaign>/.out/`. A
+# test that builds a committed fixture campaign proven leaves one there; it is
+# a cache of one engine's work and never committed.
+.out/

@@ -63,7 +63,7 @@ impl Pursuer {
 }
 
 /// When a lifecycle line of one actor fires on the path.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 enum When {
     /// At the completion (or performance) of this step.
     At(usize),
@@ -714,7 +714,7 @@ pub fn made_key(m: &delvewright_dsl::MadeBody) -> String {
 /// path: from step `from` on (at that step's walk or any later one), and
 /// whether that is exact — the line fires at a performed step's completion and
 /// at no other moment. Only an exact arrival is undone by a later despawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Arrival {
     pub from: usize,
     pub exact: bool,

@@ -173,7 +173,9 @@ pub fn check_collect_attribution(plan: &Plan) -> Result<(usize, usize, usize), F
 pub const OUTSIDE_EVERY_PLACE: &str = "(outside every place)";
 
 /// What a declaration claims a container cell as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum ClaimKind {
     /// A `loot[]` fill.
     Loot,
@@ -196,7 +198,7 @@ impl ClaimKind {
 }
 
 /// One claim a declaration makes on a cell.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Claim {
     /// What kind of claim.
     pub kind: ClaimKind,
@@ -226,13 +228,14 @@ pub const BREWING_BOTTLE_SLOTS: [&str; 3] = ["container.0", "container.1", "cont
 pub const CONTAINER_KIND: &str = "container";
 
 /// One holder of the built world: a container cell or a holder entity.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HolderRow {
     /// The cell (a frame's own cell, a stand's foot cell).
     pub cell: [i32; 3],
     /// The census kind: `container`, `item-frame`, `glow-item-frame` or
     /// `armor-stand`.
-    pub kind: &'static str,
+    #[serde(deserialize_with = "crate::compiler::check::statics::str")]
+    pub kind: crate::compiler::check::statics::Name,
     /// The container's base block id, or the holder entity's type id.
     pub block: String,
     /// The holder's slot vocabulary, in its family's order.
@@ -305,7 +308,7 @@ impl HolderRow {
 }
 
 /// The census of one build.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Census {
     /// Every holder, in cell order (a container before an entity at one cell).
     pub rows: Vec<HolderRow>,
@@ -982,7 +985,7 @@ pub fn anchors_by_cell(
 
 /// A frame's facing, in the game's `Facing` byte (`Direction.get3DDataValue`):
 /// down 0, up 1, north 2, south 3, west 4, east 5.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum FrameFacing {
     /// Hung under a ceiling, facing down.
     Down,
@@ -1074,7 +1077,7 @@ impl FrameFacing {
 }
 
 /// **One holder entity a placed piece carries**, in world space.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PlacedHolder {
     /// The holder kind.
     pub kind: &'static EntityHolderKind,
@@ -1334,7 +1337,7 @@ pub fn collect_slots(
 }
 
 /// One filled slot of an entity holder: what lands there and who put it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct EntityFill {
     /// The slot.
     pub slot: String,
@@ -1346,7 +1349,7 @@ pub struct EntityFill {
 /// **An entity holder with what the engine owns about it**: its tag id, its
 /// fills and who claims it — everything emission, the PackTest and the
 /// critical path read, derived once.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct OwnedHolder {
     /// The placed holder.
     pub holder: PlacedHolder,
@@ -1477,7 +1480,7 @@ pub fn own_holders(plan: &Plan, entities: &[PlacedHolder]) -> Vec<OwnedHolder> {
 // ---------------------------------------------------------------------------
 
 /// What the stance pass found for one holder.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Stance {
     /// The holder's tag id.
     pub id: String,

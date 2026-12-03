@@ -126,7 +126,7 @@ pub fn stream_seed(campaign_seed: u64, name: &str) -> u64 {
 // ---------------------------------------------------------------------------
 
 /// A cardinal yaw rotation, matching vanilla's `template_rotation` argument.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Rotation {
     /// No rotation.
     None,
@@ -196,7 +196,7 @@ impl Rotation {
 }
 
 /// A cardinal facing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Facing {
     /// −z.
     North,
@@ -319,7 +319,7 @@ pub struct PlacedPiece {
 }
 
 /// A wall-fill or air-clear at a socket (emitted into the setup bootstrap).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SealFill {
     /// Inclusive min corner (world).
     pub from: [i32; 3],
@@ -418,6 +418,7 @@ struct OpenSocket {
 }
 
 /// A candidate piece to place: its prefab, size, and connectors.
+#[derive(serde::Serialize)]
 struct Candidate<'a> {
     prefab_id: &'a str,
     size: [i32; 3],

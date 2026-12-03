@@ -419,7 +419,7 @@ impl BodyAnswer<'_> {
 // ---------------------------------------------------------------------------
 
 /// What `DW1055` found, over every body the campaign declares.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AnswerBinding {
     /// `B`: every body declared (the denominator).
     pub bodies: usize,
@@ -447,7 +447,7 @@ pub struct AnswerBinding {
 }
 
 /// What `DW1055` read for one body.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AnswerRow {
     /// The body's id.
     pub id: String,
@@ -462,9 +462,11 @@ pub struct AnswerRow {
     /// The station that reaches it and the stance cell, when one does.
     pub reached: Option<([i32; 3], [i32; 3])>,
     /// The presses it owes a line for.
-    pub owed: Vec<&'static str>,
+    #[serde(deserialize_with = "crate::compiler::check::statics::vec")]
+    pub owed: Vec<crate::compiler::check::statics::Name>,
     /// The presses it declares a line for.
-    pub declared: Vec<&'static str>,
+    #[serde(deserialize_with = "crate::compiler::check::statics::vec")]
+    pub declared: Vec<crate::compiler::check::statics::Name>,
 }
 
 impl AnswerBinding {
@@ -590,6 +592,7 @@ pub fn reach_cells(
 }
 
 /// One body's reading.
+#[derive(serde::Serialize)]
 struct Reading<'c> {
     body: BodyRef<'c>,
     path: String,

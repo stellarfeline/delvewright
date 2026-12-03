@@ -243,6 +243,7 @@ fn writes_of(body: &str) -> BTreeSet<(String, String)> {
 /// the emitter hoisted into a function for atomicity (`pt_camp_drive`,
 /// `pt_camp_run_<i>`) — a baseline does not stop belonging to the template
 /// because it was moved, so those are inlined back before anything is judged.
+#[derive(serde::Serialize)]
 struct Tree<'a> {
     ns: &'a str,
     campaign: BTreeMap<String, String>,
@@ -250,7 +251,7 @@ struct Tree<'a> {
 }
 
 /// One gated dispatch line, reduced to the two things this check needs.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 struct Gate {
     /// The campaign function whose body holds the line.
     holder: String,
@@ -438,6 +439,7 @@ fn asserted_scores(after: &[String], flat: &[String]) -> BTreeSet<(String, Strin
 }
 
 /// The analysis of one finished tree, resolved once and asked per template.
+#[derive(serde::Serialize)]
 struct Analysis<'a> {
     tree: Tree<'a>,
     /// What each campaign function records, transitively.
@@ -447,6 +449,7 @@ struct Analysis<'a> {
 }
 
 /// What [`Analysis::judge`] found in one template.
+#[derive(serde::Serialize)]
 enum Verdict {
     /// The template drives nothing it asserts on.
     NotDriving,

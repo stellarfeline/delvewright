@@ -580,7 +580,7 @@ pub struct CarryGating {
 
 /// The terms a connection demands, read the same way whichever class carries
 /// them — what the closure, `DW0818` and every ledger read.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct GatingTerms<'a> {
     /// Flags a body must already have.
     pub flags: &'a [FlagId],
@@ -944,7 +944,7 @@ pub struct Beat {
 // ---------------------------------------------------------------------------
 
 /// One thing a body can be holding: a produced flag, or a completed quest.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Grant {
     /// A flag some effect set.
     Flag(String),
@@ -973,7 +973,7 @@ pub enum Grant {
 /// branch-gated nodes, this closure gains branch awareness from
 /// `compiler::flow`'s existing branch enumeration — that is the trigger, and
 /// before it fires the simple closure is the cheaper instrument.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Closure {
     /// Every node a body can be at.
     pub reached: BTreeSet<String>,
@@ -1058,7 +1058,7 @@ impl Closure {
 
 /// What each place hands a body, derived from the campaign's own quest
 /// documents — the *grant* half of §3.2's loop.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Grants {
     /// node id -> what standing there yields, unconditionally.
     pub by_node: BTreeMap<String, BTreeSet<Grant>>,
@@ -1072,7 +1072,7 @@ pub struct Grants {
 
 /// One producer whose chain demands flags of its own: credited once its
 /// [`Holder`] is held and every flag in `requires` is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct GatedGrant {
     /// What must be reached or completed for the producer to fire.
     pub holder: Holder,
@@ -1087,7 +1087,7 @@ pub struct GatedGrant {
 type ProducerRow = (BTreeSet<Grant>, Grant);
 
 /// Where a [`GatedGrant`] fires.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Holder {
     /// A body stands at this node.
     Node(String),

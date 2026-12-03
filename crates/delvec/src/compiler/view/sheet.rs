@@ -46,7 +46,7 @@ use crate::compiler::view::font;
 
 /// One candidate on the sheet: an id the owner can name it by, and the render
 /// that represents it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Candidate {
     /// Stable name — the prefab/zone-expansion id. What she says out loud.
     pub id: String,

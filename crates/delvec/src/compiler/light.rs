@@ -56,7 +56,7 @@ const SITE_RADIUS: i32 = 8;
 
 /// A single relight fixture placement: a block written at a world cell in the
 /// init path (spec-0002 sealing/init ordering, after structure placement).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Placement {
     /// The world cell the block is written at.
     pub pos: [i32; 3],
@@ -65,7 +65,7 @@ pub struct Placement {
 }
 
 /// The result of the assembled-light + relight pass over a whole campaign.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Relight {
     /// Fixture placements, in deterministic emission order (area order, then
     /// greedy-placement order within each area).
@@ -82,7 +82,7 @@ pub struct Relight {
 /// did not judge because they stand inside a stand-in — a massed place nobody
 /// has designed yet, whose interior is dark because nobody has placed its
 /// light. A fully detailed build excludes zero and says `0 under 0`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct DarkBinding {
     /// Reachable cells the gate measured.
     pub judged: usize,
@@ -102,7 +102,7 @@ pub struct DarkBinding {
 /// **What the darkness survey's reach graphs cost** (`DW1042`): the work each
 /// area's closure was charged, and the ceiling its own world gives it,
 /// summed over the surveys.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct SurveyCost {
     /// Surveys taken.
     pub surveys: usize,
@@ -1751,13 +1751,15 @@ pub(crate) fn surveyed_region(
 
 /// A survey [`surveyed_region`] took: the cells it judges, its closure, and
 /// the closure over the world a batch was written over when one was taken.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub(crate) struct Surveyed {
     /// Every standing state of the closure.
     pub cells: BTreeSet<[i32; 3]>,
     /// The closure over the world before the batch, taken first.
+    #[serde(skip)]
     pub prior: Option<std::sync::Arc<crate::compiler::nav::Reach>>,
     /// The closure the cells are read from.
+    #[serde(skip)]
     pub reach: std::sync::Arc<crate::compiler::nav::Reach>,
 }
 
@@ -1821,7 +1823,7 @@ pub fn relight_with(
 
 /// One declared area's survey, as the fixture pass took it: what the
 /// darkness check reads again rather than taking it twice.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 struct DeclaredSurvey {
     /// The area's index in `plan.areas`.
     area: usize,
@@ -1837,7 +1839,7 @@ struct DeclaredSurvey {
 /// derive — a declared area whose survey could not be taken (`DW1042`), a
 /// fixture that cannot reach `min_light` (`DW0211`). It judges no darkness:
 /// that is [`judge_darkness`]'s.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Lit {
     /// Fixture placements, in deterministic emission order (area order, then
     /// greedy-placement order within each area).

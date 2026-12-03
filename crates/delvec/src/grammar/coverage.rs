@@ -365,7 +365,7 @@ impl Report {
 // Counting
 // ---------------------------------------------------------------------------
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 struct Tally {
     /// Construct id to (occurrences, the programs that write it).
     seen: BTreeMap<&'static str, (usize, BTreeSet<String>)>,
@@ -373,7 +373,7 @@ struct Tally {
     m: Counts,
 }
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 struct Counts {
     programs: usize,
     rules: usize,

@@ -314,7 +314,7 @@ fn unkept(tag: &str, body: &[&str]) -> Option<String> {
 
 /// How many executing sources a forking `execute` stage leaves for the rest
 /// of the line.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Fork {
     /// Over the players: never more than the party, and never more than the
     /// selector's `limit` when it states one.
@@ -421,7 +421,7 @@ fn fork_of(clause: &Clause, pops: &Populations) -> Option<Fork> {
 /// (`BuildContexts.execute`); the command the line ends in, or the call, is
 /// charged once per source the forks leave (`ExecuteCommand.execute`,
 /// `CallFunction.execute`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct LineCost {
     /// Quota the line's `execute` stages take, once.
     pub stages: u64,
@@ -769,6 +769,7 @@ fn tag_id(path: &str) -> Option<String> {
 }
 
 /// One measured line: its cost and the parse it was read from.
+#[derive(serde::Serialize)]
 struct Line {
     cost: LineCost,
     parse: Option<Parse>,

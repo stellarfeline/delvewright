@@ -31,13 +31,23 @@
 //!
 //! [`tree_of`] is the one place a path is classed.
 
+pub mod fingerprint;
+pub mod store;
+
 use std::any::Any;
-use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::cell::{OnceCell, RefCell};
+use std::collections::{BTreeMap, HashMap};
 use std::marker::PhantomData;
+use std::rc::Rc;
 
 use delvewright_dsl::{Diagnostic, DwCode, Kind};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
+
+pub use fingerprint::Print;
+pub use store::Store;
+use store::{FileOp, KeptRecord, Outcome, Read, Row, Trace, Yield};
 
 use crate::compiler::emit::{BuildFailure, BuildOutput};
 use crate::compiler::failure::Failure;
@@ -196,7 +206,7 @@ fn json_bytes(value: &Value) -> Vec<u8> {
 /// **What a derivation could not derive** (spec-0151 §3): the refusals in
 /// waiting, in the order the derivation met them. Only a check takes them out
 /// ([`Shortfalls::refuse`] asks for a [`Sink`]); anyone may count them.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Serialize)]
 pub struct Shortfalls(Vec<Failure>);
 
 impl Shortfalls {
@@ -382,14 +392,29 @@ impl From<Underivable> for BuildFailure {
 /// **The name of a fact a check may read** and the type its value has.
 pub struct FactId<T: ?Sized> {
     id: &'static str,
+    varies: bool,
     _of: PhantomData<fn() -> *const T>,
 }
 
 impl<T: ?Sized> FactId<T> {
-    /// A fact named `id`.
+    /// A fact named `id`, whose value at one place in memory stays what it is
+    /// for the whole build.
     pub const fn new(id: &'static str) -> Self {
         FactId {
             id,
+            varies: false,
+            _of: PhantomData,
+        }
+    }
+
+    /// A fact named `id` whose value is handed anew for each run of the check
+    /// that reads it (an edit batch's world, a derivation's shortfalls): its
+    /// fingerprint is taken each time it is read, never from the build's
+    /// memory of an earlier one.
+    pub const fn varying(id: &'static str) -> Self {
+        FactId {
+            id,
+            varies: true,
             _of: PhantomData,
         }
     }
@@ -410,35 +435,106 @@ impl<T: ?Sized> Copy for FactId<T> {}
 
 /// A fact's name and the type of its value, the key [`Reads`] hands a value
 /// by. The value's type is the key's, never inferred from where the value is
-/// used.
+/// used, and it has a fingerprint (spec-0151 §10.2).
 pub trait Fact: Copy {
     /// The type of the fact's value.
-    type Value: Any;
+    type Value: Any + Serialize;
     /// The fact's name.
     fn name(self) -> &'static str;
+    /// Whether its value is handed anew for each run ([`FactId::varying`]).
+    fn varies(self) -> bool;
 }
 
-impl<T: Any> Fact for FactId<T> {
+impl<T: Any + Serialize> Fact for FactId<T> {
     type Value = T;
     fn name(self) -> &'static str {
         self.id
     }
+    fn varies(self) -> bool {
+        self.varies
+    }
+}
+
+/// **A value a check can read**: any value with a fingerprint.
+pub trait FactValue: Any {
+    /// Its fingerprint (spec-0151 §10.2).
+    fn print(&self) -> Print;
+    /// The value, to be handed back as its own type.
+    fn as_any(&self) -> &dyn Any;
+}
+
+impl<T: Any + Serialize> FactValue for T {
+    fn print(&self) -> Print {
+        fingerprint::of(self)
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// **A derivation only checks read** (spec-0151 §10.7): run when a check
+/// that runs asks for its value, with its reads recorded as a check's are,
+/// and shown to stand by its own trace without being computed.
+pub struct Demand<T> {
+    /// Its id, unique among demanded facts.
+    pub id: &'static str,
+    /// The derivation. A function item: it captures nothing, so whatever it
+    /// derives from it asks of [`Reads`].
+    pub derive: for<'r, 'f, 'c> fn(&'r Reads<'f, 'c>) -> T,
 }
 
 /// The plan, a fact every check may read.
 pub const PLAN: &str = "plan";
 /// The player tree, a fact a check that reads the emitted bytes reads.
 pub const PLAYER: &str = "player-tree";
+/// The proving tree as the checks before this one wrote it, a fact a check
+/// that reads the whole tree reads.
+pub const PROVING: &str = "proving-tree";
+/// The prefix of a demanded fact's id among a check's reads.
+pub const DEMANDED: &str = "demand:";
+
+/// One value a check kept for a later one: its fingerprint, its encoding
+/// where the bench keeps proofs, and its value, decoded on first ask where an
+/// earlier build's yield was replayed.
+struct KeptValue {
+    print: Print,
+    encoded: Option<String>,
+    value: OnceCell<Box<dyn Any>>,
+}
+
+type Kept = BTreeMap<&'static str, KeptValue>;
+
+/// One demanded fact this build derived: what it read, its fingerprint and
+/// its value.
+struct Memo {
+    id: &'static str,
+    reads: Vec<Read>,
+    print: Print,
+    value: Rc<dyn Any>,
+}
+
+/// What the bench lends every [`Reads`] it hands a check: the build's memory
+/// of fingerprints, the values kept and the facts demanded.
+struct Lent<'b> {
+    printing: bool,
+    prints: &'b RefCell<HashMap<&'static str, Print>>,
+    plan_id: &'static str,
+    plan_basis: Option<Print>,
+    kept: &'b Kept,
+    memos: &'b RefCell<Vec<Memo>>,
+    store: Option<&'b Store>,
+}
 
 /// **What a check reads** (spec-0151 §2): the facts the bench was handed for
 /// it, and the values earlier checks kept. Each fact handed is recorded, by
-/// id, in the order asked ([`Reads::asked`]).
+/// id and, where the bench keeps proofs, with its fingerprint, in the order
+/// asked ([`Reads::asked`]).
 pub struct Reads<'f, 'c> {
     plan: Option<&'f Plan<'c>>,
-    facts: Vec<(&'static str, &'f dyn Any)>,
+    facts: Vec<(&'static str, bool, &'f dyn FactValue)>,
     player: Option<&'f BuildOutput>,
-    kept: Option<&'f Kept>,
-    asked: RefCell<Vec<&'static str>>,
+    lent: Option<Lent<'f>>,
+    asked: RefCell<Vec<Read>>,
 }
 
 impl<'f, 'c> Reads<'f, 'c> {
@@ -456,7 +552,7 @@ impl<'f, 'c> Reads<'f, 'c> {
             plan: None,
             facts: Vec::new(),
             player: None,
-            kept: None,
+            lent: None,
             asked: RefCell::new(Vec::new()),
         }
     }
@@ -464,7 +560,7 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// Hand the check one more fact.
     #[must_use]
     pub fn with<I: Fact>(mut self, id: I, value: &'f I::Value) -> Self {
-        self.facts.push((id.name(), value));
+        self.facts.push((id.name(), id.varies(), value));
         self
     }
 
@@ -475,8 +571,76 @@ impl<'f, 'c> Reads<'f, 'c> {
         self
     }
 
-    fn note(&self, id: &'static str) {
-        self.asked.borrow_mut().push(id);
+    /// The same facts, with nothing asked yet: what a demanded fact reads.
+    fn fresh(&self) -> Reads<'f, 'c> {
+        Reads {
+            plan: self.plan,
+            facts: self.facts.clone(),
+            player: self.player,
+            lent: self.lent.as_ref().map(|l| Lent {
+                printing: l.printing,
+                prints: l.prints,
+                plan_id: l.plan_id,
+                plan_basis: l.plan_basis,
+                kept: l.kept,
+                memos: l.memos,
+                store: l.store,
+            }),
+            asked: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn printing(&self) -> bool {
+        self.lent.as_ref().is_some_and(|l| l.printing)
+    }
+
+    /// The fingerprint of a handed value, from the build's memory where the
+    /// same fact at the same place was printed before.
+    fn print_of(&self, name: &'static str, varies: bool, v: &dyn FactValue) -> Print {
+        self.print_by(name, varies, || v.print())
+    }
+
+    /// The fingerprint of the fact `name`, `print` taking it: taken once a
+    /// build. A fact is a derivation's result, which does not change once it
+    /// is handed to the bench, so its id names one value for the whole build;
+    /// a value that changes during the build is handed under an id of its own
+    /// (the plan of each stage, the world before its seats) or as a
+    /// [`FactId::varying`] fact, printed each time it is read.
+    fn print_by(&self, name: &'static str, varies: bool, print: impl Fn() -> Print) -> Print {
+        let Some(lent) = &self.lent else {
+            return print();
+        };
+        if varies {
+            return print();
+        }
+        if let Some(p) = lent.prints.borrow().get(name).copied() {
+            return p;
+        }
+        let p = print();
+        lent.prints.borrow_mut().insert(name, p);
+        p
+    }
+
+    /// The id the plan is read under: the plan of the build's current stage.
+    fn plan_id(&self) -> &'static str {
+        self.lent.as_ref().map_or(PLAN, |l| l.plan_id)
+    }
+
+    fn plan_print(&self, plan: &Plan<'c>) -> Print {
+        let basis = self.lent.as_ref().and_then(|l| l.plan_basis);
+        self.print_by(self.plan_id(), false, || fingerprint::of(&(basis, plan)))
+    }
+
+    fn note(&self, id: &str, print: impl FnOnce() -> Option<Print>) {
+        let mut asked = self.asked.borrow_mut();
+        if asked.iter().any(|r| r.id == id) {
+            return;
+        }
+        let print = if self.printing() { print() } else { None };
+        asked.push(Read {
+            id: id.to_string(),
+            print,
+        });
     }
 
     /// The plan.
@@ -484,9 +648,11 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// # Panics
     /// When the bench was not handed it.
     pub fn plan(&self) -> &'f Plan<'c> {
-        self.note(PLAN);
-        self.plan
-            .expect("a check asked for the plan, which the bench was not handed")
+        let plan = self
+            .plan
+            .expect("a check asked for the plan, which the bench was not handed");
+        self.note(self.plan_id(), || Some(self.plan_print(plan)));
+        plan
     }
 
     /// The fact `id`.
@@ -496,13 +662,14 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// check meets the first time it runs.
     pub fn get<I: Fact>(&self, id: I) -> &'f I::Value {
         let name = id.name();
-        self.note(name);
-        let (_, v) = self
+        let (_, varies, v) = *self
             .facts
             .iter()
-            .find(|(k, _)| *k == name)
+            .find(|(k, _, _)| *k == name)
             .unwrap_or_else(|| panic!("a check asked for the fact `{name}`, not handed"));
-        v.downcast_ref::<I::Value>()
+        self.note(name, || Some(self.print_of(name, varies, v)));
+        v.as_any()
+            .downcast_ref::<I::Value>()
             .unwrap_or_else(|| panic!("the fact `{name}` was handed as another type"))
     }
 
@@ -511,9 +678,11 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// # Panics
     /// When the bench was not handed it.
     pub fn player(&self) -> &'f BuildOutput {
-        self.note(PLAYER);
-        self.player
-            .expect("a check asked for the player tree, which the bench was not handed")
+        let player = self
+            .player
+            .expect("a check asked for the player tree, which the bench was not handed");
+        self.note(PLAYER, || Some(self.print_of(PLAYER, false, player)));
+        player
     }
 
     /// What an earlier check kept under `id`.
@@ -521,25 +690,122 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// # Panics
     /// When no earlier check kept it — a running check never meets that: the
     /// check that keeps it ran before this one or refused the build.
-    pub fn kept<I: Fact>(&self, id: I) -> &'f I::Value {
+    pub fn kept<I: Fact>(&self, id: I) -> &'f I::Value
+    where
+        I::Value: DeserializeOwned,
+    {
         let name = id.name();
-        self.note(name);
-        self.kept
-            .and_then(|k| k.get(name))
-            .and_then(|v| v.downcast_ref::<I::Value>())
-            .unwrap_or_else(|| panic!("a check asked for `{name}`, which no earlier check kept"))
+        let entry = self
+            .lent
+            .as_ref()
+            .and_then(|l| l.kept.get(name))
+            .unwrap_or_else(|| panic!("a check asked for `{name}`, which no earlier check kept"));
+        self.note(name, || Some(entry.print));
+        let v = entry.value.get_or_init(|| {
+            let encoded = entry
+                .encoded
+                .as_ref()
+                .expect("a kept value with no value has its encoding");
+            Box::new(
+                serde_json::from_str::<I::Value>(encoded)
+                    .unwrap_or_else(|e| panic!("the kept value `{name}` does not decode: {e}")),
+            )
+        });
+        v.downcast_ref::<I::Value>()
+            .unwrap_or_else(|| panic!("a check asked for `{name}` as another type"))
     }
 
     /// Whether an earlier check kept `id`.
     pub fn has_kept<I: Fact>(&self, id: I) -> bool {
-        self.kept
-            .and_then(|k| k.get(id.name()))
-            .is_some_and(|v| v.is::<I::Value>())
+        let entry = self.lent.as_ref().and_then(|l| l.kept.get(id.name()));
+        self.note(id.name(), || entry.map(|e| e.print));
+        entry.is_some()
+    }
+
+    /// **A demanded fact** (spec-0151 §10.7): its value, derived from these
+    /// facts, or taken from this build's memory of it where every fact it read
+    /// is what it was.
+    pub fn demand<T: Any + Serialize>(&self, d: &'static Demand<T>) -> Rc<T> {
+        let key = format!("{DEMANDED}{}", d.id);
+        if let Some(lent) = self.lent.as_ref().filter(|l| l.printing) {
+            let found = lent
+                .memos
+                .borrow()
+                .iter()
+                .filter(|m| m.id == d.id)
+                .find(|m| m.reads.iter().all(|r| self.current(&r.id) == Some(r.print)))
+                .map(|m| (m.print, m.value.clone()));
+            if let Some((print, value)) = found {
+                self.note(&key, || Some(print));
+                return value
+                    .downcast::<T>()
+                    .unwrap_or_else(|_| panic!("the demanded fact `{}` as another type", d.id));
+            }
+        }
+        let sub = self.fresh();
+        let value = Rc::new((d.derive)(&sub));
+        let reads = sub.asked.into_inner();
+        let print = fingerprint::of(&*value);
+        if let Some(lent) = &self.lent {
+            if let Some(store) = lent.store {
+                store.put_demand(
+                    d.id,
+                    store::DemandTrace {
+                        reads: reads.clone(),
+                        print,
+                    },
+                );
+            }
+            lent.memos.borrow_mut().push(Memo {
+                id: d.id,
+                reads,
+                print,
+                value: value.clone(),
+            });
+        }
+        self.note(&key, || Some(print));
+        value
+    }
+
+    /// The fingerprint `id` has now, among these facts: `Some(None)` for a
+    /// kept value no check kept, `None` where it cannot be told without
+    /// computing it.
+    fn current(&self, id: &str) -> Option<Option<Print>> {
+        if id == self.plan_id() {
+            return self.plan.map(|p| Some(self.plan_print(p)));
+        }
+        if id == PLAYER {
+            return self.player.map(|p| Some(self.print_of(PLAYER, false, p)));
+        }
+        if let Some((name, varies, v)) = self.facts.iter().find(|(k, _, _)| *k == id) {
+            return Some(Some(self.print_of(name, *varies, *v)));
+        }
+        if let Some(d) = id.strip_prefix(DEMANDED) {
+            let lent = self.lent.as_ref()?;
+            let memo = lent
+                .memos
+                .borrow()
+                .iter()
+                .filter(|m| m.id == d)
+                .find(|m| m.reads.iter().all(|r| self.current(&r.id) == Some(r.print)))
+                .map(|m| m.print);
+            if memo.is_some() {
+                return Some(memo);
+            }
+            let stood = lent
+                .store?
+                .demand_traces(d)
+                .into_iter()
+                .find(|t| t.reads.iter().all(|r| self.current(&r.id) == Some(r.print)))?;
+            return Some(Some(stood.print));
+        }
+        let lent = self.lent.as_ref()?;
+        Some(lent.kept.get(id).map(|e| e.print))
     }
 
     /// The ids of the facts handed, in the order asked.
-    pub fn asked(&self) -> Vec<&'static str> {
-        self.asked.borrow().clone()
+    pub fn asked(&self) -> Vec<String> {
+        self.asked.borrow().iter().map(|r| r.id.clone()).collect()
     }
 }
 
@@ -549,8 +815,6 @@ impl Default for Reads<'_, '_> {
     }
 }
 
-type Kept = BTreeMap<&'static str, Box<dyn Any>>;
-
 // -------------------------------------------------------------------- sink
 
 /// **Where a check writes** (spec-0151 §2): findings, binding lines, files of
@@ -559,7 +823,21 @@ pub struct Sink<'s> {
     proving: &'s mut BuildOutput,
     findings: &'s mut Vec<Diagnostic>,
     late: &'s mut Vec<Diagnostic>,
-    kept: Vec<(&'static str, Box<dyn Any>)>,
+    kept: Vec<(&'static str, KeptValue)>,
+    /// Where the bench keeps proofs: the reads this check made, which a read
+    /// of the proving tree joins, and its changes to the proving tree.
+    record: Option<(&'s RefCell<Vec<Read>>, Vec<FileOp>)>,
+    /// Where the bench keeps proofs: each proving file's fingerprint, kept
+    /// as the tree is written.
+    file_prints: Option<&'s mut BTreeMap<String, Print>>,
+    /// The proving tree's fingerprint as the checks before this one left it,
+    /// taken at this check's first write: what a read of it reads.
+    before: Option<Print>,
+}
+
+/// The fingerprint of a proving tree, from its files' fingerprints.
+fn tree_print(files: &BTreeMap<String, Print>) -> Print {
+    fingerprint::of(files)
 }
 
 impl Sink<'_> {
@@ -573,6 +851,13 @@ impl Sink<'_> {
             tree_of(&path) == Some(Tree::Proving),
             "a check wrote `{path}`, which is not a path of the proving tree (ADR-0040 §2)"
         );
+        self.mark_before();
+        if let Some((_, ops)) = &mut self.record {
+            ops.push(FileOp::Put(path.clone(), bytes.clone()));
+        }
+        if let Some(fp) = &mut self.file_prints {
+            fp.insert(path.clone(), fingerprint::of_bytes(&bytes));
+        }
         self.proving.insert(path, bytes);
     }
 
@@ -581,8 +866,30 @@ impl Sink<'_> {
         self.put(path.to_string(), json_bytes(value));
     }
 
-    /// The proving tree written so far.
+    /// Take the tree's fingerprint before this check's first write.
+    fn mark_before(&mut self) {
+        if self.before.is_none()
+            && let Some(fp) = &self.file_prints
+        {
+            self.before = Some(tree_print(fp));
+        }
+    }
+
+    fn note_proving(&self) {
+        if let (Some((asked, _)), Some(fp)) = (&self.record, &self.file_prints) {
+            let mut asked = asked.borrow_mut();
+            if !asked.iter().any(|r| r.id == PROVING) {
+                asked.push(Read {
+                    id: PROVING.to_string(),
+                    print: Some(self.before.unwrap_or_else(|| tree_print(fp))),
+                });
+            }
+        }
+    }
+
+    /// The proving tree written so far: a read, recorded as one.
     pub fn proving(&self) -> &BuildOutput {
+        self.note_proving();
         self.proving
     }
 
@@ -608,8 +915,53 @@ impl Sink<'_> {
 
     /// Keep a value for a later check, which reads it through
     /// [`Reads::kept`].
-    pub fn keep<I: Fact>(&mut self, id: I, value: I::Value) {
-        self.kept.push((id.name(), Box::new(value)));
+    ///
+    /// # Panics
+    /// Where the bench keeps proofs, when the value does not read back from
+    /// its encoding as itself: a later build would hand a later check another
+    /// value than this build does.
+    pub fn keep<I: Fact>(&mut self, id: I, value: I::Value)
+    where
+        I::Value: DeserializeOwned,
+    {
+        let print = fingerprint::of(&value);
+        let encoded = self.record.is_some().then(|| {
+            let s = serde_json::to_string(&value)
+                .unwrap_or_else(|e| panic!("the kept value `{}` does not encode: {e}", id.name()));
+            let back: I::Value = serde_json::from_str(&s).unwrap_or_else(|e| {
+                panic!("the kept value `{}` does not read back: {e}", id.name())
+            });
+            if fingerprint::of(&back) != print {
+                let again = serde_json::to_string(&back).unwrap_or_default();
+                let at = s
+                    .bytes()
+                    .zip(again.bytes())
+                    .position(|(a, b)| a != b)
+                    .unwrap_or(s.len().min(again.len()));
+                let window = |t: &str| {
+                    t.get(at.saturating_sub(80)..(at + 80).min(t.len()))
+                        .unwrap_or_default()
+                        .to_string()
+                };
+                panic!(
+                    "the kept value `{}` reads back as another value: kept `…{}…`, read back `…{}…`",
+                    id.name(),
+                    window(&s),
+                    window(&again)
+                );
+            }
+            s
+        });
+        let cell = OnceCell::new();
+        let _ = cell.set(Box::new(value) as Box<dyn Any>);
+        self.kept.push((
+            id.name(),
+            KeptValue {
+                print,
+                encoded,
+                value: cell,
+            },
+        ));
     }
 
     /// Run a pass that reads the whole tree as one map — the player tree and
@@ -623,6 +975,9 @@ impl Sink<'_> {
         player: &BuildOutput,
         pass: impl FnOnce(&mut BuildOutput) -> R,
     ) -> R {
+        self.note_proving();
+        self.mark_before();
+        let before = self.record.is_some().then(|| self.proving.clone());
         let mut tree: BuildOutput = player.clone();
         tree.append(self.proving);
         let r = pass(&mut tree);
@@ -642,6 +997,24 @@ impl Sink<'_> {
                 "a pass over the finished tree wrote `{stray}`, which is not a path of the \
                  proving tree (ADR-0040 §2)"
             );
+        }
+        if let (Some(before), Some((_, ops))) = (before, &mut self.record) {
+            for k in before.keys() {
+                if !self.proving.contains_key(k) {
+                    ops.push(FileOp::Remove(k.clone()));
+                    if let Some(fp) = &mut self.file_prints {
+                        fp.remove(k);
+                    }
+                }
+            }
+            for (k, v) in self.proving.iter() {
+                if before.get(k) != Some(v) {
+                    ops.push(FileOp::Put(k.clone(), v.clone()));
+                    if let Some(fp) = &mut self.file_prints {
+                        fp.insert(k.clone(), fingerprint::of_bytes(v));
+                    }
+                }
+            }
         }
         r
     }
@@ -665,8 +1038,10 @@ pub struct Check {
 }
 
 /// **The bench** (spec-0151 §2): the registry in its one fixed order, and
-/// what the checks of one build have written.
-pub struct Checks {
+/// what the checks of one build have written. Where it is handed a
+/// [`Store`], a check whose trace verifies is kept — its yield replayed — and
+/// a check that runs and passes leaves its trace (spec-0151 §10).
+pub struct Checks<'s> {
     mode: Mode,
     registry: &'static [&'static Check],
     at: Option<usize>,
@@ -678,9 +1053,16 @@ pub struct Checks {
     passed_over: usize,
     short_unrefused: usize,
     short_named: Vec<String>,
+    store: Option<&'s Store>,
+    runs: BTreeMap<&'static str, usize>,
+    prints: RefCell<HashMap<&'static str, Print>>,
+    plan_id: &'static str,
+    plan_basis: Option<Print>,
+    memos: RefCell<Vec<Memo>>,
+    file_prints: BTreeMap<String, Print>,
 }
 
-impl Checks {
+impl Checks<'static> {
     /// A bench for one build, its checks registered in `registry`'s order.
     ///
     /// # Panics
@@ -703,7 +1085,60 @@ impl Checks {
             passed_over: 0,
             short_unrefused: 0,
             short_named: Vec::new(),
+            store: None,
+            runs: BTreeMap::new(),
+            prints: RefCell::new(HashMap::new()),
+            plan_id: PLAN,
+            plan_basis: None,
+            memos: RefCell::new(Vec::new()),
+            file_prints: BTreeMap::new(),
         }
+    }
+}
+
+impl<'s> Checks<'s> {
+    /// The same bench, keeping proofs in `store` (a proven build's alone: a
+    /// look build reads no store).
+    pub fn with_store<'t>(self, store: Option<&'t Store>) -> Checks<'t>
+    where
+        's: 't,
+    {
+        Checks {
+            store: if self.mode == Mode::Proven {
+                store
+            } else {
+                None
+            },
+            ..self
+        }
+    }
+
+    /// **What the plan is derived from, beside itself**: the fingerprint of
+    /// the input documents and the build language, which the plan's
+    /// fingerprint carries with its own. The campaign the plan holds is
+    /// parsed from those documents, and a field of the campaign the
+    /// document's own `Serialize` leaves out (a field written by the
+    /// compiler, an authored list kept only for attribution) still moves the
+    /// plan's fingerprint through them (spec-0151 §15.2).
+    pub fn plan_basis(&mut self, basis: Print) {
+        self.plan_basis = Some(basis);
+    }
+
+    /// **The plan of a new stage**: from here on the checks read the plan
+    /// under `id` (`plan@<stage>`), a fact of its own. Each stage's plan is a
+    /// value the build derives once (the campaign's own writes joined, the
+    /// frames joined, the seats fixed) and never changes after.
+    ///
+    /// # Panics
+    /// When `id` does not start `plan`, or names a stage the build has
+    /// already left.
+    pub fn plan_stage(&mut self, id: &'static str) {
+        assert!(id.starts_with(PLAN), "a plan stage's id starts `{PLAN}`");
+        assert!(
+            !self.prints.get_mut().contains_key(id) || id == self.plan_id,
+            "the plan stage `{id}` was left before"
+        );
+        self.plan_id = id;
     }
 
     /// Which build this bench serves.
@@ -716,7 +1151,8 @@ impl Checks {
         self.registry
     }
 
-    /// Run `check` over `reads`. In a look build it is not called.
+    /// Run `check` over `reads`, or keep it where its trace verifies. In a
+    /// look build it is neither.
     ///
     /// # Errors
     /// The check's refusal.
@@ -745,23 +1181,165 @@ impl Checks {
             self.passed_over += 1;
             return Ok(());
         }
-        self.ran += 1;
+        let ordinal = {
+            let n = self.runs.entry(check.id).or_insert(0);
+            *n += 1;
+            *n - 1
+        };
+        let store = self.store;
         let reads = Reads {
-            kept: Some(&self.kept),
+            lent: Some(Lent {
+                printing: store.is_some(),
+                prints: &self.prints,
+                plan_id: self.plan_id,
+                plan_basis: self.plan_basis,
+                kept: &self.kept,
+                memos: &self.memos,
+                store,
+            }),
             ..reads
         };
+        // Verify the trace, in the order it was recorded (spec-0151 §10.5).
+        let mut moved = "no trace".to_string();
+        if let Some(store) = store
+            && let Some(trace) = store.trace(check.id, ordinal)
+        {
+            match self.first_moved(&trace.reads, &reads) {
+                None => {
+                    let whole_plan = trace.reads.iter().any(|r| r.id.starts_with(PLAN));
+                    let key = store::key(check.id, store.engine(), &trace.reads);
+                    drop(reads);
+                    self.replay(trace.yields);
+                    crate::compiler::notes::mark(&format!("check {} kept", check.id));
+                    store.row(Row {
+                        check: check.id,
+                        ordinal,
+                        key: Some(key),
+                        outcome: Outcome::Kept,
+                        whole_plan,
+                    });
+                    return Ok(());
+                }
+                Some(id) => moved = id,
+            }
+        }
+        self.ran += 1;
+        let started = std::time::Instant::now();
+        let tap = store.map(|_| crate::compiler::notes::tap());
+        let (findings_at, late_at) = (self.findings.len(), self.late.len());
         let mut sink = Sink {
             proving: &mut self.proving,
             findings: &mut self.findings,
             late: &mut self.late,
             kept: Vec::new(),
+            record: store.map(|_| (&reads.asked, Vec::new())),
+            file_prints: store.map(|_| &mut self.file_prints),
+            before: None,
         };
         let verdict = (check.run)(&reads, &mut sink);
-        let kept = sink.kept;
+        let lines = tap.map(crate::compiler::notes::Tap::take);
+        let kept = std::mem::take(&mut sink.kept);
+        let ops = sink.record.take().map(|(_, ops)| ops);
+        let asked = reads.asked.take();
+        drop(reads);
+        if let Some(store) = store {
+            let whole_plan = asked.iter().any(|r| r.id.starts_with(PLAN));
+            let key = verdict
+                .is_ok()
+                .then(|| store::key(check.id, store.engine(), &asked));
+            if verdict.is_ok() {
+                // Only a pass is kept (spec-0151 §10.6).
+                let yields = Yield {
+                    lines: lines.unwrap_or_default(),
+                    findings: self.findings[findings_at..].to_vec(),
+                    late: self.late[late_at..].to_vec(),
+                    files: ops.unwrap_or_default(),
+                    kept: kept
+                        .iter()
+                        .map(|(id, v)| KeptRecord {
+                            id: (*id).to_string(),
+                            print: v.print,
+                            encoded: v.encoded.clone().expect("a kept value is encoded"),
+                        })
+                        .collect(),
+                };
+                store.put(
+                    check.id,
+                    ordinal,
+                    Trace {
+                        reads: asked,
+                        yields,
+                    },
+                );
+            }
+            store.row(Row {
+                check: check.id,
+                ordinal,
+                key,
+                outcome: Outcome::Ran(moved),
+                whole_plan,
+            });
+        }
         for (id, v) in kept {
             self.kept.insert(id, v);
         }
+        // The phase log's per-check time (`DELVEC_PHASE_TIMING`); nothing
+        // otherwise.
+        crate::compiler::notes::mark(&format!(
+            "check {} ran in {} ms",
+            check.id,
+            started.elapsed().as_millis()
+        ));
         verdict
+    }
+
+    /// The first fact of a trace whose fingerprint is not what it was, in the
+    /// order the trace recorded them; `None` when every one is.
+    fn first_moved(&self, recorded: &[Read], reads: &Reads<'_, '_>) -> Option<String> {
+        for r in recorded {
+            let now = if r.id == PROVING {
+                Some(Some(tree_print(&self.file_prints)))
+            } else {
+                reads.current(&r.id)
+            };
+            if now != Some(r.print) {
+                return Some(r.id.clone());
+            }
+        }
+        None
+    }
+
+    /// Replay a kept check's yield into the bench, line for line and file for
+    /// file.
+    fn replay(&mut self, y: Yield) {
+        for line in y.lines {
+            crate::compiler::notes::say(line);
+        }
+        self.findings.extend(y.findings);
+        self.late.extend(y.late);
+        for op in y.files {
+            match op {
+                FileOp::Put(path, bytes) => {
+                    self.file_prints
+                        .insert(path.clone(), fingerprint::of_bytes(&bytes));
+                    self.proving.insert(path, bytes);
+                }
+                FileOp::Remove(path) => {
+                    self.file_prints.remove(&path);
+                    self.proving.remove(&path);
+                }
+            }
+        }
+        for k in y.kept {
+            self.kept.insert(
+                leak_id(&k.id),
+                KeptValue {
+                    print: k.print,
+                    encoded: Some(k.encoded),
+                    value: OnceCell::new(),
+                },
+            );
+        }
     }
 
     /// Run the check that refuses a derivation's shortfalls; in a look build,
@@ -815,8 +1393,98 @@ impl Checks {
     }
 }
 
+/// A kept value's id as the bench keys it: the `'static` name of the fact it
+/// was kept under, interned once per name for the life of the process.
+fn leak_id(id: &str) -> &'static str {
+    static NAMES: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let mut names = NAMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(n) = names.iter().find(|n| **n == id) {
+        return n;
+    }
+    let n: &'static str = Box::leak(id.to_string().into_boxed_str());
+    names.push(n);
+    n
+}
+
+/// **Reading back a kept value's names** (spec-0151 §10.5): a kept value whose
+/// type names a thing by a `&'static str` — a kind, a form, a field of the
+/// engine's own vocabulary — reads its names back interned once a process,
+/// so the value a later check is handed is the one the check that kept it
+/// held. Used as `#[serde(deserialize_with = "…")]` on such a field; the
+/// field serializes, and so fingerprints, as the text it holds.
+pub mod statics {
+    use serde::{Deserialize, Deserializer};
+    use std::collections::BTreeMap;
+
+    /// A name of the engine's own vocabulary, as a kept value's field holds
+    /// it. Spelled through this alias so serde's derive does not read the
+    /// field as text borrowed from the input it is read from.
+    pub type Name = &'static str;
+
+    /// A name.
+    pub fn str<'de, D: Deserializer<'de>>(d: D) -> Result<Name, D::Error> {
+        Ok(super::leak_id(&String::deserialize(d)?))
+    }
+
+    /// A list of names.
+    pub fn vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Name>, D::Error> {
+        Ok(Vec::<String>::deserialize(d)?
+            .iter()
+            .map(|s| super::leak_id(s))
+            .collect())
+    }
+
+    /// A map keyed by names.
+    pub fn map<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
+        d: D,
+    ) -> Result<BTreeMap<Name, V>, D::Error> {
+        Ok(BTreeMap::<String, V>::deserialize(d)?
+            .into_iter()
+            .map(|(k, v)| (super::leak_id(&k), v))
+            .collect())
+    }
+
+    /// A map whose keys are not text — a cell, a pair — kept as the list of
+    /// its entries in key order, which every format writes: `#[serde(with =
+    /// "…::statics::pairs")]`. Every key and every value is written.
+    pub mod pairs {
+        use serde::{Deserialize, Deserializer, Serialize, Serializer};
+        use std::collections::BTreeMap;
+
+        /// The entries, in key order.
+        pub fn serialize<K: Serialize, V: Serialize, S: Serializer>(
+            m: &BTreeMap<K, V>,
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            s.collect_seq(m.iter())
+        }
+
+        /// The map the entries make.
+        pub fn deserialize<
+            'de,
+            K: Ord + Deserialize<'de>,
+            V: Deserialize<'de>,
+            D: Deserializer<'de>,
+        >(
+            d: D,
+        ) -> Result<BTreeMap<K, V>, D::Error> {
+            Ok(Vec::<(K, V)>::deserialize(d)?.into_iter().collect())
+        }
+    }
+
+    /// A cell and a name, or none.
+    #[allow(clippy::type_complexity)]
+    pub fn opt_cell_str<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<([i64; 3], Name)>, D::Error> {
+        Ok(Option::<([i64; 3], String)>::deserialize(d)?.map(|(c, s)| (c, super::leak_id(&s))))
+    }
+}
+
 /// The shortfalls of one derivation, the fact [`refuse_shortfalls`] reads.
-pub const SHORTFALLS: FactId<Shortfalls> = FactId::new("shortfalls");
+pub const SHORTFALLS: FactId<Shortfalls> = FactId::varying("shortfalls");
 
 /// **The check every derivation's shortfalls are refused by**: the first, with
 /// the code and the words it has at the ground.
@@ -1035,6 +1703,9 @@ mod tests {
             findings: &mut findings,
             late: &mut late,
             kept: Vec::new(),
+            record: None,
+            file_prints: None,
+            before: None,
         };
         let mut player = BuildOutput::new();
         player.insert("datapack/f.mcfunction".to_string(), b"say a\n".to_vec());

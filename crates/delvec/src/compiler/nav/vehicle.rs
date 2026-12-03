@@ -48,7 +48,7 @@ pub const PARTY_SEATS: u32 = 4;
 const MOUNT_RISE_16: i64 = 16;
 
 /// A vehicle as the compiler resolved it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct VehiclePlan {
     /// The declared id.
     pub id: String,
@@ -365,7 +365,7 @@ pub fn riders_gates<'c>(
 }
 
 /// One ride the route proof takes (spec-0135 §4).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RideTake {
     /// Index into the plan's vehicles.
     pub vehicle: usize,

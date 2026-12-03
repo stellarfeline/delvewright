@@ -831,7 +831,7 @@ type Table = Vec<([i32; 3], Vec<(super::Quadrants, super::NodeEdges)>)>;
 /// Everything a closure answers, read through its own API: the states, every
 /// state's successors and predecessors in order, the flags and the counts —
 /// and the node tables of the graph it was taken over.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, serde::Serialize)]
 struct Answered {
     states: Vec<([i32; 3], super::RestKind)>,
     succ: Vec<Vec<super::Edge>>,

@@ -387,9 +387,9 @@ fn w_fluid(r: &Reads, s: &mut Sink) -> Verdict {
 /// refusal lives inside `verify_boundary_safety`. Keeps the party's walk
 /// region for the ocean walk plane.
 fn w_seepage(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let world = r.get(WORLD);
     crate::compiler::notes::mark("party walk for seepage: start");
-    let party_walk = world.body_region_rooted(&crate::compiler::edit::anchor_starts(plan));
+    let party_walk = (*r.demand(&PARTY_REACH)).clone();
     let seepage = crate::compiler::nav::measure_sea_seepage(world, &party_walk);
     s.line(seepage.line());
     s.put_json("validation/sea-seepage.json", &seepage.ledger());
@@ -500,7 +500,7 @@ fn w_bound(r: &Reads, s: &mut Sink) -> Verdict {
     let starts = crate::compiler::edit::anchor_starts(plan);
     let (reachable, sea_entry) = if region.is_some() && !returns {
         (
-            world.body_region_rooted(&starts),
+            (*r.demand(&PARTY_REACH)).clone(),
             crate::compiler::nav::open_sea_entry(world, &starts),
         )
     } else {
@@ -536,7 +536,7 @@ fn w_link_gather(r: &Reads, s: &mut Sink) -> Verdict {
     let reachable = if gathered.is_empty() {
         BTreeSet::new()
     } else {
-        world.body_region_rooted(&crate::compiler::edit::anchor_starts(plan))
+        (*r.demand(&PARTY_REACH)).clone()
     };
     let mut outside_cells = 0usize;
     for l in &gathered {
@@ -1369,6 +1369,9 @@ fn w_export(r: &Reads, s: &mut Sink) -> Verdict {
         });
         for row in proven {
             let row = row?;
+            for line in row.lines {
+                s.line(line);
+            }
             plays.extend(row.plays);
             play_supplies.extend(row.play_supplies);
             branch_takes.insert(row.slug.clone(), row.takes);
@@ -1648,6 +1651,10 @@ struct BranchWorld {
     routes: Vec<crate::compiler::nav::LegRoute>,
     plays: Vec<crate::compiler::play::Performance>,
     play_supplies: Vec<(String, crate::compiler::flow::PlaySupply)>,
+    /// The binding lines it says, said by the fold in row order: a line said
+    /// from a parallel row would print in the order the rows happened to
+    /// finish.
+    lines: Vec<String>,
 }
 
 /// **One story world, walked in a world of its own** (spec-0108 §4.3,
@@ -1721,14 +1728,15 @@ fn prove_branch_world(
     )
     .map_err(label)?;
     crate::compiler::notes::mark("branch world: path checked");
+    let mut lines = Vec::new();
     if !plan.vehicles.is_empty() {
-        crate::note!(
+        lines.push(format!(
             "vehicle binding, {who}: {} ride leg(s) on its path",
             cp.steps
                 .iter()
                 .filter(|s| matches!(s, plan::Step::Ride { .. }))
                 .count()
-        );
+        ));
     }
     let routes = crate::compiler::nav::branch_path_routes(
         world,
@@ -1816,5 +1824,6 @@ fn prove_branch_world(
         routes,
         plays,
         play_supplies,
+        lines,
     })
 }

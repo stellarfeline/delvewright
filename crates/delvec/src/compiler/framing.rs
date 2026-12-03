@@ -471,7 +471,7 @@ impl VoxelGrid {
 pub const SIGHT_INSET: f64 = 0.3;
 
 /// An inclusive box of cells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CellBox {
     /// Inclusive minimum cell.
     pub min: [i32; 3],
@@ -623,7 +623,7 @@ fn occluded_target<O: Occupancy + ?Sized>(world: &O, from: [f64; 3], t: &Target)
 // Camera
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Camera {
     /// Eye position in world coordinates.
     pub pos: [f64; 3],
@@ -748,7 +748,7 @@ pub fn round3(v: f64) -> f64 {
 /// gate region, an NPC or actor post, an interact marker, a stealth zone, or a
 /// trigger region. Every target is an inclusive cell box (`min == max` for a
 /// point), so screen bboxes and occlusion probes have one code path.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Target {
     /// Stable id — the DSL id of the thing (anchor / npc / actor / objective /
     /// trigger id), or `<beat>/<zone-anchor>` for a stealth zone.
@@ -830,7 +830,7 @@ impl Target {
 /// piece-local frame had to *back-solve* N, the prefab guard and the transform
 /// by hand from the rendered geometry. Every input to that resolution is now
 /// stated in-band.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PieceEntry {
     /// Owning area id.
     pub area: String,
@@ -1084,7 +1084,7 @@ fn screen_box(cam: &Camera, w: u32, h: u32, t: &Target) -> Option<ScreenBox> {
 /// A target resolved against one camera: its screen footprint and whether it
 /// is hidden. Its fields are private, so the one way to hold one is to ask
 /// [`resolve_targets`]: no other module can state an answer of its own.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct ResolvedTarget<'a> {
     /// The target itself.
     target: &'a Target,
@@ -1201,6 +1201,7 @@ pub fn near_surface_rays(
 /// What the manifest describes about the world, as opposed to the camera and the
 /// image: the solved layout (`pieces`) plus the targets in and out of frame.
 /// Grouped so [`manifest`] takes one scene rather than three parallel slices.
+#[derive(serde::Serialize)]
 pub struct Scene<'a> {
     /// Every placed piece of the plan ([`collect_pieces`]).
     pub pieces: &'a [PieceEntry],

@@ -87,7 +87,7 @@ delvewright_dsl::dw_code! {
 }
 
 /// The binding ledger for the lethal-volume proofs.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct LethalGate {
     /// Volumes the campaign declared.
     pub declared: usize,
@@ -170,7 +170,7 @@ pub const DW_LETHAL_UNBOUND: DwCode = delvewright_dsl::lethal::LETHAL_UNBOUND;
 
 /// What `DW0891` examined for one volume in one configuration (spec-0062 §5,
 /// spec-0088 §5) — one row of the ledger per (volume, configuration) pair.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VolumeVisibility {
     /// The volume's authored id.
     pub id: String,
@@ -225,7 +225,7 @@ impl VolumeVisibility {
 /// One staged volume's configurations (spec-0088 §9): its gate as terms, and
 /// how many of the path's configurations were judged, may hold it live, and
 /// hold it live on the forced route, out of how many.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StagedRow {
     /// The volume's authored id.
     pub id: String,
@@ -249,7 +249,7 @@ pub struct StagedRow {
 /// A volume that catches nothing prints its zero **beside the population**, so a
 /// pit whose keep-out lies wholly under the floor reads as *checked and clear*
 /// rather than as *unbound*: the denominator is what tells the two apart.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DangerVisibility {
     /// Resolved volumes — the denominator `N`.
     pub declared: usize,
