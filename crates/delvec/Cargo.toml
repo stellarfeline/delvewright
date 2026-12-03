@@ -41,7 +41,10 @@ delvewright-dsl.workspace = true
 # `rc`: a fact a check reads holds shared values (`Arc`), and its fingerprint
 # (spec-0151 §10.2) is taken through `Serialize` over every field.
 serde = { version = "1", features = ["derive", "rc"] }
-serde_json = "1"
+# `float_roundtrip`: a value a check kept is read back from its JSON as the
+# same value (spec-0151 §10.5), and the default float parser can land one ulp
+# off. Exact parsing reads every float as the number it spells.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 clap = { version = "4", features = ["derive"] }
 # Datapack hashing (`manifest.json`, the emitted tree's SHA-256 index), the
 # grammar back end's provenance row, and the expansion seed `delvec detail`
