@@ -62,6 +62,7 @@ import {
   wordOf,
   type FindingClass,
   type Input,
+  type OutlineBox,
   type PerformerState,
   type StepResult,
 } from "../input.ts";
@@ -205,22 +206,65 @@ async function reachStance(ctx: PerformContext, stand: Vec3Tuple, state: Perform
     const stopped = await ctx.walker.walk(stand, state.sneaking);
     if (typeof stopped === "object") return `the walk was settled before the stance: ${stopped.settled}`;
     if (stopped !== undefined) fail("leg", `the body could not get to ${JSON.stringify(stand)}: ${stopped}`);
+    // The walk ends when the client's body is in the cell; the server holds
+    // it there once the client's next physics tick has sent that position and
+    // a game tick has applied it (as a turn is waited out, `lookSent`). A body
+    // still sliding is let come to rest first.
+    await settle(ctx);
+    await lookSent(ctx);
+    await ctx.channel.waitForGameTicks(1, "the walk's last position on the server");
   }
   const cell = cellOfPos(await serverPos(ctx));
   if (!sameCell(cell, stand)) {
-    fail("leg", `the body could not get to ${JSON.stringify(stand)}: the server holds it in ${JSON.stringify(cell)}`);
+    const c = ctx.bot.entity.position;
+    fail(
+      "leg",
+      `the body could not get to ${JSON.stringify(stand)}: the server holds it in ${JSON.stringify(cell)}; the client stands at ${fmtPoint(c)}`,
+    );
   }
   return `the server holds the body in ${JSON.stringify(cell)}`;
 }
 
 /** Turn to the aim, forced, and give the turn one game tick of the server's clock to be sent and taken. */
-async function turn(ctx: PerformContext, aim: Vec3Like): Promise<void> {
+async function turn(ctx: PerformContext, aim: Vec3Like, aboard = false): Promise<void> {
   await settle(ctx);
+  // From a seat the rider's eye is where the server holds the rider (§2: a
+  // step made from a seat takes its pick from the rider's eye). The library
+  // moves a rider's body with its vehicle's packets, not to the seat the
+  // server holds it in, so the body is put there before the turn and the
+  // pick are computed from it.
+  if (aboard) {
+    const pos = await serverPos(ctx);
+    const at = ctx.bot.entity.position as Vec3Like & { set?(x: number, y: number, z: number): unknown };
+    at.set?.(pos[0]!, pos[1]!, pos[2]!);
+  }
   const p = ctx.bot.entity.position;
   lastTurnFrom = { x: p.x, y: p.y, z: p.z };
   await ctx.bot.lookAt(aim, true);
-  await lookSent(ctx);
+  if (aboard) {
+    // The library sends a look only from its physics loop, which it stops
+    // at a mount (`mineflayer/lib/plugins/physics.js`: `shouldUsePhysics`
+    // false on `mount`): a rider's turn is written by the performer.
+    writeLook(ctx.bot, ctx.bot.entity.yaw, ctx.bot.entity.pitch, ctx.bot.entity.onGround);
+  } else {
+    await lookSent(ctx);
+  }
   await ctx.channel.waitForGameTicks(1, "the turn to the aim");
+}
+
+/**
+ * Write a turn: `look {yaw, pitch, flags}` in the protocol's degrees, from the
+ * library's radians (`mineflayer/lib/conversions.js`: `toNotchianYaw`,
+ * `toNotchianPitch`), as the library's own `sendPacketLook` writes it.
+ */
+export function writeLook(bot: PerformBot, yaw: number, pitch: number, onGround: boolean): void {
+  const deg = (r: number) => (r * 180) / Math.PI;
+  bot._client.write("look", {
+    yaw: Math.fround(deg(Math.PI - yaw)),
+    pitch: Math.fround(deg(-pitch)),
+    onGround,
+    flags: { onGround, hasHorizontalCollision: undefined },
+  });
 }
 
 /** How long (ms) the client's next physics tick, which sends a turn, is waited for. */
@@ -355,9 +399,14 @@ function eyeAndLook(ctx: PerformContext): { eye: Vec3Like; dir: Vec3Like } {
   };
 }
 
-/** The client's pick at a block: the first thing met must be `face` of `cell`. */
-function pickBlock(ctx: PerformContext, cell: Vec3Tuple, face: Input["face"]): string {
-  const world = ctx.world();
+/**
+ * The client's pick at a block: the first thing met must be `face` of `cell`.
+ * The target cell is met by the outline the export states (spec-0150 §2.1:
+ * the block's own outline, which the library's collision shapes are not for a
+ * block a body walks through, a button or a lever).
+ */
+function pickBlock(ctx: PerformContext, input: Input, cell: Vec3Tuple, face: Input["face"], outline?: readonly OutlineBox[]): string {
+  const world = outlined(ctx, input, outline === undefined ? [] : [{ cell, outline }]);
   const { eye, dir } = eyeAndLook(ctx);
   const bodies = world.bodiesNear(eye, BLOCK_INTERACTION_REACH + 3).map((b) => b.hitbox);
   const body = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
@@ -414,9 +463,32 @@ async function findBody(ctx: PerformContext, input: Input): Promise<TrackedBody>
   return matched[0]!.b;
 }
 
+/**
+ * The world the pick meets, with the outlines the export states put in place
+ * of the library's shapes at their cells: the target's (`target.outline`) and
+ * those of the blocks the act's ray crosses (`crosses`). The library holds a
+ * block's collision boxes, and a block with no collision (a rail, a button) is
+ * taken as its whole cell; the export states what the client's pick meets.
+ */
+function outlined(ctx: PerformContext, input: Input, extra: readonly { cell: Vec3Tuple; outline: readonly OutlineBox[] }[]): PerformWorld {
+  const base = ctx.world();
+  const rows = [...(input.crosses ?? []), ...extra];
+  if (rows.length === 0) return base;
+  const at = new Map(rows.map((r) => [r.cell.join(","), r.outline]));
+  return {
+    ...base,
+    shapes: (x: number, y: number, z: number) => {
+      const o = at.get(`${x},${y},${z}`);
+      return o === undefined
+        ? base.shapes(x, y, z)
+        : o.map((b) => ({ min: { x: b.lo[0], y: b.lo[1], z: b.lo[2] }, max: { x: b.hi[0], y: b.hi[1], z: b.hi[2] } }));
+    },
+  };
+}
+
 /** The client's pick at a body: the first thing met must be that body. */
-function pickBody(ctx: PerformContext, target: TrackedBody): string {
-  const world = ctx.world();
+function pickBody(ctx: PerformContext, input: Input, target: TrackedBody): string {
+  const world = outlined(ctx, input, []);
   const { eye, dir } = eyeAndLook(ctx);
   const bodies = world.bodiesNear(eye, INTERACTION_REACH + 3).map((b) => b.hitbox);
   const pick = pickEntity(eye, dir, bodies, INTERACTION_REACH, world.shapes, world.names);
@@ -566,7 +638,7 @@ async function mountInput(ctx: PerformContext, input: Input, state: PerformerSta
   if (input.stand !== undefined) await reachStance(ctx, input.stand, state);
   const body = await findBody(ctx, input);
   await turn(ctx, input.aim!);
-  const picked = pickBody(ctx, body);
+  const picked = pickBody(ctx, input, body);
   writeUseBody(ctx.bot, body.hitbox.id, false);
   const seated = await ctx.aboard.mount(input, state);
   return seated.ends === "failed" ? seated : { ...seated, reading: `${picked}; ${seated.reading ?? ""}` };
@@ -596,7 +668,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     }
     case "look": {
       await stance();
-      await turn(ctx, input.aim!);
+      await turn(ctx, input.aim!, aboard);
       return { do: "look", ends: word, reading: await readTurn(ctx, input.aim!) };
     }
     case "hold": {
@@ -605,7 +677,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     }
     case "use-item": {
       const hand = await setHand(ctx, input.match!);
-      if (input.facing !== undefined) await turn(ctx, input.facing);
+      if (input.facing !== undefined) await turn(ctx, input.facing, aboard);
       const { sequence, acked } = sequenced(ctx, state);
       writeUseItem(bot, sequence);
       if (input.for !== undefined) {
@@ -623,9 +695,10 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     case "use-block": {
       await stance();
       const hand = await setHand(ctx, input.match);
-      await turn(ctx, input.aim!);
+      await turn(ctx, input.aim!, aboard);
       const cell = clickedCell(input.target!)!;
-      const picked = pickBlock(ctx, cell, input.face);
+      const t = input.target!;
+      const picked = pickBlock(ctx, input, cell, input.face, "cell" in t || "tile" in t ? t.outline : undefined);
       const { sequence, acked } = sequenced(ctx, state);
       writeUseBlock(bot, cell, input.face!, input.aim!, sequence);
       if (!(await acked)) fail("input", `the server acknowledged no sequence ${sequence} for the use on ${JSON.stringify(cell)}`);
@@ -636,8 +709,8 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
       await stance();
       const hand = await setHand(ctx, input.match);
       const body = await findBody(ctx, input);
-      await turn(ctx, input.aim!);
-      const picked = pickBody(ctx, body);
+      await turn(ctx, input.aim!, aboard);
+      const picked = pickBody(ctx, input, body);
       if (input.do === "use-body") writeUseBody(bot, body.hitbox.id, state.sneaking);
       else writeStrikeBody(bot, body.hitbox.id, state.sneaking);
       return { do: input.do, ends: word, reading: picked, ...(hand.by ? { by: hand.by } : {}) };
@@ -659,7 +732,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     }
     case "drop": {
       const hand = await setHand(ctx, input.match!);
-      if (input.facing !== undefined) await turn(ctx, input.facing);
+      if (input.facing !== undefined) await turn(ctx, input.facing, aboard);
       const item = itemOnly(input.match!);
       const before = await countOf(ctx, input.match!, `the count of ${input.match}`);
       writeDrop(bot, input.all === true);

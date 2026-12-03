@@ -41,9 +41,15 @@ export const FACES = BLOCK_FACES;
 export type Face = BlockFace;
 
 /** What a step acts on (§3): a cell, an area with the tile that takes the click, or a body where the story stands it. */
+/** One box of a block's outline, world points (spec-0150 §2.1: the outline the click meets). */
+export interface OutlineBox {
+  readonly lo: readonly [number, number, number];
+  readonly hi: readonly [number, number, number];
+}
+
 export type InputTarget =
-  | { readonly cell: Vec3Tuple }
-  | { readonly area: { readonly lo: Vec3Tuple; readonly hi: Vec3Tuple }; readonly tile: Vec3Tuple }
+  | { readonly cell: Vec3Tuple; readonly outline?: readonly OutlineBox[] }
+  | { readonly area: { readonly lo: Vec3Tuple; readonly hi: Vec3Tuple }; readonly tile: Vec3Tuple; readonly outline?: readonly OutlineBox[] }
   | {
       readonly body: string;
       /** The entity type, namespaced (`minecraft:pig`). */
@@ -92,6 +98,10 @@ export interface Input {
   /** A `mount`: boat, minecart or mount, and the cells its body stands in. */
   readonly vehicle_kind?: string;
   readonly body?: readonly Vec3Tuple[];
+  /** An act: the blocks its ray crosses whose outline is not their cell, each with that outline. */
+  readonly crosses?: readonly { readonly cell: Vec3Tuple; readonly outline: readonly OutlineBox[] }[];
+  /** A `go` that is a carry's landing: walked to with no leg of its own (§3). */
+  readonly landing?: boolean;
 }
 
 /** The word a step ends in (§1), and the one a step after a failed one is recorded as. */
@@ -138,14 +148,14 @@ export class InputParseError extends Error {
 
 /** The keys each kind takes beyond `do` and `granted`: required, then optional (§3 and spec-0147 §9). */
 export const INPUT_KEYS: Readonly<Record<InputKind, { readonly required: readonly string[]; readonly optional: readonly string[] }>> = {
-  go: { required: ["stand"], optional: ["target", "aboard", "medium", "rate"] },
+  go: { required: ["stand"], optional: ["target", "aboard", "medium", "rate", "landing"] },
   look: { required: ["stand", "target", "aim"], optional: ["aboard"] },
   hold: { required: ["item", "match"], optional: ["aboard"] },
   "use-item": { required: ["item", "match"], optional: ["for", "yields", "facing", "aboard"] },
-  "use-block": { required: ["stand", "target", "aim", "face"], optional: ["item", "match", "yields", "aboard"] },
-  "use-body": { required: ["stand", "target", "aim"], optional: ["item", "match", "yields", "aboard"] },
-  "strike-body": { required: ["stand", "target", "aim"], optional: ["item", "match", "yields", "aboard"] },
-  mount: { required: ["stand", "target", "aim", "aboard", "vehicle_kind", "body"], optional: [] },
+  "use-block": { required: ["stand", "target", "aim", "face"], optional: ["item", "match", "yields", "aboard", "crosses"] },
+  "use-body": { required: ["stand", "target", "aim"], optional: ["item", "match", "yields", "aboard", "crosses"] },
+  "strike-body": { required: ["stand", "target", "aim"], optional: ["item", "match", "yields", "aboard", "crosses"] },
+  mount: { required: ["stand", "target", "aim", "aboard", "vehicle_kind", "body"], optional: ["crosses"] },
   dismount: { required: [], optional: ["aboard"] },
   sneak: { required: ["held"], optional: ["aboard"] },
   jump: { required: [], optional: ["aboard"] },
@@ -198,17 +208,32 @@ function bool(v: unknown, pointer: string): boolean {
   return v;
 }
 
+/** A block's outline as the export states it: a non-empty list of `{lo, hi}` world boxes. */
+function outlineOf(v: unknown, pointer: string): readonly OutlineBox[] {
+  if (!Array.isArray(v) || v.length === 0) throw new InputParseError(pointer, "must be a non-empty list of boxes");
+  return v.map((b, i) => {
+    const o = obj(b, `${pointer}/${i}`);
+    return { lo: pointOf(o["lo"], `${pointer}/${i}/lo`), hi: pointOf(o["hi"], `${pointer}/${i}/hi`) };
+  });
+}
+
 function targetOf(v: unknown, pointer: string): InputTarget {
   const t = obj(v, pointer);
-  const keys = Object.keys(t).sort().join(",");
-  if (keys === "cell") return { cell: cellOf(t["cell"], `${pointer}/cell`) };
+  const outline = t["outline"] === undefined ? undefined : outlineOf(t["outline"], `${pointer}/outline`);
+  const keys = Object.keys(t)
+    .filter((k) => k !== "outline")
+    .sort()
+    .join(",");
+  if (keys === "cell") return { cell: cellOf(t["cell"], `${pointer}/cell`), ...(outline ? { outline } : {}) };
   if (keys === "area,tile") {
     const a = obj(t["area"], `${pointer}/area`);
     return {
       area: { lo: cellOf(a["lo"], `${pointer}/area/lo`), hi: cellOf(a["hi"], `${pointer}/area/hi`) },
       tile: cellOf(t["tile"], `${pointer}/tile`),
+      ...(outline ? { outline } : {}),
     };
   }
+  if (outline !== undefined) throw new InputParseError(`${pointer}/outline`, "a body states its `box`, not an outline");
   if (keys === "at,body,box,kind") {
     const b = obj(t["box"], `${pointer}/box`);
     return {
@@ -310,6 +335,22 @@ export function parseInput(value: unknown, pointer: string): Input {
     const b = o["body"];
     if (!Array.isArray(b) || b.length === 0) throw new InputParseError(`${pointer}/body`, "must be a non-empty list of cells");
     out.body = b.map((c, i) => cellOf(c, `${pointer}/body/${i}`));
+  }
+  if (o["landing"] !== undefined) {
+    if (o["landing"] !== true) throw new InputParseError(`${pointer}/landing`, "is stated only as `true`");
+    out.landing = true;
+  }
+  if (o["crosses"] !== undefined) {
+    const c = o["crosses"];
+    if (!Array.isArray(c) || c.length === 0) throw new InputParseError(`${pointer}/crosses`, "must be a non-empty list of cells with their outlines");
+    out.crosses = c.map((x, i) => {
+      const r = obj(x, `${pointer}/crosses/${i}`);
+      const boxes = r["outline"];
+      return {
+        cell: cellOf(r["cell"], `${pointer}/crosses/${i}/cell`),
+        outline: Array.isArray(boxes) && boxes.length === 0 ? [] : outlineOf(boxes, `${pointer}/crosses/${i}/outline`),
+      };
+    });
   }
   if (k === "use-block" && out.target !== undefined && "body" in out.target) {
     throw new InputParseError(`${pointer}/target`, "a `use-block` acts on a cell or an area's tile, not a body");

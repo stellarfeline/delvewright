@@ -63,6 +63,17 @@ pub struct PlayPath<'a> {
     pub story: &'a [(usize, String, Option<[i32; 3]>)],
 }
 
+/// **Whether wave `id` stands when a play is made in front of walked step
+/// `at`**: not when a step before it fights the wave to its end, unless the
+/// wave is re-seated at a rest (spec-0150 §3: a body the story has not stood
+/// there is `DW1162`).
+fn wave_stands(steps: &[Step], at: usize, id: &str, respawns_on_rest: bool) -> bool {
+    respawns_on_rest
+        || !steps[..at.min(steps.len())]
+            .iter()
+            .any(|s| matches!(s, Step::Kill { wave_id, .. } if wave_id == id))
+}
+
 /// **Prove every play `path` performs** (spec-0147 §5): `debts` are the
 /// paid debts of the path, each with the walked step it is performed in
 /// front of ([`crate::compiler::play::slots`]). `base` is the assembled
@@ -376,6 +387,7 @@ impl Prover<'_> {
                     let target = Target {
                         thing: Thing::Body(v.id.clone()),
                         bx,
+                        pressed: None,
                     };
                     let verdict =
                         click::meets(&Scene::new(leg), Eye::Foot(board), &target, Input::Use);
@@ -422,7 +434,7 @@ impl Prover<'_> {
                     };
                 }
                 k if k.carries_a_leg() => {
-                    let (target, aimed) = self.target(leg, s, &words)?;
+                    let (target, aimed) = self.target(leg, s, &words, &block_at)?;
                     let input = match k {
                         StepKind::StrikeBody => Input::Strike,
                         _ => Input::Use,
@@ -489,7 +501,14 @@ impl Prover<'_> {
                     r.target_cells = target.bx.cells().into_iter().collect();
                     if let (Some(a), Some(e)) = (aim, eye) {
                         r.lands =
-                            click::lands(leg, e, &target.bx, a).map(|(p, f)| (thousandths(p), f));
+                            click::lands_on(leg, e, &target, a).map(|(p, f)| (thousandths(p), f));
+                    }
+                    if let Some(p) = &target.pressed {
+                        r.outline = p
+                            .boxes
+                            .iter()
+                            .map(|b| (thousandths(b.lo), thousandths(b.hi)))
+                            .collect();
                     }
                     if let Thing::Body(id) = &target.thing {
                         r.body = Some((
@@ -690,15 +709,31 @@ impl Prover<'_> {
     /// export names it: a point anchor's block; for a box, the solid cell of
     /// it nearest the body (a use or a blow lands on a block) or, for a
     /// `look`, the whole box; a body's box where it stands.
-    fn target(&self, leg: &World, s: &PlayStep, words: &str) -> Result<(Target, Aimed), Failure> {
+    fn target(
+        &self,
+        leg: &World,
+        s: &PlayStep,
+        words: &str,
+        block_at: &dyn Fn([i32; 3]) -> String,
+    ) -> Result<(Target, Aimed), Failure> {
+        // A use on a block is aimed at a face it takes effect on
+        // ([`Target::pressed`]); a look at a block, at its cell.
+        let block = |c: [i32; 3]| {
+            if s.kind == StepKind::UseBlock {
+                Target::pressed(c, &block_at(c))
+            } else {
+                Target::block(c)
+            }
+        };
         let (_, id) = s.aim().unwrap_or(("", ""));
         if let Some(delvewright_dsl::Aim::Body(b)) = delvewright_dsl::Aim::of(id) {
             let bx = self.body_box(b).ok_or_else(|| Failure {
                 code: DW_PLAY_CLICK,
                 message: format!(
                     "{words} acts on `{b}`, which the story stands nowhere when the play is \
-                     made: nothing places it in the built world, or a line the path fires \
-                     before it takes it away. Act on a body the story has standing there"
+                     made: nothing places it in the built world, a line the path fires \
+                     before it takes it away, or the path fights it to its end before \
+                     it. Act on a body the story has standing there"
                 ),
             })?;
             let selector = crate::compiler::authored::names::expand(
@@ -711,12 +746,13 @@ impl Prover<'_> {
                 Target {
                     thing: Thing::Body(b.to_string()),
                     bx,
+                    pressed: None,
                 },
                 Aimed::Body(selector),
             ));
         }
         if let Some(p) = self.point(id) {
-            return Ok((Target::block(p), Aimed::Cell(p)));
+            return Ok((block(p), Aimed::Cell(p)));
         }
         let (lo, hi) = self.place(id, words)?;
         if s.kind == StepKind::Look {
@@ -731,7 +767,7 @@ impl Prover<'_> {
             (lo[2] + hi[2]).div_euclid(2),
         ];
         match solid.into_iter().min_by_key(|c| (dist2(*c, centre), *c)) {
-            Some(tile) => Ok((Target::block(tile), Aimed::Area { lo, hi, tile })),
+            Some(tile) => Ok((block(tile), Aimed::Area { lo, hi, tile })),
             None => Err(Failure {
                 code: DW_PLAY_CLICK,
                 message: format!(
@@ -761,6 +797,12 @@ impl Prover<'_> {
             .waves
             .iter()
             .find(|w| w.id.as_str() == id)?;
+        // A wave the path has fought to its end before the play stands
+        // nowhere (spec-0150 §3: a body the story has not stood there is
+        // `DW1162`), unless it is re-seated at a rest.
+        if !wave_stands(self.path.steps, self.at, id, w.respawns_on_rest) {
+            return None;
+        }
         let cell = self.plan.point_any(w.anchor.as_str())?;
         let (wd, h) = w
             .mobs
@@ -859,4 +901,34 @@ fn cells_of(lo: [i32; 3], hi: [i32; 3]) -> impl Iterator<Item = [i32; 3]> {
 /// The squared distance between two cells.
 fn dist2(a: [i32; 3], b: [i32; 3]) -> i64 {
     (0..3).map(|i| i64::from(a[i] - b[i]).pow(2)).sum()
+}
+
+#[cfg(test)]
+mod wave_tests {
+    use super::*;
+
+    fn kill(wave: &str) -> Step {
+        Step::Kill {
+            objective_id: "obj/catch".into(),
+            wave_id: wave.into(),
+            pos: [0, 64, 0],
+            tag: "dw_wave_x".into(),
+            count: 1,
+        }
+    }
+
+    /// The live gallery walk: `play/land-the-spark` strikes `wave/yard-hen`,
+    /// which `obj/catch-the-hen` fought to its end fourteen steps before; the
+    /// play's proof stood the hen at its anchor, and the bot found no chicken
+    /// there (direction: a proof passed that no player can make — it could
+    /// let something ship). Fought before the play, a wave stands nowhere;
+    /// fought after it, or re-seated at a rest, it stands.
+    #[test]
+    fn a_wave_fought_before_the_play_stands_nowhere() {
+        let steps = vec![kill("wave/yard-hen")];
+        assert!(!wave_stands(&steps, 1, "wave/yard-hen", false));
+        assert!(wave_stands(&steps, 0, "wave/yard-hen", false));
+        assert!(wave_stands(&steps, 1, "wave/other", false));
+        assert!(wave_stands(&steps, 1, "wave/yard-hen", true));
+    }
 }

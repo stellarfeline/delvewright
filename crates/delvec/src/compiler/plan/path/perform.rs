@@ -19,8 +19,8 @@ use serde_json::{Map, Value, json};
 use super::*;
 
 /// **How many makings of a shot a step takes** (spec-0150 §5): the arrows
-/// the harness has loosed for one hit since spec-0134 (`harness/src/shot.ts`),
-/// written here once.
+/// the harness loosed for one hit from spec-0134 until format 23, written
+/// here once.
 pub const SHOT_TRIES: u32 = 20;
 
 /// **The game ticks a bow is drawn for a full charge**
@@ -115,6 +115,12 @@ pub struct Input {
     pub vehicle_kind: Option<&'static str>,
     /// A `mount`: the cells the vehicle's body stands in.
     pub body: Option<Vec<[i32; 3]>>,
+    /// An act: the blocks its ray crosses whose outline is not their cell
+    /// ([`Ctx::crosses`]).
+    pub crosses: Option<Value>,
+    /// A `go` that is a carry's landing: a position of the path with no
+    /// walked leg into it (spec-0150 §3, §5's `ride` row).
+    pub landing: bool,
 }
 
 impl Input {
@@ -187,6 +193,8 @@ impl Input {
         put("rate", self.rate.map(|r| json!(r)));
         put("vehicle_kind", self.vehicle_kind.map(|k| json!(k)));
         put("body", self.body.as_ref().map(|c| json!(c)));
+        put("crosses", self.crosses.clone());
+        put("landing", self.landing.then_some(json!(true)));
         Value::Object(m)
     }
 }
@@ -671,6 +679,9 @@ pub struct Ctx<'a> {
     pub standing: Vec<crate::compiler::click::Target>,
     /// Where the story has moved or removed a body ([`story_moves`]).
     pub story: Vec<(usize, String, Option<[i32; 3]>)>,
+    /// The assembled blocks, where the caller has them: what a click's ray
+    /// crosses ([`Ctx::crosses`]).
+    pub blocks: Option<&'a crate::compiler::blockstate::BlockMap>,
 }
 
 impl<'a> Ctx<'a> {
@@ -690,7 +701,73 @@ impl<'a> Ctx<'a> {
             routes,
             standing: crate::compiler::click::standing(plan),
             story: Vec::new(),
+            blocks: None,
         }
+    }
+
+    /// The same context, the assembled blocks read ([`Ctx::crosses`]).
+    #[must_use]
+    pub fn with_blocks(mut self, blocks: &'a crate::compiler::blockstate::BlockMap) -> Self {
+        self.blocks = Some(blocks);
+        self
+    }
+
+    /// **The blocks a click's ray crosses whose outline is not their cell**
+    /// (spec-0150 §3, `crosses`): each cell the line from `eye` to `aim`
+    /// passes, or passes within a tenth of a block of, but the target's own,
+    /// holding a block other than air whose outline is not the whole cell,
+    /// with that outline in world points — what the client's pick meets
+    /// there, which the bot library's collision shapes are not. `None` when
+    /// there is none, or the blocks are not read.
+    pub fn crosses(
+        &self,
+        w: &crate::compiler::nav::World,
+        eye: crate::compiler::click::Eye,
+        aim: [f64; 3],
+        target: &crate::compiler::click::Target,
+    ) -> Option<Value> {
+        let blocks = self.blocks?;
+        let e = eye.point(w);
+        // A block target's own cell is stated by its `outline`; a body's
+        // cells are crossed like any other.
+        let own = match target.thing {
+            crate::compiler::click::Thing::Block(c) => vec![c],
+            _ => Vec::new(),
+        };
+        let d = [aim[0] - e[0], aim[1] - e[1], aim[2] - e[2]];
+        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        let steps = (len / 0.05).ceil().max(1.0) as i32;
+        let mut cells: std::collections::BTreeSet<[i32; 3]> = std::collections::BTreeSet::new();
+        for k in 0..=steps {
+            let f = f64::from(k) / f64::from(steps);
+            let p = [0, 1, 2].map(|i| e[i] + d[i] * f);
+            for dx in [-0.1, 0.0, 0.1] {
+                for dy in [-0.1, 0.0, 0.1] {
+                    for dz in [-0.1, 0.0, 0.1] {
+                        cells.insert([
+                            (p[0] + dx).floor() as i32,
+                            (p[1] + dy).floor() as i32,
+                            (p[2] + dz).floor() as i32,
+                        ]);
+                    }
+                }
+            }
+        }
+        let rows: Vec<Value> = cells
+            .into_iter()
+            .filter(|c| !own.contains(c))
+            .filter_map(|c| {
+                let state = blocks.get(&c)?.as_str();
+                if state == "minecraft:air" || state.starts_with("minecraft:air[") {
+                    return None;
+                }
+                let t = crate::compiler::click::Target::pressed(c, state);
+                let boxes = &t.pressed.as_ref()?.boxes;
+                let whole = boxes.len() == 1 && boxes[0] == crate::compiler::nav::BodyBox::block(c);
+                (!whole).then(|| json!({ "cell": c, "outline": outline_json(boxes) }))
+            })
+            .collect();
+        (!rows.is_empty()).then_some(Value::Array(rows))
     }
 
     /// The same context, the story's moves of its bodies read ([`story_moves`]).
@@ -843,6 +920,50 @@ impl<'a> Ctx<'a> {
             .collect()
     }
 
+    /// **A bonfire's press, where its block reports its own** (spec-0117, a
+    /// rest that stays a step kind of its own, spec-0150 §5): a use on the
+    /// block in `at` holding `block`, made from the stance the click question
+    /// finds over the cells walked to from where step `after` is made,
+    /// nearest the block — aimed at a face the use takes effect on. A rest is
+    /// laid between walked steps with no leg of its own; the bot walks to the
+    /// stance from the rest's place. `DW1179` when no stance meets a face the
+    /// use takes effect on.
+    pub fn rest_press(
+        &self,
+        after: Option<usize>,
+        index: usize,
+        at: [i32; 3],
+        block: &str,
+        b: &mut Binding,
+    ) -> Result<Input, Failure> {
+        use crate::compiler::click::{self, Eye, Input as Click, Target, Verdict};
+        let target = Target::pressed(at, block);
+        let words = format!("the rest at bonfire {index} of `{}`", self.slug);
+        b.presses += 1;
+        let seed = after.and_then(|i| self.stance(i).or_else(|| self.walked[i].pos()));
+        let walk = seed.map_or_else(Default::default, |c| self.world.walk_region(&[c]));
+        let scene = self.scene(self.world, &self.standing, None);
+        let (eye, stand, verdict) = match click::stance(&scene, &target, Click::Use, &walk, at) {
+            Ok(c) => (
+                Eye::Foot(c.stance),
+                Some(c.stance),
+                Verdict::Meets { aim: c.aim },
+            ),
+            Err(no) => match no.tried {
+                Some((c, v)) => (Eye::Foot(c), Some(c), v),
+                None => (Eye::Foot(at), None, Verdict::OutOfReach),
+            },
+        };
+        let mut act = press_of(
+            self.plan, self.world, eye, stand, None, &target, verdict, false, &words,
+        )?
+        .act;
+        act.crosses = act
+            .aim
+            .and_then(|a| self.crosses(self.world, eye, a, &target));
+        Ok(act)
+    }
+
     /// **The click of a press step**, asked of the one click question from
     /// where the body is when it is made ([`Self::resolve`]). `Ok(None)` for
     /// a step that is no press.
@@ -853,10 +974,11 @@ impl<'a> Ctx<'a> {
         b.presses += 1;
         let w = r.world.as_ref().unwrap_or(self.world);
         let words = self.words(i, r.kind);
-        press_of(
+        let mut p = press_of(
             self.plan, w, r.eye, r.stand, r.aboard, &r.target, r.verdict, r.strike, &words,
-        )
-        .map(Some)
+        )?;
+        p.act.crosses = p.act.aim.and_then(|a| self.crosses(w, r.eye, a, &r.target));
+        Ok(Some(p))
     }
 }
 
@@ -897,7 +1019,7 @@ pub fn press_of(
     strike: bool,
     words: &str,
 ) -> Result<Press, Failure> {
-    use crate::compiler::click::{Thing, lands};
+    use crate::compiler::click::{Thing, lands_on};
     let disagree = |why: String| disagreement(words, &why);
     let aim = met(&verdict, target, stand, words).map_err(|mut f| {
         let e = round3(eye.point(w));
@@ -912,7 +1034,7 @@ pub fn press_of(
     // An eye inside a body's box picks it at once (the pick keeps an entity
     // whose box holds the eye): the point is the one aimed at. A block is
     // never clicked from inside its own cell.
-    let (point, face) = match lands(w, eye, &target.bx, aim) {
+    let (point, face) = match lands_on(w, eye, target, aim) {
         Some(l) => l,
         None if !matches!(target.thing, Thing::Block(_)) => (aim, "up"),
         None => {
@@ -937,7 +1059,10 @@ pub fn press_of(
                 )));
             }
             act.kind = "use-block";
-            act.target = Some(json!({ "cell": cell }));
+            act.target = Some(match &target.pressed {
+                Some(p) => json!({ "cell": cell, "outline": outline_json(&p.boxes) }),
+                None => json!({ "cell": cell }),
+            });
             act.face = Some(face);
         }
         thing => {
@@ -946,6 +1071,18 @@ pub fn press_of(
         }
     }
     Ok(Press { act, stand })
+}
+
+/// **A block's outline as the export states it** (spec-0150 §2.1): its
+/// boxes in world points, each `{lo, hi}` — what the client's pick meets,
+/// which the bot's library does not hold for a block with no collision.
+pub fn outline_json(boxes: &[crate::compiler::nav::BodyBox]) -> Value {
+    Value::Array(
+        boxes
+            .iter()
+            .map(|b| json!({ "lo": round3(b.lo), "hi": round3(b.hi) }))
+            .collect(),
+    )
 }
 
 /// `DW1179`, naming the press and what the click question answered.
@@ -1303,7 +1440,10 @@ pub fn restate(
                         let Some(s) = from else {
                             continue;
                         };
-                        let target = crate::compiler::click::Target::block(cell);
+                        let target = crate::compiler::click::Target::pressed(
+                            cell,
+                            str_of(row, "block").unwrap_or_default(),
+                        );
                         let w = ctx.world;
                         b.presses += 1;
                         let eye = crate::compiler::click::Eye::Foot(s);
@@ -1313,7 +1453,7 @@ pub fn restate(
                             &target,
                             crate::compiler::click::Input::Use,
                         );
-                        let press = press_of(
+                        let mut press = press_of(
                             ctx.plan,
                             w,
                             eye,
@@ -1324,6 +1464,8 @@ pub fn restate(
                             false,
                             &ctx.words(i, "a `when` row's use"),
                         )?;
+                        press.act.crosses =
+                            press.act.aim.and_then(|a| ctx.crosses(w, eye, a, &target));
                         let mut v = go_to(at);
                         v.push(press.act);
                         v
@@ -1392,7 +1534,10 @@ pub fn restate(
                     aboard: Some(vehicle_id.clone()),
                     ..Input::of("dismount")
                 });
-                steps.push(Input::go(*transport));
+                steps.push(Input {
+                    landing: true,
+                    ..Input::go(*transport)
+                });
             }
             Perform::verb("ride", vehicle_id, steps, Vec::new())
         }
@@ -1462,6 +1607,7 @@ fn mount(
     let target = Target {
         thing: Thing::Body(vehicle_id.to_string()),
         bx,
+        pressed: None,
     };
     let eye = Eye::Foot(board);
     let verdict = meets(
@@ -1483,11 +1629,13 @@ fn mount(
                 owner: crate::compiler::click::BoxOwner::Press,
             },
             bx,
+            pressed: None,
         },
         verdict,
         false,
         &words,
     )?;
+    act.crosses = act.aim.and_then(|a| ctx.crosses(w, eye, a, &target));
     act.kind = "mount";
     act.target = Some(
         BodyAt {
@@ -1583,6 +1731,31 @@ mod tests {
             "w",
         );
         assert_eq!(ok.unwrap(), [5.0, 65.5, 4.5]);
+    }
+
+    /// `DW1179`'s arm of the face rule (spec-0150 §2.1): the press's own proof
+    /// passed, and from its stance no face of the block a use takes effect on
+    /// is met — a floor bell clicked from beside its axis. The message names
+    /// the faces the game takes it on and the height.
+    #[test]
+    fn a_press_on_no_face_its_use_takes_is_dw1179() {
+        use crate::compiler::click::{Target, Verdict};
+        let target = Target::pressed([5, 65, 4], "minecraft:bell[attachment=floor,facing=south]");
+        let f = met(
+            &Verdict::NoFace,
+            &target,
+            Some([4, 65, 4]),
+            "step 7 of `critical-path` (use)",
+        )
+        .unwrap_err();
+        assert_eq!(f.code, DW_PRESS_DISAGREES);
+        assert!(
+            f.message.contains("no face the use takes effect on"),
+            "{}",
+            f.message
+        );
+        assert!(f.message.contains("north, south"), "{}", f.message);
+        assert!(f.message.contains("0.8124"), "{}", f.message);
     }
 
     #[test]

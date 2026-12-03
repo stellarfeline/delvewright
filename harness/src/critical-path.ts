@@ -504,6 +504,12 @@ export interface RestStep extends PresentationMarkers, Pursued {
    * click box fitted over the block (a campfire).
    */
   readonly block?: string;
+  /**
+   * spec-0150 §2.1: with `block`, the press as the compiler aimed it — a
+   * `use-block` with its stance, its aim and the face the game takes the use
+   * on. The bot walks to the stance and makes it; it chooses no face.
+   */
+  readonly press?: Input;
 }
 
 /**
@@ -1384,9 +1390,21 @@ function parseStepBody(value: unknown, pointer: string): Step {
     case "rest": {
       rejectUnknownKeys(
         obj,
-        ["action", "bonfire", "anchor", "pos", "command", "block", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
+        ["action", "bonfire", "anchor", "pos", "command", "block", "press", "sneak", "cutscene_seconds", "en_route_cutscene_seconds", "keep_out"],
         pointer,
       );
+      let press: Input | undefined;
+      if (obj["press"] !== undefined) {
+        try {
+          press = parseInput(obj["press"], `${pointer}/press`);
+        } catch (e) {
+          if (e instanceof InputParseError) fail(e.pointer, e.message.slice(e.pointer.length + 2));
+          throw e;
+        }
+        if (press.do !== "use-block" || press.stand === undefined) {
+          fail(`${pointer}/press`, `must be a \`use-block\` made from a stance, got \`${press.do}\``);
+        }
+      }
       const bonfire = obj["bonfire"];
       if (!Number.isInteger(bonfire) || (bonfire as number) < 0) {
         fail(`${pointer}/bonfire`, `must be a non-negative integer, got ${describe(bonfire)}`);
@@ -1395,6 +1413,9 @@ function parseStepBody(value: unknown, pointer: string): Step {
       if (block !== undefined && (typeof block !== "string" || block.length === 0)) {
         fail(`${pointer}/block`, `must be a block id, got ${describe(block)}`);
       }
+      if ((block === undefined) !== (press === undefined)) {
+        fail(`${pointer}`, "a rest pressed on its block states both its `block` and its `press`, or neither");
+      }
       return {
         action: "rest",
         bonfire: bonfire as number,
@@ -1402,6 +1423,7 @@ function parseStepBody(value: unknown, pointer: string): Step {
         pos: requirePos(obj, pointer),
         command: requireString(obj, "command", pointer),
         ...(typeof block === "string" ? { block } : {}),
+        ...(press !== undefined ? { press } : {}),
         ...presentationFields(obj, pointer),
       };
     }

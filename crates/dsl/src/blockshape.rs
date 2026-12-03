@@ -1171,6 +1171,73 @@ pub fn outline_table_counts() -> (usize, usize) {
     (rows, states)
 }
 
+// ---------------------------------------------------------------------------
+// The faces a use takes effect on (spec-0150 §2.1)
+// ---------------------------------------------------------------------------
+
+/// The pinned jar's press-face table: `crates/dsl/data/press-faces-1.21.11.tsv`,
+/// written by `tools/maintenance/dump-press-faces.py` (provenance in
+/// `crates/delvec/data/PROVENANCE.md`). One row per state group of a block whose
+/// use reads the face or the height a click hits it at.
+const PRESS_FACES_TSV: &str = include_str!("../data/press-faces-1.21.11.tsv");
+
+/// **Where on a block a player's use takes effect**: the faces, and the height
+/// in the cell a hit must not be above. A use that lands anywhere else is
+/// received and does nothing (a bell's top, a bookshelf's side).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PressFaces {
+    /// Per face, in the protocol's order: down, up, north, south, west, east.
+    pub faces: [bool; 6],
+    /// The height in the cell, from its floor, a hit must not be above.
+    pub below: Option<f64>,
+}
+
+impl PressFaces {
+    /// Every face, at every height: a block the table does not hold.
+    pub const ANY: PressFaces = PressFaces {
+        faces: [true; 6],
+        below: None,
+    };
+
+    /// Whether a hit on `face` (an index into the protocol's order) at
+    /// `height` in the cell takes the use.
+    #[must_use]
+    pub fn takes(&self, face: usize, height: f64) -> bool {
+        self.faces.get(face).copied().unwrap_or(false) && self.below.is_none_or(|b| height <= b)
+    }
+}
+
+fn press_face_rows() -> &'static PinnedRows<PressFaces> {
+    static ROWS: std::sync::OnceLock<PinnedRows<PressFaces>> = std::sync::OnceLock::new();
+    ROWS.get_or_init(|| {
+        pinned_rows(PRESS_FACES_TSV, "press-face", |faces, below| {
+            let mut f = [false; 6];
+            for c in faces.chars() {
+                let i = "dunswe".find(c).unwrap_or_else(|| {
+                    panic!("press-face table face {c:?} is none of d u n s w e")
+                });
+                f[i] = true;
+            }
+            PressFaces {
+                faces: f,
+                below: (below != "-")
+                    .then(|| below.parse().expect("press-face table height parses")),
+            }
+        })
+    })
+}
+
+/// **Where on this block state a player's use takes effect** — the one
+/// authority (spec-0150 §2.1). A block the table does not hold takes it on
+/// every face at every height ([`PressFaces::ANY`]); a property the name leaves
+/// out is read at the block's pinned default, as every measured table here is.
+#[must_use]
+pub fn press_faces(name: &str) -> PressFaces {
+    pinned_row(press_face_rows(), name)
+        .copied()
+        .unwrap_or(PressFaces::ANY)
+}
+
 /// The measured floor height of a block whose collision box rests on its cell
 /// floor and tops out in [`THIN_HEIGHT_16`]..[`FULL_HEIGHT_16`] — a body stands
 /// on it lower than on a full cube and cannot walk through it. `None` for any
@@ -2596,6 +2663,48 @@ pub fn hurts_body(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The press-face table is read as the dumper wrote it: a floor bell
+    /// rings on its axis below 0.8124 of its height, a wall bell across it, a
+    /// ceiling bell on every side, a bookshelf on its front; a lever, which
+    /// the table does not hold, on every face. A property the name leaves out
+    /// is read at the default (a bare bell is a floor bell facing north).
+    #[test]
+    fn the_press_face_table_reads_as_written() {
+        // d u n s w e
+        let f = |n: &str| press_faces(n).faces;
+        assert_eq!(
+            f("minecraft:bell[attachment=floor,facing=south,powered=false]"),
+            [false, false, true, true, false, false]
+        );
+        assert_eq!(
+            f("minecraft:bell[attachment=single_wall,facing=north]"),
+            [false, false, false, false, true, true]
+        );
+        assert_eq!(
+            f("minecraft:bell[attachment=ceiling,facing=east]"),
+            [false, false, true, true, true, true]
+        );
+        assert_eq!(
+            f("minecraft:chiseled_bookshelf[facing=west]"),
+            [false, false, false, false, true, false]
+        );
+        assert_eq!(
+            f("minecraft:bell"),
+            [false, false, true, true, false, false]
+        );
+        assert_eq!(
+            press_faces("minecraft:lever[face=wall,facing=east]"),
+            PressFaces::ANY
+        );
+        let bell = press_faces("minecraft:bell[attachment=floor,facing=north]");
+        assert!(bell.takes(2, 0.8124) && !bell.takes(2, 0.8125) && !bell.takes(1, 0.5));
+        let rows = PRESS_FACES_TSV
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .count();
+        assert_eq!(rows, 68, "the table's row count");
+    }
 
     /// A measured box under the thin line is a floor at its own top, rounded
     /// up, that a body still cannot pass: a lily pad stands a body 2/16 over

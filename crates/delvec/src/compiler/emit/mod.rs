@@ -1660,6 +1660,7 @@ fn emit_all(
         &layout,
         &witnesses,
         &world,
+        &assembled.blocks,
     )?;
     // spec-0111 §5.4: a collect that takes from a frame or a stand says how.
     let holder_step_hints = holder_steps(&owned_holders, &holder_stances);
@@ -2006,6 +2007,7 @@ fn emit_all(
         &branch_takes,
         &path_legs,
         &world,
+        &assembled.blocks,
     )? {
         perform_binding.add(&b);
         annotate_holder_steps(&mut path, &holder_step_hints);

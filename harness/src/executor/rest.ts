@@ -7,9 +7,8 @@ import { delay, fmt } from "./connection.ts";
 import { AFFORDANCE_RADIUS } from "./crosshair.ts";
 import { EFFECT_SETTLE_MS } from "./objective.ts";
 import type { MineflayerExecutor } from "../executor.ts";
-import { parseBlockState, readBlockState } from "../block-state.ts";
+import { parseBlockState } from "../block-state.ts";
 import type { Input } from "../input.ts";
-import { FACE_NORMALS, pressFace } from "../press-face.ts";
 import { perform, writeUseBody } from "./perform.ts";
 
 const REST_RANGE = 2;
@@ -100,10 +99,9 @@ export const methods = {
   },
 
   /**
-   * Press a bonfire's block (spec-0117) as the performer presses one: the face
-   * a player would click — of the faces the block performs its use on (a bell
-   * rings only on some sides, `pressFace`), the one turned toward the bot —
-   * aimed at its middle, made as a `use-block` from where the bot stands.
+   * Press a bonfire's block (spec-0117) as the compiler aimed the press
+   * (spec-0150 §2.1): walk to its stance, then make its `use-block` with the
+   * performer. The face is the export's, one the game takes the use on.
    */
   async pressRestBlock(this: MineflayerExecutor, step: RestStep): Promise<void> {
     const bot = this.requireBot();
@@ -117,25 +115,19 @@ export const methods = {
           `${block ? `\`${block.name}\`` : "no block (chunk unloaded?)"} (bot at ${fmt(bot.entity.position)})`,
       );
     }
-    const state = readBlockState(block.name, block.getProperties());
-    const side = pressFace(state, here.x - (pos[0] + 0.5), here.z - (pos[2] + 0.5));
-    const [nx, nz] = FACE_NORMALS[side];
-    const feet = this.feetCell();
-    if (feet === undefined) throw new Error(`bonfire ${step.anchor}: the bot stands in no loaded cell`);
-    const input: Input = {
-      do: "use-block",
-      granted: false,
-      stand: feet,
-      target: { cell: pos },
-      aim: { x: pos[0] + 0.5 + nx * 0.5, y: pos[1] + 0.5, z: pos[2] + 0.5 + nz * 0.5 },
-      face: side,
-    };
-    const plan = { label: `bonfire ${step.anchor}`, legless: false, swims: false, body: [], completion: undefined };
-    const r = await perform(this.performContext(plan, undefined), input, this.performerState());
-    if (r.ends === "failed") {
-      throw new Error(`bonfire ${step.anchor}: the press ${r.finding?.class ?? "failed"} — ${r.finding?.says ?? ""}`);
+    const input = step.press!;
+    const plan = { label: `bonfire ${step.anchor}`, legless: true, swims: false, body: [], completion: undefined };
+    const ctx = this.performContext(plan, undefined);
+    const state = this.performerState();
+    for (const made of [{ do: "go", granted: false, stand: input.stand } as Input, input]) {
+      const r = await perform(ctx, made, state);
+      if (r.ends === "failed") {
+        throw new Error(`bonfire ${step.anchor}: the press ${r.finding?.class ?? "failed"} — ${r.finding?.says ?? ""}`);
+      }
+      if (made === input) {
+        process.stderr.write(`[rest] bonfire ${step.bonfire}: pressed the ${step.block} on its ${input.face} face — ${r.reading ?? r.ends}\n`);
+      }
     }
-    process.stderr.write(`[rest] bonfire ${step.bonfire}: pressed the ${state} on its ${side} face — ${r.reading ?? r.ends}\n`);
   },
 
   /** The nearest `minecraft:interaction` affordance to `pos`, if one is tracked. */

@@ -298,6 +298,81 @@ test("pick: a block laid in front of the pressed block is named", async () => {
   assert.equal(written(redRig.packets, "block_place").length, 0, "no packet is written for a click that lands elsewhere");
 });
 
+test("pick: the target cell is met by the outline the export states, not the library's full cell", async () => {
+  // A floor button at [2,64,0]: the library holds no collision for it, so its
+  // shape is the whole cell; the export states its outline, and the click is
+  // aimed at its top (spec-0150 §2.1).
+  const outline = [{ lo: [2.3125, 64, 0.375], hi: [2.6875, 64.125, 0.625] }];
+  const raw = { do: "use-block", granted: false, stand: [0, 64, 0], target: { cell: [2, 64, 0], outline }, aim: [2.5, 64.125, 0.5], face: "up" };
+  const met = await run(rig({ blocks: [[2, 64, 0]] }), raw);
+  assert.equal(met.finding, undefined, JSON.stringify(met));
+  const { outline: _o, ...bare } = raw.target;
+  const red = await run(rig({ blocks: [[2, 64, 0]] }), { ...raw, target: bare });
+  assert.equal(red.finding?.class, "pick");
+  assert.match(red.finding!.says, /lands on the west face of minecraft:stone at \[2,64,0\], not the up face/);
+  assert.throws(() => parseInput({ ...raw, target: { ...bodyTarget, outline } }, "/p"), /not an outline/);
+});
+
+test("an act from a seat turns and picks from where the server holds the rider", async () => {
+  // The library moves a rider's body with its vehicle, not to the seat the
+  // server holds it in (the live gallery walk: the skiff's lever, aimed from
+  // the rider's eye, met nothing from the client's). The server holds the
+  // rider at [0.5,64,0.5]; the client's body stands at [0.5,64,3.5].
+  const raw = { do: "use-block", granted: false, aboard: "vehicle/boat", target: { cell: [2, 64, 0] }, aim: [2, 64.5, 0.5], face: "west" };
+  const r = rig({ blocks: [[2, 64, 0]] });
+  const at = { x: 0.5, y: 64, z: 3.5, set(x: number, y: number, z: number) { at.x = x; at.y = y; at.z = z; } };
+  (r.entity as { position: unknown }).position = at;
+  const state = { ...freshState(), aboard: "vehicle/boat" };
+  const met = await run(r, raw, state);
+  assert.equal(met.finding, undefined, JSON.stringify(met));
+  assert.deepEqual([at.x, at.y, at.z], [0.5, 64, 0.5], "the rider's body is put where the server holds it");
+});
+
+test("pick: a block the export says the ray crosses is met by its stated outline", async () => {
+  // A rail in the cell in front of the body: the library holds no collision
+  // for it and the pick took its whole cell (the live gallery walk: the hall
+  // cart's mount met the rail under it). The export states its outline.
+  const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.05, 64.3, 0.5] };
+  const red = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0]] }), raw);
+  assert.equal(red.finding?.class, "pick", JSON.stringify(red));
+  const crosses = [{ cell: [2, 64, 0], outline: [{ lo: [2, 64, 0], hi: [3, 64.125, 1] }] }];
+  const met = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0]] }), { ...raw, crosses });
+  assert.equal(met.finding, undefined, JSON.stringify(met));
+});
+
+test("a look from a seat is written by the performer: the library sends none while mounted", async () => {
+  // The live gallery walk: the play's look at the frog from the skiff was
+  // 122.72° off on the server, because the library's physics loop, which
+  // sends a look, stops at a mount. The scripted server takes a look only
+  // from a written `look` packet here (`turn` planted: the library's look
+  // never reaches it).
+  const raw = { do: "look", granted: false, aboard: "vehicle/boat", target: { cell: [5, 64, 0] }, aim: [5.5, 65, 0.5] };
+  const r = rig({
+    onWrite: (name, params, server) => {
+      if (name === "look") server.rot = [params["yaw"] as number, params["pitch"] as number];
+    },
+  });
+  r.server.plant.add("turn");
+  const state = { ...freshState(), aboard: "vehicle/boat" };
+  const met = await run(r, raw, state);
+  assert.equal(met.finding, undefined, JSON.stringify(met));
+  assert.equal(written(r.packets, "look").filter((p) => p.params["yaw"] !== undefined).length, 1, "one look written");
+  // On foot no look packet is written by the performer: the library sends it.
+  const foot = rig({ blocks: [] });
+  await run(foot, { do: "look", granted: false, stand: [0, 64, 0], target: { cell: [5, 64, 0] }, aim: [5.5, 65, 0.5] });
+  assert.equal(written(foot.packets, "look").filter((p) => p.params["yaw"] !== undefined).length, 0);
+});
+
+test("a carry's landing is stated by the export, never inferred from the input before it", () => {
+  // The live gallery walk: the play's `go` after its dismount walks the leg
+  // its proof judged, and was taken as a landing because a dismount came
+  // before it; its leg was never consumed, and the next walk matched none.
+  assert.equal(parseInput({ do: "go", granted: false, stand: [514, 65, 136], landing: true }, "/p").landing, true);
+  assert.equal(parseInput({ do: "go", granted: false, stand: [517, 66, 142] }, "/p").landing, undefined);
+  assert.throws(() => parseInput({ do: "go", granted: false, stand: [0, 64, 0], landing: false }, "/p"), /only as `true`/);
+  assert.throws(() => parseInput({ do: "wait", granted: false, for: 1, landing: true }, "/p"), /takes no `landing`/);
+});
+
 test("pick: a block in front of a body takes the click", async () => {
   const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5] };
   const red = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0], [2, 65, 0]] }), raw);
