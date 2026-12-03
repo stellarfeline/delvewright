@@ -182,3 +182,126 @@ pub static REGISTRY: &[&Check] = &[
     &checks::E_PLAYS,
     &checks::E_UNTRANSLATED,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compiler::check::UNDERIVABLE;
+    use delvewright_dsl::diagnostic::{Declared, declared};
+    use std::collections::BTreeSet;
+
+    /// The codes of the campaign pipeline `registry` and `underivable` leave
+    /// unbound: declared with an exit tier — a bare `&str` code belongs to a
+    /// verb with its own exit table (`prefab`, `schem`, `render`, the view
+    /// arms), which runs no bench — and raised by no check that lists it and
+    /// by no derivation that stops at it.
+    fn unbound<'a>(registry: &[&Check], underivable: &[&str], all: &'a [Declared]) -> Vec<&'a str> {
+        let held: BTreeSet<&str> = registry
+            .iter()
+            .flat_map(|c| c.codes.iter().copied())
+            .chain(underivable.iter().copied())
+            .collect();
+        all.iter()
+            .filter(|d| d.tier.is_some() && !held.contains(d.code))
+            .map(|d| d.code)
+            .collect()
+    }
+
+    /// **Every declared code is raised by a check that lists it, or by a
+    /// derivation that cannot derive** (spec-0151 §5), and every code a check
+    /// or the underivable list names is declared.
+    #[test]
+    fn every_declared_code_is_held_to_a_check_or_to_underivable() {
+        let all = declared();
+        let ids: BTreeSet<&str> = all.iter().map(|d| d.code).collect();
+        let listed: usize = REGISTRY.iter().map(|c| c.codes.len()).sum();
+        for c in REGISTRY {
+            for code in c.codes {
+                assert!(
+                    ids.contains(code),
+                    "`{}` lists `{code}`, which no declaration names",
+                    c.id
+                );
+            }
+        }
+        for code in UNDERIVABLE {
+            assert!(
+                ids.contains(code),
+                "`UNDERIVABLE` lists `{code}`, which no declaration names"
+            );
+        }
+        let pipeline = all.iter().filter(|d| d.tier.is_some()).count();
+        let unbound = unbound(REGISTRY, UNDERIVABLE, &all);
+        eprintln!(
+            "codes binding: {} check(s) listing {listed} code(s), {} code(s) bound to underivable; \
+             {} of {pipeline} pipeline code(s) unbound ({} bare verb code(s) outside the pipeline)",
+            REGISTRY.len(),
+            UNDERIVABLE.len(),
+            unbound.len(),
+            all.len() - pipeline,
+        );
+        assert!(
+            unbound.is_empty(),
+            "{} declared code(s) are raised by no check and by no derivation: {unbound:?}",
+            unbound.len()
+        );
+        assert!(!REGISTRY.is_empty() && listed > 0 && !UNDERIVABLE.is_empty());
+    }
+
+    /// The binding is not vacuous: take a check out of the registry and the
+    /// codes only it lists are unbound, exactly those.
+    #[test]
+    fn a_check_left_out_leaves_its_codes_unbound() {
+        let all = declared();
+        let victim = REGISTRY
+            .iter()
+            .max_by_key(|c| c.codes.len())
+            .expect("a registry");
+        let rest: Vec<&Check> = REGISTRY
+            .iter()
+            .copied()
+            .filter(|c| !std::ptr::eq(*c, *victim))
+            .collect();
+        let others: BTreeSet<&str> = rest
+            .iter()
+            .flat_map(|c| c.codes.iter().copied())
+            .chain(UNDERIVABLE.iter().copied())
+            .collect();
+        let only: BTreeSet<&str> = victim
+            .codes
+            .iter()
+            .copied()
+            .filter(|c| !others.contains(c))
+            .collect();
+        let got: BTreeSet<&str> = unbound(&rest, UNDERIVABLE, &all).into_iter().collect();
+        assert!(
+            !only.is_empty(),
+            "`{}` lists a code no other check lists",
+            victim.id
+        );
+        assert_eq!(got, only, "leaving out `{}`", victim.id);
+        let none: Vec<&Check> = Vec::new();
+        assert_eq!(
+            unbound(&none, &[], &all).len(),
+            all.iter().filter(|d| d.tier.is_some()).count(),
+            "with no check and no stop, every pipeline code is unbound"
+        );
+    }
+
+    /// What stops a derivation is a validity code (spec-0151 §3).
+    #[test]
+    fn every_underivable_code_is_of_the_validity_kind() {
+        let all = declared();
+        let validity: BTreeSet<&str> = all
+            .iter()
+            .filter(|d| matches!(d.kind, delvewright_dsl::diagnostic::Kind::Validity))
+            .map(|d| d.code)
+            .collect();
+        for code in UNDERIVABLE {
+            assert!(
+                validity.contains(code),
+                "`{code}` is underivable and not a validity code"
+            );
+        }
+    }
+}

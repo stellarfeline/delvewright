@@ -355,6 +355,12 @@ impl<T> Derived<T> {
     }
 }
 
+/// **The codes a derivation stops a build at** (spec-0151 §3, §5): every
+/// validity code [`Underivable::new`] accepts. A test holds every declared code
+/// to a check that lists it or to this list, and the constructor refuses a
+/// code outside it.
+pub const UNDERIVABLE: &[&str] = &[];
+
 /// **A derivation whose input gives it nothing to derive from** (spec-0151
 /// §3): an anchor that resolves nowhere, a layout with no solution, a document
 /// that does not parse. It stops the build in every mode, a look build
@@ -367,12 +373,23 @@ impl Underivable {
     ///
     /// # Panics
     /// When `code` is not of the validity kind: a derivation raises no
-    /// diagnostic of any other kind (ADR-0040 §1).
+    /// diagnostic of any other kind (ADR-0040 §1); or when it is not in
+    /// [`UNDERIVABLE`], the list a derivation's stops are held to.
     pub fn new(code: DwCode, message: impl Into<String>) -> Self {
+        Underivable::held_to(UNDERIVABLE, code, message)
+    }
+
+    /// [`Underivable::new`] against the list `listed` instead of
+    /// [`UNDERIVABLE`], for the test that perturbs it.
+    fn held_to(listed: &[&str], code: DwCode, message: impl Into<String>) -> Self {
         assert!(
             matches!(code.kind(), Kind::Validity),
             "`{code}` is not of the validity kind, and only a validity code stops a \
              derivation (spec-0151 §3)"
+        );
+        assert!(
+            listed.contains(&code.id()) || std::env::var_os("DELVEC_CODES_TRACE").is_some(), // TEMPORARY-TRACE
+            "`{code}` stops a derivation and is not in `check::UNDERIVABLE` (spec-0151 §5)"
         );
         // TEMPORARY-TRACE-BEGIN
         if let Some(path) = std::env::var_os("DELVEC_CODES_TRACE") {
@@ -959,6 +976,76 @@ mod tests {
     #[should_panic(expected = "not a path of the player tree")]
     fn emission_cannot_write_a_proving_path() {
         PlayerTree::new().put("validation/a.json".to_string(), Vec::new());
+    }
+
+    fn raises_an_unlisted_refusal(_: &Reads<'_, '_>, _: &mut Sink<'_>) -> Verdict {
+        Err(BuildFailure::Diagnostic {
+            code: crate::compiler::plan::DW_BUILD,
+            message: "x".to_string(),
+        })
+    }
+    fn raises_an_unlisted_finding(_: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
+        s.warn(Diagnostic::error(
+            crate::compiler::plan::DW_BUILD,
+            "x",
+            "",
+            "x",
+        ));
+        Ok(())
+    }
+    static UNLISTED_REFUSAL: Check = Check {
+        id: "unlisted-refusal",
+        codes: &[],
+        run: raises_an_unlisted_refusal,
+    };
+    static UNLISTED_FINDING: Check = Check {
+        id: "unlisted-finding",
+        codes: &[],
+        run: raises_an_unlisted_finding,
+    };
+    static UNLISTED: &[&Check] = &[&UNLISTED_REFUSAL, &UNLISTED_FINDING];
+
+    /// A check raises only the codes it lists (spec-0151 §5): a refusal …
+    #[test]
+    #[should_panic(expected = "which it does not list")]
+    fn a_refusal_a_check_does_not_list_is_stopped() {
+        let mut bench = Checks::new(Mode::Proven, UNLISTED);
+        let _ = bench.run(&UNLISTED_REFUSAL, Reads::new());
+    }
+
+    /// … and a finding.
+    #[test]
+    #[should_panic(expected = "which it does not list")]
+    fn a_finding_a_check_does_not_list_is_stopped() {
+        let mut bench = Checks::new(Mode::Proven, UNLISTED);
+        let _ = bench.run(&UNLISTED_FINDING, Reads::new());
+    }
+
+    /// A shortfall is refused by a check that lists its code.
+    #[test]
+    #[should_panic(expected = "which it does not list")]
+    fn a_shortfall_a_check_does_not_list_is_stopped() {
+        let mut bench = Checks::new(Mode::Look, UNLISTED);
+        let mut short = Shortfalls::none();
+        short.push(Failure::new(
+            crate::compiler::nav::DW_CHECKPOINT_UNSTANDABLE,
+            "x",
+        ));
+        let _ = bench.refuse_short(&UNLISTED_REFUSAL, Reads::new(), &short);
+    }
+
+    /// A shortfall is never of the validity kind: that is underivable.
+    #[test]
+    #[should_panic(expected = "records no shortfall under one")]
+    fn a_shortfall_under_a_validity_code_is_stopped() {
+        Shortfalls::none().push(Failure::new(crate::compiler::plan::DW_BUILD, "x"));
+    }
+
+    /// Only a code of `UNDERIVABLE` stops a derivation.
+    #[test]
+    #[should_panic(expected = "not in `check::UNDERIVABLE`")]
+    fn an_underivable_outside_the_list_is_stopped() {
+        let _ = Underivable::held_to(&[], crate::compiler::plan::DW_NO_ENTRY_ANCHOR, "x");
     }
 
     #[test]
