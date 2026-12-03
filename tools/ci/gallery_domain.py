@@ -761,11 +761,16 @@ def main(argv: list[str] | None = None) -> int:
         help="write the campaign of every refusal probe to DEST/<probe> (spec-0151 criterion 6)",
     )
     p.add_argument("dest", type=Path)
+    p.add_argument("names", nargs="*", help="only these probes (default: every one)")
     args = ap.parse_args(argv)
     if args.cmd == "probes":
         names = probes()
         if not names:
             raise SystemExit(f"error: `{GALLERY / 'probes'}` holds ZERO probes")
+        unknown = [n for n in args.names if n not in names]
+        if unknown:
+            raise SystemExit(f"error: no probe is named {', '.join(unknown)}")
+        names = args.names or names
         args.dest.mkdir(parents=True, exist_ok=True)
         files = 0
         for name in names:

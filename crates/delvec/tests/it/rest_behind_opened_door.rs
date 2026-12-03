@@ -193,7 +193,9 @@ fn try_build_with(c: &Campaign, prefabs_dir: &Path) -> Result<BuildOutput, emit:
     let prefabs = PrefabRegistry::load_dir(prefabs_dir).unwrap();
     let plan = Plan::build(c, &prefabs).expect("plan builds");
     let s = structures(&plan, prefabs_dir);
-    emit::build(
+    // The stake table's shortfall (`DW0525`) is refused here and counted by a
+    // look build of the same inputs (spec-0151 criterion 5).
+    common::build_and_look(
         &plan,
         &BTreeMap::new(),
         &s,

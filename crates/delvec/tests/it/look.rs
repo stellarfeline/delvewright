@@ -284,7 +284,89 @@ fn no_look_build_of_a_refused_document_ends_in_an_internal_error() {
     assert!(refused > 0);
 }
 
-/// **Criterion 6 over the gallery's refusal probes**: every probe under
+/// Where a gallery fixture with a shortfall comes from: a committed probe, or
+/// one edit of the materialised primary named here.
+enum Fixture {
+    Probe(&'static str),
+    Edit(fn(&Path)),
+}
+
+/// **Criterion 5 over the gallery**: for a derivation that records shortfalls,
+/// `(the check that refuses them, the code, the fixture that has one)`. The
+/// derivations whose fixtures are their own crate's — the trap gates
+/// (`v06_traps`), the stake table (`rest_behind_opened_door`), the wave seats,
+/// lanes, walks, payloads, the branch transport, the party seats, the
+/// authored account and the fixture pass — are bound there through
+/// `common::build_and_look`.
+const SHORTFALL_FIXTURES: &[(&str, &str, Fixture)] = &[
+    (
+        "plan/shortfalls",
+        "DW0850",
+        Fixture::Probe("two-plates-for-one-body"),
+    ),
+    (
+        "build/dispense",
+        "DW1166",
+        Fixture::Probe("a-dispenser-facing-a-wall"),
+    ),
+    (
+        "build/holder-census",
+        "DW1037",
+        Fixture::Probe("a-stand-on-air"),
+    ),
+    (
+        "build/solid-bodies",
+        "DW1149",
+        Fixture::Probe("a-ghast-made-in-the-works"),
+    ),
+    (
+        "build/respawn-seats",
+        "DW0316",
+        Fixture::Edit(bury_the_lectern),
+    ),
+    (
+        "world/pulses",
+        "DW0994",
+        Fixture::Probe("a-beat-in-solid-rock"),
+    ),
+];
+
+/// The checkpoint at the lectern buried: every cell within the seat's reach
+/// of its anchor filled with stone by a stage-7 batch, so no respawn seat
+/// stands beside it (`DW0316`).
+fn bury_the_lectern(campaign: &Path) {
+    let path = campaign.join("world-edits.json");
+    let mut doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    doc["content"]["batches"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": "batch/bury-the-lectern",
+            "area": "area/hall",
+            "note": "The lectern's checkpoint buried in stone.",
+            "edits": [
+                {
+                    "name": "region/bury",
+                    "verb": "select",
+                    "shape": {
+                        "kind": "box",
+                        "frame": { "kind": "anchor-relative", "anchor": "anchor/lectern" },
+                        "min": [-3, 0, -3],
+                        "max": [3, 2, 3]
+                    }
+                },
+                {
+                    "verb": "fill",
+                    "region": "region/bury",
+                    "recipe": { "blocks": [{ "block": "minecraft:stone", "weight": 1.0 }] }
+                }
+            ]
+        }));
+    std::fs::write(&path, serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
+}
+
+/// **Criteria 5 and 6 over the gallery's refusal probes**: every probe under
 /// `gallery/probes/` — the primary plus one declared edit the engine must
 /// refuse — materialised by `tools/ci/gallery_domain.py`, the one authority on
 /// what a point is, and built `--look` against the prefab directory
@@ -333,6 +415,91 @@ fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
         .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
     probes.sort();
+    // ---- criterion 5: each derivation's shortfall, refused and counted ----
+    let materialise_primary = |to: &Path| {
+        run(
+            common::python()
+                .arg(root.join("tools/ci/gallery_domain.py"))
+                .arg("materialise")
+                .arg(to),
+            "materialising the primary",
+        );
+    };
+    let mut bound: Vec<String> = Vec::new();
+    for (derivation, code, source) in SHORTFALL_FIXTURES {
+        let campaign = match source {
+            Fixture::Probe(name) => points.join(name),
+            Fixture::Edit(edit) => {
+                let dir = scratch.join(format!("edit-{derivation}").replace('/', "-"));
+                materialise_primary(&dir);
+                edit(&dir);
+                dir
+            }
+        };
+        let out = scratch.join("short-out");
+        let proven = build(&campaign, &prefabs, &out, false);
+        let plog = String::from_utf8_lossy(&proven.stderr).into_owned();
+        assert!(
+            matches!(proven.status.code(), Some(1..=3)),
+            "{derivation} ({code}): the proven build did not refuse ({:?}):\n{plog}",
+            proven.status.code()
+        );
+        let refusal = plog
+            .lines()
+            .find(|l| l.starts_with(&format!("{code} [error]")) || l.contains(&format!("{code}]")))
+            .unwrap_or_else(|| {
+                panic!("{derivation}: the proven build refused without {code}:\n{plog}")
+            })
+            .to_string();
+        let look = build(&campaign, &prefabs, &out, true);
+        let llog = String::from_utf8_lossy(&look.stderr).into_owned();
+        assert!(
+            look.status.success(),
+            "{derivation} ({code}): the look build failed ({:?}):\n{llog}",
+            look.status.code()
+        );
+        let line = llog
+            .lines()
+            .find(|l| l.starts_with("look: unproven — "))
+            .unwrap_or_else(|| panic!("{derivation}: the look build says nothing of itself"));
+        let short: usize = line
+            .split("; ")
+            .nth(1)
+            .and_then(|t| t.split(' ').next())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        assert!(
+            short > 0 && line.contains(&format!("{code}: ")),
+            "{derivation}: the look build did not count the {code} shortfall: `{line}`"
+        );
+        let words = line
+            .split(&format!("{code}: "))
+            .nth(1)
+            .and_then(|w| w.split(['…', ';', ')']).next())
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        assert!(
+            !words.is_empty() && refusal.contains(&words),
+            "{derivation}: the proven refusal is not the shortfall's words `{words}`: {refusal}"
+        );
+        let _ = std::fs::remove_dir_all(&out);
+        if let Fixture::Edit(_) = source {
+            let _ = std::fs::remove_dir_all(&campaign);
+        }
+        bound.push(format!("{derivation} ({code})"));
+    }
+    let derivations: BTreeMap<&str, ()> = SHORTFALL_FIXTURES
+        .iter()
+        .map(|(d, _, _)| (*d, ()))
+        .collect();
+    eprintln!(
+        "shortfall binding (gallery): {} derivation(s) bound by {} fixture(s), each refused by \
+         the proven build with its code and counted by the look build: {}",
+        derivations.len(),
+        bound.len(),
+        bound.join(", ")
+    );
     let lanes = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
