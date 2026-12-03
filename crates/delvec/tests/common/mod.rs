@@ -64,6 +64,53 @@ pub fn nested_cargo() -> std::process::Command {
     cmd
 }
 
+/// The Python every repository tool is run with (`DELVEWRIGHT_PYTHON`, else
+/// `python3`), with the cargo that built this test for any nested build.
+#[allow(dead_code)]
+pub fn python() -> std::process::Command {
+    let mut cmd = std::process::Command::new(
+        std::env::var("DELVEWRIGHT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    );
+    build_toolchain(&mut cmd);
+    cmd
+}
+
+/// The `delvec` this test was built with, installed as a fresh file for
+/// `tools/ci/gallery-prefabs.py`, and the path it was installed at; `tag`
+/// names the installing test.
+///
+/// The tool refuses an instrument whose mtime is older than the newest
+/// compiler source in the checkout (`tools/lib/delvec_bin.py`). The binary
+/// cargo hands a test (`CARGO_BIN_EXE_delvec`) is current with the tree by
+/// cargo's own build graph — it is built in the same build as this test — but
+/// its mtime is not: a test run from a nextest archive, as every CI partition
+/// runs, extracts the binary with the build job's timestamp into a checkout
+/// made later, and the tool refuses it as stale. So the binary is installed
+/// as a fresh copy after the checkout, exactly as `.github/actions/delvec-binary`
+/// installs the run's binary for the jobs that take it; the copy is the same
+/// bytes, and cargo's build is what makes them current.
+#[allow(dead_code)]
+pub fn installed_delvec(tag: &str) -> PathBuf {
+    let to =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{tag}-delvec-{}", std::process::id()));
+    let _ = std::fs::remove_file(&to);
+    std::fs::copy(env!("CARGO_BIN_EXE_delvec"), &to)
+        .unwrap_or_else(|e| panic!("installing the test's delvec at {}: {e}", to.display()));
+    // A copy may carry the source's timestamps (a clone does, on macOS), so
+    // the installed file's mtime is written here, as `install` writes it.
+    std::fs::File::options()
+        .write(true)
+        .open(&to)
+        .and_then(|f| f.set_modified(std::time::SystemTime::now()))
+        .unwrap_or_else(|e| panic!("stamping {}: {e}", to.display()));
+    assert_eq!(
+        std::fs::read(&to).unwrap(),
+        std::fs::read(env!("CARGO_BIN_EXE_delvec")).unwrap(),
+        "the installed delvec is not the bytes cargo built"
+    );
+    to
+}
+
 /// Repo root (two levels up from `crates/delvec/src/compiler`).
 pub fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

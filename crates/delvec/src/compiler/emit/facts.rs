@@ -208,3 +208,13 @@ pub(super) const ATTACHED_WATCH: FactId<crate::compiler::watching::WatchBinding>
 /// What the export wrote as inputs, every story world's added.
 pub(super) const PERFORM_BINDING_ALL: FactId<crate::compiler::plan::perform::Binding> =
     FactId::new("kept:perform-binding-all");
+
+// ------------------------------------------------- the document checks' facts
+
+/// The parsed campaign the document checks judge.
+pub(super) const DOC_CAMPAIGN: FactId<delvewright_dsl::Campaign> = FactId::new("campaign");
+/// The campaign's own enchantments, beside the pinned ones.
+pub(super) const DOC_ENCHANTMENTS: FactId<crate::compiler::authored::content::Enchantments> =
+    FactId::new("enchantments");
+/// The pinned item and entity registries.
+pub(super) const DOC_REGISTRIES: FactId<super::DocRegistries> = FactId::new("registries");

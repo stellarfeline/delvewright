@@ -602,9 +602,10 @@ pub struct ChainLedger {
     /// The quota the delve's `load` declares for every later context
     /// (`gamerule max_command_sequence_length <n>`), if it declares one.
     pub declared: Option<u64>,
-    /// The quota the PackTest pack's own `load` declares, if it declares one:
-    /// it runs after the delve's, so a PackTest function runs under it.
-    pub packtest_declared: Option<u64>,
+    /// The quota each pack other than the delve's own declares in its own
+    /// `load` (the PackTest pack, a trial pack), by the pack's root: it runs
+    /// after the delve's, so a function that pack ships runs under it.
+    pub pack_declared: BTreeMap<String, u64>,
     /// The pack each measured function is shipped by, `ns:path` → root.
     pub packs: BTreeMap<String, String>,
     /// The functions a `#minecraft:load` entry runs in its own context, with
@@ -630,10 +631,11 @@ impl ChainLedger {
     pub fn limit_of(&self, f: &str) -> u64 {
         if self.load_rooted.contains(f) {
             self.limit().min(MAX_COMMAND_SEQUENCE_LENGTH)
-        } else if self.packs.get(f).map(String::as_str) == Some(PACKTEST_PACK) {
-            // A PackTest function runs on the server its own pack is loaded
-            // on, after that pack's `load` stated the quota it needs.
-            self.packtest_declared.unwrap_or(self.limit())
+        } else if let Some(n) = self.packs.get(f).and_then(|p| self.pack_declared.get(p)) {
+            // A function of a pack beside the delve's (the PackTest pack, a
+            // trial pack) runs on the server its own pack is loaded on, after
+            // that pack's `load` stated the quota it needs.
+            *n
         } else {
             self.limit()
         }
@@ -648,6 +650,17 @@ impl ChainLedger {
         self.chains
             .iter()
             .filter(|(f, _)| !self.load_rooted.contains(*f))
+            .filter_map(|(_, c)| c.bounded())
+            .fold(MAX_COMMAND_SEQUENCE_LENGTH, u64::max)
+    }
+
+    /// [`Self::need`] of the functions the pack rooted at `pack` ships alone:
+    /// the quota that pack's own `load` states.
+    pub fn need_in(&self, pack: &str) -> u64 {
+        self.chains
+            .iter()
+            .filter(|(f, _)| !self.load_rooted.contains(*f))
+            .filter(|(f, _)| self.packs.get(*f).map(String::as_str) == Some(pack))
             .filter_map(|(_, c)| c.bounded())
             .fold(MAX_COMMAND_SEQUENCE_LENGTH, u64::max)
     }
@@ -1005,7 +1018,13 @@ fn measured(
         populations: pops,
         unconfirmed,
         declared: declared(out, &bodies),
-        packtest_declared: declared_in(out, &bodies, PACKTEST_PACK),
+        pack_declared: packs
+            .values()
+            .filter(|p| p.as_str() != DELVE_PACK)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter_map(|p| Some((p.clone(), declared_in(out, &bodies, p)?)))
+            .collect(),
         packs,
         load_rooted: load_rooted(&bodies, &tags),
     }
@@ -1129,20 +1148,50 @@ pub fn declare_packtest(out: &mut BuildOutput, ns: &str) -> Option<u64> {
     if !out.contains_key(&format!("{PACKTEST_PACK}pack.mcmeta")) {
         return None;
     }
+    state_pack_quota(out, PACKTEST_PACK, ns, PACKTEST_QUOTA_FN, ChainLedger::need)
+}
+
+/// **A trial pack states the quota its functions need** (spec-0151 §2), as
+/// the PackTest pack does: measured over `out` — the player tree with the
+/// trial packs beside it — over the functions the pack rooted at `root`
+/// (`trials/<kebab>/`) ships, and written, when that passes what the delve's
+/// own `load` declares (or the default), as `gamerule
+/// max_command_sequence_length <n>` in the function `ns:quota_fn` its own
+/// `#minecraft:load` names first. Returns the declared quota; `None` when the
+/// default holds and the pack is left as it was.
+pub fn declare_trial_pack(
+    out: &mut BuildOutput,
+    root: &str,
+    ns: &str,
+    quota_fn: &str,
+) -> Option<u64> {
+    state_pack_quota(out, root, ns, quota_fn, |l: &ChainLedger| l.need_in(root))
+}
+
+/// The one way a pack beside the delve's states its own quota: `need` of the
+/// tree's ledger, settled, in `ns:quota_fn` named first by `pack`'s own
+/// `#minecraft:load`.
+fn state_pack_quota(
+    out: &mut BuildOutput,
+    pack: &str,
+    ns: &str,
+    quota_fn: &str,
+    need_of: impl Fn(&ChainLedger) -> u64,
+) -> Option<u64> {
     let ledger = measure(out);
-    let mut need = ledger.need();
+    let mut need = need_of(&ledger);
     // The delve's own declaration, or the default, covers it: nothing to state.
     if need <= ledger.limit() || need > RULE_MAX {
         return None;
     }
-    let tag = format!("{PACKTEST_PACK}data/minecraft/tags/function/load.json");
-    let path = format!("{PACKTEST_PACK}data/{ns}/function/{PACKTEST_QUOTA_FN}.mcfunction");
+    let tag = format!("{pack}data/minecraft/tags/function/load.json");
+    let path = format!("{pack}data/{ns}/function/{quota_fn}.mcfunction");
     let mut values: Vec<serde_json::Value> = out
         .get(&tag)
         .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
         .and_then(|v| v["values"].as_array().cloned())
         .unwrap_or_default();
-    let id = format!("{ns}:{PACKTEST_QUOTA_FN}");
+    let id = format!("{ns}:{quota_fn}");
     if !values.iter().any(|v| v.as_str() == Some(id.as_str())) {
         values.insert(0, serde_json::Value::String(id));
     }
@@ -1155,7 +1204,7 @@ pub fn declare_packtest(out: &mut BuildOutput, ns: &str) -> Option<u64> {
             path.clone(),
             format!("gamerule {SEQUENCE_RULE} {need}\n").into_bytes(),
         );
-        let settled = measure(out).need();
+        let settled = need_of(&measure(out));
         if settled <= need {
             return Some(need);
         }
@@ -1960,6 +2009,77 @@ mod tests {
         assert_eq!(
             check(&grown, &Authored::default()).unwrap_err().code.id(),
             "DW0984"
+        );
+    }
+
+    /// **Each pack is judged against the quota of the pack that ships it**
+    /// (spec-0151 §2): a trial pack whose helper runs past the delve's quota
+    /// states its own in its own `load`, the check holds its functions to it,
+    /// and the delve's quota and the other pack's files do not move. Without
+    /// the statement — every function held to the delve's quota — the same
+    /// tree refuses.
+    #[test]
+    fn a_trial_pack_is_held_to_the_quota_its_own_load_states() {
+        let mut out = delve(1000, "function dw:setup");
+        let over = (MAX_COMMAND_SEQUENCE_LENGTH as usize) + 500;
+        for (k, lines) in [("a", over), ("b", 10)] {
+            let root = format!("trials/{k}/");
+            out.insert(
+                format!("{root}data/dwt/function/{k}/load.mcfunction"),
+                b"say load\n".to_vec(),
+            );
+            out.insert(
+                format!("{root}data/dwt/function/{k}/tick.mcfunction"),
+                "setblock 0 0 0 minecraft:stone\n"
+                    .repeat(lines)
+                    .into_bytes(),
+            );
+            out.insert(
+                format!("{root}data/minecraft/tags/function/load.json"),
+                format!(r#"{{"values": ["dwt:{k}/load"]}}"#).into_bytes(),
+            );
+        }
+        let bare = out.clone();
+        assert_eq!(
+            check(&bare, &Authored::default()).unwrap_err().code.id(),
+            "DW0984",
+            "a trial helper past the delve's quota refuses until its pack states its own"
+        );
+        let need = declare_trial_pack(&mut out, "trials/a/", "dwt", "a/quota").expect("stated");
+        assert_eq!(need, over as u64 + 1);
+        assert_eq!(
+            declare_trial_pack(&mut out, "trials/b/", "dwt", "b/quota"),
+            None,
+            "a pack within the default states nothing"
+        );
+        let changed: Vec<&String> = out
+            .iter()
+            .filter(|(k, v)| bare.get(*k) != Some(*v))
+            .map(|(k, _)| k)
+            .collect();
+        assert_eq!(
+            changed,
+            [
+                "trials/a/data/dwt/function/a/quota.mcfunction",
+                "trials/a/data/minecraft/tags/function/load.json"
+            ],
+            "only the stating pack's own files move"
+        );
+        let l = check(&out, &Authored::default()).expect("each pack within its own quota");
+        assert_eq!(l.declared, None, "the delve's own quota is untouched");
+        assert_eq!(l.pack_declared.get("trials/a/"), Some(&need));
+        assert_eq!(l.limit_of("dwt:a/tick"), need);
+        assert_eq!(l.limit_of("dwt:b/tick"), MAX_COMMAND_SEQUENCE_LENGTH);
+        // A function of the other pack is not held to the stating pack's.
+        let mut grown = out.clone();
+        grown.insert(
+            "trials/b/data/dwt/function/b/tick.mcfunction".to_string(),
+            "setblock 0 0 0 minecraft:stone\n".repeat(over).into_bytes(),
+        );
+        assert_eq!(
+            check(&grown, &Authored::default()).unwrap_err().code.id(),
+            "DW0984",
+            "a pack is judged against its own quota, never another pack's"
         );
     }
 

@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::ExitCode;
 
-use delvec::compiler::analyze::analyze_campaign;
 use delvec::compiler::blockout::{Knob, Perturb};
 use delvec::compiler::commands::CommandTree;
 use delvec::compiler::emit;
@@ -14,8 +13,8 @@ use delvec::compiler::load::{
     LoadedCampaign, load_campaign_dir, missing_stage_documents_diagnostic,
 };
 use delvec::compiler::plan::Plan;
-use delvec::compiler::registry::{FullEntityRegistry, FullItemRegistry, PrefabRegistry};
-use delvewright_dsl::{Diagnostic, DwCode, validate_campaign_with_enchantments};
+use delvec::compiler::registry::{FullItemRegistry, PrefabRegistry};
+use delvewright_dsl::{Diagnostic, DwCode};
 
 use crate::EXIT_INTERNAL;
 use crate::cli::report::{binding_notes, print_build_error, print_diags, report_binding_notes};
@@ -283,9 +282,6 @@ fn validate_loaded_with(
 ) -> Result<Validated, u8> {
     let prefabs = load_library(prefabs_dir, json)?;
     let items = FullItemRegistry::v1_21_11();
-    // v0.3 wave-mob entity validation against the full 1.21.11 entity registry
-    // (157 ids, same misode/mcmeta provenance as the item registry).
-    let entities = FullEntityRegistry::v1_21_11();
 
     match delvec::compiler::load::parse_loaded(&loaded) {
         Ok(campaign) => {
@@ -293,13 +289,7 @@ fn validate_loaded_with(
             // enchantment or one of the campaign's own (`DW0433`).
             let enchantments =
                 delvec::compiler::authored::content::Enchantments::of(&campaign, &loaded.content);
-            let mut diags = validate_campaign_with_enchantments(
-                &campaign,
-                &items,
-                &prefabs,
-                &entities,
-                &enchantments,
-            );
+            let mut diags = emit::validate_on_bench(&campaign, &prefabs, &enchantments);
             // **What this run examined, held back until the author's lines are
             // out.** These counts are not optional — a check that reports no
             // binding is one nobody can tell apart from a check that never ran,
@@ -960,7 +950,7 @@ pub(crate) fn run_analyze(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -
     if has_error(&v.diags) {
         return ExitCode::from(1);
     }
-    let adiags = analyze_campaign(&v.campaign, &v.prefabs);
+    let adiags = emit::analyze_on_bench(&v.campaign, &v.prefabs);
     print_diags(&adiags, json);
     // spec-0137 §9: the reviewer's table of what the journal keeps.
     if !json {
@@ -1157,7 +1147,7 @@ fn build_as(
         ..
     } = v;
     if !look {
-        let adiags = analyze_campaign(&campaign, &prefabs);
+        let adiags = emit::analyze_on_bench(&campaign, &prefabs);
         if !adiags.is_empty() {
             print_diags(&adiags, json);
             return ExitCode::from(2);
@@ -1256,6 +1246,9 @@ fn build_as(
     // a literal — so a build with no `--perturb` reaches the derivation through
     // exactly the code path it always did.
     let built = match &kind {
+        // A look plans as derived (spec-0151 §3): what the plan could not
+        // derive is counted by the look build, never refused.
+        BuildKind::Ship(_, emit::Mode::Look) => Plan::derive(&campaign, &prefabs),
         BuildKind::Ship(..) | BuildKind::LoadWorld(_) => Plan::build(&campaign, &prefabs),
         BuildKind::Demonstrate(knob, p) => {
             eprintln!(
