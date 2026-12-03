@@ -707,7 +707,7 @@ impl<'f, 'c> Reads<'f, 'c> {
                 .as_ref()
                 .expect("a kept value with no value has its encoding");
             Box::new(
-                ron::from_str::<I::Value>(encoded)
+                serde_json::from_str::<I::Value>(encoded)
                     .unwrap_or_else(|e| panic!("the kept value `{name}` does not decode: {e}")),
             )
         });
@@ -902,9 +902,9 @@ impl Sink<'_> {
     {
         let print = fingerprint::of(&value);
         let encoded = self.record.is_some().then(|| {
-            let s = ron::to_string(&value)
+            let s = serde_json::to_string(&value)
                 .unwrap_or_else(|e| panic!("the kept value `{}` does not encode: {e}", id.name()));
-            let back: I::Value = ron::from_str(&s).unwrap_or_else(|e| {
+            let back: I::Value = serde_json::from_str(&s).unwrap_or_else(|e| {
                 panic!("the kept value `{}` does not read back: {e}", id.name())
             });
             assert!(
@@ -1383,6 +1383,34 @@ pub mod statics {
             .into_iter()
             .map(|(k, v)| (super::leak_id(&k), v))
             .collect())
+    }
+
+    /// A map whose keys are not text — a cell, a pair — kept as the list of
+    /// its entries in key order, which every format writes: `#[serde(with =
+    /// "…::statics::pairs")]`. Every key and every value is written.
+    pub mod pairs {
+        use serde::{Deserialize, Deserializer, Serialize, Serializer};
+        use std::collections::BTreeMap;
+
+        /// The entries, in key order.
+        pub fn serialize<K: Serialize, V: Serialize, S: Serializer>(
+            m: &BTreeMap<K, V>,
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            s.collect_seq(m.iter())
+        }
+
+        /// The map the entries make.
+        pub fn deserialize<
+            'de,
+            K: Ord + Deserialize<'de>,
+            V: Deserialize<'de>,
+            D: Deserializer<'de>,
+        >(
+            d: D,
+        ) -> Result<BTreeMap<K, V>, D::Error> {
+            Ok(Vec::<(K, V)>::deserialize(d)?.into_iter().collect())
+        }
     }
 
     /// A cell and a name, or none.

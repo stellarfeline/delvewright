@@ -80,10 +80,12 @@ pub(in crate::compiler::nav) struct RegionState {
     /// ([`delvewright_dsl::blockshape::measured_thin_floor_16`]: a lily pad, a
     /// carpet) — with the lowest such top: what a proof of closure lays
     /// there ([`RegionState::frames_open`]).
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     pub(in crate::compiler::nav) framed_floors: BTreeMap<[i32; 3], u8>,
     /// The thin floors a proof of closure reads as laid, each with its top
     /// in sixteenths ([`RegionState::frames_open`]); empty to every other
     /// proof.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     pub(in crate::compiler::nav) floors_laid: BTreeMap<[i32; 3], u8>,
     /// The cells of every opening a line of the campaign's own would make
     /// that no proof leans on (spec-0148 §3.1, `RegionEvents::unleaned`): to
@@ -113,6 +115,7 @@ pub(in crate::compiler::nav) struct RegionState {
     /// ([`delvewright_dsl::blockshape::server_footprint`]). A world-load seal
     /// carries the footprints its bytes hold ([`crate::compiler::assembled::GateSeal`]).
     /// Absent = a full cube, as every fill was before footprints were read.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     pub(in crate::compiler::nav) fill_footprints:
         BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16>,
     /// The cells in `solid` whose fill block **hides** what stands behind it

@@ -134,6 +134,7 @@ pub struct FrameWorld {
     pub clock: Clock,
     /// The cells the configuration's writes lay and the block each lays: what
     /// makes two configurations one world.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     laid: BTreeMap<[i32; 3], Option<String>>,
     /// The ledger rows its arrival holds, by index into the build's ledger
     /// ([`crate::compiler::placed::rows_at`]).

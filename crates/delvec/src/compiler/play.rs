@@ -474,6 +474,7 @@ pub struct Resolved {
     pub window: Option<String>,
     /// The cells the stance and the target occupy, each with its block
     /// state in the step's world (`air` for none), in cell order.
+    #[serde(with = "crate::compiler::check::statics::pairs")]
     pub cells: BTreeMap<[i32; 3], String>,
     /// The point the proven click is aimed at, in thousandths of a block
     /// (spec-0149 §4: where a trial's `use block` is made). Read by no

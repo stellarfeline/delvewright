@@ -420,6 +420,36 @@ const HOLES: &[(&str, &str, &str, &str)] = &[
         "pub(in crate::compiler::nav) fingerprint: std::sync::OnceLock<[u8; 32]>",
         "a memo of the world's own content digest, computed from the other fields",
     ),
+    (
+        "crates/delvec/src/compiler/nav/route/region.rs",
+        "with = \"crate::compiler::check::statics::pairs\"",
+        "pub(in crate::compiler::nav) framed_floors: BTreeMap<[i32; 3], u8>",
+        "every entry, key and value, as the list of the map's entries in key order: nothing left out",
+    ),
+    (
+        "crates/delvec/src/compiler/nav/route/region.rs",
+        "with = \"crate::compiler::check::statics::pairs\"",
+        "pub(in crate::compiler::nav) floors_laid: BTreeMap<[i32; 3], u8>",
+        "every entry, key and value, as the list of the map's entries in key order: nothing left out",
+    ),
+    (
+        "crates/delvec/src/compiler/nav/route/region.rs",
+        "with = \"crate::compiler::check::statics::pairs\"",
+        "pub(in crate::compiler::nav) fill_footprints:",
+        "every entry, key and value, as the list of the map's entries in key order: nothing left out",
+    ),
+    (
+        "crates/delvec/src/compiler/play.rs",
+        "with = \"crate::compiler::check::statics::pairs\"",
+        "pub cells: BTreeMap<[i32; 3], String>",
+        "every entry, key and value, as the list of the map's entries in key order: nothing left out",
+    ),
+    (
+        "crates/delvec/src/compiler/view/review.rs",
+        "with = \"crate::compiler::check::statics::pairs\"",
+        "laid: BTreeMap<[i32; 3], Option<String>>",
+        "every entry, key and value, as the list of the map's entries in key order: nothing left out",
+    ),
 ];
 
 /// Every place under `crates/*/src` where the derive is told to leave a field
