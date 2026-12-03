@@ -82,7 +82,7 @@ delvewright_dsl::dw_code! {
     /// `(arming offset − prompt offset) + grace_ticks`, in ticks, on the arming's own
     /// timeline. `needed` is [`READ_LEAD_TICKS`] plus [`READ_TICKS_PER_CHAR`] per
     /// character of that prompt.
-    pub const DW_CLOCK_UNREAD: DwCode = DwCode::new("DW0860", ExitTier::Build);
+    pub const DW_CLOCK_UNREAD: DwCode = DwCode::new("DW0860", ExitTier::Build, Kind::Report(Intent::RulesExplained));
 }
 
 delvewright_dsl::dw_code! {
@@ -96,7 +96,7 @@ delvewright_dsl::dw_code! {
     /// objective activates, whereas an adopted container is — in
     /// [`Objective::Collect::container`]'s own words — *scenery the player has been
     /// walking past since minute one*.
-    pub const DW_ADOPTED_CONTAINER_UNMARKED: DwCode = DwCode::new("DW0861", ExitTier::Build);
+    pub const DW_ADOPTED_CONTAINER_UNMARKED: DwCode = DwCode::new("DW0861", ExitTier::Build, Kind::Report(Intent::TasksFindable));
 }
 
 delvewright_dsl::dw_code! {
@@ -106,7 +106,7 @@ delvewright_dsl::dw_code! {
     /// An announced objective's hint is the second line of its announcement;
     /// a hidden task's hint is shown on its journal page, under its title, once
     /// it has started (spec-0137 §3). An objective with no title has neither.
-    pub const DW_PROMPT_UNSHOWN: DwCode = DwCode::new("DW0862", ExitTier::Build);
+    pub const DW_PROMPT_UNSHOWN: DwCode = DwCode::new("DW0862", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -130,7 +130,7 @@ delvewright_dsl::dw_code! {
     /// the clue rule (`DW1137`, [`crate::compiler::clue`]) judges it instead.
     ///
     /// Judged at the build, where places and blocks exist (`emit::build`).
-    pub const DW_FIGHT_UNSIGNED: DwCode = DwCode::new("DW0863", ExitTier::Build);
+    pub const DW_FIGHT_UNSIGNED: DwCode = DwCode::new("DW0863", ExitTier::Build, Kind::Report(Intent::TasksFindable));
 }
 
 delvewright_dsl::dw_code! {
@@ -141,7 +141,7 @@ delvewright_dsl::dw_code! {
     /// the emitter could print, so the declaration binds to nothing. It is refused
     /// rather than ignored because an inert opt-in is the vacuous shape: the author
     /// believes the party is told, and the party is not.
-    pub const DW_ANNOUNCEMENT_EMPTY: DwCode = DwCode::new("DW0961", ExitTier::Build);
+    pub const DW_ANNOUNCEMENT_EMPTY: DwCode = DwCode::new("DW0961", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -151,7 +151,7 @@ delvewright_dsl::dw_code! {
     /// `when` trigger (a place, a plate's cell, an assembly the engine lights
     /// as no one body, or a condition). An inert declaration is refused, never
     /// ignored.
-    pub const DW_HIGHLIGHT_INERT: DwCode = DwCode::new("DW1016", ExitTier::Build);
+    pub const DW_HIGHLIGHT_INERT: DwCode = DwCode::new("DW1016", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -159,7 +159,7 @@ delvewright_dsl::dw_code! {
     /// no `title`, or a resolved `announcement` of `hidden` (spec-0104 §6.6).
     /// The compass would point at a thing the player has no name for, and the
     /// line that names what is followed would have nothing to say.
-    pub const DW_COMPASS_UNTOLD: DwCode = DwCode::new("DW1017", ExitTier::Build);
+    pub const DW_COMPASS_UNTOLD: DwCode = DwCode::new("DW1017", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// Ticks allowed for a line to appear and the eye to reach it, before any of it
@@ -357,7 +357,7 @@ delvewright_dsl::dw_code! {
     /// a `use`, a `strike` and a `shot` do. The
     /// field would place a block nothing reads, which is refused rather than
     /// ignored.
-    pub const DW_TRIGGER_PROP_INERT: DwCode = DwCode::new("DW0964", ExitTier::Build);
+    pub const DW_TRIGGER_PROP_INERT: DwCode = DwCode::new("DW0964", ExitTier::Build, Kind::Validity);
 }
 
 // ---------------------------------------------------------------------------

@@ -31,47 +31,59 @@ use serde::Serialize;
 
 delvewright_dsl::dw_code! {
     /// (spec-0111 §3.1) A template entity is not an item holder.
-    pub const DW_NOT_HOLDER: &str = "DW0730";
+    pub const DW_NOT_HOLDER: &str = bare("DW0730", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_FORBIDDEN: &str = "DW0731";
+    pub const DW_FORBIDDEN: &str = bare("DW0731", Kind::Danger);
 }
 delvewright_dsl::dw_code! {
     /// (spec-0111 §6.2) A piece's item holder carries a key the engine owns —
     /// the item, a lock flag, the drop chance, the slot locks, the tags or the
     /// identity — rather than only what the holder looks like.
-    pub const DW_HOLDER_OWNED: &str = "DW1036";
+    pub const DW_HOLDER_OWNED: &str = bare("DW1036", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_INPUT: &str = "DW0732";
+    pub const DW_INPUT: &str = bare("DW0732", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_UNKNOWN_BLOCK: &str = "DW0733";
+    pub const DW_UNKNOWN_BLOCK: &str = bare("DW0733", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_FRAGMENT: &str = "DW0739";
+    pub const DW_FRAGMENT: &str = bare("DW0739", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_CATALOG: &str = "DW0740";
+    pub const DW_CATALOG: &str = bare("DW0740", Kind::Validity);
 }
 pub const DW_LICENSE: &str = delvewright_dsl::codes::LICENSE_REFUSED.id();
 delvewright_dsl::dw_code! {
-    pub const DW_TOOLING: &str = "DW0750";
+    pub const DW_TOOLING: &str = bare("DW0750", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_UNBOUND: &str = "DW0752";
+    /// A note an admission step prints and acts on: a resolved jigsaw marker, a
+    /// catalog card that is absent, a skeleton made for a piece with no sibling
+    /// metadata (a warning). A step that cannot run refuses under `DW0750`.
+    pub const DW_TOOLING_NOTE: &str = bare("DW1185", Kind::Report(Intent::None));
 }
 delvewright_dsl::dw_code! {
-    pub const DW_NO_PROVENANCE: &str = "DW0753";
+    pub const DW_UNBOUND: &str = bare("DW0752", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_GALLERY: &str = "DW0760";
+    pub const DW_NO_PROVENANCE: &str = bare("DW0753", Kind::Validity);
+}
+delvewright_dsl::dw_code! {
+    pub const DW_GALLERY: &str = bare("DW0760", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
     /// A piece's declared spatial contract disagrees with its own blocks
     /// (spec-0036 §2). The second door onto the one checker; the first is
     /// `delvec grammar expand`.
-    pub const DW_CONTRACT: &str = "DW0782";
+    pub const DW_CONTRACT: &str = bare("DW0782", Kind::Validity);
+}
+delvewright_dsl::dw_code! {
+    /// A line of the spatial contract's second door that judges nothing wrong: the
+    /// enumeration and findings it prints for a judged piece, and the binding line that
+    /// states what it examined (a warning). A failed obligation refuses under `DW0782`.
+    pub const DW_CONTRACT_NOTE: &str = bare("DW1186", Kind::Report(Intent::None));
 }
 delvewright_dsl::dw_code! {
     /// **The second door did not judge these bytes**, with what it did not examine.
@@ -88,7 +100,15 @@ delvewright_dsl::dw_code! {
     /// disagree", which is a fact about a piece that HAS a contract; a piece nothing
     /// was asked about is a different rule and needs a different name, or the
     /// silence keeps reading as the pass.
-    pub const DW_UNJUDGED: &str = "DW0783";
+    pub const DW_UNJUDGED: &str = bare("DW0783", Kind::Validity);
+}
+delvewright_dsl::dw_code! {
+    /// **The second door examined nothing here, and says so with the count**: the
+    /// declaration document declares no `spatial_contract`, or there is no document
+    /// beside the bytes (a warning). A door that could not judge — the document does
+    /// not parse, or it declares no contract while its anchors carry a resolved one —
+    /// refuses under `DW0783`.
+    pub const DW_UNJUDGED_NOTE: &str = bare("DW1187", Kind::Report(Intent::None));
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

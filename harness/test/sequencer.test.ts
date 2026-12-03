@@ -4,17 +4,15 @@ import type {
   AssertCompleteStep,
   CollectStep,
   CriticalPath,
-  InteractStep,
   KillStep,
   LoopStep,
-  ReachStep,
+  PerformStep,
+  PerformVerb,
   RestStep,
   WitnessStrikeStep,
   SelectClassStep,
   Step,
   TalkToStep,
-  TriggerStep,
-  WhenStep,
 } from "../src/critical-path.ts";
 import {
   runSequence,
@@ -29,13 +27,13 @@ import { BotDeathError } from "../src/death.ts";
 // primed to fail on a specific action. No server involved.
 class RecordingExecutor implements StepExecutor {
   readonly calls: string[] = [];
-  readonly failOn: Step["action"] | undefined;
+  readonly failOn: string | undefined;
 
-  constructor(failOn?: Step["action"]) {
+  constructor(failOn?: string) {
     this.failOn = failOn;
   }
 
-  private async record(action: Step["action"]): Promise<void> {
+  protected async record(action: string): Promise<void> {
     this.calls.push(action);
     if (this.failOn === action) {
       throw new Error(`boom on ${action}`);
@@ -48,20 +46,15 @@ class RecordingExecutor implements StepExecutor {
   talkTo(_step: TalkToStep): Promise<void> {
     return this.record("talk-to");
   }
-  reach(_step: ReachStep): Promise<void> {
-    return this.record("reach");
-  }
   kill(_step: KillStep): Promise<void> {
     return this.record("kill");
   }
   collect(_step: CollectStep): Promise<void> {
     return this.record("collect");
   }
-  interact(_step: InteractStep): Promise<void> {
-    return this.record("interact");
-  }
-  fireTrigger(_step: TriggerStep): Promise<void> {
-    return this.record("trigger");
+  /** A perform step is recorded by its verb (or `play`), so a path reads as the verbs it makes. */
+  performStep(step: PerformStep): Promise<void> {
+    return this.record("verb" in step.of ? step.of.verb : "play");
   }
   assertComplete(_step: AssertCompleteStep): Promise<void> {
     return this.record("assert-complete");
@@ -80,14 +73,21 @@ const talkTo: TalkToStep = {
   pos: [8, 65, 12],
   command: "/trigger dw.dlg_keeper set 2",
 };
-const reach: ReachStep = {
-  action: "reach",
-  objective: "obj/exit",
-  anchor: "anchor/exit",
-  pos: [8, 65, 24],
-  radius: 2,
-  completion: { kind: "cube" as const, lo: [6, 63, 22], hi: [10, 67, 26] },
-};
+/** A verb's perform step: a walk to `stand` and the oracle its verb passes on. */
+function performOf(verb: PerformVerb, id: string, stand: readonly [number, number, number] | undefined, extra: Partial<PerformStep> = {}): PerformStep {
+  const passes =
+    verb === "trigger" ? [{ fired: id }] : verb === "ride" ? [] : verb === "expire" ? [{ expired: id, within: 100 }] : [{ complete: id }];
+  return {
+    action: "perform",
+    of: { verb, id },
+    given: [],
+    steps: stand === undefined ? [] : [{ do: "go", granted: false, stand }],
+    passes,
+    tries: 1,
+    ...extra,
+  };
+}
+const reach: PerformStep = performOf("reach", "obj/exit", [8, 65, 24]);
 const kill: KillStep = {
   action: "kill",
   objective: "obj/guards",
@@ -103,14 +103,7 @@ const collect: CollectStep = {
   count: 1,
   pos: [44, 65, 20],
 };
-const interact: InteractStep = {
-  action: "interact",
-  objective: "obj/door",
-  anchor: "anchor/door",
-  pos: [2, 65, 12],
-  command: "/trigger dw.i_door set 1",
-  requiresItem: "minecraft:tripwire_hook",
-};
+const interact: PerformStep = performOf("interact", "obj/door", [2, 65, 12]);
 const assertComplete: AssertCompleteStep = {
   action: "assert-complete",
   objective: "dw.campaign",
@@ -225,7 +218,7 @@ test("runSequence wraps a failing step in StepExecutionError naming the step", a
     (err: unknown) =>
       err instanceof StepExecutionError &&
       err.index === 2 &&
-      /step 2 \(reach\) failed: boom on reach/.test(err.message),
+      /step 2 \(perform\) failed: boom on reach/.test(err.message),
   );
   // It aborts on failure — assert-complete is never attempted.
   assert.deepEqual(executor.calls, ["select-class", "talk-to", "reach"]);
@@ -243,15 +236,7 @@ test("runSequence surfaces an ordering error before executing anything", async (
 test("runSequence awaits transport after a transport-marked step (gap 8)", async () => {
   // A reach step carrying a transport marker; the sequencer must call
   // awaitTransport with its destination after dispatching the step.
-  const reachWithTransport: ReachStep = {
-    action: "reach",
-    objective: "obj/exit",
-    anchor: "anchor/exit",
-    pos: [8, 65, 24],
-    radius: 2,
-    completion: { kind: "cube" as const, lo: [6, 63, 22], hi: [10, 67, 26] },
-    transport: [261, 65, 4],
-  };
+  const reachWithTransport: PerformStep = { ...reach, transport: [261, 65, 4] };
   const transports: Array<readonly [number, number, number]> = [];
   const executor = new (class extends RecordingExecutor {
     awaitTransport(dest: readonly [number, number, number]): Promise<void> {
@@ -279,15 +264,7 @@ test("runSequence does not await transport for a plain step", async () => {
 });
 
 test("runSequence awaits a cutscene after a cutscene-marked step (gap 7)", async () => {
-  const reachWithCutscene: ReachStep = {
-    action: "reach",
-    objective: "obj/altar",
-    anchor: "anchor/altar",
-    pos: [8, 65, 24],
-    radius: 2,
-    completion: { kind: "cube" as const, lo: [6, 63, 22], hi: [10, 67, 26] },
-    cutsceneSeconds: 6,
-  };
+  const reachWithCutscene: PerformStep = performOf("reach", "obj/altar", [8, 65, 24], { cutsceneSeconds: 6 });
   const durations: number[] = [];
   const executor = new (class extends RecordingExecutor {
     awaitCutscene(seconds: number): Promise<void> {
@@ -322,13 +299,13 @@ class DyingExecutor extends RecordingExecutor {
     this.deathsLeft = deaths;
   }
 
-  override reach(step: ReachStep): Promise<void> {
+  override performStep(step: PerformStep): Promise<void> {
     if (this.deathsLeft > 0) {
       this.deathsLeft -= 1;
       this.calls.push("reach");
       return Promise.reject(new BotDeathError([1, 2, 3], "delve-bot was slain by Zombie"));
     }
-    return super.reach(step);
+    return super.performStep(step);
   }
 
   recoverFromDeath(): Promise<void> {
@@ -554,15 +531,9 @@ test("a path with a witness against an executor that cannot watch fails loudly",
 
 // --- trigger steps -------------------------------------------------------------
 
-const strikeTheWall: TriggerStep = {
-  action: "trigger",
-  trigger: "trigger/psalter-wall",
-  on: "strike",
-  anchor: "anchor/psalter-face",
-  pos: [18, 80, 111],
-};
+const strikeTheWall: PerformStep = performOf("trigger", "trigger/psalter-wall", [17, 80, 111]);
 
-test("runSequence dispatches a trigger step to the executor's fireTrigger", async () => {
+test("runSequence dispatches a perform step of a trigger to the executor's performStep", async () => {
   const executor = new RecordingExecutor();
   await runSequence(path([selectClass, talkTo, strikeTheWall, reach, assertComplete]), executor);
   assert.deepEqual(executor.calls, ["select-class", "talk-to", "trigger", "reach", "assert-complete"]);
@@ -586,8 +557,9 @@ test("a final reach a landing completes moves the campaign marker's due step to 
   // The ferry lands the party inside the cabin's volume: the campaign completes
   // during the carrying trigger step, and the reach after it walks nothing. The
   // endgame check must not call that early.
-  const ferry: TriggerStep = { ...strikeTheWall, stand: [10, 67, 21], transport: [2, 67, 27] };
-  const landed: ReachStep = { ...reach, completedOnLanding: true };
+  const ferry: PerformStep = performOf("trigger", "trigger/psalter-wall", [10, 67, 21], { transport: [2, 67, 27] });
+  // A reach the carry's landing completes makes no input of its own (the compiler's `completed_on_landing`).
+  const landed: PerformStep = performOf("reach", "obj/exit", undefined);
   const seen: Array<[number, number]> = [];
   const executor = new (class extends RecordingExecutor {
     assertEndgameNotReached(i: number, dueIndex: number): void {
@@ -613,7 +585,7 @@ test("runSequence runs the executor's beforeStep ahead of each step's own action
   assert.deepEqual(executor.calls, [
     "before:select-class",
     "select-class",
-    "before:reach",
+    "before:perform",
     "reach",
     "before:assert-complete",
     "assert-complete",
@@ -691,7 +663,7 @@ test("a path with a loop step against an executor that cannot cross one fails lo
 // --- spec-0132 §5: a pursued step is walked through the executor's pursuit ---
 
 test("a pursued step is performed inside `pursue`; one against an executor without it is refused", async () => {
-  const pursuedReach: ReachStep = {
+  const pursuedReach: PerformStep = {
     ...reach,
     pursuers: [
       {
@@ -731,7 +703,7 @@ test("a pursued step is performed inside `pursue`; one against an executor witho
 // --- spec-0132 §5.2: a death on a pursued step is a measurement ---
 
 function pursuedPath(): CriticalPath {
-  const pursuedReach: ReachStep = {
+  const pursuedReach: PerformStep = {
     ...reach,
     pursuers: [
       {
@@ -798,25 +770,31 @@ test("a death loop on a pursued step fails the step by name", async () => {
   );
 });
 
-// spec-0145 §5.2: a `when` step is dispatched to the executor's `when`, and a
-// path carrying one against an executor without it fails by name.
-const whenStep: WhenStep = { action: "when", objective: "obj/laps", items: [], hand: null, sets: [] };
-
-test("a when step is dispatched to the executor's when", async () => {
-  const executor = new (class extends RecordingExecutor {
-    when(_step: WhenStep): Promise<void> {
-      this.calls.push("when");
-      return Promise.resolve();
-    }
-  })();
-  await runSequence(path([selectClass, whenStep, assertComplete]), executor);
-  assert.deepEqual(executor.calls, ["select-class", "when", "assert-complete"]);
+// spec-0150 §5: the dispatch holds eleven kinds; a verb that collapsed has no arm of its own.
+test("the sequencer's dispatch holds eleven step kinds, and `perform` is one", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/sequencer.ts", import.meta.url), "utf8");
+  const body = src.slice(src.indexOf("async function dispatch("), src.indexOf("export function completionDue"));
+  const arms = [...body.matchAll(/^    case "([a-z-]+)":/gm)].map((m) => m[1]);
+  process.stdout.write(`dispatch arms: ${arms.length} — ${arms.join(", ")}\n`);
+  assert.equal(arms.length, 11);
+  for (const gone of ["reach", "interact", "trigger", "expire", "when", "ride", "play"]) {
+    assert.ok(!arms.includes(gone), `no arm for ${gone}`);
+  }
+  assert.ok(arms.includes("perform"));
 });
 
-test("a path with a when step against an executor that cannot wait one out fails loudly", async () => {
+test("a play's perform step is dispatched like a verb's", async () => {
+  const play: PerformStep = {
+    action: "perform",
+    of: { play: "play/laps", premise: "0".repeat(64), for: { objective: "obj/laps" } },
+    given: [],
+    steps: [{ do: "wait", granted: false, for: 5 }],
+    passes: [],
+    tries: 1,
+  };
   const executor = new RecordingExecutor();
-  await assert.rejects(
-    () => runSequence(path([selectClass, whenStep, assertComplete]), executor),
-    (err: unknown) => err instanceof StepExecutionError && /cannot wait/.test(err.message),
-  );
+  await runSequence(path([selectClass, play, reach, assertComplete]), executor);
+  assert.deepEqual(executor.calls, ["select-class", "play", "reach", "assert-complete"]);
 });
+

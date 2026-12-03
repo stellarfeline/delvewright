@@ -209,7 +209,7 @@ delvewright_dsl::dw_code! {
     /// `DW0496`: a body vanilla burns in daylight is staged for a fight whose ground
     /// reaches open sky, in an hour and weather the fight can stand in that burn it,
     /// with nothing on its head.
-    pub const DW_DAYLIGHT_BURNS_STAGING: DwCode = DwCode::new("DW0496", ExitTier::Build);
+    pub const DW_DAYLIGHT_BURNS_STAGING: DwCode = DwCode::new("DW0496", ExitTier::Build, Kind::Report(Intent::FightsLand));
 }
 
 /// Vanilla's built-in daylight-burn tag, vendored from Mojang's generated

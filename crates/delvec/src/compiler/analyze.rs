@@ -69,21 +69,21 @@ pub mod codes {
 
     delvewright_dsl::dw_code! {
         /// Finale quest can never complete.
-        pub const FINALE_UNREACHABLE: DwCode = DwCode::new("DW0201", ExitTier::Analysis);
+        pub const FINALE_UNREACHABLE: DwCode = DwCode::new("DW0201", ExitTier::Analysis, Kind::Claim(Claim::Completable));
     }
     delvewright_dsl::dw_code! {
         /// Quest can never be triggered.
-        pub const QUEST_UNREACHABLE: DwCode = DwCode::new("DW0202", ExitTier::Analysis);
+        pub const QUEST_UNREACHABLE: DwCode = DwCode::new("DW0202", ExitTier::Analysis, Kind::Claim(Claim::Completable));
     }
     delvewright_dsl::dw_code! {
         /// Objective can never be completed (deadlock).
-        pub const OBJECTIVE_DEADLOCK: DwCode = DwCode::new("DW0203", ExitTier::Analysis);
+        pub const OBJECTIVE_DEADLOCK: DwCode = DwCode::new("DW0203", ExitTier::Analysis, Kind::Claim(Claim::Attainable));
     }
     /// The exported critical path is not a walkable playthrough.
     pub const PATH_INCOHERENT: DwCode = crate::compiler::flow::DW_PATH_INCOHERENT;
     delvewright_dsl::dw_code! {
         /// A declared `min_players: n` has no n-agent division of labour (spec-0018).
-        pub const PARTY_UNDIVIDABLE: DwCode = DwCode::new("DW0358", ExitTier::Build);
+        pub const PARTY_UNDIVIDABLE: DwCode = DwCode::new("DW0358", ExitTier::Build, Kind::Claim(Claim::Completable));
     }
     // DW0210 (dark-area mitigation) is declared in `crate::compiler::light`
     // (spec-0010), measured over the assembled world.

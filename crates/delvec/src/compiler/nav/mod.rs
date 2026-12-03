@@ -134,7 +134,7 @@ delvewright_dsl::dw_code! {
     /// each lacks. A code of its own rather than a [`DW_CRITICAL_UNROUTABLE`]
     /// variant because the author is looking at a ladder in the piece and must be
     /// told why it is not there — not sent to hunt a wedged doorway.
-    pub const DW_CLIMB_UNHELD: DwCode = DwCode::new("DW0991", ExitTier::Build);
+    pub const DW_CLIMB_UNHELD: DwCode = DwCode::new("DW0991", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 delvewright_dsl::dw_code! {
     /// `DW1044`: a walk-fired trigger (`approach`, `step`) the critical path
@@ -144,16 +144,16 @@ delvewright_dsl::dw_code! {
     /// ([`check_threshold_triggers`]). The bot walks onto the anchor; a player
     /// walks round it, the flag is never set and the needing step never
     /// completes.
-    pub const DW_THRESHOLD_WALKED_PAST: DwCode = DwCode::new("DW1044", ExitTier::Build);
+    pub const DW_THRESHOLD_WALKED_PAST: DwCode = DwCode::new("DW1044", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0307`: a `move-npc` destination unreachable by any walkable path from the
     /// NPC's position over the assembled geometry.
-    pub const DW_MOVE_UNROUTABLE: DwCode = DwCode::new("DW0307", ExitTier::Build);
+    pub const DW_MOVE_UNROUTABLE: DwCode = DwCode::new("DW0307", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 delvewright_dsl::dw_code! {
     /// `DW0308`: a `cutscene` camera dolly path that passes through a solid block.
-    pub const DW_CUTSCENE_CLIP: DwCode = DwCode::new("DW0308", ExitTier::Build);
+    pub const DW_CUTSCENE_CLIP: DwCode = DwCode::new("DW0308", ExitTier::Build, Kind::Report(Intent::ShotsRead));
 }
 delvewright_dsl::dw_code! {
     /// `DW0347`: a `cutscene` shot whose aim sweeps faster than the angular budget
@@ -161,7 +161,7 @@ delvewright_dsl::dw_code! {
     /// fast at 20 Hz is nausea-tier and provably bad *before* it ships. Typical
     /// cause: a `look_at` subject too close to a fast dolly. See the camera dossier
     /// (`docs/notes/camera-dossier.md` §1) for the budget's derivation.
-    pub const DW_CAMERA_SPIN: DwCode = DwCode::new("DW0347", ExitTier::Build);
+    pub const DW_CAMERA_SPIN: DwCode = DwCode::new("DW0347", ExitTier::Build, Kind::Report(Intent::ShotsRead));
 }
 delvewright_dsl::dw_code! {
     /// `DW0311`: a consecutive pair of player-visited critical-path anchors that no
@@ -170,7 +170,7 @@ delvewright_dsl::dw_code! {
     /// "assembled seams aren't walkable" bug class — a prefab regen that wedges a
     /// doorway shut or opens a void gap, which otherwise only a runtime bot catches
     /// — into a compile error.
-    pub const DW_CRITICAL_UNROUTABLE: DwCode = DwCode::new("DW0311", ExitTier::Build);
+    pub const DW_CRITICAL_UNROUTABLE: DwCode = DwCode::new("DW0311", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0510`: the party's only route to a critical-path objective runs through a
@@ -185,7 +185,7 @@ delvewright_dsl::dw_code! {
     /// shrink or route around — not sent to look for a wedged doorway that does not
     /// exist. Derived from a counterfactual: the leg is re-routed over the identical
     /// world with lethality removed, and the volumes covering that route are named.
-    pub const DW_LETHAL_ON_CRITICAL_PATH: DwCode = DwCode::new("DW0510", ExitTier::Build);
+    pub const DW_LETHAL_ON_CRITICAL_PATH: DwCode = DwCode::new("DW0510", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0317`: a gate the placed world authors **shut at world-load** blocks a
@@ -210,7 +210,7 @@ delvewright_dsl::dw_code! {
     ///
     /// No surface is being asked for: "the delve must be completable" is ADR-0005,
     /// day one.
-    pub const DW_GATE_NEVER_OPENED: DwCode = DwCode::new("DW0317", ExitTier::Build);
+    pub const DW_GATE_NEVER_OPENED: DwCode = DwCode::new("DW0317", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0544`: a forced critical-path leg depends on standing where a runtime region
@@ -227,7 +227,7 @@ delvewright_dsl::dw_code! {
     /// reason `DW0510` is: the prefab is innocent. The author is looking at a box they
     /// filled on purpose and needs to be told that filling it with water is what took
     /// the footing away — not sent hunting for a wedged doorway that is not there.
-    pub const DW_FLUID_FILL_ON_CRITICAL_PATH: DwCode = DwCode::new("DW0544", ExitTier::Build);
+    pub const DW_FLUID_FILL_ON_CRITICAL_PATH: DwCode = DwCode::new("DW0544", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0546`: a forced critical-path leg stands on footing laid by a beat the party
@@ -260,20 +260,20 @@ delvewright_dsl::dw_code! {
     ///
     /// Like [`DW_GATE_NEVER_OPENED`], the rule asks for no surface: it detects that
     /// what a campaign already says is unsound.
-    pub const DW_UNFORCED_FOOTING: DwCode = DwCode::new("DW0546", ExitTier::Build);
+    pub const DW_UNFORCED_FOOTING: DwCode = DwCode::new("DW0546", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0315`: a `set-checkpoint` (spec-0012) that would strand the party — from the
     /// checkpoint cell, a remaining required critical-path anchor is no longer
     /// walkable (a checkpoint behind a one-way drop). Re-roots the DW0311 reachability
     /// at the checkpoint.
-    pub const DW_CHECKPOINT_STRANDED: DwCode = DwCode::new("DW0315", ExitTier::Build);
+    pub const DW_CHECKPOINT_STRANDED: DwCode = DwCode::new("DW0315", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0316`: a `set-checkpoint` anchor with no standable footing on the final
     /// assembled model (a trap-trigger / hazard / mid-air cell), so the party would
     /// respawn into the void or a wall.
-    pub const DW_CHECKPOINT_UNSTANDABLE: DwCode = DwCode::new("DW0316", ExitTier::Build);
+    pub const DW_CHECKPOINT_UNSTANDABLE: DwCode = DwCode::new("DW0316", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0378`: a `timed-gate` (spec-0016 §4) that is a coin flip rather than a
@@ -283,7 +283,7 @@ delvewright_dsl::dw_code! {
     /// that punishes bad timing is the point. A gate that punishes *every* timing is
     /// not a skill check, it is a slot machine, and no amount of learning the level
     /// makes it fair.
-    pub const DW_TIMED_GATE_COIN_FLIP: DwCode = DwCode::new("DW0378", ExitTier::Build);
+    pub const DW_TIMED_GATE_COIN_FLIP: DwCode = DwCode::new("DW0378", ExitTier::Build, Kind::Report(Intent::TimingNotLuck));
 }
 delvewright_dsl::dw_code! {
     /// `DW0388`: a **timed hazard** (spec-0016 §4 addendum) the player cannot
@@ -298,7 +298,7 @@ delvewright_dsl::dw_code! {
     /// you cannot see inside the Capra room. [`DW_TIMED_GATE_COIN_FLIP`] (`DW0378`)
     /// measures the ratio — the dossier's own verdict is that if only one of the two
     /// proofs can be afforded it should be this one, not the 20%.
-    pub const DW_HAZARD_UNOBSERVABLE: DwCode = DwCode::new("DW0388", ExitTier::Build);
+    pub const DW_HAZARD_UNOBSERVABLE: DwCode = DwCode::new("DW0388", ExitTier::Build, Kind::Protection);
 }
 delvewright_dsl::dw_code! {
     /// `DW0393`: a `timed-gate`'s `disarm` affordance is not usable
@@ -312,7 +312,7 @@ delvewright_dsl::dw_code! {
     /// clause `DW0373` puts on a shortcut's unlock and `DW0342` puts on a trap's
     /// disarm, stated once for the gate: the affordance must be reachable while the
     /// hazard is still ahead of you.
-    pub const DW_TIMED_GATE_DISARM_UNREACHABLE: DwCode = DwCode::new("DW0393", ExitTier::Build);
+    pub const DW_TIMED_GATE_DISARM_UNREACHABLE: DwCode = DwCode::new("DW0393", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 delvewright_dsl::dw_code! {
     /// `DW0376`: an `ambush` (spec-0016 §3) with no counterplay — with every
@@ -326,7 +326,7 @@ delvewright_dsl::dw_code! {
     /// ambushers in the same cells. What the engine owes the informed player is a
     /// *play* — a retreat, luring ground, a positioning line — and that is what this
     /// proves exists.
-    pub const DW_AMBUSH_NO_COUNTERPLAY: DwCode = DwCode::new("DW0376", ExitTier::Build);
+    pub const DW_AMBUSH_NO_COUNTERPLAY: DwCode = DwCode::new("DW0376", ExitTier::Build, Kind::Report(Intent::FightsHaveRetreat));
 }
 delvewright_dsl::dw_code! {
     /// `DW0373`: a `shortcut` (spec-0016 §2) whose far-side `unlock` affordance is
@@ -334,7 +334,7 @@ delvewright_dsl::dw_code! {
     /// so the mechanism that opens the shortcut can never be pulled and the gate is
     /// dead scenery. The whole pattern is "earn the far side the hard way, then open
     /// the door forever"; without a hard way there is nothing to earn.
-    pub const DW_SHORTCUT_NO_LONG_ROUTE: DwCode = DwCode::new("DW0373", ExitTier::Build);
+    pub const DW_SHORTCUT_NO_LONG_ROUTE: DwCode = DwCode::new("DW0373", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 delvewright_dsl::dw_code! {
     /// `DW0374`: a `shortcut` (spec-0016 §2) that **leaks** — opening its gate does not
@@ -344,7 +344,7 @@ delvewright_dsl::dw_code! {
     /// reaching the mechanism that opens it, the loop-back moment — which IS the
     /// design — never happens. The classic form is an `unlock` placed on the NEAR
     /// side of its own gate.
-    pub const DW_SHORTCUT_NO_GAIN: DwCode = DwCode::new("DW0374", ExitTier::Build);
+    pub const DW_SHORTCUT_NO_GAIN: DwCode = DwCode::new("DW0374", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 delvewright_dsl::dw_code! {
     /// `DW0379`: **retry cost** (spec-0016 §7, warning tier) — the proven walk from a
@@ -354,7 +354,7 @@ delvewright_dsl::dw_code! {
     /// a long walk can be the authored point (a pilgrimage, a set-piece approach),
     /// and the compiler will not overrule that — it names the distance and leaves the
     /// judgement to the owner's QA hour.
-    pub const DW_RETRY_COST: DwCode = DwCode::new("DW0379", ExitTier::Build);
+    pub const DW_RETRY_COST: DwCode = DwCode::new("DW0379", ExitTier::Build, Kind::Report(Intent::ShortRetry));
 }
 delvewright_dsl::dw_code! {
     /// `DW0380`: **optional-elite bypass** (spec-0016 §7, warning tier) — an enemy the
@@ -365,7 +365,7 @@ delvewright_dsl::dw_code! {
     /// The Tree Sentinel pattern — a powerful optional enemy near the start, fight it
     /// or walk around it — is explicitly legitimate, and
     /// this is the one obligation it carries: the walk-around has to exist.
-    pub const DW_OPTIONAL_ELITE_UNAVOIDABLE: DwCode = DwCode::new("DW0380", ExitTier::Build);
+    pub const DW_OPTIONAL_ELITE_UNAVOIDABLE: DwCode = DwCode::new("DW0380", ExitTier::Build, Kind::Report(Intent::OptionalElitesAvoidable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0386`: a TD `lane` (spec-0016 §6) whose polyline does not survive contact
@@ -375,13 +375,13 @@ delvewright_dsl::dw_code! {
     /// patrol target to a random point once the patroller is within 10 blocks of it,
     /// so a tighter lane is a lane the engine quietly stops following — the squad
     /// wanders, and it reads as working-but-drunk rather than as a bug.
-    pub const DW_LANE_GEOMETRY: DwCode = DwCode::new("DW0386", ExitTier::Build);
+    pub const DW_LANE_GEOMETRY: DwCode = DwCode::new("DW0386", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1089` (spec-0134 §1): a body of a census `of` a wave or an actor
     /// whose seat is not connected to the counted region at its footprint.
-    pub const DW_CENSUS_UNREACHED: DwCode = DwCode::new("DW1089", ExitTier::Build);
+    pub const DW_CENSUS_UNREACHED: DwCode = DwCode::new("DW1089", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 delvewright_dsl::dw_code! {
@@ -389,14 +389,14 @@ delvewright_dsl::dw_code! {
     /// block stands directly on a cell of the area's top face, or no
     /// standable cell of the walk region, outside the area's columns, has its
     /// eye within the entity reach of the top face along a clear line.
-    pub const DW_AREA_UNCLICKABLE: DwCode = DwCode::new("DW1143", ExitTier::Build);
+    pub const DW_AREA_UNCLICKABLE: DwCode = DwCode::new("DW1143", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1091` (spec-0134 §2): a `shot` trigger whose target no full-drawn
     /// arrow's arc reaches, through air, from the eye of a standable cell of
     /// the walk region between 4 and 40 blocks off.
-    pub const DW_SHOT_UNSEEN: DwCode = DwCode::new("DW1091", ExitTier::Build);
+    pub const DW_SHOT_UNSEEN: DwCode = DwCode::new("DW1091", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0478`: **the respawn-point safe zone** (spec-0016 §1) — a cell the party
@@ -427,12 +427,12 @@ delvewright_dsl::dw_code! {
     /// campaign that trips it was always soft-locked. The widening is a defect fixed
     /// in the proof, not a requirement added to the document — the six live
     /// violations it found on the shipped island are what it exists for.
-    pub const DW_RESPAWN_IN_AGGRO: DwCode = DwCode::new("DW0478", ExitTier::Build);
+    pub const DW_RESPAWN_IN_AGGRO: DwCode = DwCode::new("DW0478", ExitTier::Build, Kind::Protection);
 }
 delvewright_dsl::dw_code! {
     /// `DW0327`: a `begin-stealth` (spec-0014) zone that is unstandable, or unreachable
     /// from the player's position at the beat that activates the stealth check.
-    pub const DW_STEALTH_ZONE: DwCode = DwCode::new("DW0327", ExitTier::Build);
+    pub const DW_STEALTH_ZONE: DwCode = DwCode::new("DW0327", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0355`: a **punishing** `begin-stealth` whose grace window cannot be beaten —
@@ -445,7 +445,7 @@ delvewright_dsl::dw_code! {
     /// or human — a fixed couple of seconds later, and if the checkpoint it respawns
     /// them at is also outside cover, the retry loop never terminates. A structurally
     /// unavoidable death is not 初见杀 (spec-0016), it is a broken beat.
-    pub const DW_STEALTH_ONSET: DwCode = DwCode::new("DW0355", ExitTier::Build);
+    pub const DW_STEALTH_ONSET: DwCode = DwCode::new("DW0355", ExitTier::Build, Kind::Protection);
 }
 delvewright_dsl::dw_code! {
     /// `DW0342`: a **lethal** trap (spec-0011) whose trigger cell lies on the forced
@@ -455,7 +455,7 @@ delvewright_dsl::dw_code! {
     /// player is provably killed or soft-looped. Analysis-tier (exit 2) like `DW0312`:
     /// a content-design mistake, not a geometry defect. (Renumbered from the spec's
     /// stale `DW0314`.)
-    pub const DW_TRAP_LETHAL_UNAVOIDABLE: DwCode = DwCode::new("DW0342", ExitTier::Analysis);
+    pub const DW_TRAP_LETHAL_UNAVOIDABLE: DwCode = DwCode::new("DW0342", ExitTier::Analysis, Kind::Protection);
 }
 
 delvewright_dsl::dw_code! {
@@ -463,7 +463,7 @@ delvewright_dsl::dw_code! {
     /// the assembled geometry, or an actor spawn/destination anchor that does not
     /// resolve to a placeable cell (spec-0014). Names the actor, the leg, and the
     /// first blocked cell.
-    pub const DW_ACTOR_UNROUTABLE: DwCode = DwCode::new("DW0325", ExitTier::Build);
+    pub const DW_ACTOR_UNROUTABLE: DwCode = DwCode::new("DW0325", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 delvewright_dsl::dw_code! {
@@ -477,7 +477,7 @@ delvewright_dsl::dw_code! {
     /// The planner routes over the timeline-adjusted world first, so a legal
     /// alternative route around the seal is simply taken and no diagnostic is raised
     /// — this fires only when the sealed world admits no route.
-    pub const DW_GATE_TIMELINE: DwCode = DwCode::new("DW0410", ExitTier::Build);
+    pub const DW_GATE_TIMELINE: DwCode = DwCode::new("DW0410", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 delvewright_dsl::dw_code! {
@@ -498,7 +498,7 @@ delvewright_dsl::dw_code! {
     /// Distinct from [`DW_MOVE_UNROUTABLE`]/[`DW_ACTOR_UNROUTABLE`], which fire when
     /// a leg has no route at all: here every leg is perfectly routable and the defect
     /// is that they cannot share one route.
-    pub const DW_MOVE_ORIGIN_SHARED: DwCode = DwCode::new("DW0488", ExitTier::Build);
+    pub const DW_MOVE_ORIGIN_SHARED: DwCode = DwCode::new("DW0488", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -513,7 +513,7 @@ delvewright_dsl::dw_code! {
     /// (`not a jump` in the binding line), is refused too: a declaration that
     /// confirms nothing is the author's intent misread. Derived by simulation,
     /// never by table.
-    pub const DW_JUMP_NOT_MAKEABLE: DwCode = DwCode::new("DW1041", ExitTier::Build);
+    pub const DW_JUMP_NOT_MAKEABLE: DwCode = DwCode::new("DW1041", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -527,7 +527,7 @@ delvewright_dsl::dw_code! {
     /// campaign wrote nothing wrong. Fall-damage reducers are admitted, and make
     /// every fall survivable to the graph.
     pub const DW_MOVEMENT_UNMODELLED: DwCode =
-        DwCode::new("DW1043", ExitTier::Build).about_the_engine();
+        DwCode::new("DW1043", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 delvewright_dsl::dw_code! {
@@ -539,7 +539,7 @@ delvewright_dsl::dw_code! {
     /// truncated: an untraversed graph is a vacuity, and a green over a partial
     /// one is not a pass. A defect of the ENGINE, not of anything the campaign
     /// wrote wrong.
-    pub const DW_REACH_BUDGET: DwCode = DwCode::new("DW1042", ExitTier::Build).about_the_engine();
+    pub const DW_REACH_BUDGET: DwCode = DwCode::new("DW1042", ExitTier::Build, Kind::Engine);
 }
 
 delvewright_dsl::dw_code! {
@@ -560,7 +560,7 @@ delvewright_dsl::dw_code! {
     /// party standing in it stands among that configuration's route cells, and a
     /// room shut until a later beat opens it is only a trap when the beat is out of
     /// reach from inside — which is what this refuses.
-    pub const DW_BODY_CANNOT_LEAVE: DwCode = DwCode::new("DW0921", ExitTier::Build);
+    pub const DW_BODY_CANNOT_LEAVE: DwCode = DwCode::new("DW0921", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 delvewright_dsl::dw_code! {
@@ -576,7 +576,7 @@ delvewright_dsl::dw_code! {
     /// The refusal names each trapdoor and the face it stops, and the remedy
     /// the record gives: turn it so its open panel stands along the climb. It
     /// never marks the ground under it unwalkable.
-    pub const DW_HATCH_SHUTS_IN: DwCode = DwCode::new("DW1066", ExitTier::Build);
+    pub const DW_HATCH_SHUTS_IN: DwCode = DwCode::new("DW1066", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 delvewright_dsl::dw_code! {
@@ -592,7 +592,7 @@ delvewright_dsl::dw_code! {
     /// stops, and the remedy computed from the jar's tables: each `facing` and
     /// `hinge` (a door) or `half` (a trapdoor) of the same block, as open as it
     /// stands, whose leaf clears every face the way crosses there.
-    pub const DW_WAY_ACROSS_A_LEAF: DwCode = DwCode::new("DW1068", ExitTier::Build);
+    pub const DW_WAY_ACROSS_A_LEAF: DwCode = DwCode::new("DW1068", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 delvewright_dsl::dw_code! {
@@ -608,7 +608,7 @@ delvewright_dsl::dw_code! {
     /// and a gated connection declared `shortcut` are got round by declaration and
     /// not judged; a clocked gate's region is its clock's; a one-sided gated
     /// connection is judged from its openable face.
-    pub const DW_GATE_BYPASSED: DwCode = DwCode::new("DW1011", ExitTier::Build);
+    pub const DW_GATE_BYPASSED: DwCode = DwCode::new("DW1011", ExitTier::Build, Kind::Claim(Claim::Shut));
 }
 
 delvewright_dsl::dw_code! {
@@ -632,7 +632,7 @@ delvewright_dsl::dw_code! {
     /// edit batch that buries a room the content needs walkable is still caught,
     /// because a terrain edit is not a runtime region write and no leg state restores
     /// it.
-    pub const DW_WAYPOINT_NOT_STANDABLE: DwCode = DwCode::new("DW0314", ExitTier::Build);
+    pub const DW_WAYPOINT_NOT_STANDABLE: DwCode = DwCode::new("DW0314", ExitTier::Build, Kind::Engine);
 }
 
 delvewright_dsl::dw_code! {
@@ -657,7 +657,7 @@ delvewright_dsl::dw_code! {
     /// fix the derivation, never the waypoint. Every other kind takes a fixed offset
     /// from authored geometry, so a violation is that geometry standing where the
     /// review camera has to be, and the repair is the piece.
-    pub const DW_CAMERA_EYE_OCCLUDED: DwCode = DwCode::new("DW0724", ExitTier::Build);
+    pub const DW_CAMERA_EYE_OCCLUDED: DwCode = DwCode::new("DW0724", ExitTier::Build, Kind::Report(Intent::ShotsRead));
 }
 
 delvewright_dsl::dw_code! {
@@ -677,7 +677,7 @@ delvewright_dsl::dw_code! {
     ///   *stranding* — a player who ends up in the sea with no shoreline to climb
     ///   back onto is out of the delve just as permanently as one who fell out of a
     ///   void world. See [`verify_boundary_safety`] for the exact model.
-    pub const DW_EDIT_BORDERS_VOID: DwCode = DwCode::new("DW0322", ExitTier::Build);
+    pub const DW_EDIT_BORDERS_VOID: DwCode = DwCode::new("DW0322", ExitTier::Build, Kind::Protection);
 }
 delvewright_dsl::dw_code! {
     /// `DW0318`: **a body of fluid runs out of the built world**, stated against the
@@ -714,7 +714,7 @@ delvewright_dsl::dw_code! {
     /// Both branches **aggregate**, like `DW0322`: one report per run naming up to
     /// [`BOUNDARY_LIST_LIMIT`] cells plus the totals, so a one-cell dribble and a
     /// whole coastline pouring into nothing are distinguishable without re-probing.
-    pub const DW_FLUID_LEAVES_WORLD: DwCode = DwCode::new("DW0318", ExitTier::Build);
+    pub const DW_FLUID_LEAVES_WORLD: DwCode = DwCode::new("DW0318", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW0851`: **the sea is in the walk region** — a cell a body was proved to
@@ -792,7 +792,7 @@ delvewright_dsl::dw_code! {
     /// never in the walk region, and this proof has nothing to say about them. Wading
     /// into the sea off a beach is a body leaving the walk region, which is
     /// `DW0322`'s question.
-    pub const DW_SEA_ENTERS_WALK: DwCode = DwCode::new("DW0851", ExitTier::Build);
+    pub const DW_SEA_ENTERS_WALK: DwCode = DwCode::new("DW0851", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW0442`: a `volley`'s gallery slot has no clear line of fire to a standable
@@ -801,22 +801,22 @@ delvewright_dsl::dw_code! {
     /// the slot cannot reach is a hole a player could stand in and be safe by
     /// accident. Escaping a volley must be a decision (leave the zone), never a
     /// lucky step.
-    pub const DW_VOLLEY_ZONE_UNCOVERED: DwCode = DwCode::new("DW0442", ExitTier::Build);
+    pub const DW_VOLLEY_ZONE_UNCOVERED: DwCode = DwCode::new("DW0442", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 delvewright_dsl::dw_code! {
     /// `DW0444`: a trap-payload region is unusable — a `volley` kill zone with no
     /// standable cell, or a `collapse` region with nothing to drop / nothing to
     /// land on.
-    pub const DW_TRAP_REGION_EMPTY: DwCode = DwCode::new("DW0444", ExitTier::Build);
+    pub const DW_TRAP_REGION_EMPTY: DwCode = DwCode::new("DW0444", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 delvewright_dsl::dw_code! {
     /// `DW0445`: the critical path is not completable once a `collapse` has fired.
-    pub const DW_COLLAPSE_BURIES_PATH: DwCode = DwCode::new("DW0445", ExitTier::Build);
+    pub const DW_COLLAPSE_BURIES_PATH: DwCode = DwCode::new("DW0445", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 delvewright_dsl::dw_code! {
     /// `DW0446`: a `volley`'s `from_anchor` cell is not clear, so the projectile
     /// would be summoned inside solid geometry and never leave it.
-    pub const DW_VOLLEY_SLOT_OCCLUDED: DwCode = DwCode::new("DW0446", ExitTier::Build);
+    pub const DW_VOLLEY_SLOT_OCCLUDED: DwCode = DwCode::new("DW0446", ExitTier::Build, Kind::Validity);
 }
 
 /// Every quest effect in the campaign (objective-complete, quest-complete, and

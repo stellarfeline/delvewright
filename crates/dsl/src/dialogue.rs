@@ -353,24 +353,24 @@ use crate::envelope::Campaign;
 
 crate::dw_code! {
     /// Stage-6 dialogue node unreachable from `root`.
-    pub const DIALOGUE_UNREACHABLE: DwCode = DwCode::new("DW0120", ExitTier::Build);
+    pub const DIALOGUE_UNREACHABLE: DwCode = DwCode::new("DW0120", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
     /// Stage-6 dialogue `root`/`next` references an unknown node.
-    pub const DIALOGUE_BAD_REF: DwCode = DwCode::new("DW0121", ExitTier::Build);
+    pub const DIALOGUE_BAD_REF: DwCode = DwCode::new("DW0121", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// Stage-6 dialogue effect references an objective that is unknown, not a
     /// `talk-to`, or a `talk-to` on a different NPC (foreign effect).
-    pub const DIALOGUE_BAD_OBJECTIVE: DwCode = DwCode::new("DW0122", ExitTier::Build);
+    pub const DIALOGUE_BAD_OBJECTIVE: DwCode = DwCode::new("DW0122", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// A stage-5 `talk-to` objective has no reachable completing dialogue option
     /// (the static half of the compiler's `DW0203` deadlock guarantee).
-    pub const DIALOGUE_UNCOVERED: DwCode = DwCode::new("DW0123", ExitTier::Build);
+    pub const DIALOGUE_UNCOVERED: DwCode = DwCode::new("DW0123", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 crate::dw_code! {
@@ -379,17 +379,17 @@ crate::dw_code! {
     /// `forbids_flags` or `requires_state`), so the objective can deadlock the
     /// moment it activates (spec-0008 §1). Keep at least one ungated completing
     /// option.
-    pub const DIALOGUE_GATED_COMPLETION: DwCode = DwCode::new("DW0191", ExitTier::Build);
+    pub const DIALOGUE_GATED_COMPLETION: DwCode = DwCode::new("DW0191", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 crate::dw_code! {
     /// Stage-2 NPC has no stage-6 dialogue tree.
-    pub const NPC_WITHOUT_TREE: DwCode = DwCode::new("DW0152", ExitTier::Build);
+    pub const NPC_WITHOUT_TREE: DwCode = DwCode::new("DW0152", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// Stage-6 dialogue tree references an NPC not declared in stage 2.
-    pub const TREE_WITHOUT_NPC: DwCode = DwCode::new("DW0153", ExitTier::Build);
+    pub const TREE_WITHOUT_NPC: DwCode = DwCode::new("DW0153", ExitTier::Build, Kind::Validity);
 }
 
 pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {

@@ -188,7 +188,7 @@ fn a_tiled_zone_is_judged_and_the_report_says_over_how_many_files() {
     );
     assert_eq!(c["failed_gates"], 0, "{c}");
     assert!(
-        a.stderr.contains("DW0782") && a.stderr.contains("judged"),
+        a.stderr.contains("DW1186") && a.stderr.contains("judged"),
         "the enumeration and the binding reach the operator: {}",
         a.stderr
     );
@@ -289,7 +289,7 @@ fn a_dropped_contract_is_not_an_absent_one_and_is_refused_as_dw0783() {
 /// is stated with what it means, and the corroboration reports how many anchors
 /// it examined — a document with none is one nothing could have contradicted.
 #[test]
-fn a_document_that_legitimately_declares_none_states_its_zero_binding_as_dw0783() {
+fn a_document_that_legitimately_declares_none_states_its_zero_binding_as_dw1187() {
     let (nbt, json) = single_piece("undeclared");
     let mut doc: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
@@ -305,7 +305,7 @@ fn a_document_that_legitimately_declares_none_states_its_zero_binding_as_dw0783(
         "a piece that declares none is not a failure: {}",
         a.stderr
     );
-    assert!(a.stderr.contains("DW0783"), "{}", a.stderr);
+    assert!(a.stderr.contains("DW1187"), "{}", a.stderr);
     assert!(
         a.stderr.contains("examined NOTHING"),
         "the zero binding is stated, not implied by an absence: {}",
@@ -326,13 +326,13 @@ fn a_document_that_legitimately_declares_none_states_its_zero_binding_as_dw0783(
 /// write one. Legitimate, stated, counted, and distinguishable from every other
 /// outcome by `state` alone.
 #[test]
-fn a_piece_with_no_declaration_document_states_its_zero_binding_as_dw0783() {
+fn a_piece_with_no_declaration_document_states_its_zero_binding_as_dw1187() {
     let (nbt, json) = single_piece("nodoc");
     std::fs::remove_file(&json).unwrap();
 
     let a = audit(&nbt);
     assert!(a.ok, "{}", a.stderr);
-    assert!(a.stderr.contains("DW0783"), "{}", a.stderr);
+    assert!(a.stderr.contains("DW1187"), "{}", a.stderr);
     let c = contract(&a.report);
     assert_eq!(c["state"], "no-document", "{c}");
     assert_eq!(c["cells"].as_u64().unwrap(), 11 * 6 * 15, "{c}");

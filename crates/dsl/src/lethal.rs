@@ -220,7 +220,7 @@ crate::dw_code! {
     /// could be right for a cliff, a lava pit and an acid pool at once, so a blank
     /// wording is refused rather than papered over: a gate that reports green
     /// while the player learns nothing is exactly the vacuous pass CLAUDE.md names.
-    pub const LETHAL_MESSAGE_BLANK: DwCode = DwCode::new("DW0512", ExitTier::Build);
+    pub const LETHAL_MESSAGE_BLANK: DwCode = DwCode::new("DW0512", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -248,7 +248,14 @@ crate::dw_code! {
     /// assembled world (whether a cell is floor is a fact about the settled
     /// bytes, so nothing before assembly can answer it); the document arm here,
     /// by [`crate::validate`].
-    pub const LETHAL_INVISIBLE: DwCode = DwCode::new("DW0891", ExitTier::Build);
+    pub const LETHAL_INVISIBLE: DwCode = DwCode::new("DW0891", ExitTier::Build, Kind::Protection);
+}
+crate::dw_code! {
+    /// A lethal volume the visibility proof judged in no configuration it could reach,
+    /// because no body the engine models can be caught by it: a zero binding stated
+    /// with its count (a warning). A killing volume the player cannot see refuses under
+    /// `DW0891`.
+    pub const LETHAL_UNBOUND: DwCode = DwCode::new("DW1196", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// Stage-5 lethal-volume structural checks (DSL v0.10, spec-0031): id syntax and

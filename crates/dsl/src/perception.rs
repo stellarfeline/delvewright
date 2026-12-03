@@ -151,7 +151,7 @@ crate::dw_code! {
     /// carry, so the emitted command would be refused by the game.
     ///
     /// Error tier, validation (exit 1).
-    pub const PERCEPTION_UNKNOWN_PARTICLE: DwCode = DwCode::new("DW0941", ExitTier::Build);
+    pub const PERCEPTION_UNKNOWN_PARTICLE: DwCode = DwCode::new("DW0941", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -163,7 +163,7 @@ crate::dw_code! {
     /// own.
     ///
     /// Error tier, validation (exit 1).
-    pub const PERCEPTION_AUDIENCE_ON_A_PARTY_FACT: DwCode = DwCode::new("DW0942", ExitTier::Build);
+    pub const PERCEPTION_AUDIENCE_ON_A_PARTY_FACT: DwCode = DwCode::new("DW0942", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -176,7 +176,7 @@ crate::dw_code! {
     /// authored camera it can overlap.
     ///
     /// Error tier, validation (exit 1).
-    pub const PERCEPTION_SIGHT_UNDER_A_CAMERA: DwCode = DwCode::new("DW0944", ExitTier::Build);
+    pub const PERCEPTION_SIGHT_UNDER_A_CAMERA: DwCode = DwCode::new("DW0944", ExitTier::Build, Kind::Report(Intent::ShotsRead));
 }
 
 /// **The perception surface, at every effect root** (spec-0085).

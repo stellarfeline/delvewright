@@ -678,13 +678,13 @@ fn the_stair_across_a_wall_still_spends_the_whole_footprint() {
 /// `DW0821`: the vista does not read in the blockout, and the walk sheet is told
 /// every cell that stops it — not the first.
 #[test]
-fn dw0821_warns_and_names_every_blocking_cell() {
+fn dw1189_warns_and_names_every_blocking_cell() {
     let (b, codes) = battery_under(Perturb::none());
-    assert!(codes.contains(&"DW0821".to_string()));
+    assert!(codes.contains(&"DW1189".to_string()));
     let (_, d) = b
         .findings
         .iter()
-        .find(|(_, d)| d.code == "DW0821")
+        .find(|(_, d)| d.code == "DW1189")
         .expect("the fixture's sightline crosses a shell");
     assert_eq!(
         d.severity,

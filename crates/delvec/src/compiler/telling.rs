@@ -73,20 +73,20 @@ use delvewright_dsl::{DwCode, ExitTier};
 delvewright_dsl::dw_code! {
     /// `DW0981`: a dialogue option whose label or tooltip is a question leads to
     /// no line that could answer it.
-    pub const DW_QUESTION_UNANSWERED: DwCode = DwCode::new("DW0981", ExitTier::Build);
+    pub const DW_QUESTION_UNANSWERED: DwCode = DwCode::new("DW0981", ExitTier::Build, Kind::Report(Intent::DialogueAnswers));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0982`: a declared name reaches an NPC's line, an option, or an
     /// announced objective's title or hint (spec-0104 §7) before the play order
     /// has told the player what it is.
-    pub const DW_NAME_UNTOLD: DwCode = DwCode::new("DW0982", ExitTier::Build);
+    pub const DW_NAME_UNTOLD: DwCode = DwCode::new("DW0982", ExitTier::Build, Kind::Report(Intent::NamesIntroduced));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0983`: a custom name tags a body that is one of many — the members of a
     /// wave, or any body sharing a name that tags a group.
-    pub const DW_NAME_ON_A_CROWD: DwCode = DwCode::new("DW0983", ExitTier::Build);
+    pub const DW_NAME_ON_A_CROWD: DwCode = DwCode::new("DW0983", ExitTier::Build, Kind::Report(Intent::NamesIntroduced));
 }
 
 // ---------------------------------------------------------------------------
@@ -1268,7 +1268,7 @@ delvewright_dsl::dw_code! {
     /// `DW1060`: a word of a hidden way's `secret` is mentioned by a
     /// player-facing string the play order places before the shot that shows
     /// the way, or is mentioned by no string at or after it.
-    pub const DW_SECRET_TOLD: DwCode = DwCode::new("DW1060", ExitTier::Build);
+    pub const DW_SECRET_TOLD: DwCode = DwCode::new("DW1060", ExitTier::Build, Kind::Claim(Claim::Concealed));
 }
 
 /// Where a mention of a secret word stands: the string, its language, and
@@ -1863,7 +1863,7 @@ mod tests {
 delvewright_dsl::dw_code! {
     /// `DW1045`: an objective's title opens on a word naming an act its
     /// completion does not perform.
-    pub const DW_ACT_UNTRUE: DwCode = DwCode::new("DW1045", ExitTier::Build);
+    pub const DW_ACT_UNTRUE: DwCode = DwCode::new("DW1045", ExitTier::Build, Kind::Report(Intent::TasksFindable));
 }
 
 /// The longest head phrase the lexicon may hold, in words (spec-0114 §3).

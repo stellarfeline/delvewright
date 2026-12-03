@@ -1113,7 +1113,7 @@ fn a_stair_no_standard_pitch_fits_is_a_stand_in_finding_with_its_numbers() {
     );
     let msg = d
         .iter()
-        .find(|x| x.code == "DW0830" && x.severity == delvewright_dsl::Severity::Warning)
+        .find(|x| x.code == "DW1190" && x.severity == delvewright_dsl::Severity::Warning)
         .map(|x| x.message.clone())
         .unwrap_or_default();
     assert!(!msg.is_empty(), "{d:?}");
@@ -1140,7 +1140,7 @@ fn a_stair_no_standard_pitch_fits_is_a_stand_in_finding_with_its_numbers() {
 #[test]
 fn a_run_exactly_as_long_as_its_courses_is_not_refused() {
     let got = plan_with(|v| boxes(v)[box_of("node/pit")]["extent"] = json!([4, 4]));
-    assert!(!has(&got, "DW0830"), "{got:?}");
+    assert!(!has(&got, "DW0830") && !has(&got, "DW1190"), "{got:?}");
 }
 
 /// A stair that climbs nothing is a walk that has been called a stair, and the
@@ -2075,7 +2075,9 @@ fn a_component_no_pin_seeds_is_refused_naming_every_box_in_it() {
     assert!(m.contains("6 box(es) in this component"), "{m}");
     // No box has cells, so nothing geometric is judged against a corner that
     // does not exist — the one refusal is the whole story.
-    for code in ["DW0826", "DW0827", "DW0828", "DW0829", "DW0830", "DW0831"] {
+    for code in [
+        "DW0826", "DW0827", "DW0828", "DW0829", "DW0830", "DW0831", "DW1190",
+    ] {
         assert!(
             !has(&codes_of_diags(&d), code),
             "{code} fired over unplaced boxes: {d:?}"

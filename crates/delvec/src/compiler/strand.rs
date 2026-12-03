@@ -60,7 +60,7 @@ use crate::compiler::plan::Plan;
 delvewright_dsl::dw_code! {
     /// `DW0924`: a body a `kill` objective waits on can get to a place it survives
     /// and the party cannot strike it from.
-    pub const DW_FIGHT_OUT_OF_REACH: DwCode = DwCode::new("DW0924", ExitTier::Build);
+    pub const DW_FIGHT_OUT_OF_REACH: DwCode = DwCode::new("DW0924", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 /// How far a player strikes, in blocks, from the eye to the target's box: the

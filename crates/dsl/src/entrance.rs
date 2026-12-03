@@ -172,7 +172,7 @@ crate::dw_code! {
     /// actor declares `entrance: "native"` and the registry holds no `enter`
     /// record for the twin's kind (`entity` as written). Names the actor, the
     /// kind, the action and every kind that has one.
-    pub const DW_ENTRANCE_UNKNOWN_KIND: DwCode = DwCode::new("DW1081", ExitTier::Build);
+    pub const DW_ENTRANCE_UNKNOWN_KIND: DwCode = DwCode::new("DW1081", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -181,7 +181,7 @@ crate::dw_code! {
     /// an actor no `unleash-actor` names anywhere (raised by `dsl::validate`);
     /// and an `outrun` whose actor is loose on no step of the exported critical
     /// path (raised by the compiler, where the path's pursuers are derived).
-    pub const DW_FREE_BODY_NEVER_FREED: DwCode = DwCode::new("DW1082", ExitTier::Build);
+    pub const DW_FREE_BODY_NEVER_FREED: DwCode = DwCode::new("DW1082", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -189,7 +189,7 @@ crate::dw_code! {
     /// A `spawn-actor` or `move-actor` naming it anywhere, or `vulnerable`,
     /// `watch` or `answers` on it — each a property of a body that stands
     /// caged, which an entering body never does.
-    pub const DW_ENTERING_BODY_PUPPETED: DwCode = DwCode::new("DW1083", ExitTier::Build);
+    pub const DW_ENTERING_BODY_PUPPETED: DwCode = DwCode::new("DW1083", ExitTier::Build, Kind::Validity);
 }
 
 /// The stage a JSON pointer into the campaign belongs to.

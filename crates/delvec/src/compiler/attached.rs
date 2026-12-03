@@ -46,7 +46,7 @@ delvewright_dsl::dw_code! {
     /// neighbours in the world at load, or in a configuration the critical path
     /// passes. The message names the block, the cell, each neighbour that could
     /// hold it, what that neighbour must give, and what stands there.
-    pub const DW_BLOCK_DROPPED: DwCode = DwCode::new("DW1002", ExitTier::Build);
+    pub const DW_BLOCK_DROPPED: DwCode = DwCode::new("DW1002", ExitTier::Build, Kind::Validity);
 }
 
 /// How many dropped cells a refusal names.

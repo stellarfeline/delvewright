@@ -2950,7 +2950,7 @@ fn each_branch_gets_an_executable_path_in_the_critical_path_contract() {
     // branch's — the whole point of walking it.
     let objectives: Vec<&str> = steps
         .iter()
-        .filter_map(|s| s["objective"].as_str())
+        .filter_map(|s| s["objective"].as_str().or(s["of"]["id"].as_str()))
         .collect();
     assert!(objectives.contains(&"obj/bolt"), "{objectives:?}");
     assert!(!objectives.contains(&"obj/watch"), "{objectives:?}");
@@ -3017,18 +3017,25 @@ fn each_reachable_branch_gets_its_own_waypoint_artifact() {
         tree["validation/critical-path-waypoints.json"],
         "a fork-divergent branch must not inherit the exported path's legs"
     );
-    let leg_destinations = |wp: &serde_json::Value| -> Vec<Vec<i64>> {
+    let cell = |p: &serde_json::Value| -> Vec<i64> {
+        p.as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n.as_i64().unwrap())
+            .collect()
+    };
+    // A leg's destination: its `to` and the cell it ends at (format 23,
+    // spec-0150 §3: a `perform` step names its stance, not its anchor).
+    let leg_destinations = |wp: &serde_json::Value| -> Vec<(Vec<i64>, Vec<i64>)> {
         wp["legs"]
             .as_array()
             .unwrap()
             .iter()
             .map(|l| {
-                l["to"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|n| n.as_i64().unwrap())
-                    .collect()
+                (
+                    cell(&l["to"]),
+                    cell(l["waypoints"].as_array().unwrap().last().unwrap()),
+                )
             })
             .collect()
     };
@@ -3037,13 +3044,14 @@ fn each_reachable_branch_gets_its_own_waypoint_artifact() {
             .as_array()
             .unwrap()
             .iter()
-            .filter_map(|s| s.get("pos"))
-            .map(|p| {
-                p.as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|n| n.as_i64().unwrap())
-                    .collect()
+            .flat_map(|s| {
+                let stands: Vec<Vec<i64>> = s["steps"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|i| i.get("stand").map(cell))
+                    .collect();
+                s.get("pos").map(cell).into_iter().chain(stands)
             })
             .collect()
     };
@@ -3058,9 +3066,9 @@ fn each_reachable_branch_gets_its_own_waypoint_artifact() {
             "{slug}: a branch with walked legs exports them"
         );
         let positions = step_positions(&cp);
-        for to in &legs {
+        for (to, end) in &legs {
             assert!(
-                positions.contains(to),
+                positions.contains(to) || positions.contains(end),
                 "{slug}: leg destination {to:?} is not one of ITS OWN path's step \
                  positions {positions:?} — the legs must follow the branch's own path"
             );

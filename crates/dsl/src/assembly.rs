@@ -271,7 +271,7 @@ crate::dw_code! {
     /// Validation-tier (exit 1). Prescription: regenerate the rig with its
     /// generator, or name a clip the rig declares (`delvec rig describe`
     /// prints them).
-    pub const ASSEMBLY_RIG: DwCode = DwCode::new("DW0935", ExitTier::Build);
+    pub const ASSEMBLY_RIG: DwCode = DwCode::new("DW0935", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -284,7 +284,7 @@ crate::dw_code! {
     /// (two rules choosing one turn) are refused, each naming the field.
     /// Validation-tier (exit 1). Prescription: drop the `in`, lift the
     /// `damage` to the top of `on_land`, or drop `aim` or `lock`.
-    pub const ASSEMBLY_LOCK_SHAPE: DwCode = DwCode::new("DW0969", ExitTier::Build);
+    pub const ASSEMBLY_LOCK_SHAPE: DwCode = DwCode::new("DW0969", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -293,7 +293,7 @@ crate::dw_code! {
     /// to re-arm and the beat does nothing. Validation-tier (exit 1).
     /// Prescription: give the assembly a `strikes` pattern, or drop the
     /// effect.
-    pub const ASSEMBLY_ARM_NOTHING: DwCode = DwCode::new("DW0970", ExitTier::Build);
+    pub const ASSEMBLY_ARM_NOTHING: DwCode = DwCode::new("DW0970", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// spec-0082: **assemblies, their rigs, and every reference to one.**

@@ -49,7 +49,7 @@ delvewright_dsl::dw_code! {
     /// cannot re-mate every mated socket without overlap, an insert's socket is
     /// mated or its piece cannot attach, a removal targets the entry piece or a
     /// non-leaf, or a rewire names an out-of-range connector. Build-tier (exit 3).
-    pub const DW_MASSING: DwCode = DwCode::new("DW0324", ExitTier::Build);
+    pub const DW_MASSING: DwCode = DwCode::new("DW0324", ExitTier::Build, Kind::Validity);
 }
 
 /// Whether a stage-7 edit verb is an L2 massing verb (applied at plan time)

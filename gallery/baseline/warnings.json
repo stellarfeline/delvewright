@@ -218,7 +218,7 @@
       "stage": "world-edits"
     },
     {
-      "code": "DW0891",
+      "code": "DW1196",
       "pointer": "danger-visibility binding",
       "stage": "build"
     },
@@ -230,6 +230,11 @@
     {
       "code": "DW0451",
       "pointer": "/content/actors/1",
+      "stage": "quests"
+    },
+    {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
       "stage": "quests"
     },
     {
@@ -460,7 +465,7 @@
       "stage": "world-edits"
     },
     {
-      "code": "DW0891",
+      "code": "DW1196",
       "pointer": "danger-visibility binding",
       "stage": "build"
     },
@@ -472,6 +477,11 @@
     {
       "code": "DW0451",
       "pointer": "/content/actors/1",
+      "stage": "quests"
+    },
+    {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
       "stage": "quests"
     },
     {
@@ -707,7 +717,7 @@
       "stage": "world-edits"
     },
     {
-      "code": "DW0891",
+      "code": "DW1196",
       "pointer": "danger-visibility binding",
       "stage": "build"
     },
@@ -719,6 +729,11 @@
     {
       "code": "DW0451",
       "pointer": "/content/actors/1",
+      "stage": "quests"
+    },
+    {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
       "stage": "quests"
     },
     {
@@ -949,7 +964,7 @@
       "stage": "world-edits"
     },
     {
-      "code": "DW0891",
+      "code": "DW1196",
       "pointer": "danger-visibility binding",
       "stage": "build"
     },
@@ -961,6 +976,11 @@
     {
       "code": "DW0451",
       "pointer": "/content/actors/1",
+      "stage": "quests"
+    },
+    {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
       "stage": "quests"
     },
     {
@@ -1191,7 +1211,7 @@
       "stage": "world-edits"
     },
     {
-      "code": "DW0891",
+      "code": "DW1196",
       "pointer": "danger-visibility binding",
       "stage": "build"
     },
@@ -1203,6 +1223,11 @@
     {
       "code": "DW0451",
       "pointer": "/content/actors/1",
+      "stage": "quests"
+    },
+    {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
       "stage": "quests"
     },
     {
@@ -1544,7 +1569,7 @@
       "stage": "world-edits"
     },
     {
-      "code": "DW0891",
+      "code": "DW1196",
       "pointer": "danger-visibility binding",
       "stage": "build"
     },
@@ -1556,6 +1581,11 @@
     {
       "code": "DW0451",
       "pointer": "/content/actors/1",
+      "stage": "quests"
+    },
+    {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
       "stage": "quests"
     },
     {

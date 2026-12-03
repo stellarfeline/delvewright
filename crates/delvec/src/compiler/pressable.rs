@@ -55,7 +55,7 @@ delvewright_dsl::dw_code! {
     /// click and a full effect bundle; validation is happy, emission runs, and the
     /// press lands on nothing — so the beat simply never happens and every board
     /// stays green.
-    pub const DW_TRIGGER_UNPRESSABLE: DwCode = DwCode::new("DW0426", ExitTier::Build);
+    pub const DW_TRIGGER_UNPRESSABLE: DwCode = DwCode::new("DW0426", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 /// What one interaction point is (the owner of its block and its answers).

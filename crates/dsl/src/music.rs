@@ -97,7 +97,7 @@ crate::dw_code! {
     /// quests document for a cutscene). Prescription: write `audio/background_music` — `{}` for
     /// silence, or `{default: {sound, min_delay, max_delay,
     /// replace_current_music}}` for a track.
-    pub const MUSIC_UNSTATED: DwCode = DwCode::new("DW1031", ExitTier::Build);
+    pub const MUSIC_UNSTATED: DwCode = DwCode::new("DW1031", ExitTier::Build, Kind::Validity);
 }
 
 /// The attribute every biome a camera can stand in must carry.

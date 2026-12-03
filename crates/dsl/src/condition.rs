@@ -25,7 +25,7 @@ use crate::{
 crate::dw_code! {
     /// `DW1153` (spec-0145 §9): a condition declared wrongly — an id malformed
     /// or repeated, an empty `test`.
-    pub const CONDITION_DECL: DwCode = DwCode::new("DW1153", ExitTier::Build);
+    pub const CONDITION_DECL: DwCode = DwCode::new("DW1153", ExitTier::Build, Kind::Validity);
 }
 
 /// One declared condition (spec-0145 §1).

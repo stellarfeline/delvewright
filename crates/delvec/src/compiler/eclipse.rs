@@ -112,10 +112,17 @@ use crate::compiler::plan::Plan;
 use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
-    /// `DW0359`: an NPC or actor body stands on (error) or immediately in front of
-    /// (warning) an interaction affordance, so the player's crosshair reaches the
-    /// body instead of the affordance.
-    pub const DW_BODY_ECLIPSE: DwCode = DwCode::new("DW0359", ExitTier::Build);
+    /// `DW0359`: an NPC or actor body stands on an interaction affordance, so the
+    /// player's crosshair reaches the body instead of the affordance. A body
+    /// immediately beside one is [`DW_BODY_CROWDING`].
+    pub const DW_BODY_ECLIPSE: DwCode = DwCode::new("DW0359", ExitTier::Build, Kind::Claim(Claim::Performable));
+}
+delvewright_dsl::dw_code! {
+    /// An NPC or actor body stands immediately in front of an interaction
+    /// affordance, close enough to shadow it from some approach angles. Which
+    /// angles a player takes is not something the compiler can know, so it is an
+    /// advisory (exit 0).
+    pub const DW_BODY_CROWDING: DwCode = DwCode::new("DW1181", ExitTier::Build, Kind::Report(Intent::BodiesApart));
 }
 
 delvewright_dsl::dw_code! {
@@ -141,7 +148,7 @@ delvewright_dsl::dw_code! {
     /// the protrusion exists to beat the block the body stands in, and
     /// `clickbox::CLICK_MARGIN`'s own contract is that a hundredth of a block never reaches
     /// into a neighbouring cell's affordances.
-    pub const DW_SEAL_HITBOX_COLLISION: DwCode = DwCode::new("DW0422", ExitTier::Build);
+    pub const DW_SEAL_HITBOX_COLLISION: DwCode = DwCode::new("DW0422", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 delvewright_dsl::dw_code! {
@@ -197,7 +204,7 @@ delvewright_dsl::dw_code! {
     /// **Boundary.** Affordance-against-affordance only. A body over an affordance is
     /// `DW0359`'s rule and an affordance in a pressable body's cells is `DW0422`'s;
     /// neither is re-litigated here (one code, one rule).
-    pub const DW_AFFORDANCE_CONTEST: DwCode = DwCode::new("DW0878", ExitTier::Build);
+    pub const DW_AFFORDANCE_CONTEST: DwCode = DwCode::new("DW0878", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 /// Every affordance the compiler summons stands on one cell's column — one cell
@@ -1012,11 +1019,11 @@ fn eclipse_error(b: &Body, a: &Affordance, w: f64, h: f64) -> Failure {
     }
 }
 
-/// The `DW0359` warning: the body is beside the affordance, close enough to
+/// The `DW1181` warning: the body is beside the affordance, close enough to
 /// shadow it from some approach angles.
 fn crowding_warning(b: &Body, a: &Affordance, w: f64, h: f64, gap: f64) -> Diagnostic {
     Diagnostic::warning(
-        DW_BODY_ECLIPSE,
+        DW_BODY_CROWDING,
         stage_of(b),
         b.path.clone(),
         format!(
@@ -1109,10 +1116,43 @@ mod tests {
         ));
     }
 
-    /// The code is the one the reference documents.
+    /// The codes are the ones the reference documents: the refusing shape
+    /// keeps `DW0359`, and the crowding advisory is `DW1181`.
     #[test]
     fn code_is_dw0359() {
         assert_eq!(DW_BODY_ECLIPSE, "DW0359");
+        assert_eq!(DW_BODY_CROWDING, "DW1181");
+    }
+
+    /// The advisory shape raises `DW1181` as a warning, and the refusing shape
+    /// `DW0359`.
+    #[test]
+    fn the_two_shapes_raise_their_own_codes() {
+        let (w, h) = (0.9, 2.9);
+        let body = Body {
+            kind: "npc",
+            id: "npc/warden".into(),
+            entity: "minecraft:warden".into(),
+            dims: (w, h),
+            anchor: "anchor/a".into(),
+            pos: [10, 64, 10],
+            path: "/content/npcs/0".into(),
+        };
+        let aff = Affordance {
+            size: AFFORDANCE_SIZE,
+            kind: "trigger",
+            id: "trigger/t".into(),
+            anchor: "anchor/b".into(),
+            pos: [11, 64, 10],
+            arming: Arming::Persistent,
+            own_block: None,
+            press: None,
+            span: None,
+        };
+        let d = crowding_warning(&body, &aff, w, h, 0.05);
+        assert_eq!(d.code, "DW1181");
+        assert_eq!(d.severity, delvewright_dsl::Severity::Warning);
+        assert_eq!(eclipse_error(&body, &aff, w, h).code, DW_BODY_ECLIPSE);
     }
 }
 

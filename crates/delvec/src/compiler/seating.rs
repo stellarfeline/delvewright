@@ -98,7 +98,7 @@ delvewright_dsl::dw_code! {
     /// says what happens if the same rule ever refuses with a build under way,
     /// which it does — [`crate::compiler::plan`] derives an ocean area's origin
     /// from the same number and cannot proceed without it.
-    pub const DW_UNSEATABLE: DwCode = DwCode::new("DW0886", ExitTier::Build);
+    pub const DW_UNSEATABLE: DwCode = DwCode::new("DW0886", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -108,7 +108,7 @@ delvewright_dsl::dw_code! {
     /// `delvec prefab audit` over a whole library, from this same implementation.
     /// A declaration is a claim about the bytes, and until this existed nothing
     /// read the bytes.
-    pub const DW_WATERLINE_FICTION: DwCode = DwCode::new("DW0887", ExitTier::Build);
+    pub const DW_WATERLINE_FICTION: DwCode = DwCode::new("DW0887", ExitTier::Build, Kind::Validity);
 }
 
 /// The block a waterline is a claim about. Spelled once: the generator that

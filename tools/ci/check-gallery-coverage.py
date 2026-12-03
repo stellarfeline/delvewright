@@ -1204,7 +1204,16 @@ def read_build_ledgers(out: Path) -> tuple[dict, list[str]]:
     # judged — is the generic `examined` row above: `threshold-gate.json` states
     # `judged` also as `examined`.
     if "threshold-gate.json" not in ledgers:
-        if any(isinstance(st, dict) and st.get("action") == "trigger" for st in steps):
+        # Format 23 (spec-0150 §5): a trigger the path performs is a `perform`
+        # step of the verb `trigger`.
+        if any(
+            isinstance(st, dict)
+            and (
+                st.get("action") == "trigger"
+                or (st.get("action") == "perform" and (st.get("of") or {}).get("verb") == "trigger")
+            )
+            for st in steps
+        ):
             zeroes.append(
                 "threshold-gate.json: absent beside a critical path that performs a trigger — "
                 "no walk to the step that needs one was judged (DW1044)"

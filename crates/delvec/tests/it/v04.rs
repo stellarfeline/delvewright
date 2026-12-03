@@ -284,7 +284,17 @@ fn critical_path_has_sneak_and_cutscene_seconds() {
         )),
         "the critical path carries the one dsl_version"
     );
-    assert!(cp.contains("\"sneak\": true"), "sneak hint on stealth leg");
+    // Format 23 (spec-0150 §5): the stealth leg is walked with a `sneak`
+    // held in front of its `go`.
+    let doc: serde_json::Value = serde_json::from_str(cp).unwrap();
+    assert!(
+        doc["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(crate::common::crouched),
+        "sneak hint on stealth leg"
+    );
     // A 2 s shot's `cs_end` runs at tick 41 (40 ticks + the closing tick), so
     // the hold the harness is handed covers 3 whole seconds (`compiler::hold`).
     assert!(

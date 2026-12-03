@@ -270,7 +270,7 @@ crate::dw_code! {
     /// compiler, which reads the path). Validation-tier (exit 1).
     /// Prescription: an entity of the steering table, or the steering item
     /// in a kit or a `give-item` before the ride.
-    pub const VEHICLE_CARRIES_NO_RIDER: DwCode = DwCode::new("DW1096", ExitTier::Build);
+    pub const VEHICLE_CARRIES_NO_RIDER: DwCode = DwCode::new("DW1096", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -281,7 +281,7 @@ crate::dw_code! {
     /// the story seats the vehicle, and no player is present when the world
     /// is built. Validation-tier (exit 1). Prescription: a count of one or
     /// more, a `spacing`, and `seated: by-story` for a count per player.
-    pub const VEHICLE_COUNT_UNSEATABLE: DwCode = DwCode::new("DW1115", ExitTier::Build);
+    pub const VEHICLE_COUNT_UNSEATABLE: DwCode = DwCode::new("DW1115", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -300,7 +300,7 @@ crate::dw_code! {
     /// Validation-tier (exit 1). Prescription: one body per seated actor, the
     /// actor's mark written as the vehicle's `at`, `move-actor` to move a
     /// seated actor, or the act given to a body on its own feet.
-    pub const RIDER_CANNOT: DwCode = DwCode::new("DW1114", ExitTier::Build);
+    pub const RIDER_CANNOT: DwCode = DwCode::new("DW1114", ExitTier::Build, Kind::Validity);
 }
 
 /// Stage-5 rider checks (spec-0135 §13): the actor a vehicle seats is a

@@ -40,7 +40,7 @@ delvewright_dsl::dw_code! {
     /// whose block a macro argument decides. A declared thing that binds
     /// nothing. Validation tier, over every `frames[]` entry, and at the
     /// build over the shipped content.
-    pub const DW_FRAME_BINDS_NOTHING: DwCode = DwCode::new("DW1173", ExitTier::Build);
+    pub const DW_FRAME_BINDS_NOTHING: DwCode = DwCode::new("DW1173", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The stage a frame is declared in.

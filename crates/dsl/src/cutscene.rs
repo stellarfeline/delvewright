@@ -407,7 +407,7 @@ crate::dw_code! {
     /// shot with no `subject`, in either spelling. A cutscene must resolve to
     /// at least one shot, every shot to at least one camera position, and every
     /// shot to the thing it shows.
-    pub const CUTSCENE_SHAPE: DwCode = DwCode::new("DW0199", ExitTier::Build);
+    pub const CUTSCENE_SHAPE: DwCode = DwCode::new("DW0199", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -419,7 +419,7 @@ crate::dw_code! {
     /// `"landscape"` subject under a style, or as `subject_b` — a style builds
     /// its dolly from a subject's geometry and a landscape has none.
     /// Validation-tier (exit 1).
-    pub const SHOT_STYLE_INVALID: DwCode = DwCode::new("DW0348", ExitTier::Build);
+    pub const SHOT_STYLE_INVALID: DwCode = DwCode::new("DW0348", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -429,7 +429,7 @@ crate::dw_code! {
     /// the same effect group or the same `sequence` timeline (an `anchor`
     /// subject can never move). Validation-tier (exit 1). Use `locked-off` /
     /// `push-in` for a static subject instead.
-    pub const SHOT_SUBJECT_UNMOVED: DwCode = DwCode::new("DW0349", ExitTier::Build);
+    pub const SHOT_SUBJECT_UNMOVED: DwCode = DwCode::new("DW0349", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The ids a shot subject may name, by kind (`DW0112`).

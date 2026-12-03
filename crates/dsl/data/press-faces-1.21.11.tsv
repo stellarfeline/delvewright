@@ -1,0 +1,87 @@
+# The faces a player's use of a block takes effect on, Minecraft Java 1.21.11.
+#
+# MEASURED and READ, not written (spec-0150 §2.1): the measure is every block whose
+# use hooks (BlockBehaviour.useWithoutItem, useItemOn), through methods of the block's
+# own class set, read the click's hit (BlockHitResult.getDirection, HitResult.getLocation)
+# or hand it to a method outside that set; the reading is the dumper's PRESS, one entry
+# per block class with its read site, and PRESS_NOT_ENTERED, the classes whose hit
+# chooses what a use does only under a held item, which write no row.
+#   faces   the faces a use takes effect on, of d u n s w e (down, up, north, south,
+#           west, east).
+#   below   the height in the cell, from its floor, a hit must not be above; `-` for none.
+# A block this table does not hold takes a use on every face at every height.
+#   server jar sha256 f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726
+#   server mappings sha1 5621e9253f05fd57872bbe7f8ddf5f9a7d525955
+# Regenerate with tools/maintenance/dump-press-faces.py; --check diffs against this file.
+#
+# 59 blocks found over 9 classes; 3 classes entered (BellBlock, ChiseledBookShelfBlock, ShelfBlock), 6 not entered (CandleCakeBlock, CeilingHangingSignBlock, NoteBlock, PumpkinBlock, RedStoneOreBlock, WallHangingSignBlock); 68 rows.
+#
+# block[read-properties]<TAB>faces<TAB>below<TAB>states-this-row-stands-for
+minecraft:acacia_shelf[facing=east]	e	-	16
+minecraft:acacia_shelf[facing=north]	n	-	16
+minecraft:acacia_shelf[facing=south]	s	-	16
+minecraft:acacia_shelf[facing=west]	w	-	16
+minecraft:bamboo_shelf[facing=east]	e	-	16
+minecraft:bamboo_shelf[facing=north]	n	-	16
+minecraft:bamboo_shelf[facing=south]	s	-	16
+minecraft:bamboo_shelf[facing=west]	w	-	16
+minecraft:bell[attachment=ceiling,facing=east]	nswe	0.8124	2
+minecraft:bell[attachment=ceiling,facing=north]	nswe	0.8124	2
+minecraft:bell[attachment=ceiling,facing=south]	nswe	0.8124	2
+minecraft:bell[attachment=ceiling,facing=west]	nswe	0.8124	2
+minecraft:bell[attachment=double_wall,facing=east]	ns	0.8124	2
+minecraft:bell[attachment=double_wall,facing=north]	we	0.8124	2
+minecraft:bell[attachment=double_wall,facing=south]	we	0.8124	2
+minecraft:bell[attachment=double_wall,facing=west]	ns	0.8124	2
+minecraft:bell[attachment=floor,facing=east]	we	0.8124	2
+minecraft:bell[attachment=floor,facing=north]	ns	0.8124	2
+minecraft:bell[attachment=floor,facing=south]	ns	0.8124	2
+minecraft:bell[attachment=floor,facing=west]	we	0.8124	2
+minecraft:bell[attachment=single_wall,facing=east]	ns	0.8124	2
+minecraft:bell[attachment=single_wall,facing=north]	we	0.8124	2
+minecraft:bell[attachment=single_wall,facing=south]	we	0.8124	2
+minecraft:bell[attachment=single_wall,facing=west]	ns	0.8124	2
+minecraft:birch_shelf[facing=east]	e	-	16
+minecraft:birch_shelf[facing=north]	n	-	16
+minecraft:birch_shelf[facing=south]	s	-	16
+minecraft:birch_shelf[facing=west]	w	-	16
+minecraft:cherry_shelf[facing=east]	e	-	16
+minecraft:cherry_shelf[facing=north]	n	-	16
+minecraft:cherry_shelf[facing=south]	s	-	16
+minecraft:cherry_shelf[facing=west]	w	-	16
+minecraft:chiseled_bookshelf[facing=east]	e	-	64
+minecraft:chiseled_bookshelf[facing=north]	n	-	64
+minecraft:chiseled_bookshelf[facing=south]	s	-	64
+minecraft:chiseled_bookshelf[facing=west]	w	-	64
+minecraft:crimson_shelf[facing=east]	e	-	16
+minecraft:crimson_shelf[facing=north]	n	-	16
+minecraft:crimson_shelf[facing=south]	s	-	16
+minecraft:crimson_shelf[facing=west]	w	-	16
+minecraft:dark_oak_shelf[facing=east]	e	-	16
+minecraft:dark_oak_shelf[facing=north]	n	-	16
+minecraft:dark_oak_shelf[facing=south]	s	-	16
+minecraft:dark_oak_shelf[facing=west]	w	-	16
+minecraft:jungle_shelf[facing=east]	e	-	16
+minecraft:jungle_shelf[facing=north]	n	-	16
+minecraft:jungle_shelf[facing=south]	s	-	16
+minecraft:jungle_shelf[facing=west]	w	-	16
+minecraft:mangrove_shelf[facing=east]	e	-	16
+minecraft:mangrove_shelf[facing=north]	n	-	16
+minecraft:mangrove_shelf[facing=south]	s	-	16
+minecraft:mangrove_shelf[facing=west]	w	-	16
+minecraft:oak_shelf[facing=east]	e	-	16
+minecraft:oak_shelf[facing=north]	n	-	16
+minecraft:oak_shelf[facing=south]	s	-	16
+minecraft:oak_shelf[facing=west]	w	-	16
+minecraft:pale_oak_shelf[facing=east]	e	-	16
+minecraft:pale_oak_shelf[facing=north]	n	-	16
+minecraft:pale_oak_shelf[facing=south]	s	-	16
+minecraft:pale_oak_shelf[facing=west]	w	-	16
+minecraft:spruce_shelf[facing=east]	e	-	16
+minecraft:spruce_shelf[facing=north]	n	-	16
+minecraft:spruce_shelf[facing=south]	s	-	16
+minecraft:spruce_shelf[facing=west]	w	-	16
+minecraft:warped_shelf[facing=east]	e	-	16
+minecraft:warped_shelf[facing=north]	n	-	16
+minecraft:warped_shelf[facing=south]	s	-	16
+minecraft:warped_shelf[facing=west]	w	-	16

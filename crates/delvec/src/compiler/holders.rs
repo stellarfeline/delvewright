@@ -45,13 +45,13 @@ delvewright_dsl::dw_code! {
     /// (spec-0105 §6.1) The containers built and the containers declared
     /// disagree: a container nothing claims with no `decoration_notice`, or a
     /// notice over a world where every container is claimed.
-    pub const DW_CONTAINERS_UNDECLARED: DwCode = DwCode::new("DW1018", ExitTier::Build);
+    pub const DW_CONTAINERS_UNDECLARED: DwCode = DwCode::new("DW1018", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// (spec-0105 §9) A container that matters — loot, a collect or a device —
     /// standing in a place with scenery containers.
-    pub const DW_CONTAINERS_ARRANGED: DwCode = DwCode::new("DW1024", ExitTier::Build);
+    pub const DW_CONTAINERS_ARRANGED: DwCode = DwCode::new("DW1024", ExitTier::Build, Kind::Report(Intent::TasksFindable));
 }
 
 delvewright_dsl::dw_code! {
@@ -59,14 +59,14 @@ delvewright_dsl::dw_code! {
     /// a frame whose backing block is not solid, a stand whose foot cell is not
     /// standable — or **unreachable** — a filled holder no standable,
     /// walk-reachable cell sees within `INTERACTION_REACH`.
-    pub const DW_HOLDER_UNTAKEABLE: DwCode = DwCode::new("DW1037", ExitTier::Build);
+    pub const DW_HOLDER_UNTAKEABLE: DwCode = DwCode::new("DW1037", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 delvewright_dsl::dw_code! {
     /// (spec-0111 §6.4) A runtime `set-block`, `fill-region` or `clear-region`
     /// reaches a holder's cell or the cell it stands on or hangs from: the edit
     /// would pop the frame or drop the stand mid-game, silently.
-    pub const DW_HOLDER_EDITED: DwCode = DwCode::new("DW1038", ExitTier::Build);
+    pub const DW_HOLDER_EDITED: DwCode = DwCode::new("DW1038", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -74,7 +74,7 @@ delvewright_dsl::dw_code! {
     /// at once, at least one of which adopts no `holder`: its completion reads
     /// the item id alone, so the other's stack completes it, and which of the
     /// two a player's take counts for is not decidable from the campaign.
-    pub const DW_COLLECT_UNATTRIBUTED: DwCode = DwCode::new("DW1110", ExitTier::Build);
+    pub const DW_COLLECT_UNATTRIBUTED: DwCode = DwCode::new("DW1110", ExitTier::Build, Kind::Validity);
 }
 
 /// The `custom_data` key a holder-placed `collect` stack carries

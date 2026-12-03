@@ -468,7 +468,7 @@ impl PlanError {
 delvewright_dsl::dw_code! {
     /// `DW0300`: generic build/resolution failure (missing prefab metadata, unknown
     /// anchor, dependency cycle in the critical path).
-    pub const DW_BUILD: DwCode = DwCode::new("DW0300", ExitTier::Build);
+    pub const DW_BUILD: DwCode = DwCode::new("DW0300", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -476,7 +476,7 @@ delvewright_dsl::dw_code! {
     /// and no sequence of presses within the plan's bound drives it to a value
     /// the gate accepts. The bot would walk up to the objective and wait for
     /// ever; the delve cannot be finished.
-    pub const DW_GATE_UNDRIVABLE: DwCode = DwCode::new("DW0985", ExitTier::Build);
+    pub const DW_GATE_UNDRIVABLE: DwCode = DwCode::new("DW0985", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 delvewright_dsl::dw_code! {
@@ -485,7 +485,7 @@ delvewright_dsl::dw_code! {
     /// `requires_state` or a `when` on the line — that no press sequence the
     /// plan can follow makes hold (`path::drive`). The proof does not credit a
     /// flag whose gate it cannot show holding.
-    pub const DW_FLAG_GATE_UNPAID: DwCode = DwCode::new("DW1080", ExitTier::Build);
+    pub const DW_FLAG_GATE_UNPAID: DwCode = DwCode::new("DW1080", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 delvewright_dsl::dw_code! {
@@ -495,7 +495,7 @@ delvewright_dsl::dw_code! {
     /// earlier objective (in the quest/objective DAG order) has opened is a deadlock —
     /// the delve is unwinnable even though every anchor resolves. The canonical case:
     /// a key chest sealed behind the very gate its key opens.
-    pub const DW_GATE_DEADLOCK: DwCode = DwCode::new("DW0306", ExitTier::Build);
+    pub const DW_GATE_DEADLOCK: DwCode = DwCode::new("DW0306", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 delvewright_dsl::dw_code! {
@@ -506,7 +506,7 @@ delvewright_dsl::dw_code! {
     /// that examined nothing has proved nothing, and the gate that examined nothing
     /// is this one, so it answers under its own name rather than under a second
     /// code. See [`WaterlineBinding::seal`].
-    pub const DW_OCEAN_WATERLINE: DwCode = DwCode::new("DW0344", ExitTier::Build);
+    pub const DW_OCEAN_WATERLINE: DwCode = DwCode::new("DW0344", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -516,7 +516,7 @@ delvewright_dsl::dw_code! {
     /// world then falls back to the vanilla spawn search, which a dedicated server
     /// resolves to the surface but the integrated (singleplayer) server resolves to
     /// the build floor — inside solid stone. Silent before; a hard build error now.
-    pub const DW_NO_ENTRY_ANCHOR: DwCode = DwCode::new("DW0345", ExitTier::Build);
+    pub const DW_NO_ENTRY_ANCHOR: DwCode = DwCode::new("DW0345", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -533,7 +533,7 @@ delvewright_dsl::dw_code! {
     /// every producer can do where it wrote it: `delvec prefab anchor --no-role` on a
     /// hand-built or ingested piece, and dropping `role` from the `mark` on a
     /// grammar program.
-    pub const DW_TWO_ENTRY_ANCHORS: DwCode = DwCode::new("DW0804", ExitTier::Build);
+    pub const DW_TWO_ENTRY_ANCHORS: DwCode = DwCode::new("DW0804", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -554,7 +554,7 @@ delvewright_dsl::dw_code! {
     /// all declares one*); this is the same rule over the one area a body must be
     /// put down in. The quantifiers differ and so do the remedies, which is why
     /// they are two codes.
-    pub const DW_CROSSING_NO_ENTRY: DwCode = DwCode::new("DW0872", ExitTier::Build);
+    pub const DW_CROSSING_NO_ENTRY: DwCode = DwCode::new("DW0872", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -564,7 +564,7 @@ delvewright_dsl::dw_code! {
     /// stands in another area, so the compiler's own crossing would carry the
     /// party from the same completion: one step would put the party in two
     /// places.
-    pub const DW_PARTY_CARRY_CROSSED: DwCode = DwCode::new("DW1142", ExitTier::Build);
+    pub const DW_PARTY_CARRY_CROSSED: DwCode = DwCode::new("DW1142", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -582,7 +582,7 @@ delvewright_dsl::dw_code! {
     /// no pair: such a campaign built clean, passed every game test, and stranded
     /// the party at the spawn with the harness reporting `No path to the goal!` and
     /// no diagnostic code at all.
-    pub const DW_SPAWN_LEG_CROSSES: DwCode = DwCode::new("DW0873", ExitTier::Build);
+    pub const DW_SPAWN_LEG_CROSSES: DwCode = DwCode::new("DW0873", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -591,19 +591,19 @@ delvewright_dsl::dw_code! {
     /// volume is carried onto a route cell*: no standable cell inside the volume
     /// performs the trigger; `to` inside `from`; `to` not standable at the
     /// teleport's tick; `from` and `to` in different areas.
-    pub const DW_TELEPORT_LINK: DwCode = DwCode::new("DW0932", ExitTier::Build);
+    pub const DW_TELEPORT_LINK: DwCode = DwCode::new("DW0932", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0933` (spec-0083 §3.5): a `teleport` fires at or before the tick its
     /// root's `cutscene` ends, and `cs_end` undoes it. Validation tier.
-    pub const DW_TELEPORT_UNDER_CUTSCENE: DwCode = DwCode::new("DW0933", ExitTier::Build);
+    pub const DW_TELEPORT_UNDER_CUTSCENE: DwCode = DwCode::new("DW0933", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0934` (spec-0083 §7): the layout graph and the quests disagree about
     /// carries. Validation tier.
-    pub const DW_TELEPORT_CARRY_UNREALISED: DwCode = DwCode::new("DW0934", ExitTier::Build);
+    pub const DW_TELEPORT_CARRY_UNREALISED: DwCode = DwCode::new("DW0934", ExitTier::Build, Kind::Validity);
 }
 
 /// **Which links a path takes, and where** (spec-0083 §3.4) — the route

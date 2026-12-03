@@ -82,7 +82,7 @@ delvewright_dsl::dw_code! {
     ///
     /// `ExitTier::Build` states what happens if this rule ever refuses with a build
     /// under way; as a warning it never does.
-    pub const DW_UNGUARANTEED_ANCHOR: DwCode = DwCode::new("DW0889", ExitTier::Build);
+    pub const DW_UNGUARANTEED_ANCHOR: DwCode = DwCode::new("DW0889", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 // ---------------------------------------------------------------------------

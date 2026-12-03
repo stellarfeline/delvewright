@@ -55,7 +55,7 @@ delvewright_dsl::dw_code! {
     /// reference point outside the action-safe rectangle of the proof frame)
     /// or occluded (all nine sight lines blocked). Never fires on
     /// `"landscape"`.
-    pub const DW_SHOT_UNFRAMED: DwCode = DwCode::new("DW1033", ExitTier::Build);
+    pub const DW_SHOT_UNFRAMED: DwCode = DwCode::new("DW1033", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -64,7 +64,7 @@ delvewright_dsl::dw_code! {
     /// cutscene, or an unconditional removal between), not sent to the viewer
     /// at some tick (farther than its type's tracking range), or, for an NPC or
     /// actor, not drawn at the proof frame (farther than its cull radius).
-    pub const DW_SUBJECT_ABSENT: DwCode = DwCode::new("DW1034", ExitTier::Build);
+    pub const DW_SUBJECT_ABSENT: DwCode = DwCode::new("DW1034", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 /// The proof frame's vertical field of view, degrees: `options.fov`'s default.

@@ -204,8 +204,9 @@ fn a_play_is_proven_where_it_is_performed() {
     assert!(items.iter().all(|i| i["source"] == "kit"), "{items:#?}");
     println!("performance: {perf:#}");
 
-    // The export (spec-0147 §9): the current format, the `play` step in front of the
-    // `when` step it is for, its premise the record's.
+    // The export (spec-0150 §3): the current format, the play's `perform`
+    // step in front of the `when` step it is for — itself a `perform` step of
+    // the verb — its premise the record's, with no grant and no transport.
     assert_eq!(
         b.path["format_version"],
         delvec::compiler::plan::CRITICAL_PATH_FORMAT_VERSION
@@ -213,15 +214,26 @@ fn a_play_is_proven_where_it_is_performed() {
     let steps = b.path["steps"].as_array().unwrap();
     let at = steps
         .iter()
-        .position(|s| s["action"] == "play")
+        .position(|s| s["action"] == "perform" && s["of"]["play"].is_string())
         .unwrap_or_else(|| panic!("no play step: {:#}", b.path));
     let s = &steps[at];
-    assert_eq!(steps[at + 1]["action"], "when");
-    assert_eq!(steps[at + 1]["objective"], "obj/exit");
-    assert_eq!(s["premise"], hash);
-    assert_eq!(s["for"], json!({"objective": "obj/exit"}));
-    assert_eq!(s["grant"]["function"], "hello-world:complete_o_exit");
+    assert_eq!(steps[at + 1]["action"], "perform");
+    assert_eq!(
+        steps[at + 1]["of"],
+        json!({"verb": "when", "id": "obj/exit"})
+    );
+    assert_eq!(steps[at + 1]["passes"], json!([{"complete": "obj/exit"}]));
+    assert_eq!(s["of"]["play"], "play/run-the-laps");
+    assert_eq!(s["of"]["premise"], hash);
+    assert_eq!(s["of"]["for"], json!({"objective": "obj/exit"}));
+    assert!(
+        s.get("grant").is_none() && s.get("transport").is_none(),
+        "{s}"
+    );
+    assert_eq!(s["tries"], 1);
     assert_eq!(s["given"][0]["objective"], "dw.f_talked");
+    assert_eq!(s["passes"][0]["within"], 20);
+    assert_eq!(s["passes"][0]["holds"][0]["objective"], "dw.c_raced");
     assert!(s.get("play_slot").is_none(), "{s}");
     assert!(s["pursuers"].is_array(), "{s}");
     let kinds: Vec<&str> = s["steps"]
@@ -231,6 +243,19 @@ fn a_play_is_proven_where_it_is_performed() {
         .map(|x| x["do"].as_str().unwrap())
         .collect();
     assert_eq!(kinds, ["go", "look", "hold", "use-block", "wait"]);
+    // Every act with a target carries the point it lands on, an act on a
+    // block the face, and the item its predicate.
+    let use_block = &s["steps"][3];
+    assert!(
+        use_block["aim"].is_array() && use_block["face"].is_string(),
+        "{use_block}"
+    );
+    assert_eq!(use_block["match"], "minecraft:iron_sword");
+    assert!(s["steps"][1]["aim"].is_array(), "{s}");
+    assert!(
+        s["steps"][1]["target"]["kind"].is_string(),
+        "the look's body: {s}"
+    );
     println!("exported: {s:#}");
 
     // The manifest lists the five codes, so the gate owes the record.
@@ -245,7 +270,7 @@ fn a_play_is_proven_where_it_is_performed() {
     // a site every bump edits by hand (`tools/lib/version_sites.py`), so the
     // fixture holds the echo's name in its place and the echo is asserted here.
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../harness/test/fixtures/critical-path-format-22-built.json");
+        .join("../../harness/test/fixtures/critical-path-format-23-play.json");
     let mut path = b.path.clone();
     assert_eq!(
         path["version"],
@@ -260,13 +285,60 @@ fn a_play_is_proven_where_it_is_performed() {
     let have = std::fs::read_to_string(&fixture).unwrap_or_default();
     assert!(
         have == want,
-        "harness/test/fixtures/critical-path-format-22-built.json is not this build's path; \
+        "harness/test/fixtures/critical-path-format-23-play.json is not this build's path; \
          rebuild it with DELVEC_BLESS=1"
     );
 }
 
 /// **The build is deterministic in the premise**: two builds of one campaign
 /// write one record, byte for byte.
+/// **A granted `go` is a carry** (spec-0147 §2.4, spec-0150 §3): the bot
+/// puts the body at its stance by command and walks no leg into it, so the
+/// waypoint export holds none. The live gallery walk of the closing round:
+/// the spark's granted walk to the yard's lane was exported as a walked leg
+/// the bot never walked, so every leg after it was out of step, and the walk
+/// into the works found no proven leg and stuck at its fence gate (red
+/// before: the bot's walk could only turn red). A granted act moves the body
+/// nowhere and has no leg either.
+#[test]
+fn a_granted_go_has_no_walked_leg_into_it() {
+    let mut play = the_play();
+    play["steps"][0]["granted"] = json!(true);
+    let dir = campaign("granted-go", play, CLAUSE, |_| {});
+    let b = built(&dir);
+    assert!(b.ok, "the build refused: {:#?}\n{}", b.diags, b.text);
+    let wp: Value = serde_json::from_slice(
+        &std::fs::read(
+            dir.with_extension("out")
+                .join("validation/critical-path-waypoints.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let step = b.path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["of"]["play"].is_string())
+        .unwrap_or_else(|| panic!("no play step: {}", b.path));
+    let go = &step["steps"][0];
+    assert_eq!(go["do"], "go");
+    assert_eq!(go["granted"], true);
+    // A leg into the stance from anywhere else is a walk the bot never makes.
+    let into: Vec<&Value> = wp["legs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["to"] == go["stand"] && l["from"] != go["stand"])
+        .collect();
+    println!("granted go at {}; legs {}", go["stand"], wp["legs"]);
+    assert!(
+        into.is_empty(),
+        "a walked leg ends at the granted go's stance {}: {into:?}",
+        go["stand"]
+    );
+}
+
 #[test]
 fn two_builds_name_one_premise() {
     let a = green("twice-a", the_play(), CLAUSE, |_| {});
@@ -558,8 +630,11 @@ fn the_window_belongs_to_the_box() {
     // the `when` step the play is for.
     let steps = open.path["steps"].as_array().unwrap();
     let at = |pred: &dyn Fn(&Value) -> bool| steps.iter().position(pred);
-    let play = at(&|s| s["action"] == "play").expect("a play step");
-    let scoop = at(&|s| s["objective"] == "obj/scoop").expect("the scoop's step");
+    let play =
+        at(&|s| s["action"] == "perform" && s["of"]["play"].is_string()).expect("a play step");
+    let scoop =
+        at(&|s| crate::common::id_of(s) == Some("obj/scoop") || s["of"]["id"] == "obj/scoop")
+            .expect("the scoop's step");
     assert!(
         play < scoop,
         "the scoop is taken after the play: {:#}",

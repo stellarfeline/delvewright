@@ -1,6 +1,7 @@
 // MineflayerExecutor: the death loop: a lethal volume's cases.
 
 import type { KillStep, Step, Vec3Tuple } from "../critical-path.ts";
+import { stepLabelOf } from "../critical-path.ts";
 import { BotDeathError, formatDeathPos } from "../death.ts";
 import { reseatedWaves, type Encounter } from "../combat.ts";
 import {
@@ -252,10 +253,7 @@ export const methods = {
       if (this.reachableFromHere(nearLip(plan, v.id) ?? v.region.lo)) due.push(v);
     }
     if (due.length === 0 && crushDue.length === 0) return;
-    const step =
-      "objective" in done && typeof done.objective === "string"
-        ? `${done.action} \`${done.objective}\``
-        : done.action;
+    const step = stepLabelOf(done);
     const here = this.feetCell();
     if (due.length > 0) {
       process.stderr.write(

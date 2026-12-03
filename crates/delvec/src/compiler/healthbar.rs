@@ -45,7 +45,7 @@ use crate::compiler::plan;
 delvewright_dsl::dw_code! {
     /// `DW0911`: a `health_bar` `color` or `style` is not among the literals the
     /// pinned command tree lists for `bossbar set <id> color|style`.
-    pub const DW_HEALTH_BAR_VOCABULARY: DwCode = DwCode::new("DW0911", ExitTier::Build);
+    pub const DW_HEALTH_BAR_VOCABULARY: DwCode = DwCode::new("DW0911", ExitTier::Build, Kind::Validity);
 }
 
 /// Where the pinned tree lists the colours a custom boss bar can take.

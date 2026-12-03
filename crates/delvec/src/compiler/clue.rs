@@ -58,7 +58,7 @@ delvewright_dsl::dw_code! {
     /// that every run reaching the act has opened, or its place is in sight
     /// from no cell the main line stands on before the act. Judged at the
     /// build, where the walks have places and the world has blocks.
-    pub const DW_CLUE_UNPRESENTED: DwCode = DwCode::new("DW1137", ExitTier::Build);
+    pub const DW_CLUE_UNPRESENTED: DwCode = DwCode::new("DW1137", ExitTier::Build, Kind::Claim(Claim::Told));
 }
 
 delvewright_dsl::dw_code! {
@@ -66,7 +66,7 @@ delvewright_dsl::dw_code! {
     /// an objective that does not exist, a `hint` clue on an objective with no
     /// `hint` (or no `title` to carry it), a `record` clue on an objective with
     /// no `record`, or a `sight` clue whose anchor resolves to no cell.
-    pub const DW_CLUE_NAMES_NOTHING: DwCode = DwCode::new("DW1136", ExitTier::Build);
+    pub const DW_CLUE_NAMES_NOTHING: DwCode = DwCode::new("DW1136", ExitTier::Build, Kind::Validity);
 }
 
 // ---------------------------------------------------------------------------

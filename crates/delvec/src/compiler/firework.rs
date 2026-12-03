@@ -58,7 +58,7 @@ delvewright_dsl::dw_code! {
     /// One code, because it is one rule — *a firework bursts where the campaign
     /// meant it to, and hurts nobody the campaign posted*. What branches is the
     /// prescription, and each shape's message names the cell it is about.
-    pub const DW_FIREWORK_UNSAFE: DwCode = DwCode::new("DW0899", ExitTier::Build);
+    pub const DW_FIREWORK_UNSAFE: DwCode = DwCode::new("DW0899", ExitTier::Build, Kind::Protection);
 }
 
 /// What one firework's proof examined.

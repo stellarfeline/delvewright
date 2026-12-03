@@ -426,12 +426,12 @@ pub fn check_campaign(raw: &RawCampaign) -> Vec<Diagnostic> {
 
 crate::dw_code! {
     /// Envelope `stage` does not match the document's slot.
-    pub const STAGE_MISMATCH: DwCode = DwCode::new("DW0101", ExitTier::Build);
+    pub const STAGE_MISMATCH: DwCode = DwCode::new("DW0101", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// Inconsistent `campaign_id` across stages.
-    pub const CAMPAIGN_ID_MISMATCH: DwCode = DwCode::new("DW0103", ExitTier::Build);
+    pub const CAMPAIGN_ID_MISMATCH: DwCode = DwCode::new("DW0103", ExitTier::Build, Kind::Validity);
 }
 
 /// The envelope of every stage document: its `stage` (`DW0101`), its

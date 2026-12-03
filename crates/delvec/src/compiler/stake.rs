@@ -130,7 +130,7 @@ delvewright_dsl::dw_code! {
     /// your purse at the bottom, and the way back does not exist. The message names the
     /// death region and the quest state, because those are the two things the author has
     /// to change.
-    pub const DW_STAKE_NO_ROUTE_BACK: DwCode = DwCode::new("DW0525", ExitTier::Build);
+    pub const DW_STAKE_NO_ROUTE_BACK: DwCode = DwCode::new("DW0525", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 delvewright_dsl::dw_code! {
@@ -140,7 +140,7 @@ delvewright_dsl::dw_code! {
     ///
     /// Distinguished from [`DW_STAKE_NO_ROUTE_BACK`] because the prescription is
     /// opposite: there *is* a route back, and the ground it ends on is the problem.
-    pub const DW_STAKE_UNSAFE_ANCHOR: DwCode = DwCode::new("DW0526", ExitTier::Build);
+    pub const DW_STAKE_UNSAFE_ANCHOR: DwCode = DwCode::new("DW0526", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 /// The stakes that can actually leave a marker — every stake but the

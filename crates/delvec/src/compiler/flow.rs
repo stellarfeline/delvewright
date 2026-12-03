@@ -121,12 +121,12 @@ use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
     /// Objective-path incoherence (the replay check).
-    pub const DW_PATH_INCOHERENT: DwCode = DwCode::new("DW0204", ExitTier::Analysis);
+    pub const DW_PATH_INCOHERENT: DwCode = DwCode::new("DW0204", ExitTier::Analysis, Kind::Claim(Claim::Completable));
 }
 
 delvewright_dsl::dw_code! {
     /// A forced-path numeric gate the path itself has already made unsatisfiable.
-    pub const DW_STATE_GATE_CLEARED: DwCode = DwCode::new("DW0879", ExitTier::Analysis);
+    pub const DW_STATE_GATE_CLEARED: DwCode = DwCode::new("DW0879", ExitTier::Analysis, Kind::Claim(Claim::Attainable));
 }
 
 /// Upper bound on enumerated branch worlds. The product of the *flag-reading*

@@ -30,7 +30,7 @@ use crate::{Campaign, ConditionId, DwCode, ExitTier, Guard, PlayId, Stack, Vehic
 crate::dw_code! {
     /// `DW1159` (spec-0147 §11): a play declared wrongly — an id malformed or
     /// repeated, no step, `within` below 1.
-    pub const PLAY_DECL: DwCode = DwCode::new("DW1159", ExitTier::Build);
+    pub const PLAY_DECL: DwCode = DwCode::new("DW1159", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -38,14 +38,14 @@ crate::dw_code! {
     /// field its kind does not take (or lacks), `granted` where no result can
     /// be applied, `yields` on a kind that is no act, a ride out of order, a
     /// sneak released that was not held.
-    pub const PLAY_STEP: DwCode = DwCode::new("DW1160", ExitTier::Build);
+    pub const PLAY_STEP: DwCode = DwCode::new("DW1160", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `DW1163` (spec-0147 §11): a `then` over a condition the engine derives
     /// — story-only or derived — which needs no play: a premise never stands
     /// where a derivation exists.
-    pub const PLAY_THEN_DERIVED: DwCode = DwCode::new("DW1163", ExitTier::Build);
+    pub const PLAY_THEN_DERIVED: DwCode = DwCode::new("DW1163", ExitTier::Build, Kind::Validity);
 }
 
 /// One declared play (spec-0147 §1).

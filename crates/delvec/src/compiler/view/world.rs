@@ -50,7 +50,14 @@ delvewright_dsl::dw_code! {
     /// flow, a state re-derived on a block update, a clock's phase) explains —
     /// declared here, beside the writer it holds to the game, so the code has
     /// one home.
-    pub const DW_CAMERA_STEP_WORLD: DwCode = DwCode::new("DW0955", ExitTier::Build);
+    pub const DW_CAMERA_STEP_WORLD: DwCode = DwCode::new("DW0955", ExitTier::Build, Kind::Engine);
+}
+delvewright_dsl::dw_code! {
+    /// `DW1192`: **a differing cell a named class explains** — a gravity settle, a fluid
+    /// flow, a state re-derived on a block update, a clock's phase — counted and printed
+    /// with its cells by `tools/ci/check-written-world.py`, never red. A cell no class
+    /// explains is `DW0955`.
+    pub const DW_CAMERA_STEP_WORLD_CLASS: DwCode = DwCode::new("DW1192", ExitTier::Build, Kind::Report(Intent::None));
 }
 delvewright_dsl::dw_code! {
     /// `DW1040`: **the objects the engine writes are not the objects the pinned
@@ -61,7 +68,7 @@ delvewright_dsl::dw_code! {
     /// build, and reds on a difference no named class (the server's own
     /// bookkeeping keys, a re-rolled loot table, a body present only once a
     /// player has played) explains — declared beside the writer, as `DW0955`.
-    pub const DW_WRITTEN_OBJECTS: DwCode = DwCode::new("DW1040", ExitTier::Build);
+    pub const DW_WRITTEN_OBJECTS: DwCode = DwCode::new("DW1040", ExitTier::Build, Kind::Engine);
 }
 
 /// The `DataVersion` a written chunk carries: the pinned game's (ADR-0009).

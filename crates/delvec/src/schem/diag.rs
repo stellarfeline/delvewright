@@ -7,19 +7,19 @@ use serde::Serialize;
 
 delvewright_dsl::dw_code! {
     /// Strip audit hook (community contract): a forbidden block/entity was removed.
-    pub const DW_STRIP: &str = "DW0700";
+    pub const DW_STRIP: &str = bare("DW0700", Kind::Danger);
 }
 delvewright_dsl::dw_code! {
     /// An oversize schematic was tiled into structure parts.
-    pub const DW_SPLIT: &str = "DW0701";
+    pub const DW_SPLIT: &str = bare("DW0701", Kind::Report(Intent::None));
 }
 delvewright_dsl::dw_code! {
     /// The source `DataVersion` differs from the pinned MC 1.21.11 target.
-    pub const DW_DATAVERSION: &str = "DW0702";
+    pub const DW_DATAVERSION: &str = bare("DW0702", Kind::Report(Intent::None));
 }
 delvewright_dsl::dw_code! {
     /// The input could not be read or parsed as a Sponge schematic.
-    pub const DW_INPUT: &str = "DW0710";
+    pub const DW_INPUT: &str = bare("DW0710", Kind::Validity);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

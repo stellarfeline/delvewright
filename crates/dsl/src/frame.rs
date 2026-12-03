@@ -31,7 +31,7 @@ crate::dw_code! {
     /// that is no block of the pinned registry. Validation tier, over every
     /// `frames[]` entry. Prescription: one frame per function, at least one
     /// place, every block one the game registers, written as a block state.
-    pub const FRAME_DECL: DwCode = DwCode::new("DW1172", ExitTier::Build);
+    pub const FRAME_DECL: DwCode = DwCode::new("DW1172", ExitTier::Build, Kind::Validity);
 }
 
 /// **A frame** (spec-0148 §5.2): the places a function's computed writes

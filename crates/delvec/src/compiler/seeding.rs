@@ -100,7 +100,7 @@ delvewright_dsl::dw_code! {
     /// campaign's documents: a campaign can neither cause nor fix an unbacked
     /// comparison — it cannot name the objective, cannot write it, and cannot see
     /// the command.
-    pub const DW_UNSEEDED_SCORE_READ: DwCode = DwCode::new("DW0495", ExitTier::Build);
+    pub const DW_UNSEEDED_SCORE_READ: DwCode = DwCode::new("DW0495", ExitTier::Build, Kind::Engine);
 }
 
 // ---------------------------------------------------------------------------

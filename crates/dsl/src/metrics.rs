@@ -108,7 +108,7 @@ use crate::diagnostic::{Diagnostic, DwCode, ExitTier};
 crate::dw_code! {
     /// `DW0812`: a document names a metrics entry the table does not define — a
     /// seam `opening`, a `pitch` or a storey that resolves to nothing.
-    pub const DW_METRIC_UNKNOWN: DwCode = DwCode::new("DW0812", ExitTier::Build);
+    pub const DW_METRIC_UNKNOWN: DwCode = DwCode::new("DW0812", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -120,7 +120,7 @@ crate::dw_code! {
     /// (exit 0) for the same reason: a provisional number is still a number,
     /// the check still refuses, and what the line adds is that the green rests on
     /// something nobody has walked.
-    pub const DW_METRIC_PROVISIONAL: DwCode = DwCode::new("DW0813", ExitTier::Build).about_the_engine();
+    pub const DW_METRIC_PROVISIONAL: DwCode = DwCode::new("DW0813", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 // ---------------------------------------------------------------------------

@@ -39,14 +39,14 @@ delvewright_dsl::dw_code! {
     /// target is a coordinate written as numbers. A coordinate is the
     /// compiler's: the built world places every piece, so the repair is a
     /// name (`{{pos:…}}`, `{{box:…}}`) from `delvec names`.
-    pub const DW_WRITE_AT_A_NUMBER: DwCode = DwCode::new("DW1171", ExitTier::Build);
+    pub const DW_WRITE_AT_A_NUMBER: DwCode = DwCode::new("DW1171", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1176` (spec-0148 §4.1, §12): a read `fill` or `clone` whose box
     /// holds more cells than one command may write
     /// ([`MAX_BLOCK_MODIFICATIONS`]).
-    pub const DW_WRITE_TOO_LARGE: DwCode = DwCode::new("DW1176", ExitTier::Build);
+    pub const DW_WRITE_TOO_LARGE: DwCode = DwCode::new("DW1176", ExitTier::Build, Kind::Validity);
 }
 
 /// What a clause of this fact writes, in words.

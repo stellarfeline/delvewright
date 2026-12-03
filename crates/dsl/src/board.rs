@@ -96,7 +96,7 @@ crate::dw_code! {
     /// read as an id. Validation-tier (exit 1). Prescription: place the
     /// acting player, the party or a named NPC or actor; give the body a
     /// `name`.
-    pub const BOARD_ROW_UNSHOWN: DwCode = DwCode::new("DW1116", ExitTier::Build);
+    pub const BOARD_ROW_UNSHOWN: DwCode = DwCode::new("DW1116", ExitTier::Build, Kind::Validity);
 }
 
 /// Stage-5 board checks (spec-0135 §13): id syntax and uniqueness, every

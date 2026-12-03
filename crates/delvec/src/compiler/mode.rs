@@ -21,7 +21,7 @@ delvewright_dsl::dw_code! {
     /// objective is held there — not told, not completable — so the path
     /// stops at that step. The message names the objective, its quest, the
     /// step, the mode and the step it is entered at.
-    pub const DW_PATH_WALKS_HELD: DwCode = DwCode::new("DW1124", ExitTier::Build);
+    pub const DW_PATH_WALKS_HELD: DwCode = DwCode::new("DW1124", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 /// What the mode proof read.

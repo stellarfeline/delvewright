@@ -297,7 +297,7 @@ delvec build    <dir> --perturb <knob> [--perturb-place <place>]
 delvec fmt      <path>… [--check]          # canonical form for authored JSON (§9)
 delvec schema   --stage <1..7|name|content|all>    # export JSON Schema (named documents: §2; `content`: §2, Content)
 delvec metrics  [--gym <dir>]              # export the metrics standard as JSON (§10)
-delvec codes                               # every DW code this binary declares, one JSON line each (§5)
+delvec codes                               # every DW code this binary declares, with its kind, one JSON line each; the census by kind on stderr (§5)
 delvec prefab anchors [--pool <id>]        # which anchors does a pool guarantee (library only)
 delvec l10n-inventory <dir> [--lang <c>]   # l10n key inventory as JSON (transcreation input)
 delvec l10n-apply <dir> --lang <c> --table <f>
@@ -817,7 +817,7 @@ both call sites and reads the sum against `target_minutes`.
 | `plays[]` | `{id, given?, steps[], then: {condition}, within, note?}` (spec-0147) — **what a campaign's own content does, stated in the player's own inputs**: `id` a `play/<kebab>`, unique; `given` the one gate (`Guard`, the consumer class `play`, read against the party: a `player` condition in it is `DW0503`); `steps` one input each, of the thirteen kinds `dsl::play::STEP_KINDS` lists (`go`, `look`, `hold`, `use-item`, `use-block`, `use-body`, `strike-body`, `mount`, `dismount`, `sneak`, `jump`, `drop`, `wait`), a step `granted` where its result can be applied (a `go`; an act that states `yields`), an act's `yields` a stack site; `then.condition` the condition it leaves true within `within` ticks of its last step. A play emits nothing: no command, function or entity. An opaque condition a play names is **stated** ([`dsl/condition.md`](dsl/condition.md)): a `when` objective may wait on it and a `when` trigger over it is an act; a gate never leans on it. Each exported path performs a play in front of the step that waits on its condition (`Flow::play_debts`), and the build proves there each leg (`DW0311` and its family), each act's click (`DW1162`) and each item's supply (`DW0204`); nothing is proven of the outcome, which is the **premise**, named by its play and the SHA-256 of the play, its conditions, the shipped `content/` and the blocks under its stances (`play::record`). `delvec validate` and `delvec build` print `play binding: P play(s) — S step(s) (by kind), g granted; performed at M site(s) on N path(s); L leg(s) proven, C click(s) proven, I item(s) in supply (by source), W window(s) opened; yields: r read, s stated, a applied; K condition(s) stated`, zeroes included (`validate` leaves the per-path counts to the build and says so); the build writes `validation/plays.json`, one trial pack a play and `validation/trial-plan.json`, and prints `trial packs:` and `premises:` (§1, *Trials*). `tools/creator/staging-gate.py` refuses a build that holds an untried or a red premise ([`tools.md`](tools.md)). Codes: `DW1159`, `DW1160`, `DW1163` ([`dsl/play.md`](dsl/play.md)); `DW1161`, `DW1162` ([`delvec/compiler/play.md`](delvec/compiler/play.md)). | 0.92 |
 | `requires_conditions[]` | `["condition/<id>", …]` (spec-0145 §5.1) — **the fourth field of the gate**, declared at every site that declares the other three (an objective of each kind, an effect's, a lethal volume's and a pulse's `when`, a trigger, a trap, a dialogue option, a cast placement, a shop offer, a loop; `gate_consumers.rs` holds the set): open while every listed condition holds. A story-only condition is written in the guard as its lowered terms (the very flags and comparisons the proofs read); any other as one more `if score <holder> dw.c_<local> matches 1`. A proof leans only on a story-only one; any other is read shut to a proof that needs the gated thing to act and absent to one that needs it not to (`Gate::to_act`, `Gate::to_abstain`). An undeclared id is `DW0112`; a `player` condition where no member acts is `DW0503`; terms that cannot hold together are `DW0847`; an objective's gate requiring a condition that is not story-only is `DW1157`. The generated PackTest of a gated thing drives a leaned condition's lowered terms (`objective::condition_drive`). | 0.91 |
 | Objective `when` | `{condition, title?, hint?, record?, clues?, announcement?, after?, requires_flags?, forbids_flags?, requires_state?, requires_conditions?, happening?, limit?}` (spec-0145 §5.2) — **completes while its condition holds**, polled on the tick under the objective's pending guard: for the party with a `party` condition, as the first member whose own condition holds with a `player` one; a level, not an edge. It has no anchor, so no `compass`, `highlight`, `stealth`, `ride` or `course`. Its condition must be derived, or stated by a play (spec-0147 §4.1: opaque and named by a play's `then`, a premise the build counts; [`play.md`](delvec/compiler/play.md)) — `DW1157` otherwise; at its step every `story` term holds by the objective-gate rules, its places share a cell a member's body occupies (`DW0850`) on a proven leg (`DW0311`), and each held item is in the party's hands (`DW0204`). The exported path carries a `when` step (`stand`, `place`, `items`, `hand`, `census`). Its title says the act its atoms are (`DW1045`: a place is `reach`, a held item `take`); one of `story` atoms alone performs none. The generated `verb_when_<objective>` PackTest breaks the condition and asserts the objective pending, then brings it about and asserts it done. | 0.91 |
-| `triggers[].on: shot` | (spec-0134 §2) A projectile the player launched lands on the `minecraft:target` the trigger's `prop` places at `at` (laid in `setup`, a forced write at step 0 in the region model). Dispatched by `press_<id>`, an advancement with `minecraft:target_hit` whose `projectile` is bounded to the target's cell grown by half a block (`emit::trigger::act_criterion`). No prop or another block is `DW1090`; no bow or crossbow and arrows held by the step that performs it is `DW1090` (`nav::check_shots`); no standing cell 4–40 blocks off from whose eye a full-drawn arrow's flight — the low arc through the target's centre, tick by tick as the pinned jar flies it (`metrics::arrow::flight`, the solver the bot aims by, held to the harness's by `crates/dsl/tests/fixtures/movement/arrow-arcs-1.21.11.json`) — meets no occupied cell before the target is `DW1091`. The stance is chosen by the rule a block a `when` step sets is (`nav::shot::ActDomain`, spec-0148 §7.2): among the cells the leg into the step walks to, in that leg's world, else the walk from every cell the path stands the party in. It is exported on the trigger step as `stand` and is where the route proof's leg to the step ends; the harness walks to it alone (never to the target, which may sit where no body stands), aims there along the full-drawn arrow's arc through the target's centre, holds the bow drawn until the server's game time has advanced 21 ticks (`vehicles-animals-and-targets.md` §14), looses again on a miss, and fails by name when no arc reaches it or its twenty arrows are spent. | 0.73 |
+| `triggers[].on: shot` | (spec-0134 §2) A projectile the player launched lands on the `minecraft:target` the trigger's `prop` places at `at` (laid in `setup`, a forced write at step 0 in the region model). Dispatched by `press_<id>`, an advancement with `minecraft:target_hit` whose `projectile` is bounded to the target's cell grown by half a block (`emit::trigger::act_criterion`). No prop or another block is `DW1090`; no bow or crossbow and arrows held by the step that performs it is `DW1090` (`nav::check_shots`); no standing cell 4–40 blocks off from whose eye a full-drawn arrow's flight — the low arc through the target's centre, tick by tick as the pinned jar flies it (`metrics::arrow::flight`, the solver the exported shot is aimed by, held to the harness's former solver by `crates/dsl/tests/fixtures/movement/arrow-arcs-1.21.11.json`, frozen at the revision that held it) — meets no occupied cell before the target is `DW1091`. The stance is chosen by the rule a block a `when` step sets is (`nav::shot::ActDomain`, spec-0148 §7.2): among the cells the leg into the step walks to, in that leg's world, else the walk from every cell the path stands the party in. It is the stance of the trigger's `perform` step and where the route proof's leg to the step ends; the step walks there (never to the target, which may sit where no body stands), holds the bow, looks along the full-drawn arrow's arc through the target's centre and makes a `use-item` held for 21 game ticks (`vehicles-animals-and-targets.md` §14), and the bot makes the look and the held use again on a miss, up to its `tries` (20), failing by name when they are spent. | 0.73 |
 | `triggers[].on: use-item {item, range}` | (spec-0134 §3) A player inside the box of half-extent `range` around `at` holds `item` in use: `press_<id>`, an advancement with `minecraft:using_item`, the item and the player's position. `item` is registry-checked (`DW0143`), and an item the pinned game never holds in use — absent from `crates/dsl/data/item-use-duration-1.21.11.json`, the table `tools/maintenance/extract-item-use-duration.py` reads from the jar — is `DW1092`. The harness equips the item and holds it in use for a second inside the box; the step carries `item`. | 0.73 |
 | `triggers[].on: strike-actor / use-actor {actor}` | (spec-0134 §8) The actor's twins of `strike-npc`: no `at` (`DW0194`), riding the actor's answer box (`dw_abody_<id>`), which the actor gains when a trigger names it as when it declares `answers` (`bodies::actor_box_trigger_tags`); an undeclared actor is `DW0112`, a `vulnerable` one `DW1056`. `give-item from: {actor, slot}` is not in this version (a recorded debt). | 0.73 |
 | Water on a critical-path leg | (spec-0134 §10) Every walk of the party — the route leg, a checkpoint's way on, the respawn walk, a shortcut's long route, a timed gate's disarm — crosses a connected body of water by swimming (`World::find_route`; `delvec/compiler/nav.md`, *Water on the route*), priced at `pacing.ticks-per-block-swimming` (named by a `DW0813` warning when a route swims); the leg's water cells are exported as its `water` list in `validation/critical-path-waypoints.json`, and the harness admits liquid on that leg alone (`movement::swimFor`), adding the route's own water moves the pathfinder lacks — up to the swim cell above and out onto a standable cell within the one-cell climb-out band, or onto a thin floor (collision top within the auto-step) in the cell one over it, a lily pad on the water (`movement::installSwimMoves`). A runtime water fill the party is forced to cause is swum; lava stays impassable, and an unforced fluid fill is neither swum nor stood on. `validation/water.json` and the `water binding:` line state each leg's longest submerged run; breath is not judged. | 0.73 |
@@ -863,7 +863,7 @@ both call sites and reads the sum against `target_minutes`.
 | `shortcuts[]` | `{id,gate,unlock,prop,answers{not_yet,done},release?,highlight?,on_unlock[]?}` (spec-0016 §2, spec-0117) — the souls loop-back. **`on_unlock` is effect root R6** (spec-0031): a `Vec<QuestEffect>` emission lowers into `shortcut_open_<id>`, and every effect-root walk reaches it — the l10n inventory, the flag model, `sequence` generation. Deliberately made a root rather than desugared into a trigger the way an `ambush` is: the unlock is polled behind a once-only `#sc_<id>` sentinel and it clears the gate region, so desugaring would have introduced a second detector for one event. **The unlock is a real block**: `prop` (a button at `unlock`, pressed on its own; a lever or any other block boxed until spent) with `answers.done` once the bar is thrown. **The sealed door answers for itself** (spec-0117): a `use` trigger with `serves: {gate}` at a cell of the door's own block (`DW0429`) gets a box fitted over that block, armed at world-load by `seal_arm_<gate>` and killed by `shortcut_open_<id>` as the bars go up. Pressed from the **sealed side** (a gate term derived from `compiler::wrongside`) it dispatches the trigger's line; pressed from the far side it dispatches the shortcut's `answers.not_yet` — the line a wrong-side press gets is never said on the opening side, where *"the door cannot be opened from this side"* is false. A knocker on the sealed side is the second form, where nothing reads as the door; then no leaf is boxed and the shortcut owes no `not_yet`. An underivable side is `DW0425`. The `gate` is **sealed from world-load** (the prefab carries the physical fill), and the `unlock` anchor on the FAR side opens it **permanently**. Declaration errors are `DW0371` (malformed/duplicate id, an anchor no prefab provides, or an `unlock` equal to its own `gate`); a gate anchor with no declared fill `block` is `DW0343` (the same rule `close-gate` obeys); a `close-gate` anywhere targeting a shortcut gate is `DW0372` — permanence is structural, there is no re-seal verb to reach for. Geometry proofs: `DW0373` (the long route exists while the gate is sealed) and `DW0374` (opening it strictly shortens the walk to the unlock — the anti-leak proof that makes `unlock` a far-side anchor rather than a label). Every shortcut gate is additionally **sealed for the whole completability model** (`Plan::build` registers it as a `close-gate` at step 0), so `DW0311`/`DW0315`/`DW0342` all prove the delve finishable with no shortcut ever taken. | 0.6 |
 | `happening` | `{verb, text, subject?}` (spec-0025) — what this node does to the story. Declared on a **quest**, an **objective**, a **story-weight dialogue option** (one carrying a `set-flag`), and the **eleven story-node effects** (`spawn-npc`/`despawn-npc`/`move-npc`, `spawn-actor`/`despawn-actor`/`move-actor`/`unleash-actor`, `spawn-wave`, `open-gate`/`close-gate`, `campaign-complete`) — and nowhere else, so a `happening` on a `narrate` is an unknown field (`DW0100`) rather than a beat nobody reads. `verb` is the closed ten-word vocabulary `dies` / `survives` / `departs` / `arrives` / `learns` / `believes` / `gains` / `loses` / `opens` / `seals`; `text` is one line of prose the compiler never interprets; `subject` names an `npc/`, `actor/` or `wave/` id (validated, `DW0112`), an `anchor/`, or an `item/<kebab>` label for a story token the campaign tracks by hand. Required (`DW0481`) — the forcing function, generalizing the cast ledger's `doing` from NPC presence to event flow. **Never player-visible**, so it is excluded from the l10n inventory exactly like `doing`, and it is deliberately absent from `QuestEffect`'s hand-written `Debug` — a content key can never move because a beat gained a line of prose. | 0.8 |
 | `cast` | `{ "<npc id>": <entry>, … }` (spec-0020) — the **scene ledger**: for every NPC live during this quest, where they are, what they are doing, and what their right-click offers *for this quest's duration*. An entry is the bare keyword `"dead"`/`"offstage"`, one placement object, or a **list** of placements (per-branch casts, each gated by `requires_flags`/`forbids_flags`). A placement is `{at, doing, dialogue, requires_flags?, forbids_flags?}`: `at` is an anchor, a mark `{anchor, offset}` (spec-0066 — the spelling for a body standing at an offset, which `DW0461` compares anchor and offset both), or `"offstage"`/`"dead"`; `doing` is free prose the compiler never checks (required anyway — it is the forcing function, and stage 6 writes the NPC's lines against it); `dialogue` is a stage-6 root id, `{"barks": [...]}`, `"none"`, or `"unchanged"`. `"unchanged"` **claims nothing**: while its placement's gate holds, the NPC answers exactly as it would if this quest had not declared it — what governed before this quest's clauses keeps governing, decided at run time by the other quests that have begun, never fixed at compile time to the clause ranked before it. Quests that open in the same tick all govern at once and the last-ranked one that declares a scene wins, so a quest that has no business with an NPC during its beat declares `"unchanged"` for it, and a sibling that declares a scene anyway is refused by `DW0858` wherever that overrides a `talk-to`. **The declaration is the gate** — see "Cast-ledger dispatch" in §3. Barks enter the l10n inventory as `cast.<quest>.<npc>.<branch>.bark.<i>`; `doing` deliberately does not (it is never shown to a player). A cast-declared root counts as a **dialogue entry point**, so `DW0120` reachability is measured from the tree `root` plus every ledger root — without that, retiring a premise root by swapping to a later one would make the later one unreachable. Proofs: `DW0460`–`DW0467`, plus `DW0846` and `DW0858`. | 0.7 |
-| `triggers[]` | `{id,at?,prop?,on:strike\|use\|approach{range}\|step\|strike-npc{npc}\|strike-assembly{assembly},requires_flags?,forbids_flags?,once?,audience?,serves?{objective\|gate},answers?{not_yet?,done?},release?,highlight?,effects[]}`. `at` names a **place** and is required for `strike`/`use`/`approach`/`step`; `strike-npc` names a **character** and `strike-assembly` an **assembly** (spec-0082), and neither takes an `at` — either mismatch is `DW0194`, because an ignored anchor reads as meaningful and does nothing. A `strike-npc` target that stage 2 does not declare, or a `strike-assembly` target `assemblies[]` does not, is `DW0112` (the trigger would ride nothing); a `strike-assembly` on an assembly with no `hitbox` is `DW0936`. A `strike-assembly` is **melee only**: the hitbox is a `minecraft:interaction`, and an arrow passes through one without writing its `attack` record (spec-0082 §8 row 5). Bad/dup/`range 0` → `DW0194`. A trigger is armed while every `requires_flags` flag is set AND no `forbids_flags` flag is set — e.g. a retaliation trigger armed by `flag/sealed` that stands down the moment `flag/asleep` is set (the wake beat takes over), with no re-arm plumbing. `once: false` is what makes a `teleport` the trigger hosts a **link** the route proof may take (spec-0083, effect `teleport`); a teleport in a `once` trigger is a gather. | 0.4 / forbids 0.6 **`step`** fires on a player stepping onto the anchor's cell, which must hold a block a step fires — a pressure plate or the tripwire string (`dsl::stepped_blocks`); the piece places it, and a cell holding anything else is `DW0917`. **`prop`** (spec-0117 §3a; required on a `use` or `strike` at a place, `DW1059`): the real block the trigger acts on, placed at `at` in `setup_finish` by `setblock`. A bell or a button is pressed on its own: the trigger's `press_<id>` advancement is `minecraft:default_block_use` at the block's cell, nothing is summoned. A lever is pressed on its own when ungated, repeatable and unserved (every press acts); otherwise, like any block that acts on its own or that the game reports no press of, it is **boxed** — a click box fitted to its outline, with a **reconciliation pair** in `tick` killing the box while the trigger is open and summoning it while it is not, so the open window's press is the block's own. Every `strike` at a place is boxed in every state, and a `presser` strike's advancement is `minecraft:player_hurt_entity` on the box's tag (a `party` `strike-assembly` keeps its `attack` poll). On a `shot` the prop is the `minecraft:target` the shot lands on (`DW1090`). A prop on an event with no cell of its own — any but a `use`, a `strike` or a `shot` (`TriggerOn::places_prop`) — is `DW0964`; a `prop` on a gate's own answer is `DW1052`. **`serves`** binds the trigger to what its presses are part of — `{objective}` (open only while that objective is pending, settled when it completes) or `{gate}` (open while the gate is sealed, settled while open; a gate's own answer when anchored at a cell of the gate's block with no `prop`). **`answers`**: `not_yet` for a gated or served trigger's shut state, `done` for a `once` or served trigger's settled state (`DW1051`/`DW1052`, see *Press answers*); **`release`** hands a boxed block that acts on its own to the player once settled. The exported `trigger` step carries `block` for the harness to right-click, on a face its use is performed on (`harness/src/press-face.ts`): vanilla rings a bell only on a horizontal face, hit at or below 0.8124 of its height — a `floor` bell on a face along its `facing` axis, a `single_wall`/`double_wall` bell on a face across it, a `ceiling` bell on any side (read once in the pinned 1.21.11 server jar, `BellBlock`'s proper-hit test); a lever and a button take any face. The face turned most toward the bot is chosen, so a bot standing straight under a bell still clicks a side. |
+| `triggers[]` | `{id,at?,prop?,on:strike\|use\|approach{range}\|step\|strike-npc{npc}\|strike-assembly{assembly},requires_flags?,forbids_flags?,once?,audience?,serves?{objective\|gate},answers?{not_yet?,done?},release?,highlight?,effects[]}`. `at` names a **place** and is required for `strike`/`use`/`approach`/`step`; `strike-npc` names a **character** and `strike-assembly` an **assembly** (spec-0082), and neither takes an `at` — either mismatch is `DW0194`, because an ignored anchor reads as meaningful and does nothing. A `strike-npc` target that stage 2 does not declare, or a `strike-assembly` target `assemblies[]` does not, is `DW0112` (the trigger would ride nothing); a `strike-assembly` on an assembly with no `hitbox` is `DW0936`. A `strike-assembly` is **melee only**: the hitbox is a `minecraft:interaction`, and an arrow passes through one without writing its `attack` record (spec-0082 §8 row 5). Bad/dup/`range 0` → `DW0194`. A trigger is armed while every `requires_flags` flag is set AND no `forbids_flags` flag is set — e.g. a retaliation trigger armed by `flag/sealed` that stands down the moment `flag/asleep` is set (the wake beat takes over), with no re-arm plumbing. `once: false` is what makes a `teleport` the trigger hosts a **link** the route proof may take (spec-0083, effect `teleport`); a teleport in a `once` trigger is a gather. | 0.4 / forbids 0.6 **`step`** fires on a player stepping onto the anchor's cell, which must hold a block a step fires — a pressure plate or the tripwire string (`dsl::stepped_blocks`); the piece places it, and a cell holding anything else is `DW0917`. **`prop`** (spec-0117 §3a; required on a `use` or `strike` at a place, `DW1059`): the real block the trigger acts on, placed at `at` in `setup_finish` by `setblock`. A bell or a button is pressed on its own: the trigger's `press_<id>` advancement is `minecraft:default_block_use` at the block's cell, nothing is summoned. A lever is pressed on its own when ungated, repeatable and unserved (every press acts); otherwise, like any block that acts on its own or that the game reports no press of, it is **boxed** — a click box fitted to its outline, with a **reconciliation pair** in `tick` killing the box while the trigger is open and summoning it while it is not, so the open window's press is the block's own. Every `strike` at a place is boxed in every state, and a `presser` strike's advancement is `minecraft:player_hurt_entity` on the box's tag (a `party` `strike-assembly` keeps its `attack` poll). On a `shot` the prop is the `minecraft:target` the shot lands on (`DW1090`). A prop on an event with no cell of its own — any but a `use`, a `strike` or a `shot` (`TriggerOn::places_prop`) — is `DW0964`; a `prop` on a gate's own answer is `DW1052`. **`serves`** binds the trigger to what its presses are part of — `{objective}` (open only while that objective is pending, settled when it completes) or `{gate}` (open while the gate is sealed, settled while open; a gate's own answer when anchored at a cell of the gate's block with no `prop`). **`answers`**: `not_yet` for a gated or served trigger's shut state, `done` for a `once` or served trigger's settled state (`DW1051`/`DW1052`, see *Press answers*); **`release`** hands a boxed block that acts on its own to the player once settled. A press on a block pressed on its own is exported as a `use-block` (a `perform` step, or a rest's `press`) aimed by the click question at a face the use takes effect on (`compiler::click`, `Target::pressed`): the point of the block's outline the ray meets first, on a face `blockshape::press_faces` admits, read from `crates/dsl/data/press-faces-1.21.11.tsv` (`tools/maintenance/dump-press-faces.py`): vanilla rings a bell only on a horizontal face, hit at or below 0.8124 of its height — a `floor` bell on a face along its `facing` axis, a `single_wall`/`double_wall` bell on a face across it, a `ceiling` bell on any side (`BellBlock.isProperHit`); a chiseled bookshelf and a shelf only on their front; a lever and a button on any face. Of the faces turned toward the eye, the one turned most toward it is tried first; a stance from which none is met first is moved to one from which one is, and a press with none is `DW1179`. |
 | Effect `open-gate` | Fills gate anchor to air. | 0.1 |
 | Effect `close-gate{anchor}` | The physical dual of `open-gate`: fills the gate anchor's region with the block the anchor's prefab metadata declares (basalt boulder, iron bars), re-sealing an opened threshold into a wall. A gate anchor that declares no `block` is `DW0343`. Same anchor-existence check as `open-gate` (`DW0142`). Per-effect `requires_flags` like the other per-`@s` verbs. A seal is a wall the party walks back to and presses, and the press answers: the gate owes an answer trigger (`DW0429`) — a `use` trigger with `serves: {gate}` at a cell of its own block (the gate's own answer, boxed while sealed: the `close-gate` arms its box through `seal_arm_<anchor>`, the `open-gate` kills it), or a knocker beside it. Nothing else may hold a box inside the sealed region (`DW0422`). `Debug` is derived: nothing about an effect's rendering names a function. | 0.6 |
 | Effect `campaign-complete` | Sets `dw.campaign`; finale fanfare. `ending` (opt, spec-0025) NAMES this ending — there is no separate `endings` section, the set of endings is exactly the set named here, the same rule flags follow — so a stage-4 branch can declare which ending it runs to and `DW0482` can state *which* ending a branch reached rather than merely that something ended. It is an id, `ending/<kebab>` (`DW0110` at any nesting depth, spec-0108); one naming none is reported as `ending/<unnamed>`. Validation metadata: never emitted. The effect takes `when` like every verb, so several in one final scene with exclusive gates are several endings; what each reads, its aftermath and the worlds that reach it are `compiler::ending`'s ([`delvec/compiler/ending.md`](delvec/compiler/ending.md), `DW1029`, `DW1030`). | 0.1 / `ending` 0.8 / an id 0.46 |
@@ -3384,29 +3384,47 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   the release image's `org.opencontainers.image.revision` and
   `ca.stellarfeline.delvewright.campaign-commit` labels.
 - `<out>/critical-path.json`: the bot contract. `version` is the **campaign's DSL
-  version**; `format_version` is the **contract's own** version, `22`
+  version**; `format_version` is the **contract's own** version, `23`
   (`plan::CRITICAL_PATH_FORMAT_VERSION`) — bumped when what the harness is told
-  about proving the path changes, independently of the DSL. **A `when` step
-  carries `sets`** (format 22, spec-0148 §7.2): each block the party sets for
-  its condition, in clause order — `{cell, block, input, property, value,
-  hold, stand?}`, `input` one of `use`, `touch`, `shot`, `hold` `stays`,
-  `while` or `lapses=<ticks>`; a `use` or a `shot` names the `stand` the build
-  fixed for it (`nav::entry_stances`, keyed `<id>#set-<k>`: among the cells
-  the leg the route proof walks into the step reaches, in that leg's world,
-  and the walk region from every cell the path stands the party in where the
-  step has no such leg), except a lapsing value on a step with a place, made from the step's
-  own `stand`; a `touch` names none. **A step may be
-  `play`** (spec-0147 §9), in front of the `when` step it is for:
-  `{play, premise, for: {objective | trigger}, given, within, transport, steps,
-  then: {condition}, grant: {function, before, after}, pursuers}` — `given`,
-  `before` and `after` scoreboard terms as a `mock` step's, `transport` where the
-  party goes on from, and each of `steps` one input resolved (`do`, `granted`,
-  and as its kind takes them `stand`, `target` (`cell`, `area` with its `tile`,
-  or `body`), `item`, `for`, `aboard`, `held`, `all`, `yields`). The harness
-  grants a play whole until the bot performs plays: it asks the `given` terms,
-  moves to `transport`, hands each `yields` by `/give`, runs `grant.function`
-  between `before` and `after`, and records the play as granted, never as
-  performed (`harness/src/executor/play.ts`). **A step may be
+  about proving the path changes, independently of the DSL. **A step may be
+  `perform`** (format 23, spec-0150 §3, `plan::path::perform`, its page
+  [`delvec/compiler/plan/path/perform.md`](delvec/compiler/plan/path/perform.md)):
+  `{of, given, steps, passes, tries}` — a play's step (`of: {play, premise,
+  for}`, its `given` as scoreboard terms, one `{holds: [term], within}` oracle
+  over the term the engine keeps its `then` condition by, no `grant` and no
+  `transport`), and every walked step of a kind whose acts are inputs of the
+  alphabet (`of: {verb, id}`: a `reach`, an `interact`, a `trigger`, an
+  `expire`, a `when` with the rows of its condition, a `ride`, a `collect`
+  gathered by a use on a body), written at the index the walked step has, its
+  presses aimed from the stance the route proof's leg ends at, or, where a
+  click from there does not meet the target first, from the stance the click
+  question finds nearest it (`click::stance`), among the bodies and boxes the
+  engine stands where the story has them at that step
+  (`perform::story_moves`, `perform::standing_at`) — `DW1179` where the click
+  question finds none. Each of `steps` is an input of the
+  alphabet with `do`, `granted` and the keys its kind takes (`stand`, `target`
+  as `{cell}`, `{area, tile}` or `{body, kind, at, box}`, `item` with its
+  `match`, `for`, `aboard`, `held`, `all`, `yields` as `{item, count, give}`,
+  `aim` and `face`, `facing`, `medium` and `rate`, `vehicle_kind` and `body`);
+  `passes` holds `{complete}`, `{fired}`, `{expired, within}` or `{holds,
+  within}`; `tries` is 20 where the last input is a shot's draw and 1
+  elsewhere. A `perform` step keeps `census`, `cutscene_seconds`,
+  `en_route_cutscene_seconds`, `race_wait_ticks`, `keep_out`, `transport` and
+  `pursuers`. The build prints `perform binding (spec-0150 §9): …`, every
+  collapsed form named with its count. The kinds that stay are written as
+  before; the paragraphs below on `when`, `interact`, `reach`, `trigger`,
+  `expire`, `ride` and a gathered `collect` say what each walked step proves
+  and what its `perform` step is re-stated from, not a shape the file carries.
+  A `when` step's condition rows (spec-0148 §7.2) are those of
+  `{cell, block, input, property, value, hold, stand?}`, `input` one of `use`,
+  `touch`, `shot`, `hold` `stays`, `while` or `lapses=<ticks>`; a `use` or a
+  `shot` is made from the `stand` the build fixed for it
+  (`nav::entry_stances`, keyed `<id>#set-<k>`: among the cells the leg the
+  route proof walks into the step reaches, in that leg's world, and the walk
+  region from every cell the path stands the party in where the step has no
+  such leg), except a lapsing value on a step with a place, made from the
+  step's own `stand` and written last; a `touch` is the `go` into the place;
+  a row whose cell holds its value when the step comes owes nothing. **A step may be
   `when`** (format 19, spec-0145 §5.2; `trigger` format 20, §5.3): `{objective |
   trigger, items, hand, pos?, stand?, place?}`, naming exactly one of
   `objective` and `trigger` — a `when` objective's condition waited on, or a
@@ -3478,8 +3496,8 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   or waits for the rails to carry a cart the engine pushed at boarding; passes the ride when the server's rider
   stands within the landing tolerance of the last medium cell; leaves by the
   sneak input, passes when the server no longer seats it, and walks to `leave`.
-  The run report's `rides[]` carries each ride's vehicle, kind, medium cells, the
-  distance reported and the distance the server saw, the arrival and the leave.
+  At format 23 the ride is `perform` steps of the verb `ride` (spec-0150 §5),
+  and the run report states it under `inputs` and `verbs`; it has no `rides[]`.
   `rate` is 5 for a boat, 10.4 for a cart (the record §6), and
   `movement_speed × 43.17` for a mount. **A step may be
   `expire`** (format 7, spec-0133 §8): `{objective, wait_ticks, stand, pos, aboard?}` in a
@@ -3953,7 +3971,16 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   `objective`.
 - `<out>/validation/critical-path-waypoints.json`: the DW0311-proven per-leg route
   thinned to sparse waypoints (`from`/`to` = the `critical-path.json` step
-  positions; a waypoint at each corner/floor-height change **and the corridor commit
+  positions; at format 23 every stance a `perform` step walks to ends a leg, in
+  path order (spec-0150 §3, `nav::exported_legs`): a play's legs as its proof
+  routed them in place of the path's leg it replaces (none into a granted
+  `go`'s stance, where the bot puts the body by command, and none for a
+  granted act, which moves the body nowhere), each marked crouched or
+  not by the `sneak` the play holds (a crouched leg carries its `stand_ups` as
+  any sneak leg does); a press made from another cell than the end of its leg,
+  and a lapse waited short of it, with the leg into it and the leg out of it
+  routed to and from that stance; and a `when` step's row stances splitting the
+  leg into the step; a part no route walks is `DW0311`; a waypoint at each corner/floor-height change **and the corridor commit
   cell one step past each corner**: a wide-room→corridor corner is
   range-1-satisfiable from an off-route pocket beside it, so the post-corner cell
   gives the harness a close corridor-axis target for its stall-recovery). **No
@@ -4415,7 +4442,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   in one closure; working set before any walk: the stores' ring + the
   snapshot's pages + the lists' buffered pushes = T byte(s), the lists' largest
   chunk at most L byte(s) by its candidates; summaries at most: K face
-  label(s), C configuration(s); scratch: the stores' B byte(s), one region of
+  label(s), C configuration(s) over N judged path(s); scratch: the stores' B byte(s), one region of
   8192 per array alive at once, at most A — W section(s) of the whole, J of
   the judged copy, S written section(s) under the write sequence judge's 4
   stores, and R region section(s) per configuration; the reach graph's G
@@ -4431,8 +4458,15 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   stores (the cells the load leaves, kept; one replay's world, its read faces
   and a function's fall cells) over the sections a build write covers
   (`Reached::sections_written`, every height), and each configuration's own
-  arrays over the sections its region writes cover (`cost::region_sections`)
-  — a copy of a store shares every array it does not write. The premise
+  arrays over the sections its region writes cover (`cost::region_sections`,
+  over the region writes of every judged path) — a copy of a store shares
+  every array it does not write. The configurations are counted over every
+  path the proofs judge configurations on (`view::beat::judged_paths`: the
+  critical path, then each branch's own path a flow world plays): one per
+  step each path arrives at, summed (`summaries_at_most.judged_paths`,
+  `path_steps`) — a staged volume, a loop's slab or a frame that wakes at a
+  step is a configuration of its own with no region write — since the staged-volume proof (`DW0891`) holds the bytes of
+  every configuration of every judged path until it has judged them all. The premise
   variants and counterfactuals the proofs build beside the configurations
   (`reach graphs:`) are not counted, as the configurations figure declares;
   each owns at most the region sections it writes. Computed from the site
@@ -7078,25 +7112,47 @@ module's code.
 
 **A code is declared inside `dw_code!`, and nowhere else.** The macro
 (`delvewright_dsl::dw_code!`) expands to the constant as written —
-`pub const NAME: DwCode = DwCode::new("DWxxxx", ExitTier::…);`, or
-`pub const NAME: &str = "DWxxxx";` for a code of a verb with its own exit table
-(`prefab`, `schem`, `render`, the view arms) — and registers it in
+`pub const NAME: DwCode = DwCode::new("DWxxxx", ExitTier::…, Kind::…);`, or
+`pub const NAME: &str = bare("DWxxxx", Kind::…);` for a code of a verb with its own exit
+table (`prefab`, `schem`, `render`, the view arms) — and registers it in
 `delvewright_dsl::diagnostic::DECLARED`, a link-time distributed slice. There is
-no list beside the declarations. `delvec codes` prints the registry, sorted by
+no list beside the declarations, and no code without its kind.
+
+**A code declares one kind, and the kind alone says whether it refuses**
+(`delvewright_dsl::diagnostic::Kind`; spec-0151 §7). The macro resolves `Kind`,
+`Claim` and `Intent` itself, so a declaring module imports nothing for them.
+
+| Kind | It judges | Outcome |
+|---|---|---|
+| `Validity` | an input: malformed, unresolved, unknown to the pinned game, not buildable as written, or not licensed to ship | refuses |
+| `Danger` | content that acts on the server instead of the world, or reaches outside its own namespace | refuses |
+| `Engine` | the engine's own output, or a tool's check of itself | refuses |
+| `Protection` | harm a player cannot see or cannot avoid | refuses |
+| `Claim(Claim::…)` | a claim of ADR-0041 §1 (`Reachable`, `Performable`, `Attainable`, `Completable`, `Shut`, `Returnable`, `Protected`, `Told`, `Concealed`, `Present`), or `Declared` for an intent a field of a document states | refuses |
+| `Report(Intent::…)` | a property no document declared; `Intent::None` when no declaration can make it refuse, else the intent whose declaration does | reports |
+
+A code with two arms of different kinds is two codes. `Intent` is the closed
+vocabulary of intents (spec-0151 §8): each variant states one property in one
+family of craft (`Intent::family`, `Intent::property`), and `Intent::ALL` lists them.
+A diagnostic's severity is still chosen at each raising site; computing it from
+the kind is the next step of spec-0151, and the kinds are declared first so that
+step changes no code's meaning. `delvec codes` prints the registry, sorted by
 code, one JSON object per line:
 
 ```
-{"code":"DW0944","tier":"Build","subject":"Campaign","name":"PERCEPTION_SIGHT_UNDER_A_CAMERA","module":"delvewright_dsl::perception"}
-{"code":"DW0721","tier":null,"subject":null,"name":"DW_INPUT","module":"delvec::compiler::view::diag"}
+{"code":"DW0944","tier":"Build","kind":"report","intent":"shots-read","name":"PERCEPTION_SIGHT_UNDER_A_CAMERA","module":"delvewright_dsl::perception"}
+{"code":"DW0721","tier":null,"kind":"validity","name":"DW_INPUT","module":"delvec::compiler::view::diag"}
 ```
 
-with the count on stderr and exit 0. It is what the binary can print, which a
+with the count and the census by kind on stderr (`kinds: validity N, danger N, …`,
+computed from the registry) and exit 0. It is what the binary can print, which a
 scan of the binary's bytes is not: a code raised at one inlined site is written
 by immediate stores and never spelled contiguously. `check-dw-codes.py --delvec
 <binary>` holds the registry equal to the declarations its `CONST_RE` reads, by
-`(code, constant)` in both directions and by exit tier, so a constant declared
-outside the macro reds; `crates/delvec/tests/it/codes.rs` runs it against the
-binary cargo built.
+`(code, constant)` in both directions, by exit tier and by kind, so a constant
+declared outside the macro reds; `crates/delvec/tests/it/codes.rs` runs it against
+the binary cargo built, and holds the twelve protection codes and the three
+families of §7 to their kind.
 
 **Test-coverage gated** (CLAUDE.md Conventions). The same
 script also fails CI if any documented, landed code has no test asserting it —
@@ -7124,14 +7180,9 @@ message names it with an explicit "do NOT". Each row summarizes its code's
 *meaning*; the emitted message additionally carries the prescription. Gold
 standards: `DW0312`, `DW0210`/`DW0211`, `DW0304`, `DW0306`.
 
-**A run's lines are grouped, author-actionable first.** Every diagnostic
-declares whose state its verdict is about (`dsl::diagnostic::Subject`): the
-CAMPAIGN — every refusal, and every advisory that is a fact about the documents
-in front of the author — or the ENGINE, meaning a table that is still seeded or a
-standard nobody has calibrated, which reads the same on every campaign this
-engine compiles. `delvec` sorts on that before printing, into three labelled
-groups in this order: refusals, advisories about this campaign, notices about
-this engine. The sort is stable, so within a group each pass's own order
+**A run's lines are grouped, author-actionable first.** `delvec` sorts a run's
+diagnostics before printing, into two labelled groups in this order: refusals,
+then advisories. The sort is stable, so within a group each pass's own order
 survives, and it applies to `--json` as well, because a consumer reading the
 first line should get the actionable one for the same reason a person should.
 The run's binding counts follow all of it on stderr, under `-- what this run

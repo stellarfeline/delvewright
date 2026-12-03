@@ -1175,32 +1175,32 @@ pub fn install(c: &mut delvewright_dsl::Campaign) {
 delvewright_dsl::dw_code! {
     /// `DW1154` (spec-0145 §9): a clause that is not one test — two clauses, a
     /// modifier, a `run`, `if function` or `unless function`.
-    pub const DW_CLAUSE_NOT_ONE_TEST: DwCode = DwCode::new("DW1154", ExitTier::Build);
+    pub const DW_CLAUSE_NOT_ONE_TEST: DwCode = DwCode::new("DW1154", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1155` (spec-0145 §9): a `party` condition that reads an executor or a
     /// position (§2).
-    pub const DW_PARTY_CONDITION_READS_PLACE: DwCode = DwCode::new("DW1155", ExitTier::Build);
+    pub const DW_PARTY_CONDITION_READS_PLACE: DwCode = DwCode::new("DW1155", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1156` (spec-0145 §9): a declared condition nothing reads — no gate
     /// requires it, no `when` names it, no function reads it by name.
-    pub const DW_CONDITION_INERT: DwCode = DwCode::new("DW1156", ExitTier::Build);
+    pub const DW_CONDITION_INERT: DwCode = DwCode::new("DW1156", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1157` (spec-0145 §9): an objective that rests on a condition the
     /// engine cannot lean on — the gate arm: an objective whose gate requires a
     /// condition that is not story-only.
-    pub const DW_OBJECTIVE_ON_UNLEANED_CONDITION: DwCode = DwCode::new("DW1157", ExitTier::Build);
+    pub const DW_OBJECTIVE_ON_UNLEANED_CONDITION: DwCode = DwCode::new("DW1157", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1158` (spec-0145 §9): a flag read by a range other than `matches 1`,
     /// in a condition's `story` atom.
-    pub const DW_FLAG_READ_AS_NUMBER: DwCode = DwCode::new("DW1158", ExitTier::Build);
+    pub const DW_FLAG_READ_AS_NUMBER: DwCode = DwCode::new("DW1158", ExitTier::Build, Kind::Validity);
 }
 
 /// The stage a condition lives in.

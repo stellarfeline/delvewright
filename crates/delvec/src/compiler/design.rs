@@ -68,7 +68,7 @@ delvewright_dsl::dw_code! {
     /// Validation tier (exit 1). Its `ExitTier::Build` declaration is the ordinary
     /// one every validation diagnostic carries and says what it means: if this rule
     /// refuses with a build under way, it stops the build.
-    pub const DW_DESIGN_SKY: DwCode = DwCode::new("DW0890", ExitTier::Build);
+    pub const DW_DESIGN_SKY: DwCode = DwCode::new("DW0890", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -85,7 +85,7 @@ delvewright_dsl::dw_code! {
     /// It refuses at the build rather than at validation because every view command
     /// validates first, so a validation-tier refusal would refuse the quick
     /// frames of `delvec cameras`, the instrument that completes the record (spec-0070 §3).
-    pub const DW_DESIGN_ANSWERED: DwCode = DwCode::new("DW0900", ExitTier::Build);
+    pub const DW_DESIGN_ANSWERED: DwCode = DwCode::new("DW0900", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// One approved image found under `design/`.

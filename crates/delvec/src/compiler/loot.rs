@@ -25,13 +25,13 @@ use delvewright_dsl::holders::HolderFamily;
 use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
-    const DW_LOOT_NOT_A_CONTAINER: DwCode = DwCode::new("DW0431", ExitTier::Build);
+    const DW_LOOT_NOT_A_CONTAINER: DwCode = DwCode::new("DW0431", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// A `collect` objective adopts a container the assembled world does not have —
     /// or one too small for its fill (DSL v0.8).
-    const DW_COLLECT_NOT_A_CONTAINER: DwCode = DwCode::new("DW0438", ExitTier::Build);
+    const DW_COLLECT_NOT_A_CONTAINER: DwCode = DwCode::new("DW0438", ExitTier::Build, Kind::Validity);
 }
 
 /// The slot count of the container at a block state, or `None` when the block

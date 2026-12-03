@@ -53,7 +53,7 @@ use delvewright_dsl::{DwCode, ExitTier};
 
 delvewright_dsl::dw_code! {
     /// Stable code for the NPC location-continuity warning.
-    pub const DW_NPC_CONTINUITY: DwCode = DwCode::new("DW0351", ExitTier::Build);
+    pub const DW_NPC_CONTINUITY: DwCode = DwCode::new("DW0351", ExitTier::Build, Kind::Report(Intent::CastContinuity));
 }
 
 /// A tracked NPC's staged-location state while replaying the timeline.

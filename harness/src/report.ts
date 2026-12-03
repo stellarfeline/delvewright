@@ -144,7 +144,6 @@ export class RunReport {
   private readonly cases: DeathCase[] = [];
   private readonly muster: string[] = [];
   private readonly pulseStations: import("./pulse.ts").StationRecord[] = [];
-  private readonly rides: import("./executor/ride.ts").RideRecord[] = [];
   /** The arrival notice's verdict (spec-0105 §5.3), when the build wrote a ledger. */
   private containerNotice: import("./containers.ts").NoticeVerdict | null = null;
   private readonly shotSubjects: import("./shot-subjects.ts").BodyRecord[] = [];
@@ -155,9 +154,9 @@ export class RunReport {
   /** spec-0108 §6.3: what the bot read of the world the ending left. */
   private aftermath: import("./aftermath.ts").AftermathResult[] | undefined;
   private mocks: import("./mock.ts").MockResult[] = [];
-  private plays: import("./play.ts").PlayResult[] = [];
+  /** spec-0150 §6: the inputs, verbs and plays the path's perform steps made. */
+  private performance: import("./performance.ts").PerformanceSections | undefined;
   private censuses: import("./census.ts").CensusResult[] = [];
-  private shots: { trigger: string; arrows: number }[] = [];
   private branchTier: string | undefined;
   private drivenBranch: string | undefined;
   /** Every walk into a lethal volume, and what the stage examined. */
@@ -250,22 +249,17 @@ export class RunReport {
   }
 
   /**
-   * Record every play the run was granted whole (spec-0147 §9). The report
-   * states the count granted and the count performed — which is zero, in this
-   * format, whatever the count granted: a granted play is never read as a pass
-   * of its premise.
+   * Record what the path's perform steps made (spec-0150 §6): the run report
+   * states `inputs`, `verbs` and `plays` on every run, zeroes included, and no
+   * key of it says granted for a whole play.
    */
-  recordPlays(results: readonly import("./play.ts").PlayResult[]): void {
-    this.plays = [...results];
+  recordPerformance(sections: import("./performance.ts").PerformanceSections): void {
+    this.performance = sections;
   }
 
-  /** spec-0134 §1/§2: the censuses performed and the shots that landed. */
-  recordSmallSurfaces(
-    censuses: readonly import("./census.ts").CensusResult[],
-    shots: readonly { trigger: string; arrows: number }[],
-  ): void {
+  /** spec-0134 §1: the censuses performed. */
+  recordSmallSurfaces(censuses: readonly import("./census.ts").CensusResult[]): void {
     this.censuses = [...censuses];
-    this.shots = [...shots];
   }
 
   recordAftermath(results: readonly import("./aftermath.ts").AftermathResult[]): void {
@@ -300,10 +294,6 @@ export class RunReport {
     this.shotSubjects.push(...rows);
   }
 
-  /** Every ride step's verdicts (spec-0135 §6). */
-  recordRides(rows: readonly import("./executor/ride.ts").RideRecord[]): void {
-    this.rides.push(...rows);
-  }
 
   /** What every pulse station heard (spec-0102 §5.3). */
   recordPulseStations(stations: readonly import("./pulse.ts").StationRecord[]): void {
@@ -563,30 +553,16 @@ export class RunReport {
               })),
             },
           };
-    // spec-0147 §9: always stated, zero included — a run that granted no play
-    // says so, and a run that granted one never says it performed one.
-    const plays = {
-      plays: {
-        granted: this.plays.length,
-        performed: 0,
-        rows: this.plays.map((p) => ({
-          play: p.play,
-          premise: p.premise,
-          for: p.for,
-          granted: p.granted,
-          performed: p.performed,
-          steps: p.steps,
-          granted_steps: p.grantedSteps,
-          handed: [...p.handed],
-          bare: [...p.bare],
-          passed: p.passed,
-          detail: p.detail,
-        })),
-      },
+    // spec-0150 §6: always stated, zero included — a run that reached no
+    // perform step still says what its path holds.
+    const empty = { steps: 0, by_kind: {}, performed: 0, received: 0, sent: 0, granted: 0, failed: 0, not_made: 0 };
+    const performed = {
+      inputs: this.performance?.inputs ?? empty,
+      verbs: this.performance?.verbs ?? { performed: 0, failed: 0, on_path: 0, by_verb: {} },
+      plays: this.performance?.plays ?? { on_path: 0, performed: 0, failed: 0, rows: [] },
     };
     // spec-0134 §1/§2: present only when the path performed one.
     const counted = this.censuses.length === 0 ? {} : { census: this.censuses };
-    const shot = this.shots.length === 0 ? {} : { shots: this.shots };
     const party = this.party === undefined ? {} : { party: this.party };
     return {
       version: 1,
@@ -594,9 +570,8 @@ export class RunReport {
       ...branches,
       ...aftermath,
       ...mocked,
-      ...plays,
+      ...performed,
       ...counted,
-      ...shot,
       ...party,
       // The difficulty the run was verified AT: spec-0023 §3 proves orchestration
       // end-to-end at the SHIPPED difficulty, so the number it ran under belongs
@@ -983,21 +958,6 @@ export class RunReport {
       // Every pulse station the walk stood at (spec-0102 §5.3), with the beats
       // it heard; empty for a build that declares no pulse or stations none.
       pulse_stations: this.pulseStations.map((s) => ({ ...s, cell: [...s.cell] })),
-      // Every ride (spec-0135 §6): the vehicle, its kind, the medium, the
-      // distance reported and the distance the server saw, where the rider
-      // arrived and the cell left at; empty for a path that rides nothing.
-      rides: this.rides.map((r) => ({
-        vehicle: r.vehicle,
-        kind: r.kind,
-        medium_cells: r.mediumCells,
-        reported: r.reported,
-        server_seen: r.serverSeen,
-        seat: r.seat === null ? null : [...r.seat],
-        leave: [...r.leave],
-        left: r.left,
-        passed: r.passed,
-        ...(r.why === undefined ? {} : { why: r.why }),
-      })),
       // The arrival notice (spec-0105 §5.3): its verdict and the sound packet
       // as it arrived — name and position — or null when no ledger was read or
       // no class was selected.

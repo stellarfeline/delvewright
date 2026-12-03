@@ -855,7 +855,7 @@ delvewright_dsl::dw_code! {
     /// line that places its actor can have fired on that path — the despawn
     /// removes nothing, and a body that arrives after it stays. Names the
     /// actor, the line, the step and the first step an arrival can come.
-    pub const DW_DESPAWN_BEFORE_ARRIVAL: DwCode = DwCode::new("DW1140", ExitTier::Build);
+    pub const DW_DESPAWN_BEFORE_ARRIVAL: DwCode = DwCode::new("DW1140", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 /// Whether some body of an actor with these arrivals can stand by the

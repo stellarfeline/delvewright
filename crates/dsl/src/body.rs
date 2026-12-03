@@ -770,7 +770,7 @@ crate::dw_code! {
     /// validation tier (exit 1). Prescription: remove the declaration — a body whose
     /// route crosses water is governed by the flooded-cell rules already, and
     /// the derived aquatic class still reaches the binding ledger.
-    pub const TRAVERSAL_UNPROVABLE: DwCode = DwCode::new("DW0455", ExitTier::Build);
+    pub const TRAVERSAL_UNPROVABLE: DwCode = DwCode::new("DW0455", ExitTier::Build, Kind::Validity);
 }
 
 /// DSL v0.11 (spec-0034): a declared locomotion the engine cannot hold the body
@@ -818,7 +818,7 @@ crate::dw_code! {
     /// name a class the creator writes at stage 3, exactly as `DW0197` judges a
     /// stage-2 body against stage 5. Prescription: name a declared class, or
     /// watch `"nearest"`.
-    pub const WATCH_CLASS_UNDECLARED: DwCode = DwCode::new("DW0996", ExitTier::Build);
+    pub const WATCH_CLASS_UNDECLARED: DwCode = DwCode::new("DW0996", ExitTier::Build, Kind::Validity);
 }
 
 /// spec-0101: a watch that names a class stage 3 does not declare is refused
@@ -871,7 +871,7 @@ crate::dw_code! {
     /// `strike-npc` trigger already rides (the blow is the trigger's). An inert
     /// declaration is refused, never ignored. Read off the declaration alone,
     /// so it is raised at validation (exit 1).
-    pub const BODY_ANSWER_UNSHOWABLE: DwCode = DwCode::new("DW1056", ExitTier::Build);
+    pub const BODY_ANSWER_UNSHOWABLE: DwCode = DwCode::new("DW1056", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// spec-0119: a body's `answers` names no line it cannot show (`DW1056`).

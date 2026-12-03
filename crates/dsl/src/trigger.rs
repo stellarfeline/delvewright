@@ -573,21 +573,21 @@ use std::collections::{BTreeMap, BTreeSet};
 crate::dw_code! {
     /// (v0.4) An environment trigger id is malformed (`DW0110`-style) or
     /// duplicated within the stage-5 `triggers` namespace.
-    pub const TRIGGER_INVALID: DwCode = DwCode::new("DW0194", ExitTier::Build);
+    pub const TRIGGER_INVALID: DwCode = DwCode::new("DW0194", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (spec-0134 §2) A `shot` trigger with no `prop`, or a prop that is not
     /// `minecraft:target` — the game records a shot on no other block — or one
     /// before which no path puts a bow or a crossbow and arrows in a hand.
-    pub const SHOT_UNTARGETED: DwCode = DwCode::new("DW1090", ExitTier::Build);
+    pub const SHOT_UNTARGETED: DwCode = DwCode::new("DW1090", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (spec-0134 §3) A `use-item` trigger naming an item the pinned game never
     /// reports in use — one whose use duration is zero, read from the table
     /// `tools/maintenance/extract-item-use-duration.py` writes from the jar.
-    pub const USE_ITEM_NEVER_USED: DwCode = DwCode::new("DW1092", ExitTier::Build);
+    pub const USE_ITEM_NEVER_USED: DwCode = DwCode::new("DW1092", ExitTier::Build, Kind::Validity);
 }
 
 /// The pinned game's use duration of an item, in ticks: the vendored table
@@ -614,7 +614,7 @@ crate::dw_code! {
     /// are exempt: a left-click has no dialogue meaning, so the compiler rides
     /// the trigger's tag on the NPC's own hitbox instead of summoning a second
     /// one. Validation-tier (exit 1).
-    pub const USE_TRIGGER_ON_NPC: DwCode = DwCode::new("DW0350", ExitTier::Build);
+    pub const USE_TRIGGER_ON_NPC: DwCode = DwCode::new("DW0350", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 crate::dw_code! {
@@ -631,7 +631,7 @@ crate::dw_code! {
     /// no carrier entity, so no criterion names its player. Approximating it
     /// (assuming the nearest player) is the downstream folklore CLAUDE.md's
     /// no-hack rule excludes, so the capability is refused rather than faked.
-    pub const TRIGGER_AUDIENCE_UNATTRIBUTABLE: DwCode = DwCode::new("DW0427", ExitTier::Build);
+    pub const TRIGGER_AUDIENCE_UNATTRIBUTABLE: DwCode = DwCode::new("DW0427", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -641,7 +641,7 @@ crate::dw_code! {
     /// triggers sharing an id would share one `dw_trig_…` tag and one emitted
     /// function, so one of them would silently disappear. Reserving the prefix
     /// makes the collision impossible by construction instead of improbable.
-    pub const TRIGGER_ID_RESERVED: DwCode = DwCode::new("DW0428", ExitTier::Build);
+    pub const TRIGGER_ID_RESERVED: DwCode = DwCode::new("DW0428", ExitTier::Build, Kind::Validity);
 }
 
 /// `DW0427`/`DW0428`: the two ways a trigger's **press answer** surface can be
@@ -1154,7 +1154,7 @@ crate::dw_code! {
     /// nothing and says nothing. Also the silent block: `release` on a block the
     /// game reports no press of, which would leave scenery where a pressable
     /// stood. The engine never writes the words.
-    pub const PRESS_SILENT: DwCode = DwCode::new("DW1051", ExitTier::Build);
+    pub const PRESS_SILENT: DwCode = DwCode::new("DW1051", ExitTier::Build, Kind::Report(Intent::PressesAnswer));
 }
 
 crate::dw_code! {
@@ -1168,7 +1168,7 @@ crate::dw_code! {
     /// actor (a shot, an item raised, a `when` that names its member);
     /// `serves: {gate}` naming an anchor nothing seals; `prop` on a gate's own
     /// answer. An inert declaration is refused, never ignored.
-    pub const PRESS_ANSWER_INERT: DwCode = DwCode::new("DW1052", ExitTier::Build);
+    pub const PRESS_ANSWER_INERT: DwCode = DwCode::new("DW1052", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -1179,7 +1179,7 @@ crate::dw_code! {
     /// door named by its upper half, or a trigger anchored at a gate **region**
     /// (many cells; anchor it at the door's cell, where the gate's block is its
     /// body).
-    pub const PRESS_TARGET_UNREAL: DwCode = DwCode::new("DW1059", ExitTier::Build);
+    pub const PRESS_TARGET_UNREAL: DwCode = DwCode::new("DW1059", ExitTier::Build, Kind::Validity);
 }
 
 /// **How a block is pressed** (spec-0117 §3a), read from the pinned game's own

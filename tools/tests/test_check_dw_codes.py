@@ -543,47 +543,73 @@ def test_the_qualifier_is_not_applied_to_an_unambiguous_name(gate):
 def _registry(gate, crate: str, body: str):
     _rs(gate, crate, "codes.rs", body)
     tiers, _unreadable = gate.declared_tiers()
-    return gate.declared_constants(), tiers
+    return gate.declared_constants(), tiers, gate.declared_kinds()[0]
 
 
 DECLS = (
     'delvewright_dsl::dw_code! {\n'
-    '    pub const A: DwCode = DwCode::new("DW0901", ExitTier::Build);\n'
+    '    pub const A: DwCode = DwCode::new("DW0901", ExitTier::Build, Kind::Claim(Claim::Declared));\n'
     '}\n'
     'delvewright_dsl::dw_code! {\n'
-    '    pub const B: &str = "DW0902";\n'
+    '    pub const B: &str = bare("DW0902", Kind::Report(Intent::PlayInLight));\n'
     '}\n'
 )
 ROWS = [
-    {"code": "DW0901", "tier": "Build", "subject": "Campaign", "name": "A", "module": "m"},
-    {"code": "DW0902", "tier": None, "subject": None, "name": "B", "module": "m"},
+    {"code": "DW0901", "tier": "Build", "kind": "claim", "claim": "declared", "name": "A", "module": "m"},
+    {"code": "DW0902", "tier": None, "kind": "report", "intent": "play-in-light", "name": "B", "module": "m"},
 ]
 
 
 def test_a_registry_equal_to_the_declarations_is_green(gate):
-    constants, tiers = _registry(gate, "delvec", DECLS)
-    assert gate.registry_errors(ROWS, constants, tiers) == []
+    constants, tiers, kinds = _registry(gate, "delvec", DECLS)
+    assert gate.registry_errors(ROWS, constants, tiers, kinds) == []
+    assert kinds == {
+        "DW0901": ("claim", "declared", None),
+        "DW0902": ("report", None, "play-in-light"),
+    }
 
 
 def test_a_declaration_the_registry_dropped_reds(gate):
     """A code written outside `dw_code!` is declared and never registered."""
-    constants, tiers = _registry(gate, "delvec", DECLS)
-    errors = gate.registry_errors(ROWS[1:], constants, tiers)
+    constants, tiers, kinds = _registry(gate, "delvec", DECLS)
+    errors = gate.registry_errors(ROWS[1:], constants, tiers, kinds)
     assert any("ABSENT from `delvec codes`" in e and "DW0901 (A)" in e for e in errors), errors
 
 
 def test_a_registered_code_no_declaration_spells_reds(gate):
-    constants, tiers = _registry(gate, "delvec", DECLS)
-    extra = ROWS + [{"code": "DW0903", "tier": "Build", "subject": "Campaign", "name": "C", "module": "m"}]
-    errors = gate.registry_errors(extra, constants, tiers)
+    constants, tiers, kinds = _registry(gate, "delvec", DECLS)
+    extra = ROWS + [{"code": "DW0903", "tier": "Build", "kind": "validity", "name": "C", "module": "m"}]
+    errors = gate.registry_errors(extra, constants, tiers, kinds)
     assert any("DW0903 (C)" in e for e in errors), errors
 
 
 def test_a_tier_the_registry_disagrees_on_reds(gate):
-    constants, tiers = _registry(gate, "delvec", DECLS)
+    constants, tiers, kinds = _registry(gate, "delvec", DECLS)
     rows = [dict(ROWS[0], tier="Analysis"), ROWS[1]]
-    errors = gate.registry_errors(rows, constants, tiers)
+    errors = gate.registry_errors(rows, constants, tiers, kinds)
     assert any("DW0901 (A) is tier Analysis" in e for e in errors), errors
+
+
+def test_a_kind_the_registry_disagrees_on_reds(gate):
+    """The kind a declaration spells and the kind the binary registers are one
+    fact read twice; a difference in the kind, the claim or the intent reds."""
+    constants, tiers, kinds = _registry(gate, "delvec", DECLS)
+    for changed in (
+        dict(ROWS[0], kind="validity", claim=None),
+        dict(ROWS[0], claim="Reachable"),
+        dict(ROWS[1], intent="shots-read"),
+    ):
+        rows = [changed if changed["code"] == r["code"] else r for r in ROWS]
+        errors = gate.registry_errors(rows, constants, tiers, kinds)
+        assert any(changed["code"] in e and "kind" in e for e in errors), (changed, errors)
+
+
+def test_a_declaration_with_no_readable_kind_reds(gate):
+    """A code the registry lists and the source reading cannot read a kind off
+    is a finding, never an absence."""
+    constants, tiers, _kinds = _registry(gate, "delvec", DECLS)
+    errors = gate.registry_errors(ROWS, constants, tiers, {})
+    assert any("declares no kind" in e for e in errors), errors
 
 
 STAGING_GATE = pathlib.Path(__file__).resolve().parents[1] / "creator" / "staging-gate.py"

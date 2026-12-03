@@ -14,20 +14,20 @@ use crate::compiler::nav::{Footprint, entity_footprint, player_eye_over};
 delvewright_dsl::dw_code! {
     /// `DW1097` (spec-0135 §8): **a vehicle seated outside its medium** — a boat
     /// on a floor, a cart off a rail, a mount in water or in a wall. Build tier.
-    pub const DW_VEHICLE_OUT_OF_MEDIUM: DwCode = DwCode::new("DW1097", ExitTier::Build);
+    pub const DW_VEHICLE_OUT_OF_MEDIUM: DwCode = DwCode::new("DW1097", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW1098` (spec-0135 §8): **a medium cell the vehicle reaches from which
     /// no leaving cell reaches the proven walk region** — a rider who leaves
     /// there is stranded. Build tier.
-    pub const DW_VEHICLE_STRANDS: DwCode = DwCode::new("DW1098", ExitTier::Build);
+    pub const DW_VEHICLE_STRANDS: DwCode = DwCode::new("DW1098", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 delvewright_dsl::dw_code! {
     /// `DW1099` (spec-0135 §8): **a vehicle nobody can board, or that cannot
     /// carry the party** — a mark outside its `bounds`; no boarding cell; or a
     /// ride leg no walk crosses whose boardable seats are fewer than four.
     /// Build tier.
-    pub const DW_VEHICLE_UNBOARDABLE: DwCode = DwCode::new("DW1099", ExitTier::Build);
+    pub const DW_VEHICLE_UNBOARDABLE: DwCode = DwCode::new("DW1099", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 delvewright_dsl::dw_code! {
@@ -35,7 +35,7 @@ delvewright_dsl::dw_code! {
     /// where its rider left it** (`left: where-left`), with no `seat-vehicle`
     /// the path fires between the two rides — every proof of a ride starts at
     /// the mark, and the body is wherever the last ride left it. Build tier.
-    pub const DW_VEHICLE_LEFT_ELSEWHERE: DwCode = DwCode::new("DW1107", ExitTier::Build);
+    pub const DW_VEHICLE_LEFT_ELSEWHERE: DwCode = DwCode::new("DW1107", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 /// The party a required ride carries: the engine never proves a party split.
@@ -172,6 +172,26 @@ impl VehiclePlan {
             rest + player_eye_over(&self.entity),
             f64::from(m[2]) + 0.5,
         ])
+    }
+
+    /// **The box the vehicle's body stands in at medium cell `m`** (spec-0150
+    /// §3: the box a `mount`'s click is aimed at): its width and height
+    /// (`nav::entity_dims`) centred on the cell, rising from where it rests —
+    /// a boat where the record rests it over its water cell's floor (§5,
+    /// [`boat_rest_y`]), a mount on the floor the model gives the cell, a
+    /// cart on its rail cell's floor.
+    pub fn body_box(&self, world: &World, m: [i32; 3]) -> crate::compiler::nav::BodyBox {
+        let (w, h) = crate::compiler::nav::entity_dims(&self.entity);
+        let rest = match self.kind {
+            VehicleKind::Boat => boat_rest_y(m[1]),
+            VehicleKind::Mount => world.feet_y(m),
+            VehicleKind::Minecart => f64::from(m[1]),
+        };
+        let (x, z) = (f64::from(m[0]) + 0.5, f64::from(m[2]) + 0.5);
+        crate::compiler::nav::BodyBox {
+            lo: [x - w / 2.0, rest, z - w / 2.0],
+            hi: [x + w / 2.0, rest + h, z + w / 2.0],
+        }
     }
 
     /// **The highest a seated rider's eye can be** with the vehicle at medium

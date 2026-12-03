@@ -30,7 +30,7 @@ delvewright_dsl::dw_code! {
     /// or an eye in the reach sees it, and its `gating` names no `learned`:
     /// nothing says how the player is to learn the way is shut, so nothing can
     /// be confirmed.
-    pub const DW_SHUT_WAY_UNLEARNED: DwCode = DwCode::new("DW1053", ExitTier::Build);
+    pub const DW_SHUT_WAY_UNLEARNED: DwCode = DwCode::new("DW1053", ExitTier::Build, Kind::Claim(Claim::Told));
 }
 delvewright_dsl::dw_code! {
     /// `DW1054`: **a declaration the world does not confirm** (spec-0118 §6.2):
@@ -38,9 +38,15 @@ delvewright_dsl::dw_code! {
     /// bar; `told`, but no `use` trigger serves the seam; `rewarded`, but no
     /// pickup, interaction or fight stands on the branch's ground; `hidden`,
     /// but an eye in the reach sees the way or its far side, or the beat that
-    /// opens it carries no shot of its seam. As a warning, a word on a
-    /// connection never met shut in any judged configuration (§6.3).
-    pub const DW_SHUT_WAY_UNCONFIRMED: DwCode = DwCode::new("DW1054", ExitTier::Build);
+    /// opens it carries no shot of its seam. A word on a connection never met shut
+    /// is [`DW_SHUT_WAY_UNMET`].
+    pub const DW_SHUT_WAY_UNCONFIRMED: DwCode = DwCode::new("DW1054", ExitTier::Build, Kind::Claim(Claim::Told));
+}
+delvewright_dsl::dw_code! {
+    /// A word on a connection never met shut in any judged configuration (§6.3):
+    /// counted and named, never refused (a warning). A word the world does not confirm
+    /// refuses under `DW1054`.
+    pub const DW_SHUT_WAY_UNMET: DwCode = DwCode::new("DW1193", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// How many failing connections a refusal names before summarising the rest.
@@ -404,7 +410,7 @@ impl ShutWayBinding {
     /// The ledger `validation/shut-ways.json` carries.
     pub fn to_json(&self) -> serde_json::Value {
         serde_json::json!({
-            "codes": [DW_SHUT_WAY_UNLEARNED.id(), DW_SHUT_WAY_UNCONFIRMED.id()],
+            "codes": [DW_SHUT_WAY_UNLEARNED.id(), DW_SHUT_WAY_UNCONFIRMED.id(), DW_SHUT_WAY_UNMET.id()],
             "line": self.line(),
             "gated": self.gated,
             "resolved": self.resolved,
@@ -437,7 +443,7 @@ impl ShutWayBinding {
             .iter()
             .map(|edge| {
                 delvewright_dsl::Diagnostic::warning(
-                    DW_SHUT_WAY_UNCONFIRMED,
+                    DW_SHUT_WAY_UNMET,
                     "build",
                     "shut-way binding",
                     format!(
@@ -2597,7 +2603,7 @@ mod learned_tests {
         );
         let warnings = b.findings();
         assert_eq!(warnings.len(), 1);
-        assert_eq!(warnings[0].code, "DW1054");
+        assert_eq!(warnings[0].code, "DW1193");
         assert!(
             b.line().contains("1 declared and never met shut"),
             "{}",
@@ -3204,7 +3210,7 @@ mod learned_tests {
         assert_eq!((b.inert, b.hidden_ways), (1, 0), "{}", b.line());
         let w = b.findings();
         assert_eq!(w.len(), 1);
-        assert_eq!(w[0].code, "DW1054");
+        assert_eq!(w[0].code, "DW1193");
     }
 
     /// A small deterministic generator (ADR-0006): no RNG crate, a fixed LCG.
@@ -3534,5 +3540,30 @@ mod learned_tests {
             culled > 0 && seen > 0,
             "bound: {culled} culled, {seen} seen of {pairs} pair(s)"
         );
+    }
+}
+
+#[cfg(test)]
+mod unmet_word_tests {
+    use super::*;
+
+    /// A word on a connection never met shut is the `DW1193` warning, one per
+    /// connection, naming it; a refusal of an unconfirmed word is `DW1054`.
+    #[test]
+    fn a_word_on_a_way_never_met_shut_is_the_dw1193_warning() {
+        let binding = ShutWayBinding {
+            inert_ways: vec!["edge/a".to_string(), "edge/b".to_string()],
+            ..ShutWayBinding::default()
+        };
+        let f = binding.findings();
+        assert_eq!(f.len(), 2);
+        assert!(f.iter().all(|d| d.code == "DW1193"));
+        assert!(
+            f.iter()
+                .all(|d| d.severity == delvewright_dsl::Severity::Warning)
+        );
+        assert!(f[0].message.contains("edge/a"), "{}", f[0].message);
+        assert_eq!(DW_SHUT_WAY_UNCONFIRMED.id(), "DW1054");
+        assert!(ShutWayBinding::default().findings().is_empty());
     }
 }

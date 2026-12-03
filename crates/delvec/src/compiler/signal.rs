@@ -66,7 +66,7 @@ delvewright_dsl::dw_code! {
     /// one stands one step sideways and one up or down from the other. Raised
     /// over the assembled world at the build and over a piece's own blocks at
     /// every door a piece enters by. Build tier.
-    pub const DW_SIGNAL: DwCode = DwCode::new("DW1047", ExitTier::Build);
+    pub const DW_SIGNAL: DwCode = DwCode::new("DW1047", ExitTier::Build, Kind::Validity);
 }
 
 /// One shut gate: its anchor, and the cells its block stands in.

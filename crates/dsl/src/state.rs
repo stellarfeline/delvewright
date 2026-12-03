@@ -319,7 +319,7 @@ crate::dw_code! {
     /// screen). One rule about what the slot can draw, two ways to ask for what
     /// it cannot — the `DW0520` shape. Validation-tier (exit 1). Prescription:
     /// keep one `display`, or give the datum a `name`.
-    pub const STATE_DISPLAY_UNDRAWABLE: DwCode = DwCode::new("DW0919", ExitTier::Build);
+    pub const STATE_DISPLAY_UNDRAWABLE: DwCode = DwCode::new("DW0919", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -334,7 +334,7 @@ crate::dw_code! {
     /// rounds. Validation-tier (exit 1). Prescription: write the datum somewhere
     /// (`set-state`/`add-state`/`clear-state`), or drop the comparison and say
     /// what you meant unconditionally.
-    pub const STATE_NEVER_WRITTEN: DwCode = DwCode::new("DW0501", ExitTier::Build);
+    pub const STATE_NEVER_WRITTEN: DwCode = DwCode::new("DW0501", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -345,7 +345,7 @@ crate::dw_code! {
     /// datum with no reader is bookkeeping no player can ever observe.
     /// Validation-tier (exit 1). Prescription: gate something on it with
     /// `requires_state`, or delete the declaration and its writes.
-    pub const STATE_NEVER_READ: DwCode = DwCode::new("DW0502", ExitTier::Build);
+    pub const STATE_NEVER_READ: DwCode = DwCode::new("DW0502", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -362,14 +362,14 @@ crate::dw_code! {
     /// the datum `party`-scoped if the whole party shares it, or move the
     /// read/write onto a site a player drives (a dialogue option, a cast
     /// placement, an effect on a beat a player completes).
-    pub const STATE_SCOPE_UNREACHABLE: DwCode = DwCode::new("DW0503", ExitTier::Build);
+    pub const STATE_SCOPE_UNREACHABLE: DwCode = DwCode::new("DW0503", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (spec-0134 §1) A counted datum is derived — the census writes it — so
     /// an author's `set-state`/`add-state`/`clear-state` naming one, or a
     /// `player` scope on one, is refused.
-    pub const STATE_CENSUS: DwCode = DwCode::new("DW1088", ExitTier::Build);
+    pub const STATE_CENSUS: DwCode = DwCode::new("DW1088", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -391,7 +391,7 @@ crate::dw_code! {
     ///
     /// Warning-tier (exit 0). Prescription: move the gated effect ahead of the
     /// write, or gate it on something the bundle does not itself change.
-    pub const STATE_READ_AFTER_WRITE: DwCode = DwCode::new("DW0527", ExitTier::Build);
+    pub const STATE_READ_AFTER_WRITE: DwCode = DwCode::new("DW0527", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -406,7 +406,7 @@ crate::dw_code! {
     /// of the gate, never of the verb that first needed the question answered.
     ///
     /// Error tier, validation (exit 1).
-    pub const GATE_NEVER_OPENS: DwCode = DwCode::new("DW0847", ExitTier::Build);
+    pub const GATE_NEVER_OPENS: DwCode = DwCode::new("DW0847", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 /// DSL v0.10 runtime-state checks (spec-0031): every reference resolves, every

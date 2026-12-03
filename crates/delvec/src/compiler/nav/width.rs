@@ -69,7 +69,7 @@ delvewright_dsl::dw_code! {
     /// the stand-in's own blocks, an engine-seated object or a runtime write —
     /// in some state its cells can take, while other columns of the same
     /// station stay clear. Nothing excuses it. Build tier.
-    pub const DW_WAY_NARROWED: DwCode = DwCode::new("DW1057", ExitTier::Build);
+    pub const DW_WAY_NARROWED: DwCode = DwCode::new("DW1057", ExitTier::Build, Kind::Report(Intent::WaysFullWidth));
 }
 
 delvewright_dsl::dw_code! {
@@ -78,7 +78,7 @@ delvewright_dsl::dw_code! {
     /// side open in the plan and walled in the piece, a hedge along the whole
     /// ring, or an open side at the region's edge with nothing beyond it.
     /// Build tier.
-    pub const DW_OPEN_SIDE_SHUT: DwCode = DwCode::new("DW1065", ExitTier::Build);
+    pub const DW_OPEN_SIDE_SHUT: DwCode = DwCode::new("DW1065", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// An inclusive region of world cells.

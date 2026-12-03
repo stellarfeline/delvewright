@@ -83,7 +83,7 @@ delvewright_dsl::dw_code! {
     ///   cell below where a player's head would already have been refused — a
     ///   warden, an iron golem or a ravager under a volume that floats two courses
     ///   above the floor. One rule, one code, and the prescription branches.
-    pub const DW_LETHAL_RESPAWN_SEAT: DwCode = DwCode::new("DW0511", ExitTier::Build);
+    pub const DW_LETHAL_RESPAWN_SEAT: DwCode = DwCode::new("DW0511", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 /// The binding ledger for the lethal-volume proofs.
@@ -163,6 +163,10 @@ impl LethalGate {
 /// is declared: the document arm lives in `dsl::validate`, so a second constant
 /// here would be one number for two rules.
 pub const DW_LETHAL_INVISIBLE: DwCode = delvewright_dsl::lethal::LETHAL_INVISIBLE;
+
+/// `DW1196`: a volume no body the engine models can be caught by — the
+/// zero-binding notice of the visibility proof, declared with `DW0891`.
+pub const DW_LETHAL_UNBOUND: DwCode = delvewright_dsl::lethal::LETHAL_UNBOUND;
 
 /// What `DW0891` examined for one volume in one configuration (spec-0062 §5,
 /// spec-0088 §5) — one row of the ledger per (volume, configuration) pair.
@@ -395,7 +399,7 @@ impl DangerVisibility {
                     )
                 };
                 delvewright_dsl::Diagnostic::warning(
-                    DW_LETHAL_INVISIBLE,
+                    DW_LETHAL_UNBOUND,
                     "build",
                     "danger-visibility binding",
                     format!(
@@ -457,7 +461,7 @@ delvewright_dsl::dw_code! {
     /// the ladder cannot exercise it, the bot's death loop will find it shut, and
     /// only its may-be-live configurations were judged for visibility — so the
     /// build says so.
-    pub const DW_LETHAL_STAGE_UNMET: DwCode = DwCode::new("DW0954", ExitTier::Build);
+    pub const DW_LETHAL_STAGE_UNMET: DwCode = DwCode::new("DW0954", ExitTier::Build, Kind::Report(Intent::StagedThingsMet));
 }
 
 /// Does the block under or in `cell` show one of `shown_by`?
@@ -712,42 +716,16 @@ pub fn check_danger_is_visible(
     // (path label, per step: (configuration, liveness)), the critical path first.
     let mut paths: Vec<(String, PathSteps)> = Vec::new();
     let ancestor = |g: usize, s: usize| plan.gate_fired_before(g, s);
+    // The paths are the one enumeration the stated cost counts
+    // (`view::beat::judged_paths`); a branch whose path cannot be built is
+    // refused by the branch proofs, with its own message, and has no
+    // configurations here.
     if staged_any {
-        paths.push((
-            "the critical path".to_string(),
-            crate::compiler::nav::configurations_along(
-                world,
-                &plan.region_events,
-                &ancestor,
-                plan.critical_path.len(),
-                &mut configs,
-            ),
-        ));
-        let realized = crate::compiler::branch::realize(plan.campaign);
-        if !realized.is_empty() {
-            let flow = crate::compiler::flow::Flow::new(plan.campaign);
-            for r in &realized {
-                let Some(widx) = r.world else { continue };
-                // A branch whose path cannot be built is refused by the branch
-                // proofs, with its own message; it has no configurations here.
-                let Ok(cp) = plan.branch_critical_path(&flow, &flow.story_playthrough(widx)) else {
-                    continue;
-                };
-                let (events, ancestors) = plan.branch_gate_model(&cp);
-                let anc = |g: usize, s: usize| {
-                    g == 0 || ancestors.get(&s).is_some_and(|a| a.contains(&g))
-                };
-                paths.push((
-                    format!("branch `{}`'s path", r.branch.id),
-                    crate::compiler::nav::configurations_along(
-                        world,
-                        &events,
-                        &anc,
-                        cp.steps.len(),
-                        &mut configs,
-                    ),
-                ));
-            }
+        for path in crate::compiler::view::beat::judged_paths(plan) {
+            paths.push((
+                path.label(),
+                path.configurations_along(plan, world, &mut configs),
+            ));
         }
     }
     // Per configuration, built on first use: its lethality-free world, its
@@ -1509,7 +1487,7 @@ delvewright_dsl::dw_code! {
     ///
     /// Judged over the world as built, every fence gate shut — a mob cannot open
     /// one. The same reach through a barrier a player can open is `DW0923`.
-    pub const DW_WAVE_REACHES_LETHAL: DwCode = DwCode::new("DW0922", ExitTier::Build);
+    pub const DW_WAVE_REACHES_LETHAL: DwCode = DwCode::new("DW0922", ExitTier::Build, Kind::Report(Intent::FightsLand));
 }
 
 delvewright_dsl::dw_code! {
@@ -1519,7 +1497,7 @@ delvewright_dsl::dw_code! {
     /// open state: a player who opens one may leave it open and die, and the wave
     /// re-seated after that death walks through it. Raised only where `DW0922` is
     /// not: the as-built reach is clear, and the opened one is not.
-    pub const DW_WAVE_REACHES_LETHAL_OPENED: DwCode = DwCode::new("DW0923", ExitTier::Build);
+    pub const DW_WAVE_REACHES_LETHAL_OPENED: DwCode = DwCode::new("DW0923", ExitTier::Build, Kind::Report(Intent::FightsLand));
 }
 
 /// One way a wave member gets into a lethal volume.
@@ -1910,9 +1888,9 @@ mod tests {
     }
 
     /// A volume no modelled body gets into is a zero binding, and it is said:
-    /// one `DW0891` warning per such volume, none for a reached one.
+    /// one `DW1196` warning per such volume, none for a reached one.
     #[test]
-    fn a_volume_no_body_reaches_is_a_dw0891_warning() {
+    fn a_volume_no_body_reaches_is_a_dw1196_warning() {
         let d = DangerVisibility {
             declared: 2,
             population: 10,
@@ -1928,7 +1906,7 @@ mod tests {
         };
         let f = d.findings();
         assert_eq!(f.len(), 1);
-        assert_eq!(f[0].code, "DW0891");
+        assert_eq!(f[0].code, "DW1196");
         assert_eq!(f[0].severity, delvewright_dsl::Severity::Warning);
         assert!(f[0].message.contains("lethal/well"), "{}", f[0].message);
         assert!(

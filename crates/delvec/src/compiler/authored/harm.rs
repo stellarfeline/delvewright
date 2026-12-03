@@ -32,7 +32,7 @@ delvewright_dsl::dw_code! {
     /// which nothing harms — no `damage` clause of the campaign's functions
     /// aims at its `{{caught:…}}` name, and no clause makes a body whose row
     /// `strikes`. A declared thing that does nothing (ADR-0041 §4.8).
-    pub const DW_HAZARD_NOTHING_HARMS: DwCode = DwCode::new("DW1175", ExitTier::Build);
+    pub const DW_HAZARD_NOTHING_HARMS: DwCode = DwCode::new("DW1175", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -42,7 +42,7 @@ delvewright_dsl::dw_code! {
     /// {{caught:…}}`, a damage type outside the offered set, an amount that is
     /// not literal, a striking body made at a computed position or, at the
     /// build, outside every volume the content deals.
-    pub const DW_HARM_OUTSIDE_HAZARD: DwCode = DwCode::new("DW1174", ExitTier::Build);
+    pub const DW_HARM_OUTSIDE_HAZARD: DwCode = DwCode::new("DW1174", ExitTier::Build, Kind::Protection);
 }
 
 /// What a clause of this fact writes, in words.

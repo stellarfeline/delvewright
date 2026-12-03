@@ -47,12 +47,16 @@
 //       armour piece worn down, read every 2 s for 60 s.
 //   T18 the belfry's shot, rebuilt on the pad: a target block 17 up, 17 east and
 //       15 south of the bot's feet over a top slab, loosed at as the harness
-//       aims (`harness/src/shot.ts`: the low arc through the centre); for every arrow, on its first tick (a tick function),
+//       aimed until critical-path format 23 (`harness/src/shot.ts` as it stood
+//       at d30a06757, the last revision that held it, kept byte for byte as
+//       `validation/festival-probe-t18-shot.ts`: the
+//       low arc through the centre, the arc the compiler's `metrics::arrow`
+//       replays within 1e-9 and now exports); for every arrow, on its first tick (a tick function),
 //       the shooter's position and rotation and the arrow's position and
 //       motion, then where it lies and whether the target was hit.
 //       `T18_TICK_RATE=<n>` runs the server at n ticks a second (`tick rate`),
 //       the way a server that falls behind runs; `T18_DRAW=ticks` holds the
-//       bow until the game time (read over rcon) has advanced the harness's
+//       bow until the game time (read over rcon) has advanced that solver's
 //       `SHOT_DRAW_TICKS`, instead of 1.2 s of wall time.
 //
 // One mineflayer bot is the player wherever a player is the question. Everything
@@ -1260,8 +1264,16 @@ const T18_WALL_DRAW_MS = 1200
 function t18Numbers(s) {
   return (s ?? '').match(/-?\d+(?:\.\d+)?(?:E-?\d+)?/gi)?.map(Number) ?? []
 }
+// The solver T18 measures: `harness/src/shot.ts` as it stood at the last
+// revision that held it (d30a06757), before format 23 moved the aim into the
+// compiler's export, kept beside this probe byte for byte as
+// `festival-probe-t18-shot.ts`, so the instrument is a file of this tree and
+// survives whatever becomes of the branch that revision is on.
+async function t18Solver() {
+  return import(new URL('./festival-probe-t18-shot.ts', import.meta.url).href)
+}
 async function t18(bot) {
-  const shot = await import('../harness/src/shot.ts')
+  const shot = await t18Solver()
   await clearBodies()
   const feet = { x: H.x + 0.5, y: H.y, z: H.z + 0.5 }
   const T = { x: H.x + 17, y: H.y + 17, z: H.z + 15 }

@@ -87,7 +87,7 @@ crate::dw_code! {
     /// fact); a duplicate id. Validation-tier (exit 1). Prescription: the
     /// value inside its range, leave `when` out or name a flag or a `party`
     /// datum, or a distinct id.
-    pub const PULSE_DECL: DwCode = DwCode::new("DW0993", ExitTier::Build);
+    pub const PULSE_DECL: DwCode = DwCode::new("DW0993", ExitTier::Build, Kind::Validity);
 }
 
 /// Stage-5 pulse checks (spec-0102 §6.1): id syntax, `DW0993`'s shapes, the

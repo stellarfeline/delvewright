@@ -24,7 +24,7 @@ delvewright_dsl::dw_code! {
     /// a `use-item` held `for` ticks (no command releases a held use), or a
     /// `jump` between a `mount` and its `dismount` (the test body's jump is
     /// its own, never the vehicle's).
-    pub const DW_TRIAL_UNPERFORMABLE: DwCode = DwCode::new("DW1164", ExitTier::Build);
+    pub const DW_TRIAL_UNPERFORMABLE: DwCode = DwCode::new("DW1164", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -32,19 +32,19 @@ delvewright_dsl::dw_code! {
     /// it states — `then` or a stated `yields` not held in its window, a
     /// stack in no slot, a `mount` that did not seat the body or a `dismount`
     /// that did not unseat it, or the body died.
-    pub const DW_TRIAL_OUTCOME: DwCode = DwCode::new("DW1168", ExitTier::Analysis);
+    pub const DW_TRIAL_OUTCOME: DwCode = DwCode::new("DW1168", ExitTier::Analysis, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1169` (spec-0149 §13): a watched cell changed that no input sets
     /// and no write of the engine reaches.
-    pub const DW_TRIAL_WATCH: DwCode = DwCode::new("DW1169", ExitTier::Analysis);
+    pub const DW_TRIAL_WATCH: DwCode = DwCode::new("DW1169", ExitTier::Analysis, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW1170` (spec-0149 §13): the `then` condition held before the first
     /// step.
-    pub const DW_TRIAL_ALREADY: DwCode = DwCode::new("DW1170", ExitTier::Analysis);
+    pub const DW_TRIAL_ALREADY: DwCode = DwCode::new("DW1170", ExitTier::Analysis, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -52,7 +52,7 @@ delvewright_dsl::dw_code! {
     /// established on the server — a `given` term, a `stands` cell, an item,
     /// the body's mode, an act's target, or a cell that changes with no input
     /// where the play stands.
-    pub const DW_TRIAL_UNESTABLISHED: DwCode = DwCode::new("DW1177", ExitTier::Build);
+    pub const DW_TRIAL_UNESTABLISHED: DwCode = DwCode::new("DW1177", ExitTier::Build, Kind::Engine);
 }
 
 delvewright_dsl::dw_code! {
@@ -61,7 +61,7 @@ delvewright_dsl::dw_code! {
     /// the plan, the plan and `validation/plays.json` disagree, the instrument
     /// observed is not the plan's, the server refused a resource, or the run
     /// ended with no verdict.
-    pub const DW_TRIAL_UNRUN: DwCode = DwCode::new("DW1178", ExitTier::Build);
+    pub const DW_TRIAL_UNRUN: DwCode = DwCode::new("DW1178", ExitTier::Build, Kind::Engine);
 }
 
 /// The stage a play lives in.

@@ -656,7 +656,7 @@ fn a_prefab_with_no_anchors_still_renders_and_reports_zero_binding() {
     assert_eq!(r.status.code(), Some(0), "{r:?}");
     let stderr = String::from_utf8_lossy(&r.stderr);
     assert!(
-        stderr.contains("DW0726"),
+        stderr.contains("DW1184"),
         "a zero binding is a finding, not silence: {stderr}"
     );
     let html = std::fs::read_to_string(&out).unwrap();

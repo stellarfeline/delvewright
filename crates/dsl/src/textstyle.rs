@@ -34,7 +34,7 @@ crate::dw_code! {
     /// unopened span, no `|`, no style, an unknown or repeated style, a colour
     /// that is neither a vanilla name nor `#rrggbb`, empty text, or a nested
     /// span ([`parse`]).
-    pub const INLINE_STYLE_MALFORMED: DwCode = DwCode::new("DW0975", ExitTier::Build);
+    pub const INLINE_STYLE_MALFORMED: DwCode = DwCode::new("DW0975", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -42,7 +42,7 @@ crate::dw_code! {
     /// A sidecar row drops, adds or restyles a span of the English line it
     /// renders ([`lower_aligned`]): the style rides on the component, the
     /// translation only places and words each span.
-    pub const INLINE_STYLE_UNMATCHED: DwCode = DwCode::new("DW0976", ExitTier::Build);
+    pub const INLINE_STYLE_UNMATCHED: DwCode = DwCode::new("DW0976", ExitTier::Build, Kind::Validity);
 }
 
 /// Opens a span.

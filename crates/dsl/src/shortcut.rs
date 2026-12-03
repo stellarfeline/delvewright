@@ -80,7 +80,7 @@ crate::dw_code! {
     /// malformed or duplicate `shortcut/<id>`, a `gate`/`unlock` anchor no area's
     /// prefab provides, or a `gate` that IS the `unlock` (the mechanism must sit
     /// on the far side, not in the doorway).
-    pub const SHORTCUT_INVALID: DwCode = DwCode::new("DW0371", ExitTier::Build);
+    pub const SHORTCUT_INVALID: DwCode = DwCode::new("DW0371", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -88,7 +88,7 @@ crate::dw_code! {
     /// A shortcut opens **permanently** — that is the whole pattern — so its
     /// permanence is structural: there is no verb that can put it back. Use a
     /// different gate for the point-of-no-return beat.
-    pub const SHORTCUT_RESEALED: DwCode = DwCode::new("DW0372", ExitTier::Build);
+    pub const SHORTCUT_RESEALED: DwCode = DwCode::new("DW0372", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// Validate the stage-5 `shortcuts` section (spec-0016 §2).

@@ -206,7 +206,7 @@ delvewright_dsl::dw_code! {
     /// letting mobs pile into blocks or spill across a socket seam. Analysis-tier
     /// (exit 2, like reachability `DW02xx`): the fix is a content-design capacity
     /// choice — shrink the wave or use a larger room — not a compiler/geometry defect.
-    pub const DW_WAVE_NO_ROOM: DwCode = DwCode::new("DW0312", ExitTier::Analysis);
+    pub const DW_WAVE_NO_ROOM: DwCode = DwCode::new("DW0312", ExitTier::Analysis, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -217,7 +217,7 @@ delvewright_dsl::dw_code! {
     /// It was the workspace's last bare `"DWxxxx"` string literal in a code position
     /// — every other code already went through a named constant — and typing the
     /// codes is what turned that from a style difference into a compile error.
-    pub const DW_WAVE_SPAWN_UNRESOLVED: DwCode = DwCode::new("DW0310", ExitTier::Build);
+    pub const DW_WAVE_SPAWN_UNRESOLVED: DwCode = DwCode::new("DW0310", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -229,7 +229,7 @@ delvewright_dsl::dw_code! {
     /// round-1 lesson was a "kill" objective whose wave never fully appeared, so the
     /// countdown could never reach zero and the delve soft-locked with every other
     /// proof green.
-    pub const DW_AGGRO_EDGE_NO_RING: DwCode = DwCode::new("DW0387", ExitTier::Build);
+    pub const DW_AGGRO_EDGE_NO_RING: DwCode = DwCode::new("DW0387", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -243,7 +243,7 @@ delvewright_dsl::dw_code! {
     /// the exported path's crossing is unconditional by construction. The content
     /// fix is to split the objective — one crossing objective per branch, each
     /// gated by that branch's own flags.
-    pub const DW_BRANCH_TRANSPORT_DIVERGES: DwCode = DwCode::new("DW0494", ExitTier::Build);
+    pub const DW_BRANCH_TRANSPORT_DIVERGES: DwCode = DwCode::new("DW0494", ExitTier::Build, Kind::Validity);
 }
 
 impl From<Failure> for BuildFailure {
@@ -275,7 +275,14 @@ delvewright_dsl::dw_code! {
     /// prefab has the same exposure and had the same silence.
     ///
     /// Build tier: the world would be wrong, so it is not built.
-    pub const DW_TEMPLATE_EXTENT: DwCode = DwCode::new("DW0803", ExitTier::Build);
+    pub const DW_TEMPLATE_EXTENT: DwCode = DwCode::new("DW0803", ExitTier::Build, Kind::Validity);
+}
+delvewright_dsl::dw_code! {
+    /// The template-extent invariant examined none of the placed structure templates:
+    /// their bytes were not loaded or decodable, so the check passed without comparing
+    /// anything (a warning stating the count). A template whose declared size differs
+    /// from its bytes refuses under `DW0803`.
+    pub const DW_TEMPLATE_EXTENT_UNBOUND: DwCode = DwCode::new("DW1194", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// Build the full `<out>/` tree from a plan and the prefab structure bytes
@@ -1652,14 +1659,16 @@ fn emit_all(
         .find(|(slug, _, _)| slug == "critical-path")
         .map(|(_, _, r)| r.as_slice())
         .unwrap_or(&[]);
-    let mut cp = emit_critical_path(
+    let (mut cp, mut perform_binding) = emit_critical_path(
         plan,
         &moves,
         &actor_moves,
         exported_routes,
         &layout,
         &witnesses,
-    );
+        &world,
+        &assembled.blocks,
+    )?;
     // spec-0111 §5.4: a collect that takes from a frame or a stand says how.
     let holder_step_hints = holder_steps(&owned_holders, &holder_stances);
     annotate_holder_steps(&mut cp, &holder_step_hints);
@@ -1998,17 +2007,29 @@ fn emit_all(
     let (mut limit_binding, limit_verdict) =
         crate::compiler::nav::judge_limits(plan, exported_routes);
     let mut expired_in_paths: BTreeSet<String> = BTreeSet::new();
-    for (slug, mut path) in branch_paths(plan, &moves, &actor_moves, &branch_takes, &path_legs)? {
+    for (slug, mut path, b) in branch_paths(
+        plan,
+        &moves,
+        &actor_moves,
+        &branch_takes,
+        &path_legs,
+        &world,
+        &assembled.blocks,
+    )? {
+        perform_binding.add(&b);
         annotate_holder_steps(&mut path, &holder_step_hints);
         census::annotate_census_cells(&mut path, &census_cells);
         for e in path["steps"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|s| s["action"] == "expire")
+            .filter(|s| s["action"] == "perform" && s["of"]["verb"] == "expire")
         {
-            limit_binding.wait_ticks += e["wait_ticks"].as_u64().unwrap_or(0);
-            if let Some(o) = e["objective"].as_str() {
+            // Format 23: a lapse is a `perform` step whose oracle is the
+            // objective's expiry within its window (spec-0150 §3.1).
+            let lapse = &e["passes"][0];
+            limit_binding.wait_ticks += lapse["within"].as_u64().unwrap_or(0);
+            if let Some(o) = lapse["expired"].as_str() {
                 expired_in_paths.insert(o.to_string());
             }
             limit_binding.expiry_worlds += 1;
@@ -2424,18 +2445,22 @@ fn emit_all(
                     ),
                 });
             };
-            let mut granted: BTreeSet<String> = BTreeSet::new();
             let rows: BTreeMap<usize, Value> = plays
                 .iter()
                 .filter(|p| Some(p.path.as_str()) == slug)
-                .map(|p| {
-                    let repeat = match &p.owed {
-                        crate::compiler::flow::Owed::Trigger(t) => !granted.insert(t.clone()),
-                        crate::compiler::flow::Owed::Objective(_) => false,
-                    };
-                    (p.at, record::step_json(plan, p, &hashes[&p.play], repeat))
-                })
+                .map(|p| (p.at, record::step_json(plan, p, &hashes[&p.play])))
                 .collect();
+            for row in rows.values() {
+                perform_binding.plays += 1;
+                for s in row["steps"].as_array().into_iter().flatten() {
+                    if let Some((_, k, _)) = delvewright_dsl::play::STEP_KINDS
+                        .iter()
+                        .find(|(_, t, _)| Some(*t) == s["do"].as_str())
+                    {
+                        *perform_binding.inputs.entry(k).or_default() += 1;
+                    }
+                }
+            }
             record::fill(&mut path, &rows).map_err(|why| BuildFailure::Diagnostic {
                 code: plan::DW_BUILD,
                 message: format!(
@@ -2446,6 +2471,9 @@ fn emit_all(
             })?;
             put_json(&mut out, &file, &path);
         }
+        // ---- spec-0150 §9: what the export wrote as inputs, every
+        // collapsed form named, zeroes included ----
+        crate::note!("{}", perform_binding.line());
         // ---- spec-0149 §3, §8: a trial pack per play, and the plan ----
         // From each play's first performance, the path in front of it and
         // the world the build holds there. `delvec build` starts no process:
@@ -2653,19 +2681,19 @@ delvewright_dsl::dw_code! {
     /// emitter, including ones not yet written. This is the invariant that replaces
     /// "we enumerated every emission site once" with "the compiler re-proves it on
     /// every build" (spec-0029 Risks).
-    pub const DW_UNTRANSLATED_LITERAL: DwCode = DwCode::new("DW0185", ExitTier::Build);
+    pub const DW_UNTRANSLATED_LITERAL: DwCode = DwCode::new("DW0185", ExitTier::Build, Kind::Engine);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0362`: a dialogue node declares more conditionally-visible options, or a
     /// shop more gated offers, than the variant-dialog encoding can carry. Validation-tier content-shape limit.
-    pub const DW_DIALOGUE_VARIANT_CAP: DwCode = DwCode::new("DW0362", ExitTier::Build);
+    pub const DW_DIALOGUE_VARIANT_CAP: DwCode = DwCode::new("DW0362", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0361`: two distinct generated artifacts sanitize to the same name, so one
     /// would silently overwrite the other in the emitted pack.
-    pub const DW_NAME_COLLISION: DwCode = DwCode::new("DW0361", ExitTier::Build);
+    pub const DW_NAME_COLLISION: DwCode = DwCode::new("DW0361", ExitTier::Build, Kind::Engine);
 }
 
 /// Insert an emitted artifact, refusing to let one silently overwrite another
@@ -2714,7 +2742,7 @@ delvewright_dsl::dw_code! {
     /// to no world position in the assembled build. Validation-tier content mistake
     /// (a typo'd or unassembled anchor), reported as a build diagnostic because only
     /// the assembled world knows which anchors actually exist.
-    pub const DW_EFFECT_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0360", ExitTier::Build);
+    pub const DW_EFFECT_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0360", ExitTier::Build, Kind::Validity);
 }
 
 /// Whether [`build`] assembles the voxel world — and therefore whether every
@@ -2779,20 +2807,20 @@ delvewright_dsl::dw_code! {
     /// examine zero, find nothing, and pass — the truncated-input vacuity mode, where
     /// the number is neither zero nor wrong but is about a smaller world than the one
     /// the check claims to cover.
-    pub const DW_STEALTH_JUDGE_NOT_POSITIONAL: DwCode = DwCode::new("DW0852", ExitTier::Build);
+    pub const DW_STEALTH_JUDGE_NOT_POSITIONAL: DwCode = DwCode::new("DW0852", ExitTier::Build, Kind::Engine);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0363`: a trap declares a flag gate (`requires_flags` / `forbids_flags`) but
     /// its trigger hardware cannot be removed and put back exactly as authored, so the
     /// compiler refuses to pretend the gate works.
-    pub const DW_TRAP_GATE_UNSUPPORTED: DwCode = DwCode::new("DW0363", ExitTier::Build);
+    pub const DW_TRAP_GATE_UNSUPPORTED: DwCode = DwCode::new("DW0363", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0447`: a trap-payload verb centres its volume on an anchor no placed
     /// prefab piece provides, so the kill zone / collapse region cannot be resolved.
-    pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build);
+    pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build, Kind::Validity);
 }
 
 /// Report every refusal of a rule that returns them all: the first is the

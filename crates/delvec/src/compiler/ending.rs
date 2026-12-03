@@ -37,14 +37,14 @@ use delvewright_dsl::{
 delvewright_dsl::dw_code! {
     /// An ending reads fewer seeded inputs (or fewer with a deed among their
     /// writers) than the campaign's `endings_read` declares every ending reads.
-    pub const DW_ENDING_READS_LESS: DwCode = DwCode::new("DW1029", ExitTier::Analysis);
+    pub const DW_ENDING_READS_LESS: DwCode = DwCode::new("DW1029", ExitTier::Analysis, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// A declared ending no story world reaches — or one whose reaching is
     /// unproven (the witness search's bound, or a gate read against a datum no
     /// world dates).
-    pub const DW_ENDING_UNREACHED: DwCode = DwCode::new("DW1030", ExitTier::Analysis);
+    pub const DW_ENDING_UNREACHED: DwCode = DwCode::new("DW1030", ExitTier::Analysis, Kind::Claim(Claim::Completable));
 }
 
 /// The id every artifact names an ending that states none by (§3.1).

@@ -53,7 +53,7 @@ delvewright_dsl::dw_code! {
     /// is refused, not ignored. Names the body, `within`, and the nearest walked
     /// cell with its distance; raising `within` to that distance's ceiling
     /// passes.
-    pub const WATCH_UNDRAWABLE: DwCode = DwCode::new("DW0997", ExitTier::Build);
+    pub const WATCH_UNDRAWABLE: DwCode = DwCode::new("DW0997", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The tag a watching body carries while its watch is live. Removed by each of

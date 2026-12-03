@@ -1509,12 +1509,12 @@ fn a_block_with_no_item_form_is_placed_and_judged_by_dw1002() {
     );
 }
 
-/// **Finding 5b (`DW0354`, error tier).** A fixture the script's own `relight`
+/// **Finding 5b (`DW1180`, error).** A fixture the script's own `relight`
 /// verb placed is a DECLARED `min_light` guarantee: a later batch that carves
 /// its support drops the light source on the floor and silently re-darkens a
 /// region `DW0211` accepted. That one is an error, not advice.
 #[test]
-fn carving_a_relight_fixtures_support_is_a_dw0354_error() {
+fn carving_a_relight_fixtures_support_is_a_dw1180_error() {
     let dir = edits_copy("edits-fixture-support");
     set_batches(
         &dir,
@@ -1545,7 +1545,7 @@ fn carving_a_relight_fixtures_support_is_a_dw0354_error() {
     ]);
     assert_eq!(r.status.code(), Some(3), "error tier, not advisory");
     let stdout = combined(&r);
-    assert!(stdout.contains("DW0354"), "expected DW0354:\n{stdout}");
+    assert!(stdout.contains("DW1180"), "expected DW1180:\n{stdout}");
     assert!(
         stdout.contains("batch/undermine") && stdout.contains("relight"),
         "names the batch that broke it and what broke:\n{stdout}"

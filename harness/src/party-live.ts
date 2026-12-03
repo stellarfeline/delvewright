@@ -12,7 +12,7 @@ import type { Bot } from "mineflayer";
 import { createHarnessBot } from "./client-loaded.ts";
 import type { BracketedReply } from "./command-reply.ts";
 import type { Seat } from "./death-loop.ts";
-import type { Vec3Tuple } from "./critical-path.ts";
+import type { Step, Vec3Tuple } from "./critical-path.ts";
 import { parseCompletionMarker } from "./markers.ts";
 import {
   AWAY,
@@ -26,11 +26,16 @@ import {
   judgeIdler,
   judgeOwed,
   judgeTellings,
+  memberPlayCommands,
+  parseMemberPlay,
   parseReadings,
+  playTerms,
+  playYieldItems,
   readingCommands,
   owedPlace,
   type Crossing,
   type Heard,
+  type MemberPlayReading,
   type MemberReading,
   type OwedVerdict,
   type PartySchedule,
@@ -60,6 +65,8 @@ export interface PartyRunOptions {
   readonly campaignId: string;
   readonly schedule: PartySchedule;
   readonly seats: readonly Seat[];
+  /** The critical path's steps: a play's step is read on every member present after it (spec-0150 §7). */
+  readonly steps: readonly Step[];
   /** Each critical-path step's landing (`transport`), by step index: where a crossing that step makes carries the party. */
   readonly transports: readonly (Vec3Tuple | undefined)[];
   /** The walking bot's bracketed command channel (it is opped; the members are not). */
@@ -76,6 +83,8 @@ export interface PartyResult {
   readonly arrival: { bound: boolean; ok: boolean; detail: string } | undefined;
   readonly owed: readonly OwedVerdict[];
   readonly tellings: Readonly<Record<string, TellingVerdict>>;
+  /** Per play step index, what every member present read after it (spec-0150 §7): reported, never judged. */
+  readonly plays: ReadonlyMap<number, readonly MemberPlayReading[]>;
   readonly failures: readonly string[];
   readonly line: string;
 }
@@ -108,6 +117,7 @@ export class PartyRun {
   private lateJoined = false;
   private awayCameBack = false;
   private rawLogged = false;
+  private readonly playReadings = new Map<number, MemberPlayReading[]>();
 
   constructor(options: PartyRunOptions) {
     this.o = options;
@@ -214,9 +224,44 @@ export class PartyRun {
     await this.join(AWAY);
   }
 
-  /** Every step boundary: the idler judged, and whatever the schedule puts here. */
+  /**
+   * **A play read on every member present** (spec-0150 §7), after the
+   * walking bot performed it: each term of its `holds` on the member's own
+   * holder, and the count of each item it yields. Recorded, never judged.
+   */
+  private async readPlay(index: number): Promise<void> {
+    const step = this.o.steps[index];
+    if (step === undefined || step.action !== "perform" || !("play" in step.of)) return;
+    const present = MEMBERS.filter((n) => this.member(n).bot !== undefined);
+    const terms = playTerms(step);
+    const items = playYieldItems(step);
+    this.serial += 1;
+    const serial = this.serial;
+    // A reading that does not come back is recorded unread, never a failure.
+    let lines: readonly string[] = [];
+    try {
+      const reply = await this.o.ask(memberPlayCommands(serial, present, terms, items, this.o.walker.username));
+      if (reply.answered) lines = reply.lines;
+    } catch (e) {
+      this.o.log(`[party] ${step.of.play} after step ${index}: the members' reading was not answered (${e instanceof Error ? e.message : String(e)})`);
+    }
+    const rows = parseMemberPlay(serial, lines, present, terms, items);
+    this.playReadings.set(index, rows);
+    const said = (r: MemberPlayReading) =>
+      [
+        ...r.holds.map((h) => `${h.term} ${h.reads === null ? "unread" : h.reads}`),
+        ...r.yields.map((y) => `${y.item} ×${y.count ?? "unread"}`),
+      ].join(", ") || "no term and no yield";
+    this.o.log(
+      `[party] ${step.of.play} after step ${index}, read on ${rows.length} member(s) present: ` +
+        rows.map((r) => `${r.name}: ${said(r)}`).join("; "),
+    );
+  }
+
+  /** Every step boundary: a play read on the members, the idler judged, and whatever the schedule puts here. */
   async boundary(index: number): Promise<void> {
     const at = `after step ${index}`;
+    await this.readPlay(index);
     const idler = await this.readUntil(IDLER, inPlay);
     if (this.stand === undefined && !inPlay(idler)) {
       this.fail(`${at}: the idler could not be read in play (game mode ${idler.mode ?? "unread"}, ${idler.online ? "a body" : "no body"})`);
@@ -339,6 +384,17 @@ export class PartyRun {
       for (const t of v.missing) this.fail(`${name} was present and never told \`${t}\``);
       for (const t of v.replayed) this.fail(`${name} was told \`${t}\`, which the walker was not told then — a replayed beat`);
     }
+    // A play the walker performed and no member was read after is the party's
+    // reading of it binding nothing (spec-0150 §7, criterion 13).
+    const playsDue = this.o.steps.flatMap((st, i) =>
+      st.action === "perform" && "play" in st.of && i < s.boundaries ? [{ i, play: st.of.play }] : [],
+    );
+    if (pathProven) {
+      for (const { i, play } of playsDue) {
+        if ((this.playReadings.get(i)?.length ?? 0) === 0) this.fail(`${play} (step ${i}) was read on no member present`);
+      }
+    }
+    const memberPlayRows = [...this.playReadings.values()].reduce((n, r) => n + r.length, 0);
     const boundOwed = this.owed.filter((v) => v.bound).length;
     const told = Object.values(tellings).reduce((n, v) => n + v.owed, 0);
     // A party run that judged nothing is not a pass (playtest-methodology
@@ -355,6 +411,7 @@ export class PartyRun {
       `late arrival ${this.arrival === undefined ? "never read" : this.arrival.bound ? "judged" : "unbound"}; ` +
       `${boundOwed} of ${this.owed.length} grant reading(s) bound; ` +
       `${told} telling(s) owed to members, ${this.walkerHeard.length} heard by the walker; ` +
+      `${this.playReadings.size} play(s) of ${playsDue.length} on the path read on ${memberPlayRows} member reading(s), reported; ` +
       `${this.failures.length} failure(s)`;
     return {
       schedule: s,
@@ -362,6 +419,7 @@ export class PartyRun {
       arrival: this.arrival,
       owed: [...this.owed],
       tellings,
+      plays: new Map(this.playReadings),
       failures: [...this.failures],
       line,
     };

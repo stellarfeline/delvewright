@@ -43,7 +43,7 @@ delvewright_dsl::dw_code! {
     /// `DW1032`: **a cutscene that hears what it did not declare** (spec-0109
     /// §6.2). A cutscene with `hears` whose camera passes a 4-cell wearing
     /// another biome in the judged configuration. Build tier.
-    pub const DW_CUTSCENE_HEARS: DwCode = DwCode::new("DW1032", ExitTier::Build);
+    pub const DW_CUTSCENE_HEARS: DwCode = DwCode::new("DW1032", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// What a playing track does when the camera enters a biome (spec-0109 §3.1).
