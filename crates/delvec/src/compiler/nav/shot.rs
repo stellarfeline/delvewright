@@ -100,7 +100,7 @@ pub fn clear_arc_through(world: &World, eye: [f64; 3], target: [i32; 3], point: 
         return false;
     };
     for seg in path.windows(2) {
-        match super::walk_cells(seg[0], seg[1], |c| c == target || world.is_occupied(c)) {
+        match super::walk_cells(seg[0], seg[1], |c| c == target || !world.is_clear(c)) {
             Some(c) => return c == target,
             None => continue,
         }
@@ -612,7 +612,7 @@ pub fn when_stances(
             for x in lo[0]..=hi[0] {
                 for y in lo[1]..=hi[1] {
                     for z in lo[2]..=hi[2] {
-                        if w.is_standable([x, y, z]) {
+                        if w.walk_stands([x, y, z]) {
                             cells.push([x, y, z]);
                         }
                     }
@@ -673,7 +673,7 @@ mod tests {
         let w = floored(50, 3, 65, walls);
         let walk = (0..48)
             .flat_map(|x| (0..3).map(move |z| [x, 65, z]))
-            .filter(|c| w.is_standable(*c))
+            .filter(|c| w.rest_kind(*c) == Some(crate::compiler::nav::RestKind::Standing))
             .collect();
         (w, walk)
     }
@@ -726,7 +726,7 @@ mod tests {
             let eye = eye_of(*c);
             let centre = [40.5, 66.5, 1.5];
             let line =
-                crate::compiler::nav::walk_cells(eye, centre, |q| q != target && w.is_occupied(q));
+                crate::compiler::nav::walk_cells(eye, centre, |q| q != target && !w.is_clear(q));
             assert_eq!(line, None, "{c:?}: the straight line is clear");
         }
         assert!(shot_stance(&w, &walk, target).is_none());
@@ -746,7 +746,7 @@ mod tests {
         let target = [40, 66, 1];
         for c in &walk {
             let line = crate::compiler::nav::walk_cells(eye_of(*c), [40.5, 66.5, 1.5], |q| {
-                q != target && w.is_occupied(q)
+                q != target && !w.is_clear(q)
             });
             assert_eq!(
                 line,

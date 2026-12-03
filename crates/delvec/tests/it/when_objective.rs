@@ -502,7 +502,7 @@ fn a_when_is_waited_on_from_a_cell_its_leg_reaches_with_the_door_shut() {
             "the box's centre column at its floor is the door's western cell"
         );
         assert!(
-            world.is_standable(pos),
+            world.rest_kind(pos) == Some(delvec::compiler::nav::RestKind::Standing),
             "the premise: with every gate open the door's cell is one a body stands in"
         );
         let stances =

@@ -16,7 +16,7 @@
 //! `spawnpoint`, `dw:cp` mirror and re-seat teleport.
 //!
 //! What "may be put down" means ([`World::is_safe_seat`]): a standing cell in
-//! the model's own sense ([`World::is_standable`]: floor under it, room for the
+//! the walk relation's sense ([`World::walk_stands`]: floor under it, room for the
 //! body, no killing volume or furniture), whose body meets no block that hurts
 //! it ([`delvewright_dsl::blockshape::hurts_body`]) — not the floor it stands
 //! on, not its feet cell, not its head cell. A lit campfire hurts every living
@@ -59,11 +59,12 @@ impl Seating {
 
 impl World {
     /// **Whether a body may be put down on `c` by declaration** — a respawn
-    /// seat. Standable ([`World::is_standable`]) and meeting no block that
+    /// seat. A cell the walk relation stands a body in ([`World::walk_stands`]),
+    /// where the walk from the seat begins, and meeting no block that
     /// hurts: the support under it (a campfire's top or magma underfoot), the
     /// feet cell, or the head cell.
     pub fn is_safe_seat(&self, c: [i32; 3]) -> bool {
-        self.standable(c) && !self.seat_hurts(c)
+        self.walk_stands(c) && !self.seat_hurts(c)
     }
 
     /// Whether a body standing on `c` meets a block that hurts it.

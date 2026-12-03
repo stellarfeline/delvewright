@@ -2794,7 +2794,11 @@ fn portal_crossing(
     let climb = s.class == "climb";
     let seeds: Vec<[i32; 3]> = cells_of(lo, hi)
         .map(narrow)
-        .filter(|c| world.is_standable(*c) || (climb && world.holds_body(*c)))
+        .filter(|c| match world.rest_kind(*c) {
+            Some(crate::compiler::nav::RestKind::Standing) => true,
+            Some(crate::compiler::nav::RestKind::Holding) => climb,
+            _ => false,
+        })
         .collect();
     let floor = world.body_flood(&seeds, &crate::compiler::nav::Confinement::cells(&in_wall));
     let (mut onto_a, mut onto_b) = (0usize, 0usize);
@@ -2812,7 +2816,7 @@ fn portal_crossing(
                 let over = [c[0], c[1] + high_off, c[2]];
                 [(-1, 0), (1, 0), (0, -1), (0, 1)].iter().any(|(dx, dz)| {
                     let beside = narrow([over[0] + dx, over[1], over[2] + dz]);
-                    world.is_standable(beside)
+                    world.rest_kind(beside) == Some(crate::compiler::nav::RestKind::Standing)
                         && steps_out(world, beside)
                             .iter()
                             .any(|x| side_of(x) == -high_off)
@@ -2980,9 +2984,10 @@ fn stairwell_of(
         .min();
     let used = |c: [i64; 3]| -> bool {
         let at = |dy: i64| narrow([c[0], c[1] - dy, c[2]]);
-        world.is_standable(at(0))
-            || world.is_standable(at(1))
-            || (world.is_standable(at(2)) && plane.is_some_and(|p| c[1] - 2 > p))
+        world.rest_kind(at(0)) == Some(crate::compiler::nav::RestKind::Standing)
+            || world.rest_kind(at(1)) == Some(crate::compiler::nav::RestKind::Standing)
+            || (world.rest_kind(at(2)) == Some(crate::compiler::nav::RestKind::Standing)
+                && plane.is_some_and(|p| c[1] - 2 > p))
     };
     let candidates: BTreeSet<[i64; 3]> = open.iter().copied().filter(|c| used(*c)).collect();
     let mut well: BTreeSet<[i64; 3]> = BTreeSet::new();
@@ -3046,7 +3051,7 @@ fn built_plane(
     // flush with it would be.
     let standable = |c: [i64; 3]| {
         !owned_by_other(boxes, b, c)
-            && (world.is_standable(narrow(c))
+            && (world.rest_kind(narrow(c)) == Some(crate::compiler::nav::RestKind::Standing)
                 || world.rest_kind(narrow([c[0], c[1] - 1, c[2]]))
                     == Some(crate::compiler::nav::RestKind::Afloat))
     };
@@ -3209,7 +3214,9 @@ fn nodes_reached(
         }
         let (lo, hi) = x.space();
         let footing = cells_of(lo, hi)
-            .filter(|cell| world.is_standable(narrow(*cell)))
+            .filter(|cell| {
+                world.rest_kind(narrow(*cell)) == Some(crate::compiler::nav::RestKind::Standing)
+            })
             .count();
         raise(
             d,
@@ -3320,7 +3327,9 @@ fn seat_in(
     // and an edit that filled the derived footing used to be a `DW0837`. Letting
     // the search run there would silently relocate the seat and turn a finding
     // into a pass, on a campaign that has no detail plan at all.
-    if world.is_standable(want) || !bound.contains(x.node.0.as_str()) {
+    if world.rest_kind(want) == Some(crate::compiler::nav::RestKind::Standing)
+        || !bound.contains(x.node.0.as_str())
+    {
         return want;
     }
     standable_near(x, world, want).unwrap_or(want)
@@ -3351,7 +3360,9 @@ fn standable_near(
                         .abs()
                         .max((y - want[1]).abs())
                         .max((z - want[2]).abs());
-                    if d != r || !world.is_standable(cell) {
+                    if d != r
+                        || world.rest_kind(cell) != Some(crate::compiler::nav::RestKind::Standing)
+                    {
                         continue;
                     }
                     if best.is_none_or(|bst| cell < bst) {
@@ -3592,7 +3603,7 @@ fn crossings(
         if seam.contains(&cell) {
             continue;
         }
-        if world.is_standable(cell) {
+        if world.rest_kind(cell) == Some(crate::compiler::nav::RestKind::Standing) {
             open.insert(cell);
         } else if world.holds_water(cell) {
             wet.insert(cell);
@@ -3933,7 +3944,11 @@ fn floor_made(
     walls
         .iter()
         .map(|c| [c[0], c[1] + 1, c[2]])
-        .filter(|t| !walls.contains(t) && deleted.is_standable(*t) && !world.is_standable(*t))
+        .filter(|t| {
+            !walls.contains(t)
+                && deleted.rest_kind(*t) == Some(crate::compiler::nav::RestKind::Standing)
+                && world.rest_kind(*t) != Some(crate::compiler::nav::RestKind::Standing)
+        })
         .collect()
 }
 
@@ -3973,7 +3988,10 @@ fn stitches(
         let bottom = site.bottom(i);
         let top = p.top();
         let surface = |x: i64, z: i64| -> Option<i64> {
-            (bottom + 1..=top + 1).find(|y| world.is_standable(narrow([x, *y, z])))
+            (bottom + 1..=top + 1).find(|y| {
+                world.rest_kind(narrow([x, *y, z]))
+                    == Some(crate::compiler::nav::RestKind::Standing)
+            })
         };
         let seam_column = |x: i64, z: i64| {
             b.seams.iter().any(|s| {
@@ -4482,7 +4500,10 @@ pub fn built_centre(
     let plane = built_plane(b, boxes, world)?;
     let (lo, hi) = b.space();
     let floor: Vec<[i64; 3]> = cells_of([lo[0], plane, lo[2]], [hi[0], plane, hi[2]])
-        .filter(|c| !owned_by_other(boxes, b, *c) && world.is_standable(narrow(*c)))
+        .filter(|c| {
+            !owned_by_other(boxes, b, *c)
+                && world.rest_kind(narrow(*c)) == Some(crate::compiler::nav::RestKind::Standing)
+        })
         .collect();
     let mid = |axis: usize| -> Option<f64> {
         let lo = floor.iter().map(|c| c[axis]).min()?;

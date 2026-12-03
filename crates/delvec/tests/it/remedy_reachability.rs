@@ -2114,12 +2114,14 @@ fn dw0881_moving_the_anchor_answers_where_no_radius_can() {
     let world = hall_with_a_shelf(exit, keeper);
     let entry = [exit[0], exit[1], keeper[2] - 4];
     assert!(
-        world.is_standable(entry) && world.is_standable(exit) && world.is_standable(keeper),
+        world.rest_kind(entry) == Some(delvec::compiler::nav::RestKind::Standing)
+            && world.rest_kind(exit) == Some(delvec::compiler::nav::RestKind::Standing)
+            && world.rest_kind(keeper) == Some(delvec::compiler::nav::RestKind::Standing),
         "the fixture's premises: a hall the party stands in, holding both anchors"
     );
     let shelf = [exit[0], exit[1] - 2, exit[2] + 3];
     assert!(
-        world.is_standable(shelf),
+        world.rest_kind(shelf) == Some(delvec::compiler::nav::RestKind::Standing),
         "and a shelf two courses under it"
     );
     assert!(

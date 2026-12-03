@@ -409,7 +409,7 @@ impl World {
 
     /// Whether a mount stands at `c`: footprint-standable, out of water.
     fn mount_stands(&self, c: [i32; 3], fp: &Footprint) -> bool {
-        self.standable_fp(c, fp)
+        self.walk_stands_fp(c, fp)
             && fp
                 .cols
                 .iter()
@@ -583,7 +583,7 @@ impl World {
                 for dx in -r..=r {
                     let c = [v.seat[0] + dx, v.seat[1] + dy, v.seat[2] + dz];
                     if c != v.seat
-                        && self.is_standable(c)
+                        && self.walk_stands(c)
                         && crate::compiler::strand::strikes(self, c, v.seat, w, h)
                     {
                         out.push(c);
@@ -626,7 +626,7 @@ impl World {
                         continue;
                     }
                     let c = [m[0] + dx, m[1] + dy, m[2] + dz];
-                    if self.is_standable(c) && !self.flooded.contains(&c) && !out.contains(&c) {
+                    if self.walk_stands(c) && !self.flooded.contains(&c) && !out.contains(&c) {
                         out.push(c);
                     }
                 }
@@ -1505,10 +1505,10 @@ mod tests {
         assert!(ride.medium.contains(&[6, 1, 0]), "{ride:?}");
         let low = lane_under_a_lintel(true);
         assert!(
-            low.standable_fp([6, 1, 0], &pig.footprint()),
+            low.walk_stands_fp([6, 1, 0], &pig.footprint()),
             "the pig itself stands under the lintel"
         );
-        assert!(!low.is_standable([6, 1, 0]), "a standing body does not");
+        assert!(!low.walk_stands([6, 1, 0]), "a standing body does not");
         assert_eq!(
             ride_past_the_lintel(&low, &pig),
             Err(RideMiss::Headroom {

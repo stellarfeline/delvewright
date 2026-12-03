@@ -850,7 +850,7 @@ fn has_fighting_cell(world: &World, cell: [i32; 3], entity: &str) -> bool {
                 if c == cell {
                     continue;
                 }
-                if world.is_standable(c) {
+                if world.rest_kind(c) == Some(crate::compiler::nav::RestKind::Standing) {
                     return true;
                 }
             }

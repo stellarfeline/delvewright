@@ -240,7 +240,9 @@ fn trigger_root_step(
             for dz in -r..=r {
                 let cell = [centre[0] + dx, centre[1] + dy, centre[2] + dz];
                 let d2 = f64::from(dx * dx + dy * dy + dz * dz);
-                if d2 <= r2 && world.is_standable(cell) {
+                if d2 <= r2
+                    && world.rest_kind(cell) == Some(crate::compiler::nav::RestKind::Standing)
+                {
                     fire_cells.insert(cell);
                 }
             }

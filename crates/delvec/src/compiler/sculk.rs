@@ -987,7 +987,10 @@ mod tests {
             ));
             let slab = world_of(&map(&slab));
             let on = [5, 2, 1];
-            assert!(world.is_standable(on), "{device}: its top is standable");
+            assert!(
+                world.rest_kind(on) == Some(crate::compiler::nav::RestKind::Standing),
+                "{device}: its top is standable"
+            );
             assert_eq!(
                 world.feet_y(on),
                 slab.feet_y(on),

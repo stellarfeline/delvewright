@@ -727,7 +727,7 @@ delvewright_dsl::dw_code! {
     /// map at all: under [`Ambient::Ocean`] the world generator puts water in every
     /// column the content did not build, and [`World::ambient_water`] is the only
     /// thing that knows it. So the sea never reached `flooded`, never reached
-    /// `is_occupied`, and never reached [`World::is_standable`]: **a cell inside a
+    /// `is_occupied`, and never reached the standing predicate: **a cell inside a
     /// placed piece that the sea will fill was proved standable, and nothing could
     /// see it.**
     ///

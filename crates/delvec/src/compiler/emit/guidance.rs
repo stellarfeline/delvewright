@@ -809,7 +809,10 @@ pub(super) fn lit_set(
             for z in search_lo[2] - r..=search_hi[2] + r {
                 let c = [x, y, z];
                 let d = gap(c);
-                if d > f64::from(within) || !on_side(c) || !world.is_standable(c) {
+                if d > f64::from(within)
+                    || !on_side(c)
+                    || world.rest_kind(c) != Some(crate::compiler::nav::RestKind::Standing)
+                {
                     continue;
                 }
                 let eye = [

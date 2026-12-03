@@ -209,7 +209,7 @@ impl World {
     /// solid to an arrow, so reusing the sight predicate would prove coverage
     /// through a window the projectile cannot pass.
     fn blocks_projectile(&self, c: [i32; 3]) -> bool {
-        self.is_occupied(c)
+        !self.is_clear(c)
     }
 
     /// The first cell that stops a projectile flying `from` → `to`, or `None`
@@ -265,7 +265,7 @@ pub fn plan_volley(
     // BTreeSet-ordered cells: the pattern is a pure function of the geometry,
     // with no RNG and no hash-order iteration (ADR-0006).
     let cells: Vec<[i32; 3]> = crate::compiler::assembled::region_cells(region.0, region.1)
-        .filter(|c| world.is_standable(*c))
+        .filter(|c| world.rest_kind(*c) == Some(crate::compiler::nav::RestKind::Standing))
         .collect();
     if cells.is_empty() {
         return Err(Failure {

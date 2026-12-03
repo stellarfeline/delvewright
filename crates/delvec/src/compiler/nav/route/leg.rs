@@ -337,7 +337,7 @@ pub(in crate::compiler::nav) fn stand_cells(
         for y in lo[1]..=hi[1] {
             for z in lo[2]..=hi[2] {
                 let c = [x, y, z];
-                if !w.is_standable(c) {
+                if !w.walk_stands(c) {
                     continue;
                 }
                 let reaches = match l.range {
@@ -436,7 +436,7 @@ pub fn press_cells_outside(
             for y in b[1] - span..=b[1] + span {
                 for z in b[2] - span..=b[2] + span {
                     let c = [x, y, z];
-                    if l.contains(c) || !reachable.contains(&c) || !w.is_standable(c) {
+                    if l.contains(c) || !reachable.contains(&c) || !w.walk_stands(c) {
                         continue;
                     }
                     let presses = match l.range {
@@ -480,7 +480,7 @@ pub fn stance_cells(
         for y in lo[1] - span..=hi[1] + span {
             for z in lo[2] - span..=hi[2] + span {
                 let c = [x, y, z];
-                if !reachable.contains(&c) || !w.is_standable(c) {
+                if !reachable.contains(&c) || !w.walk_stands(c) {
                     continue;
                 }
                 if eye_within(w, c, body, reach) {
@@ -579,7 +579,7 @@ pub(in crate::compiler::nav) fn to_standable(
         owned = w.with_region_state(&st);
         &owned
     };
-    at.is_standable(l.to)
+    at.walk_stands(l.to)
 }
 
 /// Why one link did not carry a leg, for `DW0311`'s message.
@@ -1146,7 +1146,7 @@ fn keep_out_stance(
         for y in pos[1] - r..=pos[1] + r {
             for z in pos[2] - r..=pos[2] + r {
                 let c = [x, y, z];
-                if !leg.is_standable(c) || !s.completes_from(c) || bodies.contains(&c) {
+                if !leg.walk_stands(c) || !s.completes_from(c) || bodies.contains(&c) {
                     continue;
                 }
                 let seen = match *on {

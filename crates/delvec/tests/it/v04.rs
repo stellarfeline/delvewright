@@ -643,7 +643,7 @@ fn wave_mobs_land_on_distinct_standable_in_room_cells() {
         assert_eq!(uniq.len(), cells.len(), "{fn_name}: two mobs share a cell");
         for c in &cells {
             assert!(
-                world.is_standable(*c),
+                world.rest_kind(*c) == Some(delvec::compiler::nav::RestKind::Standing),
                 "{fn_name}: mob at {c:?} is not on standable footing"
             );
             assert!(

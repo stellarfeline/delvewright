@@ -97,7 +97,7 @@ impl World {
     /// [`hop_sprint`]: World::hop_sprint
     pub(in crate::compiler::nav) fn hops_fp(&self, c: [i32; 3], fp: &Footprint) -> Vec<[i32; 3]> {
         const HORIZ: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
-        if !self.standable_fp(c, fp) {
+        if !self.walk_stands_fp(c, fp) {
             return Vec::new();
         }
         let walk = self.neighbors_walk_fp(c, fp);
@@ -109,12 +109,12 @@ impl World {
             'along: for k in 2..=HOP_REACH {
                 for dy in [0, 1, -1] {
                     let to = [c[0] + dx * k, c[1] + dy, c[2] + dz * k];
-                    if !self.standable_fp(to, fp) {
+                    if !self.walk_stands_fp(to, fp) {
                         continue;
                     }
                     let (lo, hi) = (c[1].min(to[1]), c[1].max(to[1]) + fp.height);
                     let clear = (1..k).all(|j| {
-                        (lo..=hi).all(|y| !self.is_occupied([c[0] + dx * j, y, c[2] + dz * j]))
+                        (lo..=hi).all(|y| self.is_clear([c[0] + dx * j, y, c[2] + dz * j]))
                     });
                     if clear && self.hop_sprint(c, to).is_some() {
                         out.push(to);
@@ -123,7 +123,7 @@ impl World {
                 }
                 // A column that is not clear ends the look along this axis.
                 let col = [c[0] + dx * k, c[1], c[2] + dz * k];
-                if self.is_occupied(col) || self.is_occupied([col[0], col[1] + 1, col[2]]) {
+                if !self.is_clear(col) || !self.is_clear([col[0], col[1] + 1, col[2]]) {
                     break;
                 }
             }

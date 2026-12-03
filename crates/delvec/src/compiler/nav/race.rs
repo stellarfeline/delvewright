@@ -81,7 +81,7 @@ impl World {
             for y in (lo[1] - 1)..=hi[1] {
                 for z in lo[2]..=hi[2] {
                     let c = [x, y, z];
-                    if !self.standable_fp(c, fp) {
+                    if !self.walk_stands_fp(c, fp) {
                         continue;
                     }
                     let d: i64 = (0..3).map(|i| i64::from(c[i] - mid[i]).pow(2)).sum();

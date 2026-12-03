@@ -644,7 +644,10 @@ impl Prover<'_> {
             (lo[2] + hi[2]).div_euclid(2),
         ];
         cells_of(lo, hi)
-            .filter(|c| leg.is_standable(*c) && reached.contains(c))
+            .filter(|c| {
+                leg.rest_kind(*c) == Some(crate::compiler::nav::RestKind::Standing)
+                    && reached.contains(c)
+            })
             .min_by_key(|c| (dist2(*c, centre), *c))
             .ok_or_else(|| Failure {
                 code: DW_CRITICAL_UNROUTABLE,

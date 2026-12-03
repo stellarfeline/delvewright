@@ -1595,7 +1595,7 @@ pub fn check_stance(
         let support = h.support();
         let kept = match h.facing {
             Some(_) => world.solid_at(support) && !world.solid_at(h.cell),
-            None => world.is_standable(h.cell),
+            None => world.rest_kind(h.cell) == Some(crate::compiler::nav::RestKind::Standing),
         };
         if !kept {
             let what = match h.facing {

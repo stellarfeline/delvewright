@@ -622,7 +622,7 @@ fn pockets(
         .values()
         .filter(|a| a.role != Some(AnchorRole::Furniture))
         .map(|a| a.pos)
-        .filter(|p| world.is_standable(*p))
+        .filter(|p| world.rest_kind(*p) == Some(crate::compiler::nav::RestKind::Standing))
         .collect();
     let max = model.maximum();
     let returned = Some(([0, 0, 0], [max[0] - 1, max[1] - 1, max[2] - 1]));
