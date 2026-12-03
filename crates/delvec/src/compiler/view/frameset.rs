@@ -36,7 +36,7 @@ delvewright_dsl::dw_code! {
     /// index as `undrawn`. A report, never a refusal: the frame is right and the
     /// body is real; what it protects is a reviewer reading empty floor as an
     /// absent keeper.
-    pub const DW_FRAME_UNDRAWN: DwCode = DwCode::new("DW1039", ExitTier::Build);
+    pub const DW_FRAME_UNDRAWN: DwCode = DwCode::new("DW1039", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 delvewright_dsl::dw_code! {
@@ -48,7 +48,7 @@ delvewright_dsl::dw_code! {
     /// picture an author approves — is not written and the run exits 5; a
     /// preview prints the same line and is written, so the camera can be
     /// moved while it is being placed.
-    pub const DW_FRAME_SKIPS_A_BODY: DwCode = DwCode::new("DW1100", ExitTier::Build);
+    pub const DW_FRAME_SKIPS_A_BODY: DwCode = DwCode::new("DW1100", ExitTier::Build, Kind::Engine);
 }
 
 /// **The bodies in a showcase frame the renderer drew nothing of**: every

@@ -33,12 +33,12 @@ use delvewright_dsl::{DwCode, ExitTier};
 delvewright_dsl::dw_code! {
     /// `DW0326`: a `play-sound` / `narrate.sound` id is not a known 1.21.11 sound
     /// event (validated against the vendored `sound_event` registry).
-    pub const DW_SOUND_UNKNOWN: DwCode = DwCode::new("DW0326", ExitTier::Build);
+    pub const DW_SOUND_UNKNOWN: DwCode = DwCode::new("DW0326", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW0328`: an art-styled `narrate` string (source or a sidecar translation) uses
     /// a character outside the `delve:art` font's glyph inventory.
-    pub const DW_ART_GLYPH_UNCOVERED: DwCode = DwCode::new("DW0328", ExitTier::Build);
+    pub const DW_ART_GLYPH_UNCOVERED: DwCode = DwCode::new("DW0328", ExitTier::Build, Kind::Validity);
 }
 
 // ---------------------------------------------------------------------------

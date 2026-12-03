@@ -80,7 +80,7 @@ delvewright_dsl::dw_code! {
     /// ties the crosshair's pick and wins it, or the box takes a neighbour's
     /// press. An **engine self-check**: the emitter that summoned the box owes
     /// building it through `compiler::clickbox::ClickBox::fitted_to`.
-    pub const DW_CLICK_BOX_FLUSH: DwCode = DwCode::new("DW1013", ExitTier::Build);
+    pub const DW_CLICK_BOX_FLUSH: DwCode = DwCode::new("DW1013", ExitTier::Build, Kind::Engine);
 }
 
 /// The class tag every tile of an area's click boxes wears ([`ClickBox::tiling`]),

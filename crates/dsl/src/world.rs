@@ -1156,12 +1156,12 @@ use crate::registry::AnchorRegistry;
 crate::dw_code! {
     /// Area binds neither or both of `prefab` / `prefab_pool` (exactly one
     /// required).
-    pub const PREFAB_BINDING: DwCode = DwCode::new("DW0160", ExitTier::Build);
+    pub const PREFAB_BINDING: DwCode = DwCode::new("DW0160", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// Area `prefab_pool` references a pool absent from `prefabs/` metadata.
-    pub const POOL_UNKNOWN: DwCode = DwCode::new("DW0161", ExitTier::Build);
+    pub const POOL_UNKNOWN: DwCode = DwCode::new("DW0161", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1171,7 +1171,7 @@ crate::dw_code! {
     /// contributes no anchor set at all, so every per-area anchor proof over it
     /// is SKIPPED rather than failed: a misspelling here is strictly less
     /// checked than a correct name.
-    pub const PREFAB_UNKNOWN: DwCode = DwCode::new("DW0856", ExitTier::Build);
+    pub const PREFAB_UNKNOWN: DwCode = DwCode::new("DW0856", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1180,19 +1180,19 @@ crate::dw_code! {
     /// an authoring error. Grouped in the DW032x world/region family by domain;
     /// unlike the compiler-tier DW030x geometry codes it is raised at DSL
     /// validation, so it exits 1.
-    pub const OCEAN_NO_BOUNDARY: DwCode = DwCode::new("DW0320", ExitTier::Build);
+    pub const OCEAN_NO_BOUNDARY: DwCode = DwCode::new("DW0320", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 crate::dw_code! {
     /// (v0.6) `boundary.margin` outside the `0..=64` range (spec-0013):
     /// validation-tier (exit 1).
-    pub const BOUNDARY_MARGIN: DwCode = DwCode::new("DW0321", ExitTier::Build);
+    pub const BOUNDARY_MARGIN: DwCode = DwCode::new("DW0321", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// A stage-1 `horizon` param is out of range, or is a param of a base other
     /// than the one declared (spec-0026): validation-tier (exit 1).
-    pub const HORIZON_PARAM: DwCode = DwCode::new("DW0853", ExitTier::Build);
+    pub const HORIZON_PARAM: DwCode = DwCode::new("DW0853", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1205,14 +1205,14 @@ crate::dw_code! {
     /// whatever gets placed is not a substitute: it is an artifact of the
     /// compiler's fixed area stride, mostly the void between areas, so ringing
     /// it builds a mountain range around empty space.
-    pub const SURROUND_NO_REGION: DwCode = DwCode::new("DW0855", ExitTier::Build);
+    pub const SURROUND_NO_REGION: DwCode = DwCode::new("DW0855", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (v0.6, spec-0018) `world.min_players` outside the `1..=4` range. A delve is
     /// played by ONE party of 1–4 (ADR/CLAUDE.md product definition), so a declared
     /// mandatory party size can never sit outside it. Validation-tier (exit 1).
-    pub const PARTY_SIZE: DwCode = DwCode::new("DW0356", ExitTier::Build);
+    pub const PARTY_SIZE: DwCode = DwCode::new("DW0356", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1224,7 +1224,7 @@ crate::dw_code! {
     /// a wait needs, two ways to break it. Validation-tier (exit 1). The build's
     /// own self-check that a shipped selector cannot read a waiter is `DW0926`.
     /// Prescription: a value in `1..=120`, or a checkpoint, or drop the field.
-    pub const RESPAWN_WAIT_INVALID: DwCode = DwCode::new("DW0925", ExitTier::Build);
+    pub const RESPAWN_WAIT_INVALID: DwCode = DwCode::new("DW0925", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1234,7 +1234,7 @@ crate::dw_code! {
     /// is one in which every wave, every hostile actor and every ambush silently
     /// ceases to exist. There is no delve that wants that, so the keyword is
     /// refused rather than honoured. Validation-tier (exit 1).
-    pub const DIFFICULTY_INVALID: DwCode = DwCode::new("DW0468", ExitTier::Build);
+    pub const DIFFICULTY_INVALID: DwCode = DwCode::new("DW0468", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -1244,7 +1244,7 @@ crate::dw_code! {
     /// two rows replace one texture. Judged against the census vendored from the
     /// pinned client jar (`delvec::compiler::textures`); the duplicate half is
     /// judged in validation, where no census is needed.
-    pub const TEXTURE_PATH: DwCode = DwCode::new("DW0939", ExitTier::Build);
+    pub const TEXTURE_PATH: DwCode = DwCode::new("DW0939", ExitTier::Build, Kind::Validity);
 }
 
 /// **How far this campaign is from being one piece**, in a clause — the half of

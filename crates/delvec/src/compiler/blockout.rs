@@ -1824,12 +1824,12 @@ pub fn seam_cells(seams: &[PlacedSeam]) -> BTreeSet<[i32; 3]> {
 
 delvewright_dsl::dw_code! {
     /// `DW0836`: a built seam disagrees with its allocation.
-    pub const DW_SEAM_BUILT: DwCode = DwCode::new("DW0836", ExitTier::Build);
+    pub const DW_SEAM_BUILT: DwCode = DwCode::new("DW0836", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0837`: a node's floor is unreached.
-    pub const DW_NODE_UNREACHED: DwCode = DwCode::new("DW0837", ExitTier::Build);
+    pub const DW_NODE_UNREACHED: DwCode = DwCode::new("DW0837", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 delvewright_dsl::dw_code! {
@@ -1855,7 +1855,7 @@ delvewright_dsl::dw_code! {
     /// in the compiler taken under different physics.
     ///
     /// Build tier (exit 3).
-    pub const DW_CONTACT_UNCROSSABLE: DwCode = DwCode::new("DW0877", ExitTier::Build);
+    pub const DW_CONTACT_UNCROSSABLE: DwCode = DwCode::new("DW0877", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 delvewright_dsl::dw_code! {
@@ -1881,7 +1881,7 @@ delvewright_dsl::dw_code! {
     /// the low side.
     ///
     /// Build tier (exit 3).
-    pub const DW_PORTAL_UNCROSSABLE: DwCode = DwCode::new("DW0986", ExitTier::Build);
+    pub const DW_PORTAL_UNCROSSABLE: DwCode = DwCode::new("DW0986", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -1890,17 +1890,17 @@ delvewright_dsl::dw_code! {
     /// writes a fixed ring cell (read off its own `.nbt` at validation, beside
     /// `DW0987`), and a crack along a claim boundary (measured over the
     /// assembled bytes in this battery).
-    pub const DW_PLOT_UNSTITCHED: DwCode = DwCode::new("DW0990", ExitTier::Build);
+    pub const DW_PLOT_UNSTITCHED: DwCode = DwCode::new("DW0990", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0838`: a connection nothing allocated.
-    pub const DW_CROSSING_UNALLOCATED: DwCode = DwCode::new("DW0838", ExitTier::Build);
+    pub const DW_CROSSING_UNALLOCATED: DwCode = DwCode::new("DW0838", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0821`: a sightline is blocked. Warning in the slice — see [`sightlines`].
-    pub const DW_SIGHTLINE_BLOCKED: DwCode = DwCode::new("DW0821", ExitTier::Build);
+    pub const DW_SIGHTLINE_BLOCKED: DwCode = DwCode::new("DW0821", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// What the battery examined. Stated on every build, zero or not.

@@ -118,33 +118,33 @@ pub const PIN_DATA_VERSION: i32 = 4671;
 crate::dw_code! {
     /// A pre-pin structure template carries a block state the pin does not know:
     /// the game's DataFixerUpper is expected to migrate it on load (warning).
-    pub const DW_STATE_PRE_PIN: &str = "DW0734";
+    pub const DW_STATE_PRE_PIN: &str = bare("DW0734", Kind::Report(Intent::None));
 }
 crate::dw_code! {
     /// A block state omits a shape-carrying (multipart) property (error).
-    pub const DW_SHAPE_OMITTED: &str = "DW0735";
+    pub const DW_SHAPE_OMITTED: &str = bare("DW0735", Kind::Validity);
 }
 crate::dw_code! {
     /// A grammar fill wrote an orientation-sensitive block state into a reoriented
     /// scope with no `orientation` guard pinning it (error).
-    pub const DW_ORIENTED_FILL_UNGUARDED: &str = "DW0736";
+    pub const DW_ORIENTED_FILL_UNGUARDED: &str = bare("DW0736", Kind::Validity);
 }
 crate::dw_code! {
     /// An authored block state omits a property the block has, so its geometry is
     /// whatever a 1.21.11 server derives and no other reader can know it (error).
-    pub const DW_STATE_UNDER_SPECIFIED: &str = "DW0737";
+    pub const DW_STATE_UNDER_SPECIFIED: &str = bare("DW0737", Kind::Validity);
 }
 crate::dw_code! {
     /// A block state written in a scope's own axis names carries a property the
     /// pinned vocabulary cannot map onto the world frame the scope was given
     /// (error).
-    pub const DW_LOCAL_FRAME_UNRESOLVABLE: &str = "DW0738";
+    pub const DW_LOCAL_FRAME_UNRESOLVABLE: &str = bare("DW0738", Kind::Validity);
 }
 crate::dw_code! {
     /// A world-frame fill of a frame-sensitive block state stood under a
     /// reorientation that this region resolved to the identity, so `DW0736` had no
     /// frame to judge it against. **Undecided**, neither pass nor fail.
-    pub const DW_ORIENTED_FILL_UNDECIDED: &str = "DW0742";
+    pub const DW_ORIENTED_FILL_UNDECIDED: &str = bare("DW0742", Kind::Validity);
 }
 
 /// The verdict on one block state, judged against the pin **and** the
@@ -1073,12 +1073,12 @@ pub(crate) fn parse_state(state: &str) -> (&str, BTreeMap<String, String>) {
 crate::dw_code! {
     /// `DW0998`: a sculk shrieker is declared with `can_summon=true` (spec-0100
     /// §3.2) — it would summon a warden no wave declares and apply Darkness.
-    pub const DW_SHRIEKER_CAN_SUMMON: DwCode = DwCode::new("DW0998", ExitTier::Build);
+    pub const DW_SHRIEKER_CAN_SUMMON: DwCode = DwCode::new("DW0998", ExitTier::Build, Kind::Protection);
 }
 crate::dw_code! {
     /// `DW0999`: a sculk block is not at rest (spec-0100 §3.3) — a property or a
     /// block-entity field holds a value the game would act on at load.
-    pub const DW_SCULK_NOT_AT_REST: DwCode = DwCode::new("DW0999", ExitTier::Build);
+    pub const DW_SCULK_NOT_AT_REST: DwCode = DwCode::new("DW0999", ExitTier::Build, Kind::Validity);
 }
 
 /// The four sculk blocks that act at runtime, namespaced. `sculk` and

@@ -9,20 +9,20 @@ use serde::Serialize;
 delvewright_dsl::dw_code! {
     /// A missing-texture (magenta) placeholder was detected in a render — the
     /// fidelity gate's hard failure.
-    pub const DW_MISSING_TEXTURE: &str = "DW0720";
+    pub const DW_MISSING_TEXTURE: &str = bare("DW0720", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
     /// The input (`.nbt`, prefab metadata, or `render-plan.json`) could not be read
     /// or parsed.
-    pub const DW_INPUT: &str = "DW0721";
+    pub const DW_INPUT: &str = bare("DW0721", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// An output file could not be written.
-    pub const DW_OUTPUT: &str = "DW0722";
+    pub const DW_OUTPUT: &str = bare("DW0722", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
     /// The GPU renderer failed (device init, mesh, or frame) or textures are absent.
-    pub const DW_RENDER: &str = "DW0723";
+    pub const DW_RENDER: &str = bare("DW0723", Kind::Engine);
 }
 // Note the gap: `DW0724` belongs to the COMPILER's visual tier (player-POV
 // camera eye cell), not to this crate — the `DW072x` block is shared with it, so
@@ -32,13 +32,13 @@ delvewright_dsl::dw_code! {
     /// The contact sheet's ordering is not a total order over the candidates: the
     /// score RANKS the page and never gates it (spec-0028 §3), so an
     /// ordering that drops, duplicates or overruns a candidate is refused.
-    pub const DW_RANK_ORDER: &str = "DW0725";
+    pub const DW_RANK_ORDER: &str = bare("DW0725", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// A contact sheet's score set bound to fewer candidates than the sheet holds —
     /// zero is an error (nothing was ranked), a partial binding a warning. A gate
     /// that binds to nothing is vacuous, not a pass (CLAUDE.md).
-    pub const DW_BINDING: &str = "DW0726";
+    pub const DW_BINDING: &str = bare("DW0726", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
     /// An anchor's eye-level camera does not stand on the anchor's own cell — or
@@ -47,7 +47,7 @@ delvewright_dsl::dw_code! {
     /// how the whole review goes blind; the resolution is reported here and in the
     /// shot manifest instead, so the reviewer always knows where the body in the
     /// frame is standing.
-    pub const DW_ANCHOR_EYE: &str = "DW0727";
+    pub const DW_ANCHOR_EYE: &str = bare("DW0727", Kind::Report(Intent::None));
 }
 
 // The rest of the `DW072x` block is spoken for, so the asset-resolution
@@ -75,7 +75,7 @@ delvewright_dsl::dw_code! {
     /// [`delvewright_dsl::blocks::judge_at`] calls that case a warning and not a
     /// refusal. Answering the second question here would report a defect on a file
     /// the game loads fine.
-    pub const DW_UNRESOLVED_BLOCK: &str = "DW0790";
+    pub const DW_UNRESOLVED_BLOCK: &str = bare("DW0790", Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -86,7 +86,7 @@ delvewright_dsl::dw_code! {
     /// multipart case at all. Reported per state with the properties it omits and
     /// the cell count, and it is what stops the page reporting a clean resolution
     /// over a building whose walls are the wrong shape.
-    pub const DW_UNDERSPECIFIED_STATE: &str = "DW0791";
+    pub const DW_UNDERSPECIFIED_STATE: &str = bare("DW0791", Kind::Report(Intent::None));
 }
 
 delvewright_dsl::dw_code! {
@@ -96,7 +96,7 @@ delvewright_dsl::dw_code! {
     /// A finding about this toolchain, not about the prefab — both failures are
     /// silent by construction, since a dropped atlas cell and a wrong id both render
     /// as magenta and neither raises anything on its own.
-    pub const DW_VIEWER_RESOURCES: &str = "DW0792";
+    pub const DW_VIEWER_RESOURCES: &str = bare("DW0792", Kind::Engine);
 }
 
 /// Process exit codes (mirrors schem/compiler: 0 ok · 2 input/usage · 3 output ·

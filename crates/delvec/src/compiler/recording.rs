@@ -37,7 +37,7 @@ delvewright_dsl::dw_code! {
     /// `DW1104`: a `record-outcome` whose line no story world can show — in
     /// every enumerated world either the site does not fire or the objective it
     /// names never settles (spec-0137 §8).
-    pub const DW_WAY_UNREACHED: DwCode = DwCode::new("DW1104", ExitTier::Build);
+    pub const DW_WAY_UNREACHED: DwCode = DwCode::new("DW1104", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// One recorded objective (spec-0137 §3).

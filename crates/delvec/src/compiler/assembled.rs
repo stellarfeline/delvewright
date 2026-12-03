@@ -2726,7 +2726,7 @@ delvewright_dsl::dw_code! {
     /// wave seat happens to cross it — so DW0311/DW0312 alone would let it ship green.
     /// This is the authoritative, direct gate: no DSL verb can intend a despawn, so it
     /// is always a prefab/generator defect.
-    pub const DW_GRAVITY_DESPAWN: DwCode = DwCode::new("DW0313", ExitTier::Analysis);
+    pub const DW_GRAVITY_DESPAWN: DwCode = DwCode::new("DW0313", ExitTier::Analysis, Kind::Validity);
 }
 
 /// A placed piece's prefab id paired with its world AABB `(min, max)`, for

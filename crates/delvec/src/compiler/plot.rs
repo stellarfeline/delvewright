@@ -54,7 +54,7 @@ delvewright_dsl::dw_code! {
     /// an id the node does not declare, a walked part holds no cell the
     /// piece's own flood reaches, or a part's built play space is outside a
     /// quarter of its declared `cells`. Detail tier.
-    pub const DW_PART_NOT_BUILT: DwCode = DwCode::new("DW1074", ExitTier::Build);
+    pub const DW_PART_NOT_BUILT: DwCode = DwCode::new("DW1074", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The stage every diagnostic here carries.

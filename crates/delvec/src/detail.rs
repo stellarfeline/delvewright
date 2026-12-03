@@ -61,7 +61,7 @@ delvewright_dsl::dw_code! {
     /// `detail`, before the program is expanded — naming the parameter and every
     /// name the allocation hands this place, so the repair is a rename in the
     /// program and never a number.
-    const DW_NOT_HANDED: DwCode = DwCode::new("DW0882", ExitTier::Build);
+    const DW_NOT_HANDED: DwCode = DwCode::new("DW0882", ExitTier::Build, Kind::Validity);
 }
 
 /// Where a campaign keeps its detail programs: `<campaign>/programs/<place

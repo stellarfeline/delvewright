@@ -37,12 +37,12 @@ use delvewright_dsl::{DwCode, ExitTier};
 delvewright_dsl::dw_code! {
     /// `DW0210`: a reachable walkable cell measured below light 3 in an area with no
     /// `lighting` declaration and no night-vision class-kit mitigation (spec-0010).
-    pub const DW_DARK_UNMITIGATED: DwCode = DwCode::new("DW0210", ExitTier::Analysis);
+    pub const DW_DARK_UNMITIGATED: DwCode = DwCode::new("DW0210", ExitTier::Analysis, Kind::Report(Intent::PlayInLight));
 }
 delvewright_dsl::dw_code! {
     /// `DW0211`: a declared fixture cannot raise every reachable walkable cell to
     /// `min_light` — no valid placement site remains (spec-0010).
-    pub const DW_RELIGHT_UNSATISFIABLE: DwCode = DwCode::new("DW0211", ExitTier::Analysis);
+    pub const DW_RELIGHT_UNSATISFIABLE: DwCode = DwCode::new("DW0211", ExitTier::Analysis, Kind::Claim(Claim::Declared));
 }
 
 /// The measured-darkness threshold: a reachable walkable cell below this, with no

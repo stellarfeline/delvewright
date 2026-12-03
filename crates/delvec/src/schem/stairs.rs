@@ -42,7 +42,7 @@ use std::fmt;
 
 delvewright_dsl::dw_code! {
     /// A stair whose `shape` disagrees with the shape vanilla derives at its cell.
-    pub const DW_STAIR_SHAPE_DERIVED: &str = "DW0801";
+    pub const DW_STAIR_SHAPE_DERIVED: &str = bare("DW0801", Kind::Validity);
 }
 
 /// The four horizontal directions, in vanilla's own vocabulary.

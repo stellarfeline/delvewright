@@ -165,7 +165,7 @@ crate::dw_code! {
     /// `spawn-actor` is a guarded no-op, so the author's intent silently halves).
     /// The telegraph is deliberately NOT required — an un-telegraphed ambush is
     /// core souls vocabulary.
-    pub const AMBUSH_INVALID: DwCode = DwCode::new("DW0375", ExitTier::Build);
+    pub const AMBUSH_INVALID: DwCode = DwCode::new("DW0375", ExitTier::Build, Kind::Validity);
 }
 
 /// Validate the stage-5 `ambushes` section (spec-0016 §3), `DW0375`.

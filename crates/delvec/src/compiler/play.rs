@@ -32,7 +32,7 @@ use crate::compiler::flow::Flow;
 delvewright_dsl::dw_code! {
     /// `DW1161` (spec-0147 §11): a play no exported path performs — nothing
     /// awaits its condition, or its `given` holds at no step where it is owed.
-    pub const DW_PLAY_UNPERFORMED: DwCode = DwCode::new("DW1161", ExitTier::Analysis);
+    pub const DW_PLAY_UNPERFORMED: DwCode = DwCode::new("DW1161", ExitTier::Analysis, Kind::Claim(Claim::Declared));
 }
 
 /// The stage a play lives in.
@@ -420,7 +420,7 @@ delvewright_dsl::dw_code! {
     /// `DW1162` (spec-0147 §11): an act of a play with no stance its click
     /// holds from, or whose click meets something other than its target
     /// first.
-    pub const DW_PLAY_CLICK: DwCode = DwCode::new("DW1162", ExitTier::Build);
+    pub const DW_PLAY_CLICK: DwCode = DwCode::new("DW1162", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 /// **What a step of a play acts on, resolved in the built world** (spec-0147

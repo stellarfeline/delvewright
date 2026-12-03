@@ -301,7 +301,7 @@ crate::dw_code! {
     /// such property in the pinned game (a `collar` on a horse, any property on
     /// a zombie). Validation-tier (exit 1). Prescription: one of the properties
     /// the message lists for that entity, or no `variant`.
-    pub const VARIANT_PROPERTY_UNKNOWN: DwCode = DwCode::new("DW1131", ExitTier::Build);
+    pub const VARIANT_PROPERTY_UNKNOWN: DwCode = DwCode::new("DW1131", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -309,7 +309,7 @@ crate::dw_code! {
     /// is not in the pinned game's registry or list for that property of that
     /// entity (`minecraft:tabby` on a wolf, `teal` as a collar). Validation-tier
     /// (exit 1). Prescription: one of the values the message lists.
-    pub const VARIANT_VALUE_UNKNOWN: DwCode = DwCode::new("DW1132", ExitTier::Build);
+    pub const VARIANT_VALUE_UNKNOWN: DwCode = DwCode::new("DW1132", ExitTier::Build, Kind::Validity);
 }
 
 /// `DW1131` / `DW1132`: every declared property is one the body's entity

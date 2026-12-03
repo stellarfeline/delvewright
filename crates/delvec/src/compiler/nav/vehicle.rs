@@ -14,20 +14,20 @@ use crate::compiler::nav::{Footprint, entity_footprint, player_eye_over};
 delvewright_dsl::dw_code! {
     /// `DW1097` (spec-0135 §8): **a vehicle seated outside its medium** — a boat
     /// on a floor, a cart off a rail, a mount in water or in a wall. Build tier.
-    pub const DW_VEHICLE_OUT_OF_MEDIUM: DwCode = DwCode::new("DW1097", ExitTier::Build);
+    pub const DW_VEHICLE_OUT_OF_MEDIUM: DwCode = DwCode::new("DW1097", ExitTier::Build, Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// `DW1098` (spec-0135 §8): **a medium cell the vehicle reaches from which
     /// no leaving cell reaches the proven walk region** — a rider who leaves
     /// there is stranded. Build tier.
-    pub const DW_VEHICLE_STRANDS: DwCode = DwCode::new("DW1098", ExitTier::Build);
+    pub const DW_VEHICLE_STRANDS: DwCode = DwCode::new("DW1098", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 delvewright_dsl::dw_code! {
     /// `DW1099` (spec-0135 §8): **a vehicle nobody can board, or that cannot
     /// carry the party** — a mark outside its `bounds`; no boarding cell; or a
     /// ride leg no walk crosses whose boardable seats are fewer than four.
     /// Build tier.
-    pub const DW_VEHICLE_UNBOARDABLE: DwCode = DwCode::new("DW1099", ExitTier::Build);
+    pub const DW_VEHICLE_UNBOARDABLE: DwCode = DwCode::new("DW1099", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 delvewright_dsl::dw_code! {
@@ -35,7 +35,7 @@ delvewright_dsl::dw_code! {
     /// where its rider left it** (`left: where-left`), with no `seat-vehicle`
     /// the path fires between the two rides — every proof of a ride starts at
     /// the mark, and the body is wherever the last ride left it. Build tier.
-    pub const DW_VEHICLE_LEFT_ELSEWHERE: DwCode = DwCode::new("DW1107", ExitTier::Build);
+    pub const DW_VEHICLE_LEFT_ELSEWHERE: DwCode = DwCode::new("DW1107", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 /// The party a required ride carries: the engine never proves a party split.

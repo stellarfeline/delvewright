@@ -56,7 +56,7 @@ delvewright_dsl::dw_code! {
     /// `answers.touched`). A player who strikes it meets a blow that does
     /// nothing and says nothing, and cannot tell a statue from a broken fight.
     /// The engine never writes the words.
-    pub const DW_BODY_SILENT: DwCode = DwCode::new("DW1055", ExitTier::Build);
+    pub const DW_BODY_SILENT: DwCode = DwCode::new("DW1055", ExitTier::Build, Kind::Report(Intent::HarmlessBodiesSpeak));
 }
 
 /// The tag every actor's **answer box** wears, suffixed with the actor's safe

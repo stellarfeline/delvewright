@@ -90,7 +90,7 @@ delvewright_dsl::dw_code! {
     /// Build tier, exit 1 wherever a campaign names the piece; also raised by
     /// `delvec prefab audit` over one file, over a zone and over a whole library,
     /// from this same implementation.
-    pub const DW_CLAIM_DENIED: DwCode = DwCode::new("DW0888", ExitTier::Build);
+    pub const DW_CLAIM_DENIED: DwCode = DwCode::new("DW0888", ExitTier::Build, Kind::Validity);
 }
 
 /// Which declaration a claim is about.

@@ -69,7 +69,7 @@ delvewright_dsl::dw_code! {
     /// declared one (layout drift), an anchor the area does not resolve, or a verb
     /// whose target region resolves to zero cells (a silent no-op is always a
     /// defect). Build-tier (exit 3).
-    pub const DW_EDIT_UNRESOLVED: DwCode = DwCode::new("DW0323", ExitTier::Build);
+    pub const DW_EDIT_UNRESOLVED: DwCode = DwCode::new("DW0323", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -79,7 +79,7 @@ delvewright_dsl::dw_code! {
     /// wins and the trap is loaded into a block that is no longer there — vanilla's
     /// `item replace block … container.0` on a non-container fails with no output,
     /// shipping a dead trap past every green proof. Build-tier (exit 3).
-    pub const DW_EDIT_TRAP_HARDWARE: DwCode = DwCode::new("DW0352", ExitTier::Build);
+    pub const DW_EDIT_TRAP_HARDWARE: DwCode = DwCode::new("DW0352", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -88,7 +88,7 @@ delvewright_dsl::dw_code! {
     /// `set-block`, a laid way, a prop the datapack sets), so the write destroys
     /// the edit visually. Every proof stays sound (the region model reads the
     /// write), so this warns rather than rejects.
-    pub const DW_EDIT_GATE_REGION: DwCode = DwCode::new("DW0353", ExitTier::Build);
+    pub const DW_EDIT_GATE_REGION: DwCode = DwCode::new("DW0353", ExitTier::Build, Kind::Report(Intent::DressingHolds));
 }
 
 delvewright_dsl::dw_code! {
@@ -99,7 +99,7 @@ delvewright_dsl::dw_code! {
     /// chunk ticks, silently undoing the edit. **Advisory** for decoration;
     /// **error** when the popped block is a fixture the script's own `relight` verb
     /// placed (a declared minimum-light guarantee, not decoration).
-    pub const DW_EDIT_SUPPORT: DwCode = DwCode::new("DW0354", ExitTier::Build);
+    pub const DW_EDIT_SUPPORT: DwCode = DwCode::new("DW0354", ExitTier::Build, Kind::Report(Intent::DressingHolds));
 }
 
 delvewright_dsl::dw_code! {
@@ -118,7 +118,7 @@ delvewright_dsl::dw_code! {
     /// The diagnostic states four numbers, and the denominator is the point: the
     /// declared quantity, what was delivered, how many cells the declared region
     /// holds, and how many of those the verb could act on.
-    pub const DW_PLACEMENT_SHORTFALL: DwCode = DwCode::new("DW0864", ExitTier::Build);
+    pub const DW_PLACEMENT_SHORTFALL: DwCode = DwCode::new("DW0864", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// What one placement verb declared and what it delivered, over the domain the

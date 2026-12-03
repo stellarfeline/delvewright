@@ -39,7 +39,7 @@ use crate::schem::nav::{self, RefusedStep, StepRefusal, Voxels};
 delvewright_dsl::dw_code! {
     /// **`DW0895`: floor under a roof that no body can walk to, and the step the
     /// walk was turned back at.** A report, never a refusal — see the module note.
-    pub const DW_ENCLOSED_UNREACHED: &str = "DW0895";
+    pub const DW_ENCLOSED_UNREACHED: &str = bare("DW0895", Kind::Report(Intent::None));
 }
 
 // ---------------------------------------------------------------------------

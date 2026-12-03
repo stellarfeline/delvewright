@@ -136,7 +136,7 @@ delvewright_dsl::dw_code! {
     /// quantization, because everything between the two — gravity settling, a
     /// stage-7 edit script, a palette change — can put back the riser the generator
     /// never wrote.
-    pub const DW_VALLEY_CLIMB: DwCode = DwCode::new("DW0854", ExitTier::Build);
+    pub const DW_VALLEY_CLIMB: DwCode = DwCode::new("DW0854", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 /// A biome-paint rectangle for the bootstrap `/fillbiome` pass (vanilla-native

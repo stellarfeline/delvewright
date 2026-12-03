@@ -76,7 +76,7 @@ crate::dw_code! {
     /// quest (with nothing of its own in progress it is left the tick it is
     /// entered), or it keeps one quest twice. Validation-tier (exit 1).
     /// Prescription: name each quest the mode goes on with, once.
-    pub const MODE_CANNOT_RUN: DwCode = DwCode::new("DW1122", ExitTier::Build);
+    pub const MODE_CANNOT_RUN: DwCode = DwCode::new("DW1122", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -88,7 +88,7 @@ crate::dw_code! {
     /// never left. Validation-tier (exit 1). Prescription: set the flag from
     /// a quest the mode keeps or from a trigger, keep the quest that sets
     /// it, or drop the gate.
-    pub const MODE_HOLDS_ITS_KEY: DwCode = DwCode::new("DW1123", ExitTier::Build);
+    pub const MODE_HOLDS_ITS_KEY: DwCode = DwCode::new("DW1123", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 /// One `enter-mode` line: where it stands.

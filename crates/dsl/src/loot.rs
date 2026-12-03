@@ -136,14 +136,14 @@ use crate::validate::{AnchorProviders, station_kind_diag};
 crate::dw_code! {
     /// (spec-0021) Two `loot` entries target the same anchor, so one would
     /// silently overwrite the other's contents.
-    pub const LOOT_DUPLICATE_ANCHOR: DwCode = DwCode::new("DW0435", ExitTier::Build);
+    pub const LOOT_DUPLICATE_ANCHOR: DwCode = DwCode::new("DW0435", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// A single-slot fill's `count` exceeds the item's `minecraft:max_stack_size`
     /// in the pinned 1.21.11 registry. `item replace … container.<n> with <item>
     /// <count>` fails **silently** above the cap, shipping an empty slot.
-    pub const ITEM_COUNT_OVER_STACK: DwCode = DwCode::new("DW0436", ExitTier::Build);
+    pub const ITEM_COUNT_OVER_STACK: DwCode = DwCode::new("DW0436", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -153,7 +153,7 @@ crate::dw_code! {
     /// an armour slot given a stack whose `equippable` slot is another; at the
     /// build tier, where the family is known, a stand fill with an unnamed
     /// stack and a `collect` padding a frame or a stand.
-    pub const DW_HOLDER_SLOT: DwCode = DwCode::new("DW1035", ExitTier::Build);
+    pub const DW_HOLDER_SLOT: DwCode = DwCode::new("DW1035", ExitTier::Build, Kind::Validity);
 }
 
 /// The vocabulary of every holder family and which slots take any stack — the
@@ -332,7 +332,7 @@ crate::dw_code! {
     /// fill with no stack, a `containers` object that declares nothing, or a
     /// runtime `set-block` / `fill-region` that places a container — which
     /// stands empty for ever, because every fill runs at `setup_finish`.
-    pub const CONTAINER_HOLDS_NOTHING: DwCode = DwCode::new("DW1019", ExitTier::Build);
+    pub const CONTAINER_HOLDS_NOTHING: DwCode = DwCode::new("DW1019", ExitTier::Build, Kind::Validity);
 }
 
 /// `DW1019`: every declaration that would leave a container holding nothing
@@ -419,7 +419,7 @@ crate::dw_code! {
     /// wave's `dropped_by`, an `item_name` stamped on a stack, `fill_count`
     /// padding: the engine places nothing for a gathered item, so the field
     /// would bind to nothing. Validation tier (exit 1).
-    pub const DW_GATHERED_PLACED: DwCode = DwCode::new("DW1121", ExitTier::Build);
+    pub const DW_GATHERED_PLACED: DwCode = DwCode::new("DW1121", ExitTier::Build, Kind::Validity);
 }
 
 /// `DW1121` over every `collect` declaring `gathered` (DSL v0.81): no field
@@ -700,14 +700,14 @@ crate::dw_code! {
     /// (spec-0134 §5) A stack carries `fireworks` and its item is not
     /// `minecraft:firework_rocket` — the game keeps the component on no other
     /// item, so the stars are written and never seen.
-    pub const STACK_FIREWORKS_NOT_ROCKET: DwCode = DwCode::new("DW1095", ExitTier::Build);
+    pub const STACK_FIREWORKS_NOT_ROCKET: DwCode = DwCode::new("DW1095", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (spec-0134 §6) A fill and its beat disagree: a `by-effect` fill no
     /// bundle fires (it is declared and never emitted into the world), or a
     /// `fill-loot` of an `at-load` fill (a second fill of a filled holder).
-    pub const LOOT_FILL_UNFIRED: DwCode = DwCode::new("DW1093", ExitTier::Build);
+    pub const LOOT_FILL_UNFIRED: DwCode = DwCode::new("DW1093", ExitTier::Build, Kind::Validity);
 }
 
 /// **A fill and the beat that fires it** (spec-0134 §6): every `fill-loot`, at

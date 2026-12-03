@@ -308,12 +308,12 @@ use crate::validate::{graph_has_cycle, produced_flags};
 
 crate::dw_code! {
     /// Quest dependency cycle.
-    pub const PLAN_CYCLE: DwCode = DwCode::new("DW0130", ExitTier::Build);
+    pub const PLAN_CYCLE: DwCode = DwCode::new("DW0130", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// `finale` is not a declared quest.
-    pub const FINALE_UNKNOWN: DwCode = DwCode::new("DW0131", ExitTier::Build);
+    pub const FINALE_UNKNOWN: DwCode = DwCode::new("DW0131", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -329,19 +329,19 @@ crate::dw_code! {
     /// constant name mentioned in a crate's tests to **that crate's** code — so
     /// one shared name would buy coverage for whichever rule the file happens to
     /// sit next to.
-    pub const PLAN_NOT_CONVERGENT: DwCode = DwCode::new("DW0132", ExitTier::Build);
+    pub const PLAN_NOT_CONVERGENT: DwCode = DwCode::new("DW0132", ExitTier::Build, Kind::Report(Intent::QuestsConverge));
 }
 
 crate::dw_code! {
     /// An optional quest inside the finale's dependency closure (spec-0051
     /// §8.1) — including a finale that declares itself optional.
-    pub const OPTIONAL_ON_SPINE: DwCode = DwCode::new("DW0866", ExitTier::Build);
+    pub const OPTIONAL_ON_SPINE: DwCode = DwCode::new("DW0866", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
     /// A mandatory quest whose `depends_on` edge or stage-5 `quest-complete`
     /// trigger names an optional quest (spec-0051 §8.2).
-    pub const MANDATORY_ON_OPTIONAL: DwCode = DwCode::new("DW0867", ExitTier::Build);
+    pub const MANDATORY_ON_OPTIONAL: DwCode = DwCode::new("DW0867", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 crate::dw_code! {
@@ -351,7 +351,7 @@ crate::dw_code! {
     /// The participation-minimal replay (`DW0204`) is the compensating stronger
     /// check behind it; this one refuses at the edge so the message can name
     /// the strand.
-    pub const MAINLINE_KEY_OPTIONAL: DwCode = DwCode::new("DW0868", ExitTier::Build);
+    pub const MAINLINE_KEY_OPTIONAL: DwCode = DwCode::new("DW0868", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 pub(crate) fn plan_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {

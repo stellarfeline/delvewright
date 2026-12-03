@@ -55,17 +55,17 @@ const STAGE: &str = "detail-plan";
 
 delvewright_dsl::dw_code! {
     /// `DW0842`: the binding does not bind.
-    pub const DW_BINDING: DwCode = DwCode::new("DW0842", ExitTier::Build);
+    pub const DW_BINDING: DwCode = DwCode::new("DW0842", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0843`: the piece is not the shape of its allocation.
-    pub const DW_NOT_THE_FRAME: DwCode = DwCode::new("DW0843", ExitTier::Build);
+    pub const DW_NOT_THE_FRAME: DwCode = DwCode::new("DW0843", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0844`: the piece's openings are not the plan's seams.
-    pub const DW_FACES: DwCode = DwCode::new("DW0844", ExitTier::Build);
+    pub const DW_FACES: DwCode = DwCode::new("DW0844", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -76,7 +76,7 @@ delvewright_dsl::dw_code! {
     /// iron bars, an iron door, an iron trapdoor or a solid. Validation tier,
     /// over the contract's declared block; the derivation's own bars are iron
     /// and are counted, not judged.
-    pub const DW_BAR_BY_HAND: DwCode = DwCode::new("DW1063", ExitTier::Build);
+    pub const DW_BAR_BY_HAND: DwCode = DwCode::new("DW1063", ExitTier::Build, Kind::Claim(Claim::Shut));
 }
 
 /// The `DW1063` refusal for one barred edge of `piece` whose bar is `block`,
@@ -110,12 +110,12 @@ pub fn bar_a_hand_opens(
 
 delvewright_dsl::dw_code! {
     /// `DW0845`: an owed anchor has no standing.
-    pub const DW_ANCHOR_STANDING: DwCode = DwCode::new("DW0845", ExitTier::Build);
+    pub const DW_ANCHOR_STANDING: DwCode = DwCode::new("DW0845", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0987`: a piece paints a cell it does not own (spec-0098 §7).
-    pub const DW_PAINTS_NEIGHBOUR: DwCode = DwCode::new("DW0987", ExitTier::Build);
+    pub const DW_PAINTS_NEIGHBOUR: DwCode = DwCode::new("DW0987", ExitTier::Build, Kind::Validity);
 }
 
 // ---------------------------------------------------------------------------

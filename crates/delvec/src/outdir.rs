@@ -30,7 +30,7 @@ use std::path::{Component, Path};
 delvewright_dsl::dw_code! {
     /// An output directory holds files no `delvec` tree wrote, or is not a
     /// directory: refused before anything in it is touched.
-    pub const DW_OUTPUT_NOT_OWNED: DwCode = DwCode::new("DW0967", ExitTier::Build);
+    pub const DW_OUTPUT_NOT_OWNED: DwCode = DwCode::new("DW0967", ExitTier::Build, Kind::Validity);
 }
 
 /// The ownership record at the root of every tree this module writes.

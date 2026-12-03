@@ -458,7 +458,7 @@ crate::dw_code! {
     /// a `matching` list is empty, or a morph `by`/`passes` is 0. (Unknown block
     /// ids in recipes reuse [`BLOCK_UNKNOWN`] / `DW0193`; id-syntax and
     /// duplicate-name violations reuse `DW0110`/`DW0111`.)
-    pub const EDIT_INVALID: DwCode = DwCode::new("DW0162", ExitTier::Build);
+    pub const EDIT_INVALID: DwCode = DwCode::new("DW0162", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -466,7 +466,7 @@ crate::dw_code! {
     /// bundle applies (declared and never written into the world), or an
     /// `apply-edits` of an `at-build` batch (a second write of cells the build
     /// already holds).
-    pub const EDITS_UNAPPLIED: DwCode = DwCode::new("DW1094", ExitTier::Build);
+    pub const EDITS_UNAPPLIED: DwCode = DwCode::new("DW1094", ExitTier::Build, Kind::Validity);
 }
 
 /// **A batch and the beat that applies it** (spec-0134 §6): every

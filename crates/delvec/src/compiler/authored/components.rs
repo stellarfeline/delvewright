@@ -32,7 +32,7 @@ delvewright_dsl::dw_code! {
     /// of the stack owns — `custom_name` (`name`), `enchantments` and
     /// `stored_enchantments` (`enchantments`), `potion_contents` (`contents`),
     /// `fireworks` (`fireworks`). One fact has one home.
-    pub const DW_COMPONENT_OWNED_BY_FIELD: DwCode = DwCode::new("DW1152", ExitTier::Build);
+    pub const DW_COMPONENT_OWNED_BY_FIELD: DwCode = DwCode::new("DW1152", ExitTier::Build, Kind::Validity);
 }
 
 /// The registry a key is held to.

@@ -22,7 +22,7 @@ delvewright_dsl::dw_code! {
     /// (spec-0133 §7) **A limit shorter than the walk it allows**: the window
     /// of a limited objective on the critical path is fewer ticks than the
     /// proven walk from the clock's start to the objective, at the sprint model.
-    pub const DW_LIMIT_SHORTER_THAN_WALK: DwCode = DwCode::new("DW1084", ExitTier::Build);
+    pub const DW_LIMIT_SHORTER_THAN_WALK: DwCode = DwCode::new("DW1084", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 /// One limited objective, measured.

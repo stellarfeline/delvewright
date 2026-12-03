@@ -100,7 +100,7 @@ crate::dw_code! {
     /// `teleport` inside `on_cross` (the body was just moved, and a second move in
     /// the same tick is two carries with one position). Validation-tier (exit 1).
     /// Prescription: a `party` datum, a flag, or a release the party reaches.
-    pub const LOOP_GATE: DwCode = DwCode::new("DW0949", ExitTier::Build);
+    pub const LOOP_GATE: DwCode = DwCode::new("DW0949", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// Stage-5 loop structural checks (spec-0086): id syntax and uniqueness, the two

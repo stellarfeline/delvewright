@@ -24,7 +24,7 @@ delvewright_dsl::dw_code! {
     /// whose subject is the party names a mark that is not a cell a body may be
     /// put down on, or around which fewer than [`PARTY_SEATS`] such cells stand
     /// within [`SNAP_RADIUS`] that a body on the mark walks to.
-    pub const DW_PARTY_CARRY_UNSEATED: DwCode = DwCode::new("DW1141", ExitTier::Build);
+    pub const DW_PARTY_CARRY_UNSEATED: DwCode = DwCode::new("DW1141", ExitTier::Build, Kind::Validity);
 }
 
 /// The most members a party has, and so the seats a party carry owes.

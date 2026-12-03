@@ -115,7 +115,7 @@ delvewright_dsl::dw_code! {
     /// `DW0359`: an NPC or actor body stands on (error) or immediately in front of
     /// (warning) an interaction affordance, so the player's crosshair reaches the
     /// body instead of the affordance.
-    pub const DW_BODY_ECLIPSE: DwCode = DwCode::new("DW0359", ExitTier::Build);
+    pub const DW_BODY_ECLIPSE: DwCode = DwCode::new("DW0359", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 delvewright_dsl::dw_code! {
@@ -141,7 +141,7 @@ delvewright_dsl::dw_code! {
     /// the protrusion exists to beat the block the body stands in, and
     /// `clickbox::CLICK_MARGIN`'s own contract is that a hundredth of a block never reaches
     /// into a neighbouring cell's affordances.
-    pub const DW_SEAL_HITBOX_COLLISION: DwCode = DwCode::new("DW0422", ExitTier::Build);
+    pub const DW_SEAL_HITBOX_COLLISION: DwCode = DwCode::new("DW0422", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 delvewright_dsl::dw_code! {
@@ -197,7 +197,7 @@ delvewright_dsl::dw_code! {
     /// **Boundary.** Affordance-against-affordance only. A body over an affordance is
     /// `DW0359`'s rule and an affordance in a pressable body's cells is `DW0422`'s;
     /// neither is re-litigated here (one code, one rule).
-    pub const DW_AFFORDANCE_CONTEST: DwCode = DwCode::new("DW0878", ExitTier::Build);
+    pub const DW_AFFORDANCE_CONTEST: DwCode = DwCode::new("DW0878", ExitTier::Build, Kind::Claim(Claim::Performable));
 }
 
 /// Every affordance the compiler summons stands on one cell's column — one cell

@@ -40,7 +40,7 @@ crate::dw_code! {
     /// has no watch to return to.
     ///
     /// Error tier, validation (exit 1).
-    pub const MOVE_BODY_CANNOT: DwCode = DwCode::new("DW1101", ExitTier::Build);
+    pub const MOVE_BODY_CANNOT: DwCode = DwCode::new("DW1101", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -53,7 +53,7 @@ crate::dw_code! {
     /// the two ticks a size is held before a client is told.
     ///
     /// Error tier, validation (exit 1).
-    pub const CADENCE_NOT_KEPT: DwCode = DwCode::new("DW1102", ExitTier::Build);
+    pub const CADENCE_NOT_KEPT: DwCode = DwCode::new("DW1102", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -62,7 +62,7 @@ crate::dw_code! {
     /// [`crate::metrics::story_pace_cap_blocks_per_tick`].
     ///
     /// Error tier, validation (exit 1).
-    pub const STORY_PACE_TOO_FAST: DwCode = DwCode::new("DW1113", ExitTier::Build);
+    pub const STORY_PACE_TOO_FAST: DwCode = DwCode::new("DW1113", ExitTier::Build, Kind::Report(Intent::BodiesTrue));
 }
 
 /// One staged body, by class and id — the document's spelling of a

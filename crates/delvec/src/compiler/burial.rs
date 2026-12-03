@@ -94,7 +94,7 @@ use crate::compiler::registry::PrefabRegistry;
 delvewright_dsl::dw_code! {
     /// `DW0885`: a placed piece's outward solid boundary stands in the air the party
     /// can be in, and neither the world nor the piece answers for it.
-    pub const DW_PIECE_EXPOSED: DwCode = DwCode::new("DW0885", ExitTier::Build);
+    pub const DW_PIECE_EXPOSED: DwCode = DwCode::new("DW0885", ExitTier::Build, Kind::Report(Intent::WorldSeamless));
 }
 
 /// How far outward of the content the party's air is followed before the flood

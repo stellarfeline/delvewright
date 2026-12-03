@@ -17,7 +17,7 @@ delvewright_dsl::dw_code! {
     ///
     /// A key this delvec does not model is deliberately **not** one of these: it is
     /// kept and reported as [`DW_PREFAB_META_UNKNOWN_KEY`].
-    pub const DW_PREFAB_META_INVALID: DwCode = DwCode::new("DW0346", ExitTier::Build);
+    pub const DW_PREFAB_META_INVALID: DwCode = DwCode::new("DW0346", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -28,7 +28,7 @@ delvewright_dsl::dw_code! {
     /// pieces, with the sentence [`missing_library`] words, which names
     /// `--prefabs` and `DELVEWRIGHT_PREFABS`. A directory that exists and cannot be
     /// read is not this: it stays an internal fault.
-    pub const DW_NO_LIBRARY: DwCode = DwCode::new("DW1062", ExitTier::Build);
+    pub const DW_NO_LIBRARY: DwCode = DwCode::new("DW1062", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -42,7 +42,7 @@ delvewright_dsl::dw_code! {
     /// the key is wrong in the other direction, because the same observation is also
     /// what a misspelled key looks like. So the piece loads, the key survives a
     /// rewrite ([`delvewright_dsl::prefab`]), and the reader says what it saw.
-    pub const DW_PREFAB_META_UNKNOWN_KEY: DwCode = DwCode::new("DW0543", ExitTier::Build);
+    pub const DW_PREFAB_META_UNKNOWN_KEY: DwCode = DwCode::new("DW0543", ExitTier::Build, Kind::Validity);
 }
 
 /// The complete 1.21.11 item registry (1505 ids) plus each item's

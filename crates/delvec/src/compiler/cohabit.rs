@@ -114,7 +114,7 @@ delvewright_dsl::dw_code! {
     /// Error tier, with no authorable exemption. A mark is a cell and a cell holds
     /// one body; the repair is a second mark — an offset from the same anchor — and
     /// it is always available (spec-0066).
-    pub const DW_ONE_MARK_TWO_BODIES: DwCode = DwCode::new("DW0896", ExitTier::Build);
+    pub const DW_ONE_MARK_TWO_BODIES: DwCode = DwCode::new("DW0896", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 /// One body, as this proof reads it: who it is, where it was declared, and the

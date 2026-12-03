@@ -125,7 +125,7 @@ crate::dw_code! {
     /// region, or a clock fighting a permanent open), or a `disarm.via` anchor no
     /// area's prefab provides / one that IS the gate anchor (the jam lever cannot
     /// live inside the span it stops).
-    pub const TIMED_GATE_INVALID: DwCode = DwCode::new("DW0377", ExitTier::Build);
+    pub const TIMED_GATE_INVALID: DwCode = DwCode::new("DW0377", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -135,7 +135,7 @@ crate::dw_code! {
     /// `shortcut` (`DW0372`), its permanence is structural: there is no verb that
     /// can re-arm it. Use a different gate for the beat that must re-seal, or drop
     /// the `disarm`.
-    pub const TIMED_GATE_REARMED: DwCode = DwCode::new("DW0389", ExitTier::Build);
+    pub const TIMED_GATE_REARMED: DwCode = DwCode::new("DW0389", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// Validate the stage-5 `timed_gates` section (spec-0016 §4), `DW0377` /

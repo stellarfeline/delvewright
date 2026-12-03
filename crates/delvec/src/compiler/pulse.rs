@@ -31,7 +31,7 @@ delvewright_dsl::dw_code! {
     /// The box it is heard in holds no standable cell, so its farthest ear does
     /// not exist and its reach cannot be derived — the binding would be a zero.
     /// The remedy is the box.
-    pub const DW_PULSE_UNHEARD: DwCode = DwCode::new("DW0994", ExitTier::Build);
+    pub const DW_PULSE_UNHEARD: DwCode = DwCode::new("DW0994", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -40,7 +40,7 @@ delvewright_dsl::dw_code! {
     /// live while a route cell lies in its box, so the ladder cannot exercise it
     /// and the bot reports it unheard. A beat the party need never hear is a
     /// design.
-    pub const DW_PULSE_NOT_ON_ROUTE: DwCode = DwCode::new("DW0995", ExitTier::Build);
+    pub const DW_PULSE_NOT_ON_ROUTE: DwCode = DwCode::new("DW0995", ExitTier::Build, Kind::Report(Intent::StagedThingsMet));
 }
 
 /// One gain step in vanilla's range rule: an event's range is 16 blocks times

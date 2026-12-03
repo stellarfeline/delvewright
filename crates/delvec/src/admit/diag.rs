@@ -31,47 +31,47 @@ use serde::Serialize;
 
 delvewright_dsl::dw_code! {
     /// (spec-0111 §3.1) A template entity is not an item holder.
-    pub const DW_NOT_HOLDER: &str = "DW0730";
+    pub const DW_NOT_HOLDER: &str = bare("DW0730", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_FORBIDDEN: &str = "DW0731";
+    pub const DW_FORBIDDEN: &str = bare("DW0731", Kind::Danger);
 }
 delvewright_dsl::dw_code! {
     /// (spec-0111 §6.2) A piece's item holder carries a key the engine owns —
     /// the item, a lock flag, the drop chance, the slot locks, the tags or the
     /// identity — rather than only what the holder looks like.
-    pub const DW_HOLDER_OWNED: &str = "DW1036";
+    pub const DW_HOLDER_OWNED: &str = bare("DW1036", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_INPUT: &str = "DW0732";
+    pub const DW_INPUT: &str = bare("DW0732", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_UNKNOWN_BLOCK: &str = "DW0733";
+    pub const DW_UNKNOWN_BLOCK: &str = bare("DW0733", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_FRAGMENT: &str = "DW0739";
+    pub const DW_FRAGMENT: &str = bare("DW0739", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_CATALOG: &str = "DW0740";
+    pub const DW_CATALOG: &str = bare("DW0740", Kind::Validity);
 }
 pub const DW_LICENSE: &str = delvewright_dsl::codes::LICENSE_REFUSED.id();
 delvewright_dsl::dw_code! {
-    pub const DW_TOOLING: &str = "DW0750";
+    pub const DW_TOOLING: &str = bare("DW0750", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_UNBOUND: &str = "DW0752";
+    pub const DW_UNBOUND: &str = bare("DW0752", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_NO_PROVENANCE: &str = "DW0753";
+    pub const DW_NO_PROVENANCE: &str = bare("DW0753", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
-    pub const DW_GALLERY: &str = "DW0760";
+    pub const DW_GALLERY: &str = bare("DW0760", Kind::Engine);
 }
 delvewright_dsl::dw_code! {
     /// A piece's declared spatial contract disagrees with its own blocks
     /// (spec-0036 §2). The second door onto the one checker; the first is
     /// `delvec grammar expand`.
-    pub const DW_CONTRACT: &str = "DW0782";
+    pub const DW_CONTRACT: &str = bare("DW0782", Kind::Validity);
 }
 delvewright_dsl::dw_code! {
     /// **The second door did not judge these bytes**, with what it did not examine.
@@ -88,7 +88,7 @@ delvewright_dsl::dw_code! {
     /// disagree", which is a fact about a piece that HAS a contract; a piece nothing
     /// was asked about is a different rule and needs a different name, or the
     /// silence keeps reading as the pass.
-    pub const DW_UNJUDGED: &str = "DW0783";
+    pub const DW_UNJUDGED: &str = bare("DW0783", Kind::Validity);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

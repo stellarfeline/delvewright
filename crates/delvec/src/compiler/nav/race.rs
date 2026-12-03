@@ -22,7 +22,7 @@ delvewright_dsl::dw_code! {
     /// that follow one another on the course share a cell, so one body is in
     /// both at once and the second is credited where the first was (spec-0139
     /// §6). The message names the race, the checkpoint and the box.
-    pub const DW_CHECKPOINT_UNPASSABLE: DwCode = DwCode::new("DW1118", ExitTier::Build);
+    pub const DW_CHECKPOINT_UNPASSABLE: DwCode = DwCode::new("DW1118", ExitTier::Build, Kind::Claim(Claim::Reachable));
 }
 
 delvewright_dsl::dw_code! {
@@ -32,7 +32,7 @@ delvewright_dsl::dw_code! {
     /// race the path fires before it is an `end-race` (spec-0139 §4). The
     /// party would ride the course credited nothing, and the objective
     /// would never complete.
-    pub const DW_COURSE_NOT_STARTED: DwCode = DwCode::new("DW1119", ExitTier::Build);
+    pub const DW_COURSE_NOT_STARTED: DwCode = DwCode::new("DW1119", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 delvewright_dsl::dw_code! {
@@ -42,7 +42,7 @@ delvewright_dsl::dw_code! {
     /// stands, so the race ends at its finish; a route proven to the anchor
     /// past it walks to a place the game never asks for. The message names
     /// the objective, the anchor's cell, the race and the finish's box.
-    pub const DW_COURSE_FINISH_OFF_ANCHOR: DwCode = DwCode::new("DW1144", ExitTier::Build);
+    pub const DW_COURSE_FINISH_OFF_ANCHOR: DwCode = DwCode::new("DW1144", ExitTier::Build, Kind::Validity);
 }
 
 /// An inclusive box of cells.

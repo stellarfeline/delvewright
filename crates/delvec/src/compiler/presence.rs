@@ -55,7 +55,7 @@ delvewright_dsl::dw_code! {
     /// Names the character, the bodies, the configuration and the beat, and
     /// the two ways out: despawn the body that leaves in the list that brings
     /// the next one in, or give each its own name.
-    pub const DW_ONE_CHARACTER_TWO_BODIES: DwCode = DwCode::new("DW1026", ExitTier::Build);
+    pub const DW_ONE_CHARACTER_TWO_BODIES: DwCode = DwCode::new("DW1026", ExitTier::Build, Kind::Claim(Claim::Present));
 }
 
 /// What the presence check examined.

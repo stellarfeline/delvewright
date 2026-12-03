@@ -300,14 +300,14 @@ crate::dw_code! {
     /// or a trap whose `disarm.via` collides with its own trigger anchor.
     /// Validation-tier (exit 1). Renumbered off the spec's stale reserved number
     /// (0197 — since taken).
-    pub const TRAP_INVALID: DwCode = DwCode::new("DW0340", ExitTier::Build);
+    pub const TRAP_INVALID: DwCode = DwCode::new("DW0340", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (v0.6) A trap dispense-payload item id is not in the pinned 1.21.11 registry
     /// (spec-0011; mirrors `DW0143`). Validation-tier (exit 1). Renumbered off the
     /// spec's stale reserved number (0198 — since taken).
-    pub const TRAP_PAYLOAD_UNKNOWN: DwCode = DwCode::new("DW0341", ExitTier::Build);
+    pub const TRAP_PAYLOAD_UNKNOWN: DwCode = DwCode::new("DW0341", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -317,7 +317,7 @@ crate::dw_code! {
     /// for (`crates/dsl/data/dispenser-acts-1.21.11.tsv`). Raised for every
     /// trap that declares an `effect`, naming the behaviour class and the
     /// payload verbs that do what that dispenser would. Validation-tier (exit 1).
-    pub const TRAP_DISPENSE_NO_FORM: DwCode = DwCode::new("DW1165", ExitTier::Build);
+    pub const TRAP_DISPENSE_NO_FORM: DwCode = DwCode::new("DW1165", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -325,7 +325,7 @@ crate::dw_code! {
     /// redstone `effect` nor a command `payload`. A trap that does nothing is
     /// mute hardware the completability proofs would nonetheless reason about,
     /// so it is a content mistake, not a no-op. Validation-tier (exit 1).
-    pub const TRAP_NO_CONSEQUENCE: DwCode = DwCode::new("DW0440", ExitTier::Build);
+    pub const TRAP_NO_CONSEQUENCE: DwCode = DwCode::new("DW0440", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -333,7 +333,7 @@ crate::dw_code! {
     /// `then_floor` id is not in the pinned 1.21.11 registry (a `projectile`
     /// must be an ENTITY id, the collapse blocks BLOCK ids).
     /// Validation-tier (exit 1).
-    pub const TRAP_VERB_ID_UNKNOWN: DwCode = DwCode::new("DW0441", ExitTier::Build);
+    pub const TRAP_VERB_ID_UNKNOWN: DwCode = DwCode::new("DW0441", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -342,7 +342,7 @@ crate::dw_code! {
     /// every salvo, so the entity count is `salvos x cells`; and salvos spread
     /// wider than the interval cap stop reading as one trap event.
     /// Validation-tier (exit 1).
-    pub const VOLLEY_CADENCE: DwCode = DwCode::new("DW0443", ExitTier::Build);
+    pub const VOLLEY_CADENCE: DwCode = DwCode::new("DW0443", ExitTier::Build, Kind::Validity);
 }
 
 /// DSL v0.6 trap validation (spec-0011). Each trap binds to a **point anchor**

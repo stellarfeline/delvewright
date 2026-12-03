@@ -39,14 +39,14 @@ delvewright_dsl::dw_code! {
     /// `DW0914`: `fires: every-kill` on a fight that never comes back — the two
     /// values coincide there, so the declaration binds to nothing. Validation-tier
     /// (exit 1).
-    pub const DW_ON_KILL_EVERY_INERT: DwCode = DwCode::new("DW0914", ExitTier::Build);
+    pub const DW_ON_KILL_EVERY_INERT: DwCode = DwCode::new("DW0914", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0915`: an `on_kill` with no `fires` on a fight that comes back — whether a
     /// body that comes back pays again is the creator's judgement. Validation-tier
     /// (exit 1).
-    pub const DW_ON_KILL_FIRES_OWED: DwCode = DwCode::new("DW0915", ExitTier::Build);
+    pub const DW_ON_KILL_FIRES_OWED: DwCode = DwCode::new("DW0915", ExitTier::Build, Kind::Validity);
 }
 
 /// Why a fight comes back after the party has met it.

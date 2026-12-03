@@ -94,8 +94,11 @@ pub const CAMERAS_FILE: &str = "design/cameras.json";
 /// consumes the record and therefore reads all of it. The same code
 /// `delvec cameras` refuses those rules under, at the build's tier, so the two
 /// give one answer (spec-0070 §5).
-pub const DW_RECORD_AT_BUILD: delvewright_dsl::DwCode =
-    delvewright_dsl::DwCode::new(DW_INPUT, delvewright_dsl::ExitTier::Build);
+pub const DW_RECORD_AT_BUILD: delvewright_dsl::DwCode = delvewright_dsl::DwCode::new(
+    DW_INPUT,
+    delvewright_dsl::ExitTier::Build,
+    delvewright_dsl::Kind::Validity,
+);
 
 delvewright_dsl::dw_code! {
     /// `DW1010`: **a camera record states an `exposure`.** A frame's exposure is
@@ -106,7 +109,7 @@ delvewright_dsl::dw_code! {
     /// command that reads the record and `delvec build` refuse it alike. Build
     /// tier; `delvec cameras` and `delvec place-camera` exit 2 on it, as on
     /// `DW0721`.
-    pub const DW_EXPOSURE_STATED: DwCode = DwCode::new("DW1010", ExitTier::Build);
+    pub const DW_EXPOSURE_STATED: DwCode = DwCode::new("DW1010", ExitTier::Build, Kind::Validity);
 }
 
 /// The code a refusal of the record's reader carries at the build's tier:

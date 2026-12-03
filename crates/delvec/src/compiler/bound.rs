@@ -30,7 +30,7 @@ delvewright_dsl::dw_code! {
     /// `DW0960`: the declared boundary disagrees with the world — a place the
     /// campaign puts a body lies outside a region that returns, or a region that
     /// does not return encloses a world a body can leave (spec-0092 §10).
-    pub const DW_BOUND_DISAGREES: DwCode = DwCode::new("DW0960", ExitTier::Build);
+    pub const DW_BOUND_DISAGREES: DwCode = DwCode::new("DW0960", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 /// What the proof examined.

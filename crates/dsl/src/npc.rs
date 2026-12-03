@@ -252,7 +252,7 @@ use crate::{Objective, QuestEffect};
 crate::dw_code! {
     /// (v0.4) A dialogue `talk-to` or `interact` objective targets an NPC after a
     /// `despawn-npc` removes it on a reachable path (spec-0008 §5).
-    pub const NPC_DESPAWNED_REF: DwCode = DwCode::new("DW0195", ExitTier::Build);
+    pub const NPC_DESPAWNED_REF: DwCode = DwCode::new("DW0195", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 crate::dw_code! {
@@ -263,7 +263,7 @@ crate::dw_code! {
     ///
     /// (0197/0198 were *reserved* by spec-0011's draft and released when that spec
     /// renumbered to `DW0340`/`DW0341`; they were never emitted by any code.)
-    pub const NPC_NEVER_SPAWNED: DwCode = DwCode::new("DW0197", ExitTier::Build);
+    pub const NPC_NEVER_SPAWNED: DwCode = DwCode::new("DW0197", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -271,7 +271,7 @@ crate::dw_code! {
     /// every `spawn-npc` for it sits in a quest that is a strict *descendant* of the
     /// objective's quest on the stage-4 DAG (and none fires from a trigger or
     /// dialogue), so the objective provably activates on an empty anchor.
-    pub const NPC_SPAWNED_LATE: DwCode = DwCode::new("DW0198", ExitTier::Build);
+    pub const NPC_SPAWNED_LATE: DwCode = DwCode::new("DW0198", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 /// DW0195: a `talk-to` targeting an NPC that a removal certain to run before
@@ -518,7 +518,7 @@ crate::dw_code! {
     /// (spec-0097 §5) A body's `skin.hidden_layers` names one layer twice. The
     /// list is the set of overlay layers the mannequin does not draw; a
     /// repeat says nothing a single entry does not, and is a mistake.
-    pub const SKIN_LAYER_TWICE: DwCode = DwCode::new("DW0980", ExitTier::Build);
+    pub const SKIN_LAYER_TWICE: DwCode = DwCode::new("DW0980", ExitTier::Build, Kind::Validity);
 }
 
 /// spec-0097 §5: a skinned body's `hidden_layers` names each layer at most once

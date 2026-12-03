@@ -47,7 +47,7 @@ delvewright_dsl::dw_code! {
     /// no `textures/<id>.png`. The message names the declaring object and the path.
     /// Build-tier (exit 3) where a skin is baked; validation-tier where a texture
     /// row is resolved.
-    pub const DW_IMAGE_MISSING: DwCode = DwCode::new("DW0309", ExitTier::Build);
+    pub const DW_IMAGE_MISSING: DwCode = DwCode::new("DW0309", ExitTier::Build, Kind::Validity);
 }
 
 /// The campaign-relative directory a row's image is read from.

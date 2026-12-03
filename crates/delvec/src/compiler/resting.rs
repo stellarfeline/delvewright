@@ -46,7 +46,7 @@ delvewright_dsl::dw_code! {
     /// neighbour holds it at its side or from above (`compiler::resting`).
     /// Reported, never refused; the message names each block, its cell and the
     /// piece whose box holds it.
-    pub const DW_READS_FLOATING: DwCode = DwCode::new("DW1076", ExitTier::Build);
+    pub const DW_READS_FLOATING: DwCode = DwCode::new("DW1076", ExitTier::Build, Kind::Report(Intent::BlocksRest));
 }
 
 /// A whole course, in 96ths of a block: the outline table's bounds are

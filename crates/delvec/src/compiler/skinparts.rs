@@ -30,7 +30,7 @@ delvewright_dsl::dw_code! {
     /// with. The message names the model, the count, the first pixels, and the
     /// model whose layout the stray paint fits, where one does. Validation tier
     /// for a texture row and a skin alike, and again in the build.
-    pub const DW_SKIN_UNSAMPLED: DwCode = DwCode::new("DW0978", ExitTier::Build);
+    pub const DW_SKIN_UNSAMPLED: DwCode = DwCode::new("DW0978", ExitTier::Build, Kind::Report(Intent::SkinsShow));
 }
 
 delvewright_dsl::dw_code! {
@@ -38,7 +38,7 @@ delvewright_dsl::dw_code! {
     /// a body standing level with the model cannot see — the top of an unposed
     /// head or torso box above a standing player's eye, or the underside of one
     /// below it — so the sheet draws nothing anybody looks at.
-    pub const DW_SKIN_UNSEEN: DwCode = DwCode::new("DW0979", ExitTier::Build);
+    pub const DW_SKIN_UNSEEN: DwCode = DwCode::new("DW0979", ExitTier::Build, Kind::Report(Intent::SkinsShow));
 }
 
 const TABLE_JSON: &str = include_str!("../../data/model-parts-1.21.11.json");

@@ -77,5 +77,5 @@ delvewright_dsl::dw_code! {
     /// side hears the shortcut's `answers.not_yet` from the same leaf. The
     /// compiler never writes the words: a push on a sealed door is otherwise
     /// silent.
-    pub const SEALED_GATE_UNANSWERED: DwCode = DwCode::new("DW0429", ExitTier::Build);
+    pub const SEALED_GATE_UNANSWERED: DwCode = DwCode::new("DW0429", ExitTier::Build, Kind::Claim(Claim::Told));
 }

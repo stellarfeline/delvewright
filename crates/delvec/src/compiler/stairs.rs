@@ -81,7 +81,7 @@ pub struct ReversedStair {
 }
 
 delvewright_dsl::dw_code! {
-    const DW_STAIR_REVERSED: DwCode = DwCode::new("DW0430", ExitTier::Build);
+    const DW_STAIR_REVERSED: DwCode = DwCode::new("DW0430", ExitTier::Build, Kind::Report(Intent::StairsClimb));
 }
 
 /// Whether `name` is a stair block laid the normal way up. Upside-down stairs

@@ -48,7 +48,7 @@ use std::collections::BTreeMap;
 
 crate::dw_code! {
     /// A body of fluid in a piece is not still, or not where it was authored.
-    pub const DW_FLUID_ESCAPES: &str = "DW0800";
+    pub const DW_FLUID_ESCAPES: &str = bare("DW0800", Kind::Validity);
 }
 
 /// Minecraft's two fluids, as this module's callers spell them. The membership

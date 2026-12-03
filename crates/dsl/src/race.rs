@@ -121,7 +121,7 @@ crate::dw_code! {
     /// proven). Validation-tier (exit 1). Prescription: one checkpoint or
     /// more, one lap or more, each racer once and named, and `ride` beside
     /// `course`.
-    pub const RACE_CANNOT_RUN: DwCode = DwCode::new("DW1117", ExitTier::Build);
+    pub const RACE_CANNOT_RUN: DwCode = DwCode::new("DW1117", ExitTier::Build, Kind::Validity);
 }
 
 /// Stage-5 race checks (spec-0139): id syntax and uniqueness, every

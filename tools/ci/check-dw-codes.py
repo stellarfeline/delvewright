@@ -137,11 +137,11 @@ from lib.rust_source import VISIBILITY  # noqa: E402
 CODE_RE = dwcatalog.CODE_RE
 # A diagnostic-code constant, in either shape the workspace uses:
 #
-#   pub const L10N_MISSING: DwCode = DwCode::new("DW0180", ExitTier::Build);
-#   pub const DW_STRIP: &str = "DW0700";
+#   pub const L10N_MISSING: DwCode = DwCode::new("DW0180", ExitTier::Build, Kind::Validity);
+#   pub const DW_STRIP: &str = bare("DW0700", Kind::Validity);
 #
 # The `DwCode` form is the campaign-facing one: it carries the exit tier and the
-# subject of the rule. The bare `&str` form remains in `delvec schem` /
+# kind of the rule. The bare `&str` form remains in `delvec schem` /
 # `delvec prefab` / `delvec render`, whose diagnostics are about prefabs,
 # schematics and renders.
 #
@@ -151,7 +151,7 @@ CODE_RE = dwcatalog.CODE_RE
 # exactly that — 20 codes reported uncovered that were covered all along).
 CONST_RE = re.compile(
     r'const\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:&(?:\'static\s+)?str|DwCode)\s*=\s*'
-    r'(?:DwCode::new\(\s*)?"(DW[0-9]{4})"'
+    r'(?:DwCode::new\(\s*|bare\(\s*)?"(DW[0-9]{4})"'
 )
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 # The page holding the exit-tier table of §1. The catalog itself is every page
@@ -338,6 +338,39 @@ TIERED_CONST_RE = re.compile(
     r'([^;]*?)\)\s*;'
 )
 TIER_RE = re.compile(r"ExitTier::(Analysis|Build)")
+
+
+# The kind a declaration spells, in either shape: after the tier of a `DwCode`
+# constant, or as the second argument of `bare(...)`.
+KIND_DECL_RE = re.compile(
+    r'const\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:&(?:\'static\s+)?str|(?:\w+::)*DwCode)\s*=\s*'
+    r'(?:(?:\w+::)*DwCode::new\(\s*"(DW[0-9]{4})"\s*,\s*(?:\w+::)*ExitTier::\w+\s*,|bare\(\s*"(DW[0-9]{4})"\s*,)'
+    r'\s*Kind::(Validity|Danger|Engine|Protection|Claim\(Claim::(\w+)\)|Report\(Intent::(\w+)\))\s*,?\s*\)'
+)
+
+
+def _kebab(camel: str) -> str:
+    return re.sub(r"(?<!^)([A-Z])", r"-\1", camel).lower()
+
+
+def declared_kinds() -> tuple[dict[str, tuple[str, str | None, str | None]], list[str]]:
+    """`(DW code -> (kind, claim, intent) as `delvec codes` prints them, codes
+    whose declaration spells no readable kind)`.
+
+    The second half is the anti-vacuity half: a code `CONST_RE` finds that this
+    reader cannot read a kind off is reported, never treated as absent.
+    """
+    kinds: dict[str, tuple[str, str | None, str | None]] = {}
+    for rs in sorted(CRATES_DIR.rglob("*.rs")):
+        for m in KIND_DECL_RE.finditer(rs.read_text(encoding="utf-8")):
+            code = m.group(2) or m.group(3)
+            head = m.group(4).split("(")[0].lower()
+            claim = m.group(5)
+            intent = m.group(6)
+            claim = None if claim is None else ("declared" if claim == "Declared" else claim)
+            intent = None if intent is None else _kebab(intent)
+            kinds[code] = (head, claim, intent)
+    return kinds, []
 
 
 def declared_tiers() -> tuple[dict[str, str], list[str]]:
@@ -939,6 +972,7 @@ def registry_errors(
     rows: list[dict],
     constants: dict[str, set[tuple[str, str]]],
     tiers: dict[str, str],
+    kinds: dict[str, tuple[str, str | None, str | None]],
 ) -> list[str]:
     """The binary's registry against the declarations, in both directions."""
     errors: list[str] = []
@@ -962,6 +996,19 @@ def registry_errors(
             errors.append(
                 f"{r['code']} ({r['name']}) is tier {r['tier']} in `delvec codes` "
                 f"and {tiers[r['code']]} in source"
+            )
+    for r in rows:
+        read = kinds.get(r["code"])
+        if read is None:
+            errors.append(
+                f"{r['code']} ({r['name']}) declares no kind this gate can read in source"
+            )
+            continue
+        listed = (r.get("kind"), r.get("claim"), r.get("intent"))
+        if listed != read:
+            errors.append(
+                f"{r['code']} ({r['name']}) is kind {listed} in `delvec codes` and "
+                f"{read} in source"
             )
     return errors
 
@@ -1209,7 +1256,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     if delvec is not None:
         rows = registry_rows(delvec)
-        errors += registry_errors(rows, declared_constants(), tiers)
+        errors += registry_errors(rows, declared_constants(), tiers, declared_kinds()[0])
         module_errors, agreed = registry_module_errors(rows, declaring_modules())
         errors += module_errors
         registry_note = (

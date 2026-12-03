@@ -79,7 +79,7 @@ delvewright_dsl::dw_code! {
     /// functions are in the chain, whose bound the emitter owes; the author's
     /// where the chain holds a function the campaign's `content/` shipped,
     /// named by its file.
-    pub const DW_CHAIN_OVER_LIMIT: DwCode = DwCode::new("DW0984", ExitTier::Build);
+    pub const DW_CHAIN_OVER_LIMIT: DwCode = DwCode::new("DW0984", ExitTier::Build, Kind::Validity);
 }
 
 /// The pinned game's default `max_command_sequence_length`: the command quota

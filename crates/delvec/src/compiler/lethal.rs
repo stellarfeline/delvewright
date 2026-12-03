@@ -83,7 +83,7 @@ delvewright_dsl::dw_code! {
     ///   cell below where a player's head would already have been refused — a
     ///   warden, an iron golem or a ravager under a volume that floats two courses
     ///   above the floor. One rule, one code, and the prescription branches.
-    pub const DW_LETHAL_RESPAWN_SEAT: DwCode = DwCode::new("DW0511", ExitTier::Build);
+    pub const DW_LETHAL_RESPAWN_SEAT: DwCode = DwCode::new("DW0511", ExitTier::Build, Kind::Claim(Claim::Returnable));
 }
 
 /// The binding ledger for the lethal-volume proofs.
@@ -457,7 +457,7 @@ delvewright_dsl::dw_code! {
     /// the ladder cannot exercise it, the bot's death loop will find it shut, and
     /// only its may-be-live configurations were judged for visibility — so the
     /// build says so.
-    pub const DW_LETHAL_STAGE_UNMET: DwCode = DwCode::new("DW0954", ExitTier::Build);
+    pub const DW_LETHAL_STAGE_UNMET: DwCode = DwCode::new("DW0954", ExitTier::Build, Kind::Report(Intent::StagedThingsMet));
 }
 
 /// Does the block under or in `cell` show one of `shown_by`?
@@ -1483,7 +1483,7 @@ delvewright_dsl::dw_code! {
     ///
     /// Judged over the world as built, every fence gate shut — a mob cannot open
     /// one. The same reach through a barrier a player can open is `DW0923`.
-    pub const DW_WAVE_REACHES_LETHAL: DwCode = DwCode::new("DW0922", ExitTier::Build);
+    pub const DW_WAVE_REACHES_LETHAL: DwCode = DwCode::new("DW0922", ExitTier::Build, Kind::Report(Intent::FightsLand));
 }
 
 delvewright_dsl::dw_code! {
@@ -1493,7 +1493,7 @@ delvewright_dsl::dw_code! {
     /// open state: a player who opens one may leave it open and die, and the wave
     /// re-seated after that death walks through it. Raised only where `DW0922` is
     /// not: the as-built reach is clear, and the opened one is not.
-    pub const DW_WAVE_REACHES_LETHAL_OPENED: DwCode = DwCode::new("DW0923", ExitTier::Build);
+    pub const DW_WAVE_REACHES_LETHAL_OPENED: DwCode = DwCode::new("DW0923", ExitTier::Build, Kind::Report(Intent::FightsLand));
 }
 
 /// One way a wave member gets into a lethal volume.

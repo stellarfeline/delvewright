@@ -53,7 +53,7 @@ use delvewright_dsl::{DwCode, ExitTier};
 delvewright_dsl::dw_code! {
     /// `DW0498`: the assembled draw seats one anchor-bearing prefab more than once,
     /// so every anchor that prefab declares has more than one carrier. Advisory.
-    pub const DW_POOL_DOUBLE_DRAW: DwCode = DwCode::new("DW0498", ExitTier::Build);
+    pub const DW_POOL_DOUBLE_DRAW: DwCode = DwCode::new("DW0498", ExitTier::Build, Kind::Report(Intent::None));
 }
 
 /// One prefab the draw seated more than once, with every anchor it declares.

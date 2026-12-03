@@ -18,38 +18,38 @@ use std::collections::{BTreeMap, BTreeSet};
 
 crate::dw_code! {
     /// Objective `after` cycle.
-    pub const AFTER_CYCLE: DwCode = DwCode::new("DW0140", ExitTier::Build);
+    pub const AFTER_CYCLE: DwCode = DwCode::new("DW0140", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// An `interact` declares `takes_item: true` without a `requires_item`
     /// (spec-0114 §6.3): the take is one of the presented item, and nothing is
     /// presented, so the declaration could never take anything.
-    pub const TAKES_ITEM_WITHOUT_ITEM: DwCode = DwCode::new("DW1046", ExitTier::Build);
+    pub const TAKES_ITEM_WITHOUT_ITEM: DwCode = DwCode::new("DW1046", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
     /// Planned quest (stage 4) has no expansion in stage 5.
-    pub const QUEST_NOT_EXPANDED: DwCode = DwCode::new("DW0150", ExitTier::Build);
+    pub const QUEST_NOT_EXPANDED: DwCode = DwCode::new("DW0150", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// Stage-5 quest is not planned in stage 4.
-    pub const QUEST_NOT_PLANNED: DwCode = DwCode::new("DW0151", ExitTier::Build);
+    pub const QUEST_NOT_PLANNED: DwCode = DwCode::new("DW0151", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// A stage-5 quest's `trigger` disagrees with its stage-4 `depends_on`: a
     /// `quest-complete` trigger names a quest the plan does not list, or a
     /// quest the plan says depends on others is armed at `campaign-start`.
-    pub const TRIGGER_DISAGREES_WITH_PLAN: DwCode = DwCode::new("DW1077", ExitTier::Build);
+    pub const TRIGGER_DISAGREES_WITH_PLAN: DwCode = DwCode::new("DW1077", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (v0.3) A declared wave is referenced by a `kill` objective but is never
     /// spawned by any `spawn-wave` effect (referenced-but-never-spawned). A wave
     /// must be spawned by some effect before its kill objective is reachable.
-    pub const WAVE_NEVER_SPAWNED: DwCode = DwCode::new("DW0171", ExitTier::Build);
+    pub const WAVE_NEVER_SPAWNED: DwCode = DwCode::new("DW0171", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 crate::dw_code! {
@@ -64,7 +64,7 @@ crate::dw_code! {
     /// anything, which is why `seconds` is mandatory and why vanilla's `infinite`
     /// is absent from this surface — this diagnostic is what stops the same
     /// hazard being rebuilt out of two effects that are individually fine.
-    pub const EFFECT_CLEARED_LIVE: DwCode = DwCode::new("DW0540", ExitTier::Build);
+    pub const EFFECT_CLEARED_LIVE: DwCode = DwCode::new("DW0540", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -75,7 +75,7 @@ crate::dw_code! {
     /// Zero is the grant that never happens — the unbound-vacuity class as a
     /// number. The ceilings are vanilla's own field widths, so a duration typed
     /// in ticks or milliseconds is caught instead of silently overflowing.
-    pub const EFFECT_GRANT_BOUNDS: DwCode = DwCode::new("DW0541", ExitTier::Build);
+    pub const EFFECT_GRANT_BOUNDS: DwCode = DwCode::new("DW0541", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -83,14 +83,14 @@ crate::dw_code! {
     /// plate or the tripwire string ([`crate::stepped_blocks`]). The
     /// objective completes on a right-click, so the block invites an act that
     /// does nothing. A step is a `trigger` with `on: step`.
-    pub const INTERACT_PROP_STEPPED: DwCode = DwCode::new("DW0957", ExitTier::Build);
+    pub const INTERACT_PROP_STEPPED: DwCode = DwCode::new("DW0957", ExitTier::Build, Kind::Report(Intent::TasksFindable));
 }
 
 crate::dw_code! {
     /// (v0.6) A `sequence` effect is nested inside another `sequence` (directly, or
     /// reachable via a nested `move-actor` `on_arrive`) — timelines do not recurse
     /// (spec-0014). Flatten the inner steps into the outer timeline.
-    pub const NESTED_SEQUENCE: DwCode = DwCode::new("DW0329", ExitTier::Build);
+    pub const NESTED_SEQUENCE: DwCode = DwCode::new("DW0329", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -101,7 +101,7 @@ crate::dw_code! {
     /// with the server command source and has no acting player, so there is no
     /// defensible recipient. Give it to the whole party (drop `carrier`), or move
     /// the hand-off onto the beat that a player completes. Validation-tier (exit 1).
-    pub const PARTY_CARRIER_SCHEDULED: DwCode = DwCode::new("DW0357", ExitTier::Build);
+    pub const PARTY_CARRIER_SCHEDULED: DwCode = DwCode::new("DW0357", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -109,7 +109,7 @@ crate::dw_code! {
     /// with a `limit` that is not announced (no `title`, or an `announcement`
     /// resolving to `hidden`). The clock would run on something the player was
     /// never told exists. Validation-tier (exit 1).
-    pub const LIMIT_UNANNOUNCED: DwCode = DwCode::new("DW1085", ExitTier::Build);
+    pub const LIMIT_UNANNOUNCED: DwCode = DwCode::new("DW1085", ExitTier::Build, Kind::Report(Intent::RulesExplained));
 }
 
 crate::dw_code! {
@@ -117,7 +117,7 @@ crate::dw_code! {
     /// `limit.from` naming the limited objective itself, an objective of
     /// another quest, or one that is not an `after`-ancestor of the limited
     /// one. Validation-tier (exit 1).
-    pub const LIMIT_STARTS_AFTER: DwCode = DwCode::new("DW1086", ExitTier::Build);
+    pub const LIMIT_STARTS_AFTER: DwCode = DwCode::new("DW1086", ExitTier::Build, Kind::Validity);
 }
 
 /// The document-tier `limit` refusals (spec-0133 §2, §7): `DW0100` for a
@@ -211,7 +211,7 @@ crate::dw_code! {
     /// already settled — the objective's own completion bundle, its own
     /// `on_expire`, or its quest's `on_complete` — so it can fail nothing.
     /// Validation-tier (exit 1).
-    pub const FAIL_NEVER_TAKES: DwCode = DwCode::new("DW1111", ExitTier::Build);
+    pub const FAIL_NEVER_TAKES: DwCode = DwCode::new("DW1111", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The document-tier `fail-objective` refusals: `DW0112` for an objective no
@@ -1656,7 +1656,7 @@ crate::dw_code! {
     /// A planned quest declares an act (`activity`) none of its stage-5
     /// objectives performs, or declares no act while its objectives perform
     /// some.
-    pub const ACTIVITY_NOT_CARRIED_OUT: DwCode = DwCode::new("DW1079", ExitTier::Build);
+    pub const ACTIVITY_NOT_CARRIED_OUT: DwCode = DwCode::new("DW1079", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// What `DW1079` examined, zeroes included (spec-0131 §4).

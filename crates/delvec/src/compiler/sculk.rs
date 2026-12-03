@@ -46,7 +46,7 @@ delvewright_dsl::dw_code! {
     /// `DW1001`: **a sculk catalyst can hear a death** (spec-0100 §3.7): a cell a
     /// body relation can put a body in lies within integer `distSqr ≤ 64` of the
     /// catalyst's cell. Build tier.
-    pub const DW_CATALYST_HEARS_DEATH: DwCode = DwCode::new("DW1001", ExitTier::Build);
+    pub const DW_CATALYST_HEARS_DEATH: DwCode = DwCode::new("DW1001", ExitTier::Build, Kind::Validity);
 }
 
 /// A sensor's listener radius (`SculkSensorBlockEntity$VibrationUser`), and a

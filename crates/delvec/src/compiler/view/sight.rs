@@ -99,7 +99,7 @@ use crate::schem::nav;
 delvewright_dsl::dw_code! {
     /// **`DW0893`: an eye-level frame is blind** — more than half of it is a surface
     /// across the view within arm's reach. A report, never a refusal (module note).
-    pub const DW_BLIND_FRAME: &str = "DW0893";
+    pub const DW_BLIND_FRAME: &str = bare("DW0893", Kind::Report(Intent::None));
 }
 
 /// A player's reach, in blocks: the vanilla default of the

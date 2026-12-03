@@ -77,7 +77,7 @@ delvewright_dsl::dw_code! {
     /// remedy is the same: move the anchor onto the footing, or give the footing to
     /// the anchor. Nudging the waypoint is never the fix; the waypoint is where the
     /// world put it.
-    pub const DW_REACH_UNCOMPLETABLE: DwCode = DwCode::new("DW0850", ExitTier::Build);
+    pub const DW_REACH_UNCOMPLETABLE: DwCode = DwCode::new("DW0850", ExitTier::Build, Kind::Claim(Claim::Completable));
 }
 
 delvewright_dsl::dw_code! {
@@ -114,7 +114,7 @@ delvewright_dsl::dw_code! {
     /// sends the author to look for missing footing. This says the opposite — the
     /// objective completes too easily, from a place that is not the place — and the
     /// remedy is the radius or the anchor, never more floor.
-    pub const DW_REACH_OFF_FLOOR: DwCode = DwCode::new("DW0881", ExitTier::Build);
+    pub const DW_REACH_OFF_FLOOR: DwCode = DwCode::new("DW0881", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// The volume a body has to be in for a `reach` objective to complete.

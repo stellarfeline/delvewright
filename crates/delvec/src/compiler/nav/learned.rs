@@ -30,7 +30,7 @@ delvewright_dsl::dw_code! {
     /// or an eye in the reach sees it, and its `gating` names no `learned`:
     /// nothing says how the player is to learn the way is shut, so nothing can
     /// be confirmed.
-    pub const DW_SHUT_WAY_UNLEARNED: DwCode = DwCode::new("DW1053", ExitTier::Build);
+    pub const DW_SHUT_WAY_UNLEARNED: DwCode = DwCode::new("DW1053", ExitTier::Build, Kind::Claim(Claim::Told));
 }
 delvewright_dsl::dw_code! {
     /// `DW1054`: **a declaration the world does not confirm** (spec-0118 §6.2):
@@ -40,7 +40,7 @@ delvewright_dsl::dw_code! {
     /// but an eye in the reach sees the way or its far side, or the beat that
     /// opens it carries no shot of its seam. As a warning, a word on a
     /// connection never met shut in any judged configuration (§6.3).
-    pub const DW_SHUT_WAY_UNCONFIRMED: DwCode = DwCode::new("DW1054", ExitTier::Build);
+    pub const DW_SHUT_WAY_UNCONFIRMED: DwCode = DwCode::new("DW1054", ExitTier::Build, Kind::Claim(Claim::Told));
 }
 
 /// How many failing connections a refusal names before summarising the rest.

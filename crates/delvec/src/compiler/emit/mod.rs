@@ -206,7 +206,7 @@ delvewright_dsl::dw_code! {
     /// letting mobs pile into blocks or spill across a socket seam. Analysis-tier
     /// (exit 2, like reachability `DW02xx`): the fix is a content-design capacity
     /// choice — shrink the wave or use a larger room — not a compiler/geometry defect.
-    pub const DW_WAVE_NO_ROOM: DwCode = DwCode::new("DW0312", ExitTier::Analysis);
+    pub const DW_WAVE_NO_ROOM: DwCode = DwCode::new("DW0312", ExitTier::Analysis, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -217,7 +217,7 @@ delvewright_dsl::dw_code! {
     /// It was the workspace's last bare `"DWxxxx"` string literal in a code position
     /// — every other code already went through a named constant — and typing the
     /// codes is what turned that from a style difference into a compile error.
-    pub const DW_WAVE_SPAWN_UNRESOLVED: DwCode = DwCode::new("DW0310", ExitTier::Build);
+    pub const DW_WAVE_SPAWN_UNRESOLVED: DwCode = DwCode::new("DW0310", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -229,7 +229,7 @@ delvewright_dsl::dw_code! {
     /// round-1 lesson was a "kill" objective whose wave never fully appeared, so the
     /// countdown could never reach zero and the delve soft-locked with every other
     /// proof green.
-    pub const DW_AGGRO_EDGE_NO_RING: DwCode = DwCode::new("DW0387", ExitTier::Build);
+    pub const DW_AGGRO_EDGE_NO_RING: DwCode = DwCode::new("DW0387", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
@@ -243,7 +243,7 @@ delvewright_dsl::dw_code! {
     /// the exported path's crossing is unconditional by construction. The content
     /// fix is to split the objective — one crossing objective per branch, each
     /// gated by that branch's own flags.
-    pub const DW_BRANCH_TRANSPORT_DIVERGES: DwCode = DwCode::new("DW0494", ExitTier::Build);
+    pub const DW_BRANCH_TRANSPORT_DIVERGES: DwCode = DwCode::new("DW0494", ExitTier::Build, Kind::Validity);
 }
 
 impl From<Failure> for BuildFailure {
@@ -275,7 +275,7 @@ delvewright_dsl::dw_code! {
     /// prefab has the same exposure and had the same silence.
     ///
     /// Build tier: the world would be wrong, so it is not built.
-    pub const DW_TEMPLATE_EXTENT: DwCode = DwCode::new("DW0803", ExitTier::Build);
+    pub const DW_TEMPLATE_EXTENT: DwCode = DwCode::new("DW0803", ExitTier::Build, Kind::Validity);
 }
 
 /// Build the full `<out>/` tree from a plan and the prefab structure bytes
@@ -2674,19 +2674,19 @@ delvewright_dsl::dw_code! {
     /// emitter, including ones not yet written. This is the invariant that replaces
     /// "we enumerated every emission site once" with "the compiler re-proves it on
     /// every build" (spec-0029 Risks).
-    pub const DW_UNTRANSLATED_LITERAL: DwCode = DwCode::new("DW0185", ExitTier::Build);
+    pub const DW_UNTRANSLATED_LITERAL: DwCode = DwCode::new("DW0185", ExitTier::Build, Kind::Engine);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0362`: a dialogue node declares more conditionally-visible options, or a
     /// shop more gated offers, than the variant-dialog encoding can carry. Validation-tier content-shape limit.
-    pub const DW_DIALOGUE_VARIANT_CAP: DwCode = DwCode::new("DW0362", ExitTier::Build);
+    pub const DW_DIALOGUE_VARIANT_CAP: DwCode = DwCode::new("DW0362", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0361`: two distinct generated artifacts sanitize to the same name, so one
     /// would silently overwrite the other in the emitted pack.
-    pub const DW_NAME_COLLISION: DwCode = DwCode::new("DW0361", ExitTier::Build);
+    pub const DW_NAME_COLLISION: DwCode = DwCode::new("DW0361", ExitTier::Build, Kind::Engine);
 }
 
 /// Insert an emitted artifact, refusing to let one silently overwrite another
@@ -2735,7 +2735,7 @@ delvewright_dsl::dw_code! {
     /// to no world position in the assembled build. Validation-tier content mistake
     /// (a typo'd or unassembled anchor), reported as a build diagnostic because only
     /// the assembled world knows which anchors actually exist.
-    pub const DW_EFFECT_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0360", ExitTier::Build);
+    pub const DW_EFFECT_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0360", ExitTier::Build, Kind::Validity);
 }
 
 /// Whether [`build`] assembles the voxel world — and therefore whether every
@@ -2800,20 +2800,20 @@ delvewright_dsl::dw_code! {
     /// examine zero, find nothing, and pass — the truncated-input vacuity mode, where
     /// the number is neither zero nor wrong but is about a smaller world than the one
     /// the check claims to cover.
-    pub const DW_STEALTH_JUDGE_NOT_POSITIONAL: DwCode = DwCode::new("DW0852", ExitTier::Build);
+    pub const DW_STEALTH_JUDGE_NOT_POSITIONAL: DwCode = DwCode::new("DW0852", ExitTier::Build, Kind::Engine);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0363`: a trap declares a flag gate (`requires_flags` / `forbids_flags`) but
     /// its trigger hardware cannot be removed and put back exactly as authored, so the
     /// compiler refuses to pretend the gate works.
-    pub const DW_TRAP_GATE_UNSUPPORTED: DwCode = DwCode::new("DW0363", ExitTier::Build);
+    pub const DW_TRAP_GATE_UNSUPPORTED: DwCode = DwCode::new("DW0363", ExitTier::Build, Kind::Validity);
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0447`: a trap-payload verb centres its volume on an anchor no placed
     /// prefab piece provides, so the kill zone / collapse region cannot be resolved.
-    pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build);
+    pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build, Kind::Validity);
 }
 
 /// Report every refusal of a rule that returns them all: the first is the

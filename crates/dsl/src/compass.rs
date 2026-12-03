@@ -55,7 +55,7 @@ crate::dw_code! {
     /// ([`declared_names`]). The player has no compass on screen and cannot act
     /// on it; the message names the line's key and the word, and prescribes
     /// wording relative to the player's body or to a landmark they can see.
-    pub const COMPASS_DIRECTION: DwCode = DwCode::new("DW1049", ExitTier::Build);
+    pub const COMPASS_DIRECTION: DwCode = DwCode::new("DW1049", ExitTier::Build, Kind::Report(Intent::NoCompassWords));
 }
 
 /// The four cardinal points; an intercardinal is a northern or southern one

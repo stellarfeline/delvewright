@@ -691,7 +691,7 @@ crate::dw_code! {
     /// declares no `bonfire` — nothing can ever re-seat it, so the field is a
     /// silent no-op. Either add the bonfire the re-seat is meant to hang off, or
     /// drop the field.
-    pub const REST_RESEAT_NO_BONFIRE: DwCode = DwCode::new("DW0370", ExitTier::Build);
+    pub const REST_RESEAT_NO_BONFIRE: DwCode = DwCode::new("DW0370", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -699,7 +699,7 @@ crate::dw_code! {
     /// name a distinct slot the same entity's `equipment` actually fills — the
     /// slot is empty, or the same slot is declared twice. A mob can only leave
     /// behind a piece it wears, and it can only leave it behind once.
-    pub const DROP_SLOT_UNFILLED: DwCode = DwCode::new("DW0490", ExitTier::Build);
+    pub const DROP_SLOT_UNFILLED: DwCode = DwCode::new("DW0490", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 crate::dw_code! {
@@ -708,7 +708,7 @@ crate::dw_code! {
     /// an ordinary mob's kit is never farmable (no-grind constitution), so the
     /// declaration is refused rather than silently making rank-and-file gear
     /// lootable.
-    pub const DROP_NOT_TIERED: DwCode = DwCode::new("DW0491", ExitTier::Build);
+    pub const DROP_NOT_TIERED: DwCode = DwCode::new("DW0491", ExitTier::Build, Kind::Report(Intent::NoGrind));
 }
 
 crate::dw_code! {
@@ -717,7 +717,7 @@ crate::dw_code! {
     /// asks for more copies than the wave's mobs can yield, or the objective
     /// also declares a `holder` (the item cannot come out of a holder *and* off
     /// a body).
-    pub const DROP_COLLECT_UNSOURCED: DwCode = DwCode::new("DW0492", ExitTier::Build);
+    pub const DROP_COLLECT_UNSOURCED: DwCode = DwCode::new("DW0492", ExitTier::Build, Kind::Claim(Claim::Attainable));
 }
 
 crate::dw_code! {
@@ -726,7 +726,7 @@ crate::dw_code! {
     /// the objective graph. Without that edge "kill the boss, take its key" is
     /// an authoring intention the quest graph cannot prove, and the collect
     /// reads as reachable from the campaign's first tick.
-    pub const DROP_COLLECT_UNORDERED: DwCode = DwCode::new("DW0493", ExitTier::Build);
+    pub const DROP_COLLECT_UNORDERED: DwCode = DwCode::new("DW0493", ExitTier::Build, Kind::Report(Intent::PrizesAfterFights));
 }
 
 crate::dw_code! {
@@ -738,7 +738,7 @@ crate::dw_code! {
     /// equal — a patrolling raider holds ground against a target it cannot
     /// engage), or `lane` together with `summon: aggro-edge` (a lane IS the
     /// routing; aggro-edge is its opposite).
-    pub const LANE_INVALID: DwCode = DwCode::new("DW0381", ExitTier::Build);
+    pub const LANE_INVALID: DwCode = DwCode::new("DW0381", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -748,14 +748,14 @@ crate::dw_code! {
     /// `#minecraft:raiders` tag, read from the vendored tag table — never a
     /// species list this engine keeps. Non-raiders use `summon: aggro-edge`
     /// instead.
-    pub const LANE_NOT_RAIDER: DwCode = DwCode::new("DW0382", ExitTier::Build);
+    pub const LANE_NOT_RAIDER: DwCode = DwCode::new("DW0382", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (spec-0016 §6) A lane wave fields fewer than 2 mobs. A lone patroller
     /// sets `Patrolling:0b` on itself when it finds no companion within its
     /// follow range (vanilla), so a one-mob lane cancels itself.
-    pub const LANE_SQUAD_TOO_SMALL: DwCode = DwCode::new("DW0383", ExitTier::Build);
+    pub const LANE_SQUAD_TOO_SMALL: DwCode = DwCode::new("DW0383", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -763,7 +763,7 @@ crate::dw_code! {
     /// attack goal is the crossbow goal, so a pillager that acquires a target it
     /// has no runnable attack for freezes in place indefinitely — patrol blocked
     /// by the target, nothing to run instead (live-verified deadlock).
-    pub const LANE_UNARMED: DwCode = DwCode::new("DW0384", ExitTier::Build);
+    pub const LANE_UNARMED: DwCode = DwCode::new("DW0384", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -771,7 +771,7 @@ crate::dw_code! {
     /// `attributes.follow_range`. That radius IS the summon ring — the distance
     /// at which the mob perceives the party — so it is authored, never guessed
     /// from a vanilla defaults table the compiler cannot verify.
-    pub const AGGRO_EDGE_NO_RANGE: DwCode = DwCode::new("DW0385", ExitTier::Build);
+    pub const AGGRO_EDGE_NO_RANGE: DwCode = DwCode::new("DW0385", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
@@ -783,7 +783,7 @@ crate::dw_code! {
     /// lands on a player whose damage scales with difficulty — a mob's melee and
     /// its projectiles — is zero. Advisory (warning, exit 0): declaring
     /// `world.difficulty` settles it.
-    pub const DIFFICULTY_UNDECLARED_ACTORS: DwCode = DwCode::new("DW0469", ExitTier::Build);
+    pub const DIFFICULTY_UNDECLARED_ACTORS: DwCode = DwCode::new("DW0469", ExitTier::Build, Kind::Report(Intent::FightsLand));
 }
 
 crate::dw_code! {
@@ -803,7 +803,7 @@ crate::dw_code! {
     ///
     /// [`Wave`]: crate::Wave
     /// [`Actor`]: crate::Actor
-    pub const BOSS_RESPAWNS_ON_REST: DwCode = DwCode::new("DW0499", ExitTier::Build);
+    pub const BOSS_RESPAWNS_ON_REST: DwCode = DwCode::new("DW0499", ExitTier::Build, Kind::Report(Intent::BossesStayDead));
 }
 
 /// The vanilla `entity_type` tag whose members honour `Patrolling` /
@@ -1607,13 +1607,13 @@ crate::dw_code! {
     /// (spec-0021) An `equipment` or `loot` enchantment id is not in the pinned
     /// 1.21.11 enchantment registry, nor (spec-0144 §6) one of the campaign's
     /// own, a file under its `content/enchantment/`.
-    pub const ENCHANTMENT_UNKNOWN: DwCode = DwCode::new("DW0433", ExitTier::Build);
+    pub const ENCHANTMENT_UNKNOWN: DwCode = DwCode::new("DW0433", ExitTier::Build, Kind::Validity);
 }
 
 crate::dw_code! {
     /// (spec-0021) An enchantment level is outside the 1..=255 range vanilla's
     /// `minecraft:enchantments` component can carry.
-    pub const ENCHANTMENT_LEVEL: DwCode = DwCode::new("DW0434", ExitTier::Build);
+    pub const ENCHANTMENT_LEVEL: DwCode = DwCode::new("DW0434", ExitTier::Build, Kind::Validity);
 }
 
 /// Validate an enchantment map: known ids (`DW0433`), legal levels (`DW0434`).

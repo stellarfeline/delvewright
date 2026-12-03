@@ -297,7 +297,7 @@ delvec build    <dir> --perturb <knob> [--perturb-place <place>]
 delvec fmt      <path>… [--check]          # canonical form for authored JSON (§9)
 delvec schema   --stage <1..7|name|content|all>    # export JSON Schema (named documents: §2; `content`: §2, Content)
 delvec metrics  [--gym <dir>]              # export the metrics standard as JSON (§10)
-delvec codes                               # every DW code this binary declares, one JSON line each (§5)
+delvec codes                               # every DW code this binary declares, with its kind, one JSON line each; the census by kind on stderr (§5)
 delvec prefab anchors [--pool <id>]        # which anchors does a pool guarantee (library only)
 delvec l10n-inventory <dir> [--lang <c>]   # l10n key inventory as JSON (transcreation input)
 delvec l10n-apply <dir> --lang <c> --table <f>
@@ -7112,25 +7112,47 @@ module's code.
 
 **A code is declared inside `dw_code!`, and nowhere else.** The macro
 (`delvewright_dsl::dw_code!`) expands to the constant as written —
-`pub const NAME: DwCode = DwCode::new("DWxxxx", ExitTier::…);`, or
-`pub const NAME: &str = "DWxxxx";` for a code of a verb with its own exit table
-(`prefab`, `schem`, `render`, the view arms) — and registers it in
+`pub const NAME: DwCode = DwCode::new("DWxxxx", ExitTier::…, Kind::…);`, or
+`pub const NAME: &str = bare("DWxxxx", Kind::…);` for a code of a verb with its own exit
+table (`prefab`, `schem`, `render`, the view arms) — and registers it in
 `delvewright_dsl::diagnostic::DECLARED`, a link-time distributed slice. There is
-no list beside the declarations. `delvec codes` prints the registry, sorted by
+no list beside the declarations, and no code without its kind.
+
+**A code declares one kind, and the kind alone says whether it refuses**
+(`delvewright_dsl::diagnostic::Kind`; spec-0151 §7). The macro resolves `Kind`,
+`Claim` and `Intent` itself, so a declaring module imports nothing for them.
+
+| Kind | It judges | Outcome |
+|---|---|---|
+| `Validity` | an input: malformed, unresolved, unknown to the pinned game, not buildable as written, or not licensed to ship | refuses |
+| `Danger` | content that acts on the server instead of the world, or reaches outside its own namespace | refuses |
+| `Engine` | the engine's own output, or a tool's check of itself | refuses |
+| `Protection` | harm a player cannot see or cannot avoid | refuses |
+| `Claim(Claim::…)` | a claim of ADR-0041 §1 (`Reachable`, `Performable`, `Attainable`, `Completable`, `Shut`, `Returnable`, `Protected`, `Told`, `Concealed`, `Present`), or `Declared` for an intent a field of a document states | refuses |
+| `Report(Intent::…)` | a property no document declared; `Intent::None` when no declaration can make it refuse, else the intent whose declaration does | reports |
+
+A code with two arms of different kinds is two codes. `Intent` is the closed
+vocabulary of intents (spec-0151 §8): each variant states one property in one
+family of craft (`Intent::family`, `Intent::property`), and `Intent::ALL` lists them.
+A diagnostic's severity is still chosen at each raising site; computing it from
+the kind is the next step of spec-0151, and the kinds are declared first so that
+step changes no code's meaning. `delvec codes` prints the registry, sorted by
 code, one JSON object per line:
 
 ```
-{"code":"DW0944","tier":"Build","subject":"Campaign","name":"PERCEPTION_SIGHT_UNDER_A_CAMERA","module":"delvewright_dsl::perception"}
-{"code":"DW0721","tier":null,"subject":null,"name":"DW_INPUT","module":"delvec::compiler::view::diag"}
+{"code":"DW0944","tier":"Build","kind":"report","intent":"shots-read","name":"PERCEPTION_SIGHT_UNDER_A_CAMERA","module":"delvewright_dsl::perception"}
+{"code":"DW0721","tier":null,"kind":"validity","name":"DW_INPUT","module":"delvec::compiler::view::diag"}
 ```
 
-with the count on stderr and exit 0. It is what the binary can print, which a
+with the count and the census by kind on stderr (`kinds: validity N, danger N, …`,
+computed from the registry) and exit 0. It is what the binary can print, which a
 scan of the binary's bytes is not: a code raised at one inlined site is written
 by immediate stores and never spelled contiguously. `check-dw-codes.py --delvec
 <binary>` holds the registry equal to the declarations its `CONST_RE` reads, by
-`(code, constant)` in both directions and by exit tier, so a constant declared
-outside the macro reds; `crates/delvec/tests/it/codes.rs` runs it against the
-binary cargo built.
+`(code, constant)` in both directions, by exit tier and by kind, so a constant
+declared outside the macro reds; `crates/delvec/tests/it/codes.rs` runs it against
+the binary cargo built, and holds the twelve protection codes and the three
+families of §7 to their kind.
 
 **Test-coverage gated** (CLAUDE.md Conventions). The same
 script also fails CI if any documented, landed code has no test asserting it —
@@ -7158,14 +7180,9 @@ message names it with an explicit "do NOT". Each row summarizes its code's
 *meaning*; the emitted message additionally carries the prescription. Gold
 standards: `DW0312`, `DW0210`/`DW0211`, `DW0304`, `DW0306`.
 
-**A run's lines are grouped, author-actionable first.** Every diagnostic
-declares whose state its verdict is about (`dsl::diagnostic::Subject`): the
-CAMPAIGN — every refusal, and every advisory that is a fact about the documents
-in front of the author — or the ENGINE, meaning a table that is still seeded or a
-standard nobody has calibrated, which reads the same on every campaign this
-engine compiles. `delvec` sorts on that before printing, into three labelled
-groups in this order: refusals, advisories about this campaign, notices about
-this engine. The sort is stable, so within a group each pass's own order
+**A run's lines are grouped, author-actionable first.** `delvec` sorts a run's
+diagnostics before printing, into two labelled groups in this order: refusals,
+then advisories. The sort is stable, so within a group each pass's own order
 survives, and it applies to `--json` as well, because a consumer reading the
 first line should get the actionable one for the same reason a person should.
 The run's binding counts follow all of it on stderr, under `-- what this run

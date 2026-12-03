@@ -499,7 +499,7 @@ delvewright_dsl::dw_code! {
     /// collapsed verb's own proof passes, and the click question finds, from
     /// the stance the route proof's leg ends at, a click that meets something
     /// else first, or no point of its target in reach.
-    pub const DW_PRESS_DISAGREES: DwCode = DwCode::new("DW1179", ExitTier::Build);
+    pub const DW_PRESS_DISAGREES: DwCode = DwCode::new("DW1179", ExitTier::Build, Kind::Engine);
 }
 
 /// **Where the story has moved or removed a body, step by step** (spec-0150
