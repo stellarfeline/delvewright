@@ -2129,6 +2129,12 @@ pub fn default_reach_cache(dir: std::path::PathBuf) {
     persist::default_dir(dir);
 }
 
+/// Read no node bank this run (`delvec build --cold`, spec-0151 §10.10):
+/// every bank starts empty and is written back over what was there.
+pub fn reach_cache_cold() {
+    persist::cold();
+}
+
 /// Every graph memoised in the process, by its world's fingerprint and its
 /// parameters' key ([`World::graph_memo`]).
 type Graphs = Mutex<HashMap<([u8; 32], String), Arc<OnceLock<Arc<GraphMemo>>>>>;

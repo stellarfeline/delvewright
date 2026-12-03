@@ -365,6 +365,34 @@ pub fn build_as(
     skins: &BTreeMap<String, Vec<u8>>,
     mode: Mode,
 ) -> Result<(BuildOutput, Vec<delvewright_dsl::Diagnostic>), BuildFailure> {
+    build_stored(
+        plan,
+        input_bytes,
+        structures,
+        tree,
+        prefabs,
+        language,
+        skins,
+        mode,
+        None,
+    )
+}
+
+/// [`build_as`] keeping its proofs in `store` (spec-0151 §10): a check whose
+/// trace verifies is kept, its yield replayed; a check that runs and passes
+/// leaves its trace. A look build reads and writes no store.
+#[allow(clippy::too_many_arguments)]
+pub fn build_stored(
+    plan: &Plan,
+    input_bytes: &BTreeMap<String, Vec<u8>>,
+    structures: &BTreeMap<String, Vec<u8>>,
+    tree: &CommandTree,
+    prefabs: &crate::compiler::registry::PrefabRegistry,
+    language: Option<&str>,
+    skins: &BTreeMap<String, Vec<u8>>,
+    mode: Mode,
+    store: Option<&crate::compiler::check::Store>,
+) -> Result<(BuildOutput, Vec<delvewright_dsl::Diagnostic>), BuildFailure> {
     emit_all(
         plan,
         input_bytes,
@@ -375,6 +403,7 @@ pub fn build_as(
         skins,
         Review::Written,
         mode,
+        store,
     )
     .map(|(out, warnings, _)| (out, warnings))
 }
@@ -401,6 +430,7 @@ pub fn build_look(
         skins,
         Review::Written,
         Mode::Look,
+        None,
     )
     .map(|(out, _, line)| (out, line.expect("a look build states its line")))
 }
@@ -431,6 +461,7 @@ pub fn verdict_with_warnings(
         skins,
         Review::Skipped,
         Mode::Proven,
+        None,
     )
     .map(|(_, warnings, _)| warnings)
 }
@@ -453,6 +484,7 @@ fn emit_all(
     skins: &BTreeMap<String, Vec<u8>>,
     review: Review,
     mode: Mode,
+    store: Option<&crate::compiler::check::Store>,
 ) -> Result<
     (
         BuildOutput,
@@ -463,7 +495,7 @@ fn emit_all(
 > {
     use checks::*;
     use facts::*;
-    let mut bench = Checks::new(mode, bench::REGISTRY);
+    let mut bench = Checks::new(mode, bench::REGISTRY).with_store(store);
     // What the plan could not derive (spec-0151 §3): refused first, as the
     // plan's own refusals are; a look build counts them.
     let plan_short = plan_shortfalls(&plan.shortfalls);
@@ -748,6 +780,7 @@ fn emit_all(
     // proof below reads; a checkpoint with no safe cell beside it is a
     // shortfall (`DW0316`).
     let world = world.with_rest_seats(plan);
+    bench.moved(WORLD);
     let (seats, seats_short) = crate::compiler::nav::seats(plan, &world).split();
     bench.refuse_short(&E_SEATS, Reads::of(plan), &seats_short)?;
     // The inter-area crossings that exist only on a branch (`DW0494`).

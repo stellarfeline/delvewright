@@ -38,8 +38,16 @@ path = "src/main.rs"
 # The campaign format, on its own version line through
 # `[workspace.dependencies]` (`=` requirement, ADR-0023 §6 as ADR-0025 leaves it).
 delvewright-dsl.workspace = true
-serde = { version = "1", features = ["derive"] }
+# `rc`: a fact a check reads holds shared values (`Arc`), and its fingerprint
+# (spec-0151 §10.2) is taken through `Serialize` over every field.
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
+# The store of proofs (spec-0151 §10.9) keeps each value a check kept for a
+# later one in RON, read back typed when a later check that runs asks for it:
+# self-describing, so every shape the derive writes (an untagged enum, a
+# skipped default, a map keyed by a cell) reads back as itself. Already in the
+# graph at this version through Nucleation. MIT/Apache-2.0.
+ron = "0.8"
 clap = { version = "4", features = ["derive"] }
 # Datapack hashing (`manifest.json`, the emitted tree's SHA-256 index), the
 # grammar back end's provenance row, and the expansion seed `delvec detail`

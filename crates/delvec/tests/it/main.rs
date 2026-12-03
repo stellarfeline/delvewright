@@ -241,6 +241,7 @@ mod presence;
 mod press_agreement;
 mod preview_palette;
 mod promise;
+mod proof_store;
 mod pulse;
 mod quick_by_default;
 mod quiet_guidance;

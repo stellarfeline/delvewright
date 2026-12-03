@@ -1,0 +1,398 @@
+//! **Cold equals kept** (spec-0151 §10; criterion 12): over every fixture
+//! campaign and the gallery primary, a cold build, a second build with
+//! nothing changed and a third after the store is deleted write three equal
+//! trees and equal stderr but for the `proofs:` line; the second runs zero
+//! checks. And every field the fingerprint's derive leaves out is listed here
+//! with its reason (spec-0151 §15.2).
+//!
+//! What stderr is compared over: every line before the `proofs:` line, which
+//! is the build verb's last. What follows it is printed by the process once
+//! the verb has returned — the reach machine's and the section stores' run
+//! statistics (`nav::persist_reach_cache`, `sections::report`) — and states
+//! how this run computed, which a kept check by its nature changes: a build
+//! that keeps every check takes no closure.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::common;
+
+/// Every file under `root`, relative path → bytes.
+fn read_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(root, &p, out);
+            } else {
+                let rel = p
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.insert(rel, std::fs::read(&p).unwrap());
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    if root.is_dir() {
+        walk(root, root, &mut out);
+    }
+    out
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let p = e.unwrap().path();
+        let name = p.file_name().unwrap();
+        if name == ".out" {
+            continue;
+        }
+        let dst = to.join(name);
+        if p.is_dir() {
+            copy_dir(&p, &dst);
+        } else {
+            std::fs::copy(&p, &dst).unwrap();
+        }
+    }
+}
+
+/// One build: its exit status, its tree, the stderr before its `proofs:`
+/// line, and the ledger it left.
+struct Built {
+    status: Option<i32>,
+    tree: BTreeMap<String, Vec<u8>>,
+    stderr: Vec<String>,
+    proofs: Option<String>,
+    ledger: Option<serde_json::Value>,
+}
+
+fn build(campaign: &Path, prefabs: &Path, out: &Path, cold: bool) -> Built {
+    let _ = std::fs::remove_dir_all(out);
+    let _ = std::fs::remove_file(campaign.join(".out/proof-ledger.json"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_delvec"));
+    cmd.arg("build")
+        .arg(campaign)
+        .arg("-o")
+        .arg(out)
+        .arg("--prefabs")
+        .arg(prefabs)
+        .env_remove("DELVEC_REACH_CACHE")
+        .env_remove("DELVEC_PHASE_TIMING");
+    if cold {
+        cmd.arg("--cold");
+    }
+    let o = cmd.output().unwrap();
+    let text = String::from_utf8_lossy(&o.stderr).to_string();
+    let mut stderr = Vec::new();
+    let mut proofs = None;
+    for line in text.lines() {
+        if line.starts_with("proofs: ") {
+            proofs = Some(line.to_string());
+            break;
+        }
+        stderr.push(line.to_string());
+    }
+    let tree = read_tree(out);
+    let _ = std::fs::remove_dir_all(out);
+    Built {
+        status: o.status.code(),
+        tree,
+        stderr,
+        proofs,
+        ledger: std::fs::read(campaign.join(".out/proof-ledger.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok()),
+    }
+}
+
+#[derive(Default)]
+struct Counts {
+    campaigns: usize,
+    refused: Vec<String>,
+    files: usize,
+    checks_cold: usize,
+    kept_second: usize,
+    ran_third: usize,
+    store_bytes: u64,
+}
+
+fn n(ledger: &Option<serde_json::Value>, key: &str) -> usize {
+    ledger
+        .as_ref()
+        .and_then(|l| l[key].as_u64())
+        .unwrap_or(0) as usize
+}
+
+/// Build `campaign` cold, again, and again with its store deleted; hold the
+/// three to each other.
+fn three(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut Counts) {
+    let out = scratch.join(format!("{name}-out"));
+    let first = build(campaign, prefabs, &out, true);
+    let store = campaign.join(".out/proofs");
+    let store_bytes: u64 = std::fs::read_dir(&store)
+        .map(|es| {
+            es.filter_map(Result::ok)
+                .filter_map(|e| e.metadata().ok())
+                .map(|m| m.len())
+                .sum()
+        })
+        .unwrap_or(0);
+    let second = build(campaign, prefabs, &out, false);
+    let _ = std::fs::remove_dir_all(&store);
+    let third = build(campaign, prefabs, &out, false);
+    assert!(
+        matches!(first.status, Some(0..=3)),
+        "{name}: the cold build ended in an internal error ({:?}):\n{}",
+        first.status,
+        first.stderr.join("\n")
+    );
+    for (which, b) in [("second", &second), ("third", &third)] {
+        assert_eq!(
+            b.status, first.status,
+            "{name}: the {which} build exits otherwise than the cold one"
+        );
+        assert!(
+            b.tree == first.tree,
+            "{name}: the {which} build's tree differs from the cold build's: {:?}",
+            first
+                .tree
+                .keys()
+                .chain(b.tree.keys())
+                .filter(|k| first.tree.get(*k) != b.tree.get(*k))
+                .take(5)
+                .collect::<Vec<_>>()
+        );
+        if b.stderr != first.stderr {
+            let at = b
+                .stderr
+                .iter()
+                .zip(&first.stderr)
+                .position(|(x, y)| x != y)
+                .unwrap_or(b.stderr.len().min(first.stderr.len()));
+            panic!(
+                "{name}: the {which} build's stderr differs from the cold build's at line {at}:\n  \
+                 cold:  {:?}\n  {which}: {:?}",
+                first.stderr.get(at),
+                b.stderr.get(at)
+            );
+        }
+    }
+    if first.status != Some(0) {
+        c.refused.push(name.to_string());
+        return;
+    }
+    for (which, b) in [("cold", &first), ("second", &second), ("third", &third)] {
+        assert!(
+            b.proofs.is_some() && b.ledger.is_some(),
+            "{name}: the {which} build printed no `proofs:` line or left no ledger"
+        );
+    }
+    let checks = n(&first.ledger, "checks");
+    assert!(checks > 0, "{name}: the cold build ran no check");
+    assert_eq!(n(&first.ledger, "kept"), 0, "{name}: a cold build kept a check");
+    assert_eq!(
+        n(&second.ledger, "ran"),
+        0,
+        "{name}: the second build ran a check with nothing changed: {}",
+        second.proofs.unwrap_or_default()
+    );
+    assert_eq!(n(&second.ledger, "kept"), checks, "{name}: the second build's count");
+    assert_eq!(
+        n(&third.ledger, "ran"),
+        checks,
+        "{name}: the build after the store was deleted kept a check"
+    );
+    c.campaigns += 1;
+    c.files += first.tree.len();
+    c.checks_cold += checks;
+    c.kept_second += n(&second.ledger, "kept");
+    c.ran_third += n(&third.ledger, "ran");
+    c.store_bytes += store_bytes;
+}
+
+fn scratch(tag: &str) -> PathBuf {
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("dw-proof-store-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// Every fixture campaign: each directory with a `world.json` under the DSL's
+/// valid fixtures and this crate's own.
+fn fixture_campaigns() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for root in [
+        common::repo_root().join("crates/dsl/fixtures/valid"),
+        common::compiler_fixtures_dir(),
+    ] {
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.join("world.json").is_file())
+            .collect();
+        dirs.sort();
+        out.extend(dirs);
+    }
+    out
+}
+
+fn report(what: &str, total: usize, c: &Counts) {
+    eprintln!(
+        "proof store binding ({what}): {} of {total} campaign(s) built three times ({} refused \
+         at every build, the same way: {}); {} file(s) equal in all three trees; {} check(s) ran \
+         cold, {} kept by the second build, {} ran again once the store was deleted; store {} \
+         byte(s) after the cold builds",
+        c.campaigns,
+        c.refused.len(),
+        c.refused.join(", "),
+        c.files,
+        c.checks_cold,
+        c.kept_second,
+        c.ran_third,
+        c.store_bytes
+    );
+}
+
+/// **Criterion 12 over every fixture campaign.**
+#[test]
+fn every_fixture_campaign_builds_the_same_cold_kept_and_after_its_store_is_gone() {
+    let scratch = scratch("fixtures");
+    let mut c = Counts::default();
+    let fixtures = fixture_campaigns();
+    for dir in &fixtures {
+        let name = dir.file_name().unwrap().to_string_lossy().to_string();
+        let campaign = scratch.join(&name);
+        copy_dir(dir, &campaign);
+        three(&name, &campaign, &common::prefabs_dir(), &scratch, &mut c);
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+    report("fixtures", fixtures.len(), &c);
+    assert!(c.campaigns > 0 && c.kept_second > 0);
+}
+
+/// **Criterion 12 over the gallery primary.**
+#[test]
+fn the_gallery_primary_builds_the_same_cold_kept_and_after_its_store_is_gone() {
+    let scratch = scratch("gallery");
+    let (campaign, prefabs) = common::gallery_primary_at(&scratch.join("gallery"));
+    let mut c = Counts::default();
+    three("gallery", &campaign, &prefabs, &scratch, &mut c);
+    let _ = std::fs::remove_dir_all(&scratch);
+    report("gallery primary", 1, &c);
+    assert_eq!(c.campaigns, 1, "the gallery primary's proven build refused");
+}
+
+// ------------------------------------------------------------ the holes
+
+/// **Every field the fingerprint's derive leaves out, with its reason**
+/// (spec-0151 §15.2). The fingerprint is serde's `Serialize` derive read by a
+/// canonical encoder (`compiler::check::fingerprint`); a field it skips, or
+/// encodes by a function of its own, is not in the fingerprint as itself.
+/// Each row: the file, the attribute or impl, the item it stands on, and why
+/// the hole is not one a check can be kept across.
+const HOLES: &[(&str, &str, &str, &str)] = &[];
+
+/// Every place under `crates/*/src` where the derive is told to leave a field
+/// out or to encode it by hand, and every hand-written `Serialize`.
+fn holes_in_tree() -> Vec<(String, String, String)> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let root = common::repo_root();
+    let mut files = Vec::new();
+    for c in ["crates/dsl/src", "crates/delvec/src"] {
+        walk(&root.join(c), &mut files);
+    }
+    files.sort();
+    let mut out = Vec::new();
+    for f in files {
+        let rel = f
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = std::fs::read_to_string(&f).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, l) in lines.iter().enumerate() {
+            let t = l.trim();
+            if t.starts_with("//") {
+                continue;
+            }
+            let hole = if t.starts_with("#[serde(") {
+                let inner = &t["#[serde(".len()..];
+                inner
+                    .split(',')
+                    .map(str::trim)
+                    .map(|a| a.trim_end_matches(")]").trim_end_matches(')'))
+                    .find(|a| {
+                        *a == "skip"
+                            || *a == "skip_serializing"
+                            || a.starts_with("serialize_with")
+                            || a.starts_with("with =")
+                            || a.starts_with("with=")
+                    })
+                    .map(str::to_string)
+            } else if (t.starts_with("impl") || t.starts_with("unsafe impl"))
+                && (t.contains(" Serialize for ") || t.contains("::Serialize for "))
+            {
+                Some("impl Serialize".to_string())
+            } else {
+                None
+            };
+            let Some(hole) = hole else { continue };
+            // The item it stands on: the impl's own line, or the next line that
+            // is not an attribute or a comment.
+            let item = if hole == "impl Serialize" {
+                t.trim_end_matches('{').trim().to_string()
+            } else {
+                lines[i + 1..]
+                    .iter()
+                    .map(|l| l.trim())
+                    .find(|l| !l.starts_with("#[") && !l.starts_with("//"))
+                    .unwrap_or("")
+                    .trim_end_matches(',')
+                    .to_string()
+            };
+            out.push((rel.clone(), hole, item));
+        }
+    }
+    out
+}
+
+/// **A field left out of a fingerprint is listed with its reason**: red on
+/// one the table does not list, and on a row the tree no longer has.
+#[test]
+fn every_hole_in_a_fingerprint_is_listed_with_its_reason() {
+    let found = holes_in_tree();
+    let listed: Vec<(String, String, String)> = HOLES
+        .iter()
+        .map(|(f, h, i, why)| {
+            assert!(!why.trim().is_empty(), "{f}: `{i}` is listed with no reason");
+            (f.to_string(), h.to_string(), i.to_string())
+        })
+        .collect();
+    let unlisted: Vec<_> = found.iter().filter(|h| !listed.contains(h)).collect();
+    let stale: Vec<_> = listed.iter().filter(|h| !found.contains(h)).collect();
+    eprintln!(
+        "fingerprint holes: {} found under crates/*/src, {} listed with a reason",
+        found.len(),
+        listed.len()
+    );
+    assert!(
+        unlisted.is_empty(),
+        "a field the fingerprint leaves out is not listed with its reason \
+         (tests/it/proof_store.rs HOLES): {unlisted:#?}"
+    );
+    assert!(stale.is_empty(), "a listed hole the tree no longer has: {stale:#?}");
+}

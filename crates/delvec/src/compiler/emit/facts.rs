@@ -28,9 +28,9 @@ pub(super) const BIOME_MAP: FactId<crate::compiler::horizon::BiomeMap> = FactId:
 pub(super) const PRISTINE: FactId<crate::compiler::assembled::Assembled> = FactId::new("pristine");
 /// The edit replay's world after the batch just laid.
 pub(super) const EDIT_WORLD: FactId<crate::compiler::assembled::Assembled> =
-    FactId::new("edit-world");
+    FactId::varying("edit-world");
 /// The edit batch just laid.
-pub(super) const EDIT_LAID: FactId<crate::compiler::edit::Laid> = FactId::new("edit-laid");
+pub(super) const EDIT_LAID: FactId<crate::compiler::edit::Laid> = FactId::varying("edit-laid");
 /// The edit replay, done.
 pub(super) const EDIT_REPLAY: FactId<Option<crate::compiler::edit::EditReplay>> =
     FactId::new("edit-replay");
