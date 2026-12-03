@@ -6,6 +6,11 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
+// The output is written in `delvec fmt` canonical form (keys sorted, two-space
+// indent), so the committed reading is canonical as the run prints it.
+const sorted = (v) => Array.isArray(v) ? v.map(sorted)
+  : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])]))
+  : v;
 const [tree, jar, java, work, portS] = process.argv.slice(2);
 const port = Number(portS);
 const require = createRequire(path.join(tree, "harness", "package.json"));
@@ -95,5 +100,5 @@ try {
   try { bot?.quit(); } catch {}
   srv.stdin.write("stop\n");
   await new Promise((r) => { const t = setTimeout(() => { srv.kill("SIGKILL"); r(); }, 60000); srv.on("exit", () => { clearTimeout(t); r(); }); });
-  console.log(JSON.stringify(out, null, 2));
+  console.log(JSON.stringify(sorted(out), null, 2));
 }

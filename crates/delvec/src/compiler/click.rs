@@ -19,8 +19,11 @@
 //! The engine models a block as its cell ([`World::solid_at`]) and an entity
 //! as its box, and asks the sight rule every press proof has always asked: a
 //! ray from the eye to the target's centre or one of its eight corners pulled
-//! inward, sampled each tenth of a block, that crosses no solid cell but the
-//! eye's own feet cell and the target's cells. Along the first such ray this
+//! inward, walked cell by cell, that crosses no solid cell but the
+//! eye's own feet cell and the target's cells, and that enters the target
+//! within its reach — the pick is cut at the reach along the ray it casts, so
+//! a box whose nearest point is in reach is still missed along a ray that
+//! enters it beyond. Along the first such ray this
 //! module asks which of the scene's other things — the bodies and the engine's
 //! own boxes ([`Scene`]) — the ray enters before the target.
 //!
@@ -402,6 +405,9 @@ pub fn meets(scene: &Scene<'_>, eye: Eye, target: &Target, _input: Input) -> Ver
         return Verdict::OutOfReach;
     }
     let mut taken: Option<Verdict> = None;
+    // Whether some ray reached the target clear of every block, but entered
+    // it past the reach.
+    let mut beyond = false;
     // A block a use is made on is aimed at a face the use takes effect on,
     // at the point of its outline the ray meets first; anything else at the
     // centre or a corner of its box.
@@ -422,6 +428,13 @@ pub fn meets(scene: &Scene<'_>, eye: Eye, target: &Target, _input: Input) -> Ver
         let Some(t_target) = at.or_else(|| entry(e, aim, &target.bx)) else {
             continue;
         };
+        // The pick reaches the target where this ray enters it, not where
+        // the box is nearest the eye: a ray that enters past the reach
+        // misses, though another point of the box is within it.
+        if t_target > reach {
+            beyond = true;
+            continue;
+        }
         // The nearest other thing this ray enters before the target. A block
         // target wins a tie with an entity (the pick keeps an entity only when
         // strictly nearer); two entities at one distance are a tie the client
@@ -456,7 +469,9 @@ pub fn meets(scene: &Scene<'_>, eye: Eye, target: &Target, _input: Input) -> Ver
     }
     taken.unwrap_or_else(|| {
         // A pressed block some ray reaches, but on no face its use takes.
-        if target.pressed.is_some()
+        if beyond {
+            Verdict::OutOfReach
+        } else if target.pressed.is_some()
             && aims(&target.bx)
                 .into_iter()
                 .any(|a| clear(world, e, eye.own(), &target.bx, a))
@@ -469,15 +484,15 @@ pub fn meets(scene: &Scene<'_>, eye: Eye, target: &Target, _input: Input) -> Ver
 }
 
 /// **Whether an eye acts on a box at `reach`** with nothing standing in the
-/// way: within `reach` of its nearest point, and in sight of it past every
+/// way: a ray at one of its aims enters it within `reach`, in sight past every
 /// solid cell but the eye's own and the box's. The question every press proof
 /// that reads no body or box asks ([`meets`] over [`Scene::new`]).
 pub fn reaches(world: &World, eye: Eye, bx: &BodyBox, reach: f64) -> bool {
     let e = eye.point(world);
     within(e, bx, reach)
-        && aims(bx)
-            .into_iter()
-            .any(|a| clear(world, e, eye.own(), bx, a))
+        && aims(bx).into_iter().any(|a| {
+            clear(world, e, eye.own(), bx, a) && entry(e, a, bx).is_some_and(|t| t <= reach)
+        })
 }
 
 /// A stance a click meets its target from.
@@ -1142,22 +1157,49 @@ fn aims(bx: &BodyBox) -> Vec<[f64; 3]> {
 
 /// Whether the line from `eye` to `aim` crosses no solid cell but the eye's
 /// own (`own`, or the cell the eye is in when it has none) and the cells `bx`
-/// stands in, sampled each tenth of a block.
+/// stands in: every cell the line passes through for a length, walked
+/// exactly (a line sampled each tenth of a block missed a corner it cut).
 fn clear(world: &World, eye: [f64; 3], own: Option<[i32; 3]>, bx: &BodyBox, aim: [f64; 3]) -> bool {
     let p = own.unwrap_or_else(|| eye.map(|v| v.floor() as i32));
     let cells = bx.cells();
     let d = [aim[0] - eye[0], aim[1] - eye[1], aim[2] - eye[2]];
-    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-    let steps = (len / 0.1).ceil().max(1.0) as i32;
-    (1..steps).all(|i| {
-        let f = f64::from(i) / f64::from(steps);
-        let c = [
-            (eye[0] + d[0] * f).floor() as i32,
-            (eye[1] + d[1] * f).floor() as i32,
-            (eye[2] + d[2] * f).floor() as i32,
-        ];
-        c == p || cells.contains(&c) || !world.solid_at(c)
-    })
+    // Every cell the segment from the eye to the aim passes through for a
+    // length, in order (a voxel walk, as the client's `traverseBlocks` does):
+    // the parameter `t` runs from 0 at the eye to 1 at the aim. A crossing
+    // through an edge or a corner steps every axis it crosses at once, so a
+    // cell the segment only touches along a line is not entered.
+    let mut c = eye.map(|v| v.floor() as i32);
+    let mut next = [f64::INFINITY; 3];
+    let mut delta = [f64::INFINITY; 3];
+    let mut step = [0i32; 3];
+    for i in 0..3 {
+        if d[i].abs() > 1e-12 {
+            step[i] = if d[i] > 0.0 { 1 } else { -1 };
+            let edge = if d[i] > 0.0 {
+                f64::from(c[i]) + 1.0
+            } else {
+                f64::from(c[i])
+            };
+            next[i] = (edge - eye[i]) / d[i];
+            delta[i] = 1.0 / d[i].abs();
+        }
+    }
+    loop {
+        let t = next[0].min(next[1]).min(next[2]);
+        // The aim is reached: what lies at or past it is the target's.
+        if t >= 1.0 - 1e-9 {
+            return true;
+        }
+        for i in 0..3 {
+            if next[i] - t <= 1e-12 {
+                c[i] += step[i];
+                next[i] += delta[i];
+            }
+        }
+        if !(c == p || cells.contains(&c) || !world.solid_at(c)) {
+            return false;
+        }
+    }
 }
 
 /// The distance from `eye`, along the ray through `aim`, at which the ray
@@ -1410,6 +1452,90 @@ mod tests {
         let v = meets(&Scene::new(&w), Eye::Foot([2, 65, 4]), &t, Input::Use);
         assert!(v.meets(), "{v:?}");
         assert!(reaches(&w, Eye::Foot([2, 65, 4]), &t.bx, INTERACTION_REACH));
+    }
+
+    /// The live gallery walk of the closing round: from the skiff's seat the
+    /// spark's hand on the slip stone was aimed at the stone's south face near
+    /// its east edge, and the line to that point cuts the corner of the rim
+    /// block south of it for a sixtieth of a block. Sampled each tenth of a
+    /// block, the sight rule stepped over that corner and passed; the
+    /// client's pick met the neighbour's east face first (the bot: "the click
+    /// lands on the east face of polished_deepslate at [517,65,143], not the
+    /// south face of [517,65,142]"). Red before: a proof passed that no
+    /// player can make, so it could let something ship. Walked cell by cell,
+    /// the line is blocked; a line that only touches a cell along an edge is
+    /// not.
+    #[test]
+    fn a_line_that_cuts_a_corner_of_a_solid_cell_is_blocked() {
+        let w = World::from_solid_cells(BTreeSet::from([[5, 64, 2], [5, 64, 3]]));
+        let target = BodyBox::block([5, 64, 2]);
+        let eye = [7.5, 66.2, 5.5];
+        assert!(!clear(&w, eye, None, &target, [5.99, 64.9, 3.0]));
+        // Clear of the corner, a point well inside the face is blocked too:
+        // the whole south face is behind its neighbour.
+        assert!(!clear(&w, eye, None, &target, [5.5, 64.5, 3.0]));
+        // The top face, over which nothing stands, is in sight.
+        assert!(clear(&w, eye, None, &target, [5.9, 65.0, 2.9]));
+        // A line through the corner two cells share touches neither's inside.
+        let edge = World::from_solid_cells(BTreeSet::from([[1, 0, 0], [0, 0, 1]]));
+        assert!(clear(
+            &edge,
+            [0.5, 0.5, 0.5],
+            None,
+            &BodyBox::block([2, 0, 2]),
+            [2.5, 0.5, 2.5]
+        ));
+    }
+
+    /// The live gallery walk of the closing round: a salmon in the basin,
+    /// clicked from the rim above it. The ray at its box's centre enters the
+    /// box 3.02 blocks from the eye, past the entity reach, and the pinned
+    /// client's pick misses (the bot: "the click meets nothing within 3
+    /// blocks"); the ray at its nearest corner enters it within the reach.
+    /// Red before: the click question answered `Meets` at the centre, because
+    /// it judged the reach by the box's nearest point and not by where the
+    /// ray it aims along enters — a proof passed that no player can make, so
+    /// it could let something ship. Now an aim whose ray enters past the
+    /// reach is never taken, and a body no ray reaches within it is out of
+    /// reach.
+    #[test]
+    fn a_body_is_met_only_where_the_ray_enters_it_within_reach() {
+        let mut solid = BTreeSet::new();
+        for x in 0..9 {
+            for z in 0..9 {
+                solid.insert([x, 63, z]);
+            }
+        }
+        // The rim the eye stands on, a block over the floor the body lies on.
+        for z in 0..9 {
+            solid.insert([1, 64, z]);
+        }
+        let w = World::from_solid_cells(solid);
+        // A salmon's box (0.7 x 0.4), two cells along and one across, a block
+        // below the rim's top, as the gallery's basin holds it.
+        let t = Target {
+            thing: Thing::Body("actor/salmon".into()),
+            bx: body([2, 64, 3], 0.7, 0.4),
+            pressed: None,
+        };
+        let eye = Eye::Foot([1, 65, 1]);
+        let e = eye.point(&w);
+        let centre = entry(e, [2.5, 64.2, 3.5], &t.bx).unwrap();
+        assert!(centre > INTERACTION_REACH, "{centre}");
+        let Verdict::Meets { aim } = meets(&Scene::new(&w), eye, &t, Input::Use) else {
+            panic!("the body is met at a point within the reach");
+        };
+        let t_in = entry(e, aim, &t.bx).unwrap();
+        assert!(
+            t_in <= INTERACTION_REACH,
+            "aimed at {aim:?}, entered at {t_in}"
+        );
+        // Two cells back, no ray enters it within the reach.
+        let far = Eye::Foot([1, 65, 0]);
+        assert_eq!(
+            meets(&Scene::new(&w), far, &t, Input::Use),
+            Verdict::OutOfReach
+        );
     }
 
     #[test]

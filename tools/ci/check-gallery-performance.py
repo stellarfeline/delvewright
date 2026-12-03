@@ -27,15 +27,19 @@ With `--build-log`, the build's own `perform binding:` line: every collapsed
 form of the table is present in the build, and `verbs.by_verb` holds every
 collapsed verb the forms name that the path walked holds.
 
-## What the critical path cannot bind (a recorded debt)
+## What the critical path must make
 
-Both jobs walk the critical path alone, and some of what criteria 6 and 7
-name is on the gallery's story-world paths only: `expire` (a lapse is a
-story world's by definition), the gathered use on a body, and inputs no step
-of the critical path makes (on the gallery at this writing: a `jump`, a
-`drop` on foot, a granted `go`, a granted act). Each is printed by name as
-UNBOUND on every run, never as a pass, and none sets the exit status: the
-spec records it as owed (spec-0150, criteria 6 and 7).
+Both jobs walk the critical path alone, so what criteria 6 and 7 name is
+asked of that path. Every case is a red when the path makes none of it: every
+kind the run counts (`inputs.by_kind`, zeroes included), each on foot and,
+where the kind can be made from a seat, aboard (`mount` and `dismount` are
+each one case, `sneak` and `jump` are made on foot only: spec-0150 §2 and
+§2.2), a
+granted `go` and a granted act; and every collapsed verb the build's forms
+name. One verb is a story world's by definition and is never asked of the
+critical path: `expire` (a lapse is a world of its own). It is printed by
+name with where it is performed — the world paths the release ladder's world
+runs walk (`validation/branch-runs.sh`) — and sets no exit status.
 
 With `--rides`, the gallery's rides: the path mounts a boat, a minecart and a
 mount, and at least one ride stays aboard for an act from the seat (a step that
@@ -62,6 +66,16 @@ ENDINGS = {"performed", "received", "sent", "granted"}
 BINDING = re.compile(
     r"perform binding \(spec-0150 §9\): .*?; (\d+) of (\d+) collapsed form\(s\) present \(([^)]*)\);"
 )
+
+
+# spec-0150 §2 and §2.2: a `mount` boards from the ground and a `dismount`
+# leaves a seat, each the one case of its kind (the export names the vehicle on
+# both); a sneak and a jump in the saddle are refused by name, so each is owed
+# on foot only. Every other kind is owed on foot and aboard.
+BOARDING = {"mount", "dismount"}
+ON_FOOT_ONLY = {"sneak", "jump"}
+# A lapse is a story world's by definition: no critical path holds `expire`.
+WORLD_VERBS = {"expire"}
 
 
 def performs(path: dict) -> list[dict]:
@@ -160,8 +174,15 @@ def check(path: dict, report: dict, log: str | None, rides: bool, party: bool) -
             missing = [k for k in kinds if k in walked and (verbs.get("by_verb") or {}).get(k, 0) < 1]
             elsewhere = [k for k in kinds if k not in walked]
             out.append(f"collapsed verbs performed on the path: {len([k for k in kinds if k in walked]) - len(missing)} of {len(kinds)}")
-            if elsewhere:
-                out.append(f"UNBOUND (a recorded debt): collapsed verb(s) on no step of the path this job walks: {', '.join(elsewhere)}")
+            worlds = [k for k in elsewhere if k in WORLD_VERBS]
+            if worlds:
+                out.append(
+                    f"a story world's, not the critical path's: {', '.join(worlds)} — performed where a world run of "
+                    "the release ladder walks it (`validation/branch-runs.sh`)"
+                )
+            unwalked = [k for k in elsewhere if k not in WORLD_VERBS]
+            if unwalked:
+                reds.append(f"collapsed verb(s) on no step of the path this job walks: {', '.join(unwalked)}")
             if missing:
                 reds.append(f"collapsed verb(s) the run performed none of: {', '.join(missing)}")
 
@@ -170,20 +191,27 @@ def check(path: dict, report: dict, log: str | None, rides: bool, party: bool) -
     for st in steps:
         for i in st["steps"]:
             seat = "aboard" if "aboard" in i else "on foot"
-            for key in (i["do"], f"{i['do']} {seat}", f"an act {seat}" if i["do"] not in ("go", "wait") else ""):
-                if key:
-                    cases[key] = cases.get(key, 0) + 1
+            for key in (i["do"], f"{i['do']} {seat}"):
+                cases[key] = cases.get(key, 0) + 1
             if i.get("granted"):
                 key = "granted go" if i["do"] == "go" else "granted act"
                 cases[key] = cases.get(key, 0) + 1
-    owed = list(by_kind) + ["go on foot", "go aboard", "an act aboard", "granted go", "granted act"]
+    owed = []
+    for k in by_kind:
+        if k in BOARDING:
+            owed.append(k)
+        else:
+            owed += [f"{k} on foot"] + ([] if k in ON_FOOT_ONLY else [f"{k} aboard"])
+    owed += ["granted go", "granted act"]
     absent = [c for c in owed if cases.get(c, 0) == 0]
     out.append(
         f"input cases on the path: {len(owed) - len(absent)} of {len(owed)} "
         f"({', '.join(f'{c} {cases.get(c, 0)}' for c in owed)})"
     )
+    if not by_kind:
+        reds.append("the report counts no kind: the input cases bind nothing")
     if absent:
-        out.append(f"UNBOUND (a recorded debt): input case(s) no step of the path this job walks makes: {', '.join(absent)}")
+        reds.append(f"input case(s) no step of the path this job walks makes: {', '.join(absent)}")
 
     # The rides.
     if rides:

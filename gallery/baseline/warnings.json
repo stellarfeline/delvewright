@@ -233,6 +233,11 @@
       "stage": "quests"
     },
     {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
+      "stage": "quests"
+    },
+    {
       "code": "DW0453",
       "pointer": "/content/actors/1",
       "stage": "quests"
@@ -472,6 +477,11 @@
     {
       "code": "DW0451",
       "pointer": "/content/actors/1",
+      "stage": "quests"
+    },
+    {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
       "stage": "quests"
     },
     {
@@ -722,6 +732,11 @@
       "stage": "quests"
     },
     {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
+      "stage": "quests"
+    },
+    {
       "code": "DW0453",
       "pointer": "/content/actors/1",
       "stage": "quests"
@@ -964,6 +979,11 @@
       "stage": "quests"
     },
     {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
+      "stage": "quests"
+    },
+    {
       "code": "DW0453",
       "pointer": "/content/actors/1",
       "stage": "quests"
@@ -1203,6 +1223,11 @@
     {
       "code": "DW0451",
       "pointer": "/content/actors/1",
+      "stage": "quests"
+    },
+    {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
       "stage": "quests"
     },
     {
@@ -1556,6 +1581,11 @@
     {
       "code": "DW0451",
       "pointer": "/content/actors/1",
+      "stage": "quests"
+    },
+    {
+      "code": "DW0451",
+      "pointer": "/content/actors/11",
       "stage": "quests"
     },
     {

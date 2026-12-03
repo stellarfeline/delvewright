@@ -5489,6 +5489,15 @@ const LONG_HALL_ANCHORS: &[Anchor] = &[
                game reports no use of, pressed through a click box (spec-0150 §5)",
         role: None,
     },
+    Anchor {
+        name: "anchor/long-hall-slip-stone",
+        pos: [5, 1, LONG_HALL_BASIN_Z.0 + 1],
+        facing: None,
+        trigger_block: None,
+        note: "the stone of the basin's west rim under the slip: the block a hand laid on the \
+               slip touches (spec-0150 §15, round 7)",
+        role: None,
+    },
 ];
 
 /// One region anchor: `(name, from, to, block, note)`, inclusive local
@@ -5805,12 +5814,17 @@ fn write_long_hall(out: &Path) {
         // A holder's anchor names the container it stands on (a `collect`'s
         // `holder`), and a boat's alongside names the water it floats on:
         // its own cell is the barrel or the water, and the cell over it clear.
+        // The slip's stone names the rim block a hand is laid on: its own
+        // cell is that stone, and the cell over it clear.
         let holds = cells.get(&[x, y, z]).is_some_and(|(name, _)| {
             matches!(
                 name.as_str(),
                 "minecraft:barrel" | "minecraft:water" | "minecraft:target"
             )
-        });
+        }) || (a.name == "anchor/long-hall-slip-stone"
+            && cells
+                .get(&[x, y, z])
+                .is_some_and(|(name, _)| name == "minecraft:polished_deepslate"));
         // A target is set in a wall and is hit, never stood on.
         let set_in_wall = cells
             .get(&[x, y, z])

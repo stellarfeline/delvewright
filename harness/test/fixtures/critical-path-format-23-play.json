@@ -114,12 +114,12 @@
         },
         {
           "aim": [
-            5.0,
-            64.99,
+            5.5,
+            65.0,
             5.5
           ],
           "do": "use-block",
-          "face": "west",
+          "face": "up",
           "granted": false,
           "item": "minecraft:iron_sword",
           "match": "minecraft:iron_sword",

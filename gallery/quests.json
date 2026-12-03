@@ -293,6 +293,9 @@
       },
       {
         "anchor": "anchor/long-hall-slip",
+        "attributes": {
+          "max_health": 20.0
+        },
         "entity": "minecraft:frog",
         "facing": "east",
         "id": "actor/basin-frog",
@@ -300,6 +303,22 @@
           0,
           0,
           4
+        ],
+        "vulnerable": true
+      },
+      {
+        "anchor": "anchor/long-hall-slip",
+        "answers": {
+          "struck": "The salmon darts off under the rim.",
+          "touched": "The salmon slips through your fingers."
+        },
+        "entity": "minecraft:salmon",
+        "facing": "north",
+        "id": "actor/basin-salmon",
+        "offset": [
+          1,
+          -1,
+          5
         ]
       }
     ],
@@ -1098,7 +1117,7 @@
           ]
         },
         "id": "play/land-the-spark",
-        "note": "Take the blade with the Tide Spark on it and land a blow on the yard's hen; then row half-way down the basin, try the frog on the rim from the saddle, and come ashore up the slip.",
+        "note": "Take the blade with the Tide Spark on it and land a blow on the frog on the rim; then row half-way down the basin, try the frog from the saddle, and come ashore up the slip; hop, leave the hen's feather on the slip, and be granted the walk to the yard's lane and the crate's last cod.",
         "steps": [
           {
             "do": "hold",
@@ -1106,9 +1125,9 @@
             "note": "The Gallery Blade, the Tide Spark on it."
           },
           {
-            "body": "wave/yard-hen",
+            "body": "actor/basin-frog",
             "do": "strike-body",
-            "note": "A blow on the yard's hen, from the bank.",
+            "note": "A blow on the frog on the rim, from the bank.",
             "with": "minecraft:iron_sword"
           },
           {
@@ -1137,7 +1156,7 @@
             "note": "The rod waved over the water."
           },
           {
-            "at": "anchor/long-hall-slip",
+            "at": "anchor/long-hall-slip-stone",
             "do": "use-block",
             "note": "A hand on the slip's stone."
           },
@@ -1175,6 +1194,31 @@
             "do": "wait",
             "note": "The spark's count settles.",
             "ticks": 10
+          },
+          {
+            "do": "jump",
+            "note": "A hop on the slip, to shake the basin off."
+          },
+          {
+            "do": "drop",
+            "item": "minecraft:feather",
+            "note": "The hen's feather left on the slip's stone."
+          },
+          {
+            "do": "go",
+            "granted": true,
+            "note": "Down to the yard's middle lane, wherever the party stands.",
+            "to": "anchor/long-hall-yard"
+          },
+          {
+            "at": "anchor/long-hall-crate",
+            "do": "use-block",
+            "granted": true,
+            "note": "The crate's last cod, taken off its screen: granted, for a click on a screen is no input of a play.",
+            "yields": {
+              "count": 1,
+              "item": "minecraft:cod"
+            }
           }
         ],
         "then": {
@@ -5215,7 +5259,7 @@
           },
           {
             "after": [
-              "obj/ride-the-line"
+              "obj/bucket-a-salmon"
             ],
             "announcement": "shown",
             "condition": "condition/spark-landed",
@@ -5225,7 +5269,7 @@
             },
             "hint": "The blade the Tide Spark is on answers a blow it lands.",
             "id": "obj/land-the-spark",
-            "title": "Hit the yard's hen with the Tide Spark",
+            "title": "Strike the basin's frog with the Tide Spark",
             "type": "when"
           },
           {
@@ -5354,10 +5398,28 @@
             "hint": "Once you are out of the water, the post on the ledge is cut with every mark the water has reached.",
             "id": "obj/read-the-tide-mark",
             "prop": {
-              "block": "minecraft:oak_sign[rotation=8,waterlogged=false]"
+              "block": "minecraft:stripped_oak_log[axis=y]"
             },
             "title": "Read the tide post",
             "type": "interact"
+          },
+          {
+            "after": [
+              "obj/ride-the-line"
+            ],
+            "anchor": "anchor/long-hall-slip",
+            "count": 1,
+            "gathered": true,
+            "happening": {
+              "subject": "anchor/long-hall-slip",
+              "text": "the party scoops a salmon out of the shallows by the slip in a bucket",
+              "verb": "gains"
+            },
+            "hint": "A salmon has strayed into the shallows by the slip; the groom's bucket will hold it.",
+            "id": "obj/bucket-a-salmon",
+            "item": "minecraft:salmon_bucket",
+            "title": "Collect the salmon by the slip in a bucket",
+            "type": "collect"
           }
         ],
         "on_complete": [],
@@ -5537,6 +5599,23 @@
             {
               "race": "race/down-the-basin",
               "type": "start-race"
+            }
+          ],
+          "obj/ride-the-line": [
+            {
+              "actor": "actor/basin-salmon",
+              "happening": {
+                "subject": "actor/basin-salmon",
+                "text": "A salmon strays into the shallows by the slip.",
+                "verb": "arrives"
+              },
+              "type": "spawn-actor"
+            },
+            {
+              "carrier": "one",
+              "count": 1,
+              "item": "minecraft:water_bucket",
+              "type": "give-item"
             }
           ],
           "obj/row-the-basin": [

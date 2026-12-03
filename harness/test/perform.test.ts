@@ -25,7 +25,7 @@ import {
   type PerformerState,
   type StepResult,
 } from "../src/input.ts";
-import { perform } from "../src/executor/perform.ts";
+import { CENTRE_TOLERANCE, perform, YIELD_WINDOW_TICKS } from "../src/executor/perform.ts";
 import { bodyTarget, pig, rig, written } from "./perform-rig.ts";
 
 const go = (stand: Vec3Tuple) => parseInput({ do: "go", granted: false, stand }, "/s");
@@ -429,6 +429,74 @@ test("refused: a jump aboard, a sneak in the saddle, a mount while sneaking, and
   // silent without the cause
   assert.equal((await run(rig(), { do: "jump", granted: false })).finding, undefined);
   assert.equal((await run(rig(), { do: "go", granted: true, stand: [9, 64, 2] })).finding, undefined);
+});
+
+test("a look is turned from its stance's centre: a body off it is brought there, and a server that does not hold it there fails as leg", async () => {
+  // Live run 5 of the closing round: the walk left the body off the centre of
+  // the works' shot stance, and twenty arrows loosed along the proven arc
+  // missed the bullseye the build proved from the centre.
+  const look = { do: "look", granted: false, stand: [0, 64, 0], target: { cell: [2, 64, 0] }, aim: [2, 64.5, 0.5] };
+  const r = rig();
+  const pos = r.entity.position as { x: number; y: number; z: number; set?(x: number, y: number, z: number): void };
+  pos.x = 0.31;
+  pos.z = 0.74;
+  r.server.pos = [0.31, 64, 0.74];
+  pos.set = (x, y, z) => {
+    pos.x = x;
+    pos.y = y;
+    pos.z = z;
+    r.server.pos = [x, y, z];
+  };
+  const centred = await run(r, look);
+  assert.equal(centred.finding, undefined, JSON.stringify(centred));
+  assert.deepEqual(r.server.pos, [0.5, 64, 0.5]);
+  // The server keeps the body where it was: the step fails as leg, naming where.
+  const stuck = rig();
+  const at = stuck.entity.position as { x: number; y: number; z: number; set?(x: number, y: number, z: number): void };
+  at.x = 0.31;
+  stuck.server.pos = [0.31, 64, 0.5];
+  at.set = (x, y, z) => {
+    at.x = x;
+    at.y = y;
+    at.z = z;
+  };
+  const red = await run(stuck, look);
+  assert.equal(red.finding?.class, "leg");
+  assert.match(red.finding!.says, /could not be brought to the centre of \[0,64,0\]: the server holds it at \[0\.31, 64, 0\.5\]/);
+  // Within the tolerance nothing is moved.
+  const near = rig();
+  (near.entity.position as { x: number }).x = 0.5 + CENTRE_TOLERANCE / 2;
+  near.server.pos = [0.5 + CENTRE_TOLERANCE / 2, 64, 0.5];
+  assert.equal((await run(near, look)).finding, undefined);
+});
+
+test("a yield that lands after the first read is read in the window, and one that never lands fails after it", async () => {
+  // Live run 2 of the closing round: the salmon was bucketed (its advancement
+  // granted) after the one read that followed the use had answered 0. The
+  // scripted server here lands the bucket only once a game tick has passed
+  // after the use.
+  let usedAt = -1;
+  const late = rig({ bodies: [pig()], onWrite: (name) => { if (name === "use_entity") usedAt = late.packets.length; } });
+  late.server.hotbar[0] = { item: "minecraft:bucket", count: 1 };
+  const answer = late.server.answer.bind(late.server);
+  late.server.answer = (c: string) => {
+    if (usedAt >= 0 && late.packets.slice(usedAt).some((p) => p.name === "server_ticks")) {
+      late.server.hotbar[0] = { item: "minecraft:milk_bucket", count: 1 };
+    }
+    return answer(c);
+  };
+  const use = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5], item: "minecraft:bucket", match: "minecraft:bucket", yields: { item: "minecraft:milk_bucket", count: 1, give: "minecraft:milk_bucket 1" } };
+  const landed = await run(late, use);
+  assert.equal(landed.finding, undefined, JSON.stringify(landed));
+  assert.equal(landed.ends, "sent");
+  // Never landing: read once a tick for the whole window, then failed.
+  let at = -1;
+  const never = rig({ bodies: [pig()], onWrite: (name) => { if (name === "use_entity") at = never.packets.length; } });
+  never.server.hotbar[0] = { item: "minecraft:bucket", count: 1 };
+  const none = await run(never, use);
+  assert.equal(none.finding?.class, "yield");
+  const waited = never.packets.slice(at).filter((p) => p.name === "server_ticks").length;
+  assert.equal(waited, YIELD_WINDOW_TICKS);
 });
 
 test("an unacknowledged use fails as input; a yield that does not come fails as yield", async () => {

@@ -181,6 +181,8 @@ test("a play fails by name: given, leg, yield and outcome, each red on its plant
   const outcome = await playFailed({ noOutcome: true });
   assert.equal(outcome.finding?.class, "outcome");
   assert.equal(outcome.finding?.judges, "a campaign's content");
+  // Named at the play's last step, the one the condition was awaited after.
+  assert.equal(outcome.finding?.step, outcome.steps.length - 1);
   assert.match(outcome.finding!.says, /every input was made; inputs only steps\/3 use-block received/);
   assert.match(outcome.finding!.says, /`dw\.c_raced` of #party still false/);
   assert.ok(outcome.steps.every((s) => s.ends !== "not-made" && s.ends !== "failed"));

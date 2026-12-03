@@ -292,6 +292,38 @@ async function lookSent(ctx: PerformContext): Promise<void> {
   });
 }
 
+/**
+ * **How far from its stance's centre a body that turns to a `look` may stand**
+ * (blocks, horizontally). The build proves a look from the eye at the centre of
+ * its stance (`compiler::click`'s `Eye::Foot`), and a shot's look is the arc it
+ * proved: an eye a tenth of a block off moves the arrow's hit by as much, and a
+ * target's full signal is a hit within a thirtieth of a block of its face's
+ * centre. Live (the closing round): a body the walk left off the centre loosed
+ * twenty arrows past the works' bullseye.
+ */
+export const CENTRE_TOLERANCE = 0.01;
+
+/**
+ * **Bring the body to its stance's centre** before a `look`: a move inside the
+ * cell it already stands in, written by the client as any step of a walk is,
+ * and read back from the server, as a rider is put at its seat before a turn.
+ * A server that does not hold it there fails the step as `leg`.
+ */
+async function centreOn(ctx: PerformContext, stand: Vec3Tuple): Promise<void> {
+  const cx = stand[0] + 0.5;
+  const cz = stand[2] + 0.5;
+  const at = ctx.bot.entity.position as Vec3Like & { set?(x: number, y: number, z: number): unknown };
+  if (Math.hypot(at.x - cx, at.z - cz) <= CENTRE_TOLERANCE) return;
+  await settle(ctx);
+  at.set?.(cx, at.y, cz);
+  await lookSent(ctx);
+  await ctx.channel.waitForGameTicks(1, "the body brought to its stance's centre");
+  const pos = await serverPos(ctx);
+  if (Math.hypot(pos[0]! - cx, pos[2]! - cz) > CENTRE_TOLERANCE) {
+    fail("leg", `the body could not be brought to the centre of ${JSON.stringify(stand)}: the server holds it at ${fmtPoint({ x: pos[0]!, y: pos[1]!, z: pos[2]! })}`);
+  }
+}
+
 /** Where the client's body stood when it last turned: named when the server's look disagrees. */
 let lastTurnFrom: Vec3Like | undefined;
 
@@ -327,7 +359,7 @@ async function readTurn(ctx: PerformContext, aim: Vec3Like): Promise<string> {
     const from = lastTurnFrom === undefined ? "" : `; the client turned from feet ${fmtPoint(lastTurnFrom)}`;
     fail("input", `the server's look of the body is ${off.toFixed(2)}° off the aim ${fmtPoint(aim)}, judged from the server's feet ${fmtPoint({ x: pos[0]!, y: pos[1]!, z: pos[2]! })}${from}`);
   }
-  return `the server's look points at the aim within ${off.toFixed(2)}°`;
+  return `the server's look points at the aim within ${off.toFixed(2)}° from feet ${fmtPoint({ x: pos[0]!, y: pos[1]!, z: pos[2]! })}`;
 }
 
 /**
@@ -559,6 +591,13 @@ export function writeUseBlock(bot: PerformBot, cell: Vec3Tuple, face: NonNullabl
   });
 }
 
+/**
+ * **The window a step's yield is read in** (§3.1): game ticks of the server's
+ * clock after the input, read once a tick until the count rises. The same
+ * slack the window of a `holds` gets past its `within` (`HOLDS_SLACK_TICKS`).
+ */
+export const YIELD_WINDOW_TICKS = 20;
+
 /** Write a use on a body: `use_entity`, interact, the main hand, and the sneak the play holds. */
 export function writeUseBody(bot: PerformBot, entityId: number, sneaking: boolean): void {
   bot._client.write("use_entity", { target: entityId, mouse: 0, hand: 0, sneaking });
@@ -608,7 +647,15 @@ export async function perform(ctx: PerformContext, input: Input, state: Performe
     const before = yieldMatch === undefined ? undefined : await countOf(ctx, yieldMatch, `the count of ${yieldMatch}`);
     const result = await made(ctx, input, state, aboard);
     if (yieldMatch !== undefined && before !== undefined) {
-      const after = await countOf(ctx, yieldMatch, `the count of ${yieldMatch}`);
+      // Read in the window after the input (§3.1), not once: a use on a body
+      // has no acknowledgement to wait on, and the server answers a command
+      // the body sends after it before the use itself has landed (live: the
+      // salmon bucketed, its advancement granted, the one read 0).
+      let after = await countOf(ctx, yieldMatch, `the count of ${yieldMatch}`);
+      for (let t = 0; after <= before && t < YIELD_WINDOW_TICKS; t += 1) {
+        await ctx.channel.waitForGameTicks(1, `the yield of ${yieldMatch}`);
+        after = await countOf(ctx, yieldMatch, `the count of ${yieldMatch}`);
+      }
       if (after <= before) {
         return {
           ...result,
@@ -668,6 +715,7 @@ async function made(ctx: PerformContext, input: Input, state: PerformerState, ab
     }
     case "look": {
       await stance();
+      if (!aboard && input.stand !== undefined) await centreOn(ctx, input.stand);
       await turn(ctx, input.aim!, aboard);
       return { do: "look", ends: word, reading: await readTurn(ctx, input.aim!) };
     }
