@@ -496,19 +496,26 @@ fn emit_all(
     use checks::*;
     use facts::*;
     let mut bench = Checks::new(mode, bench::REGISTRY).with_store(store);
-    if store.is_some() {
-        bench.plan_basis(crate::compiler::check::fingerprint::of(&(
-            input_bytes,
-            language,
-        )));
+    bench.plan_basis(crate::compiler::check::campaign_basis(
+        plan.campaign,
+        language,
+    ));
+    // The campaign with its words erased (spec-0151 §10.8), and its basis: what
+    // a check that judges no word reads, in every build that runs a check.
+    let erased_campaign =
+        (mode == Mode::Proven).then(|| crate::compiler::check::erase_words(plan.campaign));
+    if let Some(e) = &erased_campaign {
+        bench.erased_basis(crate::compiler::check::campaign_basis(e, language));
     }
+    let ec = erased_campaign.as_ref();
+    let ep = erased(plan, ec);
     // What the plan could not derive (spec-0151 §3): refused first, as the
     // plan's own refusals are; a look build counts them.
     let plan_short = plan_shortfalls(&plan.shortfalls);
     bench.refuse_short(&P_PLAN_SHORT, Reads::new(), &plan_short)?;
     // Advisory findings the PLACEMENT stage raised (`DW0498`) lead, since they
     // describe the world every later pass reasons over.
-    bench.run(&E_PLAN_FINDINGS, Reads::of(plan))?;
+    bench.run(&E_PLAN_FINDINGS, rd(plan, &ep))?;
 
     // Every campaign must resolve an ENTRY POINT (DW0345): FIRST, before any
     // model, any walk and any other check. A world with no start has nothing
@@ -539,11 +546,11 @@ fn emit_all(
     // **Which biome stands where** (spec-0080 §4): the map every reader asks.
     crate::compiler::notes::mark("emit: start (biome map)");
     let biome_map = crate::compiler::horizon::biome_map(plan);
-    bench.run(&E_BIOME_PAINTS, Reads::of(plan).with(BIOME_MAP, &biome_map))?;
+    bench.run(&E_BIOME_PAINTS, rd(plan, &ep).with(BIOME_MAP, &biome_map))?;
     // The templates are the size their metadata says they are (DW0803).
     bench.run(
         &E_TEMPLATE_EXTENTS,
-        Reads::of(plan).with(STRUCTURES, structures),
+        rd(plan, &ep).with(STRUCTURES, structures),
     )?;
 
     // The world is assembled here, once, and every model below is derived from
@@ -553,7 +560,7 @@ fn emit_all(
     crate::compiler::notes::mark("assemble: done");
     bench.run(
         &E_GRAVITY,
-        Reads::of(plan).with(PRISTINE, pristine.as_ref().expect("assembled above")),
+        rd(plan, &ep).with(PRISTINE, pristine.as_ref().expect("assembled above")),
     )?;
 
     // spec-0148 §4.2: what the campaign's own functions write to Space joins
@@ -570,7 +577,7 @@ fn emit_all(
             crate::compiler::authored::space::Account::default,
         )
         .split();
-        bench.refuse_short(&E_AUTHORED_ACCOUNT, Reads::of(plan), &short)?;
+        bench.refuse_short(&E_AUTHORED_ACCOUNT, rd(plan, &ep), &short)?;
         match plan.with_authored(std::sync::Arc::new(account)) {
             Some(p) => {
                 authored_plan = p;
@@ -581,6 +588,7 @@ fn emit_all(
     };
 
     bench.plan_stage("plan@authored");
+    let ep = erased(plan, ec);
     // Stage-7 edit-script replay (spec-0017): the replay lays each batch, and
     // the bench judges each as it is laid (gravity, relight, walkability,
     // boundary safety — each failure names its batch). `None` for a campaign
@@ -593,7 +601,7 @@ fn emit_all(
                 while r.lay_next().map_err(underivable)? {
                     bench.run(
                         &E_EDIT_BATCH,
-                        Reads::of(plan)
+                        rd(plan, &ep)
                             .with(EDIT_WORLD, r.world())
                             .with(EDIT_LAID, r.laid()),
                     )?;
@@ -616,6 +624,7 @@ fn emit_all(
         None => plan,
     };
     bench.plan_stage("plan@edited");
+    let ep = erased(plan, ec);
     // The one assembled world every pass below reads.
     let assembled: &crate::compiler::assembled::Assembled = match &edit_replay {
         Some(er) => &er.assembled,
@@ -634,7 +643,7 @@ fn emit_all(
     // prints in every build, and its ledger is written by a check.
     let cost = crate::compiler::cost::ResourceCost::of(plan, whole, judged.as_ref());
     crate::note!("{}", cost.line());
-    bench.run(&E_RESOURCE_COST, Reads::of(plan).with(COST, &cost))?;
+    bench.run(&E_RESOURCE_COST, rd(plan, &ep).with(COST, &cost))?;
     // The banks keep no more than the cost states (ADR-0037 §3).
     crate::compiler::nav::set_bank_cap(cost.bank_cap());
     let assembled: &crate::compiler::assembled::Assembled =
@@ -656,21 +665,44 @@ fn emit_all(
     };
     crate::compiler::notes::mark("closure: done");
     bench.plan_stage("plan@framed");
+    let ep = erased(plan, ec);
 
     // spec-0111 §3.1: the holder entities the placed pieces carry, in world
     // space — read once off the template bytes and handed to every reader.
     let entity_holders = crate::compiler::holders::placed_holders(plan, structures);
     bench.run(
         &E_CONTAINERS,
-        Reads::of(plan)
+        rd(plan, &ep)
             .with(ASSEMBLED, assembled)
             .with(ENTITY_HOLDERS, &entity_holders),
     )?;
+    // The signs read their own cells of the world and the sidecars, and
+    // nothing else of either (spec-0151 §10.8).
+    let sign_blocks = {
+        let mut m = crate::compiler::blockstate::BlockMap::new();
+        for sign in &plan.signs {
+            if let Some(b) = assembled.blocks.get(&sign.cell) {
+                m.insert(sign.cell, *b);
+            }
+        }
+        m
+    };
+    let sidecars: BTreeMap<String, delvewright_dsl::L10nDoc> = plan
+        .campaign
+        .world
+        .content
+        .languages
+        .iter()
+        .filter_map(|lang| {
+            let raw = input_bytes.get(&format!("l10n/{lang}.json"))?;
+            Some((lang.clone(), serde_json::from_slice(raw).ok()?))
+        })
+        .collect();
     bench.run(
         &E_SIGNS,
-        Reads::of(plan)
-            .with(ASSEMBLED, assembled)
-            .with(INPUTS, input_bytes),
+        rd(plan, &ep)
+            .with(SIGN_BLOCKS, &sign_blocks)
+            .with(SIDECARS, &sidecars),
     )?;
 
     // The world every route below is walked in: the fixture pass (spec-0010),
@@ -685,7 +717,7 @@ fn emit_all(
     let lit_short = Derived::with_short((), lit.short.clone()).split().1;
     bench.refuse_short(
         &E_RELIGHT,
-        Reads::of(plan).with(ASSEMBLED, assembled).with(LIT, &lit),
+        rd(plan, &ep).with(ASSEMBLED, assembled).with(LIT, &lit),
         &lit_short,
     )?;
 
@@ -715,7 +747,7 @@ fn emit_all(
     };
     bench.refuse_short(
         &E_DISPENSE,
-        Reads::of(plan).with(DISPENSE_BINDING, &dispense_binding),
+        rd(plan, &ep).with(DISPENSE_BINDING, &dispense_binding),
         &dispense_short,
     )?;
 
@@ -729,7 +761,7 @@ fn emit_all(
     let stance_short = Derived::or(stance_verdict, || ()).split().1;
     bench.refuse_short(
         &E_HOLDER_CENSUS,
-        Reads::of(plan)
+        rd(plan, &ep)
             .with(ASSEMBLED, assembled)
             .with(ENTITY_HOLDERS, &entity_holders)
             .with(HOLDERS, &owned_holders)
@@ -744,15 +776,13 @@ fn emit_all(
     };
     let plan = &stanced_plan;
     bench.plan_stage("plan@stanced");
+    let ep = erased(plan, ec);
     // spec-0119: a harmless body says what it is (`DW1055`).
-    bench.run(
-        &E_BODY_ANSWERS,
-        Reads::of(plan).with(WORLD_UNSEATED, &world),
-    )?;
+    bench.run(&E_BODY_ANSWERS, rd(plan, &ep).with(WORLD_UNSEATED, &world))?;
     // What the camera reads in each carried place (spec-0080 §2.2).
     bench.run(
         &E_ATMOSPHERE_REACH,
-        Reads::of(plan)
+        rd(plan, &ep)
             .with(WORLD_UNSEATED, &world)
             .with(BIOME_MAP, &biome_map),
     )?;
@@ -768,7 +798,7 @@ fn emit_all(
         .split();
         bench.refuse_short(
             &E_SOLID_BODIES,
-            Reads::of(plan).with(FRAME_COUNT, &frames.len()),
+            rd(plan, &ep).with(FRAME_COUNT, &frames.len()),
             &short,
         )?;
         match plan.with_body_frames(std::sync::Arc::new(frames)) {
@@ -781,6 +811,7 @@ fn emit_all(
     };
 
     bench.plan_stage("plan@bodied");
+    let ep = erased(plan, ec);
     // ---- the links the route proof takes (spec-0083 §3.4) ----
     crate::compiler::notes::mark("links taken: start");
     let (relinked, links_short) = Derived::or(
@@ -788,19 +819,20 @@ fn emit_all(
         || None,
     )
     .split();
-    bench.refuse_short(&E_LINKS, Reads::of(plan), &links_short)?;
+    bench.refuse_short(&E_LINKS, rd(plan, &ep), &links_short)?;
     let plan: &Plan = relinked.as_ref().unwrap_or(plan);
     bench.plan_stage("plan@relinked");
+    let ep = erased(plan, ec);
     // The respawn seats, derived over the final world for the plan every
     // proof below reads; a checkpoint with no safe cell beside it is a
     // shortfall (`DW0316`).
     let world = world.with_rest_seats(plan);
     let (seats, seats_short) = crate::compiler::nav::seats(plan, &world).split();
-    bench.refuse_short(&E_SEATS, Reads::of(plan), &seats_short)?;
+    bench.refuse_short(&E_SEATS, rd(plan, &ep), &seats_short)?;
     // The inter-area crossings that exist only on a branch (`DW0494`).
     let (branch_transport, transport_short) =
         routes::derived(branch_transport_overlay(plan), BTreeMap::new).split();
-    bench.refuse_short(&E_BRANCH_TRANSPORT, Reads::of(plan), &transport_short)?;
+    bench.refuse_short(&E_BRANCH_TRANSPORT, rd(plan, &ep), &transport_short)?;
     let crossing_marks: Vec<([i32; 3], String)> = teleport::crossings(plan, &branch_transport)
         .into_iter()
         .map(|x| {
@@ -813,7 +845,7 @@ fn emit_all(
     // A party carry's seats, one per member, over the same world (`DW1141`).
     let (party_seats, party_short) =
         crate::compiler::nav::party_seats(plan, &world, &crossing_marks).split();
-    bench.refuse_short(&E_PARTY_SEATS, Reads::of(plan), &party_short)?;
+    bench.refuse_short(&E_PARTY_SEATS, rd(plan, &ep), &party_short)?;
     let party_seat_count: usize = party_seats
         .as_ref()
         .map_or(0, |m| m.values().map(Vec::len).sum());
@@ -832,6 +864,7 @@ fn emit_all(
     };
     let plan = &seated_plan;
     bench.plan_stage("plan@seated");
+    let ep = erased(plan, ec);
 
     // ---- spec-0082: the assemblies (`DW0936`–`DW0938`) ----
     crate::compiler::notes::mark("seats fixed; walked population: start");
@@ -842,7 +875,7 @@ fn emit_all(
     let locks = crate::compiler::assembly::locks(plan, &population);
     crate::compiler::notes::mark("assemblies: start");
     let pr = || {
-        Reads::of(plan)
+        rd(plan, &ep)
             .with(WORLD, &world)
             .with(POPULATION, &population)
             .with(ASSEMBLED, assembled)
@@ -864,6 +897,7 @@ fn emit_all(
     let wd = routes::prove_world(
         &mut bench,
         plan,
+        ep.as_ref(),
         &routes::WorldInputs {
             world: &world,
             assembled,
@@ -874,7 +908,7 @@ fn emit_all(
         },
     )?;
     let after = || {
-        Reads::of(plan)
+        rd(plan, &ep)
             .with(WORLD, &world)
             .with(ASSEMBLED, assembled)
             .with(WHOLE, whole)
@@ -909,7 +943,7 @@ fn emit_all(
     // shortfall, its trap written ungated.
     let (trap_gates, trap_gates_short) =
         routes::derived(trap_gate_hardware(plan, prefabs), BTreeMap::new).split();
-    bench.refuse_short(&E_TRAP_GATES, Reads::of(plan), &trap_gates_short)?;
+    bench.refuse_short(&E_TRAP_GATES, rd(plan, &ep), &trap_gates_short)?;
     // spec-0102: a pulse is measured over the assembled world; a campaign that
     // assembles none has no cell to stand in hearing of a beat.
     let pulse_gate = match wd.pulse_gate {
@@ -920,7 +954,7 @@ fn emit_all(
         },
     };
     if wd.pulse_gate.is_none() {
-        bench.run(&E_PULSES_UNHEARD, Reads::of(plan).with(PULSES, &pulse_gate))?;
+        bench.run(&E_PULSES_UNHEARD, rd(plan, &ep).with(PULSES, &pulse_gate))?;
     }
     // spec-0104 §6–§8: the compass, the journal and the highlights, derived once
     // over the assembled world every emitter here reads.
@@ -972,6 +1006,19 @@ fn emit_all(
 
     // ---- the checks over the emitted bytes ----
     let language_owned = language.map(str::to_string);
+    // The judged world's containers, the one part of it a template's own
+    // cells read (spec-0151 §10.8).
+    let container_blocks = {
+        let mut m = crate::compiler::blockstate::BlockMap::new();
+        if mode == Mode::Proven {
+            for (c, b) in assembled.blocks.iter() {
+                if crate::compiler::loot::is_container(b.as_str()) {
+                    m.insert(c, *b);
+                }
+            }
+        }
+        m
+    };
     let fin = || {
         after()
             .with_player(&player_files)
@@ -994,6 +1041,7 @@ fn emit_all(
             .with(SKINS, skins)
             .with(RESOURCE, &resource)
             .with(LANGUAGE_FACT, &language_owned)
+            .with(CONTAINER_BLOCKS, &container_blocks)
     };
     bench.run(&E_PLACEMENTS_LEDGER, fin())?;
     bench.run(&E_ATTACHED_WRITES, fin())?;
@@ -1041,6 +1089,29 @@ fn emit_all(
     put_json(&mut out, "manifest.json", &manifest);
     crate::compiler::notes::mark("emit: done");
     Ok((out, warnings, look_line))
+}
+
+/// **The plan of a stage with its words erased** (spec-0151 §10.8): the same
+/// plan over the campaign [`crate::compiler::check::erase_words`] made, or
+/// none where no check runs.
+fn erased<'e>(
+    plan: &Plan<'e>,
+    campaign: Option<&'e delvewright_dsl::Campaign>,
+) -> Option<Plan<'e>> {
+    campaign.map(|c| {
+        let mut p = Plan {
+            campaign: c,
+            ..plan.clone()
+        };
+        crate::compiler::check::erase_plan_words(&mut p);
+        p
+    })
+}
+
+/// The facts of a check that reads the plan: the plan of the stage, and the
+/// same plan with its words erased.
+fn rd<'f, 'c>(plan: &'f Plan<'c>, erased: &'f Option<Plan<'c>>) -> Reads<'f, 'c> {
+    Reads::of(plan).with_erased(erased.as_ref())
 }
 
 /// A derivation's input gives it nothing to derive from: the build stops in

@@ -402,6 +402,7 @@ def test_a_demonstration_discharges_nothing_and_the_verdict_says_so(tmp_path, mo
             lambda *_a, **_k: pathlib.Path("/nonexistent/delvec"),
         )
         monkeypatch.setattr(mod, "run_probe", lambda *_a: (1, ["DW9999"], "validate"))
+        monkeypatch.setattr(mod, "prime_store", lambda *_a: None)
         monkeypatch.setattr(
             sys, "argv", ["check", "--prefabs", str(prefabs), "--report", str(report)]
         )
@@ -552,6 +553,7 @@ def test_a_probe_that_perturbs_nothing_is_refused_by_name(tmp_path, monkeypatch)
         mod, "resolve_delvec", lambda *_a, **_k: pathlib.Path("/nonexistent/delvec")
     )
     monkeypatch.setattr(mod, "run_probe", lambda *_a: (1, ["DW9999"], "validate"))
+    monkeypatch.setattr(mod, "prime_store", lambda *_a: None)
     monkeypatch.setattr(sys, "argv", ["check", "--prefabs", str(prefabs)])
     with pytest.raises(SystemExit):
         mod.main()
@@ -776,6 +778,7 @@ def _sharded_gallery(tmp_path, monkeypatch, probes: int):
         return (1, ["DW9999"], "validate")
 
     monkeypatch.setattr(mod, "run_probe", run_probe)
+    monkeypatch.setattr(mod, "prime_store", lambda *_a: None)
 
     def main(*argv: str) -> int:
         monkeypatch.setattr(sys, "argv", ["check", "--prefabs", str(prefabs), *argv])

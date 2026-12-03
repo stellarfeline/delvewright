@@ -112,6 +112,17 @@ pub(super) const STANCE_COUNTS: FactId<(usize, usize)> = FactId::new("stance-cou
 /// Each holder's stance cells.
 pub(super) const HOLDER_STANCES: FactId<Vec<crate::compiler::holders::Stance>> =
     FactId::new("holder-stances");
+/// **The blocks at the cells the sign texts write** (spec-0151 §10.8): the
+/// judged world at each sign's cell, and nothing else of it.
+pub(super) const SIGN_BLOCKS: FactId<crate::compiler::blockstate::BlockMap> =
+    FactId::new("sign-blocks");
+/// **The judged world's containers** (spec-0151 §10.8): every cell of the
+/// judged world whose block is a container, and nothing else of it.
+pub(super) const CONTAINER_BLOCKS: FactId<crate::compiler::blockstate::BlockMap> =
+    FactId::new("container-blocks");
+/// Each declared language's l10n sidecar, as the campaign's inputs hold it.
+pub(super) const SIDECARS: FactId<BTreeMap<String, delvewright_dsl::L10nDoc>> =
+    FactId::new("sidecars");
 /// How many frame cells a solid body the content makes may stand in.
 pub(super) const FRAME_COUNT: FactId<usize> = FactId::new("frame-count");
 // ------------------------------------------------------- demanded facts
@@ -129,7 +140,7 @@ pub(super) static PARTY_REACH: crate::compiler::check::Demand<BTreeSet<[i32; 3]>
 
 fn party_reach(r: &crate::compiler::check::Reads<'_, '_>) -> BTreeSet<[i32; 3]> {
     r.get(WORLD)
-        .body_region_rooted(&crate::compiler::edit::anchor_starts(r.plan()))
+        .body_region_rooted(&crate::compiler::edit::anchor_starts(r.plan_erased()))
 }
 
 /// The derivations' shortfalls a check refuses.
@@ -184,6 +195,8 @@ pub(super) const LETHAL_GATE: FactId<crate::compiler::lethal::LethalGate> =
 /// The hazards nobody can watch first.
 pub(super) const UNOBSERVED: FactId<Vec<delvewright_dsl::Diagnostic>> =
     FactId::new("kept:unobserved");
+/// The bot's death contract, built over the plan with its words erased.
+pub(super) const DEATH_PLAN: FactId<Option<Value>> = FactId::new("kept:death-plan");
 /// The critical path's proven routes.
 pub(super) const ROUTES: FactId<Vec<crate::compiler::nav::LegRoute>> = FactId::new("kept:routes");
 /// Every exported path's steps and proven routes.

@@ -83,6 +83,7 @@ pub static REGISTRY: &[&Check] = &[
     &routes::W_HAZARD_OBSERVABILITY,
     &routes::W_PACING,
     &routes::W_ROUTES,
+    &routes::W_DEATH_PLAN,
     &routes::W_DOOR_LEAVES,
     &routes::W_REACH_COMPLETION,
     &routes::W_REACH_FOOTPRINT,

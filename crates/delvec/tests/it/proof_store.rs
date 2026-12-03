@@ -368,19 +368,19 @@ const HOLES: &[(&str, &str, &str, &str)] = &[
         "crates/dsl/src/quest/mod.rs",
         "skip_serializing",
         "pub ambushes: Vec<Ambush>",
-        "a field of the campaign, which reaches a check only inside the plan; the plan's fingerprint carries the input documents and the build language the campaign is derived from (`Checks::plan_basis`)",
+        "a field of the campaign, which reaches a check only inside the plan or the plan with its words erased; each one's fingerprint carries the field beside the plan (`check::campaign_basis`)",
     ),
     (
         "crates/dsl/src/quest/mod.rs",
         "skip",
         "pub ambushes_expanded: bool",
-        "a field of the campaign, which reaches a check only inside the plan; the plan's fingerprint carries the input documents and the build language the campaign is derived from (`Checks::plan_basis`)",
+        "a field of the campaign, which reaches a check only inside the plan or the plan with its words erased; each one's fingerprint carries the field beside the plan (`check::campaign_basis`)",
     ),
     (
         "crates/dsl/src/quest/verb.rs",
         "skip",
         "read: Vec<QuestEffect>",
-        "a field of the campaign, which reaches a check only inside the plan; the plan's fingerprint carries the input documents and the build language the campaign is derived from (`Checks::plan_basis`)",
+        "a field of the campaign, which reaches a check only inside the plan or the plan with its words erased; each one's fingerprint carries the field beside the plan (`check::campaign_basis`)",
     ),
     (
         "crates/dsl/src/siteplan/mod.rs",

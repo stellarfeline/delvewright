@@ -253,18 +253,24 @@ impl Store {
                         .unwrap_or_default()
                 }
             });
-            traces.truncate(ordinal);
-            traces.resize(
-                ordinal,
-                Trace {
-                    reads: vec![Read {
-                        id: "absent".to_string(),
-                        print: None,
-                    }],
-                    yields: Yield::default(),
-                },
-            );
-            traces.push(trace);
+            // The trace of this run replaces the one at its ordinal and no
+            // other: a later run of the same check keeps its own trace, which
+            // its own reads verify.
+            if ordinal < traces.len() {
+                traces[ordinal] = trace;
+            } else {
+                traces.resize(
+                    ordinal,
+                    Trace {
+                        reads: vec![Read {
+                            id: "absent".to_string(),
+                            print: None,
+                        }],
+                        yields: Yield::default(),
+                    },
+                );
+                traces.push(trace);
+            }
             encode_traces(check, traces)
         };
         self.write(&self.file("check", check), &bytes);

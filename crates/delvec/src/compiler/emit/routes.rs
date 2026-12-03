@@ -36,8 +36,13 @@ pub(super) struct WorldInputs<'a> {
 }
 
 /// The facts every world check is handed.
-fn base<'f, 'c>(plan: &'f Plan<'c>, w: &WorldInputs<'f>) -> Reads<'f, 'c> {
+fn base<'f, 'c>(
+    plan: &'f Plan<'c>,
+    erased: Option<&'f Plan<'c>>,
+    w: &WorldInputs<'f>,
+) -> Reads<'f, 'c> {
     Reads::of(plan)
+        .with_erased(erased)
         .with(WORLD, w.world)
         .with(ASSEMBLED, w.assembled)
         .with(PREFABS, w.prefabs)
@@ -81,25 +86,26 @@ fn refuse_listing(refusals: &[crate::compiler::failure::Failure]) -> Verdict {
 /// the build has always taken it, and the checks over the world beside them
 /// on `bench`, in the order the build has always taken them. A campaign that
 /// assembles no world takes none of them and gets empty routes.
-pub(super) fn prove_world(
+pub(super) fn prove_world<'f, 'c>(
     bench: &mut Checks,
-    plan: &Plan,
-    w: &WorldInputs<'_>,
+    plan: &'f Plan<'c>,
+    erased: Option<&'f Plan<'c>>,
+    w: &WorldInputs<'f>,
 ) -> Result<WorldDerived, BuildFailure> {
     let mut d = WorldDerived::default();
     if !assembles_world(plan) {
         return Ok(d);
     }
     let world = w.world;
-    bench.run(&W_GATE_SEAL, base(plan, w))?;
-    bench.run(&W_FLUID, base(plan, w))?;
-    bench.run(&W_SEEPAGE, base(plan, w))?;
-    bench.run(&W_OCEAN_WALK, base(plan, w))?;
-    bench.run(&W_BURIAL, base(plan, w))?;
-    bench.run(&W_VALLEY, base(plan, w))?;
-    bench.run(&W_BOUNDARY, base(plan, w))?;
-    bench.run(&W_BOUND, base(plan, w))?;
-    bench.run(&W_LINK_GATHER, base(plan, w))?;
+    bench.run(&W_GATE_SEAL, base(plan, erased, w))?;
+    bench.run(&W_FLUID, base(plan, erased, w))?;
+    bench.run(&W_SEEPAGE, base(plan, erased, w))?;
+    bench.run(&W_OCEAN_WALK, base(plan, erased, w))?;
+    bench.run(&W_BURIAL, base(plan, erased, w))?;
+    bench.run(&W_VALLEY, base(plan, erased, w))?;
+    bench.run(&W_BOUNDARY, base(plan, erased, w))?;
+    bench.run(&W_BOUND, base(plan, erased, w))?;
+    bench.run(&W_LINK_GATHER, base(plan, erased, w))?;
 
     // Seat each wave mob on a validated standable cell near its anchor, in
     // room only (DW0312 if the room lacks the footing) — or, for a
@@ -119,7 +125,7 @@ pub(super) fn prove_world(
         bench.refuse_short(&W_WAVES_SHORT, Reads::of(plan), &short)?;
         v
     };
-    let wr = || base(plan, w).with(WAVES, &waves);
+    let wr = || base(plan, erased, w).with(WAVES, &waves);
     bench.run(&W_FIREWORK, wr())?;
     bench.run(&W_HOP, wr())?;
     bench.run(&W_RACE, wr())?;
@@ -206,6 +212,7 @@ pub(super) fn prove_world(
         };
         let rr = || sr().with(ROUTES_DERIVED, &routes_derived);
         bench.run(&W_ROUTES, rr())?;
+        bench.run(&W_DEATH_PLAN, rr())?;
         bench.run(&W_DOOR_LEAVES, rr())?;
         bench.run(&W_REACH_COMPLETION, rr())?;
         bench.run(&W_REACH_FOOTPRINT, rr())?;
@@ -333,6 +340,7 @@ world_check!(
 );
 world_check!(W_PACING, "world/pacing", w_pacing);
 world_check!(W_ROUTES, "world/critical-path-routes", w_routes);
+world_check!(W_DEATH_PLAN, "world/death-plan", w_death_plan);
 world_check!(W_DOOR_LEAVES, "world/door-leaves", w_door_leaves);
 world_check!(
     W_REACH_COMPLETION,
@@ -402,8 +410,11 @@ fn w_seepage(r: &Reads, s: &mut Sink) -> Verdict {
 /// placement. The binding prints before the refusal.
 fn w_ocean_walk(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("ocean walk plane: start");
-    let (sea_walk, findings) =
-        crate::compiler::plan::check_ocean_walk_plane(r.plan(), r.get(PREFABS), r.kept(PARTY_WALK));
+    let (sea_walk, findings) = crate::compiler::plan::check_ocean_walk_plane(
+        r.plan_erased(),
+        r.get(PREFABS),
+        r.kept(PARTY_WALK),
+    );
     s.line(sea_walk.line());
     if let Some((first, rest)) = findings.split_first() {
         for extra in rest {
@@ -422,7 +433,7 @@ fn w_ocean_walk(r: &Reads, s: &mut Sink) -> Verdict {
 fn w_burial(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("burial: start");
     let (exposure, findings) = crate::compiler::burial::check(
-        r.plan(),
+        r.plan_erased(),
         r.get(PREFABS),
         &r.get(ASSEMBLED).blocks,
         r.get(STRUCTURES),
@@ -448,7 +459,7 @@ fn w_burial(r: &Reads, s: &mut Sink) -> Verdict {
 /// flood of the same nav model from the surround's own gap-floor cells reaches
 /// nothing outward of the crest line.
 fn w_valley(r: &Reads, _s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     if let Some(surround) = &plan.surround
         && let Err(cell) = surround.valley.verify_unclimbable(r.get(WORLD))
     {
@@ -473,7 +484,7 @@ fn w_valley(r: &Reads, _s: &mut Sink) -> Verdict {
 /// `DW0322` over the finished world, flooding from where a body can start a
 /// walk; the line states what it left out.
 fn w_boundary(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let (plan, world) = (r.plan_erased(), r.get(WORLD));
     crate::compiler::notes::mark("body starts + boundary safety: start");
     let body_starts = crate::compiler::edit::body_starts(plan, world);
     s.line(format!(
@@ -494,7 +505,7 @@ fn w_boundary(r: &Reads, s: &mut Sink) -> Verdict {
 
 /// spec-0092 §10: the boundary and the world agree (`DW0960`).
 fn w_bound(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let (plan, world) = (r.plan_erased(), r.get(WORLD));
     let region = playable_region_box(plan);
     let returns = boundary_returns(plan);
     let starts = crate::compiler::edit::anchor_starts(plan);
@@ -527,7 +538,7 @@ fn w_bound(r: &Reads, s: &mut Sink) -> Verdict {
 /// everyone or no one (`DW0932`): every cell a press reaches from stands in
 /// its volume.
 fn w_link_gather(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let (plan, world) = (r.plan_erased(), r.get(WORLD));
     let gathered: Vec<&crate::compiler::link::LinkPlan> = plan
         .links
         .iter()
@@ -592,7 +603,7 @@ fn w_link_gather(r: &Reads, s: &mut Sink) -> Verdict {
 /// **spec-0068: a firework bursts in open air, clear of every posted body**
 /// (`DW0899`), after the seating pass. The line prints before the verdict.
 fn w_firework(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     let (binding, findings) = crate::compiler::firework::check(
         plan,
         r.get(WORLD),
@@ -609,7 +620,7 @@ fn w_firework(r: &Reads, s: &mut Sink) -> Verdict {
 
 /// **spec-0136: a hop passes through no block** (`DW1103`).
 fn w_hop(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     if !crate::compiler::hop::declares_one(plan) {
         return Ok(());
     }
@@ -622,7 +633,7 @@ fn w_hop(r: &Reads, s: &mut Sink) -> Verdict {
 /// **spec-0139: every checkpoint of a race can be passed, one at a time**
 /// (`DW1118`).
 fn w_race(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     if !crate::compiler::nav::race::declares_one(plan) {
         return Ok(());
     }
@@ -634,7 +645,7 @@ fn w_race(r: &Reads, s: &mut Sink) -> Verdict {
 /// **spec-0140: the modes the build read.** A campaign with no mode prints no
 /// line.
 fn w_mode(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     if crate::compiler::mode::declares_one(plan) {
         s.line(crate::compiler::mode::gate(plan).line());
     }
@@ -644,7 +655,7 @@ fn w_mode(r: &Reads, s: &mut Sink) -> Verdict {
 /// **spec-0092: a lightning bolt strikes clear of every posted body and every
 /// block it would rewrite** (`DW0958`, `DW0959`).
 fn w_lightning(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     let (binding, findings) = crate::compiler::lightning::check(
         plan,
         r.get(WORLD),
@@ -661,7 +672,7 @@ fn w_lightning(r: &Reads, s: &mut Sink) -> Verdict {
 
 /// **spec-0100: the sculk family works** (`DW0998`/`DW0999`, `DW1001`).
 fn w_sculk(r: &Reads, _s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     crate::compiler::sculk::check(
         plan,
         r.get(WORLD),
@@ -680,7 +691,9 @@ fn w_doors(_r: &Reads, s: &mut Sink) -> Verdict {
 
 /// spec-0138 §8: the grade's ledger.
 fn w_grade(r: &Reads, s: &mut Sink) -> Verdict {
-    if let Some(grade) = delvewright_dsl::siteplan::grade::GradeBinding::of(r.plan().campaign) {
+    if let Some(grade) =
+        delvewright_dsl::siteplan::grade::GradeBinding::of(r.plan_erased().campaign)
+    {
         let sha = super::text::sha256_hex(grade.grade.terrain_rows().as_bytes());
         s.put_json("validation/grade.json", &grade.to_json(&sha));
     }
@@ -692,7 +705,7 @@ fn w_grade(r: &Reads, s: &mut Sink) -> Verdict {
 /// `DW1093`).
 fn w_width(r: &Reads, s: &mut Sink) -> Verdict {
     let (plan, prefabs, assembled, structures) = (
-        r.plan(),
+        r.plan_erased(),
         r.get(PREFABS),
         r.get(ASSEMBLED),
         r.get(STRUCTURES),
@@ -724,7 +737,7 @@ fn w_width(r: &Reads, s: &mut Sink) -> Verdict {
 /// plan and the served-distance line.
 fn w_cutscenes(r: &Reads, s: &mut Sink) -> Verdict {
     let proof = crate::compiler::nav::check_cutscenes(
-        r.plan(),
+        r.plan_erased(),
         r.get(WORLD),
         r.get(MOVES),
         r.get(ACTOR_MOVES),
@@ -738,8 +751,12 @@ fn w_cutscenes(r: &Reads, s: &mut Sink) -> Verdict {
 /// there to be seen (`DW1034`). Keeps the ledger for `shot-subjects.json`.
 fn w_framing(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("framing: start");
-    let (ledger, verdict) =
-        crate::compiler::framing::judge(r.plan(), r.get(WORLD), r.get(MOVES), r.get(ACTOR_MOVES));
+    let (ledger, verdict) = crate::compiler::framing::judge(
+        r.plan_erased(),
+        r.get(WORLD),
+        r.get(MOVES),
+        r.get(ACTOR_MOVES),
+    );
     if !ledger.cutscenes.is_empty() {
         s.line(ledger.line());
         s.keep(SHOT_LEDGER, ledger);
@@ -751,7 +768,7 @@ fn w_framing(r: &Reads, s: &mut Sink) -> Verdict {
 /// seating with it — before the route proofs, whose refusal would be its
 /// symptom.
 fn w_lethal_seats(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     let seats = crate::compiler::lethal::check_respawn_seats(
         plan,
         r.get(WORLD),
@@ -765,7 +782,7 @@ fn w_lethal_seats(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0062: **danger is visible, or the engine refuses it** (`DW0891`),
 /// and where each seated wave's members can get to (`DW0922`/`DW0923`).
 fn w_danger(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     let danger = if plan.lethal_volumes.is_empty() {
         crate::compiler::lethal::DangerVisibility::default()
     } else {
@@ -792,7 +809,7 @@ fn w_danger(r: &Reads, s: &mut Sink) -> Verdict {
 
 /// spec-0085: `DW0943`, **a blinding beside a drop**.
 fn w_blind(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     let (blind, verdict) = crate::compiler::blind::check(plan, r.get(WORLD), campaign_spawn(plan));
     s.line(blind.line());
     verdict?;
@@ -803,7 +820,7 @@ fn w_blind(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0086 §4: a loop's slab, its closed view, the bodies in its span and
 /// its tiling, before the route proofs.
 fn w_loop(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     if plan.loops.is_empty() {
         return Ok(());
     }
@@ -828,7 +845,7 @@ fn w_loop(r: &Reads, s: &mut Sink) -> Verdict {
 /// before any route takes one as a move.
 fn w_jumps(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, proven, verdict) =
-        crate::compiler::nav::check_declared_jumps(r.plan(), r.get(WORLD));
+        crate::compiler::nav::check_declared_jumps(r.plan_erased(), r.get(WORLD));
     s.line(binding.line());
     verdict?;
     s.keep(PROVEN_JUMPS, proven);
@@ -839,7 +856,7 @@ fn w_jumps(r: &Reads, s: &mut Sink) -> Verdict {
 /// (`DW0850`), the entry atoms (spec-0148 §7) and the vehicle class
 /// (spec-0135 §4). Keeps the legs a link carries.
 fn w_route(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let (plan, world) = (r.plan_erased(), r.get(WORLD));
     let (route_binding, route_verdict) =
         crate::compiler::nav::check_critical_path_bound(plan, world);
     s.line(route_binding.line());
@@ -887,7 +904,8 @@ fn w_route(r: &Reads, s: &mut Sink) -> Verdict {
 /// DW1044: a trigger the path performs to pay a flag a later step reads is one
 /// every walk to that step enters.
 fn w_threshold(r: &Reads, s: &mut Sink) -> Verdict {
-    let (binding, verdict) = crate::compiler::nav::check_threshold_triggers(r.plan(), r.get(WORLD));
+    let (binding, verdict) =
+        crate::compiler::nav::check_threshold_triggers(r.plan_erased(), r.get(WORLD));
     s.line(binding.line());
     verdict?;
     s.put_json("validation/threshold-gate.json", &binding.to_json());
@@ -897,7 +915,7 @@ fn w_threshold(r: &Reads, s: &mut Sink) -> Verdict {
 /// v0.6 checkpoint no-stranding and placement proofs (spec-0012,
 /// DW0315/DW0316) and the stealth zones' standable/reachable proofs.
 fn w_checkpoints(r: &Reads, _s: &mut Sink) -> Verdict {
-    crate::compiler::nav::check_checkpoints(r.plan(), r.get(WORLD))?;
+    crate::compiler::nav::check_checkpoints(r.plan_erased(), r.get(WORLD))?;
     Ok(())
 }
 
@@ -905,7 +923,7 @@ fn w_checkpoints(r: &Reads, _s: &mut Sink) -> Verdict {
 /// spec-0113 §5.4 (`DW1043`): what the campaign gives a player, read for how
 /// it moves a body.
 fn w_leave(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     crate::compiler::notes::mark("bodies can leave (DW0921): start");
     let (leave_binding, leave_verdict) = crate::compiler::nav::check_bodies_can_leave(
         plan,
@@ -932,7 +950,8 @@ fn w_leave(r: &Reads, s: &mut Sink) -> Verdict {
 /// DW1011: a shut gate separates its two sides.
 fn w_separate(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("gates separate: start");
-    let (separation, verdict) = crate::compiler::nav::check_gates_separate(r.plan(), r.get(WORLD));
+    let (separation, verdict) =
+        crate::compiler::nav::check_gates_separate(r.plan_erased(), r.get(WORLD));
     s.line(separation.line());
     verdict?;
     s.put_json("validation/separation-proof.json", &separation.to_json());
@@ -943,8 +962,11 @@ fn w_separate(r: &Reads, s: &mut Sink) -> Verdict {
 /// player learns it is shut, and the world confirms the word.
 fn w_shut_ways(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("shut ways learned: start");
-    let (shut_ways, verdict) =
-        crate::compiler::nav::check_shut_ways_learned(r.plan(), r.get(WORLD), r.get(PREFABS));
+    let (shut_ways, verdict) = crate::compiler::nav::check_shut_ways_learned(
+        r.plan_erased(),
+        r.get(WORLD),
+        r.get(PREFABS),
+    );
     s.line(shut_ways.line());
     s.put_json("validation/shut-ways.json", &shut_ways.to_json());
     verdict?;
@@ -955,7 +977,7 @@ fn w_shut_ways(r: &Reads, s: &mut Sink) -> Verdict {
 /// DW0924: a body a `kill` objective waits on cannot get to a place it
 /// survives and the party cannot strike it from.
 fn w_strand(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let (plan, world) = (r.plan_erased(), r.get(WORLD));
     let strand = crate::compiler::strand::check(
         plan,
         world,
@@ -976,7 +998,7 @@ fn w_strand(r: &Reads, s: &mut Sink) -> Verdict {
 /// The lethal volumes' ledger, kept to be counted against the PackTest
 /// templates once they are written.
 fn w_lethal_gate(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     if plan.lethal_volumes.is_empty() {
         return Ok(());
     }
@@ -1004,20 +1026,20 @@ fn w_stake(r: &Reads, s: &mut Sink) -> Verdict {
 
 /// spec-0014: the stealth zones are standable and reachable (`DW0327`).
 fn w_stealth_zones(r: &Reads, _s: &mut Sink) -> Verdict {
-    crate::compiler::nav::check_stealth_zones(r.plan(), r.get(WORLD))?;
+    crate::compiler::nav::check_stealth_zones(r.plan_erased(), r.get(WORLD))?;
     Ok(())
 }
 
 /// The onset-survivability proof (DW0355): a punishing beat is escapable in
 /// `grace_ticks`.
 fn w_stealth_onset(r: &Reads, _s: &mut Sink) -> Verdict {
-    crate::compiler::nav::check_stealth_onset(r.plan(), r.get(WORLD))?;
+    crate::compiler::nav::check_stealth_onset(r.plan_erased(), r.get(WORLD))?;
     Ok(())
 }
 
 /// v0.6 trap completability (spec-0011, DW0342).
 fn w_traps(r: &Reads, _s: &mut Sink) -> Verdict {
-    crate::compiler::nav::check_traps(r.plan(), r.get(WORLD), r.get(MOVES))?;
+    crate::compiler::nav::check_traps(r.plan_erased(), r.get(WORLD), r.get(MOVES))?;
     Ok(())
 }
 
@@ -1025,42 +1047,54 @@ fn w_traps(r: &Reads, _s: &mut Sink) -> Verdict {
 fn w_press_bodies(r: &Reads, s: &mut Sink) -> Verdict {
     s.put_json(
         "validation/press-bodies.json",
-        &check_trigger_bodies(r.plan())?.to_json(),
+        &check_trigger_bodies(r.plan_erased())?.to_json(),
     );
     Ok(())
 }
 
 /// spec-0016 §2 shortcut doors (DW0373/DW0374).
 fn w_shortcuts(r: &Reads, _s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     crate::compiler::nav::check_shortcuts(plan, r.get(WORLD), campaign_spawn(plan))?;
     Ok(())
 }
 
 /// spec-0016 §3 ambush counterplay (DW0376).
 fn w_ambushes(r: &Reads, _s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     crate::compiler::nav::check_ambushes(plan, r.get(WORLD), campaign_spawn(plan))?;
     Ok(())
 }
 
 /// spec-0016 §4 timed gates (DW0378).
 fn w_timed_gates(r: &Reads, _s: &mut Sink) -> Verdict {
-    crate::compiler::nav::check_timed_gates(r.plan(), r.get(WORLD))?;
+    crate::compiler::nav::check_timed_gates(r.plan_erased(), r.get(WORLD))?;
     Ok(())
 }
 
 /// A timed gate's `disarm` lever is reachable while the gate is shut
 /// (DW0393).
 fn w_disarms(r: &Reads, _s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     crate::compiler::nav::check_timed_gate_disarms(plan, r.get(WORLD), campaign_spawn(plan))?;
+    Ok(())
+}
+
+/// The bot's death contract, worded: the plan [`w_routes`] built over the
+/// plan with its words erased, its words written from the plan
+/// ([`crate::compiler::deathplan::word`]). Reads no world.
+fn w_death_plan(r: &Reads, s: &mut Sink) -> Verdict {
+    if let Some(dp) = r.kept(DEATH_PLAN) {
+        let mut dp = dp.clone();
+        crate::compiler::deathplan::word(&mut dp, r.plan());
+        s.put_json("validation/death-plan.json", &dp);
+    }
     Ok(())
 }
 
 /// spec-0016 §4 addendum — hazard observability (DW0388).
 fn w_hazard_observability(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     let unobserved =
         crate::compiler::nav::check_hazard_observability(plan, r.get(WORLD), campaign_spawn(plan))?;
     s.keep(UNOBSERVED, unobserved);
@@ -1069,7 +1103,7 @@ fn w_hazard_observability(r: &Reads, s: &mut Sink) -> Verdict {
 
 /// spec-0016 §7 pacing lints (DW0379, DW0380), reported last.
 fn w_pacing(r: &Reads, s: &mut Sink) -> Verdict {
-    let mut pacing = crate::compiler::nav::pacing_lints(r.plan(), r.get(WORLD));
+    let mut pacing = crate::compiler::nav::pacing_lints(r.plan_erased(), r.get(WORLD));
     pacing.extend(r.kept(UNOBSERVED).iter().cloned());
     s.warn_late(pacing);
     Ok(())
@@ -1079,7 +1113,7 @@ fn w_pacing(r: &Reads, s: &mut Sink) -> Verdict {
 /// (DW0314); the bot's death contract built from them and the stake table;
 /// what the furniture exclusion bound. Keeps the routes.
 fn w_routes(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let (plan, world) = (r.plan_erased(), r.get(WORLD));
     let derived = r.get(ROUTES_DERIVED);
     let routes = if plan.campaign.quests.content.pulses.is_empty() {
         crate::compiler::notes::mark("critical path routes: start");
@@ -1096,7 +1130,9 @@ fn w_routes(r: &Reads, s: &mut Sink) -> Verdict {
         &routes,
         r.kept(LAYOUT),
     ) {
-        s.put_json("validation/death-plan.json", &dp);
+        s.keep(DEATH_PLAN, Some(dp));
+    } else {
+        s.keep(DEATH_PLAN, None);
     }
     let furniture = crate::compiler::nav::furniture_binding(
         plan,
@@ -1114,7 +1150,7 @@ fn w_routes(r: &Reads, s: &mut Sink) -> Verdict {
 /// `DW1068`: a walked way that exists only across a leaf its mover cannot
 /// set.
 fn w_door_leaves(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let (plan, world) = (r.plan_erased(), r.get(WORLD));
     let (m, am) = (r.get(MOVES), r.get(ACTOR_MOVES));
     let routes = r.kept(ROUTES);
     let scripted = crate::compiler::traversal::legs(plan, m, am);
@@ -1164,7 +1200,7 @@ fn w_door_leaves(r: &Reads, s: &mut Sink) -> Verdict {
 /// `DW0850`: the volume that completes a `reach` and the footing a body can
 /// reach it from are the same place.
 fn w_reach_completion(r: &Reads, _s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     crate::compiler::reach::check_reach_completion(
         plan,
         r.get(WORLD),
@@ -1176,7 +1212,7 @@ fn w_reach_completion(r: &Reads, _s: &mut Sink) -> Verdict {
 
 /// `DW0881`: nobody completes a `reach` without arriving.
 fn w_reach_footprint(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     let (reach_footprint, off_floor) =
         crate::compiler::reach::check_reach_footprint(plan, r.get(WORLD), campaign_spawn(plan));
     s.line(reach_footprint.line());
@@ -1191,7 +1227,7 @@ fn w_stairs(r: &Reads, _s: &mut Sink) -> Verdict {
         let route_cells: Vec<Vec<[i32; 3]>> = routes.iter().map(|r| r.cells.clone()).collect();
         crate::compiler::stairs::check_stair_orientation(
             &r.get(ASSEMBLED).blocks,
-            Some(r.plan()),
+            Some(r.plan_erased()),
             &route_cells,
         )?;
     }
@@ -1213,7 +1249,7 @@ fn w_pulses(r: &Reads, s: &mut Sink) -> Verdict {
 /// performs, the despawns (`DW1140`), the critical path's waypoints, the POV
 /// shots, and every story world walked in a world of its own (spec-0108 §4.3).
 fn w_export(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world, assembled) = (r.plan(), r.get(WORLD), r.get(ASSEMBLED));
+    let (plan, world, assembled) = (r.plan_erased(), r.get(WORLD), r.get(ASSEMBLED));
     let (m, am) = (r.get(MOVES), r.get(ACTOR_MOVES));
     let routes = r.kept(ROUTES);
     let proven_jumps = r.kept(PROVEN_JUMPS);
@@ -1396,7 +1432,7 @@ fn w_export(r: &Reads, s: &mut Sink) -> Verdict {
 fn w_approach(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("approach check: start");
     let (binding, findings) =
-        crate::compiler::approach::check(r.plan(), r.kept(PATH_LEGS), r.get(MOVES));
+        crate::compiler::approach::check(r.plan_erased(), r.kept(PATH_LEGS), r.get(MOVES));
     s.line(binding.line());
     refuse_listing(&findings)
 }
@@ -1406,7 +1442,7 @@ fn w_approach(r: &Reads, s: &mut Sink) -> Verdict {
 fn w_clearance(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("body clearance: start");
     s.warn_all(crate::compiler::clearance::check_body_clearance(
-        r.plan(),
+        r.plan_erased(),
         r.get(WORLD),
         r.get(MOVES),
         r.get(ACTOR_MOVES),
@@ -1419,7 +1455,7 @@ fn w_clearance(r: &Reads, s: &mut Sink) -> Verdict {
 fn w_traversal(r: &Reads, s: &mut Sink) -> Verdict {
     crate::compiler::notes::mark("traversal: start");
     let (warnings, gate) = crate::compiler::traversal::check_traversal(
-        r.plan(),
+        r.plan_erased(),
         r.get(WORLD),
         r.get(MOVES),
         r.get(ACTOR_MOVES),
@@ -1432,7 +1468,7 @@ fn w_traversal(r: &Reads, s: &mut Sink) -> Verdict {
 /// The sun does not fight the party's battle for it (DW0496).
 fn w_daylight(r: &Reads, _s: &mut Sink) -> Verdict {
     crate::compiler::daylight::check_daylight_staging(
-        r.plan(),
+        r.plan_erased(),
         r.get(WORLD),
         &r.get(ASSEMBLED).blocks,
         r.get(WAVES),
@@ -1443,7 +1479,7 @@ fn w_daylight(r: &Reads, _s: &mut Sink) -> Verdict {
 /// The body will fight at all (DW0920).
 fn w_engage(r: &Reads, s: &mut Sink) -> Verdict {
     let (engage, refused) = crate::compiler::engage::check_engagement(
-        r.plan(),
+        r.plan_erased(),
         r.get(WORLD),
         &r.get(ASSEMBLED).blocks,
         r.get(WAVES),
@@ -1457,7 +1493,7 @@ fn w_engage(r: &Reads, s: &mut Sink) -> Verdict {
 
 /// spec-0023 §2: the winnability arithmetic, over every mandatory fight.
 fn w_winnability(r: &Reads, s: &mut Sink) -> Verdict {
-    let plan = r.plan();
+    let plan = r.plan_erased();
     if crate::compiler::combat::mandatory_fights(plan).any() {
         s.warn_all(crate::compiler::combat::check_winnability(
             plan,
@@ -1471,7 +1507,7 @@ fn w_winnability(r: &Reads, s: &mut Sink) -> Verdict {
 /// The bot ladder's combat plan (spec-0023 §1), with the run-backs measured
 /// over every exported path.
 fn w_combat_plan(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world) = (r.plan(), r.get(WORLD));
+    let (plan, world) = (r.plan_erased(), r.get(WORLD));
     if crate::compiler::combat::has_encounters(plan)
         || crate::compiler::combat::mandatory_fights(plan).any()
     {
@@ -1508,7 +1544,7 @@ fn w_combat_plan(r: &Reads, s: &mut Sink) -> Verdict {
 /// spec-0016 §1: the RESPAWN-POINT safe zone (DW0478).
 fn w_respawn_safety(r: &Reads, s: &mut Sink) -> Verdict {
     let respawn_safety = crate::compiler::nav::check_respawn_safe_zone(
-        r.plan(),
+        r.plan_erased(),
         r.get(WORLD),
         r.get(WAVES),
         r.get(LANES),
