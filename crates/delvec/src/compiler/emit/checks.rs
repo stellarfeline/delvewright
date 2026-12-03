@@ -263,6 +263,7 @@ fn e_relight(r: &Reads, s: &mut Sink) -> Verdict {
         crate::compiler::light::judge_final_darkness(r.plan(), r.get(ASSEMBLED), r.get(LIT));
     s.line(binding.line());
     s.line(binding.cost.line());
+    s.judged(crate::compiler::light::DW_DARK_UNMITIGATED, binding.judged);
     s.raise_all(&diagnostics);
     Ok(())
 }
@@ -304,6 +305,10 @@ fn e_holder_census(r: &Reads, s: &mut Sink) -> Verdict {
     let census = census.with_stance(unsupported, unreachable);
     s.line(census.line());
     census.check_declared(&crate::compiler::holders::anchors_by_cell(&plan.anchors))?;
+    s.judged(
+        crate::compiler::holders::DW_CONTAINERS_ARRANGED,
+        census.rows.len(),
+    );
     s.raise_err(census.check_arrangement());
     r.get(SHORTFALLS).refuse(s)?;
     let edits = crate::compiler::holders::check_runtime_edits(plan, owned)?;
@@ -322,6 +327,7 @@ fn e_body_answers(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, verdict) = crate::compiler::bodies::check(plan, r.get(WORLD));
     s.line(binding.line());
     s.line(crate::compiler::bodies::owed_use_line(plan.campaign));
+    s.judged(crate::compiler::bodies::DW_BODY_SILENT, binding.bodies);
     s.raise_err(verdict);
     s.keep(BODY_ANSWERS, binding);
     Ok(())
@@ -444,6 +450,10 @@ fn e_held_facing(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, findings) =
         crate::compiler::approach::check_held(r.plan(), r.get(POPULATION), r.get(MOVES));
     s.line(binding.line());
+    s.judged(
+        crate::compiler::approach::DW_BACK_TO_THE_PARTY,
+        binding.bodies,
+    );
     s.raise_all(&findings);
     Ok(())
 }
@@ -479,6 +489,7 @@ fn e_acts_found(r: &Reads, s: &mut Sink) -> Verdict {
     let walks = crate::compiler::acts::walks(plan, takes);
     let (acts, mut refusals) = crate::compiler::promise::check_acts_found(plan, world, &walks);
     s.line(acts.line());
+    s.judged(crate::compiler::promise::DW_FIGHT_UNSIGNED, acts.acts);
     let (clues, clue_refusals) = crate::compiler::clue::check_presented(plan, world, &walks);
     s.line(clues.line());
     s.put_json("validation/clues.json", &clues.to_json());
@@ -997,6 +1008,14 @@ fn e_sheets(r: &Reads, s: &mut Sink) -> Verdict {
         &r.get(RESOURCE).textures,
         &[],
         &mut sheets,
+    );
+    s.judged(
+        crate::compiler::skinparts::DW_SKIN_UNSAMPLED,
+        sheets.skins_judged,
+    );
+    s.judged(
+        crate::compiler::skinparts::DW_SKIN_UNSEEN,
+        sheets.skins_judged,
     );
     if let Some((code, message)) = sheets.first_refusal.clone() {
         s.raise(crate::compiler::failure::Failure::new(code, message));

@@ -432,6 +432,7 @@ fn w_burial(r: &Reads, s: &mut Sink) -> Verdict {
     );
     s.line(exposure.line());
     s.put_json("validation/piece-exposure.json", &exposure.to_json());
+    s.judged(crate::compiler::burial::DW_PIECE_EXPOSED, exposure.examined);
     for f in findings.iter() {
         s.raise(crate::compiler::failure::Failure::new(
             crate::compiler::burial::DW_PIECE_EXPOSED,
@@ -699,6 +700,10 @@ fn w_width(r: &Reads, s: &mut Sink) -> Verdict {
         crate::compiler::nav::width::check(plan, prefabs, assembled, r.get(PLACEMENTS));
     s.line(binding.line());
     s.put_json("validation/clear-width.json", &binding.to_json());
+    s.judged(
+        crate::compiler::nav::width::DW_WAY_NARROWED,
+        binding.records.len(),
+    );
     let census = crate::compiler::nav::census::census(plan, prefabs, &assembled.blocks, structures);
     s.line(census.line());
     s.put_json("validation/piece-census.json", &census.to_json());
@@ -729,6 +734,8 @@ fn w_cutscenes(r: &Reads, s: &mut Sink) -> Verdict {
         r.get(ACTOR_MOVES),
         r.kept(FRAME_WORLDS),
     )?;
+    s.judged(crate::compiler::nav::DW_CUTSCENE_CLIP, proof.judged);
+    s.judged(crate::compiler::nav::DW_CAMERA_SPIN, proof.judged);
     s.raise_all(&proof.refused);
     s.keep(CUTSCENE_PROOF, proof);
     Ok(())
@@ -782,6 +789,14 @@ fn w_danger(r: &Reads, s: &mut Sink) -> Verdict {
         s.line(wave_lethal.line());
         verdict?;
         s.warn_all(binding.findings());
+        s.judged(
+            crate::compiler::lethal::DW_WAVE_REACHES_LETHAL,
+            wave_lethal.waves,
+        );
+        s.judged(
+            crate::compiler::lethal::DW_WAVE_REACHES_LETHAL_OPENED,
+            wave_lethal.waves,
+        );
         s.raise_err(wave_lethal.verdict());
         s.put_json("validation/wave-lethal.json", &wave_lethal.to_json());
         binding
@@ -1402,6 +1417,10 @@ fn w_approach(r: &Reads, s: &mut Sink) -> Verdict {
     let (binding, findings) =
         crate::compiler::approach::check(r.plan(), r.kept(PATH_LEGS), r.get(MOVES));
     s.line(binding.line());
+    s.judged(
+        crate::compiler::approach::DW_BACK_TO_THE_PARTY,
+        binding.talks,
+    );
     s.raise_all(&findings);
     Ok(())
 }
