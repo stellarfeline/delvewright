@@ -4,7 +4,7 @@
 - **Date**: 2026-11-28
 - **Source**: three requirements, taken as the whole specification. **R1** — a creator can freely make everything the pinned game supports; nothing vanilla can do needs an engine change before a campaign may use it. One thing is outside R1 by the product's own definition: a redstone signal that is carried from block to block or that computes (§4.5). **R2** — everything a creator declares is proven to work as intended, at compile time, by a proof that refuses the build when it fails; the reachability proof is kept whole and is not replaced by a bot playing the game, which is the confirmation before a release. **R3** — vanilla behaviour is not re-checked; it is a constant, established once against the pinned jar. The engine tree at `d878f9528`, read; the measurements of §Measurements, taken at that revision.
 - **Supersedes in part**: ADR-0001 and ADR-0015 (§9 names the sentences of each; §4.7 is how ADR-0015's gates are read). Answers ADR-0018's first revisit trigger. Nothing of ADR-0003, ADR-0005, ADR-0006 or ADR-0011 is superseded.
-- **Related**: ADR-0040 (Proposed, on `refactor/pure-checks`, not in this tree) is what §4.8's reporting rests on.
+- **Related**: ADR-0040 (Proposed) is what §4.8's reporting and §4.9's keys rest on; spec-0151 specifies both.
 
 ## Context
 
@@ -178,7 +178,7 @@ A stage-5 objective or effect of today — `kill`, `talk-to`, `collect`, `intera
 R2 and the rule that a check judges only what its author declared give one test for every diagnostic: **it refuses if it judges an input's validity, the engine's own output, a danger, a claim of §1, or the player's protection; otherwise it reports.**
 
 - The twelve protection codes keep refusing, and read free content as they read emitted content: a `damage` or `kill` that can reach a player is a write of Harm, and must lie inside a declared hazard so that what shows it and how it is avoided can be judged.
-- A check that judges how a place looks, how a fight is tuned or how a story reads, where the campaign declared no such intent, reports to `validation/craft-report.json` and does not set the exit status. A campaign makes one binding by declaring the intent — "play happens in the light", "every task can be found" — in its design document, and the check then judges a declaration and refuses.
+- A check that judges how a place looks, how a fight is tuned or how a story reads, where the campaign declared no such intent, reports to `validation/craft-report.json` and does not set the exit status. A campaign makes one binding by declaring the intent — "play happens in the light", "every task can be found" — in its world document, and the check then judges a declaration and refuses.
 - M2 holds the previous reading of the 538 codes: 378 refuse, 160 report. By the test above three of its report-side families are claims and move back: a shut way got round (Shut; of its three codes `DW1047` becomes the signal rule of §4.5 and refuses as validity), declared and inert (a declared thing that does nothing has not worked), and the click-target half of bodies (Performable). The kind is declared per code in `dw_code!` and printed by `delvec codes`, so the census becomes a computation.
 - Moving a check from refusing to reporting is a loosening, declared in those words, for exactly the codes whose kind says so. It rests on ADR-0040: once no emitted byte is written from a check's result, a check that reports cannot change the tree.
 
