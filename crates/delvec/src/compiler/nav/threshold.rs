@@ -1,7 +1,7 @@
 //! **A trigger the path relies on cannot be walked past** (`DW1044`).
 //!
 //! The critical path performs an environment trigger when a later step needs
-//! the flag it pays ([`crate::compiler::flow::Flow::trigger_debts`]). The bot
+//! the flag it pays ([`crate::compiler::flow::Flow::act_debts`]). The bot
 //! performs it by walking to the trigger's anchor cell, so the route proof
 //! sees the volume crossed. A player walks from where the last step left them
 //! to where the needing step completes, and only fires the trigger if that

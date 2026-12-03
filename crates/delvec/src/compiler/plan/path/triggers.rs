@@ -16,9 +16,10 @@ use super::*;
 ///   ([`opens_a_way`]) — at the first step where its flag gate holds
 ///   (`requires_flags` held, no `forbids_flags` set) and the party is in the area
 ///   its target stands in; and
-/// * every trigger that pays a **flag debt** ([`crate::compiler::flow::Flow::trigger_debts`]),
+/// * every trigger that pays a **flag debt** ([`crate::compiler::flow::Flow::act_debts`]),
 ///   at that same first point if it comes no later than the step that reads the
-///   flag, otherwise immediately in front of the reader.
+///   flag, otherwise immediately in front of the reader; and
+/// * every other act that pays a flag debt, by a `mock` step ([`acts_owed`]).
 ///
 /// A `clear-region` is a general region write (a lift's car, a collapsing floor),
 /// not a threshold, so it does not make a trigger performed by itself: pressing
@@ -66,7 +67,7 @@ pub(super) fn path_triggers(
             opens.insert(t.id.as_str());
         }
     });
-    let debts = flow.trigger_debts(path);
+    let debts = flow.act_debts(path);
     let area_of = |si: usize| -> &str {
         let qid = path.steps[si].quest.as_str();
         campaign
@@ -94,7 +95,7 @@ pub(super) fn path_triggers(
         let deed = deed_at.get(t.id.as_str()).copied();
         let reader = debts
             .iter()
-            .find(|d| d.trigger == t.id.as_str())
+            .find(|d| d.act == t.id.as_str())
             .map(|d| d.step)
             .or(deed);
         if reader.is_none() && !opens.contains(t.id.as_str()) {
@@ -322,7 +323,116 @@ pub(super) fn path_triggers(
             });
         }
     }
-    Ok(opening_performed(campaign, flow, path, out, &for_the_way))
+    let due = opening_performed(campaign, flow, path, out, &for_the_way);
+    Ok(acts_owed(campaign, flow, path, due, &debts))
+}
+
+/// **The acts other than triggers a path performs to pay a flag**: `due` with
+/// a `mock` step (spec-0108 §6.5) for every debt of `debts`
+/// ([`crate::compiler::flow::Flow::act_debts`]) whose act is a purchase, a
+/// trap's payload, a disarm or a shortcut's unlock — an act no step kind
+/// drives, performed by running its own bundle function.
+///
+/// Each is performed once, at the first step at or before its reader where
+/// its own gate holds in the guaranteed walk ([`Flow::walk_performing`]: what
+/// the party holds, every trigger due there and every act already placed
+/// performed) — in front of the triggers due at that step when its gate holds
+/// before them, after them when only they open it — and at the reader where
+/// it holds nowhere earlier, where the step then fails as the bot finds it
+/// shut. It is asserted by the terms its own bundle changes there
+/// ([`super::mock::change_terms`]); an act that changes nothing there is
+/// exported as no step, and the reader's step fails where it stands. A story
+/// world's path carries no such debt: its debt walk performs every other act
+/// as an entry deed ([`super::mock::mocks_before`]).
+///
+/// [`Flow::walk_performing`]: crate::compiler::flow::Flow::walk_performing
+fn acts_owed(
+    campaign: &Campaign,
+    flow: &crate::compiler::flow::Flow<'_>,
+    path: &crate::compiler::flow::Playthrough,
+    mut due: BTreeMap<usize, Vec<Step>>,
+    debts: &[crate::compiler::flow::ActDebt],
+) -> BTreeMap<usize, Vec<Step>> {
+    let triggers: BTreeSet<&str> = campaign
+        .quests
+        .content
+        .triggers
+        .iter()
+        .map(|t| t.id.as_str())
+        .collect();
+    // Each act owed, once, with its first reader, its kind and its function.
+    let mut owed: Vec<(usize, &str, &'static str, String)> = Vec::new();
+    for d in debts {
+        if triggers.contains(d.act.as_str()) || owed.iter().any(|(_, a, _, _)| *a == d.act) {
+            continue;
+        }
+        let Some(kind) = flow
+            .electives()
+            .iter()
+            .find(|e| e.id == d.act)
+            .map(|e| e.kind)
+        else {
+            continue;
+        };
+        let Some(function) = super::mock::mock_function(campaign, kind, &d.act) else {
+            continue;
+        };
+        owed.push((d.step, d.act.as_str(), kind, function));
+    }
+    if owed.is_empty() {
+        return due;
+    }
+    let mut placed: BTreeSet<&str> = BTreeSet::new();
+    let mut walk = flow.walk_performing();
+    for (si, step) in path.steps.iter().enumerate() {
+        let here: Vec<Step> = due.remove(&si).unwrap_or_default();
+        let mut front: Vec<Step> = Vec::new();
+        let mut back: Vec<Step> = Vec::new();
+        for ahead in [true, false] {
+            if !ahead {
+                for t in here.iter().filter_map(Step::trigger) {
+                    walk.perform(t);
+                }
+            }
+            for (reader, act, kind, function) in &owed {
+                if placed.contains(act) || si > *reader {
+                    continue;
+                }
+                let performing = walk.performing(act);
+                let open = performing.performed_deed(act);
+                if !open && !(si == *reader && !ahead) {
+                    continue;
+                }
+                placed.insert(*act);
+                let alone = walk.performed_alone(act);
+                let (before, after) = super::mock::change_terms(campaign, &walk, &alone);
+                if after.is_empty() {
+                    continue;
+                }
+                if open {
+                    walk = performing;
+                }
+                let mock = Step::Mock {
+                    act: (*act).to_string(),
+                    kind: (*kind).to_string(),
+                    function: function.clone(),
+                    before,
+                    after,
+                };
+                if ahead {
+                    front.push(mock);
+                } else {
+                    back.push(mock);
+                }
+            }
+        }
+        let all: Vec<Step> = front.into_iter().chain(here).chain(back).collect();
+        if !all.is_empty() {
+            due.insert(si, all);
+        }
+        walk.take(step);
+    }
+    due
 }
 
 /// **A trigger performed for its way opens it where it is performed**: `due`

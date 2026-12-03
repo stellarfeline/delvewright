@@ -199,7 +199,7 @@ enum Payer {
 #[derive(Debug, Default)]
 struct Debts {
     choices: Vec<(usize, PathChoice)>,
-    triggers: Vec<TriggerDebt>,
+    triggers: Vec<ActDebt>,
     deeds: Vec<(usize, String)>,
     unpaid: Vec<String>,
 }
@@ -953,7 +953,7 @@ impl<'a> Flow<'a> {
 
     /// **What story world `w`'s path owes, and the acts that pay it** — the
     /// story world's half of the path-performs-what-it-reads rule
-    /// ([`Self::trigger_debts`] is today's worlds').
+    /// ([`Self::act_debts`] is today's worlds').
     ///
     /// The path is walked under the guaranteed stance: an on-path bundle and
     /// the option a `talk-to` step takes are credited at their step, a forced
@@ -1067,9 +1067,9 @@ impl<'a> Flow<'a> {
                             {
                                 out.deeds.push((i, t.clone()));
                             }
-                            out.triggers.push(TriggerDebt {
+                            out.triggers.push(ActDebt {
                                 step: i,
-                                trigger: t,
+                                act: t,
                                 flag: f,
                             });
                         }
@@ -1474,9 +1474,9 @@ impl<'a> Flow<'a> {
         // trigger whose bundle opens a way, every repeatable press a mandatory
         // numeric gate reads, every fight a mandatory `kill` slays.
         let debts: BTreeSet<String> = self
-            .trigger_debts(&self.playthrough())
+            .act_debts(&self.playthrough())
             .into_iter()
-            .map(|d| d.trigger)
+            .map(|d| d.act)
             .collect();
         let mandatory: BTreeSet<&str> = c
             .quest_plan

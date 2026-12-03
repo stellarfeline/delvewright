@@ -3869,7 +3869,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   read at load; which cells it opens is read at the build) — at the first path step where its
   `requires_flags` hold, none of its `forbids_flags` is set, and the party is in
   the area its target stands in — or when it **pays a flag debt**
-  (`Flow::trigger_debts`) — at that same point if it comes no later than the step
+  (`Flow::act_debts`) — at that same point if it comes no later than the step
   that reads the flag, else directly in front of the reader. A `clear-region` does
   not make a trigger performed by itself (a lift's car, a collapsing floor — not a
   threshold); it is credited when its trigger is performed for one of those two
@@ -3901,6 +3901,22 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   way it opens whose state gate is closed broadcasts no marker and the step
   fails where it stands. A flag a trigger is performed to pay is judged by the
   press replay below.
+  **A path performs every act it owes a flag to** (`Flow::act_debts`,
+  `plan::path::acts_owed`). The debt walk withholds every ambient producer that
+  has an act — a trigger, a shop offer, a trap's payload, a trap's or a timed
+  gate's disarm, a shortcut's unlock; never a consequence nor a play's term —
+  until the path performs that act. A flag a step reads that the walk does not
+  hold is paid in front of that step by the first act whose producer of it has
+  its gate held, a trigger before any other act, each in declaration order;
+  else by the first whose gate's missing flags are paid first, to four deep.
+  An act that is not a trigger is performed as a `mock` step (spec-0108 §6.5):
+  the act's own function, asserted by the terms its bundle changes, at the
+  first step at or before the reader where its gate holds in the guaranteed
+  walk — in front of that step's triggers when its gate already holds, after
+  them when only they open it — and at the reader where it holds nowhere
+  earlier. A debt no act can pay is not refused here: a flag nothing produces
+  is `DW0204`'s. A story world's path
+  pays every other act as an entry deed (`Flow::story_debts`).
   **A numeric gate only presses move is driven** (`plan::path::drive`,
   `DW0985`). A datum is *driven* when it is declared, no stake forfeits it, no
   loop counts it, it has one holder on the walk (`party`, or `player` with
@@ -3923,7 +3939,7 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   proofs.
   **A flag behind a numeric gate is paid by the presses that open it**
   (`plan::path::drive`, `DW1080`). When the path performs a trigger to pay a
-  flag (`Flow::trigger_debts`) and that trigger's `set-flag` waits on a numeric
+  flag (`Flow::act_debts`) and that trigger's `set-flag` waits on a numeric
   term — the trigger's own `requires_state`, or a `when` on the line or on an
   effect enclosing it (a reaction bundle is not descended) — the same replay
   presses it as the path performs it, with the flags it pays not yet held. This
@@ -4104,7 +4120,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   dialogue choices and the entry deeds that make it this world, and its path —
   plus one chronicle per world (every node's `happening` line in compiled play
   order; an elective trigger's or trap's beat the world performs as an entry
-  deed is a dated `deed` line in front of the step it is performed at, one the
+  deed is a dated `deed` line in front of the step it is performed at, and a
+  dialogue option the world's path takes that completes no objective and
+  declares a `happening` is a dated `choice` line ahead of them; one the
   world skips has no line, and every other trigger or trap beat is listed after
   the dated account as ambient) and, per world with a path, one **executable path** in the ordinary
   `critical-path.json` contract, which is what the harness's world runs walk. An
