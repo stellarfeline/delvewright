@@ -484,15 +484,15 @@ pub fn meets(scene: &Scene<'_>, eye: Eye, target: &Target, _input: Input) -> Ver
 }
 
 /// **Whether an eye acts on a box at `reach`** with nothing standing in the
-/// way: within `reach` of its nearest point, and in sight of it past every
+/// way: a ray at one of its aims enters it within `reach`, in sight past every
 /// solid cell but the eye's own and the box's. The question every press proof
 /// that reads no body or box asks ([`meets`] over [`Scene::new`]).
 pub fn reaches(world: &World, eye: Eye, bx: &BodyBox, reach: f64) -> bool {
     let e = eye.point(world);
     within(e, bx, reach)
-        && aims(bx)
-            .into_iter()
-            .any(|a| clear(world, e, eye.own(), bx, a))
+        && aims(bx).into_iter().any(|a| {
+            clear(world, e, eye.own(), bx, a) && entry(e, a, bx).is_some_and(|t| t <= reach)
+        })
 }
 
 /// A stance a click meets its target from.
