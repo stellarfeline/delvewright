@@ -56,6 +56,7 @@ mod celestial_time;
 mod census;
 mod chain_limit;
 mod chart_routes;
+mod check_codes;
 mod clear_width;
 mod clearance;
 mod cli;
