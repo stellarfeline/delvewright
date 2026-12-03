@@ -29,6 +29,14 @@ pub(crate) fn print_one_diag(d: &Diagnostic, json: bool) {
 /// Print a `DW03xx` build/solver diagnostic (exit 3), honoring `--json`. Mirrors
 /// the spec-0002 one-object-per-line JSON shape used for validation diagnostics.
 pub(crate) fn print_build_error(code: DwCode, message: &str, json: bool) {
+    // TEMPORARY-TRACE-BEGIN
+    if let Some(path) = std::env::var_os("DELVEC_CODES_TRACE") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = f.write_all(format!("<printed>\t{}\n", code.id()).as_bytes());
+        }
+    }
+    // TEMPORARY-TRACE-END
     if json {
         let d = serde_json::json!({
             "code": code,

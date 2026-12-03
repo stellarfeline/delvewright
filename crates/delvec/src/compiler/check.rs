@@ -359,6 +359,14 @@ impl Underivable {
             "`{code}` is not of the validity kind, and only a validity code stops a \
              derivation (spec-0151 §3)"
         );
+        // TEMPORARY-TRACE-BEGIN
+        if let Some(path) = std::env::var_os("DELVEC_CODES_TRACE") {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = f.write_all(format!("<underivable>\t{}\n", code.id()).as_bytes());
+            }
+        }
+        // TEMPORARY-TRACE-END
         Underivable(Failure::new(code, message))
     }
 
@@ -559,6 +567,7 @@ pub struct Sink<'s> {
     proving: &'s mut BuildOutput,
     findings: &'s mut Vec<Diagnostic>,
     late: &'s mut Vec<Diagnostic>,
+    examined: &'s mut Vec<String>,
     kept: Vec<(&'static str, Box<dyn Any>)>,
 }
 
@@ -589,6 +598,12 @@ impl Sink<'_> {
     /// Print a binding line.
     pub fn line(&mut self, line: impl std::fmt::Display) {
         crate::compiler::notes::say(line.to_string());
+    }
+
+    /// State what the check examined, held back until the build's own
+    /// findings are out: a count, zeroes included.
+    pub fn examined(&mut self, line: impl Into<String>) {
+        self.examined.push(line.into());
     }
 
     /// Raise a finding that does not stop the build.
@@ -673,6 +688,7 @@ pub struct Checks {
     proving: BuildOutput,
     findings: Vec<Diagnostic>,
     late: Vec<Diagnostic>,
+    examined: Vec<String>,
     kept: Kept,
     ran: usize,
     passed_over: usize,
@@ -698,6 +714,7 @@ impl Checks {
             proving: BTreeMap::new(),
             findings: Vec::new(),
             late: Vec::new(),
+            examined: Vec::new(),
             kept: BTreeMap::new(),
             ran: 0,
             passed_over: 0,
@@ -750,10 +767,12 @@ impl Checks {
             kept: Some(&self.kept),
             ..reads
         };
+        let from = (self.findings.len(), self.late.len());
         let mut sink = Sink {
             proving: &mut self.proving,
             findings: &mut self.findings,
             late: &mut self.late,
+            examined: &mut self.examined,
             kept: Vec::new(),
         };
         let verdict = (check.run)(&reads, &mut sink);
@@ -761,7 +780,29 @@ impl Checks {
         for (id, v) in kept {
             self.kept.insert(id, v);
         }
+        let mut raised: Vec<&str> = self.findings[from.0..]
+            .iter()
+            .chain(self.late[from.1..].iter())
+            .map(|d| d.code.as_str())
+            .collect();
+        if let Err(BuildFailure::Diagnostic { code, .. }) = &verdict {
+            raised.push(code.id());
+        }
+        for code in raised {
+            hold_to_listed(check, code);
+        }
         verdict
+    }
+
+    /// The lines the checks stated they examined, in the order stated.
+    pub fn take_examined(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.examined)
+    }
+
+    /// The value a check kept under `id`, taken out of the bench.
+    pub fn take_kept<I: Fact>(&mut self, id: I) -> Option<I::Value> {
+        let boxed = self.kept.remove(id.name())?;
+        boxed.downcast::<I::Value>().ok().map(|b| *b)
     }
 
     /// Run the check that refuses a derivation's shortfalls; in a look build,
@@ -775,6 +816,9 @@ impl Checks {
         reads: Reads<'f, '_>,
         short: &'f Shortfalls,
     ) -> Verdict {
+        for f in &short.0 {
+            hold_to_listed(check, f.code.id());
+        }
         if self.mode == Mode::Look {
             self.short_unrefused += short.len();
             let room = 3usize.saturating_sub(self.short_named.len());
@@ -813,6 +857,29 @@ impl Checks {
         findings.extend(late);
         (proving, findings)
     }
+}
+
+/// **A check raises only the codes it lists** (spec-0151 §5): a code raised by
+/// a check that does not list it is an engine defect, stopped where it is
+/// raised, naming both.
+///
+/// # Panics
+/// When `check` does not list `code`.
+fn hold_to_listed(check: &Check, code: &str) {
+    // TEMPORARY-TRACE-BEGIN
+    if let Some(path) = std::env::var_os("DELVEC_CODES_TRACE") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = f.write_all(format!("{}\t{code}\n", check.id).as_bytes());
+        }
+        return;
+    }
+    // TEMPORARY-TRACE-END
+    assert!(
+        check.codes.iter().any(|c| c.id() == code),
+        "the check `{}` raised `{code}`, which it does not list in `codes` (spec-0151 §5)",
+        check.id
+    );
 }
 
 /// The shortfalls of one derivation, the fact [`refuse_shortfalls`] reads.
@@ -956,10 +1023,10 @@ mod tests {
         codes: &[],
         run: writes_a_player_path,
     };
-    static REGISTRY: &[&Check] = &[&ONE, &TWO, &STRAY];
+    static REGISTRY: &[&Check] = &[&ONE, &TWO, &STRAY, &SHORT];
     static SHORT: Check = Check {
         id: "short",
-        codes: &[],
+        codes: &[crate::compiler::plan::DW_BUILD],
         run: refuse_shortfalls,
     };
     static REFUSING: &[&Check] = &[&SHORT];
@@ -990,7 +1057,7 @@ mod tests {
             "one seat short. More words",
         )]);
         bench
-            .refuse_short(&STRAY, Reads::new(), &short)
+            .refuse_short(&SHORT, Reads::new(), &short)
             .expect("a look build refuses no shortfall");
         assert_eq!(bench.counts(), (0, 3));
         assert!(bench.look_line().contains("1 shortfall(s) left unrefused"));
@@ -1030,10 +1097,12 @@ mod tests {
         let mut proving = BuildOutput::new();
         let mut findings = Vec::new();
         let mut late = Vec::new();
+        let mut examined = Vec::new();
         let mut sink = Sink {
             proving: &mut proving,
             findings: &mut findings,
             late: &mut late,
+            examined: &mut examined,
             kept: Vec::new(),
         };
         let mut player = BuildOutput::new();

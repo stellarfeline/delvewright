@@ -218,3 +218,16 @@ pub(super) const DOC_ENCHANTMENTS: FactId<crate::compiler::authored::content::En
     FactId::new("enchantments");
 /// The pinned item and entity registries.
 pub(super) const DOC_REGISTRIES: FactId<super::DocRegistries> = FactId::new("registries");
+/// The campaign directory's files the document checks read.
+pub(super) const DOC_LOADED: FactId<crate::compiler::load::LoadedCampaign> = FactId::new("loaded");
+/// The directory the prefab library was read from.
+pub(super) const DOC_PREFABS_DIR: FactId<std::path::PathBuf> = FactId::new("prefabs-dir");
+/// The parsed l10n sidecars, kept by `document/l10n`.
+pub(super) const DOC_SIDECARS: FactId<BTreeMap<String, delvewright_dsl::L10nDoc>> =
+    FactId::new("kept:sidecars");
+/// The texture rows that resolved and the findings of those that did not, kept
+/// by `document/textures`.
+pub(super) const DOC_TEXTURE_ROWS: FactId<(
+    Vec<crate::compiler::textures::Resolved>,
+    Vec<crate::compiler::textures::Finding>,
+)> = FactId::new("kept:texture-rows");

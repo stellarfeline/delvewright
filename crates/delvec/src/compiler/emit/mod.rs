@@ -49,6 +49,7 @@ mod cast;
 pub(crate) mod census;
 mod checkpoint;
 mod checks;
+mod document;
 mod class;
 mod condition;
 mod facts;
@@ -1009,30 +1010,59 @@ pub struct DocRegistries {
     pub entities: crate::compiler::registry::FullEntityRegistry,
 }
 
-/// **`delvec validate`'s checks** (spec-0151 §5): the first check of the
-/// bench's registry, `document/validate`, run over the parsed campaign and
-/// the bench stopped there. Returns its findings, in order.
+/// What the document checks of the registry's first group yielded.
+pub struct DocumentFindings {
+    /// Every finding, in the registry's order.
+    pub findings: Vec<delvewright_dsl::Diagnostic>,
+    /// The lines the checks stated they examined, in the order stated.
+    pub examined: Vec<String>,
+    /// The l10n sidecars `document/l10n` parsed.
+    pub sidecars: BTreeMap<String, delvewright_dsl::L10nDoc>,
+}
+
+/// **`delvec validate`'s checks** (spec-0151 §5): the document checks of the
+/// bench's registry, `document/validate` and the group after it, run over the
+/// parsed campaign and the files of its directory, the bench stopped there.
 pub fn validate_on_bench(
     campaign: &delvewright_dsl::Campaign,
     prefabs: &crate::compiler::registry::PrefabRegistry,
     enchantments: &crate::compiler::authored::content::Enchantments,
-) -> Vec<delvewright_dsl::Diagnostic> {
+    loaded: &crate::compiler::load::LoadedCampaign,
+    prefabs_dir: &std::path::Path,
+) -> DocumentFindings {
     let registries = DocRegistries {
         items: crate::compiler::registry::FullItemRegistry::v1_21_11(),
         entities: crate::compiler::registry::FullEntityRegistry::v1_21_11(),
     };
+    let prefabs_dir = prefabs_dir.to_path_buf();
     let mut bench = Checks::new(Mode::Proven, bench::REGISTRY);
-    bench
-        .run(
-            &checks::D_VALIDATE,
-            Reads::new()
-                .with(facts::DOC_CAMPAIGN, campaign)
-                .with(facts::PREFABS, prefabs)
-                .with(facts::DOC_ENCHANTMENTS, enchantments)
-                .with(facts::DOC_REGISTRIES, &registries),
-        )
-        .expect("`document/validate` writes findings and refuses nothing itself");
-    bench.close().1
+    let reads = || {
+        Reads::new()
+            .with(facts::DOC_CAMPAIGN, campaign)
+            .with(facts::PREFABS, prefabs)
+            .with(facts::DOC_ENCHANTMENTS, enchantments)
+            .with(facts::DOC_REGISTRIES, &registries)
+            .with(facts::DOC_LOADED, loaded)
+            .with(facts::DOC_PREFABS_DIR, &prefabs_dir)
+    };
+    for check in bench::REGISTRY
+        .iter()
+        .copied()
+        .take_while(|c| c.id != "document/analyze")
+    {
+        bench
+            .run(check, reads())
+            .expect("a document check writes findings and refuses nothing itself");
+    }
+    let examined = bench.take_examined();
+    let sidecars = bench
+        .take_kept(facts::DOC_SIDECARS)
+        .expect("`document/l10n` keeps the parsed sidecars");
+    DocumentFindings {
+        findings: bench.close().1,
+        examined,
+        sidecars,
+    }
 }
 
 /// **`delvec analyze`'s checks** (spec-0151 §5): the registry's checks up to
