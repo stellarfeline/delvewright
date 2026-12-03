@@ -9,6 +9,8 @@ pub use body::*;
 pub(in crate::compiler::nav) mod climb;
 pub use climb::*;
 pub(in crate::compiler::nav) mod confine;
+#[doc(hidden)]
+pub mod courses;
 pub use confine::*;
 pub(crate) mod reach;
 pub use reach::*;

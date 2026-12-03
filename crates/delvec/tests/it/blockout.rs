@@ -479,8 +479,11 @@ fn a_stair_down_through_a_punched_floor_is_a_whole_run() {
     // standable at that height. A dropped course is a gap in this ladder.
     for h in 1..=i64::from(under.clearance) {
         let y = under.floor + h;
-        let found =
-            (lo[2]..=hi[2]).any(|z| (lo[0]..=hi[0]).any(|x| world.is_standable(cell([x, y, z]))));
+        let found = (lo[2]..=hi[2]).any(|z| {
+            (lo[0]..=hi[0]).any(|x| {
+                world.rest_kind(cell([x, y, z])) == Some(delvec::compiler::nav::RestKind::Standing)
+            })
+        });
         assert!(
             found,
             "no tread stands {h} block(s) over `node/undercroft`'s walk plane — \
@@ -494,7 +497,7 @@ fn a_stair_down_through_a_punched_floor_is_a_whole_run() {
     let seeds: Vec<[i32; 3]> = (alo[2]..=ahi[2])
         .flat_map(|z| (alo[0]..=ahi[0]).map(move |x| [x, alo[1], z]))
         .map(cell)
-        .filter(|c| world.is_standable(*c))
+        .filter(|c| world.rest_kind(*c) == Some(delvec::compiler::nav::RestKind::Standing))
         .collect();
     assert!(
         !seeds.is_empty(),
@@ -588,7 +591,7 @@ fn a_stair_down_through_a_punched_floor_can_be_climbed_back_out() {
     let floor: Vec<[i32; 3]> = (lo[2]..=hi[2])
         .flat_map(|z| (lo[0]..=hi[0]).map(move |x| [x, under.floor, z]))
         .map(cell)
-        .filter(|c| world.is_standable(*c))
+        .filter(|c| world.rest_kind(*c) == Some(delvec::compiler::nav::RestKind::Standing))
         .collect();
     assert!(
         !floor.is_empty(),
@@ -666,7 +669,8 @@ fn the_stair_across_a_wall_still_spends_the_whole_footprint() {
         "the tenth course of the hall's ramp stands at x 15"
     );
     assert!(
-        world.is_standable(cell([14, hall.floor, 10])),
+        world.rest_kind(cell([14, hall.floor, 10]))
+            == Some(delvec::compiler::nav::RestKind::Standing),
         "and the cell beyond it is floor: a ten-course run, not eleven"
     );
 }

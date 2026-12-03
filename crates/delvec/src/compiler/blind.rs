@@ -324,7 +324,7 @@ fn standable_within(open: &World, at: [i32; 3], radius: f64) -> BTreeSet<[i32; 3
                     continue;
                 }
                 let c = [at[0] + dx, at[1] + dy, at[2] + dz];
-                if open.is_standable(c) {
+                if open.rest_kind(c) == Some(crate::compiler::nav::RestKind::Standing) {
                     out.insert(c);
                 }
             }
@@ -362,7 +362,7 @@ fn standing_set(
         for x in lo[0]..=hi[0] {
             for y in lo[1]..=hi[1] {
                 for z in lo[2]..=hi[2] {
-                    if open.is_standable([x, y, z]) {
+                    if open.rest_kind([x, y, z]) == Some(crate::compiler::nav::RestKind::Standing) {
                         out.insert([x, y, z]);
                     }
                 }

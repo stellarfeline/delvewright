@@ -1251,7 +1251,7 @@ fn eyes(l: &LoopPlan, world: &crate::compiler::nav::World) -> Vec<[f64; 3]> {
         for y in lo[1]..=hi[1] {
             for z in lo[2]..=hi[2] {
                 let c = [x, y, z];
-                if !world.is_standable(c) {
+                if world.rest_kind(c) != Some(crate::compiler::nav::RestKind::Standing) {
                     continue;
                 }
                 let ey = world.feet_y(c) + PLAYER_EYE_HEIGHT;
@@ -1946,7 +1946,7 @@ fn check_one(
             }
         }
     }
-    if !world.is_standable(l.cross()) {
+    if world.rest_kind(l.cross()) != Some(crate::compiler::nav::RestKind::Standing) {
         return Err(slab_fault(format!(
             "its lowest course in its anchor's column, {}, is not a cell a body stands in, and \
              the exercise step crosses the slab there — draw the slab down to the passage floor",

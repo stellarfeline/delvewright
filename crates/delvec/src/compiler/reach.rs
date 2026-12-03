@@ -14,7 +14,7 @@
 //! * the **walk goal** `critical-path.json` hands the harness, which used to be
 //!   derived from the authored `radius` on the bot's side;
 //! * the **footing** the world actually offers near that anchor, which is what
-//!   [`crate::compiler::nav::World::is_standable`] decides;
+//!   [`crate::compiler::nav::World::rest_kind`] decides;
 //! * the **arrival** the route proof delivers, which is the snapped endpoint of
 //!   the leg walking to the anchor — snapped by
 //!   [`crate::compiler::nav::SNAP_RADIUS`], **three** blocks.
@@ -598,13 +598,16 @@ impl ReachJudgement {
         let standable: Vec<[i32; 3]> = vol
             .cells()
             .into_iter()
-            .filter(|&c| world.is_standable(c))
+            .filter(|&c| world.rest_kind(c) == Some(crate::compiler::nav::RestKind::Standing))
             .collect();
         let candidates = vol.footprint_candidates();
         let n_candidates = candidates.len();
         let touching: BTreeSet<[i32; 3]> = candidates
             .into_iter()
-            .filter(|&c| world.is_standable(c) && vol.possibly_completes_from(c, world.feet_y(c)))
+            .filter(|&c| {
+                world.rest_kind(c) == Some(crate::compiler::nav::RestKind::Standing)
+                    && vol.possibly_completes_from(c, world.feet_y(c))
+            })
             .collect();
         let seed = anchor_footing(pos, &touching);
         let footprint: BTreeSet<[i32; 3]> = match seed {
@@ -898,7 +901,10 @@ pub fn check_when_places(plan: &Plan, world: &World) -> Result<WhenPlaceBinding,
         for x in lo[0]..=hi[0] {
             for y in lo[1]..=hi[1] {
                 for z in lo[2]..=hi[2] {
-                    n += usize::from(world.is_standable([x, y, z]));
+                    n += usize::from(
+                        world.rest_kind([x, y, z])
+                            == Some(crate::compiler::nav::RestKind::Standing),
+                    );
                 }
             }
         }

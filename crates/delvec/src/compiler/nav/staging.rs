@@ -550,7 +550,7 @@ pub(in crate::compiler::nav) fn first_blocked_fp(
             start[1] + d[1] * s / steps,
             start[2] + d[2] * s / steps,
         ];
-        if !world.standable_fp(cell, fp) {
+        if !world.walk_stands_fp(cell, fp) {
             return cell;
         }
     }

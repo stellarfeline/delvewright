@@ -59,7 +59,7 @@ fn verify_stealth(
             // used to raise a spurious `DW0327`; the obligation is "the player can
             // reach *somewhere* in this zone", so the proof is reachable-any.
             let stands: Vec<[i32; 3]> = crate::compiler::assembled::region_cells(lo, hi)
-                .filter(|c| world.is_standable(*c))
+                .filter(|c| world.rest_kind(*c) == Some(crate::compiler::nav::RestKind::Standing))
                 .collect();
             if stands.is_empty() {
                 return Err(Failure {
@@ -535,8 +535,14 @@ mod tests {
         let world = blocks_world(&cells);
         // Zone box x 3..=5 at y=65: [5,65,1] (the pocket) and [3,65,z] (the open
         // walkway) are both standable, but only the walkway is reachable.
-        assert!(world.is_standable([5, 65, 1]), "the pocket is standable");
-        assert!(world.is_standable([3, 65, 1]), "the walkway is standable");
+        assert!(
+            world.rest_kind([5, 65, 1]) == Some(crate::compiler::nav::RestKind::Standing),
+            "the pocket is standable"
+        );
+        assert!(
+            world.rest_kind([3, 65, 1]) == Some(crate::compiler::nav::RestKind::Standing),
+            "the walkway is standable"
+        );
         let beats = vec![(
             vec![("zone/shadow".to_string(), [4, 65, 1], [1, 0, 1])],
             0usize,

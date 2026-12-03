@@ -127,7 +127,7 @@ fn every_stance_consumer_agrees_with_the_click_question() {
                 .into_iter()
                 .collect();
         for c in &walk {
-            if !w.is_standable(*c) {
+            if w.rest_kind(*c) != Some(delvec::compiler::nav::RestKind::Standing) {
                 continue;
             }
             asked += 1;
@@ -262,7 +262,9 @@ fn an_area_click_agrees_with_the_click_question() {
                 for s in &walk {
                     let in_columns = (region.0[0]..=region.1[0]).contains(&s[0])
                         && (region.0[2]..=region.1[2]).contains(&s[2]);
-                    if in_columns || !w.is_standable(*s) {
+                    if in_columns
+                        || w.rest_kind(*s) != Some(delvec::compiler::nav::RestKind::Standing)
+                    {
                         continue;
                     }
                     for tx in region.0[0]..=region.1[0] {
@@ -320,7 +322,9 @@ fn every_press_consumer_agrees_with_the_face_rule() {
             for dx in -3..=3 {
                 for dz in -3..=3 {
                     let stand = [cell[0] + dx, 65, cell[2] + dz];
-                    if stand == cell || !w.is_standable(stand) {
+                    if stand == cell
+                        || w.rest_kind(stand) != Some(delvec::compiler::nav::RestKind::Standing)
+                    {
                         continue;
                     }
                     let eye = Eye::Foot(stand);
@@ -414,5 +418,138 @@ fn every_press_consumer_agrees_with_the_face_rule() {
     assert!(
         met > 0 && none > 0,
         "both answers bound: {met} met, {none} with none"
+    );
+}
+
+/// **The click question asked over the body question's courses** (spec-0151
+/// §6, criterion 8): the two agreement tests share one generator of worlds
+/// (`nav::courses`, the six shapes of where a body rests), so every course of
+/// the six shapes is also a world a click is asked in. Over each course a
+/// block floats over the course at a drawn cell, and [`click::stance`] is
+/// asked over the closure of the near bank's standing states
+/// ([`World::body_region`]): a stance it finds is a standing rest state of the
+/// closure whose click meets the block, and none nearer the near bank does;
+/// a refusal means no standing state of the closure outside the block meets
+/// it. Red on any difference, and red when the cases bind only one way.
+#[test]
+fn a_stance_over_the_six_shapes_is_a_standing_rest_state_of_its_closure() {
+    use delvec::compiler::nav::RestKind;
+    use delvec::compiler::nav::courses::{FLOOR, Shape, course};
+    const SEEDS: u64 = 8;
+    const TARGETS: u64 = 6;
+    let mut g = Lcg(0x5eed_0151);
+    let (mut cases, mut found, mut none) = (0usize, 0usize, 0usize);
+    for shape in Shape::ALL {
+        for seed in 0..SEEDS {
+            let c = course(shape, seed);
+            let w = c.world();
+            let scene = Scene::new(&w);
+            let closure = w.body_region(&[c.root]);
+            let (lo, hi) = c.span;
+            for _ in 0..TARGETS {
+                let cell = [
+                    lo[0] + g.below((hi[0] - lo[0] + 1) as u64),
+                    FLOOR + 1 + g.below(4),
+                    g.below(3),
+                ];
+                if c.blocks.contains_key(&cell) {
+                    continue;
+                }
+                cases += 1;
+                let target = Target::block(cell);
+                let own: BTreeSet<[i32; 3]> = target.bx.cells().into_iter().collect();
+                let d2 = |a: [i32; 3]| -> i64 {
+                    (0..3).map(|i| i64::from(a[i] - c.root[i]).pow(2)).sum()
+                };
+                let meeting: Vec<[i32; 3]> = closure
+                    .iter()
+                    .copied()
+                    .filter(|s| {
+                        !own.contains(s)
+                            && w.rest_kind(*s) == Some(RestKind::Standing)
+                            && click::meets(&scene, Eye::Foot(*s), &target, Input::Use).meets()
+                    })
+                    .collect();
+                match click::stance(&scene, &target, Input::Use, &closure, c.root) {
+                    Ok(s) => {
+                        found += 1;
+                        assert!(
+                            closure.contains(&s.stance)
+                                && w.rest_kind(s.stance) == Some(RestKind::Standing),
+                            "{shape:?} course {seed}: the stance {s:?} is no standing rest state \
+                             of its closure"
+                        );
+                        assert!(
+                            meeting.contains(&s.stance),
+                            "{shape:?} course {seed}: the stance {s:?} does not meet {cell:?}"
+                        );
+                        let best = meeting.iter().map(|m| d2(*m)).min();
+                        assert_eq!(
+                            best,
+                            Some(d2(s.stance)),
+                            "{shape:?} course {seed}: a nearer stance meets {cell:?}"
+                        );
+                    }
+                    Err(e) => {
+                        none += 1;
+                        assert!(
+                            meeting.is_empty(),
+                            "{shape:?} course {seed}: no stance found for {cell:?}, and \
+                             {meeting:?} meet it: {e:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    eprintln!(
+        "click agreement (six shapes): {cases} case(s) over {} course(s), {found} with a stance, \
+         {none} with none",
+        Shape::ALL.len() as u64 * SEEDS
+    );
+    assert!(
+        found > 0 && none > 0,
+        "{found} found, {none} none: the cases bind both ways"
+    );
+}
+
+/// **A click stands where a body rests** (spec-0151 §6, criterion 8): a body
+/// perched on a fence post — reached from a stone step beside it, on the
+/// generator's dry course — is offered as the stance a click is made from,
+/// at the eye the perch holds it at, a block and a half over the floor under
+/// the post. The walk relation never stands a body there, and before the
+/// stance asked the rest relation it was never offered.
+#[test]
+fn a_stance_on_a_fence_top_a_body_perches_on_is_offered() {
+    use delvec::compiler::nav::RestKind;
+    use delvec::compiler::nav::courses::{FLOOR, Shape, course};
+    let mut c = course(Shape::Dry, 0);
+    let post = [2, FLOOR + 1, 1];
+    let step = [1, FLOOR + 1, 1];
+    c.blocks.insert(post, "minecraft:oak_fence");
+    c.blocks.insert(step, "minecraft:stone");
+    let w = c.world();
+    let perch = [post[0], post[1] + 1, post[2]];
+    assert_eq!(w.rest_kind(perch), Some(RestKind::Standing));
+    assert!(w.is_perched(perch), "the post's top is a perch");
+    let closure = w.body_region(&[c.root]);
+    assert!(
+        closure.contains(&perch),
+        "a body climbs from the step onto the post: {closure:?}"
+    );
+    let eye = Eye::Foot(perch).point(&w);
+    assert!(
+        (eye[1] - (f64::from(post[1]) + 1.5 + delvewright_dsl::metrics::PLAYER_EYE_HEIGHT)).abs()
+            < 1e-9,
+        "the perched eye stands over the fence's collision top: {eye:?}"
+    );
+    let target = Target::block([post[0], post[1] + 4, post[2]]);
+    let s = click::stance(&Scene::new(&w), &target, Input::Use, &closure, perch)
+        .expect("a stance meets the block");
+    assert_eq!(s.stance, perch, "the perch is the stance offered: {s:?}");
+    eprintln!(
+        "click agreement (perch): stance {:?} offered over a closure of {} cell(s)",
+        s.stance,
+        closure.len()
     );
 }

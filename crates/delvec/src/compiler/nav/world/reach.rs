@@ -2926,6 +2926,51 @@ impl World {
     }
 
     /// The rest state `c` holds a body in, if any (spec-0113 §4.1).
+    ///
+    /// **The one answer to where a body rests** (spec-0151 §6): a reader
+    /// outside `nav::world` asks this relation, the edges out of a state or the
+    /// closure, and never a predicate the relation is made of — those are
+    /// private to the world. Standing here counts a fence, wall or gate top a
+    /// body perches on.
+    ///
+    /// ```
+    /// use delvec::compiler::nav::{RestKind, World};
+    /// let w = World::from_solid_cells([[0, 64, 0]].into());
+    /// assert_eq!(w.rest_kind([0, 65, 0]), Some(RestKind::Standing));
+    /// assert_eq!(w.rest_kind([0, 66, 0]), None);
+    /// ```
+    ///
+    /// Each predicate it is made of, named from outside, does not compile:
+    ///
+    /// ```compile_fail
+    /// let w = delvec::compiler::nav::World::from_solid_cells([[0, 64, 0]].into());
+    /// w.is_standable([0, 65, 0]);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// let w = delvec::compiler::nav::World::from_solid_cells([[0, 64, 0]].into());
+    /// w.standable([0, 65, 0]);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// let w = delvec::compiler::nav::World::from_solid_cells([[0, 64, 0]].into());
+    /// w.standable_fp([0, 65, 0], &delvec::compiler::nav::Footprint::player());
+    /// ```
+    ///
+    /// ```compile_fail
+    /// let w = delvec::compiler::nav::World::from_solid_cells([[0, 64, 0]].into());
+    /// w.is_occupied([0, 65, 0]);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// let w = delvec::compiler::nav::World::from_solid_cells([[0, 64, 0]].into());
+    /// w.climb_cell_fp([0, 65, 0], &delvec::compiler::nav::Footprint::player());
+    /// ```
+    ///
+    /// ```compile_fail
+    /// let w = delvec::compiler::nav::World::from_solid_cells([[0, 64, 0]].into());
+    /// w.holds_body([0, 65, 0]);
+    /// ```
     pub fn rest_kind(&self, c: [i32; 3]) -> Option<RestKind> {
         let fp = Footprint::player();
         if self.is_water(c) || self.ambient_water(c) {
@@ -2991,6 +3036,16 @@ impl World {
     /// rest state the walk relation never stands a body in (spec-0113 §4.1).
     pub fn is_perched(&self, c: [i32; 3]) -> bool {
         !self.standable_fp(c, &Footprint::player()) && self.perch_feet_16_player(c)
+    }
+
+    /// **The feet height of a body perched in `c`** ([`World::is_perched`]):
+    /// the barrier's collision top under it, as [`feet_of`] reads a support —
+    /// `None` where no body perches.
+    pub(in crate::compiler::nav::world) fn perched_feet(&self, c: [i32; 3]) -> Option<f64> {
+        if !self.is_perched(c) {
+            return None;
+        }
+        top_of(BARRIER).map(|t| f64::from(c[1] - 1) + t)
     }
 
     fn perch_feet_16_player(&self, c: [i32; 3]) -> bool {

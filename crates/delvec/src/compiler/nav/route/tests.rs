@@ -421,11 +421,11 @@ fn the_swept_test_inherits_the_off_centre_reading_of_a_killing_volume() {
     // half a body width reaches one cell either way.
     for cx in 7..=9 {
         assert!(
-            !world.standable_fp([cx, 65, 4], &fp),
+            !world.walk_stands_fp([cx, 65, 4], &fp),
             "column {cx} is within a body's reach of the volume and must be kept out"
         );
     }
-    assert!(world.standable_fp([6, 65, 4], &fp));
+    assert!(world.walk_stands_fp([6, 65, 4], &fp));
     // So a straight run whose sweep crosses that kept-out ground is refused by
     // the standability clause alone.
     assert!(!world.segment_walkable_fp([7, 65, 1], [7, 65, 8], &fp, PLAYER_WIDTH));
@@ -622,8 +622,8 @@ fn disconnected_floors_are_unroutable() {
         }
     }
     let world = World::from_solid_cells(solid);
-    assert!(world.standable([0, 65, 1]));
-    assert!(world.standable([4, 65, 1]));
+    assert!(world.rest_kind([0, 65, 1]) == Some(RestKind::Standing));
+    assert!(world.rest_kind([4, 65, 1]) == Some(RestKind::Standing));
     assert!(world.find_path([0, 65, 1], [4, 65, 1]).is_none());
 }
 
@@ -642,7 +642,10 @@ fn critical_path_unroutable_leg_is_dw0311() {
     let world = World::from_solid_cells(solid);
     let a = [0, 65, 1];
     let b = [4, 65, 1];
-    assert!(world.standable(a) && world.standable(b));
+    assert!(
+        world.rest_kind(a) == Some(RestKind::Standing)
+            && world.rest_kind(b) == Some(RestKind::Standing)
+    );
     // Walked leg → unroutable → DW0311.
     let err = route_visited(
         &world,
@@ -680,7 +683,7 @@ fn talk_to_endpoint_excludes_the_npc_cell_and_flooded_cells() {
     let flooded: BTreeSet<[i32; 3]> = [[1, 65, 2]].into_iter().collect(); // west neighbour is water
     let world = World::from_solid_and_flooded(solid, flooded);
     assert!(
-        world.standable(npc),
+        world.rest_kind(npc) == Some(RestKind::Standing),
         "the NPC cell itself is standable in the model"
     );
     let goal = world
@@ -691,7 +694,7 @@ fn talk_to_endpoint_excludes_the_npc_cell_and_flooded_cells() {
         !world.flooded.contains(&goal),
         "must not stand in water: {goal:?}"
     );
-    assert!(world.standable(goal));
+    assert!(world.rest_kind(goal) == Some(RestKind::Standing));
     // …and it is within interaction range (adjacent) of the NPC.
     let d2 = (0..3).map(|i| (goal[i] - npc[i]).pow(2)).sum::<i32>();
     assert!(
@@ -787,7 +790,10 @@ fn gateless_fence_ring_is_dw0311() {
     let world = fence_ring_world(None);
     let inside = [3, 65, 3];
     let outside = [0, 65, 0]; // corner, outside the ring
-    assert!(world.standable(inside) && world.standable(outside));
+    assert!(
+        world.rest_kind(inside) == Some(RestKind::Standing)
+            && world.rest_kind(outside) == Some(RestKind::Standing)
+    );
     let err = route_visited(
         &world,
         &[vp(outside, false), vp(inside, false)],
@@ -823,7 +829,10 @@ fn fence_ring_with_closed_gate_routes_through_it_as_a_use_gate_edge() {
     assert!(world.is_use_gate(gate), "the gate cell is tagged use-gate");
     // Every route cell is standable in the final model (the DW0314 guard).
     for &c in &path {
-        assert!(world.is_standable(c), "route cell {c:?} standable");
+        assert!(
+            world.rest_kind(c) == Some(RestKind::Standing),
+            "route cell {c:?} standable"
+        );
     }
     assert!(
         route_visited(
@@ -834,8 +843,10 @@ fn fence_ring_with_closed_gate_routes_through_it_as_a_use_gate_edge() {
         )
         .is_ok()
     );
-    // The gate is still never a floor: its top is not standable.
-    assert!(!world.standable([3, 66, 1]));
+    // The gate is still never a floor of the walk relation; a body perches on
+    // its top, a rest state the walk relation never stands it in.
+    assert!(!world.walk_stands_fp([3, 66, 1], &Footprint::player()));
+    assert!(world.is_perched([3, 66, 1]));
 }
 
 #[test]
@@ -868,7 +879,10 @@ fn critical_path_route_returns_the_proven_cell_polyline() {
     assert_eq!(cells.last(), Some(&b));
     // Every cell on an exported route is standable (a real floor cell).
     for c in &cells {
-        assert!(world.standable(*c), "route cell {c:?} not standable");
+        assert!(
+            world.rest_kind(*c) == Some(RestKind::Standing),
+            "route cell {c:?} not standable"
+        );
     }
 }
 
@@ -1137,7 +1151,10 @@ fn a_leg_across_a_pool_the_walk_cannot_go_round_swims_it() {
     assert_eq!(water.len(), 5, "{route:?}");
     assert!(water.iter().all(|c| (5..=9).contains(&c[0])));
     assert!(
-        route.iter().all(|c| w.holds_body(*c) || w.swims_in(*c)),
+        route.iter().all(|c| matches!(
+            w.rest_kind(*c),
+            Some(RestKind::Standing | RestKind::Holding)
+        ) || w.swims_in(*c)),
         "DW0314 accepts every cell"
     );
     // Priced at the swim rate, slower than the walk.
@@ -1298,7 +1315,10 @@ fn a_swimmer_climbs_onto_a_lily_pad_and_not_onto_a_block_as_high_as_its_cell() {
     let bank = [-2, 64, 7];
     let pad = pond_with("minecraft:lily_pad");
     let on_pad = [7, 65, 7];
-    assert!(pad.standable(on_pad), "a body stands on the pad");
+    assert!(
+        pad.rest_kind(on_pad) == Some(RestKind::Standing),
+        "a body stands on the pad"
+    );
     let route = pad
         .find_route(bank, on_pad)
         .expect("the route swims out and climbs onto the pad");
@@ -1312,7 +1332,10 @@ fn a_swimmer_climbs_onto_a_lily_pad_and_not_onto_a_block_as_high_as_its_cell() {
     );
 
     let stone = pond_with("minecraft:stone");
-    assert!(stone.standable(on_pad), "a body stands on the block");
+    assert!(
+        stone.rest_kind(on_pad) == Some(RestKind::Standing),
+        "a body stands on the block"
+    );
     assert!(
         stone.find_route(bank, on_pad).is_none(),
         "a full block's top is a block over the water's, past every climb out"

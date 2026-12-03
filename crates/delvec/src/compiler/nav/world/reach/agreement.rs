@@ -1782,3 +1782,228 @@ fn the_sea_the_launches_read_is_the_sea_the_rest_relation_reads() {
         "the cases bind nothing: no closure reaches the sea"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Where a body rests, over the six shapes (spec-0151 §6)
+// ---------------------------------------------------------------------------
+
+/// **One answer to "can a body stand, cross or reach here", over dry floor, a
+/// step, a water surface, a swim, a body afloat and a flush ledge** (CLAUDE.md,
+/// "One question, one implementation"; spec-0151 §6, criterion 7).
+///
+/// The same generated courses ([`super::super::courses`]) are asked of every
+/// reader, and each answer is held to the reach graph's and to the blocks the
+/// course was built from:
+///
+/// - the graph's own rest relation ([`World::rest_kind`]) and the rest states
+///   a body in a cell holds ([`World::rests_with_body_in`], the seam
+///   profile's `DW0877` reading);
+/// - the shut model's and the clear width's "a body can be in this cell"
+///   (`DW1011`, `DW1053`/`DW1054`, `DW1057`: `nav::shutmodel::can_be`);
+/// - the walk relation's node at the player's footprint
+///   ([`World::walk_stands_fp`]), which is the graph's standing less the
+///   fence, wall and gate tops a body perches on, and nothing else;
+/// - the contract walk's ends and the water it swims
+///   ([`crate::grammar::contract::walk_ends`],
+///   [`crate::grammar::contract::swum_cells`]);
+/// - the blockout battery's reached places (`DW0837`,
+///   [`crate::compiler::blockout::reached_from`]), its flood over the commons
+///   (`DW0838`, [`crate::compiler::blockout::crossing_flood`]), its moves out
+///   of a cell (`DW0877`/`DW0986`, [`crate::compiler::blockout::steps_out`])
+///   and its legs (`DW0822`, [`crate::compiler::blockout::leg_routed`]);
+/// - the lethal proof's player arm (`DW0891`,
+///   [`World::reach_into_volumes`]).
+///
+/// Red on any difference, and red when a shape's courses never produce the
+/// state it is named for: a step taken, a body afloat, a body under water, a
+/// ledge climbed out onto. Prints, for each shape, the courses asked and those
+/// that produced its state.
+#[test]
+fn every_reader_of_where_a_body_rests_agrees_over_the_six_shapes() {
+    use super::super::courses::{FLOOR, STONE, Shape, WATER, course};
+    use super::RestKind;
+    const SEEDS: u64 = 8;
+    let fp = crate::compiler::nav::Footprint::player();
+    let mut asked = 0usize;
+    let mut tally: BTreeMap<Shape, (usize, usize)> = BTreeMap::new();
+    for shape in Shape::ALL {
+        for seed in 0..SEEDS {
+            let course = course(shape, seed);
+            let w = course.world();
+            let who = format!("{shape:?} course {seed}");
+            let cells = course.cells();
+            let all: BTreeSet<[i32; 3]> = cells.iter().copied().collect();
+            let built_water = |c: [i32; 3]| {
+                matches!(
+                    course.rests(c),
+                    Some(RestKind::Afloat | RestKind::Submerged)
+                )
+            };
+
+            // ---- where a body rests, cell by cell ----
+            let mut standing: BTreeSet<[i32; 3]> = BTreeSet::new();
+            let mut water: BTreeSet<[i32; 3]> = BTreeSet::new();
+            for &c in &cells {
+                asked += 1;
+                let built = course.rests(c);
+                assert_eq!(
+                    w.rest_kind(c),
+                    built,
+                    "{who}: the reach graph rests a body at {c:?} differently from the blocks"
+                );
+                assert_eq!(
+                    crate::compiler::nav::shutmodel::can_be(&w, c),
+                    built.is_some(),
+                    "{who}: `can_be` (DW1011, DW1057) at {c:?} differs from the reach graph"
+                );
+                assert_eq!(
+                    w.walk_stands_fp(c, &fp),
+                    built == Some(RestKind::Standing) && !w.is_perched(c),
+                    "{who}: the walk relation stands a body at {c:?} differently from the \
+                     reach graph's standing less its perches"
+                );
+                match built {
+                    Some(RestKind::Standing) => {
+                        standing.insert(c);
+                    }
+                    Some(RestKind::Afloat | RestKind::Submerged) => {
+                        water.insert(c);
+                    }
+                    _ => {}
+                }
+                let built_swum: BTreeSet<[i32; 3]> = [c, [c[0], c[1] - 1, c[2]]]
+                    .into_iter()
+                    .filter(|x| built_water(*x))
+                    .collect();
+                assert_eq!(
+                    crate::grammar::contract::swum_cells(&w, &BTreeSet::from([c])),
+                    built_swum,
+                    "{who}: the contract swims different water with a body in {c:?}"
+                );
+                let mut built_in: Vec<[i32; 3]> = Vec::new();
+                if built.is_some() {
+                    built_in.push(c);
+                }
+                built_in.extend(built_swum.iter().copied().filter(|x| *x != c));
+                let mut rests_in = w.rests_with_body_in(c);
+                rests_in.sort_unstable();
+                built_in.sort_unstable();
+                assert_eq!(
+                    rests_in, built_in,
+                    "{who}: the rest states a body in {c:?} holds (DW0877) differ from the blocks'"
+                );
+            }
+            let ends = crate::grammar::contract::walk_ends(&w, &standing, &all);
+            let built_ends: BTreeSet<[i32; 3]> = standing.union(&water).copied().collect();
+            assert_eq!(
+                ends, built_ends,
+                "{who}: a contract walk's ends differ from where the blocks rest a body"
+            );
+
+            // ---- what a body reaches from the near bank ----
+            let reach = w.body_reach(&[course.root]);
+            let states = reach.cells();
+            let region = w.body_region(&[course.root]);
+            assert_eq!(
+                crate::compiler::blockout::reached_from(&w, &[course.root]),
+                region,
+                "{who}: DW0837's reached cells differ from the reach graph's"
+            );
+            assert_eq!(
+                crate::compiler::blockout::crossing_flood(&w, &[course.root], &|_| true),
+                states,
+                "{who}: DW0838's flood differs from the reach graph's states"
+            );
+            let mut stepped: BTreeSet<[i32; 3]> = BTreeSet::from([course.root]);
+            let mut frontier = vec![course.root];
+            while let Some(c) = frontier.pop() {
+                for n in crate::compiler::blockout::steps_out(&w, c) {
+                    if stepped.insert(n) {
+                        frontier.push(n);
+                    }
+                }
+            }
+            assert_eq!(
+                stepped, states,
+                "{who}: DW0877/DW0986's moves out of a cell differ from the reach graph's"
+            );
+            assert_eq!(
+                w.reach_into_volumes(&[course.root], &fp, false, None, &[])
+                    .reached,
+                states,
+                "{who}: DW0891's player arm differs from the reach graph's states"
+            );
+            for &z in &standing {
+                assert_eq!(
+                    crate::compiler::blockout::leg_routed(&w, course.root, z),
+                    region.contains(&z),
+                    "{who}: DW0822 routes the leg to {z:?} differently from the reach graph"
+                );
+            }
+            for s in &states {
+                assert!(
+                    course.rests(*s).is_some(),
+                    "{who}: the reach graph holds {s:?}, where the blocks rest no body"
+                );
+            }
+
+            // ---- the state the shape is named for ----
+            let far_bank = standing
+                .iter()
+                .filter(|c| c[0] > course.plane)
+                .any(|c| region.contains(c));
+            let made = match shape {
+                Shape::Dry => standing.iter().all(|c| region.contains(c)),
+                Shape::Step => region.iter().any(|c| c[1] == FLOOR + 2),
+                Shape::WaterSurface => states
+                    .iter()
+                    .any(|c| course.rests(*c) == Some(RestKind::Afloat)),
+                Shape::Swim => {
+                    far_bank
+                        && states.iter().any(|c| {
+                            course.rests(*c) == Some(RestKind::Submerged)
+                                && course.blocks.get(&[c[0], FLOOR + 1, c[2]]) == Some(&STONE)
+                        })
+                }
+                Shape::Afloat => {
+                    states
+                        .iter()
+                        .any(|c| course.rests(*c) == Some(RestKind::Afloat))
+                        && states
+                            .iter()
+                            .any(|c| course.rests(*c) == Some(RestKind::Submerged))
+                }
+                Shape::FlushLedge => {
+                    far_bank
+                        && states.iter().any(|c| {
+                            course.rests(*c) == Some(RestKind::Afloat)
+                                && course.blocks.get(c) == Some(&WATER)
+                        })
+                }
+            };
+            let t = tally.entry(shape).or_default();
+            t.0 += 1;
+            t.1 += usize::from(made);
+        }
+    }
+    assert!(asked > 0, "no cell was asked");
+    let line: Vec<String> = tally
+        .iter()
+        .map(|(s, (n, m))| format!("{}: {m} of {n}", s.name()))
+        .collect();
+    eprintln!(
+        "rest agreement: {asked} cell(s) asked over {} course(s) of {} shape(s); state produced \
+         per shape: {}",
+        Shape::ALL.len() as u64 * SEEDS,
+        Shape::ALL.len(),
+        line.join(", ")
+    );
+    for shape in Shape::ALL {
+        let (n, m) = tally.get(&shape).copied().unwrap_or((0, 0));
+        assert!(
+            n > 0 && m == n,
+            "the `{}` courses did not all produce the state they are named for: {m} of {n}",
+            shape.name()
+        );
+    }
+}

@@ -512,7 +512,8 @@ fn lowest_body(w: &World, c: &Column) -> Option<i32> {
 fn lowest_floor(w: &World, c: &Column) -> Option<i32> {
     (c.ylo..=c.yhi + 1).find(|y| {
         let cell = [c.x, *y, c.z];
-        w.is_standable(cell) && !w.is_climb_cell(cell)
+        w.rest_kind(cell) == Some(crate::compiler::nav::RestKind::Standing)
+            && !w.is_climb_cell(cell)
     })
 }
 

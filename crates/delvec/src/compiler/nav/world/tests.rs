@@ -164,7 +164,7 @@ fn a_walker_may_not_stand_on_the_cell_beside_a_volumes_face() {
     let pit = ([3, 65, 3], [5, 67, 5]);
     let w = floored_with_lethal(12, 12, 65, pit);
     // Inside: refused before and after — this is not what changed.
-    assert!(!w.is_standable([4, 65, 4]));
+    assert!(!w.standable([4, 65, 4]));
     // The ring. Every cell that shares a face with the box, and the corners.
     for c in [
         [2, 65, 4],
@@ -175,15 +175,15 @@ fn a_walker_may_not_stand_on_the_cell_beside_a_volumes_face() {
         [6, 65, 6],
     ] {
         assert!(
-            !w.is_standable(c),
+            !w.standable(c),
             "a body standing anywhere in {c:?} reaches the box, so it is not footing"
         );
     }
     // …and the refusal stops there. Two cells out is real footing, or the
     // rule would be eating rooms rather than edges.
-    assert!(w.is_standable([1, 65, 4]));
-    assert!(w.is_standable([7, 65, 4]));
-    assert!(w.is_standable([4, 65, 1]));
+    assert!(w.standable([1, 65, 4]));
+    assert!(w.standable([7, 65, 4]));
+    assert!(w.standable([4, 65, 1]));
     // The declared cell count is unchanged: the ring is a routing answer, not
     // a redefinition of what the campaign declared, and `lethal-gate.json`
     // reports the declaration.
@@ -200,10 +200,10 @@ fn a_corridor_one_cell_wide_beside_a_volume_is_not_a_way_through() {
     // A 3x12 corridor with the pit filling all but one column of its width.
     let pit = ([0, 65, 4], [1, 67, 6]);
     let w = floored_with_lethal(3, 12, 65, pit);
-    assert!(w.is_standable([2, 65, 1]), "the near end is footing");
-    assert!(w.is_standable([2, 65, 10]), "so is the far end");
+    assert!(w.standable([2, 65, 1]), "the near end is footing");
+    assert!(w.standable([2, 65, 10]), "so is the far end");
     // The only lane past the pit is x = 2, which is the ring.
-    assert!(!w.is_standable([2, 65, 5]));
+    assert!(!w.standable([2, 65, 5]));
     assert_eq!(w.find_path([2, 65, 1], [2, 65, 10]), None);
     assert_eq!(
         w.lethal_volumes_over(&[[2, 65, 5]]),
@@ -572,8 +572,8 @@ fn step_up_from_a_bottom_slab_onto_a_full_block_is_impossible() {
         ([1, 66, 0], "minecraft:stone"), // ledge top at y=67.0
     ]);
     // Both standing cells are standable in isolation…
-    assert!(world.is_standable([0, 66, 0]), "the slab top is standable");
-    assert!(world.is_standable([1, 67, 0]), "the ledge top is standable");
+    assert!(world.standable([0, 66, 0]), "the slab top is standable");
+    assert!(world.standable([1, 67, 0]), "the ledge top is standable");
     // …but no step connects them: 1.5 blocks is not jumpable.
     assert!(
         !world.neighbors([0, 66, 0]).contains(&[1, 67, 0]),
@@ -613,8 +613,8 @@ fn step_up_onto_a_bottom_slab_needs_no_jump_headroom() {
         ([1, 65, 0], "minecraft:oak_slab[type=bottom]"), // slab top y=65.5
         ([0, 67, 0], "minecraft:stone"),                 // ceiling over the source
     ]);
-    assert!(world.is_standable([0, 65, 0]));
-    assert!(world.is_standable([1, 66, 0]));
+    assert!(world.standable([0, 65, 0]));
+    assert!(world.standable([1, 66, 0]));
     assert!(
         world.neighbors([0, 65, 0]).contains(&[1, 66, 0]),
         "a 0.5-block auto-step must be legal even under a low ceiling: {:?}",
@@ -663,7 +663,7 @@ fn snow_layers_step_by_layer_count_and_thin_snow_is_walked_over() {
         ([0, 65, 0], "minecraft:snow[layers=1]"),
     ]);
     assert!(
-        thin.is_standable([0, 65, 0]),
+        thin.standable([0, 65, 0]),
         "a single snow layer is walked through, not stood on top of"
     );
     let drift = blocks_world(&[
@@ -939,7 +939,7 @@ fn a_body_falls_between_bars_laid_through_a_floor_and_stands_on_a_trapdoor() {
     let beside = [2, 64, 3];
     let bars = hatch_over_cellar(Some("minecraft:iron_bars"));
     assert!(bars.is_sieve([3, 63, 3]), "the hatch's bars are a sieve");
-    assert!(!bars.is_standable(over), "no body stands over bars");
+    assert!(!bars.standable(over), "no body stands over bars");
     assert!(
         bars.body_edge_cells(beside).contains(&[3, 60, 3]),
         "a body stepping onto the bars falls into the cellar: {:?}",
@@ -952,7 +952,7 @@ fn a_body_falls_between_bars_laid_through_a_floor_and_stands_on_a_trapdoor() {
     ] {
         let shut = hatch_over_cellar(Some(lid));
         assert!(!shut.is_sieve([3, 63, 3]), "{lid}");
-        assert!(shut.is_standable(over), "{lid} holds a body");
+        assert!(shut.standable(over), "{lid} holds a body");
         assert!(
             !shut.body_edge_cells(beside).iter().any(|c| c[1] < 63),
             "{lid}: no move below the hatch"
@@ -975,7 +975,7 @@ fn a_body_falls_between_bars_laid_through_a_floor_and_stands_on_a_trapdoor() {
     }
     let lone = crate::compiler::nav::testkit::blocks_world(&cells);
     assert!(!lone.is_sieve([2, 63, 2]));
-    assert!(lone.is_standable([2, 64, 2]));
+    assert!(lone.standable([2, 64, 2]));
 }
 
 /// **The reach graph flies a sieve at its posts.** The same 2x2 hatch of bars
@@ -1032,10 +1032,10 @@ fn a_seal_of_bars_through_a_floor_is_no_floor() {
     let fps: BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16> =
         cells.iter().map(|c| (*c, bar)).collect();
     let barred = open.with_sealed_by(&cells, &fps, &BTreeSet::new());
-    assert!(!barred.is_standable([3, 64, 3]));
+    assert!(!barred.standable([3, 64, 3]));
     assert!(barred.body_edge_cells([2, 64, 3]).contains(&[3, 60, 3]));
     let shut = open.with_sealed(&cells);
-    assert!(shut.is_standable([3, 64, 3]));
+    assert!(shut.standable([3, 64, 3]));
     assert!(!shut.body_edge_cells([2, 64, 3]).iter().any(|c| c[1] < 63));
 }
 
@@ -1116,7 +1116,7 @@ fn no_body_is_proven_to_stand_on_a_big_dripleaf() {
     let over = [3, 64, 2];
     let beside = [2, 64, 2];
     let moss = stepping_stone_in_a_pit("minecraft:moss_block");
-    assert!(moss.is_standable(over), "moss holds a body");
+    assert!(moss.standable(over), "moss holds a body");
     assert!(moss.body_edge_cells(beside).contains(&over));
     assert!(moss.rest_kind(over).is_some());
     for tilt in ["none", "unstable", "partial", "full"] {
@@ -1126,7 +1126,7 @@ fn no_body_is_proven_to_stand_on_a_big_dripleaf() {
             w.is_solid([3, 63, 2]),
             "{leaf}: the leaf stops a body walking into it"
         );
-        assert!(!w.is_standable(over), "{leaf}: no body stands on the leaf");
+        assert!(!w.standable(over), "{leaf}: no body stands on the leaf");
         assert!(
             !w.body_edge_cells(beside).contains(&over),
             "{leaf}: no step onto the leaf: {:?}",
@@ -1134,4 +1134,57 @@ fn no_body_is_proven_to_stand_on_a_big_dripleaf() {
         );
         assert_eq!(w.rest_kind(over), None, "{leaf}: no rest on the leaf");
     }
+}
+
+/// **The predicates the rest relation is made of are private to the world**
+/// (spec-0151 §6, criterion 7): a reader outside `nav::world` asks
+/// [`World::rest_kind`], the edges or the closure, and cannot compose its own
+/// answer from the parts. The compiler enforces the visibility; this pins the
+/// declarations it enforces, so widening one is a red here and not a quiet
+/// edit (the `compile_fail` examples on [`World::rest_kind`] hold the same
+/// line from outside the crate). `is_standable` and `holds_body` — the two
+/// public second answers the round removed — are held absent.
+#[test]
+fn the_predicates_of_the_rest_relation_are_private_to_the_world() {
+    const PRIVATE: &str = "pub(in crate::compiler::nav::world) fn ";
+    let sources = [
+        ("body.rs", include_str!("body.rs")),
+        ("climb.rs", include_str!("climb.rs")),
+        ("reach.rs", include_str!("reach.rs")),
+    ];
+    let mut checked = 0usize;
+    for name in [
+        "standable",
+        "standable_fp",
+        "is_occupied",
+        "climb_cell_fp",
+        "perch_feet_16_player",
+        "perched_feet",
+    ] {
+        let decls: Vec<(&str, &str)> = sources
+            .iter()
+            .flat_map(|(file, src)| {
+                src.lines()
+                    .filter(move |l| l.trim_start().contains(&format!("fn {name}(")))
+                    .map(move |l| (*file, l.trim_start()))
+            })
+            .collect();
+        assert_eq!(
+            decls.len(),
+            1,
+            "`{name}` is declared once in the world: {decls:?}"
+        );
+        let (file, line) = decls[0];
+        assert!(
+            line.starts_with(PRIVATE) || line.starts_with(&format!("fn {name}(")),
+            "{file}: `{name}` is nameable outside `nav::world`: {line}"
+        );
+        checked += 1;
+    }
+    for gone in ["fn is_standable(", "fn holds_body("] {
+        for (file, src) in &sources {
+            assert!(!src.contains(gone), "{file} declares `{gone}` again");
+        }
+    }
+    eprintln!("rest predicates private to the world: {checked} declaration(s) checked");
 }

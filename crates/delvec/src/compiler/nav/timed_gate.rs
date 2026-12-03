@@ -221,7 +221,7 @@ pub fn gate_approaches(world: &World, region: ([i32; 3], [i32; 3])) -> Vec<GateA
             let found = cells.iter().find_map(|&stand| {
                 let mut mouth = stand;
                 mouth[axis] += delta;
-                (!cells.contains(&mouth) && sealed.standable(mouth) && world.standable(stand))
+                (!cells.contains(&mouth) && sealed.walk_stands(mouth) && world.walk_stands(stand))
                     .then_some(GateApproach { mouth, stand })
             });
             if let Some(a) = found {
@@ -299,7 +299,7 @@ fn gate_crossing_footings(
                 }
                 let mut c = cell;
                 c[axis] += delta;
-                if !cells.contains(&c) && sealed.standable(c) {
+                if !cells.contains(&c) && sealed.walk_stands(c) {
                     *slot = Some(c);
                 }
             }

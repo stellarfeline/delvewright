@@ -213,7 +213,7 @@ fn a_volume_with_footing_in_it_is_clean() {
         let (pos, _) = only_site(plan);
         let world = floor_at([pos[0], pos[1] - 1, pos[2]]);
         assert!(
-            world.is_standable(pos),
+            world.rest_kind(pos) == Some(delvec::compiler::nav::RestKind::Standing),
             "the fixture's premise: the anchor cell is standable"
         );
         judge_reach_completion(plan, &world, &BTreeMap::new(), Some(pos))
@@ -280,7 +280,7 @@ fn an_arrival_inside_the_snap_radius_but_outside_the_volume_is_refused() {
         let world = World::from_solid_and_flooded(solid, BTreeSet::new());
         let arrival = [pos[0] + 2, pos[1], pos[2]];
         assert!(
-            world.is_standable(arrival),
+            world.rest_kind(arrival) == Some(delvec::compiler::nav::RestKind::Standing),
             "the fixture's premise: the arrival is a cell the route could snap to"
         );
         assert!(
@@ -423,17 +423,18 @@ fn a_raised_anchor_whose_volume_reaches_the_floor_below_is_refused() {
         let world = World::from_solid_and_flooded(hall_and_dais(pos, 5), BTreeSet::new());
         // The premises, checked rather than assumed.
         assert!(
-            world.is_standable(pos),
+            world.rest_kind(pos) == Some(delvec::compiler::nav::RestKind::Standing),
             "the anchor's own cell is the dais top"
         );
         assert!(
-            world.is_standable([pos[0] + 3, pos[1] - 3, pos[2]]),
+            world.rest_kind([pos[0] + 3, pos[1] - 3, pos[2]])
+                == Some(delvec::compiler::nav::RestKind::Standing),
             "and the hall floor three courses down is standable"
         );
         judge_reach_completion(plan, &world, &BTreeMap::new(), Some(entry(pos)))
             .expect("DW0850 is green here: the volume holds the dais");
         assert!(
-            world.is_standable(entry(pos)),
+            world.rest_kind(entry(pos)) == Some(delvec::compiler::nav::RestKind::Standing),
             "the fixture's premise: the party has somewhere to come in"
         );
 
@@ -488,7 +489,7 @@ fn a_way_up_inside_the_volume_is_arriving_and_passes() {
             [pos[0], pos[1] - 1, pos[2] + 2],
         ] {
             assert!(
-                world.is_standable(tread),
+                world.rest_kind(tread) == Some(delvec::compiler::nav::RestKind::Standing),
                 "{tread:?} is a tread a body stands on"
             );
             assert!(
@@ -836,13 +837,14 @@ fn an_anchor_in_a_wall_is_arrived_at_from_either_side() {
         }
         let world = World::from_solid_and_flooded(solid, BTreeSet::new());
         assert!(
-            !world.is_standable(pos),
+            world.rest_kind(pos) != Some(delvec::compiler::nav::RestKind::Standing),
             "the fixture's premise: the anchor cell is the wall itself"
         );
         let west = [pos[0] - 1, pos[1], pos[2]];
         let east = [pos[0] + 1, pos[1], pos[2]];
         assert!(
-            world.is_standable(west) && world.is_standable(east),
+            world.rest_kind(west) == Some(delvec::compiler::nav::RestKind::Standing)
+                && world.rest_kind(east) == Some(delvec::compiler::nav::RestKind::Standing),
             "and both rooms have floor against it"
         );
         assert!(
@@ -892,7 +894,7 @@ fn dw0850_names_no_radius_when_none_answers() {
             let world = World::from_solid_and_flooded(solid, BTreeSet::new());
             let hall = [pos[0], pos[1] - 5, pos[2]];
             assert!(
-                world.is_standable(hall),
+                world.rest_kind(hall) == Some(delvec::compiler::nav::RestKind::Standing),
                 "the fixture's premise: there is a hall floor, five courses down"
             );
             let err = judge_reach_completion(plan, &world, &BTreeMap::new(), Some(hall))
@@ -936,7 +938,7 @@ fn dw0850_names_the_smallest_radius_that_answers() {
         let world = World::from_solid_and_flooded(solid, BTreeSet::new());
         let hall = [pos[0], pos[1] - 2, pos[2]];
         assert!(
-            world.is_standable(hall),
+            world.rest_kind(hall) == Some(delvec::compiler::nav::RestKind::Standing),
             "the hall floor is two courses down"
         );
         let err = judge_reach_completion(plan, &world, &BTreeMap::new(), Some(hall))
@@ -987,7 +989,7 @@ fn the_two_reach_rules_share_one_judgement() {
         std::fs::read_to_string(common::repo_root().join("crates/delvec/src/compiler/reach.rs"))
             .unwrap();
     let derivations = [
-        "is_standable",
+        "rest_kind(",
         "possibly_completes_from",
         "footprint_candidates",
         "anchor_footing",
