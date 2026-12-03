@@ -194,7 +194,7 @@ impl Input {
         put("vehicle_kind", self.vehicle_kind.map(|k| json!(k)));
         put("body", self.body.as_ref().map(|c| json!(c)));
         put("crosses", self.crosses.clone());
-        put("landing", self.landing.then(|| json!(true)));
+        put("landing", self.landing.then_some(json!(true)));
         Value::Object(m)
     }
 }

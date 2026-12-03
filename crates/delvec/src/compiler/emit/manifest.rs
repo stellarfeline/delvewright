@@ -311,6 +311,7 @@ fn laid_pursuers(out: &mut [Value]) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn emit_critical_path(
     plan: &Plan,
     moves: &[crate::compiler::nav::MovePlan],
