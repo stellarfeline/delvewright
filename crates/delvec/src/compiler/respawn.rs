@@ -55,7 +55,7 @@ type BundleId = usize;
 /// What one emitted effect does, as far as this proof is concerned. Storing the
 /// answer rather than the `&QuestEffect` keeps the index owned, which is what lets
 /// it be built once and asked many questions.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Act {
     SetFlag(String),
     Stage(String),
@@ -68,7 +68,7 @@ enum Act {
 }
 
 /// Which root fires a bundle — the part of the site this proof reads.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Root {
     /// A quest bundle (an objective's or a quest's completion). Whether the
     /// party is forced to fire a line of it is not this proof's to decide: it is
@@ -176,7 +176,7 @@ pub struct Credit {
 }
 
 /// A skip: why this pair was never compared.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Skip {
     /// `reign`, `onset`, `flag-bound`, `bearer-bound` or `puppet`.
     pub kind: &'static str,

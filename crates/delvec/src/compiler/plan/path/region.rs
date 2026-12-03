@@ -27,7 +27,7 @@ use super::*;
 /// having owned it privately prevented.
 /// What a runtime region write leaves in the region — read straight off the
 /// command the verb emits, because that is the only thing the model may conclude.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RegionWrite {
     /// Every cell becomes solid: `close-gate` (the gate anchor's declared block),
     /// `fill-region` (the author's block), a `shortcut`'s world-load seal.
@@ -251,7 +251,7 @@ pub(crate) fn effect_writes(
     Vec::new()
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct RegionEvent {
     /// The region's inclusive corners (absolute world coords).
     pub region: ([i32; 3], [i32; 3]),
@@ -369,7 +369,7 @@ impl RegionEvent {
 /// party is forced to cause it — dated by the same [`firing_of`] the region
 /// writes are. A configuration's clock is the latest forced one of each kind
 /// whose step is a causal ancestor of the arrival, else the world's own.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ClockEvent {
     /// The `critical_path` step at which it fires.
     pub fire_step: usize,
@@ -406,7 +406,7 @@ pub(crate) fn collect_clock_events(campaign: &Campaign, path: &PathFiring) -> Ve
 /// critical-path step it fires at, and whether the party is forced to cause it —
 /// read by [`firing_of`] for an effect, off the path's own `talk-to` choice for
 /// a dialogue option, and unforced at step 0 for a disarm.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FlagEvent {
     /// The flag set.
     pub flag: String,
@@ -420,7 +420,7 @@ pub struct FlagEvent {
 /// declared datum holds as the party walks up to each objective step, and at the
 /// end — `None` where no ordered walk can name it — plus every datum some
 /// unforced root writes. What a staged volume's numeric terms are read against.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DataReplay {
     /// Critical-path step of an objective → every datum's value before it.
     pub before: BTreeMap<usize, BTreeMap<String, Option<i64>>>,
@@ -449,7 +449,7 @@ impl DataReplay {
 /// hand the region model their own flags with their own writes, and no caller
 /// can route a leg with one path's writes and another's flags. Derefs to the
 /// writes, which is what every reader that predates staged volumes reads.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct RegionEvents {
     writes: Vec<RegionEvent>,
     /// Every `set-flag` the campaign can perform, with its step and forcedness.
@@ -483,7 +483,7 @@ pub struct RegionEvents {
 /// impassable and no floor (`nav::route`); to closure every cell may be open
 /// (`nav::shutmodel`); and every block it lays may stand in every cell of it
 /// (`compiler::mayhold`, read by the signal rule).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Frame {
     /// The box's inclusive corners (any corner order).
     pub region: ([i32; 3], [i32; 3]),
@@ -506,7 +506,7 @@ pub struct Frame {
 
 /// **What bounds a frame** (spec-0148 §5.1, §5.2): one kind of frame, two
 /// origins.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum FrameOrigin {
     /// A `frames[]` entry of the campaign's own.
     Declared,
@@ -707,7 +707,7 @@ fn dated_writes(
 /// **An `apply-edits` firing** (spec-0134 §6): the batch, and how the path
 /// fires it — dated by the region model's own rule, its cells added once the
 /// edit replay has resolved them ([`edit_events`]).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct EditFiring {
     /// The batch it applies.
     pub batch: String,
@@ -758,7 +758,7 @@ pub fn edit_events(
 /// **A `run` firing** (spec-0148 §3): the effect, the function it names, and
 /// how the path fires it — dated by the region model's own rule, its writes
 /// added once the content's account is read ([`authored_events`]).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct RunFiring {
     /// The effect's pointer.
     pub at: String,

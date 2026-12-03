@@ -22,7 +22,7 @@ delvewright_dsl::dw_code! {
     pub const DW_INPUT: &str = bare("DW0710", Kind::Validity);
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     Warning,
@@ -31,7 +31,7 @@ pub enum Severity {
 
 /// One diagnostic. `pos` is a local/source block position when the diagnostic is
 /// about a specific block (e.g. a strip).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct Diagnostic {
     pub code: &'static str,
     pub severity: Severity,

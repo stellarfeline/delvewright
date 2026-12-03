@@ -56,7 +56,7 @@ pub const TEXTURES_DIR: &str = "textures";
 const CENSUS_JSON: &str = include_str!("../../data/textures-1.21.11.json");
 
 /// One texture the pinned client ships.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct CensusEntry {
     pub w: u32,
     pub h: u32,
@@ -86,7 +86,7 @@ impl CensusEntry {
 }
 
 /// The census of the pinned client's textures.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, serde::Serialize)]
 pub struct Census {
     /// The sha256 of the client jar the census was derived from.
     pub client_jar_sha256: String,
@@ -105,7 +105,7 @@ pub fn census() -> &'static Census {
 }
 
 /// One row, resolved: what the pack carries for it and what the note says.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Resolved {
     /// The authored id.
     pub id: String,
@@ -145,7 +145,7 @@ impl Resolved {
 /// One refusal of one row: the code, the JSON pointer into `world.json`, and the
 /// message. Kept as the code itself rather than a [`Diagnostic`] so the build
 /// can refuse with it (`BuildFailure::Diagnostic` carries a [`DwCode`]).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Finding {
     pub code: DwCode,
     pub path: String,

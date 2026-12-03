@@ -74,6 +74,7 @@ delvewright_dsl::dw_code! {
 // ---------------------------------------------------------------------------
 
 /// One act that states a clue, as the documents declare it.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Stated<'c> {
     /// The objective's or trigger's id.
     id: String,
@@ -214,7 +215,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, StatedBinding) {
 // ---------------------------------------------------------------------------
 
 /// How one clue fared on one walk.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Verdict {
     /// The walk's label.
     pub walk: String,

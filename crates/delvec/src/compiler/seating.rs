@@ -368,7 +368,7 @@ impl PieceFacts {
 /// A kind rather than a substring, because a caller that has to narrow this set
 /// must say which member of it it means: a filter keyed to the wording of a
 /// message is a filter that silently widens the day the message is reworded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Shape {
     /// The piece states no walk plane at all.
     NoWalkPlane,

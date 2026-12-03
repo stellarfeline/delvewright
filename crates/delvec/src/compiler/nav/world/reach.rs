@@ -32,7 +32,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// The rest state a cell holds a body in (spec-0113 §4.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum RestKind {
     /// On a collision top: a floor, a partial block, a fence, wall or gate top.
     Standing,
@@ -45,7 +45,7 @@ pub enum RestKind {
 }
 
 /// How one edge of the graph moves a body (spec-0113 §5.5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum EdgeKind {
     /// Walking or sprinting on the ground, the walk relation's steps included.
     Walk,
@@ -76,7 +76,7 @@ impl EdgeKind {
 /// Where the body went at the end of an edge, in words a report can use: the
 /// launch's shape and how far it fell, so a refusal reads "a sprint jump
 /// north-east up one" rather than a pair of coordinates.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Edge {
     /// The rest cell the movement ends in.
     pub to: [i32; 3],
@@ -249,7 +249,7 @@ fn top_of(c: Code) -> Option<f64> {
 }
 
 /// What lies outside the snapshot's window.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 enum Outside {
     Void,
     Ocean { level: i32, floor_top: i32 },
@@ -265,6 +265,7 @@ enum Outside {
 /// in; and within one window the open sea, the air over it and the sea floor
 /// repeat column after column, so a page of them is held once. Read only by
 /// index: what a build emits never depends on which pages are resident.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(in crate::compiler::nav) struct Chunked<T> {
     pages: Vec<u32>,
     len: usize,
@@ -332,6 +333,7 @@ impl<T: pages::Paged> Chunked<T> {
 
 /// A dense snapshot of a [`World`] over its window: the built volume grown by
 /// [`WINDOW_MARGIN`] (spec-0113 §4.7).
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(in crate::compiler::nav) struct Dense {
     lo: [i32; 3],
     dims: [i32; 3],
@@ -893,6 +895,7 @@ fn edges_in(tables: &EdgeTables, cap: usize, codes: &[Code; 45]) -> Option<Arc<E
 
 /// The template world of one launch class: an endless floor of `support` at
 /// `y = -1`, the launch column `column` at `x = z = 0`, air everywhere else.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Template {
     support: Code,
     column: [Code; COLUMN],
@@ -955,6 +958,7 @@ thread_local! {
 /// [`Local::next_run`]), and a read a slot answers still grows the run's and
 /// the scope's box by the cell. A read that notes nothing ([`Local::peek`]) is
 /// the flight memo's walk, which reads the same slots and leaves no mark.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Local<'a> {
     dense: &'a Dense,
     at: [i32; 3],
@@ -1146,7 +1150,7 @@ const CLIMB_OUT_FACINGS: u32 = 16;
 const CLIMB_OUT_LIFTS: [f64; 2] = [0.05, 0.6];
 
 /// How a launch leaves its cell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 enum Mode {
     /// From the cell centre (a climb's: at rest), the jump pressed on tick
     /// `press` (`None`: never).
@@ -1353,7 +1357,7 @@ impl ReachParams {
 }
 
 /// What one launch did.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 enum Outcome {
     /// Nothing new: it came back to rest in its own cell, or never settled.
     Nowhere,
@@ -1367,7 +1371,7 @@ enum Outcome {
 }
 
 /// What killed a body a launch flew.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Death {
     /// A declared killing volume.
     Volume,
@@ -1607,6 +1611,7 @@ enum Flown {
 
 /// Where a launch starts: the state it is flown from and the tick its jump is
 /// pressed on, or the outcome it has without a tick.
+#[derive(serde::Serialize, serde::Deserialize)]
 enum Start {
     Done(Outcome, Option<Aabb>),
     Run(State, Option<u8>),
@@ -1959,7 +1964,7 @@ fn sorted_edges(edges: Edges) -> Vec<bank::NamedEdge> {
 }
 
 /// Everything one node of the graph leads to.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(in crate::compiler::nav) struct NodeEdges {
     /// The node's own rest state.
     pub kind: Option<RestKind>,
@@ -4978,7 +4983,7 @@ pub struct JumpMiss {
 /// ([`ReachParams::per_node`]). A closure that passes it has flown some
 /// node's launches twice; it never passes it because the map is large, so the
 /// cost of a closure is stated, never capped by a hand constant.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Ceiling {
     /// Cells of the window a body could rest in.
     pub rest_cells: u64,
@@ -4999,7 +5004,7 @@ impl Ceiling {
 /// Its edge lists are kept by reach chunk ([`chunks`], ADR-0037 §2) and read
 /// back when asked for ([`Reach::succ`], [`Reach::preds`]); the states and the
 /// flags stay in memory.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Reach {
     /// Every rest state reached, roots included: a bit per window cell and
     /// the kinds by block ([`states::States`]).

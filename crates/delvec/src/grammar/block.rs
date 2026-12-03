@@ -22,7 +22,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 /// Serialises as the vanilla string form, not as a nested object: the IR is
 /// authored by an LLM and read by a human reviewer, and
 /// `"minecraft:oak_stairs[facing=east]"` is the form both already know.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct BlockState {
     /// Namespaced block id. A bare id is namespaced `minecraft:` on parse.
     pub name: String,

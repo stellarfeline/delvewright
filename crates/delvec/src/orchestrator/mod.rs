@@ -47,7 +47,7 @@ pub const PAIR_WINDOW_SECS: i64 = 60;
 
 /// The creator overlay's `layout.json` (emitted by the compiler beside the
 /// overlay). Extra fields are ignored so the manifest can grow.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Layout {
     /// Campaign id (mirrored into the report).
     pub campaign_id: String,
@@ -63,7 +63,7 @@ pub struct Layout {
 }
 
 /// One rehearsable shot's layout entry.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
 pub struct ShotEntry {
     /// 1-based shot id.
     pub shot: u32,
@@ -74,7 +74,7 @@ pub struct ShotEntry {
 }
 
 /// One area's layout entry.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct AreaEntry {
     /// Area id (`area/…`).
     pub id: String,
@@ -83,7 +83,7 @@ pub struct AreaEntry {
 }
 
 /// One objective's layout entry.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct ObjectiveEntry {
     /// Objective id (`obj/…`).
     pub id: String,
@@ -117,7 +117,7 @@ impl Layout {
 // --------------------------------------------------------------------------
 
 /// The `playtest-report.json` document (spec-0006 §3 shape).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Report {
     /// Schema version.
     pub version: String,
@@ -128,7 +128,7 @@ pub struct Report {
 }
 
 /// One playtest note: a stamp paired with the creator's text, DSL-resolved.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Note {
     /// The stamp's log timestamp (`HH:MM:SS`), verbatim.
     pub at: String,
@@ -167,7 +167,7 @@ struct Stamp {
 }
 
 /// A parsed creator chat line.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Chat {
     secs: Option<i64>,
     text: String,

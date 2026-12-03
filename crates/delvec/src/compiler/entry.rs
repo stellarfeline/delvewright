@@ -52,7 +52,7 @@ pub fn hold_word(h: Hold) -> String {
 }
 
 /// One entry atom of a declared condition, judged at the build.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Judged {
     /// The condition's id.
     pub condition: String,
@@ -192,7 +192,7 @@ pub fn owed(
 
 /// What the entry atoms bound, zeroes included (spec-0148 §13, the binding
 /// line's `entries` part).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Counts {
     /// Entry atoms the build confirmed.
     pub atoms: usize,
@@ -261,7 +261,7 @@ fn condition_of<'c>(plan: &'c Plan, of: &WhenOf) -> Option<&'c str> {
 }
 
 /// What the attainment proof examined (spec-0148 §7.2), zeroes included.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Binding {
     /// `when` steps that set a block.
     pub steps: usize,

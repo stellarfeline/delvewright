@@ -42,7 +42,7 @@ pub const CURATION_VERSION: &str = "0.1.0";
 /// template cap ships as several, and the exhibit is all of them at the
 /// zone-local offsets its manifest declares — which is the only transform
 /// reassembly needs (`crate::schem::split::TilePart::offset`).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CandidateTile {
     /// Appended to the exhibit's sanitized id to name this tile's structure
     /// resource. Empty for a single-template piece, so an untiled gallery emits
@@ -60,7 +60,7 @@ pub struct CandidateTile {
 /// A zone that ships as tiles is one exhibit with one label and one AABB, placed
 /// as several templates — because a browse world showing nine plinths of one
 /// castle is the fragment answer this engine refuses everywhere else.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Candidate {
     /// Stable asset id (from the sibling metadata's `prefab_id`, else file stem).
     pub asset_id: String,
@@ -125,6 +125,7 @@ impl Candidate {
 }
 
 /// A candidate placed at a grid origin.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Placed<'a> {
     cand: &'a Candidate,
     /// Sanitized id used for the structure resource path + selectors + labels.

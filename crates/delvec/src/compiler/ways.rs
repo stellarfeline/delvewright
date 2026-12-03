@@ -84,7 +84,7 @@ delvewright_dsl::dw_code! {
 const EXTERIOR: &str = "exterior";
 
 /// Which direction opening a way moves in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Sign {
     /// The region is empty as built; opening FILLS it with the way's block.
     Laid,
@@ -112,7 +112,7 @@ impl Sign {
 }
 
 /// One way, as a placed piece puts it in the world.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct StagedWay {
     /// The area the carrying piece was placed in.
     pub area_id: String,
@@ -152,7 +152,7 @@ impl StagedWay {
 
 /// Every way the placed world stages, with the counts that say what this
 /// examined.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct WayStaging {
     /// The staged ways, in area → placement → declaration order.
     pub ways: Vec<StagedWay>,
@@ -399,7 +399,7 @@ impl Disposition<'_> {
 
 /// The way gate's binding ledger — what the enumeration examined, stated with
 /// its verdict (playtest-methodology rule 1).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct WayGate {
     /// Placed pieces in all.
     pub pieces: usize,

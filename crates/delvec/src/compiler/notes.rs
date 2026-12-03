@@ -107,6 +107,7 @@ pub fn hold() -> Hold {
 }
 
 /// An open hold of the build's notes.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Hold {
     open: bool,
 }

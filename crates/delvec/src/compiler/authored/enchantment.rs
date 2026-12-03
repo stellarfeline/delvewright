@@ -42,7 +42,7 @@ pub const REGISTRIES: &[&str] = &[
 pub const COMPONENTS: &str = "enchantment_effect_component_type";
 
 /// One row of the table.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Row {
     /// Its class.
     pub class: WriteClass,
@@ -161,7 +161,7 @@ pub fn segment(k: &str) -> String {
 }
 
 /// What judging one enchantment counted.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Counts {
     /// Effect entries judged (components, effects and attributes).
     pub entries: usize,

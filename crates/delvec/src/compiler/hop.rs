@@ -48,7 +48,7 @@ delvewright_dsl::dw_code! {
 
 /// **One resolved hop of one body**: what [`judge`] is asked about, once the
 /// plan has said where the body stands.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Hop {
     /// The JSON pointer the effect was found at.
     pub path: String,

@@ -24,7 +24,7 @@ pub const CART_RATE: f64 = 2.4;
 pub const CART_PUSH: f64 = 0.3;
 
 /// One rail cell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Rail {
     /// Whether it is a `powered_rail`.
     pub booster: bool,

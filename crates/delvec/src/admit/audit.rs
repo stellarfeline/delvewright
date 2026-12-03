@@ -69,7 +69,7 @@ use crate::admit::diag::{DW_FORBIDDEN, DW_UNKNOWN_BLOCK, Diagnostic};
 use crate::admit::structure::Structure;
 
 /// One machine-readable audit finding (mirrors a [`Diagnostic`] in JSON form).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct Finding {
     pub code: &'static str,
     pub severity: &'static str,
@@ -175,7 +175,7 @@ pub struct AuditReport {
 /// (there is no prefab document beside these bytes yet — an ingested piece is
 /// audited before its metadata exists) and `unreadable` (a document or a
 /// template this could not open, which is a red rather than a small number).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct WaterlineBinding {
     pub state: &'static str,
     /// Waterline declarations examined — 0 or 1 for one asset, and the

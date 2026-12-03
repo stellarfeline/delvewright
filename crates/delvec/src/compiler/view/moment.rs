@@ -36,7 +36,7 @@ pub type Region = ([i32; 3], [i32; 3]);
 /// first (world init), then per step its region writes (`writes`: region,
 /// block, firing step — `None` lays air) and then the ledger's block rows
 /// fired at that step. Rows that are not blocks take no part.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Laid {
     /// The writes in the order they are laid.
     pub ops: Vec<crate::compiler::nav::LaidWrite>,

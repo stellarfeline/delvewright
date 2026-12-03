@@ -57,7 +57,7 @@ pub const STAGE: &str = "content";
 pub const LEDGER: &str = "validation/content.json";
 
 /// A kind of resource `content/` holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Kind {
     /// The directory under `content/` (and under `data/<ns>/`).
     pub dir: &'static str,
@@ -118,7 +118,7 @@ pub const KINDS: &[Kind] = &[
 ];
 
 /// A file the copy cannot hold, held by the loader for validation to refuse.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Unheld {
     /// A symbolic link.
     Link,
@@ -129,7 +129,7 @@ pub enum Unheld {
 }
 
 /// One entry a directory listing yields, for [`collect`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Entry {
     /// A file and its bytes.
     File(Vec<u8>),
@@ -139,7 +139,7 @@ pub enum Entry {
 
 /// **A campaign's `content/`, as the loader read it**: campaign-relative path
 /// (`content/function/tick.mcfunction`) to bytes, and what it could not hold.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Content {
     /// Every file, by campaign-relative path.
     pub files: BTreeMap<String, Vec<u8>>,
@@ -325,6 +325,7 @@ fn kinds_words() -> String {
 }
 
 /// The files that ship, by kind directory to their `<path>`s.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Own(BTreeMap<&'static str, BTreeSet<String>>);
 
 impl OwnResources for Own {
@@ -404,6 +405,7 @@ pub fn offers(c: &Campaign, prefabs: &PrefabRegistry, content: &Content) -> Offe
 /// **The enchantments a stack's `enchantments` may name** (spec-0144 §6,
 /// `DW0433`): the pinned registry's, and `<ns>:<path>` of every file under the
 /// campaign's `content/enchantment/` that can ship.
+#[derive(serde::Serialize)]
 pub struct Enchantments {
     own: BTreeSet<String>,
 }
@@ -431,7 +433,7 @@ impl delvewright_dsl::EnchantmentRegistry for Enchantments {
 }
 
 /// What the judgement of `content/` counted, zeroes included.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Binding {
     /// Files under `content/`.
     pub files: usize,
@@ -1190,7 +1192,7 @@ fn read_all(c: &Campaign, content: &Content) -> AllReads {
 /// `validation/world-writes.json` this round answers, zeroes included. Every
 /// count is of a clause judged clean; a refused clause is a diagnostic, not a
 /// row.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ThreeFacts {
     /// Every clause of the three facts judged clean, in file and line order:
     /// a row of `validation/world-writes.json` each (`super::ledger`).
@@ -1248,7 +1250,7 @@ impl ThreeFacts {
 
 /// One clause of bodies, holdings or harm a campaign's function holds that
 /// is read or bounded (judged clean).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FactClause {
     /// The campaign-relative file.
     pub file: String,

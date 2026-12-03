@@ -42,7 +42,7 @@ pub const EYE_HEIGHT: f32 = delvewright_dsl::metrics::PLAYER_EYE_HEIGHT as f32;
 /// the yaw that looks *along* the facing ([`Facing::view_yaw_deg`]). They are the
 /// same conversion 180° apart, and deriving the second from the first is what
 /// keeps a later change to Nucleation's camera convention a one-line change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Facing {
     North,
     South,
@@ -106,7 +106,7 @@ impl Facing {
 /// How the eye cell was arrived at. Never inferred by a reader from the image:
 /// it rides the shot manifest, and anything but [`Placement::AnchorCell`] also
 /// raises a diagnostic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Placement {
     /// The anchor's own cell holds a body. The image is taken exactly there.
     AnchorCell,
@@ -130,7 +130,7 @@ impl Placement {
 }
 
 /// A resolved standing position for one anchor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Standing {
     /// The cell the body's feet occupy.
     pub cell: [i32; 3],
@@ -159,7 +159,7 @@ impl Standing {
 pub const SEARCH_RADIUS: i32 = 3;
 
 /// What an eye ray meets, and after how many open cells.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Clearance {
     /// A block stops the ray after `open` clear cells.
     Blocked { open: i32, state: String },

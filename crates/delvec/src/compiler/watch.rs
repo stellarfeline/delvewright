@@ -110,7 +110,7 @@ pub struct Unwatched {
 /// What the check actually examined. A proof over "every object" that bound to
 /// nothing is vacuous, not a pass (CLAUDE.md), so the numbers are reported and
 /// travel with the build.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WatchBinding {
     /// Distinct `id` values found in the authored stage documents.
     pub declared_ids: usize,
@@ -465,7 +465,7 @@ delvewright_dsl::dw_code! {
 ///
 /// Registered beside the loop that satisfies it, over the same authored list
 /// the loop walks. Emitting for a subset of `declared` is the breach.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Claim {
     /// The mechanic as an author names it, for the message only.
     pub mechanic: &'static str,
@@ -486,7 +486,7 @@ pub struct Claim {
 }
 
 /// What a [`Claim`]'s families name, and so what discharges it per object.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ClaimKind {
     /// A per-object campaign body (`<family><id>` under `function/`): judged
     /// where it was written, discharged when a template invokes it.

@@ -34,7 +34,7 @@ use crate::sculpt::form::{Form, Tone, parse_state};
 use crate::sculpt::grid::{self, Owners, SubGrid, normal_draw};
 
 /// What the fit put in a block.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     /// Nothing.
     Air,
@@ -56,7 +56,7 @@ pub enum Kind {
 }
 
 /// How a cover is oriented.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CoverShape {
     /// A stair of this facing and half (its corner is derived later).
     Stair(Facing, Half),
@@ -136,6 +136,7 @@ fn candidates() -> Vec<(Kind, [f64; 8], f64)> {
 }
 
 /// The block grid the fit produces, x-major (`(x*Y + y)*Z + z`).
+#[derive(serde::Serialize)]
 pub struct Blocks {
     /// Extent in blocks.
     pub dims: [usize; 3],

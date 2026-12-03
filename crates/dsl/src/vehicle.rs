@@ -127,6 +127,7 @@ pub fn vehicle_of_rider<'c>(c: &'c crate::envelope::Campaign, actor: &str) -> Op
     Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum VehicleSeated {
     /// In `setup_finish`, with the re-seat armed.
     #[default]
@@ -147,6 +148,7 @@ impl VehicleSeated {
     Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum VehicleLeft {
     /// Re-seated at its mark within 100 ticks.
     #[default]
@@ -167,6 +169,7 @@ impl VehicleLeft {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum VehicleKind {
     /// A boat or a raft: floats, driven by its rider's client.
     Boat,
@@ -193,6 +196,7 @@ impl VehicleKind {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum VehicleMedium {
     /// Surface water.
     Water,

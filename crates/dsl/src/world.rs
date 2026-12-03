@@ -356,7 +356,7 @@ pub struct RespawnWait {
 /// sky. Removing the impl is what makes that unwritable rather than merely
 /// discouraged: `WorldContent::time` is required, and nothing can supply an hour
 /// the author did not.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum WorldTime {
     /// Morning daylight (`/time set day`, 1000 ticks).
     Day,
@@ -425,6 +425,7 @@ impl Serialize for WorldTime {
 
 impl<'de> Deserialize<'de> for WorldTime {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<WorldTime, D::Error> {
+        #[derive(serde::Serialize, serde::Deserialize)]
         struct V;
         impl<'de> serde::de::Visitor<'de> for V {
             type Value = WorldTime;
@@ -625,7 +626,7 @@ impl WorldTime {
 
 /// Where a time value is written, which decides the day a keyword names
 /// ([`WorldTime::clock`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TimeSite {
     /// A statement of a sky: the world's own time, a design row, a camera.
     Sky,

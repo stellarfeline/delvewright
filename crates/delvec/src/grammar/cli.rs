@@ -210,7 +210,7 @@ pub enum GrammarCommand {
 }
 
 /// Where the program comes from. Exactly one of the two.
-#[derive(Clone, clap::Args)]
+#[derive(Clone, clap::Args, serde::Serialize, serde::Deserialize)]
 #[group(required = true, multiple = false)]
 pub struct Source {
     /// A library program id (see `list`).

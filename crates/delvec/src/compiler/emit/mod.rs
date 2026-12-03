@@ -192,7 +192,7 @@ pub const TEMPLATE_DECODE_BYTES: usize = 16 << 20;
 /// Why a build failed. Either emitted vanilla commands failed the command-tree
 /// validator, or a geometry/navigation check raised a `DW03xx` diagnostic
 /// (`DW0307` unroutable `move-npc`, `DW0308` cutscene camera clipping a solid).
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub enum BuildFailure {
     /// One or more emitted `.mcfunction` commands failed validation.
     Validation(Vec<CommandError>),
@@ -467,7 +467,7 @@ pub fn verdict_with_warnings(
 }
 
 /// Whether [`emit_all`] encodes the review worlds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub(super) enum Review {
     Written,
     Skipped,
@@ -1035,6 +1035,7 @@ fn underivable(f: crate::compiler::failure::Failure) -> BuildFailure {
 }
 
 /// The pinned registries the document checks read, as one fact.
+#[derive(serde::Serialize)]
 pub struct DocRegistries {
     /// Every item of the pinned game.
     pub items: crate::compiler::registry::FullItemRegistry,

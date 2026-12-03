@@ -349,6 +349,7 @@ fn write_to(
 }
 
 /// The reader of the format; [`super::chunks`] reads its records with it too.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Dec<'a> {
     pub(super) b: &'a [u8],
     pub(super) at: usize,

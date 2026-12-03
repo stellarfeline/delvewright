@@ -368,7 +368,7 @@ pub fn opens_by_hand(name: &str) -> bool {
 ///
 /// What the shape does to a body is [`Leaf::stops_crossing`], the one rule
 /// the nav model asks of every horizontal movement past a door or a trapdoor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Leaf {
     /// The bare id of the block whose leaf this is.
     pub block: &'static str,
@@ -384,7 +384,7 @@ pub struct Leaf {
 }
 
 /// Where a [`Leaf`] stands when it is shut.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Shut {
     /// A trapdoor's plate across the whole cell, at the top of it (`half=top`)
     /// or at the bottom.
@@ -1184,7 +1184,7 @@ const PRESS_FACES_TSV: &str = include_str!("../data/press-faces-1.21.11.tsv");
 /// **Where on a block a player's use takes effect**: the faces, and the height
 /// in the cell a hit must not be above. A use that lands anywhere else is
 /// received and does nothing (a bell's top, a bookshelf's side).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PressFaces {
     /// Per face, in the protocol's order: down, up, north, south, west, east.
     pub faces: [bool; 6],
@@ -1281,7 +1281,7 @@ pub const CLIMBABLE_1_21_11: &[&str] = &[
 
 /// One of a block's six faces, in the order the face table spells them
 /// (`d u n s w e`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Face {
     /// `-y`.
     Down,
@@ -1358,7 +1358,7 @@ impl Face {
 
 /// The three plants that grow a column of themselves, a head and a body block
 /// each (`GrowingPlantHeadBlock` / `GrowingPlantBodyBlock`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum GrowingVine {
     /// `weeping_vines` / `weeping_vines_plant` — grows down.
     Weeping,
@@ -1393,7 +1393,7 @@ impl GrowingVine {
 /// `canSurvive` states in the pinned jar. A climbable whose rule fails is
 /// removed by the game at the next shape update it receives, so a model that
 /// credits it credits a climb that is not there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Climbable {
     /// `ladder[facing=F]`. **Cited**, `LadderBlock.canSurvive`: the block at
     /// `pos.relative(F.getOpposite())` answers `isFaceSturdy(…, F)` — the ladder
@@ -2005,7 +2005,7 @@ const BLOCK_BEHAVIOUR_TSV: &str = include_str!("../data/block-behaviour-1.21.11.
 
 /// One of a player's inputs on a block (ADR-0041 §4.6), each the game's hooks
 /// the behaviour table measures it by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum PlayerInput {
     /// Use a block: `BlockBehaviour.useWithoutItem`, `useItemOn`.
     Use,
@@ -2084,7 +2084,7 @@ impl SetBy {
 }
 
 /// How a value an input set holds (spec-0148 §6.1, the `sets` column).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Hold {
     /// It stands until an input sets it again.
     Stays,
@@ -2096,7 +2096,7 @@ pub enum Hold {
 
 /// The bodies a `touch` counts (spec-0148 §6.1): read from the hook that counts
 /// them, never assumed to be a member's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TouchBy {
     /// Any entity (`BlockSetType.PressurePlateSensitivity.EVERYTHING`, a weighted
     /// plate's `Entity` count).
@@ -2109,7 +2109,7 @@ pub enum TouchBy {
 }
 
 /// One property an input sets: the values it can set it to and how each holds.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Setting {
     /// The block state property set.
     pub property: &'static str,
@@ -2183,7 +2183,7 @@ impl SelfBehaviour {
 
 /// **Whether a reader keeps a state it was given with no signal to hold it**
 /// (spec-0148 §6.1, the `kept` column).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Kept {
     /// The block reads no signal (the redstone table): nothing to keep.
     NotReader,

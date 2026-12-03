@@ -18,7 +18,7 @@ use flate2::{Compression, GzBuilder};
 use serde::Serialize;
 
 /// One palette entry: a block name plus its (sorted) block-state properties.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PaletteEntry {
     pub name: String,
     pub properties: BTreeMap<String, String>,
@@ -45,7 +45,7 @@ impl PaletteEntry {
 
 /// One placed block: its local position, palette index, and optional block-entity
 /// NBT (carried verbatim).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Block {
     pub pos: [i32; 3],
     pub state: i32,
@@ -53,7 +53,7 @@ pub struct Block {
 }
 
 /// An editable structure template.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Structure {
     pub data_version: i32,
     pub size: [i32; 3],

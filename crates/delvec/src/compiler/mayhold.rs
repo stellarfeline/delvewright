@@ -20,7 +20,7 @@ use crate::compiler::plan::Plan;
 
 /// One runtime write a cell may receive: the inclusive box, the block it lays,
 /// and what to call it in a message.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Write {
     /// The inclusive world box (any corner order).
     pub region: ([i32; 3], [i32; 3]),
@@ -107,6 +107,7 @@ pub fn runtime_clears(plan: &Plan) -> Vec<Write> {
 /// One runtime write as [`each_write`] hands it: its box, the block it lays
 /// (`None` where it lays none), whether it empties its box, and its words,
 /// made only when asked.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Seen<'a> {
     region: ([i32; 3], [i32; 3]),
     block: Option<&'a str>,
@@ -464,7 +465,7 @@ impl<'a> MayHold<'a> {
 
 /// **What a block does by itself** (spec-0148 §6.2, §5.1): the behaviour a
 /// derived write of the closure stands for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Behaviour {
     /// A fluid flows into the cell.
     Flows,
@@ -495,7 +496,7 @@ impl Behaviour {
 
 /// One derived write: the behaviour behind it, and — for a cell a falling or
 /// breaking block may leave — the block it may leave.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Derived {
     /// What lays it.
     pub behaviour: Behaviour,
@@ -525,7 +526,7 @@ pub type Cause = (([i32; 3], [i32; 3]), String);
 /// block's break when its supports go, a block a member places from an item
 /// it holds, and a reader's state no signal holds. Sorted and deduplicated
 /// (ADR-0006).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Closure {
     /// Every derived write, in order.
     pub derived: Vec<Derived>,
@@ -698,6 +699,7 @@ pub(crate) fn close_without(
 }
 
 /// The placed world's flood inputs, read once ([`crate::compiler::assembled::flood_role`]).
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Placed {
     barriers: CellSet,
     sources: CellSet,

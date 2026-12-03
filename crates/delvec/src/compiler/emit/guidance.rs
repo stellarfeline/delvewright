@@ -71,7 +71,7 @@ pub(super) fn journal_item() -> String {
 
 /// One objective the guidance machinery watches: announced (the journal lists
 /// it), tracked (the compass follows it), or highlighted.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub(super) struct Watched {
     /// Quest index and objective index in stage 5.
     pub quest: usize,
@@ -110,7 +110,7 @@ pub(super) struct Watched {
 }
 
 /// Where the compass points for one objective (§6.3).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Target {
     /// A fixed cell.
     Cell([i32; 3]),
@@ -165,7 +165,7 @@ fn course_target(plan: &Plan, race: &delvewright_dsl::Race, then: Option<Target>
 const WAVE_AIM_TAG: &str = "dw_caim";
 
 /// What one highlight lights (§7.2).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub(super) enum HlBody {
     /// Block displays: one per cell, with the complete state each draws
     /// ([`drawn_state`]), polled from `at`. A display exists only while the
@@ -207,7 +207,7 @@ pub(super) enum HlBody {
 }
 
 /// One declared highlight.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub(super) struct HlAct {
     /// `o_<safe>` for an objective, `t_<safe>` for a trigger.
     pub safe: String,
@@ -223,7 +223,7 @@ pub(super) struct HlAct {
 }
 
 /// The campaign's guidance, derived once per build.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub(super) struct Guide {
     /// Every watched objective, in document order.
     pub watched: Vec<Watched>,

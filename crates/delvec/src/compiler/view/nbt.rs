@@ -24,7 +24,7 @@ use fastnbt::Value;
 use flate2::read::GzDecoder;
 
 /// A parsed vanilla structure template, reduced to what the renderer needs.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Structure {
     /// `[sx, sy, sz]` bounding size.
     pub size: [i32; 3],

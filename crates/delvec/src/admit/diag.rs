@@ -111,7 +111,7 @@ delvewright_dsl::dw_code! {
     pub const DW_UNJUDGED_NOTE: &str = bare("DW1187", Kind::Report(Intent::None));
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     Warning,
@@ -120,7 +120,7 @@ pub enum Severity {
 
 /// One diagnostic. `pos` is a local block position when the diagnostic is about a
 /// specific cell (e.g. a forbidden block in a prefab).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct Diagnostic {
     pub code: &'static str,
     pub severity: Severity,

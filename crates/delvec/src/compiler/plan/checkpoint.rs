@@ -7,7 +7,7 @@ use super::*;
 /// deterministic content order so its `index` is a stable, byte-identical id used
 /// both for the active-checkpoint marker (`#cp dw.sys`) and its `on_respawn`
 /// dispatch function.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct CheckpointPlan {
     /// Stable content-ordered id (0-based).
     pub index: usize,

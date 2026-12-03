@@ -216,7 +216,7 @@ fn block_of(reading: &WriteReading<'_>) -> Option<String> {
 
 /// **One read write of Space**: a clause of an authored function in a form
 /// of §4.1, resolved to the boxes it writes in the built world.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SpaceWrite {
     /// The campaign-relative file (`content/function/open.mcfunction`).
     pub file: String,
@@ -278,7 +278,7 @@ pub enum Dated {
 /// **Every read write of Space the campaign's functions hold** (spec-0148
 /// §4.2), with the certainty of each line and the call graph that carries a
 /// `run` to it.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Account {
     /// Every read write, in file and line order.
     pub writes: Vec<SpaceWrite>,
@@ -299,7 +299,7 @@ pub struct Account {
 /// **A frame the campaign declares, resolved at the build** (spec-0148 §5.2):
 /// the boxes its places resolve to, every block it may lay, and the lines it
 /// covers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DeclaredFrame {
     /// Its index in `frames[]`.
     pub index: usize,

@@ -93,7 +93,7 @@ const SECTOR: usize = 4096;
 /// such cell is air. Which cells a write reached is the assembled world's
 /// [`crate::compiler::assembled::Reached`], widened by the caller with what the
 /// configuration's own writes and the shipped setup writes reach.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Ground {
     /// The generator's block at a height, or `None` where it lays air.
     layer: Option<fn(i32) -> Option<&'static str>>,
@@ -161,7 +161,7 @@ impl Ground {
 /// key order and two writes agree (ADR-0006); a compound taken from a decoded
 /// template ([`Nbt::from_value`]) is sorted by key, since its source is a hash
 /// map.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Nbt {
     Byte(i8),
     Short(i16),

@@ -30,7 +30,7 @@ fn actor_anchor_facing_yaw(plan: &Plan, anchor: &str) -> Option<i32> {
 /// A planned `move-actor` (spec-0014): resolved endpoints, the per-tick waypoint
 /// polyline the emitter teleports the puppet along, and a yaw per waypoint tangent
 /// to the path (a wrong yaw moonwalks). `ticks() + 1` entries.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct ActorMovePlan {
     /// The moving actor id (`actor/…`).
     pub actor: String,

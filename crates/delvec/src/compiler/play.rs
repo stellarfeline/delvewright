@@ -85,7 +85,7 @@ pub fn check(c: &Campaign, offers: &Offers) -> Vec<Diagnostic> {
 
 /// **How a step's `yields` stands** (spec-0147 §3.2): read from the table,
 /// stated by the author, or applied by a grant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum YieldStanding {
     /// A performed `use-body` whose `with`, whose body's kind and whose
     /// `yields` item are a row of [`crate::compiler::bodies::BODY_USES`]: no
@@ -150,7 +150,7 @@ pub fn yield_standing(c: &Campaign, s: &PlayStep) -> Option<YieldStanding> {
 
 /// **What the plays of a campaign bound with no world** (spec-0147 §8),
 /// zeroes included.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Binding {
     /// Plays declared.
     pub plays: usize,
@@ -426,7 +426,7 @@ delvewright_dsl::dw_code! {
 /// **What a step of a play acts on, resolved in the built world** (spec-0147
 /// §9): a block's cell, a cell of an area's box that takes the click, or a
 /// body by the selector the engine writes it with.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Aimed {
     /// A block.
     Cell([i32; 3]),
@@ -461,7 +461,7 @@ impl Aimed {
 /// where the body stands, what it acts on, the vehicle it is made on, and
 /// the block state of every cell the stance and the target occupy in the
 /// world as it stands at that step.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Resolved {
     /// The stance, for a kind that stands somewhere.
     pub stand: Option<[i32; 3]>,
@@ -502,7 +502,7 @@ pub struct Resolved {
 /// **One performance of a play, proven** (spec-0147 §5): on which path, in
 /// front of which step, each of its steps resolved, where the party goes on
 /// from, and what the proofs counted.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Performance {
     /// The path's slug: `critical-path` or `world-<k>`.
     pub path: String,

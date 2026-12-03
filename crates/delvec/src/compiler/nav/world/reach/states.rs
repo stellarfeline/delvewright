@@ -34,7 +34,7 @@ const BLOCK_BITS: u32 = 12;
 const BLOCK_WORDS: usize = 1 << (BLOCK_BITS - 6);
 
 /// Every reached state: a bitmap over the window and the kinds by block.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct States {
     /// The window's least corner and size ([`Dense`]'s), once a state inside
     /// it was kept.

@@ -17,7 +17,7 @@ use std::io::Read as _;
 use crate::schem::nbt::Nbt;
 
 /// A parsed block state: `minecraft:oak_stairs[facing=north,half=bottom]`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BlockState {
     pub name: String,
     pub properties: BTreeMap<String, String>,

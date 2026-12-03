@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// is the one proof whose premise is exactly this, so the ambient rides on the
 /// [`World`] rather than being re-derived (or, as before, silently assumed to be
 /// `Void`) at the call site.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Ambient {
     /// A `void` horizon base — an empty superflat layer list. Every
     /// column the content did not build is bottomless.
@@ -47,7 +47,7 @@ pub enum Ambient {
 /// [`Sea::level`], solid ground from [`Sea::floor_top`] down, and air above —
 /// present in **every** column except those a placed piece overwrote (the
 /// world's [`World::built`] volume).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Sea {
     /// Y of the topmost ambient water block (`crate::compiler::plan::SEA_LEVEL`, 62).
     pub level: i32,
@@ -155,7 +155,7 @@ pub(in crate::compiler::nav) type LethalRegion = (String, ([i32; 3], [i32; 3]));
 
 /// One lethal volume **live from a story stage** (spec-0088), as the region
 /// model holds it: the id, the box, and the resolved gate.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct StagedVolume {
     /// The authored id.
     pub id: String,
@@ -170,7 +170,7 @@ pub(crate) struct StagedVolume {
 /// `may` is the route proofs' reading — live unless the campaign can prove it is
 /// not, so every proof that walks past it survives it; `is` is the ladder's —
 /// live only where the forced route guarantees it. `is` implies `may`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Liveness {
     /// The volume may be live here.
     pub may: bool,
@@ -302,6 +302,7 @@ use crate::compiler::plan::FurnitureRegion;
 /// the region, or the author is sent to look at geometry that was never wrong.
 pub type BuiltPiece = (String, ([i32; 3], [i32; 3]));
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct World {
     /// **The box of the one piece this world is**, `[lo, hi)`, when it was
     /// built by [`World::of_piece`]; `None` for every other world. A body
@@ -531,7 +532,7 @@ pub struct World {
 /// region write that lays or clears a block beside a hatch moves the answer.
 /// Empty for a world with no such block, which keeps every proof over it
 /// byte-identical.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Floors {
     pub(in crate::compiler::nav) footprints:
         BTreeMap<[i32; 3], delvewright_dsl::blockshape::Footprint16>,
@@ -554,6 +555,7 @@ pub struct Floors {
 
 /// The block-derived cell sets of a [`World`], as [`World::from_occupancy`]
 /// takes them from an occupancy.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Cells {
     solid: CellSet,
     hiding: CellSet,

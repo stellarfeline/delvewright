@@ -50,7 +50,7 @@ impl FightKind {
 /// One fight the campaign declares: a wave or an actor. The one type every rule
 /// over "a fight" reads — the `health_bar` (spec-0073) and the `on_kill`
 /// (spec-0074) alike.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Fight<'a> {
     /// A `waves[]` entry — its bodies wear `dw_wave_<id>`.
     Wave(&'a Wave),

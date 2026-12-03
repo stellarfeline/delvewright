@@ -26,7 +26,7 @@ use crate::compiler::signal::EmittedCoverage;
 pub const LEDGER: &str = "validation/world-writes.json";
 
 /// How a write clause stands (spec-0148 §1, §3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Standing {
     /// The engine says exactly what it writes and when.
     Read,
@@ -48,7 +48,7 @@ impl Standing {
 }
 
 /// One write clause that ships.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Row {
     /// The campaign-relative file.
     pub file: String,
@@ -102,7 +102,7 @@ fn canonical_sha256(v: &Value) -> String {
 }
 
 /// **What the build's binding counts** (spec-0148 §13).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Binding {
     /// Every write clause of the four facts that ships, in file and line
     /// order.

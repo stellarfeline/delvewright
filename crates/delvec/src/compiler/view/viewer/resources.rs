@@ -39,7 +39,7 @@ use crate::compiler::view::assets::Assets;
 use crate::compiler::view::blockcolor::{base_id, is_air};
 
 /// One texture as the page carries it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct Texture {
     /// Base64 of the `.png` file, exactly as the jar holds it.
     pub b64: String,
@@ -76,7 +76,7 @@ pub struct Flags {
 }
 
 /// Why one blockstate will not be drawn as the game draws it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Missing {
     /// The pinned version has no `blockstates/<id>.json` — the block does not
@@ -99,7 +99,7 @@ impl std::fmt::Display for Missing {
 }
 
 /// A blockstate the page cannot draw faithfully, and why.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct Unresolved {
     /// The blockstate string as the palette writes it.
     pub state: String,

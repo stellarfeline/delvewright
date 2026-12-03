@@ -281,7 +281,7 @@ pub(super) fn party_teleport_objectives(plan: &Plan, crossings: &[Crossing]) -> 
 /// crossings, [`BranchTransportOverlay`]). It is a party carry onto that
 /// entry point ([`party_carry_lines`]), so it moves every member present, each
 /// onto a seat of their own, whoever completed the objective.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Crossing {
     /// The area entered.
     pub area: String,

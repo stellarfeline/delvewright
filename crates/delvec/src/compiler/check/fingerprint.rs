@@ -38,13 +38,13 @@ pub fn hex(p: &Print) -> String {
 }
 
 /// The canonical encoder: every value fed into one SHA-256.
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Canon {
     h: Sha256,
 }
 
 /// The encoder never fails; serde asks for an error type all the same.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Never(String);
 
 impl std::fmt::Display for Never {
@@ -123,6 +123,7 @@ struct Seq<'a> {
 
 /// A map being encoded: each entry's key and value hashed on their own, then
 /// fed in the order of the keys' fingerprints.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Map<'a> {
     c: &'a mut Canon,
     entries: Vec<(Print, Print)>,
@@ -423,12 +424,12 @@ mod tests {
     use super::*;
     use std::collections::{BTreeMap, HashMap};
 
-    #[derive(Serialize)]
+    #[derive(Serialize, serde::Deserialize)]
     struct A {
         x: u32,
         y: Option<String>,
     }
-    #[derive(Serialize)]
+    #[derive(Serialize, serde::Deserialize)]
     struct B {
         x: u32,
         y: Option<String>,

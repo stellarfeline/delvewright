@@ -73,7 +73,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 
 /// A node in the Brigadier command tree.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, serde::Serialize)]
 struct Node {
     #[serde(default, rename = "type")]
     node_type: String,
@@ -128,13 +128,13 @@ impl Node {
 }
 
 /// The loaded command tree.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct CommandTree {
     root: Node,
 }
 
 /// Why a command line failed validation.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CommandError {
     /// The offending line.
     pub line: String,
@@ -143,7 +143,7 @@ pub struct CommandError {
 }
 
 /// What one node of a clause is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum StepKind {
     /// A literal node: the token is the node's own name.
     Literal,
@@ -158,7 +158,7 @@ pub enum StepKind {
 }
 
 /// One node a clause passed, with the tokens it took.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Step {
     /// The node's name as the tree keys it: a literal's text, an argument's
     /// declared name.
@@ -195,7 +195,7 @@ impl Step {
 }
 
 /// Where a clause stops.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ClauseEnd {
     /// The line ends at an executable node.
     Line,
@@ -210,7 +210,7 @@ pub enum ClauseEnd {
 /// One clause of a parse: the path of tree nodes from the root, or from a
 /// redirect's target, to the node where the line ends, redirects, or runs
 /// another command.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Clause {
     /// The path of the node the clause starts at: empty for the root,
     /// `["execute"]` after an `execute` sub-command's redirect.
@@ -260,7 +260,7 @@ impl Clause {
 }
 
 /// One way the pinned tree parses a line: its clauses, in order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Parse {
     /// The clauses, left to right.
     pub clauses: Vec<Clause>,
@@ -397,7 +397,7 @@ impl<'a> Selector<'a> {
 static PINNED: LazyLock<CommandTree> = LazyLock::new(CommandTree::v1_21_11);
 
 /// What the walk ignores, for the second pass that says why a line failed.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Leniency {
     /// Treat every separator as one space.
     loose: bool,
@@ -406,6 +406,7 @@ struct Leniency {
 }
 
 /// The walk's state across one line.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Walk<'t> {
     tokens: &'t [String],
     loose: &'t [bool],

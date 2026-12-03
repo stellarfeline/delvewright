@@ -170,7 +170,7 @@ pub fn check_ocean_walk_plane(
 }
 
 /// How much of the world the ocean-datum invariant's first arm examined.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WaterlineBinding {
     /// **The base the campaign declared** — not the ambient it resolves to. A
     /// reader cannot tell an unbound check from a mislabelled one, so every

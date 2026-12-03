@@ -375,7 +375,7 @@ pub const SIGHT_BLOCKS: f64 = 64.0;
 const EYE_HEIGHT: f64 = 1.62;
 
 /// What [`check_acts_found`] examined, stated whichever way it went.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ActBinding {
     /// Acts judged, counted once per walk they stand on.
     pub acts: usize,
@@ -1202,7 +1202,7 @@ struct Prompt {
 }
 
 /// A failure clock found in a bundle.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct Clock {
     at: u32,
     ord: usize,

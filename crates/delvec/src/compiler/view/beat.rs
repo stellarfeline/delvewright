@@ -238,7 +238,7 @@ pub fn branch_paths(plan: &Plan) -> Vec<(String, Option<PathModel>)> {
 }
 
 /// Where one camera stands.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Stand {
     /// The camera's name.
     pub camera: String,
@@ -259,7 +259,7 @@ pub struct Stand {
 }
 
 /// The step a camera stands after, as the binding line names it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct StandAfter {
     pub step: String,
     /// One-based position of the step on its path.

@@ -83,7 +83,7 @@ pub const REVIEW_HQ_SPP: u32 = 256;
 pub const HQ_EXPOSURE: f32 = 1.0;
 
 /// How a frame is drawn. Derived per shot by the plan, never chosen by a flag.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Mode {
     /// The vanilla-client look: rasterised, lit by the lightmap from the light
     /// the world carries.

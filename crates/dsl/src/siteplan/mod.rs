@@ -977,6 +977,7 @@ pub struct PlanBox {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(deny_unknown_fields)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Slope {
     /// Blocks of height per run.
     #[schemars(range(min = 1, max = 5))]
@@ -1023,6 +1024,7 @@ impl Slope {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(try_from = "u8", into = "u8")]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct SlopeRise(u8);
 
 impl TryFrom<u8> for SlopeRise {
@@ -1050,6 +1052,7 @@ impl From<SlopeRise> for u8 {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(try_from = "u8", into = "u8")]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct SlopeRun(u8);
 
 impl TryFrom<u8> for SlopeRun {
@@ -1213,6 +1216,7 @@ pub struct Roof {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Face {
     /// `+x`.
     East,

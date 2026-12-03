@@ -87,7 +87,7 @@ struct RegistryDoc {
 }
 
 /// One environment attribute of the pinned game.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Clone, Debug, serde::Serialize)]
 pub struct Row {
     /// `visual/sky_color`.
     pub id: String,
@@ -974,7 +974,7 @@ fn split(min: [i32; 3], max: [i32; 3], f: &mut dyn FnMut([i32; 3], [i32; 3])) {
 }
 
 /// What the atmosphere surface bound to, printed with every build (§5.1).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Binding {
     /// Atmospheres declared.
     pub declared: usize,

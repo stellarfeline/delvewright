@@ -172,6 +172,7 @@ pub fn threshold(w_target: f64, w_other: f64) -> f64 {
 }
 
 /// One NPC on stage in one scene: a crosshair target with a body and a place.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Target<'a> {
     /// The declaring id (`npc/eurylochus`).
     id: &'a str,

@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// A shape every reader of "can a body stand, cross or reach here" is asked
 /// over. Each names the state its courses exist to produce.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Shape {
     /// A level floor.
     Dry,
@@ -70,7 +70,7 @@ pub const FLOOR: i32 = 10;
 
 /// One generated course over a shape: its blocks, the cell a body starts in,
 /// the wall plane across its middle and the extent every cell is asked over.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Course {
     /// The shape the course is drawn from.
     pub shape: Shape,

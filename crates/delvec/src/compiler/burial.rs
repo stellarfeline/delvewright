@@ -111,6 +111,7 @@ const SKIN: i32 = 2;
 
 /// One placed piece, as this check sees it: a box, a document, and the sides
 /// that document says are finished surface.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Piece {
     area: String,
     prefab: String,

@@ -50,6 +50,7 @@ pub struct TrialArgs {
 }
 
 /// One run's outcome, as the command keeps it.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Outcome {
     play: String,
     verdict: Verdict,

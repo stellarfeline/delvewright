@@ -40,7 +40,7 @@ delvewright_dsl::dw_code! {
 }
 
 /// One trap's dispense act, resolved: everything the emitter writes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DispenseAct {
     /// The dispenser's cell (the anchor's `dispenser` socket).
     pub cell: [i32; 3],
@@ -105,7 +105,7 @@ pub fn act_at(cell: [i32; 3], facing: &str, item: &str) -> Option<DispenseAct> {
 }
 
 /// What [`resolve`] examined.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct DispenseBinding {
     /// Traps of the plan.
     pub traps: usize,

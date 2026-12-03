@@ -331,6 +331,7 @@ pub(super) fn trap_fns(
 }
 
 /// A planned `volley`: the proven per-cell geometry plus its authored cadence.
+#[derive(serde::Serialize)]
 pub(super) struct VolleyEmit {
     pub(super) key: String,
     pub(super) geom: crate::compiler::nav::VolleyGeometry,
@@ -340,6 +341,7 @@ pub(super) struct VolleyEmit {
 }
 
 /// A planned `collapse`: the settled debris plus its authored materials.
+#[derive(serde::Serialize)]
 pub(super) struct CollapseEmit {
     pub(super) key: String,
     pub(super) geom: crate::compiler::nav::CollapseGeometry,
@@ -349,7 +351,7 @@ pub(super) struct CollapseEmit {
 
 /// Every spec-0022 payload verb in the campaign, resolved and proven. Empty for
 /// a campaign that uses none, so its output stays byte-identical.
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 pub(super) struct PayloadPlans {
     pub(super) volleys: Vec<VolleyEmit>,
     pub(super) collapses: Vec<CollapseEmit>,

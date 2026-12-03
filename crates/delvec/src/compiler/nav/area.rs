@@ -38,7 +38,7 @@ use super::DW_AREA_UNCLICKABLE;
 pub type AreaBox = ([i32; 3], [i32; 3]);
 
 /// Where an area `interact` is used from, as the build proved it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AreaClick {
     /// The feet cell the party stands in.
     pub stance: [i32; 3],

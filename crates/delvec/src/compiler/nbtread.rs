@@ -19,10 +19,12 @@ use serde::de::{self, Deserialize, Deserializer, Visitor};
 
 /// An NBT `Int` and nothing else: a `Byte`, `Short` or `Long` is refused rather
 /// than widened or narrowed, because the dynamic walk matches `Value::Int` only.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct StrictInt(pub i32);
 
 impl<'de> Deserialize<'de> for StrictInt {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(serde::Serialize, serde::Deserialize)]
         struct V;
         impl<'de> Visitor<'de> for V {
             type Value = StrictInt;
@@ -38,7 +40,7 @@ impl<'de> Deserialize<'de> for StrictInt {
 }
 
 /// The root compound of a structure template.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Root {
     #[serde(rename = "DataVersion")]
@@ -78,7 +80,7 @@ pub(crate) fn entities(raw: &[u8]) -> Vec<fastnbt::Value> {
 }
 
 /// One `palette` entry.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PaletteEntry {
     #[serde(rename = "Name")]
@@ -88,7 +90,7 @@ pub(crate) struct PaletteEntry {
 }
 
 /// One `blocks` entry, kept small: a template holds one per placed block.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Block {
     pos: Option<Pos>,
@@ -112,10 +114,12 @@ impl Block {
 /// A `pos` list of `Int`s, held without a heap allocation: `Some` when it has
 /// exactly three elements. A list of any other tag is refused, as
 /// [`StrictInt`] refuses one element.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Pos(Option<[i32; 3]>);
 
 impl<'de> Deserialize<'de> for Pos {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(serde::Serialize, serde::Deserialize)]
         struct V;
         impl<'de> Visitor<'de> for V {
             type Value = Pos;

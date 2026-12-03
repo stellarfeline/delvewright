@@ -24,7 +24,7 @@ use delvewright_dsl::{EnvTrigger, Objective, TriggerOn};
 use crate::compiler::plan::{Plan, Step};
 
 /// What an act is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ActWhat {
     /// An objective: its quest index and objective index in stage 5.
     Objective {
@@ -38,7 +38,7 @@ pub enum ActWhat {
 }
 
 /// One act on one walk.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Act {
     /// Its index among the walk's steps.
     pub step: usize,
@@ -64,7 +64,7 @@ pub struct Act {
 /// A positioned step on a walk that is no act — an `approach` or `step`
 /// trigger the path walks through, a place on the route: the leg that ends at
 /// it is walked all the same, and `DW0863` asks what guides it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Pass {
     /// Its index among the walk's steps.
     pub step: usize,

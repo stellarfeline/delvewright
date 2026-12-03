@@ -848,6 +848,7 @@ pub enum Objective {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Act {
     /// A body inside a volume at a place — the one **place** act.
     Reach,

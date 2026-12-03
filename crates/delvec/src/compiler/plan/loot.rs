@@ -9,7 +9,7 @@ use super::*;
 /// skipped (validation guarantees the anchor exists; an unresolved pool anchor
 /// simply carries no proof/emission — the same policy as `collect_v06_effects`).
 /// A resolved container fill (spec-0021).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LootPlan {
     /// Loot id (`loot/<kebab>`).
     pub id: String,
@@ -27,7 +27,7 @@ pub struct LootPlan {
 
 /// One stack in a [`LootPlan`]: the declared stack (its name already
 /// localized by the build language) and the slot it names.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LootItemPlan {
     /// The stack.
     pub stack: delvewright_dsl::Stack,
@@ -51,7 +51,7 @@ impl std::ops::Deref for LootItemPlan {
 /// value, so the cell the compiler proves is provably the cell it fills and the
 /// cell the bot walks to. Resolving the anchor separately at each site is how a
 /// proof and its emission drift apart.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CollectFillPlan {
     /// The `collect` objective's id.
     pub objective_id: String,

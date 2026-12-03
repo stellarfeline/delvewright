@@ -204,7 +204,7 @@ const CADENCES: [i32; 5] = [10, 5, 4, 2, 1];
 /// One emitted camera keyframe: the `tp` issued at shot-relative `tick`,
 /// carrying the pose the client reaches `cadence` ticks later (instantly for
 /// the tick-0 snap).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Frame {
     /// Shot-relative tick the `tp` is issued at.
     pub tick: i32,
@@ -1127,6 +1127,7 @@ fn ease(u: f64) -> f64 {
 /// A waypoint polyline with its cumulative arc lengths: the shared answer to
 /// "where is the camera after `s` blocks of travel" — by *distance*, not by
 /// segment index, so a 3-block and a 30-block segment never get equal time.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Path {
     pts: Vec<[f64; 3]>,
     cum: Vec<f64>,

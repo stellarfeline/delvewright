@@ -147,7 +147,7 @@ delvewright_dsl::dw_code! {
 ///
 /// `domain` is the **declared** region, not the eligible subset: a count whose
 /// denominator is the part that worked is the render shot in numeric clothes.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Delivery {
     /// The quantity the declaration asks for, where the verb states one.
     /// `plant` does (`count`); `scatter` states a per-candidate density and
@@ -272,6 +272,7 @@ fn shortfall_message(bid: &str, verb: &str, d: Delivery) -> String {
 }
 
 /// One replayed batch's outcome, for its frame and its report.
+#[derive(serde::Serialize)]
 pub struct BatchOutcome {
     /// The batch id (`batch/<kebab>`).
     pub id: String,
@@ -282,6 +283,7 @@ pub struct BatchOutcome {
 }
 
 /// A completed edit replay over the assembled world.
+#[derive(serde::Serialize)]
 pub struct EditReplay {
     /// The edited, re-settled assembled world every downstream consumer uses.
     pub assembled: Assembled,
@@ -312,7 +314,7 @@ pub struct EditReplay {
 }
 
 /// One placement verb's declared-versus-delivered row (`DW0864`).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Placement {
     /// The batch that holds the verb.
     pub batch: String,
@@ -430,7 +432,7 @@ pub fn replay_view(
 /// **One batch as it was laid**, before a batch that waits for its beat is
 /// taken back out (spec-0151 §2: the replay lays, a check judges): what a
 /// check of the batch reads beside the world it left ([`Replay::world`]).
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Laid {
     /// The batch id.
     pub id: String,

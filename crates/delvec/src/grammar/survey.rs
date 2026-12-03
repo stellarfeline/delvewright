@@ -67,7 +67,7 @@ pub struct Request {
 }
 
 /// A block the pinned server drops where the model puts it.
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, PartialEq, Eq, serde::Deserialize)]
 pub struct Unsupported {
     /// Its cell.
     pub cell: [i32; 3],
@@ -78,7 +78,7 @@ pub struct Unsupported {
 }
 
 /// A block the admission audit refuses: a code-injection vector (`DW0731`).
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, PartialEq, Eq, serde::Deserialize)]
 pub struct Refused {
     /// The block id.
     pub block: String,
@@ -87,7 +87,7 @@ pub struct Refused {
 /// A written state the pinned registry refuses, or one that leaves a
 /// property out — what `blocks-exist` and `states-complete` refuse in the
 /// finished piece.
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, PartialEq, Eq, serde::Deserialize)]
 pub struct Malformed {
     /// The state, as written.
     pub block: String,
@@ -96,7 +96,7 @@ pub struct Malformed {
 }
 
 /// The engine's answers.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, serde::Deserialize)]
 pub struct Answer {
     /// Every cell a body can stand in.
     pub standable: Vec<[i32; 3]>,

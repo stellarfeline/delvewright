@@ -1,7 +1,7 @@
 //! Timed gates: the resolved stage-5 `timed-gate` record and its disarm.
 
 /// A resolved stage-5 `timed-gate` (spec-0016 §4), in declared order.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TimedGatePlan {
     /// The full timed-gate id.
     pub id: String,
@@ -30,7 +30,7 @@ pub struct TimedGatePlan {
 
 /// A resolved `timed-gate` disarm affordance — the same shape a
 /// trap's [`TrapDisarmPlan`] takes.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TimedGateDisarmPlan {
     /// The anchor name the player interacts with.
     pub via_anchor: String,

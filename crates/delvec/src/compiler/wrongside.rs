@@ -100,7 +100,7 @@ delvewright_dsl::dw_code! {
 
 /// The sealed side of a shortcut gate — expressed as the cells a body must stand
 /// in for the door to be pressable from that side and no other.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SealedSide {
     /// The gate slab's own inclusive cell bounds.
     pub gate_lo: [i32; 3],

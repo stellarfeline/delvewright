@@ -44,7 +44,7 @@ delvewright_dsl::dw_code! {
 const TABLE_JSON: &str = include_str!("../../data/model-parts-1.21.11.json");
 
 /// One box a model builds.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Cube {
     /// The part path (`head/hat`).
     pub part: String,
@@ -100,7 +100,7 @@ impl Cube {
 }
 
 /// One model: the boxes a `ModelLayers` entry builds and the textures drawn with it.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Model {
     /// The `ModelLayers` field it was read from.
     pub layer: String,
@@ -114,14 +114,14 @@ pub struct Model {
 }
 
 /// The mannequin's hidden-layers field, as read from the jar.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Mannequin {
     pub field: String,
     pub layers: Vec<String>,
 }
 
 /// The instrument the table names.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Instrument {
     pub extractor: String,
     pub dumper: String,
@@ -129,7 +129,7 @@ pub struct Instrument {
 }
 
 /// The vendored table.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Table {
     pub minecraft: String,
     pub client_jar_sha256: String,
@@ -294,7 +294,7 @@ fn other_layouts(key: &str, model: &Model, stray: &[(u32, u32)], k: u32) -> Vec<
 /// What the sheet judgement bound, for the run's binding line (spec-0097 §4.3):
 /// how many sheets were declared that a model's boxes can judge, how many were
 /// judged, against which model, and how many were refused.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Binding {
     /// Distinct `(texture_id, model)` pairs the campaign's bodies wear.
     pub skins_declared: usize,

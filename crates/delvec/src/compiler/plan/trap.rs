@@ -5,7 +5,7 @@ use super::*;
 /// A resolved trap (DSL v0.6, spec-0011), collected in deterministic content
 /// order. Carries everything the nav proof (`DW0342`), the payload/disarm
 /// emission, and the PackTest need.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TrapPlan {
     /// The raw trap id (`trap/<name>`).
     pub id: String,
@@ -47,7 +47,7 @@ pub struct TrapPlan {
 }
 
 /// A resolved trap disarm affordance (DSL v0.6, spec-0011).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TrapDisarmPlan {
     /// The disarm anchor name (`anchor/…`).
     pub via_anchor: String,

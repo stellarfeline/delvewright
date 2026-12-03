@@ -61,7 +61,7 @@ pub const ORBIT_FOV_DEG: f32 = 45.0;
 pub const PLAYER_FOV_DEG: f32 = 70.0;
 
 /// How a shot's camera is positioned.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Framing {
     /// Nucleation's orbit/turntable fit: the camera backs off far enough to
     /// frame the model and looks at `target` (or the model centroid).

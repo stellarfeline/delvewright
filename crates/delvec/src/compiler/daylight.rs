@@ -320,6 +320,7 @@ pub fn hour_burns(time: WorldTime) -> bool {
 /// One state a cell's sky can be in while a fight stands on it: the biome
 /// there at the first tick ([`crate::compiler::horizon::biome_map`]), or a
 /// repaint that reaches it (spec-0080 §4.2).
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Ground {
     map: crate::compiler::horizon::BiomeMap,
     /// Every `set-atmosphere` with a resolvable volume, by effect address.
@@ -374,7 +375,7 @@ impl Ground {
 
 /// A place in the quest DAG an effect root has: an objective's completion
 /// bundle or a quest's.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Pos {
     Objective { quest: String, objective: String },
     QuestComplete { quest: String },
@@ -392,7 +393,7 @@ impl Pos {
 type FireKey = (u64, usize);
 
 /// One cut of the delve's clock.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Cut {
     Time(WorldTime),
     Weather(WorldWeather),
@@ -403,7 +404,7 @@ enum Cut {
 
 /// One DAG-placed bundle: every cut in it that fires at a known offset, and
 /// every beat in it, each with its fire key.
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Bundle {
     cuts: Vec<(FireKey, Cut)>,
     /// `(fire key, effect address)` for every effect in the bundle's timeline.
@@ -411,7 +412,7 @@ struct Bundle {
 }
 
 /// Where a body enters the fight.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Beat {
     /// An effect in a DAG-placed bundle, at its fire key.
     Placed(Pos, FireKey),
@@ -421,7 +422,7 @@ pub(crate) enum Beat {
 }
 
 /// The states a delve's clock can be in, as two independent sets.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Sky {
     pub(crate) times: Vec<WorldTime>,
     pub(crate) weathers: Vec<WorldWeather>,
@@ -444,6 +445,7 @@ impl Sky {
 /// The delve's clock over the quest DAG (module docs, §3). Shared with
 /// [`crate::compiler::engage`] (`DW0920`): one reading of which states a body
 /// can stand in between entering a fight and leaving it.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Clock {
     declared: (WorldTime, WorldWeather),
     bundles: BTreeMap<Pos, Bundle>,

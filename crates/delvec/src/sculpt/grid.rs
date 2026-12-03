@@ -98,6 +98,7 @@ impl SubGrid {
 /// The weathering field: a coarse lattice of seeded values, smoothed once and
 /// scaled to `amplitude` at one standard deviation, read by trilinear
 /// interpolation.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Noise {
     cell: f64,
     dims: [usize; 3],
@@ -504,6 +505,7 @@ fn distance(s: &Solid, p: [f64; 3]) -> f64 {
 }
 
 /// A shelf's path, read as a walkway.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Shelf<'a> {
     path: &'a [[f64; 3]],
     half: f64,

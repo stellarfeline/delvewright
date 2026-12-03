@@ -33,7 +33,7 @@ use serde_json::Value;
 use crate::compiler::plan::Step;
 
 /// What an item or an effect does to the body the reach graph flies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Kind {
     /// A movement the graph does not fly.
     Unmodelled,
@@ -42,7 +42,7 @@ enum Kind {
 }
 
 /// One item or effect a body may hold that changes how it moves.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MovementItem {
     /// The item or effect, as written.
     pub item: String,
@@ -59,7 +59,7 @@ pub struct MovementItem {
 }
 
 /// Every item and effect the campaign gives, read for how it moves a body.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MovementItems {
     /// Items and effects read.
     pub examined: usize,

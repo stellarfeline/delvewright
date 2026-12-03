@@ -142,7 +142,7 @@ pub const MAX_WORLDS: usize = 512;
 
 /// A flag produced by some effect, plus the conjunction of flag gates on the
 /// effect chain that produces it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct GatedFlag {
     flag: String,
     requires: Vec<String>,
@@ -175,7 +175,7 @@ fn default_credit(g: &GatedFlag) -> bool {
 }
 
 /// One dialogue option, flattened.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct OptModel {
     /// Flat 1-based index over `(node, option)` in declaration order — the same
     /// enumeration `plan::OptionPlan::n` uses, so the two agree by construction.
@@ -189,7 +189,7 @@ struct OptModel {
 }
 
 /// One NPC's dialogue tree, flattened.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct TreeModel {
     npc: String,
     root: String,
@@ -206,7 +206,7 @@ struct TreeModel {
 /// these is reachable, and the flags its options set are producible. That is
 /// the whole point of the ledger (spec-0020) — an NPC's right-click being a
 /// different scene per quest.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct CastRoot {
     /// The quest whose ledger declares it: the root is live only once this
     /// quest has begun.
@@ -220,14 +220,14 @@ struct CastRoot {
 }
 
 /// One XOR alternative of a [`ChoiceGroup`]: a flag-setting option.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Alt {
     n: usize,
     flags: Vec<String>,
 }
 
 /// A dialogue node whose options set conflicting flags — a branch point.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct ChoiceGroup {
     alts: Vec<Alt>,
 }
@@ -253,7 +253,7 @@ struct Solution {
 
 /// **Why a step cannot be completed now**: the first conjunct of the
 /// replay's per-step test ([`Walk::blocked`]) that fails.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Blocked {
     /// Its quest does not exist.
     NoQuest,
@@ -347,7 +347,7 @@ pub struct StepReads {
 }
 
 /// One objective on the exported critical path.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PathStep {
     /// The stage-5 quest the objective belongs to.
     pub quest: String,
@@ -360,7 +360,7 @@ pub struct PathStep {
 
 /// A single branch-consistent playthrough: the quests that complete in the
 /// chosen world, and their objectives in a legal order.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Playthrough {
     /// Completing quests in `depends_on` topological order.
     pub quests: Vec<String>,
@@ -391,7 +391,7 @@ impl Playthrough {
 }
 
 /// A story world's run, as a playthrough carries it (spec-0108 §4.1, §4.3).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StoryCtx {
     /// The elective acts the world performs, by id.
     pub performs: BTreeSet<String>,
@@ -449,7 +449,7 @@ impl StoryCtx {
 
 /// A dialogue option a story world's path takes that completes no objective
 /// (a `talk-to` step with no objective of its own).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct PathChoice {
     /// The NPC whose tree holds the option.
     pub npc: String,
@@ -462,7 +462,7 @@ pub struct PathChoice {
 /// The evolving state of one playthrough replay: which flags are set, which
 /// objectives/quests are done, which quests are active, and what each declared
 /// datum holds.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct ReplayState {
     flags: BTreeSet<String>,
     done_obj: BTreeSet<String>,
@@ -509,7 +509,7 @@ struct ReplayState {
 }
 
 /// What a final scene read when it began to fire (spec-0108 §4.2).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SceneState {
     /// The flags held.
     pub flags: BTreeSet<String>,
@@ -526,7 +526,7 @@ pub struct SceneState {
 /// that runs when somebody dies, or a stake a death forfeits. The conservative
 /// direction is the only sound one here: a comparison against an undatable
 /// value is never refused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Datum {
     /// The walk knows this value exactly.
     Known(i64),
@@ -568,7 +568,7 @@ impl Datum {
 
 /// One write a replay applied to a datum: which beat performed it, what it did,
 /// and what the datum held afterwards.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct StateWriteRecord {
     /// The beat whose bundle carried the write.
     beat: Beat,
@@ -586,7 +586,7 @@ struct StateWriteRecord {
 /// where every write the walk applied is forced, by the campaign's own `after`
 /// and `quest-complete` chains, to happen before the gate that reads it. See
 /// [`Flow::forced_before`].
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 enum Beat {
     /// A quest's `on_objective_complete[<objective>]` bundle.
     Objective(String),
@@ -657,7 +657,7 @@ impl DivisionFailure {
 
 /// One flag the exported path reads that only an ambient act produces, and
 /// the act the path performs to produce it ([`Flow::act_debts`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ActDebt {
     /// Index into [`Playthrough::steps`] of the first step that reads the flag
     /// (for a chain, the flag the chain's last payment pays).
@@ -715,7 +715,7 @@ pub struct JournalStep {
 /// One play order under construction ([`Flow::walk`]): the replay state
 /// machine, advanced one chosen step at a time. Cloning it is how a caller
 /// looks one step ahead.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Walk<'f, 'a> {
     flow: &'f Flow<'a>,
     st: ReplayState,
@@ -1223,7 +1223,7 @@ impl Walk<'_, '_> {
 }
 
 /// The dialogue a player can read at one walk state ([`Walk::dialogue_on_screen`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DialogueOnScreen {
     /// `(npc, node id)` of every node whose text a right-click can bring up.
     pub nodes: BTreeSet<(String, String)>,
@@ -1399,6 +1399,7 @@ impl StateWalk {
 // ---------------------------------------------------------------------------
 
 /// The branch/flag flow model of a campaign.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Flow<'a> {
     c: &'a Campaign,
     groups: Vec<ChoiceGroup>,

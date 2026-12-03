@@ -35,7 +35,7 @@ const HORIZ: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
 /// to the cell it leaves from, and the block it climbs. What the waypoint
 /// export carries per leg, so the harness drives the climb the compiler proved
 /// rather than discovering one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ClimbRun {
     /// The route cell the body is in just before it takes hold: where it
     /// stands (or holds) before the first climb move.

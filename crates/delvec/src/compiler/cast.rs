@@ -261,7 +261,7 @@ pub fn selects(
 
 /// Where the ledger stations one NPC at one beat, once a branch's flags are
 /// known.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Station<'a> {
     /// On stage at this mark: the anchor and the offset from it (spec-0066).
     At(&'a str, [i32; 3]),

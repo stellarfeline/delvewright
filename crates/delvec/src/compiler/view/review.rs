@@ -31,7 +31,7 @@ use crate::compiler::view::world::{EntityRecord, Ground, Nbt, WorldInput, Writte
 /// **A configuration's clock** (spec-0112 §7.6): the latest forced `set-time`
 /// and `set-weather` whose step is a causal ancestor of the arrival, else the
 /// world's declared `time` and `weather`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Clock {
     pub time: WorldTime,
     /// Whether `time` is the world's own (`Sky`) or a cut's (`Cut`).
@@ -122,6 +122,7 @@ impl Clock {
 }
 
 /// One world a review frame stands in.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct FrameWorld {
     /// [`AT_LOAD`], or `after-<step>`.
     pub key: String,
@@ -143,6 +144,7 @@ pub struct FrameWorld {
 /// (`0..=critical_path.len()`) the index of its world and its own
 /// configuration — the one the proofs ask of a frame standing there, which
 /// may hold a write no world lays (an unforced fill).
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct FrameWorlds {
     pub worlds: Vec<FrameWorld>,
     pub per_arrival: Vec<usize>,
@@ -154,6 +156,7 @@ pub struct FrameWorlds {
 }
 
 /// One walked leg's world: the configuration the route proof walks it under.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct LegWorld {
     pub from: usize,
     pub to: usize,
@@ -791,6 +794,7 @@ pub fn frame_row(
 }
 
 /// What [`write_review`] made: the binding lines it owes the build's output.
+#[derive(serde::Serialize)]
 pub struct Review {
     pub lines: Vec<String>,
 }

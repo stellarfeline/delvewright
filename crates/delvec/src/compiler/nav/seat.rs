@@ -37,7 +37,7 @@ type SeatKey = (usize, i32, [i32; 3]);
 /// What a [`World`] knows about putting a body down: the cells whose block
 /// hurts a body, and each checkpoint's seat once derived
 /// ([`World::with_rest_seats`]).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Seating {
     /// Cells holding a block that hurts a body that meets it.
     pub(in crate::compiler::nav) hurting: CellSet,

@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use crate::compiler::view::world::{EntityRecord, Nbt};
 
 /// When a row's command runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Firing {
     /// In `setup_finish`, before any beat.
     Setup,
@@ -38,7 +38,7 @@ pub enum Firing {
 }
 
 /// What a row places.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum PlacedObject {
     /// `setblock <x> <y> <z> <state>`.
     Block { cell: [i32; 3], state: String },
@@ -64,7 +64,7 @@ pub enum PlacedObject {
 }
 
 /// One row of the ledger.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Placed {
     pub fired: Firing,
     pub object: PlacedObject,
@@ -386,7 +386,7 @@ fn as_the_server_holds(kind: &str, p: [f64; 3], yaw: f32, c: &mut Nbt) -> ([f64;
 }
 
 /// The whole ledger of a build, in emission order.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Ledger {
     pub rows: Vec<Placed>,
 }

@@ -51,14 +51,14 @@ struct Timeline {
     tracks: BTreeMap<String, Track>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, serde::Serialize)]
 struct Track {
     #[serde(default)]
     ease: Option<serde_json::Value>,
     keyframes: Vec<Keyframe>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, serde::Serialize)]
 struct Keyframe {
     ticks: i64,
     value: serde_json::Value,
@@ -306,7 +306,7 @@ pub fn moon_period_ticks() -> i64 {
 /// **A body in the sky**: the sun or the moon. The moon stands exactly opposite
 /// the sun (`moon_angle` is `sun_angle` + 180), so the two are one position seen
 /// from two sides.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Body {
     Sun,
     Moon,
@@ -328,6 +328,7 @@ impl Body {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "kebab-case")]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Position {
     /// The disc's centre on the eastern horizon.
     Rising,
@@ -424,7 +425,7 @@ pub fn moon_up(daytime: i64) -> bool {
 /// phase of day 0). Written in a document as the pinned game's own name,
 /// kebab-cased; the names are DATA, read from the vendored `moon.json`, never an
 /// enum this engine authors (spec-0039: vanilla registry values are data).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct MoonPhase(u8);
 
 impl MoonPhase {
@@ -645,7 +646,7 @@ impl JsonSchema for Daytime {
 
 /// **The clock one time value sets**: `dayTime` split the way the game's two
 /// read-backs split it. Two time values are equal when their clocks are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Clock {
     /// `time query day`: `dayTime / 24000`.
     pub day: i64,

@@ -406,7 +406,7 @@ pub struct PanoramaOptions {
 }
 
 /// What a panorama frames.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Subject {
     /// The placed areas: the layout AABB.
     #[default]
@@ -440,11 +440,11 @@ impl Subject {
 /// The anchors a build resolved, from `creator-datapack/layout.json`: full name →
 /// world cell.
 pub fn resolved_anchors(layout_json: &[u8]) -> Result<Vec<(String, [i32; 3])>, Diagnostic> {
-    #[derive(serde::Deserialize)]
+    #[derive(serde::Deserialize, serde::Serialize)]
     struct Layout {
         anchors: Vec<Anchor>,
     }
-    #[derive(serde::Deserialize)]
+    #[derive(serde::Deserialize, serde::Serialize)]
     struct Anchor {
         id: String,
         pos: [i32; 3],

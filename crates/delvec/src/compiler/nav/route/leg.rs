@@ -363,7 +363,7 @@ pub(in crate::compiler::nav) fn stand_cells(
 
 /// **A body's box**, in world coordinates: what an eye must see and reach to
 /// act on the body (spec-0111 §5.2).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct BodyBox {
     /// The box's low corner.
     pub lo: [f64; 3],

@@ -76,7 +76,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// There is no `Default` and no constructor that leaves it unsaid — a new
 /// code cannot be added without answering.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
 pub enum ExitTier {
     /// Exit 2: the content is the defect, not the build.
     Analysis,
@@ -104,7 +104,7 @@ impl ExitTier {
 /// properties, and they travel with it to every site that raises it. Every
 /// rule applies to every document the engine accepts (ADR-0024): there is one
 /// `dsl_version`, so a code carries nothing about when it starts binding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
 pub struct DwCode {
     id: &'static str,
     tier: ExitTier,
@@ -276,7 +276,7 @@ impl Diagnostic {
 ///
 /// A `Claim` names its claim ([`Claim`]); a `Report` names the intent
 /// ([`Intent`]) whose declaration makes it refuse, or `Intent::None`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
 pub enum Kind {
     /// An input that is malformed, unresolved, unknown, unbuildable or unlicensed.
     Validity,
@@ -360,7 +360,7 @@ impl Serialize for Kind {
 /// **The claim a `Claim` code rests on**: one of ADR-0041 §1's ten, or
 /// `Declared` for an intent a field of a document states (a `lighting`
 /// declaration, `"watch": "none"`, `learned: hidden`, a declared count).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
 pub enum Claim {
     /// A place the story needs can be reached.
     Reachable,
@@ -409,7 +409,7 @@ impl Claim {
 /// creator can want held, in a phrase; a campaign that declares one turns every
 /// `Report` code naming it into a refusal. `None` is the report no intent can
 /// make refuse. An intent has at least one code, and none spans two families.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
 pub enum Intent {
     /// The report no declaration can turn into a refusal.
     None,
@@ -734,7 +734,7 @@ pub static DECLARED: [Declared];
 
 /// One registered declaration: the code, the constant that names it, and the
 /// properties the code carries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct Declared {
     /// The code string (`DW0944`).
     pub code: &'static str,

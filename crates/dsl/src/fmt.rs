@@ -64,7 +64,7 @@ pub const INDENT: usize = 2;
 /// `i64`/`u64`/`f64` and loses the literal the author wrote, which is precisely
 /// the byte the "no semantic change ever" constraint says must survive. It also
 /// silently accepts duplicate object keys.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Node {
     Null,
     Bool(bool),
