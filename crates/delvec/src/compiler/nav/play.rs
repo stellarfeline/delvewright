@@ -340,6 +340,10 @@ impl Prover<'_> {
                 StepKind::Go => {
                     let to = s.to.as_deref().unwrap_or_default();
                     let cell = match body.aboard {
+                        // A granted `go` puts the body there by command
+                        // (spec-0147 §2.4): a carry, with no walked leg into
+                        // it (spec-0150 §3), so none is judged or exported.
+                        None if s.granted => self.go_stance(leg, body.cell, to, &words)?,
                         None => {
                             let cell = self.go_stance(leg, body.cell, to, &words)?;
                             self.walk(self.world, body, cell, &words)?;
@@ -351,7 +355,9 @@ impl Prover<'_> {
                             cell
                         }
                     };
-                    perf.legs += 1;
+                    if !s.granted {
+                        perf.legs += 1;
+                    }
                     r.stand = Some(cell);
                     body.cell = cell;
                     body.from_step = self.at;
@@ -452,10 +458,16 @@ impl Prover<'_> {
                             let walk = leg.walk_region(&[body.cell]);
                             let c = click::stance(&scene, &target, input, &walk, body.cell)
                                 .map_err(|no| self.refuse(&words, &target, no.tried))?;
-                            self.walk(self.world, body, c.stance, &words)?;
-                            perf.legs += 1;
-                            body.cell = c.stance;
-                            body.from_step = self.at;
+                            // A granted act is applied where the body stands
+                            // (its `yields` given, spec-0147 §2.4): the body is
+                            // walked to no stance for it, and no leg is
+                            // exported (spec-0150 §3).
+                            if !s.granted {
+                                self.walk(self.world, body, c.stance, &words)?;
+                                perf.legs += 1;
+                                body.cell = c.stance;
+                                body.from_step = self.at;
+                            }
                             aim = Some(c.aim);
                             eye = Some(Eye::Foot(c.stance));
                             c.stance

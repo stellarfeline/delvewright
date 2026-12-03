@@ -290,7 +290,8 @@ fn paths(out: &Path) -> Vec<(String, Value, Option<Value>)> {
 
 /// **Every stance is a waypoint leg's destination, in path order** (spec-0150
 /// §3): walking the path's `perform` steps, each input's `stand` that is not
-/// where the body already is, and is not made aboard or reached by a carry,
+/// where the body already is, and is not made aboard, granted or reached by a
+/// carry,
 /// is the last waypoint of the next leg of `waypoints` not yet consumed. The
 /// count of stances held and of stances a carry reaches, returned.
 pub fn stances_are_leg_ends(path: &Value, waypoints: &Value) -> Result<(usize, usize), String> {
@@ -334,6 +335,16 @@ pub fn stances_are_leg_ends(path: &Value, waypoints: &Value) -> Result<(usize, u
             };
             if input.get("aboard").is_some() && input["do"] != "mount" {
                 here = Some(stand);
+                continue;
+            }
+            // A granted `go` puts the body at its stance by command, a carry
+            // with no walked leg into it; a granted act is applied where the
+            // body stands and moves it nowhere.
+            if input["granted"] == true {
+                if input["do"] == "go" && here != Some(stand) {
+                    carried += 1;
+                    here = Some(stand);
+                }
                 continue;
             }
             if here == Some(stand) || aboard {

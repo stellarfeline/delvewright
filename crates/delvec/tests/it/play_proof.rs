@@ -292,6 +292,53 @@ fn a_play_is_proven_where_it_is_performed() {
 
 /// **The build is deterministic in the premise**: two builds of one campaign
 /// write one record, byte for byte.
+/// **A granted `go` is a carry** (spec-0147 §2.4, spec-0150 §3): the bot
+/// puts the body at its stance by command and walks no leg into it, so the
+/// waypoint export holds none. The live gallery walk of the closing round:
+/// the spark's granted walk to the yard's lane was exported as a walked leg
+/// the bot never walked, so every leg after it was out of step, and the walk
+/// into the works found no proven leg and stuck at its fence gate (red
+/// before: the bot's walk could only turn red). A granted act moves the body
+/// nowhere and has no leg either.
+#[test]
+fn a_granted_go_has_no_walked_leg_into_it() {
+    let mut play = the_play();
+    play["steps"][0]["granted"] = json!(true);
+    let dir = campaign("granted-go", play, CLAUSE, |_| {});
+    let b = built(&dir);
+    assert!(b.ok, "the build refused: {:#?}\n{}", b.diags, b.text);
+    let wp: Value = serde_json::from_slice(
+        &std::fs::read(
+            dir.with_extension("out")
+                .join("validation/critical-path-waypoints.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let step = b.path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["of"]["play"].is_string())
+        .unwrap_or_else(|| panic!("no play step: {}", b.path));
+    let go = &step["steps"][0];
+    assert_eq!(go["do"], "go");
+    assert_eq!(go["granted"], true);
+    // A leg into the stance from anywhere else is a walk the bot never makes.
+    let into: Vec<&Value> = wp["legs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["to"] == go["stand"] && l["from"] != go["stand"])
+        .collect();
+    println!("granted go at {}; legs {}", go["stand"], wp["legs"]);
+    assert!(
+        into.is_empty(),
+        "a walked leg ends at the granted go's stance {}: {into:?}",
+        go["stand"]
+    );
+}
+
 #[test]
 fn two_builds_name_one_premise() {
     let a = green("twice-a", the_play(), CLAUSE, |_| {});

@@ -3973,7 +3973,9 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   thinned to sparse waypoints (`from`/`to` = the `critical-path.json` step
   positions; at format 23 every stance a `perform` step walks to ends a leg, in
   path order (spec-0150 §3, `nav::exported_legs`): a play's legs as its proof
-  routed them in place of the path's leg it replaces, each marked crouched or
+  routed them in place of the path's leg it replaces (none into a granted
+  `go`'s stance, where the bot puts the body by command, and none for a
+  granted act, which moves the body nowhere), each marked crouched or
   not by the `sneak` the play holds (a crouched leg carries its `stand_ups` as
   any sneak leg does); a press made from another cell than the end of its leg,
   and a lapse waited short of it, with the leg into it and the leg out of it
