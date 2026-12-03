@@ -118,6 +118,9 @@ pub struct Input {
     /// An act: the blocks its ray crosses whose outline is not their cell
     /// ([`Ctx::crosses`]).
     pub crosses: Option<Value>,
+    /// A `go` that is a carry's landing: a position of the path with no
+    /// walked leg into it (spec-0150 §3, §5's `ride` row).
+    pub landing: bool,
 }
 
 impl Input {
@@ -191,6 +194,7 @@ impl Input {
         put("vehicle_kind", self.vehicle_kind.map(|k| json!(k)));
         put("body", self.body.as_ref().map(|c| json!(c)));
         put("crosses", self.crosses.clone());
+        put("landing", self.landing.then(|| json!(true)));
         Value::Object(m)
     }
 }
@@ -1530,7 +1534,10 @@ pub fn restate(
                     aboard: Some(vehicle_id.clone()),
                     ..Input::of("dismount")
                 });
-                steps.push(Input::go(*transport));
+                steps.push(Input {
+                    landing: true,
+                    ..Input::go(*transport)
+                });
             }
             Perform::verb("ride", vehicle_id, steps, Vec::new())
         }

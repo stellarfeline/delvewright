@@ -363,6 +363,16 @@ test("a look from a seat is written by the performer: the library sends none whi
   assert.equal(written(foot.packets, "look").filter((p) => p.params["yaw"] !== undefined).length, 0);
 });
 
+test("a carry's landing is stated by the export, never inferred from the input before it", () => {
+  // The live gallery walk: the play's `go` after its dismount walks the leg
+  // its proof judged, and was taken as a landing because a dismount came
+  // before it; its leg was never consumed, and the next walk matched none.
+  assert.equal(parseInput({ do: "go", granted: false, stand: [514, 65, 136], landing: true }, "/p").landing, true);
+  assert.equal(parseInput({ do: "go", granted: false, stand: [517, 66, 142] }, "/p").landing, undefined);
+  assert.throws(() => parseInput({ do: "go", granted: false, stand: [0, 64, 0], landing: false }, "/p"), /only as `true`/);
+  assert.throws(() => parseInput({ do: "wait", granted: false, for: 1, landing: true }, "/p"), /takes no `landing`/);
+});
+
 test("pick: a block in front of a body takes the click", async () => {
   const raw = { do: "use-body", granted: false, stand: [0, 64, 0], target: bodyTarget, aim: [3.5, 64.45, 0.5] };
   const red = await run(rig({ bodies: [pig()], blocks: [[2, 64, 0], [2, 65, 0]] }), raw);

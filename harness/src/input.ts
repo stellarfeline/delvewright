@@ -100,6 +100,8 @@ export interface Input {
   readonly body?: readonly Vec3Tuple[];
   /** An act: the blocks its ray crosses whose outline is not their cell, each with that outline. */
   readonly crosses?: readonly { readonly cell: Vec3Tuple; readonly outline: readonly OutlineBox[] }[];
+  /** A `go` that is a carry's landing: walked to with no leg of its own (§3). */
+  readonly landing?: boolean;
 }
 
 /** The word a step ends in (§1), and the one a step after a failed one is recorded as. */
@@ -146,7 +148,7 @@ export class InputParseError extends Error {
 
 /** The keys each kind takes beyond `do` and `granted`: required, then optional (§3 and spec-0147 §9). */
 export const INPUT_KEYS: Readonly<Record<InputKind, { readonly required: readonly string[]; readonly optional: readonly string[] }>> = {
-  go: { required: ["stand"], optional: ["target", "aboard", "medium", "rate"] },
+  go: { required: ["stand"], optional: ["target", "aboard", "medium", "rate", "landing"] },
   look: { required: ["stand", "target", "aim"], optional: ["aboard"] },
   hold: { required: ["item", "match"], optional: ["aboard"] },
   "use-item": { required: ["item", "match"], optional: ["for", "yields", "facing", "aboard"] },
@@ -333,6 +335,10 @@ export function parseInput(value: unknown, pointer: string): Input {
     const b = o["body"];
     if (!Array.isArray(b) || b.length === 0) throw new InputParseError(`${pointer}/body`, "must be a non-empty list of cells");
     out.body = b.map((c, i) => cellOf(c, `${pointer}/body/${i}`));
+  }
+  if (o["landing"] !== undefined) {
+    if (o["landing"] !== true) throw new InputParseError(`${pointer}/landing`, "is stated only as `true`");
+    out.landing = true;
   }
   if (o["crosses"] !== undefined) {
     const c = o["crosses"];

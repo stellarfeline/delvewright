@@ -243,10 +243,11 @@ export const methods = {
         const prev = step.steps[j - 1];
         const after = step.steps[j + 1];
         plan.label = `${label} — steps/${j} ${input.do}`;
-        // A carry's landing is walked to with no leg of its own (§3); a boat's
-        // rider steps off into its water.
-        plan.legless = prev?.do === "dismount";
-        plan.swims = plan.legless && this.seatKindLeft === "boat";
+        // A carry's landing is walked to with no leg of its own (§3), as the
+        // export states it; a boat's rider steps off into its water. A play's
+        // `go` after its dismount walks the leg its proof judged.
+        plan.legless = input.landing === true;
+        plan.swims = prev?.do === "dismount" && this.seatKindLeft === "boat";
         plan.body = input.do === "go" && after?.do === "mount" ? (after.body ?? []) : [];
         if (input.do === "dismount") this.seatKindLeft = this.seat?.kind;
         const r = await perform(ctx, input, state);
