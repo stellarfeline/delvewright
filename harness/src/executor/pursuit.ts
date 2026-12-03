@@ -4,7 +4,7 @@
 
 import type { Step, Vec3Tuple } from "../critical-path.ts";
 import { nearestIndex } from "../waypoints.ts";
-import { pursuersOf } from "../critical-path.ts";
+import { pursuersOf, stepLabelOf } from "../critical-path.ts";
 import { BotDeathError } from "../death.ts";
 import {
   judgePursuedStep,
@@ -145,7 +145,7 @@ export const methods = {
     step: Step,
     act: () => Promise<void>,
   ): Promise<void> {
-    const label = "objective" in step ? `${step.action} ${step.objective}` : step.action;
+    const label = stepLabelOf(step);
     this.pursuedStep = { index, label, refusals: [] };
     const stagedBefore = this.stagedRemovals.length;
     const readings: PursuitReading[] = [];

@@ -56,6 +56,21 @@ The build stops before a server boots; `check-written-world.py`'s item-entity co
 | `DW1177` | not judged: the state the build proved was not on the server (a `given` term, an item, the body's mode, a target, a cell moving by itself) | the engine's: report it with the row; do not edit the play to get round it |
 | `DW1178` | not judged: the trial did not run as planned (no load, a refused resource, a hang, another instrument, a tree that does not hash to its plan) | rebuild the tree, check Docker and `EULA=TRUE`; a refused resource is your content's, named in the load check |
 
+**A play the bot performed is red** (the run report's `plays` row with `verdict: failed`). Its `finding` names the class, the step as you wrote it, and what was read. By class:
+
+| Class | Symptom | Whose | Do |
+|---|---|---|---|
+| *given* | a `given` term did not hold in front of the play | the engine's | record it in the final report as an engine limit (debug flag); do not edit the play to get round it |
+| *leg* | the body could not walk to the step's stance | the engine's | record it; do not move the play |
+| *target* | what the step acts on is not there | the engine's | record it |
+| *pick* | the click lands on something else first, named | the engine's | record it; do not move the target |
+| *input* | the game did not take the step as written: the hand, the seat, the sneak, the drop | the engine's | record it |
+| *yield* | a step's `yields` was not in the body's hands after it | the campaign's | make the content leave the stack, or state the `yields` it leaves |
+| *outcome* | every step was made and the `then` did not come true in its window; the steps that ended received or sent are named | the campaign's | make the content answer those inputs; restate the steps as a player makes them; raise `within` |
+| *refused* | the server refused a granted step's command, or the step is one the bot does not make (a sneak in the saddle) | the toolchain's, or the play's for a sneak in the saddle | write the `dismount`, or release the sneak before the `mount`; otherwise record it |
+
+A *yield* or *outcome* red on a tried premise means the play held for the trial's test body and not for a client after walking there. A failed engine verb (a `perform` step of a reach, a press, a trigger, a lapse, a `when`, a ride or a gather) is the engine's whatever its class: record it. None of these is a question for the user.
+
 **A bot step times out with "objective … did not complete".** Read the rest of that line before touching the campaign. The bot reports the server's own answer to the `/trigger` it sent: *the server ANSWERED …* means the trigger reached the delve and a datapack guard consumed it — a re-used world whose scoreboard already carries the objective does exactly this, so run `fresh-volumes.sh --project <id>` and re-run before believing the content is at fault. *The server never answered …* means the command never got there and the failure is the harness's, not the delve's.
 
 **`failed to read dockerfile: open Dockerfile.delve`.** The build tree is outside the engine's `validation/`, on the one path that resolves the Dockerfile against the tree: a bare `docker compose` on the `play` or `playtest` profile with no `DELVE_DOCKERFILE` exported. `packtest-run.sh`, `bot-run.sh` and `branch-runs.sh` pass an absolute path and never raise it. Source `.out/env.sh`, which exports `DELVE_OUTPUT` and `DELVE_DOCKERFILE` together — see step 8.

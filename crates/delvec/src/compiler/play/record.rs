@@ -345,14 +345,15 @@ pub fn ledger(
     (doc, hashes)
 }
 
-/// **The `play` step of an exported path** (spec-0147 §9) for one
-/// performance: the play, its hash, what it is for, its `given` as scoreboard
-/// terms, `within`, where the party goes on from, each step resolved, its
-/// `then`, and the grant — the engine's own function for what it is for,
-/// between the terms it changes. `repeat` is set for a performance of a
-/// trigger the path has already granted once: the trigger's fired term holds
-/// before as after.
-pub fn step_json(plan: &Plan, p: &Performance, hash: &str, repeat: bool) -> Value {
+/// **The `perform` step of an exported path for one performance of a play**
+/// (spec-0150 §3, §4): the play, its hash and what it is for; its `given` as
+/// scoreboard terms; each step as the input the performer makes, every
+/// stance, target, point and stack resolved; and the `then` as the one
+/// oracle the play passes on — the term the engine keeps the condition by,
+/// within `within` ticks. Nothing grants the play: it has no `grant` and no
+/// `transport`.
+pub fn step_json(plan: &Plan, p: &Performance, hash: &str) -> Value {
+    use crate::compiler::plan::perform::{BodyAt, Input, Of, Perform, term_json};
     let c = plan.campaign;
     let play = c
         .quests
@@ -361,100 +362,108 @@ pub fn step_json(plan: &Plan, p: &Performance, hash: &str, repeat: bool) -> Valu
         .iter()
         .find(|x| x.id.as_str() == p.play)
         .expect("a performed play is declared");
-    let term = |t: &plan::GateTerm| {
-        json!({
-            "objective": t.objective, "holder": t.holder(),
-            "min": t.min, "max": t.max, "negate": t.negate,
-        })
-    };
     let given: Vec<Value> = play
         .given
         .as_ref()
         .map(|g| plan::gate_terms_of(c, g.gate()))
         .unwrap_or_default()
         .iter()
-        .map(term)
+        .map(term_json)
         .collect();
-    let (function, before, after) = match &p.owed {
-        Owed::Objective(o) => {
-            let t = |negate: bool| plan::GateTerm {
-                objective: plan::obj_score(o),
-                party: true,
-                min: Some(1),
-                max: Some(1),
-                negate,
-            };
-            (
-                format!("{}:complete_o_{}", plan.namespace, plan::safe_local(o)),
-                vec![term(&t(true))],
-                vec![term(&t(false))],
-            )
-        }
-        Owed::Trigger(id) => {
-            let t = |negate: bool| {
-                json!({
-                    "objective": "dw.sys",
-                    "holder": format!("#trig_{}", plan::safe_local(id)),
-                    "min": 1, "max": 1, "negate": negate,
-                })
-            };
-            (
-                format!("{}:when_{}", plan.namespace, plan::safe_local(id)),
-                vec![t(!repeat)],
-                vec![t(false)],
-            )
-        }
-    };
-    let steps: Vec<Value> = play
+    let thousandth = |v: [i64; 3]| v.map(|x| x as f64 / 1000.0);
+    let steps: Vec<Input> = play
         .steps
         .iter()
         .zip(&p.steps)
         .map(|(s, r)| {
-            let mut v = serde_json::Map::new();
-            v.insert("do".into(), json!(s.kind.tag()));
-            if let Some(c) = r.stand {
-                v.insert("stand".into(), json!(c));
+            let mut i = Input::of(s.kind.tag());
+            i.granted = s.granted;
+            i.stand = r.stand;
+            i.target = r.target.as_ref().map(|t| match (t, &r.body) {
+                (super::Aimed::Body(sel), Some((kind, lo, hi))) => BodyAt {
+                    selector: sel.clone(),
+                    kind: kind.clone(),
+                    bx: crate::compiler::nav::BodyBox {
+                        lo: thousandth(*lo),
+                        hi: thousandth(*hi),
+                    },
+                }
+                .to_json(),
+                _ => {
+                    let mut v = t.to_json();
+                    if !r.outline.is_empty() {
+                        v["outline"] = Value::Array(
+                            r.outline
+                                .iter()
+                                .map(|(lo, hi)| json!({ "lo": thousandth(*lo), "hi": thousandth(*hi) }))
+                                .collect(),
+                        );
+                    }
+                    v
+                }
+            });
+            if let Some(item) = s.item.as_deref().or(s.with.as_deref()) {
+                i = i.with_item(item);
             }
-            if let Some(t) = &r.target {
-                v.insert("target".into(), t.to_json());
+            i.ticks = s.hold_for.or(s.ticks);
+            i.aboard = r.aboard.clone();
+            i.held = s.held;
+            i.all = s.all;
+            i.yields = s.yields.as_ref().map(|y| {
+                json!({
+                    "item": delvewright_dsl::ns_item(&y.item),
+                    "count": y.count,
+                    "give": crate::compiler::trial::pack::give_arg(y),
+                })
+            });
+            // An eye inside a body's box picks it where it aims: the proven
+            // aim is the point.
+            if r.lands.is_none() {
+                i.aim = r.aim.map(thousandth);
             }
-            if let Some(i) = s.item.as_deref().or(s.with.as_deref()) {
-                v.insert("item".into(), json!(delvewright_dsl::ns_item(i)));
+            if let Some((point, face)) = r.lands {
+                i.aim = Some(thousandth(point));
+                if matches!(
+                    r.target,
+                    Some(super::Aimed::Cell(_) | super::Aimed::Area { .. })
+                ) && s.kind != delvewright_dsl::StepKind::Look
+                {
+                    i.face = Some(face);
+                }
             }
-            if let Some(f) = s.hold_for.or(s.ticks) {
-                v.insert("for".into(), json!(f));
+            if !r.medium.is_empty() {
+                i.medium = Some(r.medium.clone());
+                i.rate = plan
+                    .vehicles
+                    .iter()
+                    .find(|v| Some(&v.id) == r.aboard.as_ref())
+                    .map(|v| v.rate());
             }
-            if let Some(a) = &r.aboard {
-                v.insert("aboard".into(), json!(a));
+            if s.kind == delvewright_dsl::StepKind::Mount {
+                let v = plan
+                    .vehicles
+                    .iter()
+                    .find(|v| Some(&v.id) == r.aboard.as_ref() && v.body == 0);
+                i.vehicle_kind = v.map(|v| v.kind.token());
+                i.body = v.map(|v| v.body_cells().into_iter().collect());
             }
-            if let Some(h) = s.held {
-                v.insert("held".into(), json!(h));
-            }
-            if let Some(a) = s.all {
-                v.insert("all".into(), json!(a));
-            }
-            v.insert("granted".into(), json!(s.granted));
-            if let Some(y) = &s.yields {
-                v.insert(
-                    "yields".into(),
-                    serde_json::to_value(y).expect("a stack serializes"),
-                );
-            }
-            Value::Object(v)
+            i
         })
         .collect();
-    json!({
-        "action": "play",
-        "play": p.play,
-        "premise": hash,
-        "for": owed_json(&p.owed),
-        "given": given,
-        "within": play.within,
-        "transport": p.transport,
-        "steps": steps,
-        "then": { "condition": play.then.condition.as_str() },
-        "grant": { "function": function, "before": before, "after": after },
-    })
+    let then = plan::condition_term(c, play.then.condition.as_str());
+    let mut perform = Perform {
+        of: Of::Play {
+            play: p.play.clone(),
+            premise: hash.to_string(),
+            owed: owed_json(&p.owed),
+        },
+        given,
+        steps,
+        passes: vec![json!({ "holds": [term_json(&then)], "within": play.within })],
+        tries: 1,
+    };
+    perform.fill_facing_only();
+    perform.to_json()
 }
 
 /// **Fill every play slot of an exported path** (`path`, the parsed file):

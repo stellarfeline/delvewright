@@ -48,7 +48,6 @@ import { methods as connectionMethods } from "./executor/connection.ts";
 import { methods as chatMethods } from "./executor/chat.ts";
 import { methods as objectiveMethods } from "./executor/objective.ts";
 import { methods as triggerMethods } from "./executor/trigger.ts";
-import { methods as interactMethods } from "./executor/interact.ts";
 import { methods as classMethods } from "./executor/class.ts";
 import { methods as talkMethods } from "./executor/talk.ts";
 import { methods as walkMethods } from "./executor/walk.ts";
@@ -60,10 +59,10 @@ import { methods as transportMethods } from "./executor/transport.ts";
 import { methods as loopMethods } from "./executor/loop.ts";
 import { methods as mockMethods } from "./executor/mock.ts";
 import { methods as censusMethods } from "./executor/census.ts";
-import { methods as expireMethods } from "./executor/expire.ts";
-import { methods as whenMethods } from "./executor/when.ts";
-import { methods as playMethods } from "./executor/play.ts";
-import { DRIVE_HELD_BUDGET_MS, methods as rideMethods, type Aboard, type RideRecord } from "./executor/ride.ts";
+import { DRIVE_HELD_BUDGET_MS, type Seat } from "./executor/aboard.ts";
+import { methods as performStepMethods, type Aboard } from "./executor/perform-step.ts";
+import type { PerformerState } from "./input.ts";
+import type { PerformRecord } from "./performance.ts";
 import { methods as sustainMethods } from "./executor/sustain.ts";
 import { methods as deathMethods } from "./executor/death.ts";
 import { methods as pulseMethods } from "./executor/pulse.ts";
@@ -147,19 +146,23 @@ export class MineflayerExecutor implements StepExecutor {
    * {@link completedObjectives}.
    */
   readonly expiredObjectives = new Map<string, number>();
-  /** Every expire step's wait, for the run report. */
-  readonly expireWaits: { objective: string; waitedMs: number; passed: boolean }[] = [];
-  /** Every ride step's verdicts, for the run report (spec-0135 §6). */
-  readonly rides: RideRecord[] = [];
-  /** Set by a boat's ride step for its walk off the hull: that one walk
-   * admits liquid (spec-0135 §6). */
+  /** Every `perform` step's record, in path order (spec-0150 §6). */
+  readonly performRecords: PerformRecord[] = [];
+  /** The sneak, the seat and the sequence the performer holds across the run (spec-0150 §2). */
+  performer: PerformerState | undefined;
+  /** The seat the inputs made aboard hold between performs (spec-0150 §2). */
+  seat: Seat | undefined;
+  /** The kind of the vehicle the last dismount left: a boat's rider steps off into water. */
+  seatKindLeft: string | undefined;
+  /** The marker count a play took of the trigger it is for, owed to the step that waits on it (spec-0150 §4). */
+  readonly owedArrivals = new Map<string, number>();
+  /** How a walk's leg is keyed to its goal: by `to`, or, for a perform step's stance, by the last waypoint. */
+  walkLegBy: "to" | "end" = "to";
+  /** Set for a carry's landing walk off a boat's hull: that one walk admits liquid (spec-0135 §6). */
   landingSwims = false;
-  /** Set by a ride step for its walk to the boarding cell: the cells the
-   * vehicle's body stands in, walled for that one walk (spec-0135 §6). */
+  /** Set for the walk to a vehicle's boarding cell: the cells its body stands in, walled for that walk. */
   rideBody: readonly Vec3Tuple[] = [];
-  /** Set by a ride step that stays aboard (spec-0135 §5): the vehicle the bot
-   * sits in, and the height its ride was reported at. The next act is done
-   * from the seat; the next ride on it goes on without boarding. */
+  /** The vehicle the bot sits in between performs (spec-0135 §5): the next act is done from the seat. */
   aboard: Aboard | undefined = undefined;
   /** Undoes the forced looks a seat holds ({@link holdLooksForced}). */
   releaseSeatLooks: (() => void) | undefined = undefined;
@@ -209,16 +212,6 @@ export class MineflayerExecutor implements StepExecutor {
    */
   readonly markerArrivals = new Map<string, number>();
   /**
-   * How many of each trigger's marker arrivals a granted play already caused
-   * (spec-0147 §9), until the `when` step that waits on the trigger counts them
-   * as its own.
-   */
-  readonly grantedArrivals = new Map<string, number>();
-  /** Every play this run was granted whole (spec-0147 §9), in path order. */
-  playResults: import("./play.ts").PlayResult[] = [];
-  /** How many times each trigger step has been performed this run. */
-  readonly triggerPerformances = new Map<string, number>();
-  /**
    * The step index at which the campaign-completion marker arrived, if it has.
    * Endgame discipline: campaign completion belongs to the LAST objective step; its
    * arrival any earlier means the path is incoherent (a branch completed the
@@ -236,8 +229,6 @@ export class MineflayerExecutor implements StepExecutor {
   censusResults: import("./census.ts").CensusResult[] = [];
   /** What the running step owes at its stance (its census), until the act reaches it. */
   stanceDue: (() => Promise<void>) | undefined = undefined;
-  /** spec-0134 §2: every shot that landed, with the arrows it spent. */
-  shotsLoosed: { trigger: string; arrows: number }[] = [];
   /** The step index currently executing, for marker attribution. */
   currentStep = -1;
   /**
@@ -753,7 +744,6 @@ type Methods = typeof connectionMethods &
   typeof chatMethods &
   typeof objectiveMethods &
   typeof triggerMethods &
-  typeof interactMethods &
   typeof classMethods &
   typeof talkMethods &
   typeof walkMethods &
@@ -765,9 +755,7 @@ type Methods = typeof connectionMethods &
   typeof loopMethods &
   typeof mockMethods &
   typeof censusMethods &
-  typeof expireMethods &
-  typeof whenMethods &
-  typeof rideMethods &
+  typeof performStepMethods &
   typeof sustainMethods &
   typeof deathMethods &
   typeof pulseMethods &
@@ -791,4 +779,4 @@ type Methods = typeof connectionMethods &
   typeof clockMethods &
   typeof pursuitMethods;
 export interface MineflayerExecutor extends Methods {}
-for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, interactMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, censusMethods, expireMethods, whenMethods, playMethods, rideMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);
+for (const methods of [connectionMethods, chatMethods, objectiveMethods, triggerMethods, classMethods, talkMethods, walkMethods, timedGateMethods, climbMethods, jumpMethods, cutsceneMethods, transportMethods, loopMethods, mockMethods, censusMethods, performStepMethods, sustainMethods, deathMethods, pulseMethods, cueMethods, journalMethods, scoreMethods, lethalMethods, crushMethods, stakeMethods, waveMethods, dieRetryMethods, stagingMethods, musterMethods, restMethods, witnessMethods, watchMethods, crosshairMethods, collectMethods, settleMethods, placementMethods, clockMethods, pursuitMethods]) Object.assign(MineflayerExecutor.prototype, methods);

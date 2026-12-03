@@ -267,16 +267,21 @@ fn the_critical_path_carries_the_use_a_gathered_item_is_got_by() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|s| s["objective"] == "obj/scoop")
+            .find(|s| crate::common::id_of(s) == Some("obj/scoop"))
             .cloned()
             .expect("the collect is on the path")
     };
+    // Format 23 (spec-0150 §5): a use on a body the engine stands is a
+    // `perform` step of the verb: the use with the tool on that body,
+    // yielding the item.
     let scoop = step_of("minecraft:axolotl_bucket");
-    assert_eq!(scoop["gathered"], json!(true));
-    assert_eq!(
-        scoop["use"],
-        json!({ "item": "minecraft:water_bucket", "on": "minecraft:axolotl" })
-    );
+    assert_eq!(scoop["action"], "perform", "{scoop}");
+    assert_eq!(crate::common::kind_of(&scoop), "collect");
+    let uses = crate::common::inputs_of(&scoop, "use-body");
+    assert_eq!(uses.len(), 1, "{scoop}");
+    assert_eq!(uses[0]["item"], "minecraft:water_bucket");
+    assert_eq!(uses[0]["target"]["kind"], "minecraft:axolotl");
+    assert_eq!(uses[0]["yields"]["item"], "minecraft:axolotl_bucket");
     assert!(step_of("minecraft:cod_bucket")["use"].is_object());
     assert!(step_of("minecraft:feather")["use"].is_null());
 }

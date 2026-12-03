@@ -1663,9 +1663,16 @@ fn the_bot_is_handed_the_same_path_with_one_cell_moved_inside_the_detailed_place
         let xo = x.as_object().unwrap();
         // The one displacement §7 permits, taken once so every field below is
         // judged against it rather than against its own idea of what moved.
+        // A `perform` step (format 23, spec-0150 §3) names its position as
+        // the stance of its inputs, not as a `pos`.
+        let stand =
+            |s: &serde_json::Value| crate::common::stand_of(s).map(|c| serde_json::json!(c));
         let d = match (xo.get("pos"), y.get("pos")) {
             (Some(a), Some(b)) => delta(a, b),
-            _ => [0; 3],
+            _ => match (stand(x), stand(y)) {
+                (Some(a), Some(b)) => delta(&a, &b),
+                _ => [0; 3],
+            },
         };
         if d != [0; 3] {
             moved += 1;
@@ -1685,6 +1692,20 @@ fn the_bot_is_handed_the_same_path_with_one_cell_moved_inside_the_detailed_place
             // the way. What it deliberately does NOT judge is the extent rule
             // itself, which is the same on both sides of this comparison;
             // `tests/it/reach_completion.rs` owns that.
+            // A `perform` step's inputs are judged as `pos` is: each stance
+            // may move by the displacement and by nothing else.
+            if k == "steps" && x["action"] == "perform" {
+                assert_eq!(
+                    Some(v),
+                    y.get(k)
+                        .map(|w| serde_json::Value::Array(
+                            w.as_array().unwrap().iter().map(|i| shift(i, d)).collect()
+                        ))
+                        .as_ref(),
+                    "a `perform` step's inputs moved other than by its stance's {d:?}"
+                );
+                continue;
+            }
             if k == "completion" {
                 assert_eq!(
                     Some(v),

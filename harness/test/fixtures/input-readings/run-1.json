@@ -1,0 +1,55 @@
+{
+  "instrument": {
+    "minecraft-protocol": "1.66.2",
+    "mineflayer": "4.37.1",
+    "prismarine-physics": "1.11.1",
+    "server_jar_sha256": "f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726",
+    "server_version_line": "[15:33:35] [Server thread/INFO]: Starting minecraft server version 1.21.11"
+  },
+  "readings": {
+    "U2": {
+      "before_false": "Test passed",
+      "before_true": "",
+      "held_false": "Test passed",
+      "held_true": "",
+      "released_false": "Test passed",
+      "released_true": ""
+    },
+    "U3": {
+      "clear0_absent": "No items were found on player probe",
+      "clear0_first": "Found 5 matching item(s) on player probe",
+      "clear0_second": "Found 5 matching item(s) on player probe",
+      "client_count_after": 5,
+      "client_count_before": 5,
+      "give": "Gave 5 [Stick] to probe",
+      "store_result": "Unknown scoreboard objective 'probe_n'"
+    },
+    "U5": {
+      "objective": "Created new objective [probe_jumps]",
+      "runs": [
+        {
+          "client_back_on_ground": 4,
+          "client_left_ground": 4,
+          "jump_stat": "probe has 1 [probe_jumps]",
+          "max_rise": 0.2,
+          "server_y_after": "probe has the following entity data: -63.0d"
+        },
+        {
+          "client_back_on_ground": 4,
+          "client_left_ground": 4,
+          "jump_stat": "probe has 2 [probe_jumps]",
+          "max_rise": 0.2,
+          "server_y_after": "probe has the following entity data: -63.0d"
+        },
+        {
+          "client_back_on_ground": 3,
+          "client_left_ground": 3,
+          "jump_stat": "probe has 3 [probe_jumps]",
+          "max_rise": 0.2,
+          "server_y_after": "probe has the following entity data: -63.0d"
+        }
+      ]
+    },
+    "on_ground_at_start": true
+  }
+}

@@ -186,9 +186,7 @@ fn pursued(cp: &Value) -> Vec<(String, Vec<String>)> {
         .unwrap()
         .iter()
         .map(|s| {
-            let what = s["objective"]
-                .as_str()
-                .or(s["trigger"].as_str())
+            let what = crate::common::id_of(s)
                 .or(s["action"].as_str())
                 .unwrap()
                 .to_string();

@@ -85,6 +85,11 @@ export interface Box {
 /** `player.entity_interaction_range`, the vanilla 1.21.11 default, in blocks. */
 export const INTERACTION_REACH = 3.0;
 
+/** `player.block_interaction_range`, the vanilla 1.21.11 default, in blocks: how far the
+ * client's pick clips blocks (`docs/reference/authored-content.md`, *Record: what a
+ * click reaches*). */
+export const BLOCK_INTERACTION_REACH = 4.5;
+
 /** Vanilla `Entity.getPickRadius()` for every body a delve stages. Named rather
  * than inlined because it is the reason there is no tolerance in this geometry:
  * if vanilla ever grants slop, it belongs here and nowhere else. */
@@ -223,12 +228,42 @@ export function direction(from: Vec3Like, to: Vec3Like): Vec3Like | null {
  */
 export type BlockShapes = (x: number, y: number, z: number) => readonly Box[] | null;
 
-/** The block a ray meets first: where, what, and how far along the ray. */
+/** The six faces of a cell, in the order the protocol numbers them (`block_place.direction`). */
+export const BLOCK_FACES = ["down", "up", "north", "south", "west", "east"] as const;
+export type BlockFace = (typeof BLOCK_FACES)[number];
+
+/** The block a ray meets first: where, what, how far along the ray, and the face it enters by. */
 export interface BlockHit {
   readonly t: number;
   readonly cell: readonly [number, number, number];
   /** The block's name, for the failure message. */
   readonly name: string;
+  /** The face of the outline box the ray enters through: the face a click on the block lands on. */
+  readonly face: BlockFace;
+}
+
+/**
+ * The face of `box` a ray from `origin` along `dir` enters by, given it enters:
+ * the slab whose near plane is crossed last. A ray that starts inside the box
+ * enters by no face of its own; it is named by the axis it leaves least along.
+ */
+export function entryFace(origin: Vec3Like, dir: Vec3Like, box: Box): BlockFace {
+  let near = Number.NEGATIVE_INFINITY;
+  let face: BlockFace = "up";
+  const axes = [
+    [origin.x, dir.x, box.min.x, box.max.x, "west", "east"],
+    [origin.y, dir.y, box.min.y, box.max.y, "down", "up"],
+    [origin.z, dir.z, box.min.z, box.max.z, "north", "south"],
+  ] as const;
+  for (const [o, d, lo, hi, minFace, maxFace] of axes) {
+    if (Math.abs(d) < 1e-12) continue;
+    const t = d > 0 ? (lo - o) / d : (hi - o) / d;
+    if (t > near) {
+      near = t;
+      face = d > 0 ? minFace : maxFace;
+    }
+  }
+  return face;
 }
 
 /** A cell's name lookup for {@link BlockHit}, beside its shapes. */
@@ -264,7 +299,7 @@ export function rayBlocks(
           const t = rayBox(eye, dir, box);
           if (t === null || t > reach) continue;
           if (best === null || t < best.t) {
-            best = { t, cell: [x, y, z], name: names?.(x, y, z) ?? "block" };
+            best = { t, cell: [x, y, z], name: names?.(x, y, z) ?? "block", face: entryFace(eye, dir, box) };
           }
         }
       }

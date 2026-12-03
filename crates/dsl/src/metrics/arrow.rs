@@ -7,10 +7,18 @@
 //! and loses [`GRAVITY`] downward.
 //!
 //! The one solver of the low arc through a point: the compiler's shot proof
-//! follows the flight it gives (`delvec::compiler::nav::shot`), and the bot's
-//! aim (`harness/src/shot.ts`) is held to it by the case file
-//! `crates/dsl/tests/fixtures/movement/arrow-arcs-1.21.11.json`, which the
-//! harness writes and this module replays within `1e-9`.
+//! follows the flight it gives (`delvec::compiler::nav::shot`), and the
+//! exported `perform` step aims the bot's shot along it
+//! (`delvec::compiler::plan::perform::shot_inputs`). It is held to an
+//! independent implementation by the case file
+//! `crates/dsl/tests/fixtures/movement/arrow-arcs-1.21.11.json`, which this
+//! module replays within `1e-9`: written by the harness's own solver
+//! (`harness/test/shot.test.ts` over `harness/src/shot.ts`) as both stood at
+//! `d30a06757`, the last revision that held them, before format 23 moved the
+//! aim into the export. The file is frozen; it is regenerated only from that
+//! revision: check it out in a scratch worktree and run
+//! `DELVEWRIGHT_WRITE_ARROW_ARCS=1 npm test -- test/shot.test.ts` in its
+//! `harness/`.
 
 /// Blocks a tick a full-drawn bow launches an arrow at (`BowItem`: power
 /// `1.0` × `3.0`).

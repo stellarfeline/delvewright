@@ -397,11 +397,25 @@ fn a_prop_vanilla_reports_binds_the_interact_to_the_blocks_own_use() {
         adv.contains("minecraft:stone_button") && adv.contains("location_check"),
         "{adv}"
     );
-    let path = std::str::from_utf8(out.get("critical-path.json").unwrap()).unwrap();
+    // Format 23 (spec-0150 §5): the step hands the bot a use on the block's
+    // own cell — the cell `setup_finish` places the button in — on a face.
+    let path: serde_json::Value =
+        serde_json::from_slice(out.get("critical-path.json").unwrap()).unwrap();
+    let press = path["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| common::id_of(s) == Some("obj/press"))
+        .unwrap_or_else(|| panic!("the step hands the bot the block: {path:#}"));
+    let uses = common::inputs_of(press, "use-block");
+    assert_eq!(uses.len(), 1, "the step hands the bot the block: {press:#}");
+    let cell = &uses[0]["target"]["cell"];
+    let at = format!("setblock {} {} {} {button}", cell[0], cell[1], cell[2]);
     assert!(
-        path.contains(button),
-        "the step hands the bot the block: {path}"
+        setup.contains(&at),
+        "the use is on the button's cell: {at}\n{setup}"
     );
+    assert!(uses[0]["face"].is_string(), "{press:#}");
     let test = out
         .iter()
         .find(|(p, _)| p.ends_with("/test/verb_interact.mcfunction"))

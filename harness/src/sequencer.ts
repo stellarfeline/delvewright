@@ -5,26 +5,20 @@
 
 import type {
   AssertCompleteStep,
+  ChooseStep,
   CollectStep,
   CriticalPath,
-  InteractStep,
   KillStep,
   LoopStep,
-  ReachStep,
+  MockStep,
+  PerformStep,
   RestStep,
-  WitnessStrikeStep,
   SelectClassStep,
   Step,
   TalkToStep,
-  ChooseStep,
-  TriggerStep,
-  MockStep,
-  ExpireStep,
-  RideStep,
-  WhenStep,
-  PlayStep,
+  WitnessStrikeStep,
 } from "./critical-path.ts";
-import { landingCarrier, pursuersOf, censusOf } from "./critical-path.ts";
+import { landingCarrier, pursuersOf, censusOf, stepObjective } from "./critical-path.ts";
 import { BotDeathError } from "./death.ts";
 
 /**
@@ -40,10 +34,8 @@ export interface StepExecutor {
    * carrying a `choose` step against an executor without it is a hard failure,
    * never a silent skip. */
   choose?(step: ChooseStep): Promise<void>;
-  reach(step: ReachStep): Promise<void>;
   kill(step: KillStep): Promise<void>;
   collect(step: CollectStep): Promise<void>;
-  interact(step: InteractStep): Promise<void>;
   /** Rest at a bonfire: click the affordance, then run the button's
    * command. Proves no objective — it performs the loop later steps are proven
    * under. Optional so existing fakes keep compiling; a path carrying a `rest`
@@ -54,10 +46,6 @@ export interface StepExecutor {
    * fakes keep compiling; a path carrying one against an executor without it is
    * a hard failure, never a silent skip. */
   witnessStrike?(step: WitnessStrikeStep): Promise<void>;
-  /** Perform an environment trigger the path depends on (strike, use, approach
-   * or strike-npc), then wait for its fired marker. Proves no objective — it
-   * opens what the steps after it walk through. */
-  fireTrigger(step: TriggerStep): Promise<void>;
   /** Exercise a loop (spec-0086 §6): cross its slab until `times` forced moves
    * of exactly its offset are seen. Proves no objective. Optional so existing
    * fakes keep compiling; a path carrying a `loop` step against an executor
@@ -68,25 +56,12 @@ export interface StepExecutor {
    * fakes keep compiling; a path carrying a `mock` step against an executor
    * without it is a hard failure, never a silent skip. */
   mock?(step: MockStep): Promise<void>;
-  /** Let a limited objective lapse (spec-0133 §8): walk to `stand`, perform
-   * nothing, pass on its expiry marker. Optional so existing fakes keep
-   * compiling; a path carrying one against an executor without it is a hard
-   * failure, never a silent skip. */
-  expire?(step: ExpireStep): Promise<void>;
-  /** Ride a vehicle on a leg its objective declares ridden (spec-0135 §6). Optional so
-   * existing fakes keep compiling; a path carrying one against an executor
-   * without it is a hard failure, never a silent skip. */
-  ride?(step: RideStep, leadsTo?: string): Promise<void>;
-  /** Wait for a `when` objective's condition (spec-0145 §5.2): walk to its
-   * `stand`, hold its items, pass on its marker. Optional so existing fakes
-   * keep compiling; a path carrying one against an executor without it is a
-   * hard failure, never a silent skip. */
-  when?(step: WhenStep): Promise<void>;
-  /** Grant a play whole (spec-0147 §9): ask its `given`, move, hand its `yields`,
-   * run the engine's own function for what it is for. Optional so existing fakes
-   * keep compiling; a path carrying one against an executor without it is a hard
-   * failure, never a silent skip. */
-  play?(step: PlayStep): Promise<void>;
+  /**
+   * Perform a `perform` step (spec-0150 §4): a play's step or a verb's, made as
+   * the inputs a player's client sends, passed on its oracles. `next` is the
+   * step after it: what a ride carries the party to.
+   */
+  performStep(step: PerformStep, next?: Step): Promise<void>;
   assertComplete(step: AssertCompleteStep): Promise<void>;
   /**
    * Optional (gap 8): after a step whose completion teleports the player to
@@ -274,14 +249,10 @@ async function dispatch(executor: StepExecutor, step: Step, next?: Step): Promis
         );
       }
       return executor.choose(step);
-    case "reach":
-      return executor.reach(step);
     case "kill":
       return executor.kill(step);
     case "collect":
       return executor.collect(step);
-    case "interact":
-      return executor.interact(step);
     case "rest":
       if (!executor.rest) {
         throw new Error(
@@ -291,8 +262,6 @@ async function dispatch(executor: StepExecutor, step: Step, next?: Step): Promis
         );
       }
       return executor.rest(step);
-    case "trigger":
-      return executor.fireTrigger(step);
     case "witness-strike":
       if (!executor.witnessStrike) {
         throw new Error(
@@ -317,41 +286,8 @@ async function dispatch(executor: StepExecutor, step: Step, next?: Step): Promis
         );
       }
       return executor.mock(step);
-    case "expire":
-      if (!executor.expire) {
-        throw new Error(
-          `critical path lets ${step.objective} lapse but this executor cannot wait one out — ` +
-            `the world would walk on without the expiry that makes it this world`,
-        );
-      }
-      return executor.expire(step);
-    case "ride":
-      if (!executor.ride) {
-        throw new Error(
-          `critical path rides ${step.vehicle} but this executor cannot ride — the leg it ` +
-            `carries has no walk`,
-        );
-      }
-      // The step a ride carries the party to: its objective's completion may
-      // end the ride while the bot is aboard (spec-0139 §4).
-      return executor.ride(step, next !== undefined && "objective" in next ? next.objective : undefined);
-    case "when":
-      if (!executor.when) {
-        throw new Error(
-          `critical path waits on ${step.objective ?? step.trigger}'s condition but this executor ` +
-            `cannot wait one out — it would never be stood for`,
-        );
-      }
-      return executor.when(step);
-    case "play":
-      if (!executor.play) {
-        throw new Error(
-          `critical path grants ${step.play} but this executor cannot grant a play — the ` +
-            `${"objective" in step.for ? step.for.objective : step.for.trigger} it is for would ` +
-            "wait on a condition nothing brought about",
-        );
-      }
-      return executor.play(step);
+    case "perform":
+      return executor.performStep(step, next);
     case "assert-complete":
       return executor.assertComplete(step);
   }
@@ -367,33 +303,26 @@ export function completionDue(steps: readonly Step[]): number {
   // proves nothing itself, so it is the step before it (validateStepOrder has
   // already guaranteed exactly one assert-complete, last). Campaign completion is
   // due at this step and nowhere earlier.
-  // …and a `rest` or `trigger` step stands for no objective at all, so a fire
-  // rested at (or a wall struck) just before the finale must not be mistaken for
-  // the beat the campaign marker is due at.
+  // …and a `rest`, a trigger performed or a ride stands for no objective at all,
+  // so a fire rested at (or a wall struck) just before the finale must not be
+  // mistaken for the beat the campaign marker is due at.
   const finalObjectiveIndex = (() => {
     for (let i = steps.length - 2; i >= 0; i--) {
-      const action = steps[i]!.action;
-      if (
-        action !== "rest" &&
-        action !== "trigger" &&
-        action !== "witness-strike" &&
-        action !== "loop" &&
-        action !== "mock" &&
-        action !== "play" &&
-        action !== "choose" &&
-        action !== "ride"
-      ) {
+      const s = steps[i]!;
+      // A step stands for an objective when it proves one complete or lets one
+      // lapse; a perform step of a trigger, a ride or a play stands for none.
+      if (stepObjective(s) !== undefined || s.action === "select-class") {
         return i;
       }
     }
     return steps.length - 2;
   })();
-  // …and when that step is a reach the previous carry's landing completes
-  // (`completed_on_landing`), the campaign marker is due during the carrying
-  // step: the landing is the beat, and the reach after it walks nothing.
+  // …and when that step is a reach that makes no input of its own (the
+  // compiler's `completed_on_landing`), the campaign marker is due during the
+  // carrying step: the landing is the beat, and the reach after it walks nothing.
   const completionDueIndex = (() => {
     const last = steps[finalObjectiveIndex];
-    if (last?.action === "reach" && last.completedOnLanding) {
+    if (last?.action === "perform" && "verb" in last.of && last.of.verb === "reach" && last.steps.length === 0) {
       return landingCarrier(steps, finalObjectiveIndex) ?? finalObjectiveIndex;
     }
     return finalObjectiveIndex;

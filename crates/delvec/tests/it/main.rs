@@ -213,6 +213,7 @@ mod palette_open;
 mod party;
 mod party_crossing;
 mod party_teleport;
+mod perform_export;
 mod piece_exposure;
 mod pinned_content;
 mod place_generator;

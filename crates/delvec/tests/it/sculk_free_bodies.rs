@@ -47,22 +47,26 @@ fn the_gallery_withholds_the_shriek_on_the_legs_a_free_body_can_reach() {
     );
     let path = read(&out.join("critical-path.json"));
     let legs = read(&out.join("validation/critical-path-waypoints.json"));
-    // The position each named step walks to, read off the exported path.
+    // The position each named step walks to, read off the exported path: a
+    // talk's `pos`, or the stance a `perform` step walks to (format 23,
+    // spec-0150 §3), each the end of the leg into it.
     let pos_of = |key: &str, value: &str| -> Value {
-        path["steps"]
+        let s = path["steps"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|s| s[key] == value)
-            .unwrap_or_else(|| panic!("a step with {key} {value}"))["pos"]
-            .clone()
+            .find(|s| s[key] == value || crate::common::id_of(s) == Some(value))
+            .unwrap_or_else(|| panic!("a step with {key} {value}"));
+        crate::common::stand_of(s).map_or_else(|| s["pos"].clone(), |c| serde_json::json!(c))
     };
     let leg_to = |pos: &Value| -> Value {
         legs["legs"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|l| l["to"] == *pos)
+            .find(|l| {
+                l["to"] == *pos || l["waypoints"].as_array().and_then(|w| w.last()) == Some(pos)
+            })
             .unwrap_or_else(|| panic!("a leg to {pos}"))
             .clone()
     };
@@ -88,8 +92,11 @@ fn the_gallery_withholds_the_shriek_on_the_legs_a_free_body_can_reach() {
     );
     assert!(marshal.get("withheld").is_none(), "{marshal}");
 
-    for anchor in ["anchor/cabin-roof", "anchor/exit"] {
-        let v = floor(&leg_to(&pos_of("anchor", anchor)));
+    for (anchor, objective) in [
+        ("anchor/cabin-roof", "obj/climb-onto-the-cabin"),
+        ("anchor/exit", "obj/reach-the-end"),
+    ] {
+        let v = floor(&leg_to(&pos_of("anchor", objective)));
         assert_eq!(
             v["sensor"], marshal["sensor"],
             "{anchor}: the same sensor: {v}"

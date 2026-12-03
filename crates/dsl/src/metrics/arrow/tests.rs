@@ -1,6 +1,7 @@
 use super::*;
 
-/// The case file the bot's aim wrote (`harness/test/shot.test.ts`).
+/// The case file the harness's own solver wrote (`harness/test/shot.test.ts`
+/// at `d30a06757`, frozen: see the module docs for how it is regenerated).
 const CASES: &str = include_str!("../../../tests/fixtures/movement/arrow-arcs-1.21.11.json");
 
 const EPS: f64 = 1e-9;
@@ -67,7 +68,7 @@ fn the_solver_matches_the_bots_aim() {
             ),
         }
     }
-    // The case file is the harness's; a file emptied by mistake binds nothing.
+    // The case file is the frozen solver's; a file emptied by mistake binds nothing.
     assert!(
         reached >= 30 && unreached >= 3 && ticks >= 100,
         "{reached} {unreached} {ticks}"

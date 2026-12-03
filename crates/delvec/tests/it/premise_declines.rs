@@ -285,6 +285,18 @@ fn the_graph_declines_are_enumerated() {
             1,
             Question::StepLegality,
         ),
+        // The bot's own route. A collapsed press made from another cell than
+        // the end of the leg into it (spec-0150 §3, `perform::Ctx::resolve`):
+        // the stance the click question finds over the walk of that leg's
+        // world from its end, where the bot is walked on cue; and a rest's
+        // press (`perform::Ctx::rest_press`), its stance found over the walk
+        // from where the step before it is made.
+        (
+            "compiler/plan/path/perform.rs",
+            ".walk_region(",
+            2,
+            Question::BotRoute,
+        ),
         // The bot's own route. A stake's way home, from a seat that is not the
         // entry: the route the party walks back on cue, the domain read by the
         // same relation.

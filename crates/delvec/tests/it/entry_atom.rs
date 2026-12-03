@@ -151,13 +151,62 @@ fn json(
 }
 
 /// The `sets` of the exported `when` step.
-fn sets_of(path: &serde_json::Value) -> Vec<serde_json::Value> {
+/// The path's first `when` step: at format 23 a `perform` step of the verb
+/// (spec-0150 §5).
+fn when_of(path: &serde_json::Value) -> serde_json::Value {
     let steps = path["steps"].as_array().unwrap();
-    let w = steps
+    steps
         .iter()
-        .find(|s| s["action"] == "when")
-        .unwrap_or_else(|| panic!("no when step: {path:#}"));
-    w["sets"].as_array().unwrap().clone()
+        .find(|s| s["action"] == "perform" && s["of"]["verb"] == "when")
+        .unwrap_or_else(|| panic!("no when step: {path:#}"))
+        .clone()
+}
+
+/// **The acts a `when` step's rows make** (spec-0150 §5): at format 23 each
+/// row is its inputs — a use a `use-block` on its cell, a shot the `look`
+/// along its arc before the bow's held `use-item` — each with the stance it
+/// is made from; a touch makes no input of its own (it is the step's place
+/// `go`, [`place_of`]). The row's `value` and `hold` are not exported: the
+/// act the compiler chose for them is.
+fn acts_of(w: &serde_json::Value) -> Vec<serde_json::Value> {
+    let inputs = w["steps"].as_array().unwrap();
+    inputs
+        .iter()
+        .enumerate()
+        .filter_map(|(k, i)| match i["do"].as_str() {
+            Some("use-block") => Some(serde_json::json!({
+                "input": "use", "cell": i["target"]["cell"], "stand": i["stand"],
+            })),
+            Some("look")
+                if inputs
+                    .get(k + 1)
+                    .is_some_and(|n| n["do"] == "use-item" && n["item"] == "minecraft:bow") =>
+            {
+                Some(serde_json::json!({
+                    "input": "shot", "cell": i["target"]["cell"], "stand": i["stand"],
+                }))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The acts of the path's first `when` step ([`acts_of`]).
+fn sets_of(path: &serde_json::Value) -> Vec<serde_json::Value> {
+    acts_of(&when_of(path))
+}
+
+/// The cell a `when` step's place is waited on from: the stance of its last
+/// `go` made on foot.
+fn place_of(w: &serde_json::Value) -> serde_json::Value {
+    w["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|i| i["do"] == "go")
+        .map(|i| i["stand"].clone())
+        .unwrap_or(serde_json::Value::Null)
 }
 
 #[test]
@@ -174,8 +223,16 @@ fn a_lever_is_thrown_by_hand_and_one_nobody_can_reach_is_dw0426() {
     assert_eq!(sets.len(), 1);
     assert_eq!(sets[0]["input"], "use");
     assert_eq!(sets[0]["cell"], serde_json::json!([2, 65, 5]));
-    assert_eq!(sets[0]["value"], "true");
     assert!(sets[0]["stand"].is_array(), "a use names its stand");
+    // The use is walked to its stance: a `go` there, then the click.
+    let w = when_of(&path);
+    let kinds: Vec<&str> = w["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["do"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["go", "use-block"]);
     let conds = json(&r, "validation/conditions.json");
     println!("conditions: {}", conds["rows"][0]["clauses"]);
     assert_eq!(conds["rows"][0]["clauses"][0]["reading"], "entry");
@@ -206,19 +263,12 @@ fn a_plate_is_stood_on_and_one_nobody_stands_in_is_dw0850() {
     let green = library("plate", |s| plate(s, PLATE));
     let r = build(&green, &campaign(&[PRESSED], OPEN));
     let path = json(&r, "critical-path.json");
-    let sets = sets_of(&path);
-    println!("the plate's row: {sets:#?}");
-    assert_eq!(sets[0]["input"], "touch");
-    assert!(sets[0].get("stand").is_none(), "a touch is the stand");
-    let w = path["steps"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| s["action"] == "when")
-        .unwrap()
-        .clone();
-    assert_eq!(w["place"]["lo"], serde_json::json!([2, 65, 2]));
-    assert_eq!(w["stand"], serde_json::json!([2, 65, 2]));
+    let w = when_of(&path);
+    println!("the plate's step: {w:#}");
+    // A touch makes no input: the step is the `go` onto the plate.
+    assert!(acts_of(&w).is_empty(), "a touch is the stand");
+    assert_eq!(w["steps"].as_array().unwrap().len(), 1, "{w}");
+    assert_eq!(place_of(&w), serde_json::json!([2, 65, 2]));
     // A block over the plate: no body stands in its cell.
     let red = library("plate-covered", |s| {
         plate(s, PLATE);
@@ -254,11 +304,13 @@ fn two_plates_for_one_body_are_dw0850() {
 fn a_target_is_hit_by_an_arrow_and_one_with_no_bow_in_supply_is_dw1090() {
     let dir = library("target", target);
     let r = build(&dir, &campaign(&[HIT], &armed()));
-    let sets = sets_of(&json(&r, "critical-path.json"));
+    let path = json(&r, "critical-path.json");
+    let sets = sets_of(&path);
     println!("the target's row: {sets:#?}");
     assert_eq!(sets[0]["input"], "shot");
-    assert_eq!(sets[0]["hold"], "lapses=8");
+    assert_eq!(sets[0]["cell"], serde_json::json!([9, 67, 1]));
     assert!(sets[0]["stand"].is_array());
+    assert_eq!(when_of(&path)["tries"], 20, "a shot takes its tries");
     let (code, m) = message(build(&dir, &campaign(&[HIT], OPEN)));
     println!("{code}: {m}");
     assert_eq!(code, "DW1090");
@@ -285,20 +337,22 @@ fn a_lapsing_shot_from_the_stand_is_judged_by_a_shots_range() {
         .iter()
         .find(|s| s["input"] == "shot")
         .expect("a shot row");
-    // A momentary row names no stand of its own: it is made from the step's.
-    assert!(shot.get("stand").is_none(), "{shot}");
-    let w = path["steps"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| s["action"] == "when")
-        .unwrap()
-        .clone();
+    // A momentary row has no stance of its own: it is made from the step's,
+    // after the walk onto the plate, with no `go` of its own.
+    let w = when_of(&path);
     assert_eq!(
-        w["stand"],
+        place_of(&w),
         serde_json::json!([2, 65, 2]),
         "loosed from the plate"
     );
+    assert_eq!(shot["stand"], place_of(&w), "{shot}");
+    let kinds: Vec<&str> = w["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["do"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["go", "hold", "look", "use-item"], "{w}");
     let (code, m) = message(build(&dir, &campaign(&[PRESSED, HIT], OPEN)));
     println!("{code}: {m}");
     assert_eq!(code, "DW1090");
@@ -504,11 +558,14 @@ fn trigger_step(path: &serde_json::Value) -> serde_json::Value {
     let steps = path["steps"].as_array().unwrap();
     let w = steps
         .iter()
-        .position(|s| s["action"] == "when" && s["trigger"] == "trigger/w")
+        .position(|s| {
+            s["action"] == "perform"
+                && s["of"] == serde_json::json!({"verb": "when", "id": "trigger/w"})
+        })
         .unwrap_or_else(|| panic!("the path performs no `when` trigger: {path:#}"));
     let exit = steps
         .iter()
-        .position(|s| s["objective"] == "obj/exit")
+        .position(|s| crate::common::id_of(s) == Some("obj/exit"))
         .unwrap_or_else(|| panic!("no exit step: {path:#}"));
     assert!(
         w < exit,
@@ -531,11 +588,12 @@ fn a_when_trigger_over_entry_atoms_is_performed_and_refused_as_an_objective_is()
     let path = json(&r, "critical-path.json");
     let w = trigger_step(&path);
     println!("the lever's trigger step: {w:#}");
-    let sets = w["sets"].as_array().unwrap();
+    let sets = acts_of(&w);
     assert_eq!(sets.len(), 1);
     assert_eq!(sets[0]["input"], "use");
     assert_eq!(sets[0]["cell"], serde_json::json!([2, 65, 5]));
     assert!(sets[0]["stand"].is_array(), "a use names its stand");
+    assert_eq!(w["passes"], serde_json::json!([{"fired": "trigger/w"}]));
     let red = library("trigger-lever-walled", |s| {
         lever(s);
         for x in 1..=3 {
@@ -558,9 +616,8 @@ fn a_when_trigger_over_entry_atoms_is_performed_and_refused_as_an_objective_is()
     let r = build(&green, &trigger_campaign(&[PRESSED], SAID));
     let w = trigger_step(&json(&r, "critical-path.json"));
     println!("the plate's trigger step: {w:#}");
-    assert_eq!(w["sets"][0]["input"], "touch");
-    assert_eq!(w["place"]["lo"], serde_json::json!([2, 65, 2]));
-    assert_eq!(w["stand"], serde_json::json!([2, 65, 2]));
+    assert!(acts_of(&w).is_empty(), "a touch is the stand: {w}");
+    assert_eq!(place_of(&w), serde_json::json!([2, 65, 2]));
     let red = library("trigger-plate-covered", |s| {
         plate(s, PLATE);
         s.set_cell([2, 2, 2], PaletteEntry::simple("minecraft:stone"), None);
@@ -574,8 +631,8 @@ fn a_when_trigger_over_entry_atoms_is_performed_and_refused_as_an_objective_is()
     let r = build(&dir, &trigger_campaign(&[HIT], &armed_only()));
     let w = trigger_step(&json(&r, "critical-path.json"));
     println!("the target's trigger step: {w:#}");
-    assert_eq!(w["sets"][0]["input"], "shot");
-    assert!(w["sets"][0]["stand"].is_array());
+    assert_eq!(acts_of(&w)[0]["input"], "shot");
+    assert!(acts_of(&w)[0]["stand"].is_array());
     let (code, m) = message(build(&dir, &trigger_campaign(&[HIT], SAID)));
     println!("{code}: {m}");
     assert_eq!(code, "DW1090");
@@ -625,8 +682,8 @@ fn a_when_trigger_that_opens_the_way_by_a_content_line_is_performed() {
     let path = json(&r, "critical-path.json");
     let w = trigger_step(&path);
     println!("the trigger step: {w:#}");
-    assert_eq!(w["sets"][0]["input"], "use");
-    assert!(w["sets"][0]["stand"].is_array(), "a use names its stand");
+    assert_eq!(acts_of(&w)[0]["input"], "use");
+    assert!(acts_of(&w)[0]["stand"].is_array(), "a use names its stand");
     // The datapack announces the trigger's firing, the line the step passes on.
     let out = r.as_ref().unwrap();
     let fired = out
@@ -673,7 +730,7 @@ fn a_lever_left_as_it_stands_owes_no_row() {
     println!("the rows: {sets:#?}");
     assert_eq!(sets.len(), 1, "lever `b` stands as asked: {sets:#?}");
     assert_eq!(sets[0]["cell"], serde_json::json!([2, 65, 5]));
-    assert_eq!(sets[0]["value"], "true");
+    assert_eq!(sets[0]["input"], "use");
 }
 
 /// **The entry bot fixture** (`crates/delvec/tests/fixtures/entry-bot`):
@@ -725,44 +782,62 @@ fn the_entry_bot_fixture_builds_with_one_row_per_act_owed() {
     let path: serde_json::Value =
         serde_json::from_slice(&std::fs::read(out.join("critical-path.json")).unwrap()).unwrap();
     let steps = path["steps"].as_array().unwrap();
-    let rows = |w: &serde_json::Value| -> Vec<(String, serde_json::Value)> {
-        w["sets"]
+    // Format 23 (spec-0150 §5): each `when` step is a `perform` step, and
+    // each row it owes is made as inputs — a shot as the bow held, the look
+    // along its arc and the draw, a use as a `use-block` on the cell, a touch
+    // as the `go` into the place.
+    let inputs = |w: &serde_json::Value| -> Vec<String> {
+        w["steps"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|r| (r["input"].as_str().unwrap().to_string(), r["cell"].clone()))
+            .map(|r| r["do"].as_str().unwrap().to_string())
             .collect()
     };
-    let whens: Vec<(String, Vec<(String, serde_json::Value)>)> = steps
+    let whens: Vec<(String, Vec<String>)> = steps
         .iter()
-        .filter(|s| s["action"] == "when")
-        .map(|s| {
-            let of = s["objective"].as_str().or(s["trigger"].as_str()).unwrap();
-            (of.to_string(), rows(s))
-        })
+        .filter(|s| s["action"] == "perform" && s["of"]["verb"] == "when")
+        .map(|s| (s["of"]["id"].as_str().unwrap().to_string(), inputs(s)))
         .collect();
     println!("when steps: {whens:?}");
     use serde_json::json;
+    let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     assert_eq!(
         whens,
         vec![
             (
                 "obj/hit".to_string(),
-                vec![("shot".to_string(), json!([9, 67, 1]))]
+                v(&["go", "hold", "look", "use-item"])
             ),
-            (
-                "obj/stand".to_string(),
-                vec![("touch".to_string(), json!([2, 65, 2]))]
-            ),
-            (
-                "trigger/levers".to_string(),
-                vec![("use".to_string(), json!([2, 65, 5]))]
-            ),
+            ("obj/stand".to_string(), v(&["go"])),
+            ("trigger/levers".to_string(), v(&["go", "use-block"])),
         ]
     );
+    let of = |id: &str| {
+        steps
+            .iter()
+            .find(|s| s["of"]["id"] == id)
+            .unwrap_or_else(|| panic!("no step of {id}"))
+    };
+    // The shot is aimed at its block and takes its tries; the lever's use
+    // lands on the lever's cell, on a face, and states the lever's outline
+    // (spec-0150 §3, `target.outline`: what the bot's pick meets there).
+    let hit = of("obj/hit");
+    assert_eq!(hit["steps"][2]["target"], json!({"cell": [9, 67, 1]}));
+    assert_eq!(hit["tries"], 20);
+    let levers = of("trigger/levers");
+    assert_eq!(levers["steps"][1]["target"]["cell"], json!([2, 65, 5]));
+    assert!(
+        levers["steps"][1]["target"]["outline"]
+            .as_array()
+            .is_some_and(|o| !o.is_empty()),
+        "{levers}"
+    );
+    assert!(levers["steps"][1]["face"].is_string(), "{levers}");
+    assert_eq!(levers["passes"], json!([{"fired": "trigger/levers"}]));
     let at = |f: &dyn Fn(&serde_json::Value) -> bool| steps.iter().position(f).unwrap();
     assert!(
-        at(&|s| s["trigger"] == "trigger/levers") < at(&|s| s["objective"] == "obj/exit"),
+        at(&|s| s["of"]["id"] == "trigger/levers") < at(&|s| s["of"]["id"] == "obj/exit"),
         "the door is opened before the exit is walked"
     );
     println!("built at {}", out.display());

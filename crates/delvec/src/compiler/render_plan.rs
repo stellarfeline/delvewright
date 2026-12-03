@@ -349,8 +349,16 @@ pub(crate) fn pov_shots(
                 (walking_aim(world, &targets, eye, ahead), Arrival::Walking)
             } else {
                 // Leg's final waypoint: the frame is of the objective it arrives
-                // at, and [`arrival_aim`] is what decides where to point.
-                let t = route.to;
+                // at, and [`arrival_aim`] is what decides where to point. A press
+                // made from a stance the click question found (spec-0150 §3)
+                // ends its leg at that stance, not at what it presses: the
+                // objective is the step's own place.
+                let t = match plan.critical_path.get(route.to_step) {
+                    Some(
+                        s @ (Step::Interact { .. } | Step::Trigger { .. } | Step::Collect { .. }),
+                    ) => s.pos().unwrap_or(route.to),
+                    _ => route.to,
+                };
                 let anchor = [t[0] as f64 + 0.5, t[1] as f64 + 1.0, t[2] as f64 + 0.5];
                 arrival_aim(&wps, eye, anchor)
             };

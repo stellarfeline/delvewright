@@ -155,7 +155,7 @@ fn actions(path: &serde_json::Value) -> Vec<String> {
         .as_array()
         .expect("steps")
         .iter()
-        .map(|s| s["action"].as_str().unwrap_or("").to_string())
+        .map(|s| common::kind_of(s).to_string())
         .collect()
 }
 
@@ -179,12 +179,27 @@ fn a_path_through_a_struck_gate_strikes_it() {
         ],
         "the strike sits between the beat that arms it and the leg through the door: {path:#}"
     );
+    // Format 23 (spec-0150 §5): a `perform` step of the verb, whose act is
+    // a blow on the trigger's box at its anchor, walked to its stance.
     let strike = &path["steps"][2];
-    assert_eq!(strike["trigger"], "trigger/break-the-bars");
-    assert_eq!(strike["on"], "strike");
-    assert_eq!(strike["anchor"], "anchor/door-knock");
+    assert_eq!(strike["action"], "perform");
+    assert_eq!(common::id_of(strike), Some("trigger/break-the-bars"));
+    assert_eq!(
+        strike["passes"],
+        serde_json::json!([{"fired": "trigger/break-the-bars"}])
+    );
+    let blows = common::inputs_of(strike, "strike-body");
+    assert_eq!(blows.len(), 1, "{strike}");
     assert!(
-        strike["pos"].is_array(),
+        blows[0]["target"]["body"]
+            .as_str()
+            .is_some_and(|b| b.contains("door_knock")
+                || b.contains("door-knock")
+                || b.contains("break")),
+        "the blow is on the trigger's box: {strike}"
+    );
+    assert!(
+        common::stand_of(strike).is_some(),
         "a strike is done somewhere: {strike}"
     );
     assert!(
@@ -286,8 +301,15 @@ fn a_flag_only_a_trigger_sets_is_paid_by_a_trigger_step() {
         press < exit,
         "the press precedes the step that reads its flag: {path:#}"
     );
-    assert_eq!(path["steps"][press]["trigger"], "trigger/light-the-stone");
-    assert_eq!(path["steps"][press]["on"], "use");
+    assert_eq!(
+        common::id_of(&path["steps"][press]),
+        Some("trigger/light-the-stone")
+    );
+    assert_eq!(
+        common::inputs_of(&path["steps"][press], "use-body").len(),
+        1,
+        "a use on its box"
+    );
 }
 
 /// A hello-world `quests` doc whose only `open-gate` is a `strike` trigger on the

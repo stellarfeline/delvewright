@@ -284,15 +284,16 @@ fn the_establishment_lays_what_a_when_steps_stays_rows_leave() {
 /// **The path's format beside the trial's reader of the path.** The trial
 /// reads the walked steps the build exports, not the exported file: its
 /// row's `at.position` is the walked step the play is performed in front
-/// of. At format 22 the exported `when` step carries its `sets` and the
-/// `play` step stands in front of it; the row's position is that `play`
-/// step's own index in the exported file less the plays exported before it.
+/// of. At format 23 (spec-0150 §3) the play's `perform` step stands in front
+/// of the `when` step it is for, itself a `perform` step of the verb; the
+/// row's position is the play step's own index in the exported file less the
+/// plays exported before it — every collapsed step keeps its own index.
 #[test]
-fn the_trials_position_is_the_exported_paths_at_format_22() {
+fn the_trials_position_is_the_exported_paths_at_format_23() {
     let b = built("format", "obj/talk", "mark", CLEAR_DOOR);
     let path = b.json("critical-path.json");
     eprintln!("format {}", path["format_version"]);
-    assert_eq!(path["format_version"], 22);
+    assert_eq!(path["format_version"], 23);
     let steps = path["steps"].as_array().unwrap();
     for (i, s) in steps.iter().enumerate() {
         eprintln!("{i}: {}", s["action"]);
@@ -302,11 +303,11 @@ fn the_trials_position_is_the_exported_paths_at_format_22() {
     let plays: Vec<usize> = steps
         .iter()
         .enumerate()
-        .filter(|(_, s)| s["action"] == "play")
+        .filter(|(_, s)| s["action"] == "perform" && s["of"]["play"].is_string())
         .map(|(i, _)| i)
         .collect();
     assert_eq!(plays.len(), 1, "{path:#}");
     assert_eq!(row["at"]["position"], json!(plays[0]), "{}", row["at"]);
-    assert_eq!(steps[plays[0] + 1]["action"], "when", "{path:#}");
-    assert_eq!(steps[plays[0]]["play"], "play/run-the-laps");
+    assert_eq!(steps[plays[0] + 1]["of"]["verb"], "when", "{path:#}");
+    assert_eq!(steps[plays[0]]["of"]["play"], "play/run-the-laps");
 }

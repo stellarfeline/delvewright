@@ -174,6 +174,26 @@ impl VehiclePlan {
         ])
     }
 
+    /// **The box the vehicle's body stands in at medium cell `m`** (spec-0150
+    /// §3: the box a `mount`'s click is aimed at): its width and height
+    /// (`nav::entity_dims`) centred on the cell, rising from where it rests —
+    /// a boat where the record rests it over its water cell's floor (§5,
+    /// [`boat_rest_y`]), a mount on the floor the model gives the cell, a
+    /// cart on its rail cell's floor.
+    pub fn body_box(&self, world: &World, m: [i32; 3]) -> crate::compiler::nav::BodyBox {
+        let (w, h) = crate::compiler::nav::entity_dims(&self.entity);
+        let rest = match self.kind {
+            VehicleKind::Boat => boat_rest_y(m[1]),
+            VehicleKind::Mount => world.feet_y(m),
+            VehicleKind::Minecart => f64::from(m[1]),
+        };
+        let (x, z) = (f64::from(m[0]) + 0.5, f64::from(m[2]) + 0.5);
+        crate::compiler::nav::BodyBox {
+            lo: [x - w / 2.0, rest, z - w / 2.0],
+            hi: [x + w / 2.0, rest + h, z + w / 2.0],
+        }
+    }
+
     /// **The highest a seated rider's eye can be** with the vehicle at medium
     /// cell `m`, in blocks: the vehicle's rest over the cell plus
     /// [`player_eye_over`]. The rest is the one the record holds, or a bound

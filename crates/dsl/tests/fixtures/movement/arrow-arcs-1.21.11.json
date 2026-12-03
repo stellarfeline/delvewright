@@ -2093,7 +2093,7 @@
   "gravity": 0.05,
   "launch_drop": 0.10000000149011612,
   "launch_speed": 3,
-  "note": "written by harness/test/shot.test.ts; replayed by crates/dsl/src/metrics/arrow/tests.rs",
+  "note": "written by harness/test/shot.test.ts at d30a06757, the last revision that held it (frozen); replayed by crates/dsl/src/metrics/arrow/tests.rs",
   "pitches": [
     {
       "distance": 0.5,

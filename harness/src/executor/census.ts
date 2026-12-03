@@ -32,7 +32,7 @@ export const methods = {
    */
   async performCensus(this: MineflayerExecutor, step: Step, act: () => Promise<void>): Promise<void> {
     // spec-0135 §5: a `riders` census is read by the ride that boards the
-    // vehicle, at its end (`executor/ride.ts`).
+    // vehicle, after the perform step's last input (`executor/perform-step.ts`).
     const rows = censusOf(step).filter((row) => row.riders === undefined);
     if (rows.length === 0) return act();
     const states = rows.map((r) => r.state).join(", ");

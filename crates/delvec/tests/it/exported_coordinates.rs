@@ -157,10 +157,14 @@ fn every_exported_index_a_harness_document_states_is_the_step_it_names() {
             let next = steps[at as usize + 1..]
                 .iter()
                 .find(|s| s["action"] != "rest" && s["action"] != "witness-strike");
+            // Format 23 (spec-0150 §5): a reach is a `perform` step of the
+            // verb, and one completed on its landing makes no input.
+            let landed = |n: &Value| {
+                common::kind_of(n) == "reach" && n["steps"].as_array().is_some_and(|i| i.is_empty())
+            };
             let names = |o: &str| {
-                step["objective"] == o
-                    || next
-                        .is_some_and(|n| n["objective"] == o && n["completed_on_landing"] == true)
+                common::id_of(step) == Some(o)
+                    || next.is_some_and(|n| common::id_of(n) == Some(o) && landed(n))
             };
             let any = fired_by
                 .iter()
