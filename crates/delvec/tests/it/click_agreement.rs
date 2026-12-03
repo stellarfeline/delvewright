@@ -425,7 +425,8 @@ fn every_press_consumer_agrees_with_the_face_rule() {
 /// §6, criterion 8): the two agreement tests share one generator of worlds
 /// (`nav::courses`, the six shapes of where a body rests), so every course of
 /// the six shapes is also a world a click is asked in. Over each course a
-/// block floats over the course at a drawn cell, and [`click::stance`] is
+/// block floats over the course at a drawn cell, up to eight courses over the
+/// floor — within a click's reach and beyond it — and [`click::stance`] is
 /// asked over the closure of the near bank's standing states
 /// ([`World::body_region`]): a stance it finds is a standing rest state of the
 /// closure whose click meets the block, and none nearer the near bank does;
@@ -449,7 +450,7 @@ fn a_stance_over_the_six_shapes_is_a_standing_rest_state_of_its_closure() {
             for _ in 0..TARGETS {
                 let cell = [
                     lo[0] + g.below((hi[0] - lo[0] + 1) as u64),
-                    FLOOR + 1 + g.below(4),
+                    FLOOR + 1 + g.below(9),
                     g.below(3),
                 ];
                 if c.blocks.contains_key(&cell) {
