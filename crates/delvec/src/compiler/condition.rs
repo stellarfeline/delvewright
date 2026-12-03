@@ -1444,7 +1444,7 @@ pub fn check(
                 };
                 if let Some(why) = why {
                     named = false;
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_NAME_UNRESOLVED,
                         STAGE,
                         at.clone(),
@@ -1456,7 +1456,7 @@ pub fn check(
                 continue;
             }
             if clause.contains("$(") {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_AUTHORED_LINE_INVALID,
                     STAGE,
                     at,
@@ -1481,7 +1481,7 @@ pub fn check(
             ) {
                 Ok(r) => r,
                 Err(e) => {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_AUTHORED_LINE_INVALID,
                         STAGE,
                         at,
@@ -1514,7 +1514,7 @@ pub fn check(
                          of `test`, which is their conjunction"
                     ),
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_CLAUSE_NOT_ONE_TEST,
                     STAGE,
                     at,
@@ -1524,7 +1524,7 @@ pub fn check(
             }
             if subject == Subject::Party && !reads_members_datum(c, &r) {
                 for p in &r.party_reads {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_PARTY_CONDITION_READS_PLACE,
                         STAGE,
                         at.clone(),
@@ -1543,7 +1543,7 @@ pub fn check(
             }
             for fd in crate::compiler::authored::content::judge_line(c, content, &line_of(&line)) {
                 if fd.code.id() == crate::compiler::authored::DW_AUTHORED_ID_UNKNOWN.id() {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         fd.code,
                         STAGE,
                         at.clone(),
@@ -1558,7 +1558,7 @@ pub fn check(
                 && var.starts_with("flag/")
                 && (range.min, range.max) != (Some(1), Some(1))
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_FLAG_READ_AS_NUMBER,
                     STAGE,
                     at,
@@ -1598,7 +1598,7 @@ pub fn check(
             } else {
                 ""
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_OBJECTIVE_ON_UNLEANED_CONDITION,
                 STAGE,
                 format!("{}/requires_conditions/{k}", site.path),
@@ -1631,7 +1631,7 @@ pub fn check(
             if table.standing(id) != Some(delvewright_dsl::Standing::Opaque) {
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_OBJECTIVE_ON_UNLEANED_CONDITION,
                 STAGE,
                 format!("/content/quests/{qi}/objectives/{oi}/condition"),
@@ -1662,7 +1662,7 @@ pub fn check(
         if required.contains(cd.id.as_str()) || reads.contains(cd.id.as_str()) {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_CONDITION_INERT,
             STAGE,
             format!("/content/conditions/{i}"),

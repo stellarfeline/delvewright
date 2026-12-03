@@ -132,7 +132,7 @@ pub(crate) fn limit_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             let Some(limit) = o.limit() else { continue };
             let path = format!("/content/quests/{qi}/objectives/{oi}/limit");
             if !(LIMIT_MIN_TICKS..=LIMIT_MAX_TICKS).contains(&limit.ticks) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     "quests",
  format!("{path}/ticks"),
@@ -144,7 +144,7 @@ pub(crate) fn limit_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 ));
             }
             if limit.on_expire.as_ref().is_some_and(Vec::is_empty) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     "quests",
  format!("{path}/on_expire"),
@@ -160,7 +160,7 @@ pub(crate) fn limit_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 } else {
                     "its `announcement` resolves to `hidden`"
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     LIMIT_UNANNOUNCED,
                     "quests",
                     path.clone(),
@@ -189,7 +189,7 @@ pub(crate) fn limit_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     None
                 };
                 if let Some(why) = why {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         LIMIT_STARTS_AFTER,
                         "quests",
  format!("{path}/from"),
@@ -246,7 +246,7 @@ pub(crate) fn failure_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         for (path, objective) in sites {
             let oid = objective.as_str();
             let Some(&quest) = quest_of.get(oid) else {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     site.stage,
                     format!("{path}/objective"),
@@ -269,7 +269,7 @@ pub(crate) fn failure_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 _ => None,
             };
             if let Some(why) = why {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     FAIL_NEVER_TAKES,
                     site.stage,
                     path,
@@ -315,7 +315,7 @@ pub(crate) fn quorum_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 let base = format!("/content/quests/{i}/objectives/{j}/after/{m}");
                 let n = qu.any.len() as u32;
                 if qu.at_least == 0 || qu.at_least >= n {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::SCHEMA,
                         "quests",
                         format!("{base}/at_least"),
@@ -331,7 +331,7 @@ pub(crate) fn quorum_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 let mut seen = BTreeSet::new();
                 for (k, id) in qu.any.iter().enumerate() {
                     if !seen.insert(id.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::SCHEMA,
                             "quests",
                             format!("{base}/any/{k}"),
@@ -368,7 +368,7 @@ pub(crate) fn after_ordering(c: &Campaign, d: &mut Vec<Diagnostic>) {
             .collect();
         let nodes: Vec<&str> = q.objectives.iter().map(|o| o.id().as_str()).collect();
         if graph_has_cycle(&nodes, &edges) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 AFTER_CYCLE,
                 "quests",
                 format!("/content/quests/{i}/objectives"),
@@ -518,7 +518,7 @@ fn check_grant_removal(
             // this rule makes, so this rule says nothing about it.
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             EFFECT_CLEARED_LIVE,
             stage,
             g_path.clone(),
@@ -554,7 +554,7 @@ fn check_one_status_effect(
 ) {
     for (sub, id) in eff.status_effect_refs() {
         if !effects.contains(id) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::EFFECT_UNKNOWN,
                 stage,
                 format!("{path}/{sub}"),
@@ -571,7 +571,7 @@ fn check_one_status_effect(
         return;
     };
     if seconds == 0 || seconds > crate::MAX_EFFECT_SECONDS {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             EFFECT_GRANT_BOUNDS,
             stage,
             format!("{path}/seconds"),
@@ -590,7 +590,7 @@ fn check_one_status_effect(
         ));
     }
     if amplifier > crate::MAX_POTION_AMPLIFIER {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             EFFECT_GRANT_BOUNDS,
             stage,
             format!("{path}/amplifier"),
@@ -627,7 +627,7 @@ pub(crate) fn check_no_nested_sequence(effs: &[QuestEffect], path: &str, d: &mut
                 for s in steps {
                     for inner in &s.effects {
                         if reaches_sequence(inner) {
-                            d.push(Diagnostic::error(
+                            d.push(Diagnostic::new(
                                 NESTED_SEQUENCE,
                                 "quests",
                                 path.to_string(),
@@ -675,7 +675,7 @@ fn check_carrier_one_not_scheduled(
 ) {
     for e in effs {
         if !has_actor && !top && e.gives_to_one() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PARTY_CARRIER_SCHEDULED,
                 "quests",
                 path.to_string(),
@@ -741,7 +741,7 @@ pub(crate) fn check_effect_v04(
                 .v04_effect()
                 .or_else(|| eff.v06_effect())
                 .unwrap_or("lifecycle");
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 format!("{base_path}/npc"),
@@ -787,7 +787,7 @@ fn anchor_resolves(
     if let Some(set) = set
         && !set.contains(anchor.as_str())
     {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             codes::ANCHOR_UNRESOLVED,
             "quests",
             format!("/content/quests/{qi}/objectives/{oi}/{field}"),
@@ -839,7 +839,7 @@ fn plan_awaiting_expansion(unexpanded: &[&PlannedQuest]) -> Diagnostic {
         .map(|q| format!("`{}`", q.id))
         .collect::<Vec<_>>()
         .join(", ");
-    Diagnostic::error(
+    Diagnostic::new(
         QUEST_NOT_EXPANDED,
         "quest-plan",
         "/content/quests",
@@ -898,7 +898,7 @@ pub(crate) fn cross_stage(c: &Campaign, d: &mut Vec<Diagnostic>) {
     } else {
         for (i, q) in c.quest_plan.content.quests.iter().enumerate() {
             if !expanded_ids.contains(q.id.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     QUEST_NOT_EXPANDED,
                     "quest-plan",
                     format!("/content/quests/{i}"),
@@ -921,7 +921,7 @@ pub(crate) fn cross_stage(c: &Campaign, d: &mut Vec<Diagnostic>) {
     d.extend(check_activity(c).0);
     for (i, q) in c.quests.content.quests.iter().enumerate() {
         if !planned_ids.contains(q.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 QUEST_NOT_PLANNED,
                 "quests",
                 format!("/content/quests/{i}"),
@@ -993,7 +993,7 @@ fn trigger_agrees_with_plan(c: &Campaign, d: &mut Vec<Diagnostic>) {
                             .join(", ")
                     )
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     TRIGGER_DISAGREES_WITH_PLAN,
                     "quests",
                     format!("/content/quests/{i}/trigger/quest"),
@@ -1010,7 +1010,7 @@ fn trigger_agrees_with_plan(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 if deps.is_empty() {
                     continue;
                 }
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     TRIGGER_DISAGREES_WITH_PLAN,
                     "quests",
                     format!("/content/quests/{i}/trigger"),
@@ -1092,7 +1092,7 @@ pub(crate) fn quest_anchor_checks(
             } else if let crate::Objective::ReachAnchor { anchor, .. } = obj
                 && !set.contains(anchor.as_str())
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ANCHOR_UNRESOLVED,
                     "quests",
                     format!("/content/quests/{i}/objectives/{j}/anchor"),
@@ -1148,7 +1148,7 @@ pub(crate) fn quest_anchor_checks(
                 } else {
                     "the prefab bound to this quest's area"
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ANCHOR_UNRESOLVED,
                     "quests",
                     format!("/content/quests/{i}/{path}/{suffix}"),
@@ -1212,7 +1212,7 @@ pub(crate) fn quest_reference_checks(
             match obj {
                 Objective::Kill { wave, .. } => {
                     if !declared_waves.contains(wave.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::WAVE_UNKNOWN,
                             "quests",
                             format!("/content/quests/{i}/objectives/{j}/wave"),
@@ -1222,7 +1222,7 @@ pub(crate) fn quest_reference_checks(
                             ),
                         ));
                     } else if !spawned_waves.contains(wave.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             WAVE_NEVER_SPAWNED,
                             "quests",
                             format!("/content/quests/{i}/objectives/{j}/wave"),
@@ -1250,7 +1250,7 @@ pub(crate) fn quest_reference_checks(
                     if let Some(wave) = dropped_by
                         && !declared_waves.contains(wave.as_str())
                     {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::WAVE_UNKNOWN,
                             "quests",
                             format!("/content/quests/{i}/objectives/{j}/dropped_by"),
@@ -1262,7 +1262,7 @@ pub(crate) fn quest_reference_checks(
                         ));
                     }
                     if !items.contains(item) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::ITEM_UNKNOWN,
                             "quests",
                             format!("/content/quests/{i}/objectives/{j}/item"),
@@ -1298,7 +1298,7 @@ pub(crate) fn quest_reference_checks(
                     // is dropped without a word.
                     let slots = 1usize + *fill_count as usize;
                     if slots > MAX_CONTAINER_SLOTS {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::LOOT_TOO_MANY_ITEMS,
                             "quests",
                             format!("/content/quests/{i}/objectives/{j}/fill_count"),
@@ -1325,7 +1325,7 @@ pub(crate) fn quest_reference_checks(
                     // with no item presented there is nothing to take, and the
                     // declaration would bind to nothing.
                     if *takes_item && requires_item.is_none() {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             TAKES_ITEM_WITHOUT_ITEM,
                             "quests",
                             format!("/content/quests/{i}/objectives/{j}/takes_item"),
@@ -1339,7 +1339,7 @@ pub(crate) fn quest_reference_checks(
                     if let Some(it) = requires_item
                         && !items.contains(it)
                     {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::ITEM_UNKNOWN,
                             "quests",
                             format!("/content/quests/{i}/objectives/{j}/requires_item"),
@@ -1356,7 +1356,7 @@ pub(crate) fn quest_reference_checks(
                 // spec-0145 §1: the condition a `when` waits on is declared.
                 Objective::When { condition, .. } => {
                     if !quests.conditions.iter().any(|cd| cd.id == *condition) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::DANGLING_REF,
                             "quests",
                             format!("/content/quests/{i}/objectives/{j}/condition"),
@@ -1372,7 +1372,7 @@ pub(crate) fn quest_reference_checks(
 
             for (m, f) in obj.gate().written().requires_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::FLAG_UNKNOWN,
                         "quests",
                         format!("/content/quests/{i}/objectives/{j}/requires_flags/{m}"),
@@ -1389,7 +1389,7 @@ pub(crate) fn quest_reference_checks(
             // so the reference is dead (a typo until proven otherwise).
             for (m, f) in obj.gate().written().forbids_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::FLAG_UNKNOWN,
                         "quests",
                         format!("/content/quests/{i}/objectives/{j}/forbids_flags/{m}"),
@@ -1408,7 +1408,7 @@ pub(crate) fn quest_reference_checks(
             if let Some(w) = eff.spawn_wave()
                 && !declared_waves.contains(w.as_str())
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::WAVE_UNKNOWN,
                     "quests",
                     format!("/content/quests/{i}/{path}/wave"),
@@ -1422,7 +1422,7 @@ pub(crate) fn quest_reference_checks(
             // mirroring the objective/trigger `requires_flags` check (DW0172).
             for (n, f) in eff.gate().written().requires_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::FLAG_UNKNOWN,
                         "quests",
                         format!("/content/quests/{i}/{path}/when/requires_flags/{n}"),
@@ -1437,7 +1437,7 @@ pub(crate) fn quest_reference_checks(
             // v0.6: per-effect `forbids_flags` — same unknown-flag treatment.
             for (n, f) in eff.gate().written().forbids_flags.iter().enumerate() {
                 if !declared_flags.contains(f.as_str()) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::FLAG_UNKNOWN,
                         "quests",
                         format!("/content/quests/{i}/{path}/when/forbids_flags/{n}"),
@@ -1474,7 +1474,7 @@ pub(crate) fn quest_prop_checks(c: &Campaign, blocks: &dyn BlockRegistry, d: &mu
                     d,
                 );
                 if crate::fires_on_step(&prop.block) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         INTERACT_PROP_STEPPED,
                         "quests",
  format!("/content/quests/{i}/objectives/{j}/prop/block"),
@@ -1770,7 +1770,7 @@ pub fn check_activity(c: &Campaign) -> (Vec<Diagnostic>, ActivityBinding) {
         };
         if !missing.is_empty() {
             bind.refused += 1;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 ACTIVITY_NOT_CARRIED_OUT,
                 "quest-plan",
                 path,
@@ -1794,7 +1794,7 @@ pub fn check_activity(c: &Campaign) -> (Vec<Diagnostic>, ActivityBinding) {
             ));
         } else if declared.is_empty() && !performed.is_empty() {
             bind.refused += 1;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 ACTIVITY_NOT_CARRIED_OUT,
                 "quest-plan",
                 path,

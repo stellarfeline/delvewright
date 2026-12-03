@@ -769,7 +769,7 @@ pub fn unbound_finding(gate: &WayGate) -> Option<Diagnostic> {
     if gate.staged == 0 || gate.elements_examined > 0 {
         return None;
     }
-    Some(Diagnostic::warning(
+    Some(Diagnostic::new(
         DW_WAY_UNBOUND,
         "quests",
         "/content/quests",

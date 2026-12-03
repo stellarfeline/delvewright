@@ -204,7 +204,7 @@ pub fn prefabs_dir() -> PathBuf {
         let diags: Vec<_> = reg
             .load_diagnostics()
             .iter()
-            .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+            .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
             .collect();
         assert!(
             diags.is_empty(),

@@ -130,7 +130,7 @@ pub fn checks(c: &Campaign, d: &mut Vec<Diagnostic>) -> Binding {
     };
     match declared {
         Some(n) if (FLOOR..=CEILING).contains(&n) => b.chunks = n,
-        Some(n) => d.push(Diagnostic::error(
+        Some(n) => d.push(Diagnostic::new(
             crate::diagnostic::codes::VIEW_BEYOND_SERVED,
             "world",
             "/content/view_distance".to_string(),
@@ -152,7 +152,7 @@ pub fn checks(c: &Campaign, d: &mut Vec<Diagnostic>) -> Binding {
         let len = distance(s.from, s.to);
         if len > radius {
             b.beyond += 1;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::diagnostic::codes::VIEW_BEYOND_SERVED,
                 "site-plan",
                 format!("/content/sightlines/{i}"),
@@ -170,7 +170,7 @@ pub fn checks(c: &Campaign, d: &mut Vec<Diagnostic>) -> Binding {
         let len = distance_f(v.eye, v.look_at);
         if len > radius {
             b.beyond += 1;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::diagnostic::codes::VIEW_BEYOND_SERVED,
                 "site-plan",
                 format!("/content/views/{i}"),

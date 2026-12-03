@@ -349,7 +349,7 @@ pub fn nothing_harms(c: &Campaign, dealt: &Dealt, built: bool) -> Vec<Diagnostic
         if v.dealt_by != DealtBy::Content || dealt.hurts.contains(id) || struck {
             continue;
         }
-        out.push(Diagnostic::error(
+        out.push(Diagnostic::new(
             DW_HAZARD_NOTHING_HARMS,
             "quests",
             format!("/content/lethal_volumes/{i}/dealt_by"),

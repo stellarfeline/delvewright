@@ -420,7 +420,7 @@ fn pace_one(stage: &'static str, path: &str, eff: &QuestEffect, d: &mut Vec<Diag
     let cap = crate::metrics::story_pace_cap_blocks_per_tick();
     if speed > cap {
         let sprint = crate::metrics::sprint_blocks_per_tick();
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             STORY_PACE_TOO_FAST,
             stage,
             format!("{path}/speed"),
@@ -470,7 +470,7 @@ fn moves_one(
                 } else {
                     format!("{path}/{at}/{i}/{}", k.class())
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     stage,
                     pointer,
@@ -486,7 +486,7 @@ fn moves_one(
         }
     }
     if listed && keys.is_empty() && !matches!(at, "audience") && body_list_declared(eff) {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             codes::SCHEMA,
             stage,
             format!("{path}/{at}"),
@@ -498,7 +498,7 @@ fn moves_one(
     }
     for (i, k) in keys.iter().enumerate() {
         if keys[..i].contains(k) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 stage,
                 format!("{path}/{at}/{i}"),
@@ -514,7 +514,7 @@ fn moves_one(
 
     // A move is made by a body, so it names one.
     if eff.verb.moves_a_body() && !eff.audience.as_ref().is_some_and(EffectAudience::is_staged) {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             crate::perception::PERCEPTION_AUDIENCE_ON_A_PARTY_FACT,
             stage,
             format!("{path}/audience"),
@@ -533,7 +533,7 @@ fn moves_one(
 
     match &eff.verb {
         Verb::Hop { height: Some(h) } if !(MIN_HOP_HEIGHT..=MAX_HOP_HEIGHT).contains(h) => {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 stage,
                 format!("{path}/height"),
@@ -545,7 +545,7 @@ fn moves_one(
             ));
         }
         Verb::Turn { by } if *by == 0.0 || !(-180.0..=180.0).contains(by) => {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 stage,
                 format!("{path}/by"),
@@ -559,7 +559,7 @@ fn moves_one(
         Verb::Face {
             to: crate::FaceTo::Yaw(y),
         } if !(-180.0..=180.0).contains(y) => {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 stage,
                 format!("{path}/to"),
@@ -570,7 +570,7 @@ fn moves_one(
             ));
         }
         Verb::Resize { scale } if !(MIN_SCALE..=MAX_SCALE).contains(scale) => {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 stage,
                 format!("{path}/scale"),
@@ -586,7 +586,7 @@ fn moves_one(
             item: Some(item),
         } => {
             if !items.contains(item) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ITEM_UNKNOWN,
                     stage,
                     format!("{path}/item"),
@@ -608,7 +608,7 @@ fn moves_one(
                         .equippable(item)
                         .kind()
                         .expect("judged, so the kind is known");
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::EQUIPMENT_UNSHOWN,
                         stage,
                         format!("{path}/slot"),
@@ -627,7 +627,7 @@ fn moves_one(
         Verb::Pose { pose } => {
             for b in &bodies {
                 if b.skin().is_none() {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         MOVE_BODY_CANNOT,
                         stage,
                         format!("{path}/pose"),
@@ -652,7 +652,7 @@ fn moves_one(
             let watchers = crate::body_watch_sites(c);
             for b in &bodies {
                 if !watchers.iter().any(|w| w.body.id() == b.id()) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         MOVE_BODY_CANNOT,
                         stage,
                         format!("{path}/to"),
@@ -712,7 +712,7 @@ fn cadence_one(
         } else {
             "stagger_ticks"
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             CADENCE_NOT_KEPT,
             stage,
             format!("{path}/{field}"),
@@ -728,7 +728,7 @@ fn cadence_one(
     if let Some(r) = eff.repeat {
         for (field, v) in [("times", r.times), ("every_ticks", r.every_ticks)] {
             if v == 0 {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     stage,
                     format!("{path}/repeat/{field}"),
@@ -741,7 +741,7 @@ fn cadence_one(
         }
         let needs = eff.verb.move_ticks();
         if r.times > 1 && r.every_ticks >= 1 && r.every_ticks < needs {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CADENCE_NOT_KEPT,
                 stage,
                 format!("{path}/repeat/every_ticks"),
@@ -765,7 +765,7 @@ fn cadence_one(
     }
     if let Some(s) = eff.stagger_ticks {
         if s == 0 {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 stage,
                 format!("{path}/stagger_ticks"),
@@ -775,7 +775,7 @@ fn cadence_one(
                 ),
             ));
         } else if bodies < 2 {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 CADENCE_NOT_KEPT,
                 stage,
                 format!("{path}/stagger_ticks"),
@@ -790,7 +790,7 @@ fn cadence_one(
         }
     }
     if matches!(eff.audience, Some(EffectAudience::Actor)) {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             CADENCE_NOT_KEPT,
             stage,
             format!("{path}/audience"),

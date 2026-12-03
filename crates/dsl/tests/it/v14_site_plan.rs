@@ -974,7 +974,7 @@ fn one_region_number_is_one_finding_however_many_things_leave_it() {
     assert!(
         leaving
             .iter()
-            .all(|x| x.severity == delvewright_dsl::Severity::Error),
+            .all(|x| x.severity() == delvewright_dsl::Severity::Error),
         "{leaving:?}"
     );
 }
@@ -1108,12 +1108,12 @@ fn a_stair_no_standard_pitch_fits_is_a_stand_in_finding_with_its_numbers() {
     let d = plan_diags(|v| boxes(v)[box_of("node/cellar")]["floor"] = json!({ "y": 55 }));
     assert!(
         !d.iter()
-            .any(|x| x.code == "DW0830" && x.severity == delvewright_dsl::Severity::Error),
+            .any(|x| x.code == "DW0830" && x.severity() == delvewright_dsl::Severity::Error),
         "the plan is not refused for its stand-in's pitch: {d:?}"
     );
     let msg = d
         .iter()
-        .find(|x| x.code == "DW1190" && x.severity == delvewright_dsl::Severity::Warning)
+        .find(|x| x.code == "DW1190" && x.severity() == delvewright_dsl::Severity::Warning)
         .map(|x| x.message.clone())
         .unwrap_or_default();
     assert!(!msg.is_empty(), "{d:?}");
@@ -1322,12 +1322,12 @@ fn an_empty_identity_gate_is_a_stated_finding_not_a_silent_pass() {
         .iter()
         .find(|x| x.code == "DW0834")
         .expect("the empty gate is named");
-    assert_eq!(found.severity, delvewright_dsl::Severity::Warning);
+    assert_eq!(found.severity(), delvewright_dsl::Severity::Warning);
     assert!(found.message.contains("the plan declares no identity"));
     // And it does not turn a validate red.
     assert!(
         !d.iter()
-            .any(|x| x.severity == delvewright_dsl::Severity::Error)
+            .any(|x| x.severity() == delvewright_dsl::Severity::Error)
     );
 }
 

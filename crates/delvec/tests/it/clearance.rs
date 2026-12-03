@@ -183,7 +183,7 @@ fn a_flush_wide_body_is_a_dw0451_advisory() {
         .iter()
         .find(|d| d.code == DW_BODY_CLEARANCE_ADVISORY)
         .unwrap_or_else(|| panic!("expected a DW0451 warning, got {warnings:#?}"));
-    assert_eq!(w.severity, Severity::Warning);
+    assert_eq!(w.severity(), Severity::Warning);
     assert!(
         w.message.contains("0.2 blocks of it horizontally"),
         "the advisory must name the margin it measured against: {}",

@@ -82,7 +82,7 @@ pub fn judge(entities: &[Nbt]) -> (EntityBinding, Vec<Diagnostic>) {
         };
         let Some(id) = entity_id(e) else {
             b.not_holders += 1;
-            diags.push(at(Diagnostic::error(
+            diags.push(at(Diagnostic::new(
                 DW_NOT_HOLDER,
                 "a template entity names no entity type (`nbt.id`), so nothing can say what the \
                  game would load there. A piece carries item holders and nothing else: an item \
@@ -92,7 +92,7 @@ pub fn judge(entities: &[Nbt]) -> (EntityBinding, Vec<Diagnostic>) {
         };
         let Some(kind) = delvewright_dsl::holders::entity_holder(id) else {
             b.not_holders += 1;
-            diags.push(at(Diagnostic::error(
+            diags.push(at(Diagnostic::new(
                 DW_NOT_HOLDER,
                 format!(
                     "entity `{id}` is not an item holder ({}). A piece carries the furniture a \
@@ -125,7 +125,7 @@ pub fn judge(entities: &[Nbt]) -> (EntityBinding, Vec<Diagnostic>) {
                 || "not a scene property, and the engine neither reads nor keeps it".to_string(),
                 str::to_string,
             );
-            diags.push(at(Diagnostic::error(
+            diags.push(at(Diagnostic::new(
                 DW_HOLDER_OWNED,
                 format!(
                     "the piece's `{id}` carries `{key}`, which the engine owns — {what}. A piece \

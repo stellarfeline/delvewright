@@ -104,11 +104,11 @@ pub struct PlanShot {
 /// frame is of, and is refused by name (`DW0721`): the remedy is a rebuild.
 pub fn plan_shots(plan_json: &[u8]) -> Result<(String, Vec<PlanShot>), Diagnostic> {
     let plan: RenderPlan = serde_json::from_slice(plan_json)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("parse render-plan.json: {e}")))?;
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("parse render-plan.json: {e}")))?;
     let mut out = Vec::with_capacity(plan.shots.len());
     for s in plan.shots {
         let stale = |what: &str| {
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_INPUT,
                 format!(
                     "render-plan.json: shot `{}` states no `{what}`, so nothing says what its \
@@ -125,7 +125,7 @@ pub fn plan_shots(plan_json: &[u8]) -> Result<(String, Vec<PlanShot>), Diagnosti
             .sky
             .as_ref()
             .ok_or_else(|| {
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     format!(
                         "render-plan.json states no top-level `sky`, so no shot's day can be read \
@@ -138,7 +138,7 @@ pub fn plan_shots(plan_json: &[u8]) -> Result<(String, Vec<PlanShot>), Diagnosti
             .world_time()?;
         let shot_time: delvewright_dsl::WorldTime = serde_json::from_value(sky.time.clone())
             .map_err(|e| {
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_INPUT,
                     format!(
                         "render-plan.json: shot `{}` states the time `{}`, which is not a time of \
@@ -151,7 +151,7 @@ pub fn plan_shots(plan_json: &[u8]) -> Result<(String, Vec<PlanShot>), Diagnosti
             Some("quick") => Mode::Quick,
             Some("hq") => Mode::Hq { spp: REVIEW_HQ_SPP },
             Some(other) => {
-                return Err(Diagnostic::error(
+                return Err(Diagnostic::new(
                     DW_INPUT,
                     format!(
                         "render-plan.json: shot `{}` states mode `{other}`, which is neither \

@@ -348,7 +348,7 @@ pub fn check(
                     let Some(local) = dir_vector(side) else {
                         return (
                             binding,
-                            vec![Diagnostic::error(
+                            vec![Diagnostic::new(
                                 DW_PIECE_EXPOSED,
                                 "world",
                                 "/areas",
@@ -469,7 +469,7 @@ pub fn check(
             }
             let at = witness[dir];
             let horizon = binding.horizon;
-            findings.push(Diagnostic::error(
+            findings.push(Diagnostic::new(
                 DW_PIECE_EXPOSED,
                 "world",
                 "/areas",
@@ -513,7 +513,7 @@ pub fn check(
             if piece.own_sides.contains(dir) {
                 continue;
             }
-            findings.push(Diagnostic::error(
+            findings.push(Diagnostic::new(
                 DW_PIECE_EXPOSED,
                 "world",
                 "/areas",

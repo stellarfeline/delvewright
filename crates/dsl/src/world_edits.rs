@@ -491,13 +491,13 @@ pub(crate) fn apply_edits_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         };
         applied.insert(id.as_str().to_string());
         match batches.iter().find(|b| b.id == *id) {
-            None => d.push(Diagnostic::error(
+            None => d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 stage,
                 format!("{path}/batch"),
                 format!("`apply-edits` names `{id}`, which no world-edits batch declares."),
             )),
-            Some(b) if b.applied == EditApplied::AtBuild => d.push(Diagnostic::error(
+            Some(b) if b.applied == EditApplied::AtBuild => d.push(Diagnostic::new(
                 EDITS_UNAPPLIED,
                 stage,
                 format!("{path}/batch"),
@@ -513,7 +513,7 @@ pub(crate) fn apply_edits_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     });
     for (i, b) in batches.iter().enumerate() {
         if b.applied == EditApplied::ByEffect && !applied.contains(b.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 EDITS_UNAPPLIED,
                 Stage::WorldEdits.name(),
                 format!("/content/batches/{i}/applied"),
@@ -572,7 +572,7 @@ pub(crate) fn world_edits_checks(
 
     // Small helpers, each pushing at most one diagnostic.
     fn bad_syntax(d: &mut Vec<Diagnostic>, stage: &str, path: String, what: &str, id: &str) {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             codes::ID_SYNTAX,
             stage,
             path,
@@ -595,7 +595,7 @@ pub(crate) fn world_edits_checks(
         if !r.is_valid_syntax() {
             bad_syntax(d, stage, path, "region", r.as_str());
         } else if !regions.contains(r.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 EDIT_INVALID,
                 stage,
                 path,
@@ -615,7 +615,7 @@ pub(crate) fn world_edits_checks(
         recipe: &crate::PaletteRecipe,
     ) {
         if recipe.blocks.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 EDIT_INVALID,
                 stage,
                 format!("{path}/blocks"),
@@ -627,7 +627,7 @@ pub(crate) fn world_edits_checks(
         }
         for (i, b) in recipe.blocks.iter().enumerate() {
             if !(b.weight.is_finite() && b.weight > 0.0) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     EDIT_INVALID,
                     stage,
                     format!("{path}/blocks/{i}/weight"),
@@ -654,7 +654,7 @@ pub(crate) fn world_edits_checks(
         if let Some(scale) = recipe.scale
             && !(scale.is_finite() && scale > 0.0)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 EDIT_INVALID,
                 stage,
                 format!("{path}/scale"),
@@ -672,7 +672,7 @@ pub(crate) fn world_edits_checks(
         match split_blockstate(block) {
             Ok(base) => {
                 if !blocks.contains(base) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::BLOCK_UNKNOWN,
                         stage,
                         path,
@@ -684,7 +684,7 @@ pub(crate) fn world_edits_checks(
                 }
             }
             Err(reason) => {
-                d.push(Diagnostic::error(codes::BLOCK_UNKNOWN, stage, path, reason));
+                d.push(Diagnostic::new(codes::BLOCK_UNKNOWN, stage, path, reason));
             }
         }
     }
@@ -711,7 +711,7 @@ pub(crate) fn world_edits_checks(
         let bpath = format!("/batches/{bi}");
         let massing_count = batch.edits.iter().filter(|e| is_massing(e)).count();
         if massing_count > 0 && massing_count < batch.edits.len() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 EDIT_INVALID,
                 stage,
                 format!("{bpath}/edits"),
@@ -725,7 +725,7 @@ pub(crate) fn world_edits_checks(
             ));
         }
         if massing_count > 0 && seen_detailing {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 EDIT_INVALID,
                 stage,
                 bpath.to_string(),
@@ -743,7 +743,7 @@ pub(crate) fn world_edits_checks(
         if !batch.id.is_valid_syntax() {
             bad_syntax(d, stage, format!("{bpath}/id"), "batch", batch.id.as_str());
         } else if !batch_ids.insert(batch.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 stage,
                 format!("{bpath}/id"),
@@ -755,7 +755,7 @@ pub(crate) fn world_edits_checks(
             ));
         }
         if !areas.contains(batch.area.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 stage,
                 format!("{bpath}/area"),
@@ -777,7 +777,7 @@ pub(crate) fn world_edits_checks(
                     match shape {
                         RegionShape::Box { frame, min, max } => {
                             if min.iter().zip(max).any(|(lo, hi)| lo > hi) {
-                                d.push(Diagnostic::error(
+                                d.push(Diagnostic::new(
                                     EDIT_INVALID,
                                     stage,
                                     format!("{epath}/shape"),
@@ -821,7 +821,7 @@ pub(crate) fn world_edits_checks(
                                 over,
                             );
                             if from > to {
-                                d.push(Diagnostic::error(
+                                d.push(Diagnostic::new(
                                     EDIT_INVALID,
                                     stage,
                                     format!("{epath}/shape"),
@@ -842,7 +842,7 @@ pub(crate) fn world_edits_checks(
                                 within,
                             );
                             if bl.is_empty() {
-                                d.push(Diagnostic::error(
+                                d.push(Diagnostic::new(
                                     EDIT_INVALID,
                                     stage,
                                     format!("{epath}/shape/blocks"),
@@ -864,7 +864,7 @@ pub(crate) fn world_edits_checks(
                         }
                         RegionShape::Union { of } | RegionShape::Intersect { of } => {
                             if of.len() < 2 {
-                                d.push(Diagnostic::error(
+                                d.push(Diagnostic::new(
                                     EDIT_INVALID,
                                     stage,
                                     format!("{epath}/shape/of"),
@@ -895,7 +895,7 @@ pub(crate) fn world_edits_checks(
                                 base,
                             );
                             if remove.is_empty() {
-                                d.push(Diagnostic::error(
+                                d.push(Diagnostic::new(
                                     EDIT_INVALID,
                                     stage,
                                     format!("{epath}/shape/remove"),
@@ -919,7 +919,7 @@ pub(crate) fn world_edits_checks(
                     if !name.is_valid_syntax() {
                         bad_syntax(d, stage, format!("{epath}/name"), "region", name.as_str());
                     } else if !regions.insert(name.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::ID_DUPLICATE,
                             stage,
                             format!("{epath}/name"),
@@ -942,7 +942,7 @@ pub(crate) fn world_edits_checks(
                 } => {
                     check_region_ref(d, stage, &regions, format!("{epath}/region"), region);
                     if matching.is_empty() {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             EDIT_INVALID,
                             stage,
                             format!("{epath}/matching"),
@@ -964,7 +964,7 @@ pub(crate) fn world_edits_checks(
                     match op {
                         MorphOp::Raise { by, recipe } => {
                             if *by == 0 {
-                                d.push(Diagnostic::error(
+                                d.push(Diagnostic::new(
                                     EDIT_INVALID,
                                     stage,
                                     format!("{epath}/op/by"),
@@ -977,7 +977,7 @@ pub(crate) fn world_edits_checks(
                         }
                         MorphOp::Lower { by } => {
                             if *by == 0 {
-                                d.push(Diagnostic::error(
+                                d.push(Diagnostic::new(
                                     EDIT_INVALID,
                                     stage,
                                     format!("{epath}/op/by"),
@@ -989,7 +989,7 @@ pub(crate) fn world_edits_checks(
                         }
                         MorphOp::Smooth { passes, recipe } => {
                             if *passes == 0 {
-                                d.push(Diagnostic::error(
+                                d.push(Diagnostic::new(
                                     EDIT_INVALID,
                                     stage,
                                     format!("{epath}/op/passes"),
@@ -1015,7 +1015,7 @@ pub(crate) fn world_edits_checks(
                         check_region_ref(d, stage, &regions, format!("{epath}/avoid/{i}"), r);
                     }
                     if items.is_empty() {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             EDIT_INVALID,
                             stage,
                             format!("{epath}/items"),
@@ -1026,7 +1026,7 @@ pub(crate) fn world_edits_checks(
                     }
                     for (i, b) in items.iter().enumerate() {
                         if !(b.weight.is_finite() && b.weight > 0.0) {
-                            d.push(Diagnostic::error(
+                            d.push(Diagnostic::new(
                                 EDIT_INVALID,
                                 stage,
                                 format!("{epath}/items/{i}/weight"),
@@ -1052,7 +1052,7 @@ pub(crate) fn world_edits_checks(
                         );
                     }
                     if !(density.is_finite() && *density > 0.0 && *density <= 1.0) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             EDIT_INVALID,
                             stage,
                             format!("{epath}/density"),
@@ -1065,7 +1065,7 @@ pub(crate) fn world_edits_checks(
                     if let Some(limit) = limit
                         && *limit == 0
                     {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             EDIT_INVALID,
                             stage,
                             format!("{epath}/limit"),
@@ -1087,7 +1087,7 @@ pub(crate) fn world_edits_checks(
                         check_region_ref(d, stage, &regions, format!("{epath}/avoid/{i}"), r);
                     }
                     if *count == 0 {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             EDIT_INVALID,
                             stage,
                             format!("{epath}/count"),
@@ -1146,7 +1146,7 @@ pub(crate) fn world_edits_checks(
                     if let Some(ml) = min_light
                         && !(1..=14).contains(ml)
                     {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             EDIT_INVALID,
                             stage,
                             format!("{epath}/min_light"),
@@ -1166,7 +1166,7 @@ pub(crate) fn world_edits_checks(
                         .find(|a| a.id.as_str() == batch.area.as_str())
                         .and_then(|a| a.lighting);
                     if area_lighting.is_none() && (fixture.is_none() || min_light.is_none()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             EDIT_INVALID,
                             stage,
                             epath.to_string(),

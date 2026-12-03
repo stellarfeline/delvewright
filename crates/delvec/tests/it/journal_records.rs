@@ -93,7 +93,7 @@ fn diagnostics(dir: &Path) -> Vec<delvewright_dsl::Diagnostic> {
 fn build(dir: &Path) -> BuildOutput {
     let errors: Vec<_> = diagnostics(dir)
         .into_iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(errors.is_empty(), "the fixture must validate: {errors:#?}");
     let loaded = load_campaign_dir(dir).unwrap();

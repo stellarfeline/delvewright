@@ -346,7 +346,7 @@ fn readable(content: &Content) -> (Vec<Shipped>, Vec<Diagnostic>) {
             Unheld::NotAFile => "is neither a file nor a directory",
             Unheld::NotUtf8Name => "has a name that is not UTF-8",
         };
-        diags.push(Diagnostic::error(
+        diags.push(Diagnostic::new(
             DW_CONTENT_FILE_UNSHIPPABLE,
             STAGE,
             rel,
@@ -357,7 +357,7 @@ fn readable(content: &Content) -> (Vec<Shipped>, Vec<Diagnostic>) {
     for (rel, bytes) in &content.files {
         match read_file(rel, bytes) {
             Ok(s) => ok.push(s),
-            Err(why) => diags.push(Diagnostic::error(
+            Err(why) => diags.push(Diagnostic::new(
                 DW_CONTENT_FILE_UNSHIPPABLE,
                 STAGE,
                 rel,
@@ -501,7 +501,7 @@ fn named_text(
     let mut refused: BTreeSet<usize> = BTreeSet::new();
     for m in names::scan(&f.text).into_iter().filter_map(Result::err) {
         refused.insert(m.line);
-        diags.push(Diagnostic::error(
+        diags.push(Diagnostic::new(
             DW_NAME_UNRESOLVED,
             STAGE,
             code_at(m.line, m.col),
@@ -515,7 +515,7 @@ fn named_text(
     let (text, placed) = names::replace_placed(&f.text, |n| {
         if f.kind.json && n.kind != NameKind::Own {
             refused.insert(n.line);
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 DW_NAME_UNRESOLVED,
                 STAGE,
                 code_at(n.line, n.col),
@@ -537,7 +537,7 @@ fn named_text(
             }
             Err(why) => {
                 refused.insert(n.line);
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     DW_NAME_UNRESOLVED,
                     STAGE,
                     code_at(n.line, n.col),
@@ -627,7 +627,7 @@ fn judge_file(
             b.stores += stores;
             b.calls += calls;
             for fd in findings {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     fd.code,
                     STAGE,
                     format!("{}:{}", f.rel, i + 1),
@@ -653,7 +653,7 @@ fn judge_file(
             } else {
                 format!("`{}` {} {}", f.rel, r.pointer, r.message)
             };
-            diags.push(Diagnostic::error(r.code, STAGE, at, message));
+            diags.push(Diagnostic::new(r.code, STAGE, at, message));
         }
     }
 }
@@ -696,7 +696,7 @@ fn judge_runs(c: &Campaign, own: &dyn OwnResources, b: &mut Binding, diags: &mut
             b.run_functions.insert(function.to_string());
             continue;
         }
-        diags.push(Diagnostic::error(
+        diags.push(Diagnostic::new(
             DW_AUTHORED_ID_UNKNOWN,
             stage,
             format!("{at}/function"),

@@ -67,7 +67,7 @@ pub fn check(c: &Campaign, offers: &Offers) -> Vec<Diagnostic> {
                 continue;
             };
             if let Err(why) = resolves(offers, aim) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     STAGE,
                     format!("/content/plays/{i}/steps/{j}/{field}"),
@@ -319,7 +319,7 @@ pub fn judge_performances(
             if !named.insert((steps[*i].as_str(), why.as_str())) {
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 crate::compiler::flow::DW_PATH_INCOHERENT,
                 STAGE,
                 objective_path(c, &steps[*i]),
@@ -402,7 +402,7 @@ pub fn judge_performances(
                 waiting.join(", ")
             )
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_PLAY_UNPERFORMED,
             STAGE,
             format!("/content/plays/{i}"),

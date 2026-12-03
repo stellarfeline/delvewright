@@ -74,7 +74,7 @@ pub fn check_vocabulary(c: &Campaign, tree: &CommandTree) -> Vec<Diagnostic> {
             if known.contains(&value) {
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_HEALTH_BAR_VOCABULARY,
                 "quests",
                 format!("{decl}/health_bar/{field}"),

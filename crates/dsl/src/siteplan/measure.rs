@@ -50,7 +50,7 @@ pub(super) fn identities(
             (true, false) => "the brief states no fact",
             _ => "the plan declares no identity",
         };
-        d.push(Diagnostic::warning(
+        d.push(Diagnostic::new(
             DW_IDENTITY_EMPTY,
             "site-plan",
             "/content/identities",
@@ -71,7 +71,7 @@ pub(super) fn identities(
 
     for (i, id) in plan.identities.iter().enumerate() {
         let Some(fact) = facts.get(id.fact.0.as_str()) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_PLAN_AGREEMENT,
                 "site-plan",
                 format!("/content/identities/{i}/fact"),
@@ -96,7 +96,7 @@ pub(super) fn identities(
         if id.cmp.holds(value, fact.value) {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_IDENTITY_FALSE,
             "site-plan",
             format!("/content/identities/{i}"),
@@ -130,7 +130,7 @@ fn measure(
     i: usize,
 ) -> Measured {
     let missing_node = |node: &NodeId| {
-        Measured::Unresolved(Diagnostic::error(
+        Measured::Unresolved(Diagnostic::new(
             DW_PLAN_AGREEMENT,
             "site-plan",
             format!("/content/identities/{i}/measure"),
@@ -168,7 +168,7 @@ fn measure(
         }
         Measure::DatumY { datum } => match datums.get(datum.0.as_str()) {
             Some(y) => Measured::Value(*y as f64),
-            None => Measured::Unresolved(Diagnostic::error(
+            None => Measured::Unresolved(Diagnostic::new(
                 crate::codes::DANGLING_REF,
                 "site-plan",
                 format!("/content/identities/{i}/measure"),

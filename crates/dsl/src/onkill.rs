@@ -41,7 +41,7 @@ pub fn on_kill_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             continue;
         };
         if ok.effects.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 "quests",
                 format!("{path}/on_kill/effects"),
@@ -74,7 +74,7 @@ pub fn on_kill_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             }),
         };
         if let Some(why) = unreachable {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ON_KILL_UNREACHABLE,
                 "quests",
                 format!("{path}/on_kill"),
@@ -104,7 +104,7 @@ pub fn despawn_wave_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         } else {
             "quests"
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             codes::ON_KILL_UNREACHABLE,
             stage,
             path.to_string(),

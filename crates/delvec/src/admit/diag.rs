@@ -130,19 +130,21 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
-    pub fn warning(code: &'static str, message: impl Into<String>) -> Self {
+    /// A finding under `code`: it refuses unless the code's kind is `Report`
+    /// (spec-0151 §7), the kind its declaration states.
+    ///
+    /// # Panics
+    /// When no declaration spells `code`.
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        let kind = delvewright_dsl::diagnostic::kind_of(code)
+            .unwrap_or_else(|| panic!("`{code}` is not a declared code"));
         Diagnostic {
             code,
-            severity: Severity::Warning,
-            message: message.into(),
-            pos: None,
-        }
-    }
-
-    pub fn error(code: &'static str, message: impl Into<String>) -> Self {
-        Diagnostic {
-            code,
-            severity: Severity::Error,
+            severity: if kind.refuses() {
+                Severity::Error
+            } else {
+                Severity::Warning
+            },
             message: message.into(),
             pos: None,
         }

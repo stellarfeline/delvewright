@@ -224,7 +224,7 @@ pub(crate) fn entrance_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 .map(|k| format!("`{k}`"))
                 .collect::<Vec<_>>()
                 .join(", ");
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ENTRANCE_UNKNOWN_KIND,
                 "quests",
                 format!("/content/actors/{i}/entrance"),
@@ -242,7 +242,7 @@ pub(crate) fn entrance_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 if !set {
                     continue;
                 }
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_FREE_BODY_NEVER_FREED,
                     "quests",
                     format!("/content/actors/{i}/{field}"),
@@ -266,7 +266,7 @@ pub(crate) fn entrance_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             if !set {
                 continue;
             }
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ENTERING_BODY_PUPPETED,
                 "quests",
                 format!("/content/actors/{i}/{field}"),
@@ -287,7 +287,7 @@ pub(crate) fn entrance_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         if !entering.contains(actor.as_str()) {
             return;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_ENTERING_BODY_PUPPETED,
             stage_of(path),
             path.to_string(),

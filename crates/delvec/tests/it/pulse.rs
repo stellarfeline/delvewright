@@ -138,7 +138,7 @@ fn validate(dir: &Path, lib: &Path) -> Vec<delvewright_dsl::Diagnostic> {
 fn try_build(dir: &Path, lib: &Path) -> Result<(BuildOutput, Vec<String>), BuildFailure> {
     let refused: Vec<_> = validate(dir, lib)
         .into_iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(
         refused.is_empty(),

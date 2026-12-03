@@ -89,7 +89,7 @@ pub fn convert(input: &[u8], base: &str, split_max: i32) -> Result<ConvertResult
     if let Some(dv) = schem.source_data_version
         && dv != convert::DATA_VERSION
     {
-        diagnostics.push(Diagnostic::warning(
+        diagnostics.push(Diagnostic::new(
             DW_DATAVERSION,
             format!(
                 "source DataVersion {dv} != target {} (1.21.11): block states are reinterpreted \
@@ -106,7 +106,7 @@ pub fn convert(input: &[u8], base: &str, split_max: i32) -> Result<ConvertResult
         let bytes = convert::build_region(&schem, [0, 0, 0], schem.size, &mut diagnostics);
         ConvertOutput::Single(bytes)
     } else {
-        diagnostics.push(Diagnostic::warning(
+        diagnostics.push(Diagnostic::new(
             DW_SPLIT,
             format!(
                 "schematic {}x{}x{} exceeds the {split_max}-cube cap; tiled into {}x{}x{} parts",

@@ -496,7 +496,7 @@ pub fn blind_diagnostic(
                  a standing body"
             .to_string(),
     };
-    Diagnostic::warning(
+    Diagnostic::new(
         DW_BLIND_FRAME,
         format!(
             "{frame}: BLIND — {}% of the frame ({} of {} sampled rays) is a surface turned toward \

@@ -398,7 +398,7 @@ impl DangerVisibility {
                         examined.join(", ")
                     )
                 };
-                delvewright_dsl::Diagnostic::warning(
+                delvewright_dsl::Diagnostic::new(
                     DW_LETHAL_UNBOUND,
                     "build",
                     "danger-visibility binding",
@@ -419,7 +419,7 @@ impl DangerVisibility {
             })
             .chain(self.staged.iter().filter_map(|r| {
                 let (step, term) = r.unmet.as_ref()?;
-                Some(delvewright_dsl::Diagnostic::warning(
+                Some(delvewright_dsl::Diagnostic::new(
                     DW_LETHAL_STAGE_UNMET,
                     "build",
                     "danger-visibility binding",
@@ -1907,7 +1907,7 @@ mod tests {
         let f = d.findings();
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].code, "DW1196");
-        assert_eq!(f[0].severity, delvewright_dsl::Severity::Warning);
+        assert_eq!(f[0].severity(), delvewright_dsl::Severity::Warning);
         assert!(f[0].message.contains("lethal/well"), "{}", f[0].message);
         assert!(
             d.line().contains("1 of 2 volume(s) reached"),

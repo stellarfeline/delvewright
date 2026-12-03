@@ -330,7 +330,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, PresenceBinding) {
             });
             refused.insert(
                 name.clone(),
-                Diagnostic::error(
+                Diagnostic::new(
                     DW_ONE_CHARACTER_TWO_BODIES,
                     stage,
                     path,

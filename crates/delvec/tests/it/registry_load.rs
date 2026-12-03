@@ -86,7 +86,7 @@ fn a_key_this_delvec_does_not_model_loads_and_warns() {
     );
     assert_eq!(d[0].code, DW_PREFAB_META_UNKNOWN_KEY);
     assert_eq!(
-        d[0].severity,
+        d[0].severity(),
         delvewright_dsl::Severity::Warning,
         "an unknown key is not a build failure: {d:#?}"
     );

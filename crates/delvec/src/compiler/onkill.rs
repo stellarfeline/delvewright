@@ -258,7 +258,7 @@ pub fn check_on_kill_fires(c: &Campaign) -> Vec<Diagnostic> {
         };
         let back = fight_comes_back(c, rests, fight);
         match (&back, ok.fires) {
-            (Some(why), None) => d.push(Diagnostic::error(
+            (Some(why), None) => d.push(Diagnostic::new(
                 DW_ON_KILL_FIRES_OWED,
                 "quests",
                 format!("{path}/on_kill"),
@@ -272,7 +272,7 @@ pub fn check_on_kill_fires(c: &Campaign) -> Vec<Diagnostic> {
                     why.describe()
                 ),
             )),
-            (None, Some(KillFires::EveryKill)) => d.push(Diagnostic::error(
+            (None, Some(KillFires::EveryKill)) => d.push(Diagnostic::new(
                 DW_ON_KILL_EVERY_INERT,
                 "quests",
                 format!("{path}/on_kill/fires"),

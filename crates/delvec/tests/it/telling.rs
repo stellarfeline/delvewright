@@ -71,7 +71,7 @@ fn a_question_that_closes_the_dialog_is_dw0981() {
     assert_eq!(d.len(), 1, "{d:#?}");
     assert_eq!(d[0].code, "DW0981");
     assert_eq!(d[0].code, DW_QUESTION_UNANSWERED.id());
-    assert_eq!(d[0].severity, Severity::Error);
+    assert_eq!(d[0].severity(), Severity::Error);
     assert_eq!(d[0].path, "/content/dialogues/0/nodes/0/options/1");
     assert!(d[0].message.contains("no `next`"), "{}", d[0].message);
 }
@@ -128,7 +128,7 @@ fn a_name_shown_only_as_a_label_is_dw0982() {
     assert_eq!(d.len(), 1, "{d:#?}");
     assert_eq!(d[0].code, "DW0982");
     assert_eq!(d[0].code, DW_NAME_UNTOLD.id());
-    assert_eq!(d[0].severity, Severity::Error);
+    assert_eq!(d[0].severity(), Severity::Error);
     assert_eq!(d[0].path, "/content/dialogues/0/nodes/0/options/1/label");
     assert!(d[0].message.contains("area.keep.name"), "{}", d[0].message);
     assert_eq!(bind.untold, 1);
@@ -226,7 +226,7 @@ fn a_name_tag_on_a_crowd_is_dw0983() {
     assert_eq!(d.len(), 1, "{d:#?}");
     assert_eq!(d[0].code, "DW0983");
     assert_eq!(d[0].code, telling::DW_NAME_ON_A_CROWD.id());
-    assert_eq!(d[0].severity, Severity::Error);
+    assert_eq!(d[0].severity(), Severity::Error);
     assert_eq!(d[0].path, "/content/waves/0/mobs/0/name");
     assert_eq!(
         (bind.waves, bind.group_names, bind.refused_waves),

@@ -878,7 +878,7 @@ pub(crate) fn difficulty_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     if fighters.is_empty() {
         return;
     }
-    d.push(Diagnostic::warning(
+    d.push(Diagnostic::new(
         DIFFICULTY_UNDECLARED_ACTORS,
         "world",
         "/content/difficulty".to_string(),
@@ -924,7 +924,7 @@ pub(crate) fn lane_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         let aggro_edge = w.summon == Some(crate::WaveSummon::AggroEdge);
         if aggro_edge {
             if w.lane.is_some() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     LANE_INVALID,
                     "quests",
                     format!("/content/waves/{i}/summon"),
@@ -939,7 +939,7 @@ pub(crate) fn lane_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             }
             for (k, m) in w.mobs.iter().enumerate() {
                 if m.attributes.and_then(|a| a.follow_range).is_none() {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         AGGRO_EDGE_NO_RANGE,
                         "quests",
                         format!("/content/waves/{i}/mobs/{k}/attributes"),
@@ -958,7 +958,7 @@ pub(crate) fn lane_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         let Some(lane) = &w.lane else { continue };
 
         if lane.waypoints.is_empty() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 LANE_INVALID,
                 "quests",
                 format!("/content/waves/{i}/lane/waypoints"),
@@ -981,7 +981,7 @@ pub(crate) fn lane_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
                 d.push(f);
             }
             if !providers.resolvable(wp.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     LANE_INVALID,
                     "quests",
                     format!("/content/waves/{i}/lane/waypoints/{k}"),
@@ -995,7 +995,7 @@ pub(crate) fn lane_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
                 ));
             }
             if k > 0 && lane.waypoints[k - 1] == *wp {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     LANE_INVALID,
                     "quests",
                     format!("/content/waves/{i}/lane/waypoints/{k}"),
@@ -1008,7 +1008,7 @@ pub(crate) fn lane_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             }
         }
         if !(4..=64).contains(&lane.aggro_radius) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 LANE_INVALID,
                 "quests",
                 format!("/content/waves/{i}/lane/aggro_radius"),
@@ -1022,7 +1022,7 @@ pub(crate) fn lane_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             ));
         }
         if w.mobs.iter().map(|m| m.count.base()).sum::<u32>() < 2 {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 LANE_SQUAD_TOO_SMALL,
                 "quests",
                 format!("/content/waves/{i}/mobs"),
@@ -1038,7 +1038,7 @@ pub(crate) fn lane_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         for (k, m) in w.mobs.iter().enumerate() {
             let bare = bare_entity(&m.entity);
             if !is_lane_raider(&m.entity) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     LANE_NOT_RAIDER,
                     "quests",
                     format!("/content/waves/{i}/mobs/{k}/entity"),
@@ -1061,7 +1061,7 @@ pub(crate) fn lane_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
                     .and_then(|e| e.main_hand.as_ref())
                     .map_or(*weapon, |p| p.item());
                 if held != *weapon {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         LANE_UNARMED,
                         "quests",
                         format!("/content/waves/{i}/mobs/{k}/equipment/main_hand"),
@@ -1084,7 +1084,7 @@ pub(crate) fn lane_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
                 .is_some_and(|r| r != f64::from(lane.aggro_radius))
         }) {
             let (k, m) = bad;
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 LANE_INVALID,
                 "quests",
                 format!("/content/waves/{i}/mobs/{k}/attributes/follow_range"),
@@ -1135,7 +1135,7 @@ pub(crate) fn check_drops(c: &Campaign, quests: &crate::QuestsContent, d: &mut V
                 continue;
             }
             if !tiered(w.tier) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DROP_NOT_TIERED,
                     "quests",
                     format!("/content/waves/{i}/mobs/{k}/drops"),
@@ -1161,7 +1161,7 @@ pub(crate) fn check_drops(c: &Campaign, quests: &crate::QuestsContent, d: &mut V
             continue;
         }
         if !tiered(a.tier) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DROP_NOT_TIERED,
                 "quests",
                 format!("/content/actors/{i}/drops"),
@@ -1225,7 +1225,7 @@ pub(crate) fn check_drops(c: &Campaign, quests: &crate::QuestsContent, d: &mut V
             };
             let path = format!("/content/quests/{i}/objectives/{j}/dropped_by");
             if holder.is_some() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DROP_COLLECT_UNSOURCED,
                     "quests",
                     path.clone(),
@@ -1242,7 +1242,7 @@ pub(crate) fn check_drops(c: &Campaign, quests: &crate::QuestsContent, d: &mut V
                 continue;
             };
             match per.get(item.as_str()).copied() {
-                None => d.push(Diagnostic::error(
+                None => d.push(Diagnostic::new(
                     DROP_COLLECT_UNSOURCED,
                     "quests",
                     path.clone(),
@@ -1260,7 +1260,7 @@ pub(crate) fn check_drops(c: &Campaign, quests: &crate::QuestsContent, d: &mut V
                         }
                     ),
                 )),
-                Some(have) if have < *count => d.push(Diagnostic::error(
+                Some(have) if have < *count => d.push(Diagnostic::new(
                     DROP_COLLECT_UNSOURCED,
                     "quests",
                     path.clone(),
@@ -1287,7 +1287,7 @@ pub(crate) fn check_drops(c: &Campaign, quests: &crate::QuestsContent, d: &mut V
                 })
             });
             if !ordered {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DROP_COLLECT_UNORDERED,
                     "quests",
                     path,
@@ -1349,7 +1349,7 @@ fn check_drop_list(
             MobDrop::Slot(s) => {
                 let field = s.slot.field();
                 if let Some(fills) = slot_unfilled(equipment, s.slot) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DROP_SLOT_UNFILLED,
                         "quests",
                         format!("{base_path}/{n}/slot"),
@@ -1360,7 +1360,7 @@ fn check_drop_list(
                         ),
                     ));
                 } else if !seen_slots.insert(field) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DROP_SLOT_UNFILLED,
                         "quests",
                         format!("{base_path}/{n}/slot"),
@@ -1427,7 +1427,7 @@ pub(crate) fn rest_reseat_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     if !has_bonfire {
         for (i, w) in quests.waves.iter().enumerate() {
             if w.respawns_on_rest {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     REST_RESEAT_NO_BONFIRE,
                     "quests",
                     format!("/content/waves/{i}/respawns_on_rest"),
@@ -1454,7 +1454,7 @@ pub(crate) fn rest_reseat_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     // terms, not merely inert like `DW0370`.
     for (i, w) in quests.waves.iter().enumerate() {
         if w.respawns_on_rest && w.tier == Some(EncounterTier::Boss) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 BOSS_RESPAWNS_ON_REST,
                 "quests",
                 format!("/content/waves/{i}/respawns_on_rest"),
@@ -1501,7 +1501,7 @@ pub(crate) fn wave_anchor_checks(
             d.push(f);
         }
         if !providers.resolvable(w.anchor.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ANCHOR_UNRESOLVED,
                 "quests",
                 at,
@@ -1531,7 +1531,7 @@ pub(crate) fn wave_decl_checks(
     let mut seen_waves: BTreeSet<&str> = BTreeSet::new();
     for (i, w) in quests.waves.iter().enumerate() {
         if !w.id.is_valid_syntax() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_SYNTAX,
                 "quests",
                 format!("/content/waves/{i}/id"),
@@ -1543,7 +1543,7 @@ pub(crate) fn wave_decl_checks(
             ));
         }
         if !seen_waves.insert(w.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ID_DUPLICATE,
                 "quests",
                 format!("/content/waves/{i}/id"),
@@ -1555,7 +1555,7 @@ pub(crate) fn wave_decl_checks(
         }
         for (k, m) in w.mobs.iter().enumerate() {
             if !entities.contains(&m.entity) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ENTITY_UNKNOWN,
                     "quests",
                     format!("/content/waves/{i}/mobs/{k}/entity"),
@@ -1583,7 +1583,7 @@ pub(crate) fn mob_effect_checks(
         for (k, m) in w.mobs.iter().enumerate() {
             for (e, eff) in m.effects.iter().enumerate() {
                 if !effects.contains(&eff.effect) {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         codes::EFFECT_UNKNOWN,
                         "quests",
                         format!("/content/waves/{i}/mobs/{k}/effects/{e}/effect"),
@@ -1634,7 +1634,7 @@ pub(crate) fn check_enchantments(
 ) {
     for (id, level) in ench {
         if !reg.contains(id) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 ENCHANTMENT_UNKNOWN,
                 stage,
                 format!("{path}/{id}"),
@@ -1649,7 +1649,7 @@ pub(crate) fn check_enchantments(
             ));
         }
         if *level == 0 || *level > 255 {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 ENCHANTMENT_LEVEL,
                 stage,
                 format!("{path}/{id}"),
@@ -1675,7 +1675,7 @@ pub(crate) fn mob_count_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             if let MobCount::Scaled(s) = m.count
                 && s.base == 0
             {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     crate::diagnostic::codes::SCHEMA,
                     "quests",
                     format!("/content/waves/{wi}/mobs/{mi}/count/base"),

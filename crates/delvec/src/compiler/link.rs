@@ -756,7 +756,7 @@ pub fn check_teleport_under_cutscene(campaign: &Campaign) -> Vec<Diagnostic> {
                 } else {
                     format!("at tick {}", t.tick)
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_TELEPORT_UNDER_CUTSCENE,
                     site.stage,
                     &t.path,
@@ -851,7 +851,7 @@ pub fn check_carry_realised(campaign: &Campaign) -> Vec<Diagnostic> {
     for l in &links {
         let (a, b) = (node_of(graph, l.from), node_of(graph, l.to));
         let (Some(a), Some(b)) = (a, b) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_TELEPORT_CARRY_UNREALISED,
                 "quests",
                 &l.path,
@@ -885,7 +885,7 @@ pub fn check_carry_realised(campaign: &Campaign) -> Vec<Diagnostic> {
         if joined {
             realised.insert((a.clone(), b.clone()));
         } else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_TELEPORT_CARRY_UNREALISED,
                 "quests",
                 &l.path,
@@ -945,7 +945,7 @@ pub fn check_carry_realised(campaign: &Campaign) -> Vec<Diagnostic> {
         }
         for (x, y) in owed {
             if !realised.contains(&(x.clone(), y.clone())) && !crossed(&x, &y) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_TELEPORT_CARRY_UNREALISED,
                     "layout-graph",
                     format!("/content/edges/{i}"),

@@ -52,7 +52,7 @@ fn parse_sidecars(
             Ok(doc) => {
                 out.insert(code.clone(), doc);
             }
-            Err(e) => diags.push(Diagnostic::error(
+            Err(e) => diags.push(Diagnostic::new(
                 delvewright_dsl::codes::L10N_MISSING,
                 "l10n",
                 format!("l10n/{code}.json"),
@@ -195,7 +195,7 @@ pub(crate) fn run_textures(
 /// existing directory that cannot be read is an internal fault.
 pub(crate) fn load_library(prefabs_dir: &Path, json: bool) -> Result<PrefabRegistry, u8> {
     if let Some(msg) = delvec::compiler::registry::missing_library(prefabs_dir) {
-        let d = Diagnostic::error(
+        let d = Diagnostic::new(
             delvec::compiler::registry::DW_NO_LIBRARY,
             "prefabs",
             prefabs_dir.display().to_string(),
@@ -807,6 +807,9 @@ fn validate_loaded_with(
             if let Some(grade) = delvewright_dsl::siteplan::grade::GradeBinding::of(&campaign) {
                 examined.push(grade.line());
             }
+            // spec-0151 §8: every finding of this funnel under the campaign's
+            // declared intents — the engine's own checks above included.
+            delvewright_dsl::under_intents(&mut diags, &campaign.world.content.declared_intents());
             print_diags(&diags, json);
             match notes {
                 Some(notes) => *notes = binding_notes(&campaign, &examined),
@@ -837,7 +840,7 @@ fn validate_loaded_with(
 pub(crate) fn has_validity_error(diags: &[Diagnostic]) -> bool {
     let declared = delvewright_dsl::diagnostic::declared();
     diags.iter().any(|d| {
-        d.severity == delvewright_dsl::Severity::Error
+        d.severity() == delvewright_dsl::Severity::Error
             && declared.iter().any(|c| {
                 c.code == d.code && matches!(c.kind, delvewright_dsl::diagnostic::Kind::Validity)
             })
@@ -847,7 +850,7 @@ pub(crate) fn has_validity_error(diags: &[Diagnostic]) -> bool {
 pub(crate) fn has_error(diags: &[Diagnostic]) -> bool {
     diags
         .iter()
-        .any(|d| d.severity == delvewright_dsl::Severity::Error)
+        .any(|d| d.severity() == delvewright_dsl::Severity::Error)
 }
 
 pub(crate) fn run_validate(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -> ExitCode {
@@ -968,10 +971,10 @@ pub(crate) fn run_analyze(campaign_dir: &Path, prefabs_dir: &Path, json: bool) -
             eprintln!("{line}");
         }
     }
-    if adiags.is_empty() {
-        ExitCode::SUCCESS
-    } else {
+    if has_error(&adiags) {
         ExitCode::from(2)
+    } else {
+        ExitCode::SUCCESS
     }
 }
 
@@ -1149,6 +1152,9 @@ fn build_as(
     if (look && has_validity_error(&v.diags)) || (!look && has_error(&v.diags)) {
         return ExitCode::from(1);
     }
+    // spec-0151 §9: what validation reported is the craft report's first rows.
+    let mut reports = delvec::compiler::craft::Craft::new();
+    reports.report(v.diags.iter().cloned());
     let Validated {
         campaign,
         prefabs,
@@ -1158,10 +1164,11 @@ fn build_as(
     } = v;
     if !look {
         let adiags = analyze_campaign(&campaign, &prefabs);
-        if !adiags.is_empty() {
-            print_diags(&adiags, json);
+        print_diags(&adiags, json);
+        if has_error(&adiags) {
             return ExitCode::from(2);
         }
+        reports.report(adiags);
     }
 
     // **Every approved picture is answered** (`DW0900`, spec-0070), and the
@@ -1173,11 +1180,13 @@ fn build_as(
     // camera the refusal asks for. Not at validation: every view command
     // validates first, so a validation-tier refusal would refuse the instrument.
     {
-        let answered = delvec::compiler::design::answered(&campaign, &loaded.design_files);
-        if !answered.is_empty() {
-            print_diags(&answered, json);
+        let mut answered = delvec::compiler::design::answered(&campaign, &loaded.design_files);
+        delvewright_dsl::under_intents(&mut answered, &campaign.world.content.declared_intents());
+        print_diags(&answered, json);
+        if has_error(&answered) {
             return ExitCode::from(3);
         }
+        reports.report(answered);
     }
 
     // A perturbation naming a place no box declares would derive a perfectly
@@ -1310,6 +1319,7 @@ fn build_as(
         build_lang,
         &skins,
         mode,
+        reports,
     ) {
         Ok((o, warnings)) => {
             delvec::compiler::notes::mark("emit returned");

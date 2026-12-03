@@ -509,7 +509,7 @@ impl PrefabRegistry {
                 .unwrap_or("<non-utf8 filename>")
                 .to_string();
             let mut fail = |what: String| {
-                load_diagnostics.push(Diagnostic::error(
+                load_diagnostics.push(Diagnostic::new(
                     DW_PREFAB_META_INVALID,
                     "prefabs",
                     file.clone(),
@@ -569,7 +569,7 @@ impl PrefabRegistry {
                             })
                             .collect::<Vec<_>>()
                             .join(", ");
-                        load_diagnostics.push(Diagnostic::warning(
+                        load_diagnostics.push(Diagnostic::new(
                             DW_PREFAB_META_UNKNOWN_KEY,
                             "prefabs",
                             file.clone(),

@@ -70,7 +70,7 @@ fn build_with_skins(dir: &Path, skins_from: &Path) -> Result<BuildOutput, BuildF
     assert!(
         diags
             .iter()
-            .all(|d| d.severity != delvewright_dsl::Severity::Error),
+            .all(|d| d.severity() != delvewright_dsl::Severity::Error),
         "the mutation must stay schema-valid so the BUILD tier is what is under test: {diags:#?}"
     );
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");

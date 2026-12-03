@@ -122,7 +122,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
     // DW0202: quests never activated, in any world.
     for (i, q) in quests.iter().enumerate() {
         if !active.contains(q.id.as_str()) {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 codes::QUEST_UNREACHABLE,
                 "quests",
                 format!("/content/quests/{i}"),
@@ -177,7 +177,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                     ),
                     crate::compiler::condition::stated_sentence(c, &needs)
                 );
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     codes::OBJECTIVE_DEADLOCK,
                     "quests",
                     format!("/content/quests/{qi}/objectives/{oi}"),
@@ -194,7 +194,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
     let finale = c.quest_plan.content.finale.as_str();
     let mut critical_ok = false;
     if !completed.contains(finale) {
-        diags.push(Diagnostic::error(
+        diags.push(Diagnostic::new(
             codes::FINALE_UNREACHABLE,
             "quest-plan",
             "/content/finale",
@@ -221,7 +221,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                 .into_iter()
                 .collect();
             let shut = crate::compiler::condition::shut_cause_of_quests(c, &at);
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 codes::PATH_INCOHERENT,
                 "quests",
                 "/content/quests".to_string(),
@@ -232,7 +232,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
             // ... and every item a step presents reaches the party's hands on
             // the path before it (`Flow::item_debts`).
             for (i, why) in flow.item_debts(&path) {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     codes::PATH_INCOHERENT,
                     "quests",
                     objective_path(c, &path.steps[i].objective),
@@ -249,7 +249,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
             if n >= 2
                 && let Err(f) = flow.divide(&path, n)
             {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     codes::PARTY_UNDIVIDABLE,
                     "world",
                     "/content/min_players".to_string(),
@@ -267,7 +267,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
         for r in crate::compiler::branch::realize(c) {
             let Some(w) = r.world else { continue };
             if let Err(f) = flow.replay(&flow.story_playthrough(w)) {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     codes::PATH_INCOHERENT,
                     "quests",
                     "/content/quests".to_string(),
@@ -288,7 +288,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                 continue;
             }
             for (i, why) in flow.item_debts(&run.playthrough) {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     codes::PATH_INCOHERENT,
                     "quests",
                     objective_path(c, &run.playthrough.steps[i].objective),
@@ -299,7 +299,7 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
                 ));
             }
             for why in &run.unpaid {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     codes::PATH_INCOHERENT,
                     "quests",
                     "/content/quests".to_string(),
@@ -328,6 +328,8 @@ pub fn analyze_campaign(c: &Campaign, prefabs: &dyn AnchorRegistry) -> Vec<Diagn
     let _ = prefabs;
 
     diags.sort_by(|a, b| (&a.code, &a.path).cmp(&(&b.code, &b.path)));
+    // spec-0151 §8: a report whose intent the campaign declares refuses.
+    delvewright_dsl::under_intents(&mut diags, &c.world.content.declared_intents());
     diags
 }
 

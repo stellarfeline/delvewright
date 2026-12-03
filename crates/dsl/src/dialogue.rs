@@ -420,7 +420,7 @@ pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                 if let Some(next) = &opt.next
                     && !node_ids.contains(next.as_str())
                 {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DIALOGUE_BAD_REF,
                         "dialogue",
                         format!("/content/dialogues/{i}/nodes/{j}/options/{k}/next"),
@@ -464,7 +464,7 @@ pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                         ))
                     };
                     if let Some(msg) = msg {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             DIALOGUE_BAD_OBJECTIVE,
                             "dialogue",
                             path,
@@ -477,7 +477,7 @@ pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
 
         // Root existence.
         if !node_ids.contains(tree.root.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DIALOGUE_BAD_REF,
                 "dialogue",
                 format!("/content/dialogues/{i}/root"),
@@ -519,7 +519,7 @@ pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         let seen = tree.reachable_from(&roots);
         for (j, node) in tree.nodes.iter().enumerate() {
             if !seen.contains(node.id.as_str()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DIALOGUE_UNREACHABLE,
                     "dialogue",
                     format!("/content/dialogues/{i}/nodes/{j}"),
@@ -557,7 +557,7 @@ pub(crate) fn dialogue_graph_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     .get(npc.as_str())
                     .is_some_and(|s| s.contains(id.as_str()));
                 if !covered {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DIALOGUE_UNCOVERED,
                         "dialogue",
                         format!("/content/quests/{qi}/objectives/{oi}"),
@@ -586,7 +586,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
             for (k, opt) in node.options.iter().enumerate() {
                 for (m, f) in opt.gate().written().requires_flags.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::FLAG_UNKNOWN,
                             "dialogue",
                             format!(
@@ -610,7 +610,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
             for (k, opt) in node.options.iter().enumerate() {
                 for (m, f) in opt.gate().written().forbids_flags.iter().enumerate() {
                     if !flags.contains(f.as_str()) {
-                        d.push(Diagnostic::error(
+                        d.push(Diagnostic::new(
                             codes::FLAG_UNKNOWN,
                             "dialogue",
                             format!(
@@ -667,7 +667,7 @@ pub(crate) fn dialogue_flag_checks(c: &Campaign, flags: &BTreeSet<&str>, d: &mut
                 // Only when it IS completed somewhere (else DW0123 fires) but every
                 // completing option is gated.
                 if completed && !ungated {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DIALOGUE_GATED_COMPLETION,
                         "quests",
                         format!("/content/quests/{qi}/objectives/{oi}"),
@@ -699,7 +699,7 @@ pub(crate) fn npc_tree_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         .collect();
     for (i, npc) in c.npcs.content.npcs.iter().enumerate() {
         if !tree_npcs.contains(npc.id.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 NPC_WITHOUT_TREE,
                 "dialogue",
                 format!("/content/npcs/{i}"),
@@ -713,7 +713,7 @@ pub(crate) fn npc_tree_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
     }
     for (i, tree) in c.dialogue.content.dialogues.iter().enumerate() {
         if !npc_ids.contains(tree.npc.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 TREE_WITHOUT_NPC,
                 "dialogue",
                 format!("/content/dialogues/{i}/npc"),

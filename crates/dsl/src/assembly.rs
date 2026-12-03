@@ -351,7 +351,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
         let resolved = match anchors.rig(&a.rig) {
             RigLookup::Unknown => None,
             RigLookup::Missing => {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     ASSEMBLY_RIG,
                     "quests",
                     format!("{at}/rig"),
@@ -370,7 +370,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
                 None
             }
             RigLookup::Malformed(e) => {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     ASSEMBLY_RIG,
                     "quests",
                     format!("{at}/rig"),
@@ -387,7 +387,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
             RigLookup::Found(r) => {
                 let issues = crate::rig::check(r);
                 for issue in &issues {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         ASSEMBLY_RIG,
                         "quests",
                         format!("{at}/rig"),
@@ -407,7 +407,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
                 if r.clips.contains_key(clip) {
                     return;
                 }
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     ASSEMBLY_RIG,
                     "quests",
                     path,
@@ -449,7 +449,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
                         && !(crate::rig::MIN_TICKS_PER_FRAME..=crate::rig::MAX_TICKS_PER_FRAME)
                             .contains(&t)
                     {
-                        paced.push(Diagnostic::error(
+                        paced.push(Diagnostic::new(
                             ASSEMBLY_RIG,
                             "quests",
                             format!("{at}/strikes/pattern/{j}/ticks_per_frame"),
@@ -478,7 +478,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
         ) {
             d.push(f);
         } else if !providers.resolvable(a.at.anchor.as_str()) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ANCHOR_UNRESOLVED,
                 "quests",
                 format!("{at}/at/anchor"),
@@ -499,7 +499,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
                 if providers.resolvable(lock.within.anchor.as_str()) {
                     continue;
                 }
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ANCHOR_UNRESOLVED,
                     "quests",
                     format!("{at}/strikes/pattern/{j}/lock/within/anchor"),
@@ -518,7 +518,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
         if let Some(s) = &a.strikes
             && !providers.resolvable(s.while_in.anchor.as_str())
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::ANCHOR_UNRESOLVED,
                 "quests",
                 format!("{at}/strikes/while_in/anchor"),
@@ -546,7 +546,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
             return;
         };
         if matches!(e.verb, Verb::ArmStrikes { .. }) && strikes.get(assembly) == Some(&false) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 ASSEMBLY_ARM_NOTHING,
                 "quests",
                 format!("{path}/assembly"),
@@ -558,7 +558,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
             ));
         }
         let Some(resolved) = rigs.get(assembly) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 path.to_string(),
@@ -573,7 +573,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
         if let (Some(clip), Some(r)) = (clip, resolved)
             && !r.clips.contains_key(clip)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 ASSEMBLY_RIG,
                 "quests",
                 format!("{path}/clip"),
@@ -589,7 +589,7 @@ pub(crate) fn assembly_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mu
         if let Some(m) = t.on.assembly_target()
             && !rigs.contains_key(m.as_str())
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 format!("/content/triggers/{i}/on/assembly"),
@@ -645,7 +645,7 @@ fn lock_shape_checks(
         }
         let here = format!("{at}/pattern/{j}");
         if s.aim.is_some() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 ASSEMBLY_LOCK_SHAPE,
                 "quests",
                 format!("{here}/lock"),
@@ -661,7 +661,7 @@ fn lock_shape_checks(
         for (k, e) in step.on_land.iter().enumerate() {
             let p = format!("{here}/on_land/{k}");
             if matches!(e.verb, Verb::Damage { .. }) && e.damage_within().is_some() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     ASSEMBLY_LOCK_SHAPE,
                     "quests",
                     format!("{p}/in"),
@@ -680,7 +680,7 @@ fn lock_shape_checks(
                 nested_damage(list, &format!("{p}/{seg}"), &mut deep);
             }
             for q in deep {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     ASSEMBLY_LOCK_SHAPE,
                     "quests",
                     q.clone(),

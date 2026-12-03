@@ -505,7 +505,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, RecordsBinding) {
                 .iter()
                 .filter(|w| !matches!(w.finished[oi].settles, Settles::Open))
                 .count();
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_WAY_UNREACHED,
                 s.stage,
                 s.path.clone(),

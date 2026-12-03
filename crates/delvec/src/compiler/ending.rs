@@ -728,7 +728,7 @@ pub fn check(
                 if count >= n as usize {
                     continue;
                 }
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_ENDING_READS_LESS,
                     "quests",
                     v.ending.path.clone(),
@@ -779,7 +779,7 @@ pub fn check(
         } else {
             "no story world fires it".to_string()
         };
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_ENDING_UNREACHED,
             "quests",
             v.ending.path.clone(),

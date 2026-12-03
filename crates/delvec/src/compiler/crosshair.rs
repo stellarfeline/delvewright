@@ -348,7 +348,7 @@ pub fn check_crosshair_contests(plan: &Plan) -> Result<Vec<Diagnostic>, Failure>
                 }
                 let path = format!("/content/quests/{qi}/cast/{}", a.id);
                 match (a.root, b.root) {
-                    (None, None) => warnings.push(Diagnostic::warning(
+                    (None, None) => warnings.push(Diagnostic::new(
                         DW_CROSSHAIR_CROWDING,
                         "quests",
                         path,

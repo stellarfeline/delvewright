@@ -450,7 +450,7 @@ pub fn resolved_anchors(layout_json: &[u8]) -> Result<Vec<(String, [i32; 3])>, D
         pos: [i32; 3],
     }
     let layout: Layout = serde_json::from_slice(layout_json)
-        .map_err(|e| Diagnostic::error(DW_INPUT, format!("parse layout.json: {e}")))?;
+        .map_err(|e| Diagnostic::new(DW_INPUT, format!("parse layout.json: {e}")))?;
     Ok(layout.anchors.into_iter().map(|a| (a.id, a.pos)).collect())
 }
 
@@ -473,7 +473,7 @@ pub fn subject_box(
     let mut hi = [i32::MIN, layout.1[1], i32::MIN];
     for name in names {
         let (_, pos) = anchors.iter().find(|(id, _)| id == name).ok_or_else(|| {
-            Diagnostic::error(
+            Diagnostic::new(
                 DW_INPUT,
                 format!(
                     "the subject names `{name}`, which this build resolved no anchor for. \
@@ -546,7 +546,7 @@ pub fn panorama_from_plan(
     let plan = scene::parse_plan(plan_json)?;
     let sky = scene::plan_sky(&plan)?;
     if opts.width == 0 || opts.height == 0 {
-        return Err(Diagnostic::error(
+        return Err(Diagnostic::new(
             DW_INPUT,
             format!(
                 "a {}×{} frame has no pixels; give the panorama a width and a height",
@@ -555,7 +555,7 @@ pub fn panorama_from_plan(
         ));
     }
     if !PITCH_RANGE.contains(&opts.pitch_deg) {
-        return Err(Diagnostic::error(
+        return Err(Diagnostic::new(
             DW_INPUT,
             format!(
                 "pitch {}° is outside {}..={}°",
@@ -566,7 +566,7 @@ pub fn panorama_from_plan(
         ));
     }
     if !FOV_RANGE.contains(&opts.fov_deg) {
-        return Err(Diagnostic::error(
+        return Err(Diagnostic::new(
             DW_INPUT,
             format!(
                 "field of view {}° is outside {}..={}°",

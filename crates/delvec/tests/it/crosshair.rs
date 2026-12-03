@@ -240,7 +240,7 @@ fn a_contest_between_two_barks_is_the_warning_tier() {
         .iter()
         .find(|d| d.code == DW_CROSSHAIR_CROWDING)
         .expect("an inconsequential contest must still be reported");
-    assert_eq!(d.severity, Severity::Warning);
+    assert_eq!(d.severity(), Severity::Warning);
     assert_eq!(d.stage, "quests");
     assert!(
         d.message.contains("advisory") || d.message.contains("rather than a build failure"),

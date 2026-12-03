@@ -99,7 +99,7 @@ fn build(dir: &Path) -> Result<Vec<Diagnostic>, BuildFailure> {
     let entities = FullEntityRegistry::v1_21_11();
     let diags = validate_campaign_with(&campaign, &items, &prefabs, &entities);
     assert!(
-        diags.iter().all(|d| d.severity != Severity::Error),
+        diags.iter().all(|d| d.severity() != Severity::Error),
         "the fixture mutation must stay schema-valid: {diags:#?}"
     );
     let plan = Plan::build(&campaign, &prefabs).expect("plan builds");

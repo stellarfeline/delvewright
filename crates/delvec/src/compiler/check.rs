@@ -36,7 +36,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
-use delvewright_dsl::{Diagnostic, DwCode, Kind};
+use delvewright_dsl::{Diagnostic, DwCode, Intents, Kind, Severity};
 use serde_json::Value;
 
 use crate::compiler::emit::{BuildFailure, BuildOutput};
@@ -560,6 +560,7 @@ pub struct Sink<'s> {
     findings: &'s mut Vec<Diagnostic>,
     late: &'s mut Vec<Diagnostic>,
     kept: Vec<(&'static str, Box<dyn Any>)>,
+    judged: Vec<(DwCode, usize)>,
 }
 
 impl Sink<'_> {
@@ -591,7 +592,14 @@ impl Sink<'_> {
         crate::compiler::notes::say(line.to_string());
     }
 
-    /// Raise a finding that does not stop the build.
+    /// State that the checks of `code` judged `n` objects (spec-0151 §9): the
+    /// count the craft report gives its intent, a zero included.
+    pub fn judged(&mut self, code: DwCode, n: usize) {
+        self.judged.push((code, n));
+    }
+
+    /// Raise a finding. Whether it stops the build is its code's kind's
+    /// (spec-0151 §7), computed by the bench.
     pub fn warn(&mut self, d: Diagnostic) {
         self.findings.push(d);
     }
@@ -674,6 +682,8 @@ pub struct Checks {
     findings: Vec<Diagnostic>,
     late: Vec<Diagnostic>,
     kept: Kept,
+    intents: Intents,
+    craft: crate::compiler::craft::Craft,
     ran: usize,
     passed_over: usize,
     short_unrefused: usize,
@@ -699,11 +709,21 @@ impl Checks {
             findings: Vec::new(),
             late: Vec::new(),
             kept: BTreeMap::new(),
+            intents: Intents::none(),
+            craft: crate::compiler::craft::Craft::new(),
             ran: 0,
             passed_over: 0,
             short_unrefused: 0,
             short_named: Vec::new(),
         }
+    }
+
+    /// The bench under the intents the campaign declares (spec-0151 §8): a
+    /// finding of a `Report` code whose intent is declared refuses.
+    #[must_use]
+    pub fn under(mut self, intents: Intents) -> Self {
+        self.intents = intents;
+        self
     }
 
     /// Which build this bench serves.
@@ -750,18 +770,74 @@ impl Checks {
             kept: Some(&self.kept),
             ..reads
         };
+        let (was, was_late) = (self.findings.len(), self.late.len());
         let mut sink = Sink {
             proving: &mut self.proving,
             findings: &mut self.findings,
             late: &mut self.late,
             kept: Vec::new(),
+            judged: Vec::new(),
         };
         let verdict = (check.run)(&reads, &mut sink);
+        for (code, n) in sink.judged {
+            self.craft.judged(code, n);
+        }
         let kept = sink.kept;
         for (id, v) in kept {
             self.kept.insert(id, v);
         }
-        verdict
+        self.outcome(check, verdict, was, was_late)
+    }
+
+    /// **The outcome of one check, computed from the kinds of what it raised**
+    /// (spec-0151 §7): a refusal under a `Report` code whose intent the
+    /// campaign does not declare is a row of the report, and the build goes
+    /// on; a finding that refuses under the declared intents is the build's
+    /// refusal. Nothing else decides whether a check stops the build.
+    fn outcome(&mut self, check: &Check, verdict: Verdict, was: usize, was_late: usize) -> Verdict {
+        let verdict = match verdict {
+            Err(BuildFailure::Diagnostic { code, message })
+                if self.intents.severity(code.kind()) == Severity::Warning =>
+            {
+                self.findings
+                    .push(Diagnostic::new(code, "build", check.id, message));
+                Ok(())
+            }
+            v => v,
+        };
+        let intents = &self.intents;
+        for d in self.findings[was..]
+            .iter_mut()
+            .chain(self.late[was_late..].iter_mut())
+        {
+            *d = d.clone().under(intents);
+        }
+        verdict?;
+        let refused = self.findings[was..]
+            .iter()
+            .chain(self.late[was_late..].iter())
+            .find(|d| d.refuses());
+        match refused {
+            Some(d) => {
+                let code = delvewright_dsl::diagnostic::code_of(&d.code)
+                    .unwrap_or_else(|| panic!("`{}` is not a declared code", d.code));
+                Err(BuildFailure::Diagnostic {
+                    code,
+                    message: d.message.clone(),
+                })
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// The counts the checks stated (spec-0151 §9).
+    pub fn craft(&self) -> &crate::compiler::craft::Craft {
+        &self.craft
+    }
+
+    /// The intents the bench judges under.
+    pub fn intents(&self) -> &Intents {
+        &self.intents
     }
 
     /// Run the check that refuses a derivation's shortfalls; in a look build,
@@ -994,6 +1070,7 @@ mod tests {
             findings: &mut findings,
             late: &mut late,
             kept: Vec::new(),
+            judged: Vec::new(),
         };
         let mut player = BuildOutput::new();
         player.insert("datapack/f.mcfunction".to_string(), b"say a\n".to_vec());

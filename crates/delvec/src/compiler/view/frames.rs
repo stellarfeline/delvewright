@@ -510,9 +510,7 @@ impl OpenedWorld {
     pub fn open(dir: &Path) -> Result<OpenedWorld, Diagnostic> {
         World::open(dir, Dimension::Overworld)
             .map(|world| OpenedWorld { world })
-            .map_err(|e| {
-                Diagnostic::error(DW_INPUT, format!("open world {}: {e:#}", dir.display()))
-            })
+            .map_err(|e| Diagnostic::new(DW_INPUT, format!("open world {}: {e:#}", dir.display())))
     }
 }
 
@@ -529,7 +527,7 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
         Some(n) => match served_rect(req.camera.pos, n, req.chunks) {
             Some(r) => (r, f32::from(n) * 16.0),
             None => {
-                return Err(Diagnostic::error(
+                return Err(Diagnostic::new(
                     DW_RENDER,
                     format!(
                         "the camera at {:?} stands farther than the served {n} chunk(s) from \
@@ -605,7 +603,7 @@ pub fn draw(req: &FrameRequest<'_>, opened: Option<&OpenedWorld>) -> Result<Draw
                 req.backend.name()
             ),
         };
-        Diagnostic::error(DW_RENDER, why)
+        Diagnostic::new(DW_RENDER, why)
     })?;
     let short = |m: &std::collections::BTreeMap<String, usize>| {
         m.iter()

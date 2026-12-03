@@ -190,6 +190,7 @@ pub mod commands;
 pub mod condition;
 pub mod continuity;
 pub mod cost;
+pub mod craft;
 pub mod creator;
 pub mod crosshair;
 pub mod daylight;

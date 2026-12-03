@@ -66,7 +66,7 @@ fn errors(c: &Campaign) -> Vec<Diagnostic> {
         &FullEntityRegistry::v1_21_11(),
     )
     .into_iter()
-    .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+    .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
     .collect()
 }
 

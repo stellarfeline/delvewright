@@ -893,7 +893,7 @@ impl UnknownMetric {
         } else {
             self.defined.join(", ")
         };
-        Diagnostic::error(
+        Diagnostic::new(
             DW_METRIC_UNKNOWN,
             stage,
             path,
@@ -1556,7 +1556,7 @@ impl Metrics {
             return None;
         }
         let binding = reads.binding();
-        Some(Diagnostic::warning(
+        Some(Diagnostic::new(
             DW_METRIC_PROVISIONAL,
             stage,
             "",
@@ -1798,7 +1798,7 @@ mod tests {
             .notice(&check.reads, "metrics")
             .expect("a run that read a seed owes the notice");
         assert_eq!(d.code, "DW0813");
-        assert_eq!(d.severity, crate::diagnostic::Severity::Warning);
+        assert_eq!(d.severity(), crate::diagnostic::Severity::Warning);
         for name in check.reads.provisional() {
             assert!(
                 d.message.contains(name),

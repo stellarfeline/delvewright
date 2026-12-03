@@ -1165,7 +1165,7 @@ pub fn check_winnability(
         }
     }
     if !unproven.is_empty() {
-        warnings.push(Diagnostic::warning(
+        warnings.push(Diagnostic::new(
             DW_TTK_UNPROVEN,
             "quests",
             "/content/waves",

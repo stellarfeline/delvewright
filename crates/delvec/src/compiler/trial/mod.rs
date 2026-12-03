@@ -298,7 +298,7 @@ pub fn check(c: &Campaign) -> Vec<Diagnostic> {
             let Err(why) = form_of(s, mounted[j]) else {
                 continue;
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_TRIAL_UNPERFORMABLE,
                 STAGE,
                 format!("/content/plays/{i}/steps/{j}"),

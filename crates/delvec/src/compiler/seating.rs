@@ -1278,7 +1278,7 @@ pub fn check(
                 binding.waterlines_borne_out += 1;
             }
             for r in reasons {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     r.code,
                     "world",
                     format!("/content/areas/{}", area.id.as_str()),
@@ -1322,7 +1322,7 @@ pub fn check(
             .count();
         set_reasons.extend(set_exposure(base, area.id.as_str(), &facts));
         for r in set_reasons {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 r.code,
                 "world",
                 format!("/content/areas/{}", area.id.as_str()),
@@ -1358,7 +1358,7 @@ pub fn check(
         binding.boxes_examined = boxes.len();
         for b in &boxes {
             for r in box_reasons(base, b) {
-                diags.push(Diagnostic::error(
+                diags.push(Diagnostic::new(
                     r.code,
                     "site-plan",
                     format!("/content/boxes/{}", r.member),
@@ -1386,7 +1386,7 @@ pub fn check(
     for facts in read.values().filter_map(Option::as_ref) {
         binding.claims.add(&facts.claims.binding);
         for c in &facts.claims.denied {
-            diags.push(Diagnostic::error(
+            diags.push(Diagnostic::new(
                 crate::compiler::claims::DW_CLAIM_DENIED,
                 "world",
                 format!("/prefabs/{}", facts.base),

@@ -133,7 +133,7 @@ fn overlong_english_label_is_dw0331_error() {
     let d = textfit::check_option_labels(&c, &BTreeMap::new());
     assert!(
         d.iter()
-            .any(|x| x.code == "DW0331" && x.severity == Severity::Error),
+            .any(|x| x.code == "DW0331" && x.severity() == Severity::Error),
         "an over-long option label must be a DW0331 error: {d:#?}"
     );
     let diag = d
@@ -199,7 +199,7 @@ fn overlong_zh_label_translation_is_dw0331_naming_the_language() {
     let d = textfit::check_option_labels(&c, &sidecars);
     assert!(
         d.iter().any(|x| x.code == "DW0331"
-            && x.severity == Severity::Error
+            && x.severity() == Severity::Error
             && x.stage == "l10n"
             && x.path.contains("zh-cn")
             && x.path.contains(&key)),

@@ -163,7 +163,7 @@ pub fn diagnostic(
         ));
     }
 
-    Some(Diagnostic::warning(
+    Some(Diagnostic::new(
         DW_POOL_DOUBLE_DRAW,
         "world",
         format!("/content/areas/{area_index}"),

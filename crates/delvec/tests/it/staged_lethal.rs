@@ -377,7 +377,7 @@ fn try_build(dir: &Path, lib: &Path) -> Result<(BuildOutput, Vec<String>), Build
     // here is the verdict a creator meets.
     let refused: Vec<_> = validate(dir, lib)
         .into_iter()
-        .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
         .collect();
     assert!(
         refused.is_empty(),
@@ -1147,7 +1147,7 @@ fn a_staged_volume_judged_in_no_configuration_is_red() {
     let d = validate(&dir, &lib);
     assert!(
         !d.iter()
-            .any(|x| x.severity == delvewright_dsl::Severity::Error),
+            .any(|x| x.severity() == delvewright_dsl::Severity::Error),
         "the case is a valid campaign: {d:#?}"
     );
     let (code, msg) = refusal(&case, "zero");

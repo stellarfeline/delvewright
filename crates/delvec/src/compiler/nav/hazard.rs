@@ -109,10 +109,8 @@ pub fn timed_hazards(plan: &Plan) -> Vec<TimedHazard> {
 ///    what makes the cell a *watch* cell rather than a cell you can only reach by
 ///    first surviving the hazard.
 ///
-/// Tiering (spec-0016 §4 addendum): **error** for a campaign that declares a
-/// `bonfire` — a souls campaign, where observe-before-commit is the fairness
-/// contract the whole loop rests on — and **warning** everywhere else, where the
-/// same geometry is a design note rather than a broken promise.
+/// The code is of the protection kind (spec-0151 §7): an unwatchable hazard
+/// refuses in every campaign, a souls campaign or not.
 ///
 /// Hazards whose region holds no standable cell, and campaigns with no resolvable
 /// entry, are left to the proofs that own them (`DW0444`, `DW0311`, `DW0345`)
@@ -123,33 +121,17 @@ pub fn check_hazard_observability(
     entry: Option<[i32; 3]>,
 ) -> Result<Vec<Diagnostic>, Failure> {
     let hazards = timed_hazards(plan);
-    let findings = verify_hazard_observability(world, &hazards, entry);
-    // A campaign that places a bonfire IS a souls campaign — the same test the
-    // flask obligation (`DW0476`) uses, so one campaign never sits on two
-    // different answers to "is this spec-0016 content".
-    hazard_tier(plan.bonfires().next().is_some(), findings)
-}
-
-/// Apply the spec-0016 §4-addendum tiering to the observability findings: a souls
-/// campaign fails the build on the first one, anything else carries all of them as
-/// advisory warnings. Split out from [`check_hazard_observability`] so the tier
-/// rule itself is unit-testable without standing up a whole [`Plan`].
-fn hazard_tier(souls: bool, findings: Vec<Diagnostic>) -> Result<Vec<Diagnostic>, Failure> {
-    if !souls {
-        return Ok(findings);
-    }
-    match findings.into_iter().next() {
-        Some(d) => Err(Failure {
-            code: DW_HAZARD_UNOBSERVABLE,
-            message: d.message,
-        }),
+    match verify_hazard_observability(world, &hazards, entry)
+        .into_iter()
+        .next()
+    {
+        Some(d) => Err(Failure::new(DW_HAZARD_UNOBSERVABLE, d.message)),
         None => Ok(Vec::new()),
     }
 }
 
 /// The pure core of [`check_hazard_observability`] (unit-testable against a
-/// synthetic [`World`]). Reports at the advisory tier; [`hazard_tier`] decides how
-/// loud that is for the campaign at hand.
+/// synthetic [`World`]).
 fn verify_hazard_observability(
     world: &World,
     hazards: &[TimedHazard],
@@ -192,7 +174,7 @@ fn verify_hazard_observability(
         if watch.is_some() {
             continue;
         }
-        out.push(Diagnostic::warning(
+        out.push(Diagnostic::new(
             DW_HAZARD_UNOBSERVABLE,
             "quests",
             format!("/content/quests/hazard/{}", h.id),
@@ -359,17 +341,14 @@ mod tests {
     /// observe-before-commit is the contract the retry loop rests on — and is
     /// advisory everywhere else.
     #[test]
-    fn hazard_observability_is_error_tier_only_for_souls_campaigns() {
+    fn hazard_observability_refuses_in_every_campaign() {
         let mut open = run_z(0, 0, 8);
         open.extend(run_x(8, 0, 4));
         let world = carved(&open);
         let found = verify_hazard_observability(&world, &[hazard(4, 8)], Some([0, WY, 0]));
-        let warned = hazard_tier(false, found.clone()).expect("non-souls stays advisory");
-        assert_eq!(warned.len(), 1);
-        assert_eq!(warned[0].code, DW_HAZARD_UNOBSERVABLE); // DW0388
-        assert_eq!(warned[0].severity, delvewright_dsl::Severity::Warning);
-        let err = hazard_tier(true, found).expect_err("a souls campaign fails the build");
-        assert_eq!(err.code, DW_HAZARD_UNOBSERVABLE); // DW0388
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].code, DW_HAZARD_UNOBSERVABLE); // DW0388
+        assert!(found[0].refuses(), "a protection code refuses");
     }
 
     /// A campaign with no resolvable entry anchor raises nothing here: `DW0345`

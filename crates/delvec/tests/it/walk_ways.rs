@@ -215,7 +215,7 @@ fn keeper_walk_wearing(
         &delvec::compiler::registry::FullEntityRegistry::v1_21_11(),
     )
     .into_iter()
-    .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+    .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
     .map(|d| format!("{}: {}", d.code, d.message))
     .collect();
     assert!(
@@ -228,7 +228,7 @@ fn keeper_walk_wearing(
     let errors: Vec<_> = battery
         .findings
         .iter()
-        .filter(|(_, d)| d.severity == delvewright_dsl::Severity::Error)
+        .filter(|(_, d)| d.severity() == delvewright_dsl::Severity::Error)
         .map(|(_, d)| format!("{}: {}", d.code, d.message))
         .collect();
     assert!(

@@ -64,7 +64,7 @@ fn diags(c: &Campaign) -> Vec<Diagnostic> {
 fn errors(c: &Campaign) -> Vec<Diagnostic> {
     diags(c)
         .into_iter()
-        .filter(|x| x.severity == delvewright_dsl::Severity::Error)
+        .filter(|x| x.severity() == delvewright_dsl::Severity::Error)
         .collect()
 }
 

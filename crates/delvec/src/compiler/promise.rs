@@ -233,7 +233,7 @@ fn check_trigger_props(c: &Campaign, d: &mut Vec<Diagnostic>) {
         if t.on.places_prop() {
             continue;
         }
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_TRIGGER_PROP_INERT,
             "quests",
             format!("/content/triggers/{ti}/prop"),
@@ -275,7 +275,7 @@ fn check_objective_prompts(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut Promis
             // a title shows its hint on its journal page once it has started
             // (spec-0137 §3); with no title there is no page to put it on.
             if hint.is_some() && title.is_none() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_PROMPT_UNSHOWN,
                     "quests",
                     format!("{path}/hint"),
@@ -294,7 +294,7 @@ fn check_objective_prompts(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut Promis
 
             // DW0961 — an announcement asked for with nothing to announce.
             if title.is_none() && o.announcement() == Some(delvewright_dsl::Visibility::Shown) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_ANNOUNCEMENT_EMPTY,
                     "quests",
                     format!("{path}/announcement"),
@@ -328,7 +328,7 @@ fn check_objective_prompts(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut Promis
                     (false, false) => None,
                 };
                 if let Some(missing) = missing {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_ADOPTED_CONTAINER_UNMARKED,
                         "quests",
                         path.clone(),
@@ -1283,7 +1283,7 @@ fn check_failure_clocks(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut PromiseBi
                 .filter(|p| p.at < clock.at || (p.at == clock.at && p.ord < clock.ord))
                 .max_by_key(|p| (p.at, p.ord));
             let Some(prompt) = last else {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_CLOCK_UNREAD,
                     site.stage,
                     clock.path.clone(),
@@ -1305,7 +1305,7 @@ fn check_failure_clocks(c: &Campaign, d: &mut Vec<Diagnostic>, b: &mut PromiseBi
             let needed = read_ticks(&prompt.text);
             if available < needed {
                 let chars = prompt.text.chars().count();
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_CLOCK_UNREAD,
                     site.stage,
                     clock.path.clone(),
@@ -1423,7 +1423,7 @@ pub fn check_compass(c: &Campaign) -> (Vec<Diagnostic>, CompassBinding) {
             } else {
                 "falls under the campaign's `guidance.announcements: hidden`"
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_COMPASS_UNTOLD,
                 "quests",
                 format!("/content/quests/{qi}/objectives/{oi}/compass"),
@@ -1497,7 +1497,7 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
                 } => {
                     b.refused += 1;
                     let id = o.id().as_str();
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_HIGHLIGHT_INERT,
                         "quests",
                         format!("/content/quests/{qi}/objectives/{oi}/highlight"),
@@ -1514,7 +1514,7 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
                 Objective::Collect { gathered: true, .. } => {
                     b.refused += 1;
                     let id = o.id().as_str();
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         DW_HIGHLIGHT_INERT,
                         "quests",
                         format!("/content/quests/{qi}/objectives/{oi}/highlight"),
@@ -1559,7 +1559,7 @@ pub fn check_highlights(c: &Campaign) -> (Vec<Diagnostic>, HighlightBinding) {
             }
         };
         b.refused += 1;
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_HIGHLIGHT_INERT,
             "quests",
             format!("/content/triggers/{ti}/highlight"),

@@ -425,7 +425,7 @@ fn a_shot_that_counts_a_gate_up_is_on_the_path() {
     let d = diags(&c, &q);
     assert!(
         d.iter()
-            .all(|x| x.severity != delvewright_dsl::Severity::Error),
+            .all(|x| x.severity() != delvewright_dsl::Severity::Error),
         "{d:#?}"
     );
     let out = build(&c, &q, &[]).expect("builds");

@@ -107,7 +107,7 @@ fn validation_errors(c: &Campaign) -> Vec<delvewright_dsl::Diagnostic> {
         &FullEntityRegistry::v1_21_11(),
     )
     .into_iter()
-    .filter(|d| d.severity == Severity::Error)
+    .filter(|d| d.severity() == Severity::Error)
     .collect()
 }
 
@@ -868,7 +868,7 @@ fn every_branch_world_path_names_the_bodies_it_is_walked_beside() {
         &FullEntityRegistry::v1_21_11(),
     )
     .into_iter()
-    .filter(|d| d.severity == Severity::Error)
+    .filter(|d| d.severity() == Severity::Error)
     .collect();
     assert!(errors.is_empty(), "validation: {errors:#?}");
     let plan = Plan::build(&c, &prefabs).unwrap_or_else(|e| panic!("{}", e.failure.message));

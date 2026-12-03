@@ -265,7 +265,7 @@ pub fn plan_piece(
     plan.views.declared = views.len();
     for v in views {
         if let Some(clash) = plan.shots.iter().find(|s| s.name == v.name) {
-            return Err(Diagnostic::error(
+            return Err(Diagnostic::new(
                 DW_INPUT,
                 format!(
                     "view `{}` is already the name of a {} shot in this set — rendering it would \
@@ -282,7 +282,7 @@ pub fn plan_piece(
         }
         let (fmin, fmax) = v
             .framed_box(st, meta)
-            .map_err(|e| Diagnostic::error(DW_INPUT, e))?;
+            .map_err(|e| Diagnostic::new(DW_INPUT, e))?;
         let target = crate::render::view::midpoint(fmin, fmax);
         plan.shots.push(PieceShot {
             name: v.name.clone(),
@@ -321,7 +321,7 @@ fn plan_standing_view(
 ) -> Result<PieceShot, Diagnostic> {
     let name = &standing.anchor;
     let refuse = |why: String| {
-        Diagnostic::error(
+        Diagnostic::new(
             DW_INPUT,
             format!("view `{}` stands at `{name}`, {why}", v.spec),
         )
@@ -543,7 +543,7 @@ fn plan_fixed_set(st: &Structure, meta: Option<&PrefabMeta>) -> PiecePlan {
         binding.eligible += 1;
         let Some(standing) = occ.resolve_standing(cell, facing) else {
             binding.unplaceable.push(name.clone());
-            diagnostics.push(Diagnostic::warning(
+            diagnostics.push(Diagnostic::new(
                 DW_ANCHOR_EYE,
                 format!(
                     "anchor `{name}` at {cell:?} facing {}: no cell within {} block(s) fits a \
@@ -652,7 +652,7 @@ fn plan_fixed_set(st: &Structure, meta: Option<&PrefabMeta>) -> PiecePlan {
     }
 
     if binding.eligible > 0 && binding.eye_shots == 0 {
-        diagnostics.push(Diagnostic::warning(
+        diagnostics.push(Diagnostic::new(
             DW_ANCHOR_EYE,
             format!(
                 "{} anchor(s) could carry an eye-level shot and NONE of them could be placed — \
@@ -741,7 +741,7 @@ pub fn empty_frame_diagnostic(stem: &str, shot: &PieceShot, f: &Featureless) -> 
             ),
         }
     };
-    Diagnostic::warning(DW_ANCHOR_EYE, message)
+    Diagnostic::new(DW_ANCHOR_EYE, message)
 }
 
 /// The `DW0727` a non-trivial placement owes the reviewer: the image is not
@@ -757,7 +757,7 @@ fn placement_diagnostic(
     let detail = match s.placement {
         Placement::AnchorCell => {
             return (!s.supported).then(|| {
-                Diagnostic::warning(
+                Diagnostic::new(
                     DW_ANCHOR_EYE,
                     format!(
                         "anchor `{name}` at {cell:?} has no solid floor under it — the eye shot is \
@@ -778,7 +778,7 @@ fn placement_diagnostic(
             s.cell
         ),
     };
-    Some(Diagnostic::warning(
+    Some(Diagnostic::new(
         DW_ANCHOR_EYE,
         format!(
             "anchor `{name}` at {cell:?} facing {}: {detail}. The eye shot is a body's view from \

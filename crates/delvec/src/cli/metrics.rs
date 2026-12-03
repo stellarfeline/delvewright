@@ -62,7 +62,7 @@ pub(crate) fn run_rig_describe(
     use delvewright_dsl::rig::{self, RigLookup};
     let id = delvewright_dsl::RigId(rig.to_string());
     let refuse = |message: String| {
-        let d = Diagnostic::error(
+        let d = Diagnostic::new(
             delvewright_dsl::assembly::ASSEMBLY_RIG,
             "rig",
             rig.to_string(),
@@ -104,7 +104,7 @@ pub(crate) fn run_rig_describe(
         let diags: Vec<Diagnostic> = issues
             .iter()
             .map(|i| {
-                Diagnostic::error(
+                Diagnostic::new(
                     delvewright_dsl::assembly::ASSEMBLY_RIG,
                     "rig",
                     format!("{rig}{}", i.field),

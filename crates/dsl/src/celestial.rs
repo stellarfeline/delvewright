@@ -851,7 +851,7 @@ pub(crate) fn check(c: &crate::envelope::Campaign, d: &mut Vec<crate::diagnostic
     let world = c.world.content.time;
     let mut push = |stage: &str, path: String, t: crate::WorldTime, site: CelestialSite| {
         for m in time_findings(t, site, world) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::CELESTIAL_TIME,
                 stage,
                 path.clone(),

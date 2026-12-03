@@ -147,7 +147,7 @@ pub(crate) fn race_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
     for (i, r) in races.iter().enumerate() {
         let at = |tail: &str| format!("/content/races/{i}{tail}");
         let refuse = |d: &mut Vec<Diagnostic>, tail: &str, message: String| {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 RACE_CANNOT_RUN,
                 "quests",
                 at(tail),
@@ -216,7 +216,7 @@ pub(crate) fn race_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
                 d.push(f);
             }
             if !providers.resolvable(anchor) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::ANCHOR_UNRESOLVED,
                     "quests",
                     path,
@@ -236,7 +236,7 @@ pub(crate) fn race_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         if let Some(b) = &r.board
             && !q.boards.iter().any(|x| x.id == *b)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 at("/board"),
@@ -251,7 +251,7 @@ pub(crate) fn race_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         for (k, a) in r.racers.iter().enumerate() {
             let tail = format!("/racers/{k}");
             let Some(actor) = q.actors.iter().find(|x| x.id == *a) else {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     "quests",
                     at(&tail),
@@ -306,7 +306,7 @@ pub(crate) fn race_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             let Some(id) = o.course() else { continue };
             let path = format!("/content/quests/{qi}/objectives/{oi}/course");
             if q.race(id.as_str()).is_none() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::DANGLING_REF,
                     "quests",
                     path,
@@ -317,7 +317,7 @@ pub(crate) fn race_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
                     ),
                 ));
             } else if o.ride().is_none() {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     RACE_CANNOT_RUN,
                     "quests",
                     path,
@@ -346,7 +346,7 @@ pub(crate) fn race_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
             _ => return,
         };
         let Some(r) = q.race(id.as_str()) else {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 path.to_string(),
@@ -361,7 +361,7 @@ pub(crate) fn race_checks(c: &Campaign, anchors: &dyn AnchorRegistry, d: &mut Ve
         if let Some(actor) = walker
             && !r.racers.contains(actor)
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 RACE_CANNOT_RUN,
                 "quests",
                 path.to_string(),

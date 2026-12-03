@@ -244,7 +244,7 @@ fn ambiguous(
     if areas.len() < 2 {
         return None;
     }
-    Some(Diagnostic::error(
+    Some(Diagnostic::new(
         DW_GATE_ANCHOR_AMBIGUOUS,
         "quests",
         path,
@@ -317,7 +317,7 @@ pub fn check_close_gates(c: &Campaign, prefabs: &PrefabRegistry) -> Vec<Diagnost
         } else {
             format!(" — {}", refusals.join("; "))
         };
-        vec![Diagnostic::error(
+        vec![Diagnostic::new(
             DW_GATE_NO_BLOCK,
             "quests",
             path,

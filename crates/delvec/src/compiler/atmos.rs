@@ -53,7 +53,7 @@ pub fn check_sounds(c: &Campaign) -> Vec<Diagnostic> {
     let reg = FullSoundRegistry::v1_21_11();
     for r in sound_refs(c) {
         if !reg.contains(&r.sound) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_SOUND_UNKNOWN,
                 r.stage,
                 r.path,
@@ -144,7 +144,7 @@ pub fn check_art(c: &Campaign, sidecars: &BTreeMap<String, L10nDoc>) -> Vec<Diag
 }
 
 fn art_diag(stage: &str, path: String, text: &str, bad: char) -> Diagnostic {
-    Diagnostic::error(
+    Diagnostic::new(
         DW_ART_GLYPH_UNCOVERED,
         stage,
         path,

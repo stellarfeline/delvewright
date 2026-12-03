@@ -459,7 +459,7 @@ pub(crate) fn check_cutscene_shape(eff: &QuestEffect, base_path: &str, d: &mut V
     };
     let single = !path.is_empty() || seconds.is_some() || subject.is_some();
     let err = |d: &mut Vec<Diagnostic>, field: &str, msg: String| {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             CUTSCENE_SHAPE,
             "quests",
             format!("{base_path}/{field}"),
@@ -619,7 +619,7 @@ pub(crate) fn cutscene_style_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
             ),
         };
         if !set.contains(id) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 "quests",
                 format!("{path}/{field}"),
@@ -651,7 +651,7 @@ pub(crate) fn cutscene_style_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
         for (i, shot) in shots.iter().enumerate() {
             let spath = format!("{path}/shots/{i}");
             let err = |d: &mut Vec<Diagnostic>, field: &str, msg: String| {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     SHOT_STYLE_INVALID,
                     "quests",
                     format!("{spath}/{field}"),
@@ -776,7 +776,7 @@ pub(crate) fn cutscene_style_checks(c: &Campaign, d: &mut Vec<Diagnostic>) {
                     None => true,
                 };
                 if !moved {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         SHOT_SUBJECT_UNMOVED,
                         "quests",
                         format!("{spath}/subject"),

@@ -61,7 +61,7 @@ pub(super) fn region(plan: &SitePlanContent, placed: &[Placed<'_>], d: &mut Vec<
     }
     if boxes_out.len() == 1 {
         let o = &boxes_out[0];
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_BOX_LEAVES_REGION,
             "site-plan",
             format!("/content/boxes/{}", o.index),
@@ -77,7 +77,7 @@ pub(super) fn region(plan: &SitePlanContent, placed: &[Placed<'_>], d: &mut Vec<
             ),
         ));
     } else if boxes_out.len() > 1 {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_BOX_LEAVES_REGION,
             "site-plan",
             "/content/boxes",
@@ -116,7 +116,7 @@ pub(super) fn region(plan: &SitePlanContent, placed: &[Placed<'_>], d: &mut Vec<
     }
     if volumes_out.len() == 1 {
         let o = &volumes_out[0];
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_BOX_LEAVES_REGION,
             "site-plan",
             format!("/content/volumes/{}", o.index),
@@ -129,7 +129,7 @@ pub(super) fn region(plan: &SitePlanContent, placed: &[Placed<'_>], d: &mut Vec<
             ),
         ));
     } else if volumes_out.len() > 1 {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             DW_BOX_LEAVES_REGION,
             "site-plan",
             "/content/volumes",
@@ -214,7 +214,7 @@ pub(super) fn roofs(placed: &[Placed<'_>], d: &mut Vec<Diagnostic>) {
     for p in placed {
         let Some(roof) = p.plan.roof else { continue };
         if matches!(p.plan.ceiling, Ceiling::Open(_)) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ROOF_NO_ROOM,
                 "site-plan",
                 format!("/content/boxes/{}/roof", p.index),
@@ -256,7 +256,7 @@ pub(super) fn roofs(placed: &[Placed<'_>], d: &mut Vec<Diagnostic>) {
             let Some(((x, z), y)) = in_space.or(in_floor) else {
                 continue;
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_ROOF_NO_ROOM,
                 "site-plan",
                 format!("/content/boxes/{}/roof", p.index),
@@ -300,7 +300,7 @@ pub(super) fn disjoint(placed: &[Placed<'_>], d: &mut Vec<Diagnostic>) {
             let Some(y) = overlap(a.y_span(), b.y_span()) else {
                 continue;
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_BOXES_OVERLAP,
                 "site-plan",
                 format!("/content/boxes/{}", b.index),
@@ -344,7 +344,7 @@ pub(super) fn volumes_outside_boxes(
             let Some(y) = overlap((v.region.min[1], vmax[1]), p.y_span()) else {
                 continue;
             };
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 DW_VOLUME_IN_BOX,
                 "site-plan",
                 format!("/content/volumes/{i}"),

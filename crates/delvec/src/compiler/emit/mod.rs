@@ -347,6 +347,7 @@ pub fn build_with_warnings(
         language,
         skins,
         Mode::Proven,
+        crate::compiler::craft::Craft::new(),
     )
 }
 
@@ -364,6 +365,7 @@ pub fn build_as(
     language: Option<&str>,
     skins: &BTreeMap<String, Vec<u8>>,
     mode: Mode,
+    prior: crate::compiler::craft::Craft,
 ) -> Result<(BuildOutput, Vec<delvewright_dsl::Diagnostic>), BuildFailure> {
     emit_all(
         plan,
@@ -375,6 +377,7 @@ pub fn build_as(
         skins,
         Review::Written,
         mode,
+        prior,
     )
     .map(|(out, warnings, _)| (out, warnings))
 }
@@ -401,6 +404,7 @@ pub fn build_look(
         skins,
         Review::Written,
         Mode::Look,
+        crate::compiler::craft::Craft::new(),
     )
     .map(|(out, _, line)| (out, line.expect("a look build states its line")))
 }
@@ -431,6 +435,7 @@ pub fn verdict_with_warnings(
         skins,
         Review::Skipped,
         Mode::Proven,
+        crate::compiler::craft::Craft::new(),
     )
     .map(|(_, warnings, _)| warnings)
 }
@@ -453,6 +458,7 @@ fn emit_all(
     skins: &BTreeMap<String, Vec<u8>>,
     review: Review,
     mode: Mode,
+    prior: crate::compiler::craft::Craft,
 ) -> Result<
     (
         BuildOutput,
@@ -463,7 +469,8 @@ fn emit_all(
 > {
     use checks::*;
     use facts::*;
-    let mut bench = Checks::new(mode, bench::REGISTRY);
+    let mut bench =
+        Checks::new(mode, bench::REGISTRY).under(plan.campaign.world.content.declared_intents());
     // Advisory findings the PLACEMENT stage raised (`DW0498`) lead, since they
     // describe the world every later pass reasons over.
     bench.run(&E_PLAN_FINDINGS, Reads::of(plan))?;
@@ -975,7 +982,24 @@ fn emit_all(
     if let Some(line) = &look_line {
         crate::note!("{line}");
     }
-    let (proving, warnings) = bench.close();
+    // spec-0151 §9: the craft report — every finding of the build that
+    // reports, the earlier phases' first, and what each intent judged.
+    let intents = bench.intents().clone();
+    let registered = bench.registry().len();
+    let mut craft = prior;
+    craft.extend(bench.craft().clone());
+    let (mut proving, warnings) = bench.close();
+    if !look {
+        craft.report(warnings.iter().cloned());
+        for line in craft.declared_lines(&intents) {
+            crate::note!("{line}");
+        }
+        crate::note!("{}", craft.checks_line(registered));
+        let mut bytes =
+            serde_json::to_vec_pretty(&craft.to_json(&intents)).expect("the report serializes");
+        bytes.push(b'\n');
+        proving.insert(crate::compiler::craft::PATH.to_string(), bytes);
+    }
     let mut out: BuildOutput = player_files;
     out.extend(proving);
     let manifest = emit_manifest(

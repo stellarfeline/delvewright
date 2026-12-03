@@ -95,7 +95,7 @@ fn validation_codes(raw: &RawCampaign) -> Vec<(String, String)> {
                 &FullEntityRegistry::v1_21_11(),
             )
             .iter()
-            .filter(|d| d.severity == delvewright_dsl::Severity::Error)
+            .filter(|d| d.severity() == delvewright_dsl::Severity::Error)
             .map(|d| (d.code.to_string(), d.message.clone()))
             .collect()
         }

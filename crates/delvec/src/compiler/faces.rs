@@ -435,7 +435,7 @@ impl FaceBinding {
         } else {
             "Nothing here proves that the pieces of this world fit together."
         };
-        Some(Diagnostic::warning(
+        Some(Diagnostic::new(
             DW_FACE_UNBOUND,
             "world",
             "/areas",

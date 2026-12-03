@@ -170,7 +170,7 @@ impl Built {
         );
         assert!(
             d.iter()
-                .all(|d| d.severity != delvewright_dsl::Severity::Error),
+                .all(|d| d.severity() != delvewright_dsl::Severity::Error),
             "the door campaign validates: {d:#?}"
         );
         Built {

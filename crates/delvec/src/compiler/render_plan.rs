@@ -1496,7 +1496,7 @@ pub fn render_plan(
     let proven_in = out.prove_eyes(picture)?;
     let mut warnings = Vec::new();
     if out.eyes.is_empty() {
-        warnings.push(Diagnostic::warning(
+        warnings.push(Diagnostic::new(
             crate::compiler::nav::DW_CAMERA_EYE_OCCLUDED,
             "world",
             "/shots",

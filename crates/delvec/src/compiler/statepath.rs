@@ -151,7 +151,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, StatePathBinding) {
                 if !seen.insert(key) {
                     continue;
                 }
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_STATE_GATE_CLEARED,
                     "quests",
                     crate::compiler::analyze::objective_path(c, &f.objective),

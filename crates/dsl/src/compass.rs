@@ -167,7 +167,7 @@ pub fn validate_compass_directions(c: &Campaign) -> Vec<Diagnostic> {
             .and_then(|k| serde_json::to_value(k).ok())
             .and_then(|v| v.as_str().map(String::from))
             .unwrap_or_else(|| "line".to_string());
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             COMPASS_DIRECTION,
             "l10n",
             format!("#/{key}"),

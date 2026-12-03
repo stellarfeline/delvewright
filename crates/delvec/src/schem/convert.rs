@@ -155,7 +155,7 @@ pub fn build_region(
 
                 if let Some(reason) = strip_reason {
                     diags.push(
-                        Diagnostic::warning(DW_STRIP, format!("stripped {reason}")).at([x, y, z]),
+                        Diagnostic::new(DW_STRIP, format!("stripped {reason}")).at([x, y, z]),
                     );
                     cells.push(Cell {
                         state: air.clone(),

@@ -235,7 +235,7 @@ fn perception_one(
     } = &eff.verb
     {
         match perception::particle_takes_options(particle) {
-            None => d.push(Diagnostic::error(
+            None => d.push(Diagnostic::new(
                 PERCEPTION_UNKNOWN_PARTICLE,
                 stage,
                 format!("{path}/particle"),
@@ -246,7 +246,7 @@ fn perception_one(
                     perception::particle_registry().len()
                 ),
             )),
-            Some(true) => d.push(Diagnostic::error(
+            Some(true) => d.push(Diagnostic::new(
                 PERCEPTION_UNKNOWN_PARTICLE,
                 stage,
                 format!("{path}/particle"),
@@ -260,7 +260,7 @@ fn perception_one(
             Some(false) => {}
         }
         if *count == Some(0) {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::SCHEMA,
                 stage,
                 format!("{path}/count"),
@@ -278,7 +278,7 @@ fn perception_one(
         && aud.is_body()
     {
         if eff.addresses_players() && !eff.verb.addresses_bodies() {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PERCEPTION_AUDIENCE_ON_A_PARTY_FACT,
                 stage,
                 format!("{path}/audience"),
@@ -300,7 +300,7 @@ fn perception_one(
             && aud.names_an_npc()
             && !matches!(eff.verb, Verb::PlaceOnBoard { .. })
         {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 PERCEPTION_AUDIENCE_ON_A_PARTY_FACT,
                 stage,
                 format!("{path}/audience"),
@@ -329,7 +329,7 @@ fn perception_one(
             _ => (true, "", String::new()),
         };
         if !known {
-            d.push(Diagnostic::error(
+            d.push(Diagnostic::new(
                 codes::DANGLING_REF,
                 stage,
                 format!("{path}/audience/{what}"),
@@ -343,7 +343,7 @@ fn perception_one(
             .as_ref()
             .is_some_and(crate::EffectAudience::is_body)
     {
-        d.push(Diagnostic::error(
+        d.push(Diagnostic::new(
             PERCEPTION_AUDIENCE_ON_A_PARTY_FACT,
             stage,
             format!("{path}/by"),
@@ -365,7 +365,7 @@ fn perception_one(
             ("in", eff.within.is_some()),
         ] {
             if present {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     PERCEPTION_AUDIENCE_ON_A_PARTY_FACT,
                     stage,
                     format!("{path}/{field}"),
@@ -441,7 +441,7 @@ fn sight_under_camera(
                 let (c0, c1) = (*c0, *c1);
                 let overlaps = begin < c1 && end > c0;
                 if overlaps && end < c1 + wind {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         PERCEPTION_SIGHT_UNDER_A_CAMERA,
                         stage,
                         format!("{list_path}/{ei}"),

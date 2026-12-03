@@ -235,7 +235,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
             let k = key(raw);
             let what = format!("{} `{}`", at.kind.word(), s.item);
             if let Some(first) = seen.insert(k.id.clone(), raw) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     at.stage,
                     &path,
@@ -255,7 +255,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
             let v = verdict(&k, &cd_keys);
             if v == Verdict::Unknown {
                 let near = nearest(&k.id);
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_AUTHORED_ID_UNKNOWN,
                     at.stage,
                     &path,
@@ -269,7 +269,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 continue;
             }
             if let Verdict::Owned(field) = v {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_COMPONENT_OWNED_BY_FIELD,
                     at.stage,
                     &path,
@@ -288,7 +288,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 } else {
                     format!("no row of `{TABLE}` classes it, so it is `any`")
                 };
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     DW_AUTHORED_WRITE_REACHES_PROOFS,
                     at.stage,
                     &path,
@@ -308,7 +308,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
             // engine's own state.
             if let Verdict::EngineKeys(engines) = &v {
                 for key in engines {
-                    d.push(Diagnostic::error(
+                    d.push(Diagnostic::new(
                         super::DW_AUTHORED_ENGINE_STATE,
                         at.stage,
                         format!("{path}/{}", segment(key)),
@@ -326,7 +326,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 }
             }
             if k.removed && value != &Value::Object(serde_json::Map::new()) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     at.stage,
                     &path,
@@ -339,7 +339,7 @@ pub fn check(c: &Campaign) -> (Vec<Diagnostic>, Binding) {
                 continue;
             }
             if holds_null(value) {
-                d.push(Diagnostic::error(
+                d.push(Diagnostic::new(
                     codes::SCHEMA,
                     at.stage,
                     &path,

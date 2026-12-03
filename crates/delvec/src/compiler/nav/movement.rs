@@ -151,7 +151,7 @@ impl MovementItems {
                         m.stage
                     )
                 };
-                Diagnostic::warning(
+                Diagnostic::new(
                     super::DW_MOVEMENT_UNMODELLED,
                     "build",
                     "",
@@ -654,7 +654,7 @@ mod tests {
             let f = m.findings(1);
             assert_eq!(f.len(), 1);
             assert_eq!(f[0].code, "DW1043");
-            assert_eq!(f[0].severity, delvewright_dsl::Severity::Warning);
+            assert_eq!(f[0].severity(), delvewright_dsl::Severity::Warning);
             assert!(f[0].message.contains(item), "{name}: {}", f[0].message);
         }
     }

@@ -393,7 +393,7 @@ pub fn finding(
         })
         .collect();
     rows.sort();
-    Some(delvewright_dsl::Diagnostic::warning(
+    Some(delvewright_dsl::Diagnostic::new(
         DW_UNWATCHED_SIBLING,
         "build",
         "packtest watch coverage",
@@ -641,7 +641,7 @@ pub fn claim_finding(
         .iter()
         .map(|b| format!("`{}` (declared `{}`, {})", b.function, b.id, b.mechanic))
         .collect();
-    Some(delvewright_dsl::Diagnostic::error(
+    Some(delvewright_dsl::Diagnostic::new(
         DW_CLAIM_NOT_DISCHARGED,
         "build",
         "packtest watch claim",

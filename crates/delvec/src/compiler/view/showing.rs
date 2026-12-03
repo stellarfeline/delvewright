@@ -362,7 +362,7 @@ impl Enclosure {
                 named.join("; ")
             )
         };
-        Some(Diagnostic::warning(
+        Some(Diagnostic::new(
             DW_ENCLOSED_UNREACHED,
             format!(
                 "`{id}`: {} standable cell(s) UNDER A ROOF have no walking route from the {} grade \
