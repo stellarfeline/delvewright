@@ -16,14 +16,6 @@
 use crate::common;
 use std::path::{Path, PathBuf};
 
-fn python() -> std::process::Command {
-    let mut cmd = std::process::Command::new(
-        std::env::var("DELVEWRIGHT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
-    );
-    common::build_toolchain(&mut cmd);
-    cmd
-}
-
 fn run(cmd: &mut std::process::Command, what: &str) {
     let out = cmd.output().unwrap_or_else(|e| panic!("{what}: {e}"));
     assert!(
@@ -50,40 +42,6 @@ fn points(root: &Path) -> Vec<String> {
     all
 }
 
-/// The `delvec` this test was built with, installed as a fresh file for
-/// `tools/ci/gallery-prefabs.py`, and the path it was installed at.
-///
-/// The tool refuses an instrument whose mtime is older than the newest
-/// compiler source in the checkout (`tools/lib/delvec_bin.py`). The binary
-/// cargo hands a test (`CARGO_BIN_EXE_delvec`) is current with the tree by
-/// cargo's own build graph — it is built in the same build as this test — but
-/// its mtime is not: a test run from a nextest archive, as every CI partition
-/// runs, extracts the binary with the build job's timestamp into a checkout
-/// made later, and the tool refuses it as stale. So the binary is installed
-/// as a fresh copy after the checkout, exactly as `.github/actions/delvec-binary`
-/// installs the run's binary for the jobs that take it; the copy is the same
-/// bytes, and cargo's build is what makes them current.
-fn installed_delvec() -> PathBuf {
-    let to = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("signal-emitted-delvec-{}", std::process::id()));
-    let _ = std::fs::remove_file(&to);
-    std::fs::copy(env!("CARGO_BIN_EXE_delvec"), &to)
-        .unwrap_or_else(|e| panic!("installing the test's delvec at {}: {e}", to.display()));
-    // A copy may carry the source's timestamps (a clone does, on macOS), so
-    // the installed file's mtime is written here, as `install` writes it.
-    std::fs::File::options()
-        .write(true)
-        .open(&to)
-        .and_then(|f| f.set_modified(std::time::SystemTime::now()))
-        .unwrap_or_else(|e| panic!("stamping {}: {e}", to.display()));
-    assert_eq!(
-        std::fs::read(&to).unwrap(),
-        std::fs::read(env!("CARGO_BIN_EXE_delvec")).unwrap(),
-        "the installed delvec is not the bytes cargo built"
-    );
-    to
-}
-
 /// Every point built, once per tree and engine: `<dir>/<point>/build`.
 fn every_point_built() -> (PathBuf, Vec<String>) {
     let root = common::repo_root();
@@ -97,9 +55,9 @@ fn every_point_built() -> (PathBuf, Vec<String>) {
             .tracked(&root, "tools/ci/gallery-prefabs.py"),
         |dir| {
             let prefabs = dir.join("prefabs");
-            let delvec = installed_delvec();
+            let delvec = common::installed_delvec("signal-emitted");
             run(
-                python()
+                common::python()
                     .arg(root.join("tools/ci/gallery-prefabs.py"))
                     .arg("--delvec")
                     .arg(&delvec)
@@ -110,7 +68,7 @@ fn every_point_built() -> (PathBuf, Vec<String>) {
             let _ = std::fs::remove_file(&delvec);
             for p in &points {
                 run(
-                    python()
+                    common::python()
                         .arg(root.join("tools/ci/gallery_domain.py"))
                         .args(["materialise", "--point", p])
                         .arg(dir.join(p).join("src")),

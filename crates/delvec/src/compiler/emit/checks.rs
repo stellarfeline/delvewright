@@ -1493,11 +1493,43 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
         })?;
         // DW0984, widened (spec-0149 §13): each trial pack's helpers run in the
         // delve's own contexts, so their chains are measured over the whole
-        // tree with the packs beside it.
-        let files = written.files.clone();
+        // tree with the packs beside it. Each pack states the quota its own
+        // functions need in its own `load`, as the PackTest pack does, and
+        // each function is judged against the quota of the pack that ships it
+        // (spec-0151 §2).
+        let mut files = written.files.clone();
+        {
+            let mut view: BuildOutput = player.clone();
+            view.extend(std::mem::take(&mut files));
+            let roots: BTreeSet<String> = view
+                .keys()
+                .filter_map(|k| {
+                    let rest = k.strip_prefix(&format!("{}/", pack::TRIALS))?;
+                    Some(format!("{}/{}/", pack::TRIALS, rest.split('/').next()?))
+                })
+                .collect();
+            for root in &roots {
+                let k = root
+                    .trim_end_matches('/')
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or_default();
+                crate::compiler::chain::declare_trial_pack(
+                    &mut view,
+                    root,
+                    pack::NS,
+                    &format!("{k}/{TRIAL_QUOTA_FN}"),
+                );
+            }
+            files = view
+                .into_iter()
+                .filter(|(k, _)| k.starts_with(&format!("{}/", pack::TRIALS)))
+                .collect();
+        }
+        let judged = files.clone();
         s.whole(player, |out| {
             let mut view: BuildOutput = out.clone();
-            view.extend(files);
+            view.extend(judged);
             crate::compiler::chain::check(&view, authored)
         })
         .map_err(|e| BuildFailure::Diagnostic {
@@ -1505,7 +1537,7 @@ fn e_plays(r: &Reads, s: &mut Sink) -> Verdict {
             message: e.message,
         })?;
         s.line(written.binding.line());
-        for (k, v) in written.files {
+        for (k, v) in files {
             s.put(k, v);
         }
         s.put_json(pack::PLAN, &written.plan);
@@ -1525,3 +1557,7 @@ fn e_untranslated(r: &Reads, s: &mut Sink) -> Verdict {
         })
     })
 }
+
+/// The function, under a trial pack's own `<kebab>/`, its `load` names first
+/// to state the pack's quota ([`crate::compiler::chain::declare_trial_pack`]).
+const TRIAL_QUOTA_FN: &str = "quota";

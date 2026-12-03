@@ -169,7 +169,8 @@ fn compare(name: &str, campaign: &Path, prefabs: &Path, scratch: &Path, c: &mut 
 }
 
 fn scratch(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("dw-look-{tag}-{}", std::process::id()));
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("dw-look-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -281,4 +282,122 @@ fn no_look_build_of_a_refused_document_ends_in_an_internal_error() {
          stopped with a diagnostic's tier)"
     );
     assert!(refused > 0);
+}
+
+/// **Criterion 6 over the gallery's refusal probes**: every probe under
+/// `gallery/probes/` — the primary plus one declared edit the engine must
+/// refuse — materialised by `tools/ci/gallery_domain.py`, the one authority on
+/// what a point is, and built `--look` against the prefab directory
+/// `tools/ci/gallery-prefabs.py` produces, as the coverage gate builds them.
+/// Each ends with success or a diagnostic's tier, never the internal one.
+/// States how many it built and how each of the rest stopped, and refuses a
+/// run that examined fewer probes than the directory holds.
+#[test]
+fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
+    let root = common::repo_root();
+    let scratch = scratch("probes");
+    let prefabs = scratch.join("prefabs");
+    let delvec = common::installed_delvec("look-probes");
+    let run = |cmd: &mut Command, what: &str| {
+        let o = cmd.output().unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(
+            o.status.success(),
+            "{what} exited {:?}\n{}{}",
+            o.status,
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+    };
+    run(
+        common::python()
+            .arg(root.join("tools/ci/gallery-prefabs.py"))
+            .arg("--delvec")
+            .arg(&delvec)
+            .arg("--out")
+            .arg(&prefabs),
+        "gallery-prefabs.py",
+    );
+    let _ = std::fs::remove_file(&delvec);
+    let points = scratch.join("points");
+    run(
+        common::python()
+            .arg(root.join("tools/ci/gallery_domain.py"))
+            .arg("probes")
+            .arg(&points),
+        "materialising the probes",
+    );
+    let mut probes: Vec<String> = std::fs::read_dir(root.join("gallery/probes"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.join("probe.json").is_file())
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    probes.sort();
+    let lanes = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .clamp(1, 8);
+    let outcomes: Vec<(String, Option<i32>, String)> = std::thread::scope(|s| {
+        let chunks: Vec<&[String]> = probes.chunks(probes.len().div_ceil(lanes).max(1)).collect();
+        let handles: Vec<_> = chunks
+            .into_iter()
+            .map(|chunk| {
+                let (points, prefabs, scratch) = (&points, &prefabs, &scratch);
+                s.spawn(move || {
+                    chunk
+                        .iter()
+                        .map(|name| {
+                            let out = scratch.join(format!("{name}-out"));
+                            let o = build(&points.join(name), prefabs, &out, true);
+                            let _ = std::fs::remove_dir_all(&out);
+                            let _ = std::fs::remove_dir_all(points.join(name));
+                            (
+                                name.clone(),
+                                o.status.code(),
+                                String::from_utf8_lossy(&o.stderr).into_owned(),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap())
+            .collect()
+    });
+    let _ = std::fs::remove_dir_all(&scratch);
+    let internal: Vec<String> = outcomes
+        .iter()
+        .filter(|(_, code, _)| !matches!(code, Some(0..=3)))
+        .map(|(name, code, log)| {
+            let tail: Vec<&str> = log.lines().rev().take(6).collect();
+            format!("{name} ({code:?}): {}", tail.join(" / "))
+        })
+        .collect();
+    let by = |c: i32| {
+        outcomes
+            .iter()
+            .filter(|(_, code, _)| *code == Some(c))
+            .count()
+    };
+    eprintln!(
+        "look binding (gallery probes): {} of {} probe(s) built --look — {} built, {} stopped \
+         with a validation tier, {} with an analysis tier, {} with a build tier, {} internal",
+        outcomes.len(),
+        probes.len(),
+        by(0),
+        by(1),
+        by(2),
+        by(3),
+        internal.len()
+    );
+    assert!(
+        internal.is_empty(),
+        "{} look build(s) of a gallery probe ended in an internal error:\n{}",
+        internal.len(),
+        internal.join("\n")
+    );
+    assert_eq!(outcomes.len(), probes.len(), "every probe is examined");
+    assert!(!probes.is_empty(), "the gallery holds no probe");
 }
