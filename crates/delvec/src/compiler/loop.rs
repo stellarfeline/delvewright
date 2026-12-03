@@ -211,7 +211,7 @@ pub fn fog_end_at(fog: &Fog, state: usize, eye: [f64; 3]) -> f64 {
 
 /// One resolved loop: its slab, where its anchor cell lands, the offset that
 /// moves it there, its gate, its count and its answer.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct LoopPlan {
     /// The authored id (`loop/<kebab>`).
     pub id: String,
@@ -480,7 +480,7 @@ fn resolve_one(
 /// The party's state at one point of a path, as the loop gate reads it: the
 /// flags held and every declared datum's value, `None` where no ordered walk
 /// can name it.
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct GateState {
     /// Flags held.
     pub flags: BTreeSet<String>,
@@ -829,7 +829,7 @@ impl LoopReplay {
 
 /// The exercise step's record, carried on the critical path beside the step
 /// itself so the route proof and the ledger read one answer.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct ExerciseRecord {
     /// The loop exercised.
     pub r#loop: String,
@@ -1305,7 +1305,7 @@ fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 /// How an eye sees a cell.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize)]
 enum Sight {
     /// No sightline reaches it.
     Hidden,

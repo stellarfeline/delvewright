@@ -53,7 +53,7 @@ use crate::grammar::settle;
 /// fail and not a stricter pass: it says the expansion examined the objects and
 /// **this region could not decide them**, which is a fact about the region and
 /// so cannot be repaired by editing the program.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GateState {
     /// The gate examined its objects and they held.
@@ -67,7 +67,7 @@ pub enum GateState {
 }
 
 /// One gate's verdict over one expansion.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Gate {
     /// Stable id, e.g. `blocks-exist`.
     pub id: &'static str,
@@ -235,7 +235,7 @@ pub(crate) fn seal_zero_bindings(
 }
 
 /// Numbers with no threshold. Not gates, and deliberately not presented as any.
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Measurements {
     /// Cells the expansion wrote something other than air into.
     pub filled_cells: usize,
@@ -288,7 +288,7 @@ pub struct Measurements {
 ///
 /// It carries its bounding box because a count is not actionable: "42% of the
 /// floor is reachable" tells an author nothing about which tower is stranded.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Pocket {
     /// Standable cells in the pocket.
     pub cells: usize,
@@ -343,7 +343,7 @@ impl Pocket {
 /// because that is a room nobody can enter, unreachable floor **open to the
 /// sky** is reported as a number and never nagged about, and an author who
 /// wants the strong claim asks for it with [`Options::reachable_floor`].
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Reachability {
     /// Standable cells examined — **the binding count of the measurement**.
     pub standable: usize,
@@ -496,7 +496,7 @@ pub(crate) fn reachability_from(
 }
 
 /// The whole verdict over one expansion.
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Report {
     /// `"fail"` when any gate went red; else `"undecided"` when any gate could
     /// not decide; else `"pass"`.
@@ -999,7 +999,7 @@ pub fn judge(expansion: &Expansion, options: Options) -> Report {
 }
 
 /// One way in or out of a piece, as the traversability walk sees it.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Way {
     /// How the report names it — `north walk` for a declared edge, `north side
     /// (3 cell(s))` for a side derived from the blocks. The label carries which

@@ -103,7 +103,7 @@ delvewright_dsl::dw_code! {
 }
 
 /// Which of the piece's two declarations a [`PlacedFace`] was read from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 enum FaceSource {
     /// `spatial_contract.faces` — carries a class.
     Contract,
@@ -113,7 +113,7 @@ enum FaceSource {
 }
 
 /// One declared way in or out, resolved to where it actually is in the world.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 struct PlacedFace {
     /// The space the way belongs to, for a contract face; the socket's jigsaw
     /// `name`, for a socket.
@@ -234,7 +234,7 @@ struct Abutment {
 }
 
 /// One placed piece's world AABB and the faces it declares.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Piece {
     area: String,
     prefab: String,
@@ -330,7 +330,7 @@ impl Piece {
 /// The verdict of the mating check, over the denominator the placement itself
 /// supplies: how many pairs of placed pieces touch, how many of those any piece
 /// declared a face across, and how many declared faces met another piece.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct FaceBinding {
     /// Declared faces that abut another placed piece.
     pub bound: usize,

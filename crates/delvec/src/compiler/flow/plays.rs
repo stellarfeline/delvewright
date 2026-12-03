@@ -65,7 +65,7 @@ pub(super) fn rows(c: &Campaign) -> Vec<GatedFlag> {
 }
 
 /// What a step of a path waits on a stated condition for.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Owed {
     /// A `when` objective, by id: its own step.
     Objective(String),
@@ -112,7 +112,7 @@ pub struct PlayDebts {
 
 /// One item a play's step names, and the supply that answered it
 /// (spec-0147 §5.4).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ItemSupply {
     /// The play's step, from 0.
     pub step: usize,
@@ -129,7 +129,7 @@ pub struct ItemSupply {
 }
 
 /// The items one play a path performs reads, each with its supply.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct PlaySupply {
     /// Index into [`Playthrough::steps`] of the step it is performed in front
     /// of.

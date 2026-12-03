@@ -166,7 +166,7 @@ pub(super) fn party_reach(w: &World, route: &[[i32; 3]]) -> (Vec<[i32; 3]>, Arc<
 
 /// How the party meets one shut gate in one configuration: each face's cells a
 /// body can be in there, and whether the party's reach holds a cell of each.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub(super) struct Meeting {
     pub(super) low: Vec<[i32; 3]>,
     pub(super) high: Vec<[i32; 3]>,

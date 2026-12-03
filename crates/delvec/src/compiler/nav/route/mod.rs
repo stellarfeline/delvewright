@@ -878,7 +878,7 @@ pub fn world_while_next(plan: &Plan, world: &World, step: usize) -> Option<World
 /// One quest configuration the critical path passes (spec-0088 §5): the first
 /// critical step that arrives under it, its region state, and every staged
 /// lethal volume's [`Liveness`] there.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub struct Configuration {
     /// The first critical-path step whose arrival is judged under it.
     pub step: usize,
@@ -1116,7 +1116,7 @@ pub fn configurations_along(
 /// `critical-path.json` step positions, so the harness can key a leg by its
 /// destination); `cells` is the standable-cell polyline between their snapped floor
 /// endpoints, inclusive of both.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct LegRoute {
     /// The raw visited anchor the leg walks FROM (the previous critical position).
     pub from: [i32; 3],

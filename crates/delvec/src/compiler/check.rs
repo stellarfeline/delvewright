@@ -593,13 +593,24 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// The fingerprint of a handed value, from the build's memory where the
     /// same fact at the same place was printed before.
     fn print_of(&self, name: &'static str, varies: bool, v: &dyn FactValue) -> Print {
+        let at = std::ptr::from_ref(v).cast::<()>() as usize;
+        self.print_at(name, varies, at, || v.print())
+    }
+
+    /// The fingerprint of the value at `at`, `print` taking it.
+    fn print_at(
+        &self,
+        name: &'static str,
+        varies: bool,
+        at: usize,
+        print: impl Fn() -> Print,
+    ) -> Print {
         let Some(lent) = &self.lent else {
-            return v.print();
+            return print();
         };
         if varies {
-            return v.print();
+            return print();
         }
-        let at = std::ptr::from_ref(v).cast::<()>() as usize;
         if let Some(p) = lent.prints.borrow().get(&(name, at)).copied() {
             // The memory is by place, and a place can hold another value once
             // the first is gone: a build with debug assertions (every test's)
@@ -607,16 +618,21 @@ impl<'f, 'c> Reads<'f, 'c> {
             // hand as `FactId::varying`.
             if cfg!(debug_assertions) {
                 assert!(
-                    v.print() == p,
+                    print() == p,
                     "the fact `{name}` was handed at the place of an earlier value of it, and \
                      differs from it: hand it as `FactId::varying`"
                 );
             }
             return p;
         }
-        let p = v.print();
+        let p = print();
         lent.prints.borrow_mut().insert((name, at), p);
         p
+    }
+
+    fn plan_print(&self, plan: &Plan<'c>) -> Print {
+        let at = std::ptr::from_ref(plan).cast::<()>() as usize;
+        self.print_at(PLAN, false, at, || fingerprint::of(plan))
     }
 
     fn note(&self, id: &str, print: impl FnOnce() -> Option<Print>) {
@@ -639,7 +655,7 @@ impl<'f, 'c> Reads<'f, 'c> {
         let plan = self
             .plan
             .expect("a check asked for the plan, which the bench was not handed");
-        self.note(PLAN, || Some(self.print_of(PLAN, false, plan)));
+        self.note(PLAN, || Some(self.plan_print(plan)));
         plan
     }
 
@@ -759,7 +775,7 @@ impl<'f, 'c> Reads<'f, 'c> {
     /// computing it.
     fn current(&self, id: &str) -> Option<Option<Print>> {
         if id == PLAN {
-            return self.plan.map(|p| Some(self.print_of(PLAN, false, p)));
+            return self.plan.map(|p| Some(self.plan_print(p)));
         }
         if id == PLAYER {
             return self.player.map(|p| Some(self.print_of(PLAYER, false, p)));

@@ -59,7 +59,7 @@ delvewright_dsl::dw_code! {
 }
 
 /// What one interaction point is (the owner of its block and its answers).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Owner {
     /// An `interact` objective: quest index, objective index, its id.
     Interact {
@@ -149,7 +149,7 @@ impl Owner {
 }
 
 /// Why a block is boxed, or that it is not.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Form {
     /// Pressed on its own: nothing is summoned.
     Own,
@@ -175,7 +175,7 @@ impl Form {
 }
 
 /// One of the three states a press can be in (spec-0117 §3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum State {
     /// Not open and not settled.
     Shut,
@@ -206,7 +206,7 @@ impl State {
 }
 
 /// **One interaction point, placed** (spec-0117 §3a).
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct PressPlan {
     /// What it is.
     pub owner: Owner,
@@ -256,7 +256,7 @@ pub struct PressPlan {
 /// a use is taken over, resolved through the one [`Plan::zone_box`], and the
 /// click boxes that enclose it ([`crate::compiler::clickbox::ClickBox::tiling`]
 /// — the engine's derivation, never authored).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct AreaBody {
     /// The box's inclusive corners.
     pub region: ([i32; 3], [i32; 3]),
@@ -969,7 +969,7 @@ pub fn shortcut_door<'p>(plan: &'p Plan, id: &str) -> Option<&'p PressPlan> {
 
 /// **One declared answer** (spec-0117 §5.2): its owner, its state and its line,
 /// lowered to a presser trigger by [`AnswerPlan::trigger`].
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct AnswerPlan {
     /// The owner's token (`obj-pry`).
     pub owner_token: String,
@@ -1187,7 +1187,7 @@ pub fn box_tags(plan: &Plan, p: &PressPlan) -> Vec<String> {
 }
 
 /// What a click on a trigger lands on — the body its dispatch reads.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Body {
     /// A box carries this trigger's tag: a click box over a block, a gate's own
     /// answer box, an NPC's hitbox, an actor's answer box. Carries the box's tag
@@ -1802,7 +1802,7 @@ pub fn check(
 }
 
 /// How a gate `DW0429` judges is held sealed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 enum Sealed {
     /// A `close-gate` seals it.
     Close,

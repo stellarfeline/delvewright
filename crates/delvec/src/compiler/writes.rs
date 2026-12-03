@@ -33,7 +33,7 @@ pub use crate::compiler::authored::WriteClass;
 use crate::compiler::commands::{Clause, CommandTree};
 
 /// The kind of named store a `store` row writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum StoreKind {
     /// A scoreboard objective.
     Objective,
@@ -78,7 +78,7 @@ impl StoreKind {
 }
 
 /// One row of the table.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Row {
     /// The path of node names the row classes, and everything under it no
     /// longer row reaches.

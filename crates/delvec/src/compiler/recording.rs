@@ -68,7 +68,7 @@ pub struct Records<'a> {
 }
 
 /// How a site stands in one world's walk.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Firing {
     /// The walk fires it, at this position of the walk's own order.
     At(usize),
@@ -79,7 +79,7 @@ pub enum Firing {
 }
 
 /// How a recorded objective ends in one world.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Settles {
     Done,
     Expired,
@@ -100,7 +100,7 @@ impl Settles {
 }
 
 /// One recorded objective in one world.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Finished {
     /// Index into [`Records::objectives`].
     pub objective: usize,

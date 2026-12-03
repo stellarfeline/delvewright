@@ -13,7 +13,7 @@ use fastnbt::{ByteArray, IntArray, LongArray, Value};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 
 /// A single NBT tag, with compounds ordered deterministically.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub enum Nbt {
     Byte(i8),
     Short(i16),

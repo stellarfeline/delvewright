@@ -57,7 +57,7 @@ delvewright_dsl::dw_code! {
 }
 
 /// What the proof examined for one blinding grant.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct GrantReach {
     /// The stage document the grant lives in.
     pub stage: &'static str,
@@ -97,7 +97,7 @@ impl GrantReach {
 }
 
 /// What the proof examined over the whole campaign.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct BlindReach {
     /// One row per blinding grant, in root-walk order.
     pub grants: Vec<GrantReach>,

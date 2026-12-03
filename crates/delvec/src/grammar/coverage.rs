@@ -292,7 +292,7 @@ pub const MEASURES: &str = "This report measures DEMONSTRATION, not expressivene
 /// Shaped like [`crate::grammar::gates::Gate`] on purpose — same fields, same meaning of
 /// `bound`, same rule that a zero binding is a finding rather than a quiet pass
 /// — so a reader who has read one report can read this one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Construct {
     /// Stable id, e.g. `node:skip`.
     pub id: &'static str,
@@ -308,7 +308,7 @@ pub struct Construct {
 }
 
 /// Numbers with no threshold. Not gates, and deliberately not presented as any.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Measurements {
     /// Programs scanned.
     pub programs: usize,
@@ -330,7 +330,7 @@ pub struct Measurements {
 }
 
 /// The whole verdict over one corpus.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Report {
     /// `"pass"` when every required construct is demonstrated, else `"fail"`.
     pub verdict: &'static str,
@@ -365,7 +365,7 @@ impl Report {
 // Counting
 // ---------------------------------------------------------------------------
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize)]
 struct Tally {
     /// Construct id to (occurrences, the programs that write it).
     seen: BTreeMap<&'static str, (usize, BTreeSet<String>)>,
@@ -373,7 +373,7 @@ struct Tally {
     m: Counts,
 }
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize)]
 struct Counts {
     programs: usize,
     rules: usize,

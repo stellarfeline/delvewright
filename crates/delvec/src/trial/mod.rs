@@ -36,7 +36,7 @@ pub const LEDGER: &str = ".out/trial-ledger.json";
 pub const RUNS: &str = ".out/trial-runs";
 
 /// **The state of a premise** (spec-0149 §9).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum State {
     /// A green row at the plan's key.
     Tried,

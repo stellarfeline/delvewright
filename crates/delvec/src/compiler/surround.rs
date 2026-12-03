@@ -105,7 +105,7 @@ impl Default for ValleyParams {
 /// The scene's XZ bounding rectangle in world coordinates (inclusive), i.e.
 /// the union of the content areas' placed-piece AABBs. The annulus surrounds
 /// this rectangle; nothing is ever generated inside it.
-#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct SceneRect {
     pub min_x: i32,
     pub min_z: i32,
@@ -116,7 +116,7 @@ pub struct SceneRect {
 /// One compiler-generated surround tile: gzip-framed vanilla structure NBT plus
 /// its world placement. `size` obeys the library's ≤48×48 XZ safe-template
 /// envelope; tall tiles are sliced vertically into ≤48-high stacked tiles.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct SurroundTile {
     /// Datapack structure id (`horizon/valley/t<n>`), unique per tile.
     pub structure_id: String,
@@ -141,7 +141,7 @@ delvewright_dsl::dw_code! {
 
 /// A biome-paint rectangle for the bootstrap `/fillbiome` pass (vanilla-native
 /// tint/ambience channel; spec-0026 §1 layering paragraph).
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct BiomeRect {
     pub min: [i32; 3],
     pub max: [i32; 3],
@@ -151,7 +151,7 @@ pub struct BiomeRect {
 /// A generated valley surround, ready for the caller to wire into the plan
 /// (placement + emission), the bootstrap (`fillbiome`), and the nav proof
 /// (`gap_floor_starts` → `reachable must never satisfy `beyond_crest`).
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct ValleySurround {
     pub tiles: Vec<SurroundTile>,
     pub biome: Vec<BiomeRect>,
@@ -1544,21 +1544,21 @@ fn tile_stack(
 }
 
 // Vanilla structure NBT (the generators' serialization, minus jigsaws).
-#[derive(Serialize, Clone, PartialEq, serde::Deserialize)]
+#[derive(Serialize, Clone, PartialEq)]
 struct PaletteEntry {
     #[serde(rename = "Name")]
     name: String,
     #[serde(rename = "Properties", skip_serializing_if = "Option::is_none")]
     properties: Option<BTreeMap<String, String>>,
 }
-#[derive(Serialize, serde::Deserialize)]
+#[derive(Serialize)]
 struct BlockEntry {
     pos: [i32; 3],
     state: i32,
 }
-#[derive(Serialize, serde::Deserialize)]
+#[derive(Serialize)]
 struct Entity {}
-#[derive(Serialize, serde::Deserialize)]
+#[derive(Serialize)]
 struct Structure {
     #[serde(rename = "DataVersion")]
     data_version: i32,

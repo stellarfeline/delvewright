@@ -77,7 +77,7 @@ pub struct DrawArgs {
 /// name. These two are every verb that path traces; `frames` draws the mode its
 /// plan states, quick for every review kind
 /// ([`crate::compiler::render_plan::review_mode`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Pass {
     /// The vanilla client's look, in seconds: the default.
     Quick,

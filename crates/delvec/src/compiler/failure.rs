@@ -41,7 +41,7 @@ use delvewright_dsl::DwCode;
 /// The message is written in the remediation-contract style the rest of the
 /// compiler uses — it names the offending object, where it is, and the fix —
 /// because it is the entire text the author gets.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Failure {
     /// The stable diagnostic code.
     pub code: DwCode,

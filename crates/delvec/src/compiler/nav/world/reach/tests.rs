@@ -3,7 +3,7 @@ use crate::compiler::nav::world::{Premises, Sea};
 use std::collections::BTreeSet;
 
 /// A synthetic world: full cubes, barriers and water, under `ambient`.
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize)]
 pub(in crate::compiler::nav) struct Build {
     pub solid: BTreeSet<[i32; 3]>,
     pub tall: BTreeSet<[i32; 3]>,

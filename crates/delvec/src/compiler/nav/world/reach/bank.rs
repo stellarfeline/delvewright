@@ -99,7 +99,7 @@ pub(super) type Dep = (u32, Code, u32, u32);
 /// The window cells one node's expansion read, as a bitmap over the window
 /// with the words it set, and the box of the cells the current run read. The
 /// bitmap is the thread's, taken clear and handed back clear.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(super) struct Track<'a> {
     dense: &'a Dense,
     bits: Vec<Cell<u64>>,
@@ -361,7 +361,7 @@ impl<'a> Track<'a> {
 /// What one run of a node's launches did: the edges it named first (in
 /// edge order), whether a launch left the world, its first death, its counts
 /// and the box it grew the node's read box by.
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub(super) struct Summary {
     pub(super) edges: Vec<NamedEdge>,
     pub(super) leaves_world: bool,
@@ -376,7 +376,7 @@ pub(super) struct Summary {
 pub(super) type NamedEdge = (([i32; 3], EdgeKind), (Option<i16>, bool));
 
 /// One run of a recorded expansion.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub(super) struct Run {
     /// Every window cell the run read lies in this box.
     pub(super) bbox: Option<Box3>,
@@ -387,7 +387,7 @@ pub(super) struct Run {
 pub(super) type Volumes = Vec<([i32; 3], [i32; 3])>;
 
 /// One recorded expansion of a node.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(super) struct Variant {
     pub(super) deps: Vec<Dep>,
     /// Every cell the expansion read before its first run lies in this box:
@@ -487,7 +487,7 @@ impl Expansion<'_> {
 /// A slot on disk shares its record with every copy taken to read it, so a
 /// variant that leaves the bank frees its room in the file only once no read
 /// of it is under way.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize)]
 enum Slot {
     Disk {
         ext: Arc<super::spill::Extent>,
@@ -523,7 +523,7 @@ fn digest(bytes: &[u8]) -> u64 {
 }
 
 /// The bank of one window, ambient, launch set and non-local world facts.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(super) struct Bank {
     nodes: Mutex<HashMap<super::FlownKey, Vec<Slot>>>,
     spill: Mutex<Option<super::spill::Spill>>,

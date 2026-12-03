@@ -96,7 +96,7 @@ pub fn heap_max_label(n: u8) -> String {
 }
 
 /// What the build examined and stated, printed on every build, zeroes included.
-#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize)]
 pub struct Binding {
     /// The served view distance, in chunks.
     pub chunks: u8,

@@ -26,7 +26,7 @@ use crate::compiler::plan::{Plan, ResolvedAnchor, score_read};
 use crate::compiler::registry::PrefabRegistry;
 
 /// What a name names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum NameKind {
     /// A point anchor's point.
     Pos,
@@ -99,7 +99,7 @@ impl NameKind {
 }
 
 /// One name in a text.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Name {
     /// What it names.
     pub kind: NameKind,
@@ -126,7 +126,7 @@ pub fn written(kind: NameKind, id: &str) -> String {
 }
 
 /// A `{{` that is not a name.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Malformed {
     /// 1-based line of the `{{`.
     pub line: usize,
@@ -680,7 +680,7 @@ pub fn replace(text: &str, with: impl FnMut(&Name) -> String) -> (String, Vec<Na
 }
 
 /// A name, and the byte range its replacement takes in the replaced text.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Placed {
     /// The name as written.
     pub name: Name,

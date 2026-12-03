@@ -974,7 +974,7 @@ fn split(min: [i32; 3], max: [i32; 3], f: &mut dyn FnMut([i32; 3], [i32; 3])) {
 }
 
 /// What the atmosphere surface bound to, printed with every build (§5.1).
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Atmospheres declared.
     pub declared: usize,

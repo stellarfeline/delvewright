@@ -419,7 +419,7 @@ impl BodyAnswer<'_> {
 // ---------------------------------------------------------------------------
 
 /// What `DW1055` found, over every body the campaign declares.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct AnswerBinding {
     /// `B`: every body declared (the denominator).
     pub bodies: usize,
@@ -447,7 +447,7 @@ pub struct AnswerBinding {
 }
 
 /// What `DW1055` read for one body.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct AnswerRow {
     /// The body's id.
     pub id: String,
@@ -590,7 +590,7 @@ pub fn reach_cells(
 }
 
 /// One body's reading.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Reading<'c> {
     body: BodyRef<'c>,
     path: String,

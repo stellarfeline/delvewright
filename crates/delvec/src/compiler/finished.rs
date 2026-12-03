@@ -27,7 +27,7 @@ use crate::compiler::authored::content::LEDGER;
 use crate::compiler::emit::BuildOutput;
 
 /// What a check over the finished tree proves, which decides what it reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Kind {
     /// An invariant of the engine's own emission: emitted files only.
     Emission,
@@ -209,7 +209,7 @@ pub const CHECKS: &[&Check] = &[
 
 /// **The files of the finished tree a campaign's `content/` shipped**: path
 /// in the tree to the campaign-relative file it was read at.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Authored {
     files: BTreeMap<String, String>,
 }

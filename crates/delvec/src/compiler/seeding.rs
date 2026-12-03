@@ -111,7 +111,7 @@ delvewright_dsl::dw_code! {
 ///
 /// `i64` bounds so the whole `i32` domain — the existence-probe spelling — is
 /// representable without saturating at its own edges.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 struct Range {
     lo: i64,
     hi: i64,
@@ -166,7 +166,7 @@ fn spelling_is_unset_safe(spec: &str) -> bool {
 type Key = (String, String);
 
 /// One score comparison the emitted tree performs.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 enum Read {
     /// `if|unless score <holder> <objective> matches <spec>`.
     Matches {
@@ -199,7 +199,7 @@ impl Read {
 }
 
 /// One write the emitted tree performs.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 struct Write {
     key: Key,
     /// The literal value the entry ends up holding, when the command names one
@@ -215,7 +215,7 @@ struct Write {
 }
 
 /// Everything one emitted line does that this check cares about.
-#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Default, Clone, serde::Serialize)]
 struct Line {
     reads: Vec<Read>,
     writes: Vec<Write>,

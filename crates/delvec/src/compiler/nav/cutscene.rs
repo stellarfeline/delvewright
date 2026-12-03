@@ -46,7 +46,7 @@ pub(crate) fn anchor_offset_point(plan: &Plan, anchor: &str, offset: [i32; 3]) -
 /// the cutscene's index among that step's, the shot's index, its length, and
 /// the keyframe poses at the ticks a frame is drawn at — tick 0, and the last
 /// keyframe's tick for a shot whose camera or aim moves.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct CutsceneShotFrames {
     pub step: usize,
     pub n: usize,
@@ -58,7 +58,7 @@ pub struct CutsceneShotFrames {
 /// What [`check_cutscenes`] judged: how many shots, the frames of every shot a
 /// critical step fires, and the cutscenes no critical step fires, by where they
 /// are declared.
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct CutsceneProof {
     pub judged: usize,
     pub frames: Vec<CutsceneShotFrames>,

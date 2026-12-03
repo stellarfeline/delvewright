@@ -406,7 +406,7 @@ pub struct PanoramaOptions {
 }
 
 /// What a panorama frames.
-#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
 pub enum Subject {
     /// The placed areas: the layout AABB.
     #[default]

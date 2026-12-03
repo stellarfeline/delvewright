@@ -105,7 +105,7 @@ pub fn census() -> &'static Census {
 }
 
 /// One row, resolved: what the pack carries for it and what the note says.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Resolved {
     /// The authored id.
     pub id: String,
@@ -145,7 +145,7 @@ impl Resolved {
 /// One refusal of one row: the code, the JSON pointer into `world.json`, and the
 /// message. Kept as the code itself rather than a [`Diagnostic`] so the build
 /// can refuse with it (`BuildFailure::Diagnostic` carries a [`DwCode`]).
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Finding {
     pub code: DwCode,
     pub path: String,

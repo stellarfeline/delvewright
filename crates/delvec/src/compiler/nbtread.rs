@@ -19,12 +19,12 @@ use serde::de::{self, Deserialize, Deserializer, Visitor};
 
 /// An NBT `Int` and nothing else: a `Byte`, `Short` or `Long` is refused rather
 /// than widened or narrowed, because the dynamic walk matches `Value::Int` only.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(crate) struct StrictInt(pub i32);
 
 impl<'de> Deserialize<'de> for StrictInt {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        #[derive(serde::Serialize, serde::Deserialize)]
+        #[derive(serde::Serialize)]
         struct V;
         impl<'de> Visitor<'de> for V {
             type Value = StrictInt;
@@ -114,12 +114,12 @@ impl Block {
 /// A `pos` list of `Int`s, held without a heap allocation: `Some` when it has
 /// exactly three elements. A list of any other tag is refused, as
 /// [`StrictInt`] refuses one element.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Pos(Option<[i32; 3]>);
 
 impl<'de> Deserialize<'de> for Pos {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        #[derive(serde::Serialize, serde::Deserialize)]
+        #[derive(serde::Serialize)]
         struct V;
         impl<'de> Visitor<'de> for V {
             type Value = Pos;

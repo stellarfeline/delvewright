@@ -16,7 +16,7 @@ use crate::compiler::trial::{
 };
 
 /// What a run was found to say.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Finding {
     /// The code.
     pub code: &'static str,
@@ -33,7 +33,7 @@ pub struct Finding {
 }
 
 /// **A run's verdict** (spec-0149 §6).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Verdict {
     /// The test loaded alone, the load check is clean, and it passed.
     Green,
@@ -230,7 +230,7 @@ pub fn read(log: &str, status: i32, test: &str, lines: &[Value]) -> Verdict {
 /// the server's own load lines, the image and the jar from the line the
 /// ladder's entry prints for a trial (`==> packtest: instrument: …`). A
 /// member not observed is `None`.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Observed {
     /// `Loading Minecraft <v> with Fabric Loader`.
     pub minecraft: Option<String>,

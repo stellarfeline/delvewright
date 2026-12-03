@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// off" is the shape the capability had while `close-gate` owned it privately, and
 /// it is why the other half — "what is now open" — had no answer for anything but a
 /// gate, whose cells the assembled model happens to hold open unconditionally.
-#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize)]
 pub(in crate::compiler::nav) struct RegionState {
     /// Cells a runtime fill has made solid by this point.
     pub(in crate::compiler::nav) solid: BTreeSet<[i32; 3]>,
@@ -126,7 +126,7 @@ pub(in crate::compiler::nav) struct RegionState {
 /// The step each laid write fires at, beside [`RegionState::laid`]. Provenance,
 /// never state: two states that lay the same blocks over the same regions are
 /// one state whichever steps laid them, so this compares equal to any other.
-#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Default, Clone, serde::Serialize)]
 pub(in crate::compiler::nav) struct FiredAt(pub(in crate::compiler::nav) Vec<usize>);
 
 impl PartialEq for FiredAt {

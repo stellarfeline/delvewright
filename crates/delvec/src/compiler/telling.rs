@@ -369,7 +369,7 @@ const SHOWN_LISTED: usize = 3;
 type At = usize;
 
 /// One declared name, by the core a sentence repeats (`The Watch` → `Watch`).
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 struct Name {
     /// The declared text (`The Watch`).
     text: String,
@@ -380,7 +380,7 @@ struct Name {
 }
 
 /// What told a name, or what showed it without telling, for the message.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 enum Shown {
     /// A label: a nameplate, counter, bar or area name (the inventory key).
     Label(String),
@@ -1054,7 +1054,7 @@ impl Sites {
 /// and whether the walk dates it at all. An undated string (an environment
 /// trigger, a refusal, a reaction bundle, loot, a name or a label) is placed
 /// at the start.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Placement {
     /// The state index: `0` before the first step, `k` after the `k`-th.
     pub(crate) at: At,
@@ -1147,7 +1147,7 @@ pub(crate) fn placements(c: &Campaign, inv: &BTreeMap<String, String>) -> Option
 
 /// One walk state: the dialogue on screen and the walk's own progress, with the
 /// keys of the effects that fired to reach it.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct State {
     screen: crate::compiler::flow::DialogueOnScreen,
     active: BTreeSet<String>,
@@ -1274,7 +1274,7 @@ delvewright_dsl::dw_code! {
 
 /// Where a mention of a secret word stands: the string, its language, and
 /// where the walk reads it against the shot.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 struct Mention {
     /// The inventory key.
     key: String,
@@ -2001,7 +2001,7 @@ pub fn title_words(title: &str) -> Vec<String> {
 }
 
 /// What `DW1045` examined, zeroes included (spec-0114 §5).
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ActBinding {
     /// Objectives in the campaign.
     pub objectives: usize,

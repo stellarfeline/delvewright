@@ -151,7 +151,7 @@ const NAME_LIMIT: usize = 24;
 pub const STORAGE: &str = "dw:asm";
 
 /// One assembly whose mark resolved and whose rig the build holds.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub struct Placed<'a> {
     /// Index in `assemblies[]`.
     pub index: usize,
@@ -338,7 +338,7 @@ fn in_box(c: [i32; 3], (lo, hi): ([i32; 3], [i32; 3])) -> bool {
 // ---------------------------------------------------------------------------
 
 /// One landing: a `damage` inside a step's `on_land`, at any depth.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Landing {
     /// JSON pointer to the effect.
     pub path: String,
@@ -355,7 +355,7 @@ pub struct Landing {
 }
 
 /// One strike step, as the judgement reads it.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct StepSubject<'a> {
     /// The step's index in the pattern.
     pub index: usize,
@@ -374,7 +374,7 @@ pub struct StepSubject<'a> {
 }
 
 /// A locked step's lock, as the judgement reads it (spec-0094).
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct LockSubject<'a> {
     /// The lock region, resolved; `None` when its anchor does not resolve
     /// (that is `DW0360`'s, and nothing is judged here).
@@ -395,7 +395,7 @@ pub type Reaches<'r> = dyn Fn(&str, [f64; 3], [f64; 3]) -> bool + 'r;
 
 /// What [`judge`] reads of one assembly: resolved, so it can be built by hand
 /// in a test.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub struct Subject<'a> {
     /// The assembly id.
     pub id: &'a str,
@@ -764,7 +764,7 @@ pub fn yaw_for_turn(turn: f64, base: f64) -> f64 {
 }
 
 /// One cell a locked step can lock onto, proved (spec-0094 §4.2).
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct LockedCell {
     /// The standable cell a body's feet stand in.
     pub cell: [i32; 3],
@@ -783,7 +783,7 @@ pub struct LockedCell {
 
 /// **A locked step's plan** (spec-0094 §4.2): every cell it can lock onto,
 /// proved, and the cell each cell of the lock region resolves to at run time.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct LockPlan {
     /// The lock region.
     pub within: Option<CellBox>,
@@ -920,7 +920,7 @@ pub fn lock_plan(
 pub type Locks = BTreeMap<(usize, usize), LockPlan>;
 
 /// One step's record, for the staging artifact.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct StepRecord {
     /// The assembly.
     pub assembly: String,
@@ -948,7 +948,7 @@ pub struct StepRecord {
 }
 
 /// One facing of one step, for the staging artifact and the bot.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct FacingRecord {
     /// The facing's index, `0..facing_count`.
     pub k: u32,
@@ -967,7 +967,7 @@ pub struct FacingRecord {
 }
 
 /// What one [`judge`] examined.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Judged {
     /// Hitboxes examined.
     pub hitboxes: usize,
@@ -1686,7 +1686,7 @@ pub fn subject<'a>(plan: &'a Plan<'a>, p: &Placed<'a>) -> Subject<'a> {
 
 /// What the assembly rules examined on one build (spec-0082 §5.6), printed on
 /// every build, zeroes included.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct AssemblyBinding {
     /// Assemblies declared.
     pub declared: usize,

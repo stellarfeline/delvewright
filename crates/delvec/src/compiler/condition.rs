@@ -35,7 +35,7 @@ pub const IF: [&str; 2] = ["execute", "if"];
 pub const UNLESS: [&str; 2] = ["execute", "unless"];
 
 /// What a row says a clause ending at its node may be.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Reading {
     /// A flag or a datum of the story, read by its score.
     Story,
@@ -96,7 +96,7 @@ pub struct AtomTable {
 }
 
 /// How the table covers the clause ends under `execute if`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Census {
     /// Every clause end under `execute if`, as its path under it, in the
     /// tree's order.
@@ -230,7 +230,7 @@ pub fn clause_ends_under(tree: &CommandTree, root: &[&str]) -> Vec<Vec<String>> 
 }
 
 /// Who a condition is a fact about (spec-0145 §1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Subject {
     /// One value for the party, tested with no executor and at no position the
     /// format promises.
@@ -240,7 +240,7 @@ pub enum Subject {
 }
 
 /// A clause's polarity: its root literal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Polarity {
     /// `if`.
     If,
@@ -273,7 +273,7 @@ pub trait Names {
 
 /// An integer range as `matches` takes it: both bounds inclusive, either
 /// absent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct IntRange {
     /// The least value admitted.
     pub min: Option<i32>,
@@ -321,7 +321,7 @@ impl IntRange {
 }
 
 /// Whose body a `place` or `holding` atom reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Who {
     /// `@a`: any member.
     Anyone,
@@ -330,7 +330,7 @@ pub enum Who {
 }
 
 /// The slots a `holding` atom reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Slots {
     /// `weapon.mainhand`: the held stack.
     Mainhand,
@@ -339,7 +339,7 @@ pub enum Slots {
 }
 
 /// Why an atom is opaque.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Opacity {
     /// No row of the table names its clause end.
     NoRow,
@@ -353,7 +353,7 @@ pub enum Opacity {
 }
 
 /// The form an atom is read in.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Form {
     /// `if|unless score <holder> <objective> matches <range>`, the holder and
     /// objective a `{{score:flag/…}}` or `{{score:state/…}}` name. An `unless`
@@ -833,7 +833,7 @@ fn entry_form(clause: &Clause, polarity: Polarity, names: &dyn Names) -> Form {
 /// read by the one reading ([`read_clause`]), kept where it is an entry atom
 /// an act attains — in property and value order.
 pub fn entry_clauses(anchor: &str, state: &str) -> Vec<(String, delvewright_dsl::EntryAtom)> {
-    #[derive(serde::Serialize, serde::Deserialize)]
+    #[derive(serde::Serialize)]
     struct One<'a>(&'a str);
     impl Names for One<'_> {
         fn story(&self, _: &str, _: &str) -> Option<String> {
@@ -1240,7 +1240,7 @@ fn site_of(c: &delvewright_dsl::Campaign, site: &delvewright_dsl::GateSite) -> S
 }
 
 /// What the conditions of a campaign bound, zeroes included (spec-0145 §10).
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Conditions declared.
     pub conditions: usize,

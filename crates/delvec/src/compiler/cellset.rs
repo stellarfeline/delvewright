@@ -23,7 +23,7 @@ use crate::compiler::sections::SectionMap;
 type Cell = [i32; 3];
 
 /// A cell→value map whose bulk is shared between copies; see the module docs.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub struct CellMap<V> {
     /// The shared map, the section store of ADR-0037 §1. Never mutated once
     /// shared.
@@ -222,7 +222,7 @@ impl<'a, V: Copy + Eq> Iterator for Iter<'a, V> {
 /// otherwise. Either way it iterates in cell order: a bit's index within the
 /// box is `((x - x0) * ny + (y - y0)) * nz + (z - z0)`, which orders cells
 /// exactly as `[i32; 3]` compares.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct CellSet {
     base: Arc<Base>,
     /// This copy's edits: `true` adds a cell `base` lacks, `false` removes one
@@ -232,7 +232,7 @@ pub struct CellSet {
 }
 
 /// The shared part of a [`CellSet`].
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Serialize)]
 enum Base {
     Sparse(BTreeSet<Cell>),
     Dense(Bits),
@@ -244,7 +244,7 @@ enum Base {
 const DENSE_CELLS_PER_BIT: usize = 64;
 
 /// A bitset over an inclusive box.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Serialize)]
 struct Bits {
     lo: Cell,
     /// Box extent along x, y, z.

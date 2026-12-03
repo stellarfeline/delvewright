@@ -222,7 +222,7 @@ const AFFORDANCE_HEIGHT: f64 = 2.0;
 const CROWD_GAP: f64 = 1.0;
 
 /// A standing body: an NPC or an actor at its declared anchor.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Body {
     /// `npc` or `actor`, for the message.
     kind: &'static str,
@@ -371,7 +371,7 @@ impl Affordance {
 }
 
 /// The verdict for one (body, affordance) pair.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 enum Verdict {
     /// Boxes overlap in all three axes: the affordance is unreachable.
     Eclipsed,

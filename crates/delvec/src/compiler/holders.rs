@@ -173,7 +173,7 @@ pub fn check_collect_attribution(plan: &Plan) -> Result<(usize, usize, usize), F
 pub const OUTSIDE_EVERY_PLACE: &str = "(outside every place)";
 
 /// What a declaration claims a container cell as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum ClaimKind {
     /// A `loot[]` fill.
     Loot,
@@ -196,7 +196,7 @@ impl ClaimKind {
 }
 
 /// One claim a declaration makes on a cell.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Claim {
     /// What kind of claim.
     pub kind: ClaimKind,
@@ -226,7 +226,7 @@ pub const BREWING_BOTTLE_SLOTS: [&str; 3] = ["container.0", "container.1", "cont
 pub const CONTAINER_KIND: &str = "container";
 
 /// One holder of the built world: a container cell or a holder entity.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct HolderRow {
     /// The cell (a frame's own cell, a stand's foot cell).
     pub cell: [i32; 3],
@@ -305,7 +305,7 @@ impl HolderRow {
 }
 
 /// The census of one build.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Census {
     /// Every holder, in cell order (a container before an entity at one cell).
     pub rows: Vec<HolderRow>,

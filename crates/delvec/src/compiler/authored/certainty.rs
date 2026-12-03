@@ -87,7 +87,7 @@ pub struct Program<'a> {
 }
 
 /// **Who a line runs as** (spec-0148 §2.2, U6).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Who {
     /// No entity: the server's own source.
     Nobody,
@@ -115,7 +115,7 @@ pub fn read_executor(join: &BTreeSet<Who>) -> Option<&Who> {
 }
 
 /// How a function is entered.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Way {
     /// A `run` effect, by its pointer.
     Run(String),
@@ -147,7 +147,7 @@ pub enum Way {
 }
 
 /// One way into a function.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct Entry {
     /// The way.
     pub way: Way,
@@ -158,7 +158,7 @@ pub struct Entry {
 }
 
 /// Who a way runs its function as: a fixed reading, or the caller's.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Caller {
     /// This one.
     Is(Who),
@@ -167,7 +167,7 @@ pub enum Caller {
 }
 
 /// Why a line is uncertain.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Why {
     /// A macro line.
     Macro,
@@ -195,7 +195,7 @@ impl Why {
 }
 
 /// What is known of one function.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Standing {
     /// Every way into it, sorted.
     pub entries: BTreeSet<Entry>,
@@ -215,7 +215,7 @@ pub struct Standing {
 }
 
 /// **When a write on a line happens** (spec-0148 §3), before the root's date.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum When {
     /// A certain line in a function reached certainly from these `run`s; it
     /// may also run otherwise where `possibly`.
@@ -232,7 +232,7 @@ pub enum When {
 }
 
 /// **The certainty of every function of a program** (spec-0148 §2.2).
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Certainty {
     /// Each function's standing, by path.
     pub functions: BTreeMap<String, Standing>,
@@ -423,7 +423,7 @@ fn tag_members(p: &Program<'_>, tag: &str, seen: &mut BTreeSet<String>) -> Vec<S
 }
 
 /// An edge of the call graph.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Edge {
     from: String,
     to: String,
@@ -432,7 +432,7 @@ struct Edge {
     executor: Caller,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
 enum EdgeKind {
     /// `function f`, bare, on a certain line.
     CertainCall,

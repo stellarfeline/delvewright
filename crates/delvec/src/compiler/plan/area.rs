@@ -121,7 +121,7 @@ pub fn area_base_y(
 }
 
 /// A placed area: one or more pieces plus their socket seals.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct AreaPlacement {
     /// Area id (`area/…`).
     pub area_id: String,
@@ -164,7 +164,7 @@ impl AreaPlacement {
 }
 
 /// One placed structure piece.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct PiecePlacement {
     /// Bound prefab id (`prefab/…`).
     pub prefab_id: String,
@@ -207,7 +207,7 @@ pub struct PiecePlacement {
 }
 
 /// One structure template of a placed piece, in world space.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PlacedTemplate {
     /// Datapack structure id path segment (e.g. `hello-room`, or
     /// `z0-barrow-shore.x0y0z1` for a tile).

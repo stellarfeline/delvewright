@@ -117,7 +117,7 @@ impl Layout {
 // --------------------------------------------------------------------------
 
 /// The `playtest-report.json` document (spec-0006 §3 shape).
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Report {
     /// Schema version.
     pub version: String,
@@ -128,7 +128,7 @@ pub struct Report {
 }
 
 /// One playtest note: a stamp paired with the creator's text, DSL-resolved.
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Note {
     /// The stamp's log timestamp (`HH:MM:SS`), verbatim.
     pub at: String,
@@ -167,7 +167,7 @@ struct Stamp {
 }
 
 /// A parsed creator chat line.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 struct Chat {
     secs: Option<i64>,
     text: String,

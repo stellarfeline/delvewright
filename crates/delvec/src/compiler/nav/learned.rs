@@ -279,7 +279,7 @@ struct Met {
 }
 
 /// Where the branch ground is cut off the open route (spec-0118 §5.2).
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 enum Cut {
     /// The junction and the branch path's own cells, one body wide.
     Path,

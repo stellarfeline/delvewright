@@ -66,7 +66,7 @@ pub fn is_scenery(graph: &LayoutGraphContent, node: &NodeId) -> bool {
 pub const CAMPAIGNS_DIR: &str = "campaigns";
 
 /// One `detail-plan` row placing the audited piece.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Owner {
     /// The campaign directory's name.
     pub campaign: String,

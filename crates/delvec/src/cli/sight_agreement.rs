@@ -285,7 +285,7 @@ fn stand_back_agrees(c: &Case, start: [i32; 3]) -> Result<bool, String> {
 }
 
 /// What one run asked and what differed.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Run {
     diffs: Vec<String>,
     /// Questions asked, per consumer.

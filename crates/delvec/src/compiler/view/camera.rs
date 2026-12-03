@@ -578,7 +578,7 @@ pub fn reference_names(design_json: &[u8]) -> Result<Vec<String>, Diagnostic> {
 /// from two ends: a camera whose `answers` names no row is `stray`, and a row no
 /// camera names is `unanswered`. Nothing else in this engine compares the two
 /// documents; [`bind_answers`] is this function, refused at the first stray.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Answers {
     /// How many cameras the record states.
     pub cameras: usize,
@@ -1009,7 +1009,7 @@ pub fn camera_stem(campaign_id: &str, name: &str, draft: bool) -> String {
 
 /// A frame of a stated or solved camera: where, which way, how wide, how big,
 /// how many samples. The one thing every showcase frame is drawn from.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Frame {
     pub pos: [f64; 3],
     /// Minecraft yaw: 0 south, 90 west.
@@ -1206,7 +1206,7 @@ pub fn frames_of(
 }
 
 /// What a row of the record is written from.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub enum Placement {
     /// A camera a tool estimated, taken verbatim from a record-format file
     /// (`candidates.json`): pose, lens and frame. Written as
@@ -1224,7 +1224,7 @@ pub enum Placement {
 }
 
 /// What [`place`] did to the record.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Placed {
     /// A new row was appended.
     Added,

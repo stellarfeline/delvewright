@@ -137,7 +137,7 @@ pub fn derived_range(far: f64, floor: f64) -> (f64, f64) {
 }
 
 /// A cell of the forced route where the bot stands to listen.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Station {
     /// The cell the body stands in.
     pub cell: [i32; 3],

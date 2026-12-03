@@ -97,7 +97,7 @@ delvewright_dsl::dw_code! {
 ///
 /// A closed vocabulary rather than a substring of a message: the binding counts
 /// per key, and a caller that has to narrow the set says which member it means.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum ClaimKey {
     /// `structure.data_version` — the game version the templates were written
     /// for.
@@ -158,7 +158,7 @@ impl ClaimKey {
 }
 
 /// One declaration the bytes deny.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Claim {
     /// Which declaration this is about.
     pub key: ClaimKey,

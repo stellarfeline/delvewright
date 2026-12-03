@@ -192,7 +192,7 @@ pub const TEMPLATE_DECODE_BYTES: usize = 16 << 20;
 /// Why a build failed. Either emitted vanilla commands failed the command-tree
 /// validator, or a geometry/navigation check raised a `DW03xx` diagnostic
 /// (`DW0307` unroutable `move-npc`, `DW0308` cutscene camera clipping a solid).
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Serialize)]
 pub enum BuildFailure {
     /// One or more emitted `.mcfunction` commands failed validation.
     Validation(Vec<CommandError>),

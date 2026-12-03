@@ -66,7 +66,7 @@ pub(super) struct Cx<'a> {
 }
 
 /// One refusal of a line.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct Finding {
     /// The code.
     pub code: DwCode,
@@ -75,7 +75,7 @@ pub struct Finding {
 }
 
 /// What a line's judgement counted, for the ledger.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Counts {
     /// Store writes admitted to the content's own stores.
     pub stores: usize,
@@ -480,7 +480,7 @@ fn row_words(c: &Classed<'_>) -> String {
 
 /// A clause as a refusal names it: the line, the clause's path, and the row
 /// of the write table that classes it, in words.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub struct Said<'a> {
     /// The line, trimmed.
     pub line: &'a str,
@@ -511,7 +511,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    #[derive(serde::Serialize, serde::Deserialize)]
+    #[derive(serde::Serialize)]
     struct Own(BTreeMap<&'static str, Vec<&'static str>>);
     impl OwnResources for Own {
         fn holds(&self, kind: &str, path: &str) -> bool {

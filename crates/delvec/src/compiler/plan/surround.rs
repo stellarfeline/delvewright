@@ -334,7 +334,7 @@ pub(super) fn build_surround(
 }
 
 /// A compiler-generated horizon surround, planned.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct SurroundPlan {
     /// The surround as **one placed piece**. However many structure templates
     /// the annulus ships as — and it is many, because it is far past the
@@ -364,7 +364,7 @@ pub struct SurroundPlan {
 /// world it turned into terrain. Printed with every surround build, because a
 /// surround that ringed the wrong rectangle looks exactly like one that ringed
 /// the right one until somebody walks it.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SurroundBinding {
     /// `site-plan-region` when the campaign states a whole-map region, or
     /// `placed-footprint` when it places areas by hand and the union of those

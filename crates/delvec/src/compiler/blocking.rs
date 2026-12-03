@@ -130,7 +130,7 @@ const WALKABLE_TINT: [u8; 3] = [96, 220, 130];
 const CORRIDOR_TINT: [u8; 3] = [255, 128, 64];
 
 /// One detected elevation band of one area.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Band {
     /// The band's walkable floor Y (the cell a player's feet occupy).
     pub floor_y: i32,

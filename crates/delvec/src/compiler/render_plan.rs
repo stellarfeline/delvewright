@@ -236,7 +236,7 @@ fn spawn_of(plan: &Plan) -> Option<(String, [i32; 3], Option<String>)> {
 /// proven critical-path waypoint, looking the way the player walks. This is the
 /// tier that lets a vision review judge the scene as the player actually sees it —
 /// not from the overhead/orbit cameras of the other shot kinds.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PovShot {
     /// Stable shot id (`pov/leg{L}/wp{W}`).
     pub(crate) id: String,
@@ -461,7 +461,7 @@ fn walking_aim(
 /// claim. **A shot's `expect` is a claim the emitter has to be able to keep**,
 /// so the two are decided together and there is no way to compose the sentence
 /// without saying which of these the aim came out as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Arrival {
     /// Mid-leg: the camera looks along the walk at the next waypoint.
     Walking,
@@ -750,7 +750,7 @@ fn local_of(id: &str) -> String {
 /// nobody else's rules apply to. In particular there is no way to state a camera
 /// position here without the eye cell being recorded for the clear-eye proof:
 /// both come from this one `eye`.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Shot {
     /// Stable shot id (`spawn`, `seam/keep/0`, `pov/leg0/wp3`, …).
     id: String,

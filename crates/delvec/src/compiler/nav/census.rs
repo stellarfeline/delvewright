@@ -56,7 +56,7 @@ use crate::compiler::plan::Plan;
 use crate::compiler::registry::PrefabRegistry;
 
 /// One framing cell of a door or a gate.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Framing {
     /// `jamb` (a door's or a gate's side) or `head` (over a door).
     pub role: &'static str,
@@ -67,7 +67,7 @@ pub struct Framing {
 }
 
 /// One door or gate, entered with its framing.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DoorEntry {
     /// The lower half's (or the gate's) cell.
     pub cell: [i32; 3],
@@ -88,7 +88,7 @@ impl DoorEntry {
 }
 
 /// One opening of a face: a 4-connected run of cells a body can be in.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Opening {
     /// Its top course, against the walk plane (`0` is the walk plane).
     pub head: i32,
@@ -103,7 +103,7 @@ pub struct Opening {
 }
 
 /// One block kind of a face.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Kind {
     /// The block id, states stripped.
     pub block: String,
@@ -114,7 +114,7 @@ pub struct Kind {
 }
 
 /// One face of a piece.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct FaceEntry {
     /// The world side.
     pub face: &'static str,
@@ -128,7 +128,7 @@ pub struct FaceEntry {
 }
 
 /// The piece's water.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Water {
     /// Water cells (a water block, or a waterlogged one).
     pub cells: usize,
@@ -139,7 +139,7 @@ pub struct Water {
 }
 
 /// One bound piece's entry.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PieceEntry {
     /// The place.
     pub node: String,
@@ -156,7 +156,7 @@ pub struct PieceEntry {
 }
 
 /// **The census of every bound piece** — the measurement the review reads.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Census {
     /// One entry per bound piece, in plan box order.
     pub pieces: Vec<PieceEntry>,
@@ -257,7 +257,7 @@ impl Census {
 
 /// The blocks and the body model one piece is read in, and the cells the
 /// piece owns.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub struct Reading<'a> {
     blocks: &'a BlockMap,
     world: World,

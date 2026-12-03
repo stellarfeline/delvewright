@@ -4,7 +4,7 @@ use super::*;
 
 /// A resolved sign text: the cell of the sign and the lines of each side, as
 /// the campaign reaching emission carries them (translation-tagged).
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct SignPlan {
     /// Sign id (`sign/<kebab>`).
     pub id: String,

@@ -124,7 +124,7 @@ pub struct RestCensus {
 }
 
 /// What a block does for the census.
-#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
 enum Rest {
     /// A body stands on it: the cell over it is a standing candidate.
     Support,

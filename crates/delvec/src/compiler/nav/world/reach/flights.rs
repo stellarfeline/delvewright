@@ -43,7 +43,7 @@ use std::sync::{OnceLock, RwLock};
 
 /// What a flight's start is, exactly, as bits: every input to the flight but
 /// the cells it reads.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub(super) struct Key {
     words: [u64; 12],
     /// The words' hash, taken once: it picks the shard and keys the map.
@@ -117,7 +117,7 @@ impl Key {
 
 /// What a recorded flight did, with what reusing it under another floor or
 /// beside a killing volume needs.
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, serde::Serialize)]
 struct Leaf {
     /// The outcome, interned in its shard.
     outcome: u32,
@@ -178,7 +178,7 @@ impl<T> std::ops::IndexMut<u32> for Arena<T> {
 }
 
 /// A recorded flight, as a lookup hands it out.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(super) struct Kept {
     pub(super) outcome: Outcome,
     pub(super) swept: Option<Aabb>,
@@ -202,7 +202,7 @@ const NONE: u32 = u32::MAX;
 
 /// One read of a flight: a cell (relative to the launch cell) and the code
 /// it held.
-#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Default, serde::Serialize)]
 struct Entry {
     cell: [i16; 3],
     code: Code,
@@ -215,7 +215,7 @@ struct Entry {
 /// last cell held on the way here; `sibling` the parent's next child. A run
 /// is split only where two flights' reads part, so a walk reads long runs out
 /// of one block of memory.
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, serde::Serialize)]
 struct Node {
     start: u32,
     len: u32,
@@ -379,7 +379,7 @@ pub(super) fn lookup(
 
 /// A [`Codes`] that writes down each cell the first time it is asked about,
 /// with what it held.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(super) struct Reads<'a, C: Codes + ?Sized> {
     inner: &'a C,
     seen: std::cell::RefCell<ReadSeq>,
@@ -430,7 +430,7 @@ type ReadSeq = Vec<([i32; 3], Code)>;
 /// table of cells, each slot stamped with the flight it belongs to, so a new
 /// flight starts with an empty table without clearing it. A flight reads a
 /// few hundred cells, most of them many times.
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize)]
 struct Seen {
     stamp: u32,
     slots: Vec<(u32, [i32; 3])>,
@@ -501,7 +501,7 @@ impl<C: Codes + ?Sized> Drop for Reads<'_, C> {
 
 /// A multiply-rotate hash. Nothing it orders reaches an output: it keys the
 /// memo's maps, which are only ever looked up.
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize)]
 pub(super) struct Mix(u64);
 
 impl std::hash::Hasher for Mix {

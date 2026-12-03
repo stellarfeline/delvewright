@@ -68,7 +68,7 @@ pub const WATCH_FN: &str = "watch_tick";
 pub const OBSERVABLE_DEGREES: f64 = 10.0;
 
 /// One watching body, resolved.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Watcher {
     /// The body's declared id.
     pub id: String,
@@ -306,7 +306,7 @@ pub fn resume_line(when: &str, selector: &str) -> String {
 }
 
 /// What the drawability proof found for one watcher.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct WatchRecord {
     /// The watcher.
     pub watcher: Watcher,
@@ -331,7 +331,7 @@ impl WatchRecord {
 }
 
 /// The binding the drawability proof states on every build.
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct WatchBinding {
     /// Cells in the walked population `P`.
     pub population: usize,

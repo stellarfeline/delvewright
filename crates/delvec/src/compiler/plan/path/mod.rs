@@ -41,7 +41,7 @@ pub const STEP_REACH: f64 = 1.5;
 /// it a step could only be checked positionally — arriving somewhere is not
 /// completing anything — which is how a run once passed 22/22 on a path whose
 /// campaign had in fact completed at step 12.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize)]
 pub enum Step {
     /// Select a class by chatting `command`.
     SelectClass {
@@ -314,7 +314,7 @@ pub enum Step {
 /// how the value holds. A `use` or a `shot` is made from a stance the build
 /// fixes ([`EntrySet::stance_key`]); a `touch` is made by standing in the
 /// step's place, which the cell's box is part of.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct EntrySet {
     /// The anchor the clause names.
     pub anchor: String,
@@ -347,7 +347,7 @@ impl EntrySet {
 
 /// **What a `when` step waits for** (spec-0145 §5.2, §5.3): one objective
 /// it proves complete, or one trigger it performs.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum WhenOf {
     /// A `when` objective, `obj/<id>`.
     Objective(String),
@@ -1150,7 +1150,7 @@ impl Plan<'_> {
 }
 
 /// One entry of an exported path ([`Plan::exported_layout`]).
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Exported {
     /// Step `i` of the walked path.
     Step(usize),
@@ -1164,7 +1164,7 @@ pub enum Exported {
 }
 
 /// An exported path's entries, in the order `critical-path.json` carries them.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ExportedLayout {
     pub entries: Vec<Exported>,
 }
@@ -1227,7 +1227,7 @@ pub struct CriticalPath {
 
 /// **What one path fires, and at which of its steps** — everything
 /// [`firing_of`] reads, for one path (the exported one, or one branch's).
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub(crate) struct PathFiring {
     /// Objective id → its `critical_path` step index (v0.6): roots the checkpoint
     /// no-stranding proof (DW0315) and the stealth-zone reachability proof

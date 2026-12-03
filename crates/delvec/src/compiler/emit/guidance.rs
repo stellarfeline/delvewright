@@ -110,7 +110,7 @@ pub(super) struct Watched {
 }
 
 /// Where the compass points for one objective (§6.3).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(super) enum Target {
     /// A fixed cell.
     Cell([i32; 3]),

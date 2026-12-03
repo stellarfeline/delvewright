@@ -581,7 +581,7 @@ fn palette_state(
 /// twenty-seven cells of air (an open cave mouth a `close-gate` seals later).
 /// Which one a gate is, is a **measurement**, never a default — see
 /// [`Assembled::gate_seals`].
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct GateSeal {
     /// The area the carrying piece was placed in.
     pub area: String,
@@ -628,7 +628,7 @@ pub struct GateSeal {
 }
 
 /// Where a body stands on a shut floor gate ([`GateSeal::stand`]).
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct GateStand {
     /// The feet height of a body standing on the gate, in blocks.
     pub feet_y: f64,
@@ -777,7 +777,7 @@ pub(crate) fn measure_gate_seals(
 
 /// What [`placed_blocks`] produces: the un-settled world plus the two facts about
 /// it that survive gravity settling unchanged.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Placed {
     /// The un-settled cell→block map.
     blocks: BlockMap,
@@ -1102,7 +1102,7 @@ fn placed_blocks(plan: &Plan, structures: &BTreeMap<String, Vec<u8>>) -> Placed 
 /// a falling block where it was placed before it settles, the block an edit
 /// batch applied at load replaces. Kept only for a block that can matter to
 /// a signal ([`crate::compiler::signal::matters`]), each once per cell.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct Overwritten {
     pub cell: [i32; 3],
     pub block: BlockState,
@@ -1136,7 +1136,7 @@ fn replaced_block(
 /// The assembly's recorder of [`Overwritten`]: [`replaced_block`], with
 /// "can it matter to a signal" asked once per state and each block kept
 /// once per cell — the assembly writes every cell of every template.
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize)]
 struct Overwrites {
     list: Vec<Overwritten>,
     seen: BTreeSet<([i32; 3], BlockState)>,
@@ -1362,7 +1362,7 @@ pub(crate) fn write_by_section_column<V: Copy + Send>(
     sweep
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Settled {
     /// The falling block's id (e.g. `minecraft:sand`).
     pub block: String,
@@ -1533,7 +1533,7 @@ pub(crate) fn turn_unkept(blocks: &mut BlockMap) -> usize {
 
 /// The authoritative assembled-world model: the settled cell→block map plus the
 /// per-falling-block settle outcomes (for the gravity-despawn diagnostic).
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct Assembled {
     /// The gravity-settled cell→block map (cells absent from it are air).
     ///
@@ -1572,7 +1572,7 @@ pub struct Assembled {
 /// Which cells at or under [`Reached::CEILING`] a build write reached, as one
 /// bit per height per column — the band a superflat stack can occupy, held at
 /// a cost of one word per column rather than one entry per cell.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Reached {
     columns: BTreeMap<(i32, i32), u128>,
     /// **The sections a build write covers**, every height: one bit per
@@ -1787,7 +1787,7 @@ pub fn assemble(plan: &Plan, structures: &BTreeMap<String, Vec<u8>>) -> Assemble
 pub const JUDGED_WALL: &str = "minecraft:barrier";
 
 /// What [`Assembled::judged_within`] kept and left out, for the binding line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Judged {
     /// The judged columns' inclusive `[x, z]` corners.
     pub lo: [i32; 2],
@@ -2062,7 +2062,7 @@ pub struct Occupancy {
 
 /// **What keeps one climbable where it is** (spec-0099 §3.2), as the cells its
 /// `canSurvive` rule reads. Any one alternative holding is enough.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ClimbHold {
     /// The block state, as the map holds it.
     pub block: String,
@@ -2074,7 +2074,7 @@ pub struct ClimbHold {
 }
 
 /// One thing a climbable hangs on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Hold {
     /// A block whose face toward the climbable is full: it holds as long as the
     /// block is there.

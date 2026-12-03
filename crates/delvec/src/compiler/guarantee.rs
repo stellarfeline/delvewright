@@ -90,7 +90,7 @@ delvewright_dsl::dw_code! {
 // ---------------------------------------------------------------------------
 
 /// One member of a pool, as this answer needs it.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Member {
     /// The member prefab id (`prefab/<name>`).
     pub prefab: String,

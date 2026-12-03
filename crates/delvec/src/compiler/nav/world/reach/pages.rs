@@ -105,12 +105,12 @@ static HITS: AtomicU64 = AtomicU64::new(0);
 static MISSES: AtomicU64 = AtomicU64::new(0);
 
 /// Every page of one value type.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(in crate::compiler::nav) struct Store<T> {
     inner: Mutex<Inner<T>>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Inner<T> {
     /// The ids of the pages by the hash of their values.
     by_hash: HashMap<u64, Vec<u32>>,

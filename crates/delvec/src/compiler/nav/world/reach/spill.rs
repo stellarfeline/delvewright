@@ -41,7 +41,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 /// One scratch file, appended and read back by offset.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(crate) struct Spill {
     file: std::fs::File,
     space: Arc<Mutex<Space>>,
@@ -62,7 +62,7 @@ pub(crate) struct Reader {
 /// that reaches the end shortens the file to the last record still kept. So
 /// the file is as long as what is kept, plus the free ranges no record has
 /// fitted since — never the sum of everything ever written.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Space {
     /// A handle the file is shortened through.
     file: Option<std::fs::File>,
@@ -158,7 +158,7 @@ impl Space {
 
 /// **A record kept in a [`Spill`]**: where it lies. Its bytes are the file's
 /// until it is dropped, and then free for the next record (`Space`).
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(crate) struct Extent {
     at: u64,
     len: u32,

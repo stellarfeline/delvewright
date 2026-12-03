@@ -45,7 +45,7 @@ const MAX_DEFAULT_WAYPOINTS: usize = 8;
 
 /// One rehearsable shot: what `dw.mark` / `dw.aim` / `dw.faster` / `dw.slower`
 /// address and what `dw.done` stamps.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct RehearsalShot {
     /// **1-based** id: the `<s>` in `/trigger dw.mark set <s>` and the `shot=`
     /// field of the `[DelveShot]` stamp. One-based because the reset spelling
@@ -76,7 +76,7 @@ pub struct RehearsalShot {
 }
 
 /// One rehearsable beat: an effect bundle that plays at least one cutscene.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct RehearsalBeat {
     /// 1-based id (the `<b>` in `/trigger dw.beat set <b>`).
     pub id: usize,
@@ -85,7 +85,7 @@ pub struct RehearsalBeat {
 }
 
 /// The campaign's full rehearsal inventory, in emission order.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Inventory {
     /// Every beat, in traversal order.
     pub beats: Vec<RehearsalBeat>,

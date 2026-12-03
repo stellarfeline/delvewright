@@ -267,7 +267,7 @@ pub(super) fn visits() -> String {
 }
 
 /// One chunk of a list.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Chunk<V> {
     /// The records written to the file, in order: shared with every copy of
     /// the list, and free in the file once none holds them.
@@ -401,7 +401,7 @@ impl<V: Item> Chunk<V> {
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Inner<V> {
     side: i32,
     chunks: HashMap<Key, Chunk<V>>,
@@ -492,7 +492,7 @@ impl<V: Item> budget::Pageable for Mutex<Inner<V>> {
 }
 
 /// **A list per cell, kept by reach chunk.**
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(super) struct Lists<V: Item> {
     inner: Arc<Mutex<Inner<V>>>,
 }
@@ -676,7 +676,7 @@ impl<V: Item> Default for Lists<V> {
 
 /// Where one record lies in the scratch file, or in memory when the file
 /// could not be opened.
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, serde::Serialize)]
 struct Slot {
     at: u64,
     len: u32,
@@ -688,13 +688,13 @@ struct Slot {
 /// at a time from many threads at once (a closure's expansions run in
 /// parallel), so an entry is read back by itself, at its offset, outside the
 /// table's lock; a chunk of a table is never decoded whole.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(super) struct Table<V: Item> {
     index: Mutex<TableIndex>,
     _items: std::marker::PhantomData<fn() -> V>,
 }
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize)]
 struct TableIndex {
     /// Each cell's first entry, kept by reach chunk of [`TABLE_SIDE`]: the
     /// cell packed within its chunk ([`local`]) and the slot packed in one

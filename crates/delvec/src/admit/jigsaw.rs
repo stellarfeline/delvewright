@@ -25,7 +25,7 @@ use crate::schem::nbt::Nbt;
 use crate::admit::structure::{PaletteEntry, Structure};
 
 /// One resolved jigsaw cell, for diagnostics.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Resolved {
     pub pos: [i32; 3],
     /// The `final_state` name the jigsaw became.

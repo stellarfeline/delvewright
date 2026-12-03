@@ -513,7 +513,7 @@ impl TraversalGate {
 }
 
 /// One walked leg, flattened out of the two plan kinds.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub(crate) struct Leg<'a> {
     /// `move-npc` or `move-actor`.
     pub(crate) verb: &'static str,

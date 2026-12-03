@@ -294,7 +294,7 @@ fn other_layouts(key: &str, model: &Model, stray: &[(u32, u32)], k: u32) -> Vec<
 /// What the sheet judgement bound, for the run's binding line (spec-0097 §4.3):
 /// how many sheets were declared that a model's boxes can judge, how many were
 /// judged, against which model, and how many were refused.
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Binding {
     /// Distinct `(texture_id, model)` pairs the campaign's bodies wear.
     pub skins_declared: usize,

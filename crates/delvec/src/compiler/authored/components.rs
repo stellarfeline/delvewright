@@ -55,7 +55,7 @@ pub const OWNED: &[(&str, &str)] = &[
 
 /// A `components` key, read: the component it names and whether it removes
 /// it.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct Key {
     /// The component id, namespaced.
     pub id: String,
@@ -120,7 +120,7 @@ pub fn class_of(id: &str) -> WriteClass {
 /// (spec-0144 §7): the one judgement of a key that a document's stack
 /// ([`check`]) and a command's stack (an authored `give`, spec-0148 §9) both
 /// take, so one key keeps one answer whichever door wrote it.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Verdict {
     /// Not a component of the pinned registry (`DW1148`).
     Unknown,
@@ -166,7 +166,7 @@ fn registry() -> &'static BTreeSet<String> {
 }
 
 /// What the component check examined, zeroes included.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Binding {
     /// Stacks examined, at every site.
     pub stacks: usize,

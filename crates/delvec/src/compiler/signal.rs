@@ -728,7 +728,7 @@ pub fn at_door_pieces(
 pub type BoundedLine = (String, String, Option<String>);
 
 /// What [`emitted_coverage`] enumerated over an emitted tree.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct EmittedCoverage {
     /// Vanilla function lines read.
     pub lines: usize,

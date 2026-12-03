@@ -61,7 +61,7 @@ delvewright_dsl::dw_code! {
 const STAGE: &str = "detail-plan";
 
 /// One contract space or out-of-walk region bound to a part.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct BoundRegion {
     /// The region's name in the contract.
     pub name: String,
@@ -84,7 +84,7 @@ impl BoundRegion {
 }
 
 /// One declared part and what the piece binds to it.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct PartBuilt<'a> {
     /// The declaration.
     pub part: &'a Part,
@@ -151,7 +151,7 @@ impl Binding<'_> {
 }
 
 /// A plot's parts, bound from a piece's contract.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Binding<'a> {
     /// The place.
     pub node: &'a NodeId,

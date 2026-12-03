@@ -44,7 +44,7 @@ use crate::sculpt::form::{Form, Hull, LightMode, Surface};
 const CARDINALS: [Facing; 4] = [Facing::North, Facing::East, Facing::South, Facing::West];
 
 /// One source a `hull` light placed.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Source {
     /// The light-emitting block's cell, piece frame.
     pub at: [i32; 3],
@@ -130,7 +130,7 @@ const DOWN: [i32; 3] = [0, -1, 0];
 
 /// A candidate: the surface block, the surface it is, the way it faces the
 /// room, and for `recessed` the way along the surface the slot opens.
-#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 struct Candidate {
     at: [i64; 3],
     surface: Surface,

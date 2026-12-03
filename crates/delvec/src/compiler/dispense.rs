@@ -40,7 +40,7 @@ delvewright_dsl::dw_code! {
 }
 
 /// One trap's dispense act, resolved: everything the emitter writes.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct DispenseAct {
     /// The dispenser's cell (the anchor's `dispenser` socket).
     pub cell: [i32; 3],

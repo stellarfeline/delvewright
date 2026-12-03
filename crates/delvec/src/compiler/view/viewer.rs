@@ -92,7 +92,7 @@ const UNPATCHED_TEXTURE_IDS: [&str; 2] = [
 
 /// One block's palette entry as the page carries it: what to place, not what
 /// colour to paint.
-#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 struct PaletteEntry {
     /// Block id, `minecraft:oak_stairs`.
     name: String,

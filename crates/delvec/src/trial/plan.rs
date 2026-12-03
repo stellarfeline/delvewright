@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::compiler::trial::{INSTRUMENT, Instrument, pack};
 
 /// One trial of the plan, with the members the command reads.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Trial {
     /// `play/<kebab>`.
     pub play: String,
@@ -47,7 +47,7 @@ impl Trial {
 }
 
 /// The build's records, read and checked.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Tree {
     /// `validation/plays.json`.
     pub plays: Value,

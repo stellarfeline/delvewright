@@ -129,7 +129,7 @@ impl NoBodyKind {
 /// Whether a piece is entered is decided by the place it is seated in, so the
 /// obligations about entry — a way in from outside, an exterior face, a walk
 /// from the entry space — are owed to a place, not to the bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Place {
     /// Seated in a place a body reaches: the entry owes a way in from outside.
     Reached,
@@ -289,7 +289,7 @@ pub(crate) fn swum_cells(
 // ---------------------------------------------------------------------------
 
 /// Which direction opening a contingent region moves in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 enum Sign {
     /// The region is empty as built; opening fills it with the way's block.
     Laid,
@@ -306,7 +306,7 @@ enum Sign {
 /// ways: a private copy of a general mechanism is the defect this corpus keeps
 /// finding, and it is worst when the special case works, because then nothing
 /// ever looks at it again.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 struct Contingency {
     /// The region name — what a verdict and, later, an effect both address.
     name: String,
@@ -403,7 +403,7 @@ struct Element {
 
 /// The contract, resolved into cell sets once so every obligation reads the same
 /// ones.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Index<'a> {
     contract: &'a SpatialContract,
     /// The piece's place is scenery: it claims no way in (see [`check_sealed`]).
@@ -1850,7 +1850,7 @@ pub(crate) fn passable_component(model: &VoxelModel, seed: [i32; 3]) -> BTreeSet
 ///
 /// A key rather than a sentence, because cells that were refused the same way
 /// are one line in the verdict and cells refused differently are not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 struct Refused {
     sealed: &'static str,
     posted: &'static str,
@@ -2191,7 +2191,7 @@ struct Confined {
 }
 
 /// One contingent region, as the reachability walk sees it.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct WayGate {
     /// The step relations that exist only while it is open.
     relations: Vec<(usize, usize)>,

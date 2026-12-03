@@ -112,7 +112,7 @@ pub use trigger::*;
 pub use wave::*;
 
 /// The compiled model.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct Plan<'a> {
     /// The source campaign.
     pub campaign: &'a Campaign,
@@ -507,7 +507,7 @@ impl PlanError {
 /// geometry does not hold, a path that cannot perform what it owes. The plan
 /// records it with the code and the words its refusal has, derives past it,
 /// and the check `plan/shortfalls` refuses the first in a proven build.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct PlanShort {
     /// The code and the words.
     pub failure: Failure,
@@ -708,7 +708,7 @@ delvewright_dsl::dw_code! {
 /// deterministic, so the same campaign rebuilds the same unlinked path and the
 /// keys mean the same steps. Empty for every campaign the walk proof routes
 /// without a link — which is what keeps those builds byte-identical.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct LinkTakes {
     /// Leg end (unlinked step index) → the links taken on that leg, in the order
     /// taken, each `(index into Plan::links, stand cell)`. Each becomes a
@@ -1867,7 +1867,7 @@ impl<'a> Plan<'a> {
 
 /// One declared jump resolved against the solved layout (spec-0113 §6): its
 /// id, the anchors' cells, and whether it is sprinted.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct JumpPlan {
     /// The authored id, `jump/<kebab>`.
     pub id: String,

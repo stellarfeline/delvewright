@@ -22,7 +22,7 @@ use super::*;
 /// equal is `matches <v>`, an open `max` is `matches <v>..`, an open `min` is
 /// `matches ..<v>`. [`GateTerm::negate`] is the `unless` half — a term the gate
 /// requires to be FALSE.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct GateTerm {
     /// The scoreboard objective the term reads.
     pub objective: String,

@@ -103,7 +103,7 @@ pub const UNCHECKED: [&str; 8] = [
 
 /// A camera pose in Minecraft degrees: `yaw 0` faces +Z, pitch positive looks
 /// down.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Pose {
     /// The lens.
     pub pos: [f64; 3],
@@ -114,7 +114,7 @@ pub struct Pose {
 }
 
 /// What one camera sees of one subject.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Sight {
     /// The reference point lies in front of the near plane and inside the
     /// action-safe rectangle.
@@ -391,7 +391,7 @@ fn body_entity(plan: &Plan, subject: &CameraSubject) -> Option<String> {
 /// A subject resolved over one shot window: per tick (`len == ticks + 1`, or
 /// one entry for a fixed subject), its reference point, its sight box and —
 /// for a body — the position its entity stands at.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Track {
     reference: Vec<[f64; 3]>,
     boxes: Vec<CellBox>,
@@ -463,7 +463,7 @@ fn track_of(
 // ---------------------------------------------------------------------------
 
 /// One judged subject of one shot: what the ledger keeps.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct SubjectRecord {
     /// `subject` or `subject_b`.
     pub field: &'static str,
@@ -495,7 +495,7 @@ pub struct SubjectRecord {
 }
 
 /// One judged shot.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct ShotRecord {
     /// Shot index within its cutscene.
     pub index: usize,
@@ -510,7 +510,7 @@ pub struct ShotRecord {
 }
 
 /// One cutscene's shots.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct CutsceneRecord {
     /// JSON pointer of the `cutscene` effect.
     pub path: String,
@@ -524,7 +524,7 @@ pub struct CutsceneRecord {
 }
 
 /// Every judged cutscene, plus what the assemblies' `view_range` reads from it.
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct ShotLedger {
     /// The cutscenes, in emission order.
     pub cutscenes: Vec<CutsceneRecord>,
@@ -693,7 +693,7 @@ impl ShotLedger {
     }
 }
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize)]
 struct Counts {
     cutscenes: usize,
     shots: usize,

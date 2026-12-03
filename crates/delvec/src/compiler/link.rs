@@ -42,7 +42,7 @@ use crate::compiler::plan::{
 };
 
 /// One region write a link's own root performs, at its tick.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct RootWrite {
     /// The `sequence` tick it fires at (`0` in a flat bundle).
     pub tick: u32,
@@ -56,7 +56,7 @@ pub struct RootWrite {
 
 /// A **link**: a repeatable trigger that carries whoever stands in its volume
 /// onto a cell of the same area (spec-0083 §3.1).
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct LinkPlan {
     /// The hosting `trigger/<id>`.
     pub trigger_id: String,
@@ -164,7 +164,7 @@ impl LinkPlan {
 
 /// A **gather**: every `teleport` that is not a link. Whoever is in the box
 /// travels, once; the route proof never leans on it.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct GatherPlan {
     /// The JSON pointer of the `teleport` effect.
     pub path: String,
@@ -189,7 +189,7 @@ impl GatherPlan {
 /// is neither a link nor a gather: it leaves nobody behind, and the path takes
 /// it where a step it performs fires it
 /// ([`party_landing`]).
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct PartyCarryPlan {
     /// The JSON pointer of the `teleport` effect.
     pub path: String,
@@ -303,7 +303,7 @@ fn zone(anchors: &AnchorTable, z: &delvewright_dsl::StealthZone) -> Option<([i32
 /// One effect of a root's timeline: the effect, its tick, the guards on the
 /// way down to it, its JSON pointer, and the index of the effect of the
 /// line's own list it sits under (itself, or the `sequence` carrying it).
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Timed<'a> {
     eff: &'a QuestEffect,
     tick: u32,
@@ -313,7 +313,7 @@ struct Timed<'a> {
 }
 
 /// One timeline: the effect list whose firing starts it, and its effects.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Line<'a> {
     list: &'a [QuestEffect],
     timed: Vec<Timed<'a>>,

@@ -35,7 +35,7 @@ fn tag_registry(kind: &str) -> Option<&str> {
 }
 
 /// What judging a JSON resource counted.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Counts {
     /// Calls of the campaign's own functions (a function tag's values, a
     /// reward's function, a `run_function`).
@@ -365,7 +365,7 @@ mod tests {
     use serde_json::json;
     use std::collections::BTreeMap;
 
-    #[derive(serde::Serialize, serde::Deserialize)]
+    #[derive(serde::Serialize)]
     struct Own(BTreeMap<&'static str, Vec<&'static str>>);
     impl OwnResources for Own {
         fn holds(&self, kind: &str, path: &str) -> bool {

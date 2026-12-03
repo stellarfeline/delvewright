@@ -26,7 +26,7 @@ use crate::compiler::writes::WriteTable;
 pub const TABLE: &str = "crates/delvec/data/write-forms-1.21.11.tsv";
 
 /// A form of a write (spec-0148 §4.1, §8.3, §9, §10).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Form {
     /// `setblock`, bare or with `replace` or `strict`.
     Set,
@@ -150,7 +150,7 @@ impl Form {
 }
 
 /// What decides a write's target, as a row names it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum TargetArg {
     /// An argument node of the row's path.
     Arg(String),
@@ -207,7 +207,7 @@ pub struct FormTable {
 }
 
 /// How the table covers the clause ends of the four facts.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Census {
     /// Every clause end of the tree whose write class is one of the four
     /// facts, in the tree's order.

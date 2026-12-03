@@ -6,7 +6,7 @@ use super::*;
 /// content order. A shortcut whose `gate` is not a resolvable gate region, or
 /// whose `unlock` anchor does not resolve to a point, carries no plan entry (and
 /// so no emission and no proof) — `DW0371` rejects those at validation.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct ShortcutPlan {
     /// The full shortcut id (`shortcut/<kebab>`).
     pub id: String,

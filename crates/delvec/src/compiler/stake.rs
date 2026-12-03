@@ -220,7 +220,7 @@ impl DeathRegion {
 
 /// One row of the table: *a death in this region, with this seat in force, leaves
 /// its stake at this anchor.*
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Row {
     /// Index into [`StakeTable::seats`].
     pub seat: usize,

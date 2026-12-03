@@ -189,7 +189,7 @@ struct Prover<'a> {
 }
 
 /// Where the body is between two steps of a play.
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, serde::Serialize)]
 struct Body {
     /// The cell it stands in, or the medium cell it sits at.
     cell: [i32; 3],

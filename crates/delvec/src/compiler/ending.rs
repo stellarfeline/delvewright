@@ -55,7 +55,7 @@ pub const UNNAMED: &str = "ending/<unnamed>";
 // ---------------------------------------------------------------------------
 
 /// One flag or datum a final scene's gates read.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum InputKey {
     /// A flag, read by `requires_flags` or `forbids_flags`.
     Flag(String),
@@ -73,7 +73,7 @@ impl InputKey {
 }
 
 /// The kind of act that fires a writer (§3.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum WriterKind {
     /// A dialogue option was chosen.
     Said,
@@ -101,7 +101,7 @@ impl WriterKind {
 
 /// One producer of an input (R4): a `set-flag` / datum write on any root, a
 /// dialogue option's `set-flag`, a trap's or timed gate's `disarm.sets_flag`.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Writer {
     /// The JSON pointer of the writing effect or field.
     pub path: String,
@@ -123,7 +123,7 @@ pub struct Writer {
 }
 
 /// One aftermath effect of a final scene (§3.7).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Aftermath {
     /// The effect's JSON pointer.
     pub path: String,
@@ -133,7 +133,7 @@ pub struct Aftermath {
 
 /// A final scene: one effect root whose bundle holds at least one
 /// `campaign-complete`, at any depth — everything the act that fires it fires.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Scene {
     /// The root list's JSON pointer (an element's is this plus `/<index>`).
     pub path: String,
@@ -152,7 +152,7 @@ pub struct Scene {
 }
 
 /// One ending: a `campaign-complete` and the scene it stands in.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Ending {
     /// `ending/<kebab>`, or [`UNNAMED`].
     pub id: String,
@@ -163,7 +163,7 @@ pub struct Ending {
 }
 
 /// The static reading of a campaign's endings.
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Scenes {
     /// Every `campaign-complete`, in effect-walk order.
     pub endings: Vec<Ending>,
@@ -403,7 +403,7 @@ impl Scenes {
 }
 
 /// An inclusive integer interval, open where a bound is `None`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct Interval {
     /// The least value, or unbounded below.
     pub lo: Option<i64>,
@@ -430,7 +430,7 @@ impl Interval {
 }
 
 /// One value class of one input (§4.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Class {
     /// The flag is set.
     Set,
@@ -622,7 +622,7 @@ fn talk_quest(c: &Campaign, npc: &str, objective: Option<&str>) -> Option<String
 // ---------------------------------------------------------------------------
 
 /// One input of one ending, judged.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct InputVerdict {
     /// The flag or datum.
     pub key: InputKey,
@@ -635,7 +635,7 @@ pub struct InputVerdict {
 }
 
 /// One ending, judged.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct EndingVerdict {
     /// The ending.
     pub ending: Ending,
@@ -664,7 +664,7 @@ impl EndingVerdict {
 
 /// The whole reading: the static scenes, each ending judged, and the story
 /// worlds they were judged over.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 pub struct Analysis {
     /// The static half.
     pub scenes: Scenes,

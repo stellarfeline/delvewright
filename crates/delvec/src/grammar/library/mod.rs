@@ -394,7 +394,7 @@ pub struct LibraryProgram {
 /// example that carries no prefix, and a sweep keyed on the prefix asserted
 /// "that is a cube, not a building" against a program whose whole job is to
 /// fill its box.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Kind {
     /// A piece of the building vocabulary: a zone composes these.
     Piece,

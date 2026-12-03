@@ -59,7 +59,7 @@ use crate::render::occupancy::Facing;
 ///
 /// Six faces, because a box has six. `up`/`down` are the two an author reaches
 /// for when they want a plan or a soffit; the four cardinals are the elevations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Face {
     North,
     South,
@@ -130,7 +130,7 @@ impl Face {
 }
 
 /// The box a view is aimed at — a named box the piece owns.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Subject {
     /// The whole piece.
     Model,
@@ -224,7 +224,7 @@ pub const DEFAULT_VIEW_FOV_DEG: f32 = crate::render::shots::ORBIT_FOV_DEG;
 
 /// A standing view's body: the anchor whose space it stands in, and the direction
 /// it looks when the author states one.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Standing {
     /// The anchor, by its full metadata name.
     pub anchor: String,
@@ -233,7 +233,7 @@ pub struct Standing {
 }
 
 /// One author-declared camera.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct View {
     /// Shot name — the image is `<stem>-<name>.png`.
     pub name: String,

@@ -46,7 +46,7 @@ use crate::compiler::view::font;
 
 /// One candidate on the sheet: an id the owner can name it by, and the render
 /// that represents it.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Candidate {
     /// Stable name — the prefab/zone-expansion id. What she says out loud.
     pub id: String,
@@ -56,7 +56,7 @@ pub struct Candidate {
 
 /// How candidates were found on disk. Recorded in the manifest so a sheet can be
 /// reproduced from it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Layout {
     /// One subdirectory per candidate (`delvec render batch` output).
@@ -283,7 +283,7 @@ impl ScoreSet {
 /// is vacuous, not a pass** (CLAUDE.md): a score file that matched zero
 /// candidates orders nothing at all, and would otherwise look exactly like a
 /// successful ranking run.
-#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Binding {
     /// Candidates on the sheet.
     pub candidates: usize,
@@ -530,7 +530,7 @@ impl std::fmt::Debug for Sheet {
     }
 }
 
-#[derive(Serialize, serde::Deserialize)]
+#[derive(Serialize)]
 struct Cell {
     rank: usize,
     row: u32,
