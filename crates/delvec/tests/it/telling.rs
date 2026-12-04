@@ -254,10 +254,11 @@ fn with_wave(rows: &[(&str, u32, Option<&str>)], actor: Option<&str>) -> Campaig
 #[test]
 fn a_name_tag_on_a_crowd_is_dw0983() {
     let c = with_wave(&[("minecraft:zombie", 3, Some("The Watch"))], None);
-    // Criterion 10 is not run through `delvec build` here: this campaign,
-    // written to a directory, is refused by `DW0497` (a call to a function
-    // the datapack never emits) whatever its intents, a finding outside this
-    // test that is recorded and not chased here.
+    // Criterion 10 runs through `delvec build` in
+    // `bothways::dw0983_a_name_tag_on_a_crowd_both_ways`, over a crowd the
+    // story spawns: this wave is spawned by nothing, and its written campaign
+    // is refused by `DW0497` (the PackTest's engage test calls a spawn
+    // function the datapack never emits for an unspawned wave).
     let (d, bind) = telling::check_name_tags(&c);
     assert_eq!(d.len(), 1, "{d:#?}");
     assert_eq!(d[0].code, "DW0983");

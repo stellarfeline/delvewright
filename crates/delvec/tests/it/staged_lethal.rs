@@ -964,7 +964,9 @@ fn a_wave_that_can_drop_into_a_staged_pit_is_dw0922_as_live() {
         .extra(wave);
     // `DW0922` reports under `fights-land` (spec-0151 §7), so it refuses
     // here declared. (Undeclared, this world is refused further on by
-    // `DW0921`: the pit a wave drops into is a place a body cannot leave.)
+    // `DW0921`, rightly: the staged pit is dead at world-load, so a body that
+    // falls in cannot leave. Criterion 10 runs over the keep's burning floor
+    // in `wave_lethal::dw0922_a_gap_in_the_line_both_ways`.)
     let (dir, lib) = case.write("wave");
     common::outcome::declare_intents(&dir, &["fights-land"]);
     let (code, msg) = match try_build(&dir, &lib) {
