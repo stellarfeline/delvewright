@@ -93,7 +93,13 @@ fn build_with(
         let err = String::from_utf8_lossy(&o.stderr);
         let line = err
             .lines()
-            .find(|l| l.contains("proofs: "))
+            .map(
+                |l| match l.strip_prefix("[t=+").and_then(|r| r.split_once("] ")) {
+                    Some((_, rest)) => rest,
+                    None => l,
+                },
+            )
+            .find(|l| l.starts_with("proofs: "))
             .unwrap_or_else(|| panic!("a proven build prints its `proofs:` line:\n{err}"));
         assert!(
             line.contains(" ran, 0 kept;"),
