@@ -3348,3 +3348,274 @@ def test_the_horizon_class_binds_in_both_spellings(gate, tmp_path, horizon, boun
     for row in _horizon_binding_rows():
         n, _ = gate.probe(row["binding"], subj)
         assert n == bound, (row["id"], horizon, n)
+
+
+def look_cli(tmp_path, *, look, extra=()):
+    """The real gate over a campaign whose build manifest does or does not carry
+    `look_only` (`delvec build --look`)."""
+    root = tmp_path / "cli"
+    root.mkdir(parents=True, exist_ok=True)
+    camp, tree = tl_tree(root, "a-look", declared=None, carried=None)
+    doc = json.loads((tree / "manifest.json").read_text())
+    if look:
+        doc["look_only"] = True
+    (tree / "manifest.json").write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    ledger = root / "led.json"
+    ledger.write_text(json.dumps({"findings": [live_row(r) for r in LIVE_DESIGN_ROWS]}))
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "--campaign", str(camp), "--build", str(tree),
+         *proofs(tree), "--ledger", str(ledger), *extra],
+        capture_output=True, text=True,
+    )
+    return proc, tree
+
+
+def test_a_look_build_is_refused_before_any_row(tmp_path):
+    """`delvec build --look` ran no check: its manifest says `look_only`, and the
+    gate refuses it by that name and writes no token."""
+    proc, tree = look_cli(tmp_path, look=True)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "is a look build (`manifest.json` `look_only`)" in proc.stderr
+    assert "REFUSED — not stageable" in proc.stderr
+    assert len(proc.stderr.strip().splitlines()) == 1, proc.stderr
+    assert not (tree / "staging-admission.json").exists()
+
+
+def test_the_look_refusal_comes_before_anything_else_is_read(tmp_path):
+    """First means first: a look tree beside a ledger that does not exist is
+    refused as a look, not as an unreadable ledger (which exits 2), and a stale
+    token the tree carries is removed."""
+    proc, tree = look_cli(tmp_path, look=True)
+    (tree / "staging-admission.json").write_text("{}\n")
+    camp = tmp_path / "cli" / "a-look"
+    gone = subprocess.run(
+        [sys.executable, str(SCRIPT), "--campaign", str(camp), "--build", str(tree),
+         "--ledger", str(tmp_path / "no-such-ledger.json")],
+        capture_output=True, text=True,
+    )
+    assert gone.returncode == 1, gone.stdout + gone.stderr
+    assert "is a look build" in gone.stderr
+    assert not (tree / "staging-admission.json").exists()
+
+
+def test_the_same_build_without_the_mark_is_admitted(tmp_path):
+    """The perturbation the look refusal alone can catch: the same tree, the
+    same ledger, the manifest without the one key — admitted. So the refusal
+    above is the mark's, not the tree's."""
+    proc, tree = look_cli(tmp_path, look=False)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "look build" not in proc.stderr
+    assert (tree / "staging-admission.json").is_file()
+
+
+def test_stage_anyway_overrides_a_look_build_and_prints_it(tmp_path):
+    """`--stage-anyway` overrides every refusal, this one included, and names
+    it: on the page and in the token."""
+    proc, tree = look_cli(tmp_path, look=True, extra=("--stage-anyway", REASON))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "OVERRODE not stageable" in proc.stderr
+    assert "is a look build" in proc.stderr
+    assert sum("OVERRODE" in l and "look build" in l for l in proc.stderr.splitlines()) == 1, proc.stderr
+    token = json.loads((tree / "staging-admission.json").read_text())
+    assert any("is a look build" in r for r in token["override"]["refusals"]), token
+
+
+def test_a_look_build_and_a_proven_one_never_share_an_inputs_key(tmp_path):
+    """The playtest's kept-image key: a look build of the same inputs is another
+    tree, so `look` is a component of the key and the two never answer for each
+    other."""
+    ROOT = SCRIPT.parents[2]
+    lib = ROOT / "tools" / "lib" / "playtest-image.sh"
+    camp = tmp_path / "camp"
+    camp.mkdir()
+    (camp / "world.json").write_text("{}\n")
+    delvec = tmp_path / "delvec"
+    delvec.write_text("#!/bin/sh\n")
+
+    def key(kind):
+        script = (
+            f'. "{ROOT}/tools/lib/checksum.sh"; . "{lib}"; '
+            f'dw_playtest_inputs_list "{delvec}" "{camp}" "" "" "{ROOT}" {kind}'
+        )
+        r = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return r.stdout
+
+    proven, look = key('""'), key("look")
+    assert "build look" not in proven
+    assert look == proven.replace("lang default\n", "lang default\nbuild look\n")
+
+
+# ---------------------------------------------------------------------------
+# spec-0151 §9-§11: the craft report, the proof ledger and `--cold`
+# ---------------------------------------------------------------------------
+
+
+def _seal(gate, row):
+    row = {k: v for k, v in row.items() if k != "sha256"}
+    row["sha256"] = gate._canonical_sha(row)
+    return row
+
+
+def cold_subject(
+    gate,
+    tmp_path,
+    *,
+    ledger="ran",
+    craft=None,
+    manifest_of_ledger=None,
+    green_on=None,
+):
+    """A proven build beside its campaign, as `delvec build` leaves them.
+
+    `ledger` is the proof ledger the build left: `"ran"` (3 checks, all run),
+    `"kept"` (3 checks, 2 kept), `"empty"` (no check), `"absent"` (none written);
+    `manifest_of_ledger` writes the ledger for another manifest. `craft` is the
+    list of craft-report rows (`None` writes no report). `green_on` makes the
+    build state one play whose trial ledger holds a green row measured on that
+    manifest digest."""
+    import hashlib as _h
+
+    tree, base = _proof_subject(tmp_path)
+    camp = pathlib.Path(base[base.index("--campaign") + 1])
+    sha = _h.sha256((tree / "manifest.json").read_bytes()).hexdigest()
+    out = camp / ".out"
+    out.mkdir(parents=True, exist_ok=True)
+    if ledger != "absent":
+        checks, kept = {"ran": (3, 0), "kept": (3, 2), "empty": (0, 0)}[ledger]
+        (out / "proof-ledger.json").write_text(json.dumps({
+            "format": "delvewright-proof-ledger/1",
+            "manifest_sha256": manifest_of_ledger or sha,
+            "cold": kept == 0, "checks": checks, "ran": checks - kept, "kept": kept,
+            "rows": [],
+        }))
+    if craft is not None:
+        (tree / "validation" / "craft-report.json").write_text(json.dumps({
+            "format": 1,
+            "intents": [
+                {"intent": "play-in-light", "declared": True},
+                {"intent": "tasks-findable", "declared": True},
+                {"intent": "voice-matches-cast", "declared": False},
+            ],
+            "reports": [{"code": "DW0001", "intent": i, "at": "x", "message": "m"} for i in craft],
+        }))
+    if green_on is not None:
+        premise, key = "a1" * 32, "c3" * 32
+        (tree / "validation" / "plays.json").write_text(json.dumps({
+            "stated": 1,
+            "plays": [{"id": "play/p", "premise": premise, "rests_on": [], "performances": [],
+                       "steps": [], "sha256": "0" * 64}],
+        }))
+        (tree / "validation" / "trial-plan.json").write_text(json.dumps(
+            {"stated": 1, "trials": [{"play": "play/p", "premise": premise, "key": key, "steps": []}]}
+        ))
+        (out / "trial-ledger.json").write_text(json.dumps({"rows": [_seal(gate, {
+            "play": "play/p", "premise": premise, "key": key, "verdict": "green",
+            "measured": {"manifest_sha256": sha if green_on == "this" else "9" * 64},
+        })]}))
+    return tree, base + proofs(tree, plays=False)
+
+
+def test_a_craft_report_is_counted_by_intent_in_the_token_and_refuses_nothing(gate, tmp_path):
+    tree, cmd = cold_subject(gate, tmp_path, craft=["play-in-light", "play-in-light", "none"])
+    proc = _run_gate(cmd)
+    assert proc.returncode == 0, proc.stderr
+    craft = json.loads((tree / "staging-admission.json").read_text())["proven"]["craft"]
+    assert craft["reports"] == 3
+    assert craft["by_intent"] == {"none": 1, "play-in-light": 2}
+    assert craft["declared"] == ["play-in-light", "tasks-findable"]
+    assert len(craft["sha256"]) == 64
+
+
+def test_a_build_with_no_craft_report_carries_null_and_says_why(gate, tmp_path):
+    tree, cmd = cold_subject(gate, tmp_path, craft=None)
+    proc = _run_gate(cmd)
+    assert proc.returncode == 0, proc.stderr
+    craft = json.loads((tree / "staging-admission.json").read_text())["proven"]["craft"]
+    assert craft["reports"] is None and "absent" in craft["why"]
+
+
+def test_the_token_records_checks_ran_and_kept(gate, tmp_path):
+    tree, cmd = cold_subject(gate, tmp_path, ledger="kept")
+    proc = _run_gate(cmd)
+    assert proc.returncode == 0, proc.stderr
+    checks = json.loads((tree / "staging-admission.json").read_text())["proven"]["checks"]
+    assert (checks["checks"], checks["ran"], checks["kept"]) == (3, 1, 2)
+    assert len(checks["ledger_sha256"]) == 64 and checks["why"] is None
+
+
+def test_a_ledger_of_another_manifest_records_no_check_count(gate, tmp_path):
+    tree, cmd = cold_subject(gate, tmp_path, ledger="ran", manifest_of_ledger="9" * 64)
+    proc = _run_gate(cmd)
+    assert proc.returncode == 0, proc.stderr
+    checks = json.loads((tree / "staging-admission.json").read_text())["proven"]["checks"]
+    assert checks["ran"] is None and checks["kept"] is None
+    assert "another manifest" in checks["why"]
+
+
+def test_cold_admits_a_ledger_that_shows_every_check_run(gate, tmp_path):
+    tree, cmd = cold_subject(gate, tmp_path, ledger="ran")
+    proc = _run_gate(cmd + ["--cold"])
+    assert proc.returncode == 0, proc.stderr
+    proven = json.loads((tree / "staging-admission.json").read_text())["proven"]
+    assert proven["cold"] is True and proven["cold_measured"]["ledger_kept"] == 0
+
+
+def test_cold_refuses_a_ledger_that_shows_a_kept_check(gate, tmp_path):
+    tree, cmd = cold_subject(gate, tmp_path, ledger="kept")
+    proc = _run_gate(cmd + ["--cold"])
+    assert proc.returncode == 1, proc.stderr
+    assert "cold: the proof ledger shows 2 of 3 check(s) kept" in proc.stderr
+    assert not (tree / "staging-admission.json").exists()
+
+
+def test_the_same_kept_ledger_is_admitted_without_cold(gate, tmp_path):
+    """The perturbation only `--cold` can catch: the same tree and ledger,
+    staged for a playtest."""
+    tree, cmd = cold_subject(gate, tmp_path, ledger="kept")
+    proc = _run_gate(cmd)
+    assert proc.returncode == 0, proc.stderr
+    assert "cold:" not in proc.stderr
+
+
+@pytest.mark.parametrize(
+    "perturb, said",
+    [
+        ({"ledger": "absent"}, "cold: .out/proof-ledger.json is absent"),
+        ({"ledger": "empty"}, "cold: the proof ledger records zero checks"),
+        ({"ledger": "ran", "manifest_of_ledger": "9" * 64}, "cold: .out/proof-ledger.json is the ledger of another manifest"),
+    ],
+)
+def test_cold_refuses_an_absent_empty_or_foreign_ledger(gate, tmp_path, perturb, said):
+    tree, cmd = cold_subject(gate, tmp_path, **perturb)
+    proc = _run_gate(cmd + ["--cold"])
+    assert proc.returncode == 1, proc.stderr
+    assert said in proc.stderr, proc.stderr
+
+
+def test_cold_refuses_a_premise_whose_green_row_was_measured_on_another_manifest(gate, tmp_path):
+    tree, cmd = cold_subject(gate, tmp_path, ledger="ran", green_on="other")
+    proc = _run_gate(cmd + ["--cold"])
+    assert proc.returncode == 1, proc.stderr
+    assert "cold: premise `play/p`: its green row was measured on manifest" in proc.stderr
+    # Not cold: the key is the play's, and the premise is tried.
+    tree2, cmd2 = cold_subject(gate, tmp_path / "n", ledger="ran", green_on="other")
+    assert _run_gate(cmd2).returncode == 0
+
+
+def test_cold_admits_a_premise_whose_green_row_was_measured_on_this_manifest(gate, tmp_path):
+    tree, cmd = cold_subject(gate, tmp_path, ledger="ran", green_on="this")
+    proc = _run_gate(cmd + ["--cold"])
+    assert proc.returncode == 0, proc.stderr
+    measured = json.loads((tree / "staging-admission.json").read_text())["proven"]["cold_measured"]
+    assert (measured["green_rows_read"], measured["green_rows_on_another_manifest"]) == (1, 0)
+
+
+def test_stage_anyway_overrides_cold_on_its_own_line_and_the_token_names_it(gate, tmp_path):
+    tree, cmd = cold_subject(gate, tmp_path, ledger="kept")
+    proc = _run_gate(cmd + ["--cold", "--stage-anyway", REASON])
+    assert proc.returncode == 0, proc.stderr
+    over = [l for l in proc.stderr.splitlines() if "OVERRODE" in l and "cold:" in l]
+    assert len(over) == 1, proc.stderr
+    token = json.loads((tree / "staging-admission.json").read_text())
+    assert any("cold:" in r for r in token["override"]["refusals"])
