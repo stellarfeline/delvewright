@@ -261,6 +261,7 @@ mod render_gpu;
 mod render_tileset;
 mod respawn_evidence;
 mod respawn_safety;
+mod respawn_seat_short;
 mod respawn_wait;
 mod rest_behind_opened_door;
 mod rest_seat;
