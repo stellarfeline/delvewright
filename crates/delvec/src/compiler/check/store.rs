@@ -416,8 +416,12 @@ impl Dec<'_> {
         Some(self.take(1)?[0])
     }
     fn len(&mut self) -> Option<usize> {
-        let n = usize::try_from(u64::from_le_bytes(self.take(8)?.try_into().ok()?)).ok()?;
+        let n = self.count()?;
         (n <= self.b.len() - self.at).then_some(n)
+    }
+    /// A number that is not a length: nothing bounds it by what is left.
+    fn count(&mut self) -> Option<usize> {
+        usize::try_from(u64::from_le_bytes(self.take(8)?.try_into().ok()?)).ok()
     }
     fn bytes(&mut self) -> Option<Vec<u8>> {
         let n = self.len()?;
@@ -523,7 +527,7 @@ fn decode_traces(b: &[u8], check: &str) -> Option<Vec<Trace>> {
             })
             .collect::<Option<Vec<_>>>()?;
         let judged = (0..d.len()?)
-            .map(|_| Some((d.text()?, d.len()?)))
+            .map(|_| Some((d.text()?, d.count()?)))
             .collect::<Option<Vec<_>>>()?;
         out.push(Trace {
             reads,
