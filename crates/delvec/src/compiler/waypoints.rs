@@ -110,6 +110,7 @@ pub(crate) fn check_despawns(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn waypoints_json(
     plan: &Plan,
     world: &crate::compiler::nav::World,
