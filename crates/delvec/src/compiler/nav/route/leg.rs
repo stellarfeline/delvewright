@@ -1686,6 +1686,14 @@ pub(in crate::compiler::nav) fn route_with_links(
     }
     b.live = live.len().min(b.links);
     b.taken = taken.len();
+    if let Err(e) = &result {
+        debug_assert!(
+            super::LINK_ROUTE_CODES.contains(&e.code.id()),
+            "the walk proof with links refused under `{}`, which `LINK_ROUTE_CODES` does not \
+             list: the links the route proof takes (`build/links-taken`) list what it raises",
+            e.code
+        );
+    }
     (b, result.map(|()| takes))
 }
 

@@ -165,7 +165,19 @@ check!(
     []
 );
 check!(E_SOLID_BODIES, "build/solid-bodies", e_solid_bodies, []);
-check!(E_LINKS, "build/links-taken", refuse_shortfalls, ["DW1119"]);
+/// The links the route proof takes (spec-0083 §3.4): a relinked plan's own
+/// shortfall ([`P_PLAN_SHORT`]'s codes) or the second walk over it
+/// ([`crate::compiler::nav::LINK_ROUTE_CODES`]), every code of the two and no
+/// other (`the_links_taken_list_what_the_plan_and_the_walk_with_links_raise`).
+check!(
+    E_LINKS,
+    "build/links-taken",
+    refuse_shortfalls,
+    [
+        "DW0204", "DW0306", "DW0311", "DW0317", "DW0461", "DW0510", "DW0544", "DW0546", "DW0548",
+        "DW0850", "DW0932", "DW0985", "DW0991", "DW1080", "DW1082", "DW1107", "DW1119", "DW1124"
+    ]
+);
 check!(
     E_SEATS,
     "build/respawn-seats",
