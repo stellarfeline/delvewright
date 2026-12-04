@@ -1,0 +1,12 @@
+{
+  "code": "DW0491",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "remove",
+      "path": "/content/waves/3/tier"
+    }
+  ],
+  "units": [],
+  "why": "The yard hen is billed `elite` and drops a feather; its `tier` is taken away and nothing else changes. Rank-and-file bodies that drop gear are a farm the player can grind. The primary declares `no-grind`, so the finding refuses with `DW0491`, a code of that intent (spec-0151 section 8). It declares no unit: `tier` and `drops` are bound by the primary's other waves."
+}

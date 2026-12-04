@@ -799,6 +799,25 @@ fn a_fight_is_found_by_the_party_when_it_arrives_within_reach_of_the_act() {
     assert_eq!((b.announced, b.kills_in_reach, b.refused), (0, 0, 1));
 }
 
+/// **Criterion 10 for `DW0863`** (`tasks-findable`, spec-0151 §7): the
+/// announced fight whose wave follows two blocks, four from the act, through
+/// `delvec build` — refused with the intent declared, a row of the craft
+/// report without it, the player trees equal.
+#[test]
+fn dw0863_a_fight_out_of_reach_both_ways() {
+    let mut q = beach_quests(surf(Some(2.0)), json!({}));
+    q["content"]["quests"][0]["objectives"][1]["title"] = json!("Clear the surf");
+    let dir = variant("bothways-dw0863", q, beach_dialogue());
+    let n = common::outcome::outcome_by_kind(
+        &dir,
+        &common::prefabs_dir(),
+        "tasks-findable",
+        "DW0863",
+        &Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0863"),
+    );
+    println!("DW0863 outcome: {n} player file(s) compared");
+}
+
 /// The announced arm: a title and a hint make the same out-of-reach fight
 /// findable; hide the announcement — on the objective or by the campaign — and
 /// it is a hidden task, owed nothing (spec-0137 §3): its hint is on its page

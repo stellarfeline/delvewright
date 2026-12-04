@@ -162,6 +162,32 @@ fn a_body_taller_than_its_clearance_is_dw0450() {
     );
 }
 
+/// **Criterion 10 for `DW0450`** (`bodies-true`, spec-0151 §7): the warden
+/// keeper under a stone at his head's height, written as a campaign and built
+/// by `delvec build` — refused with the intent declared, a row of the craft
+/// report without it, the player trees equal.
+#[test]
+fn dw0450_a_body_in_the_rock_both_ways() {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("outcome-dw0450");
+    let _ = std::fs::remove_dir_all(&root);
+    let dir = root.join("campaign");
+    common::copy_campaign(&common::hello_world_dir(), &dir);
+    std::fs::write(dir.join("npcs.json"), npcs_doc("minecraft:warden")).unwrap();
+    std::fs::write(
+        dir.join("world-edits.json"),
+        edits_doc([0, 2, 0], "stone at the giant's head height"),
+    )
+    .unwrap();
+    let n = common::outcome::outcome_by_kind(
+        &dir,
+        &common::prefabs_dir(),
+        "bodies-true",
+        "DW0450",
+        &root.join("builds"),
+    );
+    println!("DW0450 outcome: {n} player file(s) compared");
+}
+
 /// …and the very same geometry is fine for the 1.8-tall body the room was built
 /// for. The rule is the real body's size, not strictness for its own sake.
 #[test]

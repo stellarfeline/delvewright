@@ -75,7 +75,7 @@ check!(
     d_textures,
     ["DW0309", "DW0939", "DW0940", "DW0978", "DW0979"]
 );
-check!(D_SKINS, "document/skins", d_skins, ["DW0978"]);
+check!(D_SKINS, "document/skins", d_skins, ["DW0978", "DW0979"]);
 check!(D_SOUNDS, "document/sounds", d_sounds, ["DW0326"]);
 check!(D_ART, "document/art", d_art, ["DW0328"]);
 check!(
@@ -166,7 +166,7 @@ check!(
     "document/cast",
     d_cast,
     [
-        "DW0460", "DW0462", "DW0463", "DW0464", "DW0466", "DW0467", "DW0846", "DW0858"
+        "DW0460", "DW0461", "DW0462", "DW0463", "DW0464", "DW0466", "DW0467", "DW0846", "DW0858"
     ]
 );
 check!(

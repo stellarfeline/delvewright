@@ -389,6 +389,46 @@ fn a_night_world_is_silent() {
     build(tmp.path()).expect("nothing burns at midnight");
 }
 
+/// **Criterion 10 for `DW0885`** (`world-seamless`, spec-0151 §7): the yard
+/// at midnight, open to the sky, on a library whose pieces declare none of
+/// their sides — the party's air reaches a piece's outer face, and no
+/// document says that face is finished. Built by `delvec build`: refused
+/// with the intent declared, a row of the craft report without it, the
+/// player trees equal.
+#[test]
+fn dw0885_an_undeclared_face_in_the_open_both_ways() {
+    let tmp = TempCampaign::new("dw0885");
+    campaign_with(tmp.path(), true, |world, _| {
+        world["content"]["time"] = serde_json::json!("midnight");
+    });
+    let prefabs = common::shown_prefabs_dir("dw0885");
+    let mut stripped = 0usize;
+    for entry in std::fs::read_dir(&prefabs).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let mut doc: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        if let Some(obj) = doc.as_object_mut()
+            && obj.remove("shown_faces").is_some()
+        {
+            stripped += 1;
+            std::fs::write(&path, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+        }
+    }
+    assert!(stripped > 0, "no piece declared a side to strip");
+    let scratch = TempCampaign::new("dw0885-builds");
+    let n = common::outcome::outcome_by_kind(
+        tmp.path(),
+        &prefabs,
+        "world-seamless",
+        "DW0885",
+        scratch.path(),
+    );
+    println!("DW0885 outcome: {n} player file(s) compared, {stripped} piece(s) stripped");
+}
+
 /// Rain protects only where it falls. The burn tick skips a body that is "in
 /// rain", and the pinned game counts a body in rain only where the biome at its
 /// cell precipitates. A void delve's play box stands in the delve's own void
