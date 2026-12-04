@@ -119,7 +119,11 @@ impl Craft {
     }
 
     /// The line a proven build prints after its last check (spec-0151 §9).
-    pub fn checks_line(&self, checks: usize) -> String {
+    /// `registered` is the bench's registry: every check the engine has, the
+    /// document checks `delvec validate` runs among them, whether or not this
+    /// campaign reached it. What this build ran and kept is the `proofs:`
+    /// line's.
+    pub fn checks_line(&self, registered: usize) -> String {
         let codes: std::collections::BTreeSet<&str> =
             self.reports.iter().map(|d| d.code.as_str()).collect();
         let mut by: BTreeMap<&'static str, usize> = BTreeMap::new();
@@ -136,8 +140,8 @@ impl Craft {
                 .join(", ")
         };
         format!(
-            "checks: {checks} on the bench — refused 0; {} report(s) under {} code(s), by \
-             intent: {by_intent}; → {PATH}",
+            "checks: {registered} registered on the bench — refused 0; {} report(s) under {} \
+             code(s), by intent: {by_intent}; → {PATH}",
             self.reports.len(),
             codes.len(),
         )
