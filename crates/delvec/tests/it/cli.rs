@@ -3465,7 +3465,14 @@ fn the_perturbation_flag_refuses_what_it_cannot_attribute() {
 /// `docs/demo-levels.md` shows exactly that pairing.
 #[test]
 fn the_unperturbed_gym_builds_and_writes_its_tree() {
-    let (dir, prefabs) = gym();
+    let (shared, prefabs) = gym();
+    // A proven build keeps its proofs beside the campaign it built (spec-0151
+    // §10.9). The shared gym is the campaign every perturbed build reads and
+    // fingerprints before and after, so this build reads a private copy: run
+    // beside them on the shared one, its store lands between their two
+    // fingerprints.
+    let dir = &tmp("perturb-clean-gym").join("gym");
+    common::copy_campaign(shared, dir);
     let out_dir = tmp("perturb-clean-out");
     let r = delvec(&[
         "build",

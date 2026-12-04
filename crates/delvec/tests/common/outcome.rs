@@ -86,8 +86,8 @@ pub fn outcome_by_kind(
     let _ = std::fs::remove_dir_all(scratch);
     let reporting = scratch.join("reporting");
     let declared = scratch.join("declared");
-    super::copy_dir_all(dir, &reporting);
-    super::copy_dir_all(dir, &declared);
+    super::copy_campaign(dir, &reporting);
+    super::copy_campaign(dir, &declared);
     declare_intents(&reporting, &[]);
     declare_intents(&declared, &[intent]);
 

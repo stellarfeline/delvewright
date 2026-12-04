@@ -5282,8 +5282,10 @@ and `minecraft:`-prefixed forms both rejected). Emitted sealing commands
   `validation/` ships in no image (`validation/Dockerfile.delve` copies nothing
   under it). Per world one binding line, `world: <key> <chunks> chunk(s),
   <cells> cell(s), <g> ground cell(s), <b> block entit(ies), <e> entit(ies),
-  light arrays over <chunks> chunk(s), sha256 <hash> -> validation/worlds/<key>,
-  written in <ms> ms`. The worlds are a classified verbatim binary output of
+  light arrays over <chunks> chunk(s), sha256 <hash> -> validation/worlds/<key>`,
+  with no time: a line a check says is the same kept or run (spec-0151 §10.5),
+  and the time is the phase log's; `delvec cameras` states its own world's line
+  with `, written in <ms> ms`. The worlds are a classified verbatim binary output of
   `DW0185`'s scan (`emit::text::is_verbatim_binary_output`): every string they
   hold is a copy of a template's block-entity text or of a summon compound the
   scan reads where the datapack emits it.
