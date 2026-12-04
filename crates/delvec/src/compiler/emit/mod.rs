@@ -785,11 +785,16 @@ fn emit_all(
     bench.plan_stage("plan@bodied");
     // ---- the links the route proof takes (spec-0083 §3.4) ----
     crate::compiler::notes::mark("links taken: start");
-    let (relinked, links_short) = Derived::or(
-        crate::compiler::nav::with_links_taken(plan, prefabs, &world),
-        || None,
-    )
-    .split();
+    // A relinked plan the plan cannot derive (a validity code) is an input
+    // with nothing to derive from; a route proof's claim over the links is a
+    // shortfall (spec-0151 §3).
+    let linked = match crate::compiler::nav::with_links_taken(plan, prefabs, &world) {
+        Err(f) if matches!(f.code.kind(), delvewright_dsl::Kind::Validity) => {
+            return Err(underivable(f));
+        }
+        other => other,
+    };
+    let (relinked, links_short) = Derived::or(linked, || None).split();
     bench.refuse_short(&E_LINKS, Reads::of(plan), &links_short)?;
     let plan: &Plan = relinked.as_ref().unwrap_or(plan);
     bench.plan_stage("plan@relinked");
