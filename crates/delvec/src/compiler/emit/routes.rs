@@ -440,7 +440,7 @@ world_check!(
     W_HAZARD_OBSERVABILITY,
     "world/hazard-observability",
     w_hazard_observability,
-    []
+    ["DW0388"]
 );
 world_check!(
     W_PACING,
