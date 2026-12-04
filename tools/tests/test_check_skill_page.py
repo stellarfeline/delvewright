@@ -353,11 +353,13 @@ def test_a_bare_piece_reading_invocation_reds(mod, tree, engine):
 
 
 def test_a_build_into_a_shared_tree_reds(mod, tree, engine):
-    """Rule 9's second arm: the build writes the session's own `$DELVE_OUTPUT`."""
+    """Rule 9's second arm: the build writes the session's own `$DELVE_OUTPUT`.
+    The page builds twice (a round, and the shipping tree `--cold`); the
+    round's build, the line that ends at its output, is the one moved."""
     edit(
         tree / "references" / "build.md",
-        'build campaigns/<id> -o "$DELVE_OUTPUT"',
-        'build campaigns/<id> -o "$DELVEWRIGHT_ENGINE/validation/delve-output"',
+        'build campaigns/<id> -o "$DELVE_OUTPUT"\n',
+        'build campaigns/<id> -o "$DELVEWRIGHT_ENGINE/validation/delve-output"\n',
     )
     rep = run(mod, engine)
     assert has(rep, 'writes somewhere other than `-o "$DELVE_OUTPUT"`')
