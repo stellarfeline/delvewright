@@ -675,10 +675,16 @@ fn e_signal(r: &Reads, s: &mut Sink) -> Verdict {
         let (binding, refused) =
             crate::compiler::signal::check(plan, &assembled.blocks, r.get(PLACEMENTS), &extra);
         s.line(binding.line());
-        s.put_json("validation/signal.json", &binding.to_json());
+        let ledger = binding.to_json();
+        s.put_json("validation/signal.json", &ledger);
+        // Kept before the verdict: a refusal the bench turns into a report
+        // goes on to the coverage, which reads this.
+        s.keep(SIGNAL_LEDGER, Some(ledger));
         if let Some(f) = refused {
             return Err(f.into());
         }
+    } else {
+        s.keep(SIGNAL_LEDGER, None);
     }
     Ok(())
 }
@@ -1016,8 +1022,17 @@ fn e_critical_path(r: &Reads, s: &mut Sink) -> Verdict {
 /// proven clear (`DW0724`) in a world of the critical path's own
 /// configurations, and the review worlds (spec-0112 §5); the served view
 /// distance line (spec-0091).
+///
+/// It reads the plan with its dialogue unspoken: the reviewer's words are the
+/// campaign's names, hints and titles, never a line of dialogue; and of what
+/// emission wrote, the placements ledger alone (spec-0151 §10.8).
 fn e_render_plan(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world, assembled, whole) = (r.plan(), r.get(WORLD), r.get(ASSEMBLED), r.get(WHOLE));
+    let (plan, world, assembled, whole) = (
+        r.plan_unspoken(),
+        r.get(WORLD),
+        r.get(ASSEMBLED),
+        r.get(WHOLE),
+    );
     let placements = r.get(PLACEMENTS);
     // The shots were made over the plan with its words erased; their
     // descriptions are worded here, over the critical path's routes.
@@ -1041,7 +1056,7 @@ fn e_render_plan(r: &Reads, s: &mut Sink) -> Verdict {
     } else {
         &no_proof
     };
-    let ledger = &r.get(EMITTED).ledger;
+    let ledger = r.get(PLACED);
     let pov_legs: Vec<(usize, usize)> = pov_shots.iter().map(|p| (p.from_step, p.step)).collect();
     let frame_worlds =
         crate::compiler::view::review::frame_worlds_with(plan, world, Some(ledger), &pov_legs);
@@ -1305,7 +1320,7 @@ fn e_branch_artifacts(r: &Reads, s: &mut Sink) -> Verdict {
 /// against the walk the critical path proves (spec-0133 §6), and each
 /// branch's waypoints.
 fn e_branch_paths(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, world, assembled) = (r.plan(), r.get(WORLD), r.get(ASSEMBLED));
+    let (plan, world, assembled) = (r.plan_erased(), r.get(WORLD), r.get(ASSEMBLED));
     let (m, am) = (r.get(MOVES), r.get(ACTOR_MOVES));
     let empty = Vec::new();
     let path_legs = if r.has_kept(PATH_LEGS) {
@@ -1334,7 +1349,7 @@ fn e_branch_paths(r: &Reads, s: &mut Sink) -> Verdict {
     let watch_binding = r.kept(ATTACHED_WATCH);
     let mut perform_binding = r.kept(PERFORM_BINDING).clone();
     let authored = r.kept(AUTHORED);
-    let player = r.player();
+    let player_paths = r.get(PLAYER_PATHS);
     let (mut limit_binding, limit_verdict) =
         crate::compiler::nav::judge_limits(plan, exported_routes);
     let mut expired_in_paths: BTreeSet<String> = BTreeSet::new();
@@ -1378,7 +1393,7 @@ fn e_branch_paths(r: &Reads, s: &mut Sink) -> Verdict {
                 .split_once(':')
                 .map(|(ns, name)| format!("datapack/data/{ns}/function/{name}.mcfunction"));
             if !file.is_some_and(|k| {
-                player.contains_key(&k)
+                player_paths.contains(&k)
                     && crate::compiler::finished::MOCK_TARGET.judges(authored, &k)
             }) {
                 return Err(BuildFailure::Diagnostic {
@@ -1550,14 +1565,16 @@ fn e_ledgers(r: &Reads, s: &mut Sink) -> Verdict {
 }
 
 /// **The signal model covers what the emitter lays** (spec-0146 §4).
+///
+/// It reads the ledger `build/signal` kept, the lines of the player tree that
+/// lay a block ([`SPACE_LINES`]) and the files the campaign's `content/`
+/// shipped, never the bytes of either tree: a word or a line that lays no
+/// block moves none of them (spec-0151 §10.8).
 fn e_signal_coverage(r: &Reads, s: &mut Sink) -> Verdict {
-    let (plan, assembled) = (r.plan(), r.get(ASSEMBLED));
+    let (plan, assembled) = (r.plan_erased(), r.get(ASSEMBLED));
     let mut coverage = None;
-    if let Some(mut ledger) = s
-        .proving()
-        .get("validation/signal.json")
-        .and_then(|b| serde_json::from_slice::<Value>(b).ok())
-    {
+    if let Some(ledger) = r.kept(SIGNAL_LEDGER) {
+        let mut ledger = ledger.clone();
         let extra = signal_writes(r.get(PAYLOADS), plan, assembled);
         let model = crate::compiler::signal::model_writes(
             plan,
@@ -1565,12 +1582,14 @@ fn e_signal_coverage(r: &Reads, s: &mut Sink) -> Verdict {
             r.get(PLACEMENTS),
             &extra,
         );
-        let tree = r.get(TREE);
-        let cov = s
-            .whole(r.player(), |out| {
-                crate::compiler::signal::emitted_coverage(out, tree, &assembled.blocks, &model)
-            })
-            .with_frames(&plan.authored.declared);
+        let cov = crate::compiler::signal::coverage_of(
+            r.get(SPACE_LINES),
+            r.get(TREE),
+            &assembled.blocks,
+            &model,
+            r.kept(AUTHORED),
+        )
+        .with_frames(&plan.authored.declared);
         s.line(cov.line());
         ledger["emitted"] = cov.to_json();
         s.put_json("validation/signal.json", &ledger);
