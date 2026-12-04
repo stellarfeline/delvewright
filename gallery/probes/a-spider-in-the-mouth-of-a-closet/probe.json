@@ -1,0 +1,142 @@
+{
+  "code": "DW0376",
+  "patch": [
+    {
+      "doc": "world-edits.json",
+      "op": "add",
+      "path": "/content/batches/-",
+      "value": {
+        "id": "batch/the-closet",
+        "area": "area/hall",
+        "note": "a stone closet round the barrier pocket, its one mouth two high and one wide on its west side",
+        "edits": [
+          {
+            "verb": "select",
+            "name": "region/closet",
+            "shape": {
+              "kind": "box",
+              "frame": {
+                "kind": "anchor-relative",
+                "anchor": "anchor/pocket"
+              },
+              "min": [
+                -1,
+                0,
+                -1
+              ],
+              "max": [
+                1,
+                2,
+                1
+              ]
+            }
+          },
+          {
+            "verb": "replace",
+            "region": "region/closet",
+            "matching": [
+              "minecraft:air"
+            ],
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:stone",
+                  "weight": 1.0
+                }
+              ]
+            }
+          },
+          {
+            "verb": "select",
+            "name": "region/closet-inside",
+            "shape": {
+              "kind": "box",
+              "frame": {
+                "kind": "anchor-relative",
+                "anchor": "anchor/pocket"
+              },
+              "min": [
+                0,
+                0,
+                0
+              ],
+              "max": [
+                0,
+                1,
+                0
+              ]
+            }
+          },
+          {
+            "verb": "carve",
+            "region": "region/closet-inside"
+          },
+          {
+            "verb": "select",
+            "name": "region/closet-mouth",
+            "shape": {
+              "kind": "box",
+              "frame": {
+                "kind": "anchor-relative",
+                "anchor": "anchor/pocket"
+              },
+              "min": [
+                -1,
+                0,
+                0
+              ],
+              "max": [
+                -1,
+                1,
+                0
+              ]
+            }
+          },
+          {
+            "verb": "carve",
+            "region": "region/closet-mouth"
+          }
+        ]
+      }
+    },
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/actors/-",
+      "value": {
+        "id": "actor/closet-spider",
+        "entity": "minecraft:cave_spider",
+        "anchor": "anchor/pocket",
+        "vulnerable": true,
+        "offset": [
+          -1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "doc": "quests.json",
+      "op": "add",
+      "path": "/content/ambushes/-",
+      "value": {
+        "id": "ambush/the-closet",
+        "at": "anchor/pocket",
+        "actors": [
+          "actor/closet-spider"
+        ],
+        "trigger": {
+          "on": "approach",
+          "range": 1
+        },
+        "happening": {
+          "subject": "actor/closet-spider",
+          "text": "A spider drops into the closet's mouth.",
+          "verb": "arrives"
+        }
+      }
+    }
+  ],
+  "units": [],
+  "why": "A second ambush, staged in a stone closet built round the barrier pocket: the closet's one mouth is one wide and two high on its west side, and the ambush's one spider drops into that mouth when the party reaches the closet's floor. With the spider standing there, nothing walks from the trigger cell to a checkpoint, a bonfire or the entry, and the lintel over the mouth leaves no headroom to climb over it: the party is sealed in with the ambush. The primary declares `fights-have-retreat`, so the build refuses with `DW0376`, a code of that intent (spec-0151 section 8). The primary's own ambush stands its spider on the trigger cell in the open hall, where the check binds and finds a retreat. It declares no unit: an ambush, an actor, a world-edits batch, `replace` and `carve` are bound by the primary."
+}
