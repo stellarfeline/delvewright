@@ -51,6 +51,7 @@ mod checkpoint;
 mod checks;
 mod class;
 mod condition;
+mod document;
 mod facts;
 mod player;
 pub(crate) use condition::CONDITION_TICK_FN;
@@ -213,7 +214,9 @@ delvewright_dsl::dw_code! {
     /// letting mobs pile into blocks or spill across a socket seam. Analysis-tier
     /// (exit 2, like reachability `DW02xx`): the fix is a content-design capacity
     /// choice — shrink the wave or use a larger room — not a compiler/geometry defect.
-    pub const DW_WAVE_NO_ROOM: DwCode = DwCode::new("DW0312", ExitTier::Analysis, Kind::Validity);
+    /// The wave's declared count is the claim: a derivation that seats fewer bodies
+    /// than it declares records a shortfall, which only a claim's code may be.
+    pub const DW_WAVE_NO_ROOM: DwCode = DwCode::new("DW0312", ExitTier::Analysis, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -236,7 +239,7 @@ delvewright_dsl::dw_code! {
     /// round-1 lesson was a "kill" objective whose wave never fully appeared, so the
     /// countdown could never reach zero and the delve soft-locked with every other
     /// proof green.
-    pub const DW_AGGRO_EDGE_NO_RING: DwCode = DwCode::new("DW0387", ExitTier::Build, Kind::Validity);
+    pub const DW_AGGRO_EDGE_NO_RING: DwCode = DwCode::new("DW0387", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -250,7 +253,7 @@ delvewright_dsl::dw_code! {
     /// the exported path's crossing is unconditional by construction. The content
     /// fix is to split the objective — one crossing objective per branch, each
     /// gated by that branch's own flags.
-    pub const DW_BRANCH_TRANSPORT_DIVERGES: DwCode = DwCode::new("DW0494", ExitTier::Build, Kind::Validity);
+    pub const DW_BRANCH_TRANSPORT_DIVERGES: DwCode = DwCode::new("DW0494", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 impl From<Failure> for BuildFailure {
@@ -792,15 +795,14 @@ fn emit_all(
     // the region model as frames before any route or shut proof reads it.
     let bodied_plan;
     let plan = {
-        let (frames, short) = Derived::or(
-            crate::compiler::sculk::solid_body_frames(plan, &world, &assembled.blocks),
-            Vec::new,
-        )
-        .split();
-        bench.refuse_short(
+        // A solid body whose reach nothing bounds has no frame to derive:
+        // the content line is an input that gives nothing to derive from, a
+        // validity code stopping the build in every mode (spec-0151 §3).
+        let frames = crate::compiler::sculk::solid_body_frames(plan, &world, &assembled.blocks)
+            .map_err(underivable)?;
+        bench.run(
             &E_SOLID_BODIES,
             rd(plan, &ep).with(FRAME_COUNT, &frames.len()),
-            &short,
         )?;
         match plan.with_body_frames(std::sync::Arc::new(frames)) {
             Some(p) => {
@@ -815,11 +817,16 @@ fn emit_all(
     let ep = erased(plan, ec);
     // ---- the links the route proof takes (spec-0083 §3.4) ----
     crate::compiler::notes::mark("links taken: start");
-    let (relinked, links_short) = Derived::or(
-        crate::compiler::nav::with_links_taken(plan, prefabs, &world),
-        || None,
-    )
-    .split();
+    // A relinked plan the plan cannot derive (a validity code) is an input
+    // with nothing to derive from; a route proof's claim over the links is a
+    // shortfall (spec-0151 §3).
+    let linked = match crate::compiler::nav::with_links_taken(plan, prefabs, &world) {
+        Err(f) if matches!(f.code.kind(), delvewright_dsl::Kind::Validity) => {
+            return Err(underivable(f));
+        }
+        other => other,
+    };
+    let (relinked, links_short) = Derived::or(linked, || None).split();
     bench.refuse_short(&E_LINKS, rd(plan, &ep), &links_short)?;
     let plan: &Plan = relinked.as_ref().unwrap_or(plan);
     bench.plan_stage("plan@relinked");
@@ -1130,30 +1137,61 @@ pub struct DocRegistries {
     pub entities: crate::compiler::registry::FullEntityRegistry,
 }
 
-/// **`delvec validate`'s checks** (spec-0151 §5): the first check of the
-/// bench's registry, `document/validate`, run over the parsed campaign and
-/// the bench stopped there. Returns its findings, in order.
+/// What the document checks of the registry's first group yielded.
+pub struct DocumentFindings {
+    /// Every finding, in the registry's order.
+    pub findings: Vec<delvewright_dsl::Diagnostic>,
+    /// The lines the checks stated they examined, in the order stated.
+    pub examined: Vec<String>,
+    /// The l10n sidecars `document/l10n` parsed.
+    pub sidecars: BTreeMap<String, delvewright_dsl::L10nDoc>,
+}
+
+/// **`delvec validate`'s checks** (spec-0151 §5): the document checks of the
+/// bench's registry, `document/validate` and the group after it, run over the
+/// parsed campaign and the files of its directory, the bench stopped there.
 pub fn validate_on_bench(
     campaign: &delvewright_dsl::Campaign,
     prefabs: &crate::compiler::registry::PrefabRegistry,
     enchantments: &crate::compiler::authored::content::Enchantments,
-) -> Vec<delvewright_dsl::Diagnostic> {
+    loaded: &crate::compiler::load::LoadedCampaign,
+    prefabs_dir: &std::path::Path,
+) -> DocumentFindings {
     let registries = DocRegistries {
         items: crate::compiler::registry::FullItemRegistry::v1_21_11(),
         entities: crate::compiler::registry::FullEntityRegistry::v1_21_11(),
     };
+    let prefabs_dir = prefabs_dir.to_path_buf();
     let mut bench = Checks::new(Mode::Proven, bench::REGISTRY);
-    bench
-        .run(
-            &checks::D_VALIDATE,
-            Reads::new()
-                .with(facts::DOC_CAMPAIGN, campaign)
-                .with(facts::PREFABS, prefabs)
-                .with(facts::DOC_ENCHANTMENTS, enchantments)
-                .with(facts::DOC_REGISTRIES, &registries),
-        )
-        .expect("`document/validate` writes findings and refuses nothing itself");
-    bench.close().1
+    let reads = || {
+        Reads::new()
+            .with(facts::DOC_CAMPAIGN, campaign)
+            .with(facts::PREFABS, prefabs)
+            .with(facts::DOC_ENCHANTMENTS, enchantments)
+            .with(facts::DOC_REGISTRIES, &registries)
+            .with(facts::DOC_L10N, &loaded.l10n)
+            .with(facts::DOC_TEXTURES, &loaded.textures)
+            .with(facts::DOC_SKINS, &loaded.skins)
+            .with(facts::DOC_CONTENT, &loaded.content)
+            .with(facts::DOC_DESIGN_FILES, &loaded.design_files)
+            .with(facts::DOC_PREFABS_DIR, &prefabs_dir)
+    };
+    for check in bench::REGISTRY
+        .iter()
+        .copied()
+        .take_while(|c| c.id != "document/analyze")
+    {
+        bench
+            .run(check, reads())
+            .expect("a document check writes findings and refuses nothing itself");
+    }
+    let examined = bench.take_examined();
+    let sidecars = document::sidecars(&reads());
+    DocumentFindings {
+        findings: bench.close().1,
+        examined,
+        sidecars,
+    }
 }
 
 /// **`delvec analyze`'s checks** (spec-0151 §5): the registry's checks up to
@@ -1439,13 +1477,13 @@ delvewright_dsl::dw_code! {
     /// `DW0363`: a trap declares a flag gate (`requires_flags` / `forbids_flags`) but
     /// its trigger hardware cannot be removed and put back exactly as authored, so the
     /// compiler refuses to pretend the gate works.
-    pub const DW_TRAP_GATE_UNSUPPORTED: DwCode = DwCode::new("DW0363", ExitTier::Build, Kind::Validity);
+    pub const DW_TRAP_GATE_UNSUPPORTED: DwCode = DwCode::new("DW0363", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
     /// `DW0447`: a trap-payload verb centres its volume on an anchor no placed
     /// prefab piece provides, so the kill zone / collapse region cannot be resolved.
-    pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build, Kind::Validity);
+    pub const DW_PAYLOAD_ANCHOR_UNRESOLVED: DwCode = DwCode::new("DW0447", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// Report every refusal of a rule that returns them all: the first is the
@@ -1465,6 +1503,6 @@ fn refuse_first(refusals: Vec<crate::compiler::failure::Failure>) -> Result<(), 
 
 /// The codes the check `plan/shortfalls` lists: the only codes a
 /// [`plan::PlanShort`] is raised under.
-pub fn plan_short_codes() -> &'static [delvewright_dsl::DwCode] {
+pub fn plan_short_codes() -> &'static [&'static str] {
     checks::P_PLAN_SHORT.codes
 }

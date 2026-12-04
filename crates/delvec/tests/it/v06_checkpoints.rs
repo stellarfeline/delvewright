@@ -623,7 +623,12 @@ fn a_campaign_without_a_bonfire_carries_no_party_wipe_latch() {
 /// teleport is the author's own `teleport` effect, declared where they want one.
 #[test]
 fn a_checkpoint_moves_nobody() {
-    with_fixture(|campaign, plan, _| checkpoint_moves_nobody(campaign, plan));
+    // The emitter reads a seat the build derives over the final world
+    // (`Plan::with_seats`); the plan alone derives none, so the effect is
+    // emitted over a plan whose seats are the derivation's empty answer.
+    with_fixture(|campaign, plan, _| {
+        checkpoint_moves_nobody(campaign, &plan.clone().with_seats(Vec::new()));
+    });
 }
 
 fn checkpoint_moves_nobody(campaign: &delvewright_dsl::Campaign, plan: &Plan) {

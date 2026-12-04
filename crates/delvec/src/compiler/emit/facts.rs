@@ -266,3 +266,17 @@ pub(super) const DOC_ENCHANTMENTS: FactId<crate::compiler::authored::content::En
     FactId::new("enchantments");
 /// The pinned item and entity registries.
 pub(super) const DOC_REGISTRIES: FactId<super::DocRegistries> = FactId::new("registries");
+/// The raw l10n sidecars, language code to bytes.
+pub(super) const DOC_L10N: FactId<BTreeMap<String, Vec<u8>>> = FactId::new("l10n");
+/// The images `world.textures[]` rows name, campaign-relative path to bytes.
+pub(super) const DOC_TEXTURES: FactId<BTreeMap<String, Vec<u8>>> = FactId::new("textures");
+/// The mannequin skins, texture id to bytes.
+pub(super) const DOC_SKINS: FactId<BTreeMap<String, Vec<u8>>> = FactId::new("skins");
+/// The campaign's `content/`.
+pub(super) const DOC_CONTENT: FactId<crate::compiler::authored::content::Content> =
+    FactId::new("content");
+/// The approved reference images under `design/`.
+pub(super) const DOC_DESIGN_FILES: FactId<crate::compiler::design::DesignFiles> =
+    FactId::new("design-files");
+/// The directory the prefab library was read from.
+pub(super) const DOC_PREFABS_DIR: FactId<std::path::PathBuf> = FactId::new("prefabs-dir");

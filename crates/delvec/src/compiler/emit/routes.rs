@@ -279,92 +279,241 @@ pub(super) fn prove_world<'f, 'c>(
 }
 
 macro_rules! world_check {
-    ($name:ident, $id:literal, $run:ident) => {
+    ($name:ident, $id:literal, $run:ident, [$($code:literal),* $(,)?]) => {
         pub(super) static $name: Check = Check {
             id: $id,
-            codes: &[],
+            codes: &[$($code),*],
             run: $run,
         };
     };
 }
 
-world_check!(W_GATE_SEAL, "world/gate-seal-ledger", w_gate_seal);
-world_check!(W_FLUID, "world/fluid-escape", w_fluid);
-world_check!(W_SEEPAGE, "world/sea-seepage", w_seepage);
-world_check!(W_OCEAN_WALK, "world/ocean-walk-plane", w_ocean_walk);
-world_check!(W_BURIAL, "world/piece-exposure", w_burial);
-world_check!(W_VALLEY, "world/valley-unclimbable", w_valley);
-world_check!(W_BOUNDARY, "world/boundary-safety", w_boundary);
-world_check!(W_BOUND, "world/bound", w_bound);
-world_check!(W_LINK_GATHER, "world/link-gathering", w_link_gather);
-world_check!(W_WAVES_SHORT, "world/wave-seats", refuse_shortfalls);
-world_check!(W_FIREWORK, "world/firework", w_firework);
-world_check!(W_HOP, "world/hop", w_hop);
-world_check!(W_RACE, "world/race", w_race);
-world_check!(W_MODE, "world/mode", w_mode);
-world_check!(W_LIGHTNING, "world/lightning", w_lightning);
-world_check!(W_SCULK, "world/sculk", w_sculk);
-world_check!(W_DOORS, "world/doors-by-hand", w_doors);
-world_check!(W_GRADE, "world/grade-ledger", w_grade);
-world_check!(W_WIDTH, "world/clear-width", w_width);
-world_check!(W_MOVES_SHORT, "world/npc-walks", refuse_shortfalls);
-world_check!(W_ACTOR_MOVES_SHORT, "world/actor-walks", refuse_shortfalls);
-world_check!(W_CUTSCENES, "world/cutscenes", w_cutscenes);
-world_check!(W_FRAMING, "world/framing", w_framing);
-world_check!(W_LETHAL_SEATS, "world/lethal-seats", w_lethal_seats);
-world_check!(W_DANGER, "world/danger-visible", w_danger);
-world_check!(W_BLIND, "world/blinding", w_blind);
-world_check!(W_LOOP, "world/loops", w_loop);
-world_check!(W_JUMPS, "world/declared-jumps", w_jumps);
-world_check!(W_ROUTE, "world/critical-path", w_route);
-world_check!(W_THRESHOLD, "world/threshold-triggers", w_threshold);
-world_check!(W_CHECKPOINTS, "world/checkpoints", w_checkpoints);
-world_check!(W_LEAVE, "world/bodies-can-leave", w_leave);
-world_check!(W_SEPARATE, "world/gates-separate", w_separate);
-world_check!(W_SHUT_WAYS, "world/shut-ways-learned", w_shut_ways);
-world_check!(W_STRAND, "world/strand", w_strand);
-world_check!(W_LETHAL_GATE, "world/lethal-gate", w_lethal_gate);
-world_check!(W_STAKE_SHORT, "world/stake", w_stake);
-world_check!(W_STEALTH_ZONES, "world/stealth-zones", w_stealth_zones);
-world_check!(W_STEALTH_ONSET, "world/stealth-onset", w_stealth_onset);
-world_check!(W_TRAPS, "world/traps", w_traps);
-world_check!(W_PRESS_BODIES, "world/press-bodies", w_press_bodies);
-world_check!(W_SHORTCUTS, "world/shortcuts", w_shortcuts);
-world_check!(W_AMBUSHES, "world/ambushes", w_ambushes);
-world_check!(W_TIMED_GATES, "world/timed-gates", w_timed_gates);
-world_check!(W_DISARMS, "world/timed-gate-disarms", w_disarms);
+world_check!(W_GATE_SEAL, "world/gate-seal-ledger", w_gate_seal, []);
+world_check!(W_FLUID, "world/fluid-escape", w_fluid, ["DW0318"]);
+world_check!(W_SEEPAGE, "world/sea-seepage", w_seepage, ["DW0851"]);
+world_check!(
+    W_OCEAN_WALK,
+    "world/ocean-walk-plane",
+    w_ocean_walk,
+    ["DW0344"]
+);
+world_check!(W_BURIAL, "world/piece-exposure", w_burial, ["DW0885"]);
+world_check!(W_VALLEY, "world/valley-unclimbable", w_valley, ["DW0854"]);
+world_check!(W_BOUNDARY, "world/boundary-safety", w_boundary, ["DW0322"]);
+world_check!(W_BOUND, "world/bound", w_bound, ["DW0960"]);
+world_check!(
+    W_LINK_GATHER,
+    "world/link-gathering",
+    w_link_gather,
+    ["DW0932"]
+);
+world_check!(
+    W_WAVES_SHORT,
+    "world/wave-seats",
+    refuse_shortfalls,
+    ["DW0312", "DW0387"]
+);
+world_check!(W_FIREWORK, "world/firework", w_firework, ["DW0899"]);
+world_check!(W_HOP, "world/hop", w_hop, ["DW1103"]);
+world_check!(W_RACE, "world/race", w_race, ["DW1118"]);
+world_check!(W_MODE, "world/mode", w_mode, []);
+world_check!(
+    W_LIGHTNING,
+    "world/lightning",
+    w_lightning,
+    ["DW0958", "DW0959"]
+);
+world_check!(W_SCULK, "world/sculk", w_sculk, ["DW0999", "DW1001"]);
+world_check!(W_DOORS, "world/doors-by-hand", w_doors, []);
+world_check!(W_GRADE, "world/grade-ledger", w_grade, []);
+world_check!(W_WIDTH, "world/clear-width", w_width, ["DW1057", "DW1065"]);
+world_check!(
+    W_MOVES_SHORT,
+    "world/npc-walks",
+    refuse_shortfalls,
+    ["DW0307", "DW0410", "DW0488"]
+);
+world_check!(
+    W_ACTOR_MOVES_SHORT,
+    "world/actor-walks",
+    refuse_shortfalls,
+    ["DW0325", "DW0410"]
+);
+world_check!(
+    W_CUTSCENES,
+    "world/cutscenes",
+    w_cutscenes,
+    ["DW0308", "DW0347", "DW0956"]
+);
+world_check!(W_FRAMING, "world/framing", w_framing, ["DW1033", "DW1034"]);
+world_check!(
+    W_LETHAL_SEATS,
+    "world/lethal-seats",
+    w_lethal_seats,
+    ["DW0511"]
+);
+world_check!(
+    W_DANGER,
+    "world/danger-visible",
+    w_danger,
+    ["DW0891", "DW0922", "DW0923", "DW0954", "DW1196"]
+);
+world_check!(W_BLIND, "world/blinding", w_blind, []);
+world_check!(
+    W_LOOP,
+    "world/loops",
+    w_loop,
+    ["DW0945", "DW0946", "DW0947", "DW0948"]
+);
+world_check!(W_JUMPS, "world/declared-jumps", w_jumps, []);
+world_check!(
+    W_ROUTE,
+    "world/critical-path",
+    w_route,
+    [
+        "DW0311", "DW0317", "DW0426", "DW0510", "DW0544", "DW0546", "DW0850", "DW0932", "DW1089",
+        "DW1090", "DW1091", "DW1096", "DW1097", "DW1098", "DW1099", "DW1157"
+    ]
+);
+world_check!(
+    W_THRESHOLD,
+    "world/threshold-triggers",
+    w_threshold,
+    ["DW1044"]
+);
+world_check!(
+    W_CHECKPOINTS,
+    "world/checkpoints",
+    w_checkpoints,
+    ["DW0315", "DW0316"]
+);
+world_check!(
+    W_LEAVE,
+    "world/bodies-can-leave",
+    w_leave,
+    ["DW0921", "DW1043", "DW1066"]
+);
+world_check!(W_SEPARATE, "world/gates-separate", w_separate, ["DW1011"]);
+world_check!(
+    W_SHUT_WAYS,
+    "world/shut-ways-learned",
+    w_shut_ways,
+    ["DW1053", "DW1054", "DW1193"]
+);
+world_check!(W_STRAND, "world/strand", w_strand, ["DW0924"]);
+world_check!(W_LETHAL_GATE, "world/lethal-gate", w_lethal_gate, []);
+world_check!(W_STAKE_SHORT, "world/stake", w_stake, ["DW0525", "DW0526"]);
+world_check!(
+    W_STEALTH_ZONES,
+    "world/stealth-zones",
+    w_stealth_zones,
+    ["DW0327"]
+);
+world_check!(
+    W_STEALTH_ONSET,
+    "world/stealth-onset",
+    w_stealth_onset,
+    ["DW0355"]
+);
+world_check!(W_TRAPS, "world/traps", w_traps, ["DW0342"]);
+world_check!(
+    W_PRESS_BODIES,
+    "world/press-bodies",
+    w_press_bodies,
+    ["DW0426", "DW1059"]
+);
+world_check!(
+    W_SHORTCUTS,
+    "world/shortcuts",
+    w_shortcuts,
+    ["DW0373", "DW0374"]
+);
+world_check!(W_AMBUSHES, "world/ambushes", w_ambushes, ["DW0376"]);
+world_check!(
+    W_TIMED_GATES,
+    "world/timed-gates",
+    w_timed_gates,
+    ["DW0378"]
+);
+world_check!(W_DISARMS, "world/timed-gate-disarms", w_disarms, ["DW0393"]);
 world_check!(
     W_HAZARD_OBSERVABILITY,
     "world/hazard-observability",
-    w_hazard_observability
+    w_hazard_observability,
+    []
 );
-world_check!(W_PACING, "world/pacing", w_pacing);
-world_check!(W_ROUTES, "world/critical-path-routes", w_routes);
-world_check!(W_DEATH_PLAN, "world/death-plan", w_death_plan);
-world_check!(W_DOOR_LEAVES, "world/door-leaves", w_door_leaves);
+world_check!(
+    W_PACING,
+    "world/pacing",
+    w_pacing,
+    ["DW0379", "DW0380", "DW0388"]
+);
+world_check!(W_ROUTES, "world/critical-path-routes", w_routes, ["DW0314"]);
+world_check!(W_DEATH_PLAN, "world/death-plan", w_death_plan, []);
+world_check!(
+    W_DOOR_LEAVES,
+    "world/door-leaves",
+    w_door_leaves,
+    ["DW1068"]
+);
 world_check!(
     W_REACH_COMPLETION,
     "world/reach-completion",
-    w_reach_completion
+    w_reach_completion,
+    ["DW0850"]
 );
 world_check!(
     W_REACH_FOOTPRINT,
     "world/reach-footprint",
-    w_reach_footprint
+    w_reach_footprint,
+    ["DW0881"]
 );
-world_check!(W_STAIRS, "world/stair-orientation", w_stairs);
-world_check!(W_PULSES, "world/pulses", w_pulses);
-world_check!(W_EXPORT, "world/exported-paths", w_export);
-world_check!(W_APPROACH, "world/approach", w_approach);
-world_check!(W_CLEARANCE, "world/body-clearance", w_clearance);
-world_check!(W_TRAVERSAL, "world/traversal", w_traversal);
-world_check!(W_DAYLIGHT, "world/daylight", w_daylight);
-world_check!(W_ENGAGE, "world/engagement", w_engage);
-world_check!(W_WINNABILITY, "world/winnability", w_winnability);
-world_check!(W_LANES_SHORT, "world/lanes", refuse_shortfalls);
-world_check!(W_COMBAT_PLAN, "world/combat-plan", w_combat_plan);
-world_check!(W_RESPAWN_SAFETY, "world/respawn-safety", w_respawn_safety);
-world_check!(W_PAYLOADS_SHORT, "world/payloads", refuse_shortfalls);
+world_check!(W_STAIRS, "world/stair-orientation", w_stairs, ["DW0430"]);
+world_check!(W_PULSES, "world/pulses", w_pulses, ["DW0994", "DW0995"]);
+world_check!(
+    W_EXPORT,
+    "world/exported-paths",
+    w_export,
+    [
+        "DW0311", "DW0314", "DW0317", "DW0510", "DW0813", "DW1089", "DW1090", "DW1091", "DW1140",
+        "DW1143", "DW1162"
+    ]
+);
+world_check!(W_APPROACH, "world/approach", w_approach, ["DW1025"]);
+world_check!(
+    W_CLEARANCE,
+    "world/body-clearance",
+    w_clearance,
+    ["DW0450", "DW0451"]
+);
+world_check!(
+    W_TRAVERSAL,
+    "world/traversal",
+    w_traversal,
+    ["DW0452", "DW0453", "DW0454"]
+);
+world_check!(W_DAYLIGHT, "world/daylight", w_daylight, ["DW0496"]);
+world_check!(W_ENGAGE, "world/engagement", w_engage, ["DW0920"]);
+world_check!(
+    W_WINNABILITY,
+    "world/winnability",
+    w_winnability,
+    ["DW0470", "DW0471", "DW0472", "DW0473", "DW0475"]
+);
+world_check!(W_LANES_SHORT, "world/lanes", refuse_shortfalls, ["DW0386"]);
+world_check!(W_COMBAT_PLAN, "world/combat-plan", w_combat_plan, []);
+world_check!(
+    W_RESPAWN_SAFETY,
+    "world/respawn-safety",
+    w_respawn_safety,
+    ["DW0478"]
+);
+world_check!(
+    W_PAYLOADS_SHORT,
+    "world/payloads",
+    refuse_shortfalls,
+    ["DW0442", "DW0444", "DW0445", "DW0446", "DW0447"]
+);
 
 /// The world-load gate ledger (`compiler::assembled`): what the completability
 /// model measured about every gate the layout resolved. Absent for a campaign

@@ -375,7 +375,7 @@ delvewright_dsl::dw_code! {
     /// patrol target to a random point once the patroller is within 10 blocks of it,
     /// so a tighter lane is a lane the engine quietly stops following — the squad
     /// wanders, and it reads as working-but-drunk rather than as a bug.
-    pub const DW_LANE_GEOMETRY: DwCode = DwCode::new("DW0386", ExitTier::Build, Kind::Validity);
+    pub const DW_LANE_GEOMETRY: DwCode = DwCode::new("DW0386", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -498,7 +498,7 @@ delvewright_dsl::dw_code! {
     /// Distinct from [`DW_MOVE_UNROUTABLE`]/[`DW_ACTOR_UNROUTABLE`], which fire when
     /// a leg has no route at all: here every leg is perfectly routable and the defect
     /// is that they cannot share one route.
-    pub const DW_MOVE_ORIGIN_SHARED: DwCode = DwCode::new("DW0488", ExitTier::Build, Kind::Validity);
+    pub const DW_MOVE_ORIGIN_SHARED: DwCode = DwCode::new("DW0488", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 delvewright_dsl::dw_code! {
@@ -816,7 +816,7 @@ delvewright_dsl::dw_code! {
 delvewright_dsl::dw_code! {
     /// `DW0446`: a `volley`'s `from_anchor` cell is not clear, so the projectile
     /// would be summoned inside solid geometry and never leave it.
-    pub const DW_VOLLEY_SLOT_OCCLUDED: DwCode = DwCode::new("DW0446", ExitTier::Build, Kind::Validity);
+    pub const DW_VOLLEY_SLOT_OCCLUDED: DwCode = DwCode::new("DW0446", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// Every quest effect in the campaign (objective-complete, quest-complete, and

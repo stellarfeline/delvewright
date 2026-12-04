@@ -188,7 +188,9 @@ fn an_npc_two_or_more_blocks_away_is_clean() {
     let warnings = build("minecraft:warden", "anchor/keeper-stand", "anchor/exit")
         .expect("a body four cells from the affordance must build");
     assert!(
-        !warnings.iter().any(|d| d.code == "DW0359"),
+        !warnings
+            .iter()
+            .any(|d| d.code == "DW0359" || d.code == "DW1181"),
         "clear separation must not even warn: {warnings:#?}"
     );
 }
@@ -203,8 +205,8 @@ fn a_body_within_a_block_of_the_affordance_warns() {
         .expect("crowding is advisory — the build must still succeed");
     let w = warnings
         .iter()
-        .find(|d| d.code == "DW0359")
-        .unwrap_or_else(|| panic!("expected a DW0359 warning, got {warnings:#?}"));
+        .find(|d| d.code == "DW1181")
+        .unwrap_or_else(|| panic!("expected a DW1181 warning, got {warnings:#?}"));
     assert_eq!(w.severity, Severity::Warning);
     assert!(
         // The torch's box is fitted to its outline (spec-0117 §3a): 0.27 wide at
@@ -233,7 +235,9 @@ fn a_body_the_campaign_moves_is_out_of_scope() {
     let warnings = build_quests("minecraft:warden", "anchor/keeper-stand", &quests)
         .expect("a walker's starting mark is not a parked body");
     assert!(
-        !warnings.iter().any(|d| d.code == "DW0359"),
+        !warnings
+            .iter()
+            .any(|d| d.code == "DW0359" || d.code == "DW1181"),
         "a moved body must raise neither tier: {warnings:#?}"
     );
 }
