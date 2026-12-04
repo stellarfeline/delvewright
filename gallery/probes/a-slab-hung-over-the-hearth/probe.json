@@ -1,0 +1,52 @@
+{
+  "code": "DW1076",
+  "patch": [
+    {
+      "doc": "world-edits.json",
+      "op": "add",
+      "path": "/content/batches/-",
+      "value": {
+        "id": "batch/hang-a-slab",
+        "area": "area/hall",
+        "note": "one top slab set in the air over the hearth, touching nothing",
+        "edits": [
+          {
+            "verb": "select",
+            "name": "region/hung",
+            "shape": {
+              "kind": "box",
+              "frame": {
+                "kind": "anchor-relative",
+                "anchor": "anchor/hearth"
+              },
+              "min": [
+                2,
+                3,
+                2
+              ],
+              "max": [
+                2,
+                3,
+                2
+              ]
+            }
+          },
+          {
+            "verb": "fill",
+            "region": "region/hung",
+            "recipe": {
+              "blocks": [
+                {
+                  "block": "minecraft:smooth_stone_slab[type=top,waterlogged=false]",
+                  "weight": 1.0
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "units": [],
+  "why": "One top slab set in the air two blocks east, three up and two south of the hearth, touching nothing, and nothing else changed. Hung in the top half of its cell over air, it shows the player a course of air under it with no wall, post or ceiling to hold it: a block that reads as floating. The primary declares `blocks-rest`, so the build refuses with `DW1076`, a code of that intent (spec-0151 section 8). It declares no unit: a world-edits batch, `select` and `fill` are bound by the primary."
+}

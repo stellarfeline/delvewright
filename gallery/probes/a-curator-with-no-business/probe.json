@@ -1,0 +1,12 @@
+{
+  "code": "DW0463",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "remove",
+      "path": "/content/quests/0/cast/npc~1curator/doing"
+    }
+  ],
+  "units": [],
+  "why": "The Curator's cast entry in the near hall keeps where he stands and loses what he is `doing`. The ledger no longer says what his business is in the beat his lines are written against. The primary declares `cast-accounted`, so the finding refuses with `DW0463`, a code of that intent (spec-0151 section 8). It declares no unit: `doing` is bound by every other cast entry of the primary."
+}

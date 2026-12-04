@@ -1,0 +1,13 @@
+{
+  "code": "DW0499",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/waves/0/tier",
+      "value": "boss"
+    }
+  ],
+  "units": [],
+  "why": "The muster re-seats when the party rests (`respawns_on_rest: true`) and is billed `elite`; billed `boss` instead, and nothing else changed, it is a boss that comes back at a rest. The primary declares `bosses-stay-dead`, so the finding refuses with `DW0499`, a code of that intent (spec-0151 section 8). It declares no unit: `tier: boss` is bound by the lane's wave."
+}

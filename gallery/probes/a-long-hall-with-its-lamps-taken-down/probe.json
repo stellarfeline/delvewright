@@ -1,0 +1,63 @@
+{
+  "code": "DW0210",
+  "patch": [
+    {
+      "doc": "world-edits.json",
+      "op": "add",
+      "path": "/content/batches/-",
+      "value": {
+        "id": "batch/lamps-down",
+        "area": "area/long-hall",
+        "note": "every lamp the long hall's piece hangs or sets taken down",
+        "edits": [
+          {
+            "verb": "select",
+            "name": "region/the-long-hall",
+            "shape": {
+              "kind": "box",
+              "frame": {
+                "kind": "piece-local",
+                "piece": 0,
+                "prefab": "prefab/gallery-long-hall"
+              },
+              "min": [
+                0,
+                0,
+                0
+              ],
+              "max": [
+                10,
+                6,
+                206
+              ]
+            }
+          },
+          {
+            "verb": "select",
+            "name": "region/lamps",
+            "shape": {
+              "kind": "palette-match",
+              "blocks": [
+                "minecraft:lantern",
+                "minecraft:soul_lantern",
+                "minecraft:glowstone",
+                "minecraft:torch",
+                "minecraft:wall_torch",
+                "minecraft:sea_lantern",
+                "minecraft:soul_torch",
+                "minecraft:soul_wall_torch"
+              ],
+              "within": "region/the-long-hall"
+            }
+          },
+          {
+            "verb": "carve",
+            "region": "region/lamps"
+          }
+        ]
+      }
+    }
+  ],
+  "units": [],
+  "why": "Every lamp the long hall's piece hangs or sets (its lanterns, soul lanterns, torches and the glowstone lintel) taken down by one world-edits batch, and nothing else changed. The long hall declares no `lighting`, so nothing relights it: every walkable cell of it measures below light 3. The primary declares `play-in-light`, so the build refuses with `DW0210`, a code of that intent (spec-0151 section 8). It declares no unit: a world-edits batch, `palette-match` and `carve` are bound by the primary."
+}

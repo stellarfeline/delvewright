@@ -1,0 +1,23 @@
+{
+  "code": "DW1181",
+  "patch": [
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/actors/5/anchor",
+      "value": "anchor/hearth"
+    },
+    {
+      "doc": "quests.json",
+      "op": "replace",
+      "path": "/content/actors/5/offset",
+      "value": [
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "units": [],
+  "why": "The hall page, a villager who says nothing, is stood one block east of the hearth instead of beside the usher, and nothing else changes: his body stands a fifth of a block clear of the bonfire's and the hearth stone's click boxes, so from some approach angles the crosshair meets the page instead of the rest. The primary declares `bodies-apart`, so the build refuses with `DW1181`, a code of that intent (spec-0151 section 8). It declares no unit: `anchor` and `offset` are bound by the primary's actors."
+}

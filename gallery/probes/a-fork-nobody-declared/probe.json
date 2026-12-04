@@ -1,0 +1,12 @@
+{
+  "code": "DW0480",
+  "patch": [
+    {
+      "doc": "quest-plan.json",
+      "op": "remove",
+      "path": "/content/branch_points/0"
+    }
+  ],
+  "units": [],
+  "why": "The label branch point is taken out of the plan, and nothing else changes: the story still forks on `flag/read-the-label` and `flag/skipped-the-label`, so a fork stands that no branch point declares and nothing verifies. The primary declares `branches-declared`, so the finding refuses with `DW0480`, a code of that intent (spec-0151 section 8). It declares no unit: `branch_points` is bound by the plan's other branch point."
+}
