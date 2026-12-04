@@ -46,7 +46,7 @@ delvewright_dsl::dw_code! {
     /// `DW1176` (spec-0148 §4.1, §12): a read `fill` or `clone` whose box
     /// holds more cells than one command may write
     /// ([`MAX_BLOCK_MODIFICATIONS`]).
-    pub const DW_WRITE_TOO_LARGE: DwCode = DwCode::new("DW1176", ExitTier::Build, Kind::Validity);
+    pub const DW_WRITE_TOO_LARGE: DwCode = DwCode::new("DW1176", ExitTier::Build, Kind::Claim(Claim::Declared));
 }
 
 /// What a clause of this fact writes, in words.
