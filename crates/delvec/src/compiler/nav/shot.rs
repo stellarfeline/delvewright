@@ -499,7 +499,7 @@ pub fn check_gathered(plan: &Plan, world: &World) -> Result<GatheredBinding, Fai
                 .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             let nearest = nearest.map_or_else(
                 || "no cell the party walks to".to_string(),
-                |(d, c)| format!("the cell whose eye comes nearest it is {c:?}, {d:.2} blocks off"),
+                |(d, c)| format!("the cell whose eye comes nearest it, by distance alone, is {c:?}, {d:.2} blocks off"),
             );
             return Err(Failure {
                 code: crate::compiler::pressable::DW_TRIGGER_UNPRESSABLE,

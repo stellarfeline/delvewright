@@ -154,11 +154,14 @@ fn build(world_edits: Option<String>) -> Result<BuildOutput, BuildFailure> {
 
 /// The town's shape, one course deeper: the bank two courses high, the
 /// latch's cell water two courses deep, the bank's top three courses over the
-/// body's feet. The anchor snaps to the bank's
-/// corner cell beside it (`[4, 3, 5]` local, eight squared cells off — inside
-/// the old three-cell rule), whose eye is 3.59 blocks from the body's box; no
-/// cell of the walk is nearer in sight. A press no player can make: `DW0426`,
-/// naming the collect, the body and the reach — never `DW1179`.
+/// body's feet. The anchor's cell is water, so the walk into the collect ends
+/// at the standable cell it snaps to — across the room's dividing wall (local
+/// `[2, 1, 7]`, four squared cells off, inside the old three-cell rule), from
+/// which every line to the body crosses the wall. No cell of the walk has its
+/// eye in reach and in sight of the body: from the bank's top it is at least
+/// 3.2 blocks above the body's box. At the base revision this was `DW1179`;
+/// it is a press no player can make: `DW0426`, naming the collect, the body
+/// and the reach.
 #[test]
 fn a_body_no_stance_reaches_is_dw0426_not_dw1179() {
     let err = match build(Some(edits(2))) {
@@ -168,6 +171,7 @@ fn a_body_no_stance_reaches_is_dw0426_not_dw1179() {
     let BuildFailure::Diagnostic { code, message } = err else {
         panic!("expected a coded build diagnostic, got {err:?}");
     };
+    eprintln!("{code}: {message}");
     assert_eq!(
         code,
         delvec::compiler::pressable::DW_TRIGGER_UNPRESSABLE,
