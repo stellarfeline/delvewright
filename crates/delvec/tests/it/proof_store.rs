@@ -368,19 +368,19 @@ const HOLES: &[(&str, &str, &str, &str)] = &[
         "crates/dsl/src/quest/mod.rs",
         "skip_serializing",
         "pub ambushes: Vec<Ambush>",
-        "a field of the campaign, which reaches a check only inside the plan; the plan's fingerprint carries the input documents and the build language the campaign is derived from (`Checks::plan_basis`)",
+        "a field of the campaign, which reaches a check only inside the plan or the plan with its words erased; each one's fingerprint carries the field beside the plan (`check::campaign_basis`)",
     ),
     (
         "crates/dsl/src/quest/mod.rs",
         "skip",
         "pub ambushes_expanded: bool",
-        "a field of the campaign, which reaches a check only inside the plan; the plan's fingerprint carries the input documents and the build language the campaign is derived from (`Checks::plan_basis`)",
+        "a field of the campaign, which reaches a check only inside the plan or the plan with its words erased; each one's fingerprint carries the field beside the plan (`check::campaign_basis`)",
     ),
     (
         "crates/dsl/src/quest/verb.rs",
         "skip",
         "read: Vec<QuestEffect>",
-        "a field of the campaign, which reaches a check only inside the plan; the plan's fingerprint carries the input documents and the build language the campaign is derived from (`Checks::plan_basis`)",
+        "a field of the campaign, which reaches a check only inside the plan or the plan with its words erased; each one's fingerprint carries the field beside the plan (`check::campaign_basis`)",
     ),
     (
         "crates/dsl/src/siteplan/mod.rs",
@@ -602,4 +602,146 @@ fn every_hole_in_a_fingerprint_is_listed_with_its_reason() {
         stale.is_empty(),
         "a listed hole the tree no longer has: {stale:#?}"
     );
+}
+
+// ------------------------------------------------- a round runs what moved
+
+/// The checks that read a world section and the emitted bytes together: they
+/// run on any edit that moves the player tree, a line of dialogue and a line
+/// of a shipped function among them (spec-0151 §10.8; the remainder of
+/// criterion 13 this round leaves owed, each named).
+const WORLD_AND_PLAYER: &[&str] = &[
+    "tree/branch-paths",
+    "tree/plays",
+    "tree/render-plan",
+    "tree/signal-coverage",
+];
+
+/// Replace the one occurrence of `old` in `path` with `new`.
+fn replace_once(path: &Path, old: &str, new: &str) {
+    let text = std::fs::read_to_string(path).unwrap();
+    assert_eq!(
+        text.matches(old).count(),
+        1,
+        "{}: the edit's text `{old}` is not there exactly once",
+        path.display()
+    );
+    std::fs::write(path, text.replacen(old, new, 1)).unwrap();
+}
+
+/// The world-reading checks a ledger shows ran, and how many read the world.
+fn world_ran(ledger: &Option<serde_json::Value>) -> (Vec<String>, usize) {
+    let rows = ledger
+        .as_ref()
+        .and_then(|l| l["rows"].as_array())
+        .cloned()
+        .unwrap_or_default();
+    let world: Vec<&serde_json::Value> = rows.iter().filter(|r| r["world"] == true).collect();
+    let mut ran: Vec<String> = world
+        .iter()
+        .filter(|r| r["outcome"] == "ran")
+        .map(|r| r["check"].as_str().unwrap_or_default().to_string())
+        .collect();
+    ran.dedup();
+    (ran, world.len())
+}
+
+/// **Criterion 13 on the gallery primary**: from the store a cold build left,
+/// one line of dialogue and one line of a shipped function that writes no
+/// fact of the proof model each run no check that read a world section but
+/// the ones that read the emitted bytes too ([`WORLD_AND_PLAYER`]), and keep
+/// the rest.
+#[test]
+fn a_round_on_the_gallery_runs_no_world_check_a_word_or_an_unread_line_did_not_move() {
+    let scratch = scratch("round");
+    let (campaign, prefabs) = common::gallery_primary_at(&scratch.join("gallery"));
+    let out = scratch.join("out");
+    let cold = build(&campaign, &prefabs, &out, true);
+    assert_eq!(
+        cold.status,
+        Some(0),
+        "the cold build:\n{}",
+        cold.stderr.join("\n")
+    );
+    let (_, world) = world_ran(&cold.ledger);
+    assert!(
+        world > 0,
+        "the cold build's ledger names no check that read a world section"
+    );
+    let store = scratch.join("store");
+    copy_dir_with_out(&campaign.join(".out"), &store);
+    type Edit = fn(&Path);
+    let edits: [(&str, Edit); 2] = [
+        ("one line of dialogue", |c: &Path| {
+            replace_once(
+                &c.join("dialogue.json"),
+                "\"What is this place?\"",
+                "\"What is this hall?\"",
+            );
+            replace_once(
+                &c.join("l10n/zh-cn.json"),
+                "\"dlg.curator.curator-root.opt.0.label\": \"What is this place?\"",
+                "\"dlg.curator.curator-root.opt.0.label\": \"What is this hall?\"",
+            );
+            replace_once(
+                &c.join("l10n/zh-cn.json"),
+                "\"dlg.curator.curator-root.opt.0.label\": \"这里是什么地方？\"",
+                "\"dlg.curator.curator-root.opt.0.label\": \"这是什么厅？\"",
+            );
+        }),
+        (
+            "one line of a function that writes no fact of the proof model",
+            |c: &Path| {
+                replace_once(
+                    &c.join("content/function/count/bow.mcfunction"),
+                    "0.3 0.3 0.3 0 6",
+                    "0.3 0.3 0.3 0 8",
+                );
+            },
+        ),
+    ];
+    for (what, edit) in edits {
+        let edited = scratch.join("edited");
+        let _ = std::fs::remove_dir_all(&edited);
+        copy_dir(&campaign, &edited);
+        copy_dir_with_out(&store, &edited.join(".out"));
+        edit(&edited);
+        let b = build(&edited, &prefabs, &out, false);
+        assert_eq!(b.status, Some(0), "{what}:\n{}", b.stderr.join("\n"));
+        let (ran, world) = world_ran(&b.ledger);
+        let ledger = b.ledger.as_ref().unwrap();
+        eprintln!(
+            "a round on the gallery, {what}: {}; {world} check(s) read a world section, these ran: \
+             {ran:?}",
+            b.proofs.clone().unwrap_or_default()
+        );
+        assert!(
+            n(&b.ledger, "ran") > 0 && n(&b.ledger, "kept") > 0,
+            "{what}: the build ran or kept nothing, so the edit measured nothing: {ledger}"
+        );
+        let stray: Vec<&String> = ran
+            .iter()
+            .filter(|c| !WORLD_AND_PLAYER.contains(&c.as_str()))
+            .collect();
+        assert!(
+            stray.is_empty(),
+            "{what}: a check that read a world section ran: {stray:?} ({})",
+            ran_rows(&b.ledger)
+        );
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+/// Copy a directory whole, `.out` included.
+fn copy_dir_with_out(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let p = e.unwrap().path();
+        let dst = to.join(p.file_name().unwrap());
+        if p.is_dir() {
+            copy_dir_with_out(&p, &dst);
+        } else {
+            std::fs::copy(&p, &dst).unwrap();
+        }
+    }
 }
