@@ -317,8 +317,15 @@ const SHORTFALL_FIXTURES: &[(&str, &str, &str)] = &[
 ];
 
 /// A derivation that cannot derive (spec-0151 §3), `(the code, the committed
-/// probe that has one)`: stopped in every mode.
-const UNDERIVABLE_FIXTURE: (&str, &str) = ("DW1149", "a-ghast-made-in-the-works");
+/// probe that has one, words only the derivation's stop says)`: stopped in
+/// every mode. `DW1149` has a document arm too (the content checks); the
+/// words are `sculk::solid_body_frames`' own, so the stop held is the
+/// derivation's.
+const UNDERIVABLE_FIXTURE: (&str, &str, &str) = (
+    "DW1149",
+    "a-ghast-made-in-the-works",
+    "and nothing bounds where it may go",
+);
 
 /// **Criteria 5 and 6 over the gallery's refusal probes**: every probe under
 /// `gallery/probes/` — the primary plus one declared edit the engine must
@@ -433,8 +440,10 @@ fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
         let log = String::from_utf8_lossy(&o.stderr).into_owned();
         assert!(
             matches!(o.status.code(), Some(1..=3))
-                && log.contains(&format!("{} [error]", UNDERIVABLE_FIXTURE.0)),
-            "{} (look: {look}): the build did not stop with the code ({:?}):\n{log}",
+                && log.lines().any(|l| l
+                    .starts_with(&format!("{} [error]", UNDERIVABLE_FIXTURE.0))
+                    && l.contains(UNDERIVABLE_FIXTURE.2)),
+            "{} (look: {look}): the build did not stop at the derivation with the code ({:?}):\n{log}",
             UNDERIVABLE_FIXTURE.0,
             o.status.code()
         );

@@ -620,14 +620,13 @@ fn every_hole_in_a_fingerprint_is_listed_with_its_reason() {
 
 /// The checks that read a world section and the emitted bytes together: they
 /// run on any edit that moves the player tree, a line of dialogue and a line
-/// of a shipped function among them (spec-0151 §10.8; the remainder of
-/// criterion 13 this round leaves owed, each named).
-const WORLD_AND_PLAYER: &[&str] = &[
-    "tree/branch-paths",
-    "tree/plays",
-    "tree/render-plan",
-    "tree/signal-coverage",
-];
+/// of a shipped function among them (spec-0151 §10.8). `tree/plays` alone:
+/// its trial packs carry each premise's hash, which covers the SHA-256 of
+/// every shipped `content/` file (spec-0147 §7), and its chain measure
+/// (`DW0984`) reads every function of the tree. `tree/render-plan`,
+/// `tree/branch-paths` and `tree/signal-coverage` read projections of the
+/// plan and of the tree a word and a line that lays no block do not move.
+const WORLD_AND_PLAYER: &[&str] = &["tree/plays"];
 
 /// Replace the one occurrence of `old` in `path` with `new`.
 fn replace_once(path: &Path, old: &str, new: &str) {

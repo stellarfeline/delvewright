@@ -315,7 +315,10 @@ impl Store {
             .unwrap_or(0)
     }
 
-    /// The line a build prints about its proofs (spec-0151 §10.9).
+    /// The line a build prints about its proofs (spec-0151 §10.9). It counts
+    /// **runs**, one a row of the ledger: a check that judges each object of
+    /// its kind (an edit batch's) runs once an object, so the runs outnumber
+    /// the distinct checks the line also states.
     pub fn line(&self) -> String {
         let rows = self.rows.borrow();
         let ran = rows
@@ -329,9 +332,14 @@ impl Store {
             .iter()
             .filter(|r| r.world && matches!(r.outcome, Outcome::Ran(_)))
             .count();
+        let checks = rows
+            .iter()
+            .map(|r| r.check)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
         format!(
-            "proofs: {} check(s) — {ran} ran, {kept} kept; {whole} read the whole plan; {world} \
-             read a world section, {world_ran} of them ran; store {} bytes",
+            "proofs: {} run(s) of {checks} check(s) — {ran} ran, {kept} kept; {whole} read the \
+             whole plan; {world} read a world section, {world_ran} of them ran; store {} bytes",
             rows.len(),
             self.bytes()
         )
