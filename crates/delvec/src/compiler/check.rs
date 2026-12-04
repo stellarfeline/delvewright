@@ -273,7 +273,17 @@ impl Shortfalls {
     }
 
     /// Record one.
+    ///
+    /// # Panics
+    /// When its code is of the validity kind: an input that gives nothing to
+    /// derive from is [`Underivable`], never a shortfall (spec-0151 §3).
     pub fn push(&mut self, f: Failure) {
+        debug_assert!(
+            !matches!(f.code.kind(), Kind::Validity),
+            "`{}` is of the validity kind, and a derivation records no shortfall under one: \
+             it is underivable (spec-0151 §3)",
+            f.code
+        );
         self.0.push(f);
     }
 }
@@ -311,9 +321,13 @@ impl<T> Derived<T> {
 
     /// A derivation and what it could not derive.
     pub fn with_short(value: T, short: Vec<Failure>) -> Self {
+        let mut shortfalls = Shortfalls::none();
+        for f in short {
+            shortfalls.push(f);
+        }
         Derived {
             value,
-            short: Shortfalls(short),
+            short: shortfalls,
         }
     }
 
@@ -350,6 +364,16 @@ impl<T> Derived<T> {
     }
 }
 
+/// **The codes a derivation stops a build at** (spec-0151 §3, §5): every
+/// validity code [`Underivable::new`] accepts. A test holds every declared code
+/// to a check that lists it or to this list, and the constructor refuses a
+/// code outside it.
+pub const UNDERIVABLE: &[&str] = &[
+    "DW0300", "DW0301", "DW0302", "DW0303", "DW0304", "DW0305", "DW0323", "DW0324", "DW0345",
+    "DW0547", "DW0549", "DW0780", "DW0804", "DW0853", "DW0855", "DW0859", "DW0872", "DW0873",
+    "DW1142", "DW1144", "DW1146", "DW1149",
+];
+
 /// **A derivation whose input gives it nothing to derive from** (spec-0151
 /// §3): an anchor that resolves nowhere, a layout with no solution, a document
 /// that does not parse. It stops the build in every mode, a look build
@@ -362,12 +386,23 @@ impl Underivable {
     ///
     /// # Panics
     /// When `code` is not of the validity kind: a derivation raises no
-    /// diagnostic of any other kind (ADR-0040 §1).
+    /// diagnostic of any other kind (ADR-0040 §1); or when it is not in
+    /// [`UNDERIVABLE`], the list a derivation's stops are held to.
     pub fn new(code: DwCode, message: impl Into<String>) -> Self {
+        Underivable::held_to(UNDERIVABLE, code, message)
+    }
+
+    /// [`Underivable::new`] against the list `listed` instead of
+    /// [`UNDERIVABLE`], for the test that perturbs it.
+    fn held_to(listed: &[&str], code: DwCode, message: impl Into<String>) -> Self {
         assert!(
             matches!(code.kind(), Kind::Validity),
             "`{code}` is not of the validity kind, and only a validity code stops a \
              derivation (spec-0151 §3)"
+        );
+        debug_assert!(
+            listed.contains(&code.id()),
+            "`{code}` stops a derivation and is not in `check::UNDERIVABLE` (spec-0151 §5)"
         );
         Underivable(Failure::new(code, message))
     }
@@ -823,6 +858,7 @@ pub struct Sink<'s> {
     proving: &'s mut BuildOutput,
     findings: &'s mut Vec<Diagnostic>,
     late: &'s mut Vec<Diagnostic>,
+    examined: &'s mut Vec<String>,
     kept: Vec<(&'static str, KeptValue)>,
     judged: Vec<(DwCode, usize)>,
     /// Where the bench keeps proofs: the reads this check made, which a read
@@ -903,6 +939,12 @@ impl Sink<'_> {
     /// count the craft report gives its intent, a zero included.
     pub fn judged(&mut self, code: DwCode, n: usize) {
         self.judged.push((code, n));
+    }
+
+    /// State what the check examined, held back until the build's own
+    /// findings are out: a count, zeroes included.
+    pub fn examined(&mut self, line: impl Into<String>) {
+        self.examined.push(line.into());
     }
 
     /// Raise a finding. Whether it stops the build is its code's kind's
@@ -1063,7 +1105,7 @@ pub struct Check {
     /// The check's id, unique on the bench.
     pub id: &'static str,
     /// The codes it can raise.
-    pub codes: &'static [DwCode],
+    pub codes: &'static [&'static str],
     /// The judgement.
     pub run: for<'r, 'f, 'c, 's> fn(&'r Reads<'f, 'c>, &mut Sink<'s>) -> Verdict,
 }
@@ -1079,6 +1121,7 @@ pub struct Checks<'s> {
     proving: BuildOutput,
     findings: Vec<Diagnostic>,
     late: Vec<Diagnostic>,
+    examined: Vec<String>,
     kept: Kept,
     intents: Intents,
     returning: bool,
@@ -1114,6 +1157,7 @@ impl Checks<'static> {
             proving: BTreeMap::new(),
             findings: Vec::new(),
             late: Vec::new(),
+            examined: Vec::new(),
             kept: BTreeMap::new(),
             intents: Intents::none(),
             returning: false,
@@ -1294,6 +1338,7 @@ impl<'s> Checks<'s> {
             proving: &mut self.proving,
             findings: &mut self.findings,
             late: &mut self.late,
+            examined: &mut self.examined,
             kept: Vec::new(),
             record: store.map(|_| (&reads.asked, Vec::new())),
             file_prints: store.map(|_| &mut self.file_prints),
@@ -1356,6 +1401,17 @@ impl<'s> Checks<'s> {
         }
         for (id, v) in kept {
             self.kept.insert(id, v);
+        }
+        let mut raised: Vec<&str> = self.findings[findings_at..]
+            .iter()
+            .chain(self.late[late_at..].iter())
+            .map(|d| d.code.as_str())
+            .collect();
+        if let Err(BuildFailure::Diagnostic { code, .. }) = &verdict {
+            raised.push(code.id());
+        }
+        for code in raised {
+            hold_to_listed(check, code);
         }
         // The phase log's per-check time (`DELVEC_PHASE_TIMING`); nothing
         // otherwise.
@@ -1420,6 +1476,11 @@ impl<'s> Checks<'s> {
     /// The intents the bench judges under.
     pub fn intents(&self) -> &Intents {
         &self.intents
+    }
+
+    /// The lines the checks stated they examined, in the order stated.
+    pub fn take_examined(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.examined)
     }
 
     /// The first fact of a trace whose fingerprint is not what it was, in the
@@ -1487,6 +1548,9 @@ impl<'s> Checks<'s> {
         reads: Reads<'f, '_>,
         short: &'f Shortfalls,
     ) -> Verdict {
+        for f in &short.0 {
+            hold_to_listed(check, f.code.id());
+        }
         if self.mode == Mode::Look {
             self.short_unrefused += short.len();
             let room = 3usize.saturating_sub(self.short_named.len());
@@ -1525,6 +1589,22 @@ impl<'s> Checks<'s> {
         findings.extend(late);
         (proving, findings)
     }
+}
+
+/// **A check raises only the codes it lists** (spec-0151 §5): a code raised by
+/// a check that does not list it is an engine defect, stopped where it is
+/// raised, naming both. The stop is the tests' and the gates' (a build of the
+/// debug profile); a creator's build never turns the book-keeping into an
+/// internal error.
+///
+/// # Panics
+/// In a build with debug assertions, when `check` does not list `code`.
+fn hold_to_listed(check: &Check, code: &str) {
+    debug_assert!(
+        check.codes.contains(&code),
+        "the check `{}` raised `{code}`, which it does not list in `codes` (spec-0151 §5)",
+        check.id
+    );
 }
 
 /// A kept value's id as the bench keys it: the `'static` name of the fact it
@@ -1673,6 +1753,76 @@ mod tests {
         PlayerTree::new().put("validation/a.json".to_string(), Vec::new());
     }
 
+    fn raises_an_unlisted_refusal(_: &Reads<'_, '_>, _: &mut Sink<'_>) -> Verdict {
+        Err(BuildFailure::Diagnostic {
+            code: crate::compiler::plan::DW_BUILD,
+            message: "x".to_string(),
+        })
+    }
+    fn raises_an_unlisted_finding(_: &Reads<'_, '_>, s: &mut Sink<'_>) -> Verdict {
+        s.warn(Diagnostic::new(
+            crate::compiler::plan::DW_BUILD,
+            "x",
+            "",
+            "x",
+        ));
+        Ok(())
+    }
+    static UNLISTED_REFUSAL: Check = Check {
+        id: "unlisted-refusal",
+        codes: &[],
+        run: raises_an_unlisted_refusal,
+    };
+    static UNLISTED_FINDING: Check = Check {
+        id: "unlisted-finding",
+        codes: &[],
+        run: raises_an_unlisted_finding,
+    };
+    static UNLISTED: &[&Check] = &[&UNLISTED_REFUSAL, &UNLISTED_FINDING];
+
+    /// A check raises only the codes it lists (spec-0151 §5): a refusal …
+    #[test]
+    #[should_panic(expected = "which it does not list")]
+    fn a_refusal_a_check_does_not_list_is_stopped() {
+        let mut bench = Checks::new(Mode::Proven, UNLISTED);
+        let _ = bench.run(&UNLISTED_REFUSAL, Reads::new());
+    }
+
+    /// … and a finding.
+    #[test]
+    #[should_panic(expected = "which it does not list")]
+    fn a_finding_a_check_does_not_list_is_stopped() {
+        let mut bench = Checks::new(Mode::Proven, UNLISTED);
+        let _ = bench.run(&UNLISTED_FINDING, Reads::new());
+    }
+
+    /// A shortfall is refused by a check that lists its code.
+    #[test]
+    #[should_panic(expected = "which it does not list")]
+    fn a_shortfall_a_check_does_not_list_is_stopped() {
+        let mut bench = Checks::new(Mode::Look, UNLISTED);
+        let mut short = Shortfalls::none();
+        short.push(Failure::new(
+            crate::compiler::nav::DW_CHECKPOINT_UNSTANDABLE,
+            "x",
+        ));
+        let _ = bench.refuse_short(&UNLISTED_REFUSAL, Reads::new(), &short);
+    }
+
+    /// A shortfall is never of the validity kind: that is underivable.
+    #[test]
+    #[should_panic(expected = "records no shortfall under one")]
+    fn a_shortfall_under_a_validity_code_is_stopped() {
+        Shortfalls::none().push(Failure::new(crate::compiler::plan::DW_BUILD, "x"));
+    }
+
+    /// Only a code of `UNDERIVABLE` stops a derivation.
+    #[test]
+    #[should_panic(expected = "not in `check::UNDERIVABLE`")]
+    fn an_underivable_outside_the_list_is_stopped() {
+        let _ = Underivable::held_to(&[], crate::compiler::plan::DW_NO_ENTRY_ANCHOR, "x");
+    }
+
     #[test]
     #[should_panic(expected = "not of the validity kind")]
     fn an_underivable_takes_a_validity_code_alone() {
@@ -1750,7 +1900,7 @@ mod tests {
     };
     static TWO: Check = Check {
         id: "two",
-        codes: &[crate::compiler::plan::DW_BUILD],
+        codes: &["DW0300"],
         run: judge_two,
     };
     static STRAY: Check = Check {
@@ -1758,10 +1908,10 @@ mod tests {
         codes: &[],
         run: writes_a_player_path,
     };
-    static REGISTRY: &[&Check] = &[&ONE, &TWO, &STRAY];
+    static REGISTRY: &[&Check] = &[&ONE, &TWO, &STRAY, &SHORT];
     static SHORT: Check = Check {
         id: "short",
-        codes: &[],
+        codes: &["DW0300"],
         run: refuse_shortfalls,
     };
     static REFUSING: &[&Check] = &[&SHORT];
@@ -1792,7 +1942,7 @@ mod tests {
             "one seat short. More words",
         )]);
         bench
-            .refuse_short(&STRAY, Reads::new(), &short)
+            .refuse_short(&SHORT, Reads::new(), &short)
             .expect("a look build refuses no shortfall");
         assert_eq!(bench.counts(), (0, 3));
         assert!(bench.look_line().contains("1 shortfall(s) left unrefused"));
@@ -1832,10 +1982,12 @@ mod tests {
         let mut proving = BuildOutput::new();
         let mut findings = Vec::new();
         let mut late = Vec::new();
+        let mut examined = Vec::new();
         let mut sink = Sink {
             proving: &mut proving,
             findings: &mut findings,
             late: &mut late,
+            examined: &mut examined,
             kept: Vec::new(),
             record: None,
             file_prints: None,

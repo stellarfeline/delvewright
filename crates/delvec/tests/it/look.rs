@@ -313,9 +313,12 @@ const SHORTFALL_FIXTURES: &[(&str, &str, &str)] = &[
     ("build/dispense", "DW1166", "a-dispenser-facing-a-wall"),
     ("build/dispense", "DW1167", "a-dispense-with-no-dispenser"),
     ("build/holder-census", "DW1037", "a-stand-on-air"),
-    ("build/solid-bodies", "DW1149", "a-ghast-made-in-the-works"),
     ("world/pulses", "DW0994", "a-beat-in-solid-rock"),
 ];
+
+/// A derivation that cannot derive (spec-0151 §3), `(the code, the committed
+/// probe that has one)`: stopped in every mode.
+const UNDERIVABLE_FIXTURE: (&str, &str) = ("DW1149", "a-ghast-made-in-the-works");
 
 /// **Criteria 5 and 6 over the gallery's refusal probes**: every probe under
 /// `gallery/probes/` — the primary plus one declared edit the engine must
@@ -420,6 +423,26 @@ fn no_look_build_of_a_gallery_probe_ends_in_an_internal_error() {
         let _ = std::fs::remove_dir_all(&out);
         bound.push(format!("{derivation} ({code})"));
     }
+    // A solid body whose reach nothing bounds is underivable (`DW1149`): the
+    // proven build and the look build stop with the same code, the look build
+    // writing no tree.
+    let campaign = points.join(UNDERIVABLE_FIXTURE.1);
+    let out = scratch.join("underivable-out");
+    for look in [false, true] {
+        let o = build(&campaign, &prefabs, &out, look);
+        let log = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert!(
+            matches!(o.status.code(), Some(1..=3))
+                && log.contains(&format!("{} [error]", UNDERIVABLE_FIXTURE.0)),
+            "{} (look: {look}): the build did not stop with the code ({:?}):\n{log}",
+            UNDERIVABLE_FIXTURE.0,
+            o.status.code()
+        );
+    }
+    assert!(
+        !out.join("manifest.json").exists(),
+        "an underivable input writes no tree"
+    );
     let derivations: BTreeMap<&str, ()> = SHORTFALL_FIXTURES
         .iter()
         .map(|(d, _, _)| (*d, ()))

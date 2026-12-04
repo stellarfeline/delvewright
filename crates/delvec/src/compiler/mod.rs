@@ -34,6 +34,7 @@
 //! - [`cast`]: the NPC scene ledger (`DW0460`–`DW0467`).
 //! - [`cellset`]: copy-on-write cell sets and maps for the nav model, a bitset when dense, and a flood's visited set.
 //! - [`chain`]: a tick's command chain stays under the game's limit, and one-shot work is split across ticks (`DW0984`).
+//! - [`check`]: the bench every judgement of a build runs on, the player tree and the proving tree, and the types that keep what a check yields away from what emission writes.
 //! - [`claims`]: a prefab document says nothing its own bytes deny — every byte-asserting key of the document, one rule (`DW0888`).
 //! - [`clearance`]: the body-vs-block proof — no body occupies the same space as block geometry (`DW0450`/`DW0451`).
 //! - [`click`]: what a click meets first — a use or a blow aimed from an eye at a block, an area, a body or a box the engine stands, answered by one question every consumer asks (spec-0147 §5.3).

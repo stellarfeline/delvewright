@@ -325,7 +325,7 @@ fn a_tile_that_is_not_the_size_its_manifest_declares_is_dw0803() {
     // than reporting a clean pass over an empty comparison.
     let unbound = emit::check_template_extents(&plan, &BTreeMap::new()).unwrap();
     assert_eq!((unbound.placed, unbound.checked), (2, 0));
-    assert_eq!(unbound.finding().unwrap().code, "DW0803");
+    assert_eq!(unbound.finding().unwrap().code, "DW1194");
 }
 
 /// `DW0803` is bound to **both** entry points a stale tile can arrive through,
