@@ -345,16 +345,47 @@ def prime_store(delvec: Path, prefabs: Path, tmp: Path, cache: Path | None) -> P
     held = sorted(store.glob("*.proof")) if store.is_dir() else []
     if not held:
         die(f"the primary's cold build left no proof in `{store}`: a store nobody wrote")
-    print(f"primary store: {len(held)} proof file(s) from the primary's cold build, read by every probe build.")
     return store
 
 
-def seed_store(store: Path | None, campaign: Path) -> None:
+class PrimaryStore:
+    """The primary's store, built on a thread of its own while the probes run.
+
+    A probe that `validate` or `detail` refuses needs no store, so those run
+    beside the primary's build; a probe that reaches `delvec build` waits for
+    it (`get`). A refusal the build raised is raised again to every caller.
+    """
+
+    def __init__(self, delvec: Path, prefabs: Path, tmp: Path, cache: Path | None):
+        import threading
+
+        self._store: Path | None = None
+        self._error: BaseException | None = None
+
+        def build() -> None:
+            try:
+                self._store = prime_store(delvec, prefabs, tmp, cache)
+            except BaseException as e:  # noqa: BLE001 — handed to every caller
+                self._error = e
+
+        self._thread = threading.Thread(target=build, name="primary-store", daemon=True)
+        self._thread.start()
+
+    def get(self) -> Path | None:
+        self._thread.join()
+        if self._error is not None:
+            raise self._error
+        return self._store
+
+
+def seed_store(store: "Path | PrimaryStore | None", campaign: Path) -> None:
     """Link the primary's store into a probe's campaign (`<campaign>/.out/proofs/`).
 
     Hard links: a build replaces a store file by writing a new one and renaming
     it over the old, so a probe's build never writes into the primary's files.
     """
+    if isinstance(store, PrimaryStore):
+        store = store.get()
     if store is None:
         return
     dest = campaign / ".out" / "proofs"
@@ -378,7 +409,7 @@ def run_probe(
     prefabs: Path,
     cache: Path | None = None,
     code: str | None = None,
-    store: Path | None = None,
+    store: "Path | PrimaryStore | None" = None,
 ) -> tuple[int, list[str], str]:
     """Put a probe through the engine and report how it was refused.
 
@@ -972,7 +1003,7 @@ def main() -> int:
                 held = (said.getvalue(), e.code)
                 break
         cache = tmp / "reach-cache"
-        store = prime_store(delvec, prefabs, tmp, cache) if prepared else None
+        store = PrimaryStore(delvec, prefabs, tmp, cache) if prepared else None
         runs = parallel.ordered(
             lambda p: run_probe(delvec, p["dest"], prefabs, cache, p["code"], store), prepared
         )
@@ -1012,6 +1043,13 @@ def main() -> int:
                         "own": p["own"],
                         "digest": probe_digest(probes_dir / name),
                     }
+                )
+        if store is not None:
+            primary = store.get()
+            if primary is not None:
+                print(
+                    f"primary store: {len(list(primary.glob('*.proof')))} proof file(s) from the "
+                    "primary's cold build, read by every probe build."
                 )
         if held is not None:
             sys.stderr.write(held[0])
