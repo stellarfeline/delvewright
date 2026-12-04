@@ -490,3 +490,368 @@ fn a_gathered_stance_agrees_with_the_click_question() {
          {asked} stance(s) asked"
     );
 }
+
+/// A pressed block of one of the states the face rule reads, standing in a
+/// cell of the hall: a bell (faces and a height), a lever, a button.
+fn a_pressed(g: &mut Lcg, solid: &mut BTreeSet<[i32; 3]>) -> Target {
+    let states = [
+        "minecraft:bell[attachment=floor,facing=north]",
+        "minecraft:bell[attachment=single_wall,facing=east]",
+        "minecraft:bell[attachment=ceiling,facing=south]",
+        "minecraft:lever[face=floor,facing=north,powered=false]",
+        "minecraft:oak_button[face=wall,facing=south,powered=false]",
+    ];
+    let cell = [g.below(8) + 2, 65 + g.below(2), g.below(8) + 2];
+    solid.remove(&cell);
+    Target::pressed(cell, states[g.below(states.len() as u64) as usize])
+}
+
+/// **Every press reader agrees with the click question** (`DW0426`): the
+/// presses a path's proofs read — the route proof's keep-out stance and seat
+/// act, a link's stand and press cells, the waypoint export's and the
+/// checkpoint's "can the party make it from here", the export's own press —
+/// all ask [`click::PressReach`] over [`click::PressTargets`]; it is held
+/// here to `click::meets` over [`click::scene_at`], cell by cell, from a foot
+/// and from a seat, with a body standing in the way in half the cases. A
+/// link's press cells ([`nav::press_cells_outside`]) and a `when` row's use
+/// stance ([`nav::entry_use_stance`]) are held to the same answer.
+#[test]
+fn a_press_reach_agrees_with_the_click_question() {
+    use std::collections::BTreeMap;
+    let mut g = Lcg(0x5eed_0426_0002);
+    let (mut asked, mut met) = (0usize, 0usize);
+    for case in 0..CASES {
+        let mut solid = cells(&mut g);
+        let pressed = a_pressed(&mut g, &mut solid);
+        let w = World::from_solid_cells(solid);
+        let walk = w.walk_region(&[[0, 65, 0], [11, 65, 11], [6, 65, 6]]);
+        let body = entity(a_box(&mut g));
+        // Half the cases stand a body in the hall that may take a click.
+        let standing = if case % 2 == 0 {
+            vec![Target::of(
+                Thing::Body("body/other".to_string()),
+                a_box(&mut g),
+            )]
+        } else {
+            Vec::new()
+        };
+        let aims: Vec<click::PressAim> = vec![
+            (body.clone(), None, Input::Use),
+            (pressed.clone(), None, Input::Use),
+            (body.clone(), None, Input::Strike),
+        ];
+        let links: BTreeMap<String, click::PressAim> = [("trigger/t".to_string(), aims[0].clone())]
+            .into_iter()
+            .collect();
+        let presses = click::PressTargets::from_parts(
+            standing.clone(),
+            aims.iter().cloned().map(Some).collect(),
+            links,
+        );
+        let reach = presses.reach(&w);
+        let scene = click::scene_at(&w, &standing, None);
+        let steps: Vec<delvec::compiler::plan::Step> = Vec::new();
+        for c in &walk {
+            if !w.is_standable(*c) {
+                continue;
+            }
+            for (i, (t, _, input)) in aims.iter().enumerate() {
+                asked += 1;
+                let want = click::meets(&scene, Eye::Foot(*c), t, *input).meets();
+                met += usize::from(want);
+                assert_eq!(reach.makes(i, *c), Some(want), "makes {i} at {c:?}");
+                assert_eq!(
+                    reach.completes_from(&steps, i, *c),
+                    want,
+                    "completes_from {i} at {c:?}"
+                );
+                let seat = [
+                    f64::from(c[0]) + g.unit(),
+                    f64::from(c[1]) + 0.6,
+                    f64::from(c[2]) + g.unit(),
+                ];
+                assert_eq!(
+                    reach.makes_from(i, Eye::At(seat)),
+                    Some(click::meets(&scene, Eye::At(seat), t, *input).meets()),
+                    "makes_from {i} at {seat:?}"
+                );
+            }
+            assert_eq!(
+                reach.makes_link("trigger/t", *c),
+                Some(click::meets(&scene, Eye::Foot(*c), &body, Input::Use).meets()),
+                "makes_link at {c:?}"
+            );
+        }
+        // A link over the hall's west half, its body the press above.
+        let link = delvec::compiler::link::LinkPlan {
+            unleaned: Vec::new(),
+            trigger_id: "trigger/t".to_string(),
+            on: "use",
+            anchor_id: Some("anchor/a".to_string()),
+            npc_id: None,
+            assembly_id: None,
+            range: None,
+            body: vec![body.bx.lo.map(|v| v.floor() as i32)],
+            path: "/content/triggers/0/effects/0".to_string(),
+            from_anchor: "anchor/deck".to_string(),
+            from: ([0, 65, 0], [5, 66, 11]),
+            from_area: "area/a".to_string(),
+            to_anchor: "anchor/landing".to_string(),
+            to_area: "area/a".to_string(),
+            to: [10, 65, 10],
+            tick: 0,
+            requires_flags: Vec::new(),
+            forbids_flags: Vec::new(),
+            requires_state: Vec::new(),
+            when_requires: Vec::new(),
+            when_forbids: Vec::new(),
+            writes: Vec::new(),
+            gathered_by: None,
+        };
+        let outside: BTreeSet<[i32; 3]> = nav::press_cells_outside(&w, &link, &walk, &presses)
+            .into_iter()
+            .collect();
+        let b = link.body[0];
+        for c in &walk {
+            let near = (0..3).all(|k| (c[k] - b[k]).abs() <= 5);
+            let want = near
+                && !link.contains(*c)
+                && w.is_standable(*c)
+                && click::meets(&scene, Eye::Foot(*c), &body, Input::Use).meets();
+            assert_eq!(outside.contains(c), want, "press_cells_outside at {c:?}");
+        }
+        // A `when` row's use on the pressed block.
+        let cell = pressed.bx.lo.map(|v| v.floor() as i32);
+        let state = pressed.pressed.as_ref().unwrap().state.clone();
+        assert_eq!(
+            nav::entry_use_stance(&w, &walk, cell, &state),
+            click::stance(&Scene::new(&w), &pressed, Input::Use, &walk, cell)
+                .ok()
+                .map(|s| s.stance),
+            "entry_use_stance for {state} at {cell:?}"
+        );
+    }
+    assert!(met > 0 && met < asked, "{met} of {asked}");
+    eprintln!("click agreement (press reach): {CASES} worlds, {asked} press(es) asked, {met} meet");
+}
+
+/// **Every site that asks the one press question is enumerated, and each is
+/// held by a case above** (`CLAUDE.md`, *one question, one implementation*).
+/// The sites are computed: every function of `crates/delvec/src` outside
+/// `compiler::click` and outside test code that names an entry point of the
+/// question — `click::meets`, `click::stance`, `click::reaches`, the press
+/// tables `PressTargets::new` / `from_parts`, `interaction_stances`,
+/// `stance_cells`, and a bare `meets(` / `stance(` where the file imports
+/// them from `click`. Each is mapped to the agreement case that holds it;
+/// red on a site the table lacks and on a row no site has.
+#[test]
+fn every_press_question_site_is_held_by_an_agreement_case() {
+    const TABLE: &[(&str, &str, &str)] = &[
+        ("compiler/bodies.rs", "reach_cells", "stances"),
+        ("compiler/emit/routes.rs", "prove_world", "press reach"),
+        ("compiler/entry.rs", "check", "face rule"),
+        ("compiler/holders.rs", "check_stance", "stances"),
+        ("compiler/nav/area.rs", "area_click", "area"),
+        (
+            "compiler/nav/checkpoint.rs",
+            "trigger_root_step",
+            "press reach",
+        ),
+        (
+            "compiler/nav/leave.rs",
+            "check_bodies_can_leave",
+            "press reach",
+        ),
+        ("compiler/nav/play.rs", "perform", "stances"),
+        ("compiler/nav/route/leg.rs", "eye_within", "stances"),
+        (
+            "compiler/nav/route/leg.rs",
+            "interaction_stances",
+            "stances",
+        ),
+        ("compiler/nav/route/leg.rs", "sees_body", "stances"),
+        (
+            "compiler/nav/route/mod.rs",
+            "check_branch_path",
+            "press reach",
+        ),
+        (
+            "compiler/nav/route/mod.rs",
+            "check_critical_path_bound",
+            "press reach",
+        ),
+        (
+            "compiler/nav/route/mod.rs",
+            "take_branch_links",
+            "press reach",
+        ),
+        ("compiler/nav/route/mod.rs", "take_links", "press reach"),
+        ("compiler/nav/shot.rs", "entry_use_stance", "press reach"),
+        ("compiler/nav/shot.rs", "gathered_stance", "gathered"),
+        ("compiler/nav/vehicle.rs", "eye_acts_on", "seat"),
+        ("compiler/plan/path/perform.rs", "mount", "stances"),
+        ("compiler/plan/path/perform.rs", "relocated", "press reach"),
+        ("compiler/plan/path/perform.rs", "resolve", "stances"),
+        ("compiler/plan/path/perform.rs", "rest_press", "face rule"),
+        ("compiler/plan/path/perform.rs", "restate", "face rule"),
+        ("compiler/waypoints.rs", "waypoints_json", "press reach"),
+    ];
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let found = press_question_sites(&src);
+    let table: BTreeSet<(String, String)> = TABLE
+        .iter()
+        .map(|(f, n, _)| (f.to_string(), n.to_string()))
+        .collect();
+    let missing: Vec<_> = found.difference(&table).collect();
+    let stale: Vec<_> = table.difference(&found).collect();
+    assert!(
+        missing.is_empty() && stale.is_empty(),
+        "sites asking the press question with no agreement case: {missing:?}; rows no site has: {stale:?}"
+    );
+    let cases: BTreeSet<&str> = TABLE.iter().map(|(_, _, c)| *c).collect();
+    eprintln!(
+        "press question sites: {} site(s) enumerated from the source, each held by one of {} case(s) ({})",
+        found.len(),
+        cases.len(),
+        cases.into_iter().collect::<Vec<_>>().join(", ")
+    );
+}
+
+/// The sites [`every_press_question_site_is_held_by_an_agreement_case`]
+/// enumerates, as `(path under src/, function)`.
+fn press_question_sites(src: &std::path::Path) -> BTreeSet<(String, String)> {
+    const TOKENS: &[&str] = &[
+        "click::meets(",
+        "click::stance(",
+        "click::reaches(",
+        "PressTargets::new(",
+        "PressTargets::from_parts(",
+        "interaction_stances(",
+        "stance_cells(",
+    ];
+    fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        entries.sort();
+        for p in entries {
+            if p.is_dir() {
+                files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    /// Whether `code` calls `name(` bare: not a path's tail, not a longer name.
+    fn bare(code: &str, name: &str) -> bool {
+        let pat = format!("{name}(");
+        code.match_indices(&pat).any(|(i, _)| {
+            i == 0 || {
+                let c = code[..i].chars().next_back().unwrap();
+                !(c.is_alphanumeric() || c == '_' || c == ':')
+            }
+        })
+    }
+    let mut all = Vec::new();
+    files(src, &mut all);
+    let mut out = BTreeSet::new();
+    for p in all {
+        let rel = p
+            .strip_prefix(src)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel == "compiler/click.rs" || rel.ends_with("/tests.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&p).unwrap();
+        // A file that imports `meets` or `stance` from the module calls it bare.
+        let imports_bare = text
+            .match_indices("use crate::compiler::click::{")
+            .any(|(i, m)| {
+                let rest = &text[i + m.len()..];
+                let list = &rest[..rest.find('}').unwrap_or(rest.len())];
+                list.split(|c: char| c == ',' || c.is_whitespace())
+                    .any(|w| w == "meets" || w == "stance")
+            });
+        let mut stack: Vec<(String, i32)> = Vec::new();
+        let mut depth = 0i32;
+        let mut pending: Option<String> = None;
+        let mut test_pending = false;
+        let mut skip: Option<i32> = None;
+        for line in text.lines() {
+            let code = line.split("//").next().unwrap_or("");
+            // Strings carry braces of their own: drop them.
+            let mut clean = String::new();
+            let mut in_str = false;
+            let mut esc = false;
+            for ch in code.chars() {
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if ch == '\\' {
+                        esc = true;
+                    } else if ch == '"' {
+                        in_str = false;
+                    }
+                    continue;
+                }
+                if ch == '"' {
+                    in_str = true;
+                    continue;
+                }
+                clean.push(ch);
+            }
+            if clean.trim_start().starts_with("#[cfg(test)]") {
+                test_pending = true;
+            }
+            if let Some(i) = clean.find("fn ")
+                && (i == 0 || !clean[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+                && !clean.trim_end().ends_with(';')
+            {
+                let name: String = clean[i + 3..]
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                if !name.is_empty() {
+                    pending = Some(name);
+                }
+            }
+            for ch in clean.chars() {
+                if ch == '{' {
+                    depth += 1;
+                    if let Some(n) = pending.take() {
+                        stack.push((n, depth));
+                    }
+                    if test_pending && skip.is_none() {
+                        skip = Some(depth);
+                    }
+                    test_pending = false;
+                } else if ch == '}' {
+                    if stack.last().is_some_and(|(_, d)| *d == depth) {
+                        stack.pop();
+                    }
+                    if skip == Some(depth) {
+                        skip = None;
+                    }
+                    depth -= 1;
+                }
+            }
+            if skip.is_some() {
+                continue;
+            }
+            let Some((name, _)) = stack.last() else {
+                continue;
+            };
+            let hit = TOKENS.iter().any(|t| clean.contains(t))
+                || (imports_bare
+                    && !clean.contains("fn ")
+                    && (bare(&clean, "meets") || bare(&clean, "stance")));
+            if hit {
+                out.insert((rel.clone(), name.clone()));
+            }
+        }
+    }
+    out
+}

@@ -714,7 +714,10 @@ pub fn check_critical_path_bound(
         &walked_critical_positions(plan),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
-        &Carries::of_plan(plan),
+        &Carries::of_plan(
+            plan,
+            &crate::compiler::click::PressTargets::new(plan, &plan.critical_path),
+        ),
     );
     (b, r.map(|_| ()))
 }
@@ -734,7 +737,10 @@ pub fn take_links(plan: &Plan, world: &World) -> Result<crate::compiler::plan::L
         &walked_critical_positions(plan),
         &plan.region_events,
         &|g, s| plan.gate_fired_before(g, s),
-        &Carries::of_plan(plan),
+        &Carries::of_plan(
+            plan,
+            &crate::compiler::click::PressTargets::new(plan, &plan.critical_path),
+        ),
     )
     .1
 }
@@ -812,6 +818,7 @@ pub fn take_branch_links(
             declared: &plan.declared_rides,
             aboard: &plan.rides_aboard,
             courses: &plan.declared_courses,
+            presses: &crate::compiler::click::PressTargets::new(plan, &cp.steps),
         },
     )
     .1
@@ -1255,6 +1262,7 @@ pub fn check_branch_path(
             declared: &plan.declared_rides,
             aboard: &plan.rides_aboard,
             courses: &plan.declared_courses,
+            presses: &crate::compiler::click::PressTargets::new(plan, &cp.steps),
         },
     )
     .1

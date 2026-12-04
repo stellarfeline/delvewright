@@ -224,6 +224,10 @@ pub(crate) struct Carries<'p> {
     /// objective id → the checkpoints' boxes, in the order passed.
     pub(in crate::compiler::nav) courses:
         &'p BTreeMap<String, Vec<crate::compiler::nav::race::CellBox>>,
+    /// What the path's presses and the links' triggers are aimed at
+    /// ([`crate::compiler::click::PressTargets`], over `steps`): the one
+    /// click question every stance this proof chooses for a press asks.
+    pub(in crate::compiler::nav) presses: &'p crate::compiler::click::PressTargets,
 }
 
 /// The declared courses of a proof that carries none.
@@ -238,6 +242,11 @@ static NO_RIDES: BTreeMap<String, usize> = BTreeMap::new();
 #[cfg(test)]
 static NO_ABOARD: BTreeSet<String> = BTreeSet::new();
 
+/// The presses of a proof that carries none.
+#[cfg(test)]
+static NO_PRESSES: crate::compiler::click::PressTargets =
+    crate::compiler::click::PressTargets::empty();
+
 impl<'p> Carries<'p> {
     /// Nothing to be carried by: the walk proof alone.
     #[cfg(test)]
@@ -251,11 +260,16 @@ impl<'p> Carries<'p> {
             declared: &NO_RIDES,
             aboard: &NO_ABOARD,
             courses: &NO_COURSES,
+            presses: &NO_PRESSES,
         }
     }
 
-    /// The default path's carry record.
-    pub(in crate::compiler::nav) fn of_plan(plan: &'p Plan) -> Self {
+    /// The default path's carry record, its presses aimed by `presses`
+    /// (built over `plan.critical_path`).
+    pub(in crate::compiler::nav) fn of_plan(
+        plan: &'p Plan,
+        presses: &'p crate::compiler::click::PressTargets,
+    ) -> Self {
         Carries {
             links: &plan.links,
             gathers: &plan.gathers,
@@ -265,6 +279,7 @@ impl<'p> Carries<'p> {
             declared: &plan.declared_rides,
             aboard: &plan.rides_aboard,
             courses: &plan.declared_courses,
+            presses,
         }
     }
 
@@ -323,15 +338,19 @@ impl RouteBinding {
 }
 
 /// The cells of `l`'s volume a body can stand in and perform its trigger from
-/// (spec-0083 §3.2), in cell order: standable on `w`, and — for a click — an
-/// eye within a strike of the body's box ([`crate::compiler::strand::strikes`], the
-/// rule `DW0924` reads), or — for `approach` — within the trigger's range of
-/// its anchor.
+/// (spec-0083 §3.2), in cell order: standable on `w`, and — for a click — a
+/// cell from which the press of the link's trigger is made, the one click
+/// question ([`crate::compiler::click::PressReach::makes_link`], over
+/// `presses`; a click whose trigger the question aims at nothing is made
+/// from no cell), or — for `approach` — within the trigger's range of its
+/// anchor.
 pub(in crate::compiler::nav) fn stand_cells(
     w: &World,
     l: &crate::compiler::link::LinkPlan,
+    presses: &crate::compiler::click::PressTargets,
 ) -> Vec<[i32; 3]> {
     let (lo, hi) = l.from;
+    let reach = presses.reach(w);
     let mut out = Vec::new();
     for x in lo[0]..=hi[0] {
         for y in lo[1]..=hi[1] {
@@ -347,10 +366,7 @@ pub(in crate::compiler::nav) fn stand_cells(
                         let dz = f64::from(c[2]) + 0.5 - f64::from(b[2]);
                         (dx * dx + dy * dy + dz * dz).sqrt() <= f64::from(r)
                     }),
-                    None => l
-                        .body
-                        .iter()
-                        .any(|b| crate::compiler::strand::strikes(w, c, *b, 1.0, 1.0)),
+                    None => reach.makes_link(&l.trigger_id, c).unwrap_or(false),
                 };
                 if reaches {
                     out.push(c);
@@ -415,21 +431,19 @@ impl BodyBox {
 
 /// **The cells outside `l`'s volume a body can perform its trigger from**
 /// (spec-0092 §10): standable, in the walk region `reachable`, outside `from`,
-/// and reaching the trigger by the same rule [`stand_cells`] reads — an eye
-/// within `reach` of the body's box (`body` of each body cell) for a click, and
-/// in sight of it ([`sees_body`]), the trigger's range for an `approach` — in
-/// cell order. Searched within five cells of each body cell, which holds every
-/// cell a strike or an approach of five reaches from. The link's callers pass
-/// the `1 x 2` interaction body ([`BodyBox::interaction`]) and
-/// [`crate::compiler::crosshair::INTERACTION_REACH`].
+/// and making the trigger by the same rule [`stand_cells`] reads — the click
+/// question on the link's trigger for a click
+/// ([`crate::compiler::click::PressReach::makes_link`]), the trigger's range
+/// for an `approach` — in cell order. Searched within five cells of each body
+/// cell, which holds every cell a click or an approach of five reaches from.
 pub fn press_cells_outside(
     w: &World,
     l: &crate::compiler::link::LinkPlan,
     reachable: &BTreeSet<[i32; 3]>,
-    body: fn([i32; 3]) -> BodyBox,
-    reach: f64,
+    presses: &crate::compiler::click::PressTargets,
 ) -> Vec<[i32; 3]> {
     let span = 5 + l.range.map_or(0, |r| r as i32);
+    let reach = presses.reach(w);
     let mut out: BTreeSet<[i32; 3]> = BTreeSet::new();
     for b in &l.body {
         for x in b[0] - span..=b[0] + span {
@@ -446,10 +460,7 @@ pub fn press_cells_outside(
                             let dz = f64::from(c[2]) + 0.5 - f64::from(b[2]);
                             (dx * dx + dy * dy + dz * dz).sqrt() <= f64::from(r)
                         }
-                        None => {
-                            let bx = body(*b);
-                            eye_within(w, c, &bx, reach)
-                        }
+                        None => reach.makes_link(&l.trigger_id, c).unwrap_or(false),
                     };
                     if presses {
                         out.insert(c);
@@ -633,7 +644,7 @@ fn decompose(
         let Some(l) = carries.links.get(li) else {
             continue;
         };
-        let cands = stand_cells(leg, l);
+        let cands = stand_cells(leg, l, carries.presses);
         if cands.is_empty() {
             faults.push((
                 li,
@@ -811,21 +822,32 @@ fn ride_leg(
     // The act the leg ends in, where a rider can do it from the seat: asked
     // of a medium cell by the rider's eye there (spec-0135 §5). A ride that
     // only carries the party off its vehicle (`RideOn::Leave`) acts nowhere.
+    // A press (an `interact`, a click trigger, a `collect` got by a use on a
+    // body) is made from the seat where the one click question meets its
+    // target from the rider's eye; any other act by its own box and reach.
+    let press = carries.presses.reach(leg);
+    let pressed = !matches!(on, RideOn::Leave(_)) && carries.presses.step(end.src_step).is_some();
     let target = match on {
         RideOn::Leave(_) => None,
+        _ if pressed => None,
         RideOn::Foot(_) | RideOn::Aboard(_) => carries
             .steps
             .get(end.src_step)
             .and_then(|s| seat_target(leg, s)),
     };
+    let has_act = pressed || target.is_some();
     let acts_on = |w: &crate::compiler::nav::vehicle::VehiclePlan, m: [i32; 3]| {
-        target.is_some_and(|(body, reach)| {
-            w.rider_eye(leg, m)
-                .is_some_and(|eye| eye_acts_on(leg, eye, &body, reach))
-        })
+        let Some(eye) = w.rider_eye(leg, m) else {
+            return false;
+        };
+        if pressed {
+            return press.makes_from(end.src_step, crate::compiler::click::Eye::At(eye))
+                == Some(true);
+        }
+        target.is_some_and(|(body, reach)| eye_acts_on(leg, eye, &body, reach))
     };
     let acts = |m: [i32; 3]| acts_on(v, m);
-    let seat_act: Option<&dyn Fn([i32; 3]) -> bool> = target.is_some().then_some(&acts as _);
+    let seat_act: Option<&dyn Fn([i32; 3]) -> bool> = has_act.then_some(&acts as _);
     let start = match on {
         RideOn::Foot(_) => RideFrom::Foot(from.pos),
         RideOn::Aboard(_) | RideOn::Leave(_) => RideFrom::Aboard(from.pos),
@@ -861,7 +883,7 @@ fn ride_leg(
             from.pos,
             &walks,
             end.pos,
-            target.is_some().then_some(&acts_on as _),
+            has_act.then_some(&acts_on as _),
         ),
     };
     Ok((ride, seats))
@@ -882,9 +904,11 @@ enum RideOn<'a> {
 
 /// **What a leg's act is done on, where a rider can do it from the seat**
 /// (spec-0135 §5): the box the act is aimed at and the reach it is judged at.
-/// A container a `collect` opens, and a lever or a button an `interact`
-/// presses, are a block used at the block reach; an `interact`'s hitbox and
-/// a `talk-to`'s NPC are a body clicked at the entity reach. Every other act
+/// A container a `collect` opens is a block used at the block reach; a
+/// `talk-to`'s NPC is a body clicked at the entity reach. A press — an
+/// `interact`, a click trigger, a `collect` got by a use on a body — is no
+/// box of this table: the one click question answers it from the rider's
+/// eye ([`crate::compiler::click::PressReach::makes_from`]). Every other act
 /// is done on foot: a fight takes the body where the fight goes, a drop is
 /// picked up off the floor, a gathered item (DSL v0.81) is got standing at
 /// its anchor, a frame or a stand is taken from the stance its
@@ -901,29 +925,7 @@ fn seat_target(world: &World, step: &Step) -> Option<(BodyBox, f64)> {
         } if !world.holder_stances.contains_key(pos) => {
             Some((BodyBox::block(*pos), BLOCK_INTERACTION_REACH))
         }
-        Step::Interact {
-            area: Some((lo, hi)),
-            ..
-        } => Some((
-            BodyBox {
-                lo: lo.map(f64::from),
-                hi: [
-                    f64::from(hi[0]) + 1.0,
-                    f64::from(hi[1]) + 1.0,
-                    f64::from(hi[2]) + 1.0,
-                ],
-            },
-            INTERACTION_REACH,
-        )),
-        Step::Interact {
-            pos,
-            block: Some(_),
-            ..
-        } => Some((BodyBox::block(*pos), BLOCK_INTERACTION_REACH)),
-        Step::Interact {
-            pos, block: None, ..
-        }
-        | Step::TalkTo { pos, .. } => Some((BodyBox::interaction(*pos), INTERACTION_REACH)),
+        Step::TalkTo { pos, .. } => Some((BodyBox::interaction(*pos), INTERACTION_REACH)),
         _ => None,
     }
 }
@@ -1030,7 +1032,7 @@ fn performed_link(
         if &l.trigger_id != trigger_id {
             continue;
         }
-        let cands = stand_cells(leg, l);
+        let cands = stand_cells(leg, l, carries.presses);
         let Some(stand) = nearest_stand(leg, from, &cands) else {
             continue;
         };
@@ -1065,9 +1067,10 @@ fn performed_link(
 ///
 /// A candidate is a cell a body stands in on this leg's world — which already
 /// keeps it outside every volume by the selector's hitbox rule
-/// ([`World::standable_fp`]) — from which the step completes
-/// ([`Step::completes_from`]), with the target in sight for a press or a click
-/// ([`sees_body`] over the block or the interaction body), that no body on the path stands in (an NPC's
+/// ([`World::standable_fp`]) — from which the step completes: a click by the
+/// one click question ([`crate::compiler::click::PressReach`], which holds the
+/// sight), anything else by [`Step::completes_from`] with the target in sight
+/// ([`sees_body`]) — that no body on the path stands in (an NPC's
 /// station, the target itself), and that the leg's start walks to. The one
 /// nearest the target wins, then the shorter walk, then cell order (ADR-0006).
 /// A trigger that already has its stand (a link, or a stance this proof chose
@@ -1129,6 +1132,7 @@ fn keep_out_stance(
         // its own words.
         return Ok(None);
     };
+    let presses = carries.presses.reach(leg);
     // The cells a body stands in on this path — every NPC's station a
     // `talk-to` walks to, and the trigger's own target. The world model holds
     // no entity, and a stance on one is a cell the party cannot get into.
@@ -1146,11 +1150,17 @@ fn keep_out_stance(
         for y in pos[1] - r..=pos[1] + r {
             for z in pos[2] - r..=pos[2] + r {
                 let c = [x, y, z];
-                if !leg.is_standable(c) || !s.completes_from(c) || bodies.contains(&c) {
+                if !leg.is_standable(c)
+                    || !presses.completes_from(carries.steps, step, c)
+                    || bodies.contains(&c)
+                {
                     continue;
                 }
+                // A click's sight is the click question's own; a shot keeps
+                // the line its own proof reads.
                 let seen = match *on {
                     "approach" | "step" => true,
+                    _ if presses.makes(step, c).is_some() => true,
                     _ if block.is_some() => sees_body(leg, c, &BodyBox::block(*pos)),
                     _ => sees_body(leg, c, &BodyBox::interaction(*pos)),
                 };

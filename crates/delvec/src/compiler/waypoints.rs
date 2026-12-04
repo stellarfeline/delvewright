@@ -112,6 +112,8 @@ pub(crate) fn check_despawns(
 
 pub fn waypoints_json(
     plan: &Plan,
+    world: &crate::compiler::nav::World,
+    steps: &[crate::compiler::plan::Step],
     routes: &[LegRoute],
     listening: &crate::compiler::sculk::Listening,
     free: &[(crate::compiler::plan::FreeBodyKey, Vec<bool>)],
@@ -124,6 +126,9 @@ pub fn waypoints_json(
         .iter()
         .map(|g| normalized_region(g.gate_region))
         .collect();
+    // What the path's presses are aimed at: whether a cell finishes a press
+    // step is the click question's answer, in the leg's own world.
+    let presses = crate::compiler::click::PressTargets::new(plan, steps);
     let legs: Vec<Value> = routes
         .iter()
         .enumerate()
@@ -253,11 +258,9 @@ pub fn waypoints_json(
             // Only the cells the party must walk carry a prediction: a cell it
             // may stop in, having finished the step the leg starts from or able
             // to finish the one it walks to, is one the walk may never step on.
-            let step_done = |i: usize, c: [i32; 3]| {
-                plan.critical_path
-                    .get(i)
-                    .is_some_and(|s| s.completes_from(c))
-            };
+            let leg_world = leg.proven_world(world);
+            let reach = presses.reach(leg_world.as_ref().unwrap_or(world));
+            let step_done = |i: usize, c: [i32; 3]| reach.completes_from(steps, i, c);
             let walked = crate::compiler::sculk::must_walk(
                 &leg.cells,
                 |c| step_done(leg.from_step, c),

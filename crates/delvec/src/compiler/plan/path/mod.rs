@@ -429,15 +429,19 @@ impl Step {
     }
 
     /// **Whether a body standing in `cell` can complete this step** without
-    /// walking further: inside a `reach`'s completion volume; within interaction
-    /// reach of the NPC, the hitbox or the struck body for a talk, an interact or
-    /// a click trigger ([`crate::compiler::crosshair::INTERACTION_REACH`]), or of
-    /// the block a lever, button or chest is used on
-    /// ([`crate::compiler::crosshair::BLOCK_INTERACTION_REACH`]); within an
+    /// walking further, for a step that is no press: inside a `reach`'s
+    /// completion volume; within interaction reach of the NPC for a talk
+    /// ([`crate::compiler::crosshair::INTERACTION_REACH`]), or of a chest a
+    /// `collect` opens ([`crate::compiler::crosshair::BLOCK_INTERACTION_REACH`]);
+    /// within a gathered item's interaction reach of its anchor; within an
     /// `approach` trigger's range; within [`STEP_REACH`] of a plate. Measured
-    /// from the feet cell to the step's cell. `false` for a step whose party
-    /// ends wherever the act takes it — a fight, a drop pickup, a loop — and for
-    /// the two path-frame steps: no cell is known to complete them.
+    /// from the feet cell to the step's cell. A press — an `interact`, a
+    /// click trigger, a `collect` got by a use on a body — is answered by the
+    /// click question alone ([`crate::compiler::click::PressReach`], which
+    /// every reader asks): here an `interact` and a click trigger complete
+    /// from nowhere. `false` for a step whose party ends wherever the act
+    /// takes it — a fight, a drop pickup, a loop — and for the two path-frame
+    /// steps: no cell is known to complete them.
     pub fn completes_from(&self, cell: [i32; 3]) -> bool {
         use crate::compiler::crosshair::{BLOCK_INTERACTION_REACH, INTERACTION_REACH};
         let within = |pos: [i32; 3], r: f64| {
@@ -447,33 +451,7 @@ impl Step {
         match self {
             Step::Reach { completion, .. } => completion.contains_cell(cell),
             Step::TalkTo { pos, .. } => within(*pos, INTERACTION_REACH),
-            // An area is used from where a standing eye is within the entity
-            // reach of its box.
-            Step::Interact {
-                area: Some((lo, hi)),
-                ..
-            } => {
-                let eye = [
-                    f64::from(cell[0]) + 0.5,
-                    f64::from(cell[1]) + delvewright_dsl::metrics::PLAYER_EYE_HEIGHT,
-                    f64::from(cell[2]) + 0.5,
-                ];
-                let d2: f64 = (0..3)
-                    .map(|i| {
-                        let (a, b) = (f64::from(lo[i]), f64::from(hi[i]) + 1.0);
-                        (a - eye[i]).max(eye[i] - b).max(0.0).powi(2)
-                    })
-                    .sum();
-                d2 <= INTERACTION_REACH * INTERACTION_REACH
-            }
-            Step::Interact { pos, block, .. } => within(
-                *pos,
-                if block.is_some() {
-                    BLOCK_INTERACTION_REACH
-                } else {
-                    INTERACTION_REACH
-                },
-            ),
+            Step::Interact { .. } => false,
             Step::Collect {
                 pos,
                 dropped: None,
@@ -492,6 +470,12 @@ impl Step {
             } => match (*on, range) {
                 ("approach" | "use-item", Some(r)) => within(*pos, f64::from(*r)),
                 ("step", _) => within(*pos, STEP_REACH),
+                // A click: the click question's alone.
+                (
+                    "strike" | "use" | "strike-npc" | "strike-assembly" | "strike-actor"
+                    | "use-actor",
+                    _,
+                ) => false,
                 _ if block.is_some() => within(*pos, BLOCK_INTERACTION_REACH),
                 _ => within(*pos, INTERACTION_REACH),
             },

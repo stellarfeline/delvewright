@@ -580,7 +580,7 @@ pub fn entry_stances(
     for (step, key, e) in rows {
         let at = |w: &World, walk: &BTreeSet<[i32; 3]>| match e.input {
             PlayerInput::Shot => shot_stance_aimed(w, walk, e.cell, Aim::Face).map(|s| s.cell),
-            _ => entry_use_stance(w, walk, e.cell),
+            _ => entry_use_stance(w, walk, e.cell, &e.block),
         };
         if let Some(c) = domain.stance(plan, world, Some(step), at) {
             out.insert(key, c);
@@ -721,23 +721,26 @@ fn shot_trigger_stances(
     out
 }
 
-/// The stance a block at `cell` is used from: among `walk`, the cells whose
-/// eye reaches it within a block's interaction reach and sees it, nearest
-/// the block, ties by cell (ADR-0006).
+/// The stance a block at `cell` holding `block` is used from: among `walk`,
+/// the stance [`crate::compiler::click::stance`] finds for a use on it
+/// ([`crate::compiler::click::Target::pressed`], its outline and the faces
+/// the use takes effect on — the target the export's `when` row is aimed
+/// at), nearest the block, ties by cell (ADR-0006).
 pub fn entry_use_stance(
     world: &World,
     walk: &BTreeSet<[i32; 3]>,
     cell: [i32; 3],
+    block: &str,
 ) -> Option<[i32; 3]> {
-    let d2 = |c: &[i32; 3]| -> i64 { (0..3).map(|i| i64::from(c[i] - cell[i]).pow(2)).sum() };
-    super::stance_cells(
-        world,
-        &super::BodyBox::block(cell),
-        crate::compiler::crosshair::BLOCK_INTERACTION_REACH,
+    crate::compiler::click::stance(
+        &crate::compiler::click::Scene::new(world),
+        &crate::compiler::click::Target::pressed(cell, block),
+        crate::compiler::click::Input::Use,
         walk,
+        cell,
     )
-    .into_iter()
-    .min_by_key(|c| (d2(c), *c))
+    .ok()
+    .map(|c| c.stance)
 }
 
 /// **Where each `when` step with a place is waited on** (spec-0145 §5.2,

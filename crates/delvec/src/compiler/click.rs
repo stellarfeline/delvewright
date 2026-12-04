@@ -419,7 +419,13 @@ pub fn meets(scene: &Scene<'_>, eye: Eye, target: &Target, _input: Input) -> Ver
                 (f == face && dist(point, aim) < 1e-6 && t <= reach).then_some((aim, Some(t)))
             })
             .collect(),
-        None => aims(&target.bx).into_iter().map(|a| (a, None)).collect(),
+        None => match target.thing {
+            Thing::Area(lo, hi) => area_aims(lo, hi, e)
+                .into_iter()
+                .map(|a| (a, None))
+                .collect(),
+            _ => aims(&target.bx).into_iter().map(|a| (a, None)).collect(),
+        },
     };
     for (aim, at) in candidates {
         if !clear(world, e, eye.own(), &target.bx, aim) {
@@ -898,30 +904,7 @@ pub fn press_target(
     step: &crate::compiler::plan::Step,
 ) -> Option<(&'static str, Target, Option<String>)> {
     use crate::compiler::plan::Step;
-    use crate::compiler::pressable::{
-        Body, State, press_of_objective, press_of_trigger, trigger_body,
-    };
-    // The standing box that carries `tag`: a box of the engine's by its own
-    // tag, or the one press box whose summon carries it among its riders'.
-    let boxed = |tag: &str| {
-        let own = |g: &str| {
-            standing
-                .iter()
-                .find(|t| matches!(&t.thing, Thing::Box { tag: h, .. } if h == g))
-                .cloned()
-        };
-        own(tag).or_else(|| {
-            plan.presses()
-                .iter()
-                .find(|q| {
-                    own(&q.tag).is_some()
-                        && crate::compiler::pressable::box_tags(plan, q)
-                            .iter()
-                            .any(|t| t == tag)
-                })
-                .and_then(|q| own(&q.tag))
-        })
-    };
+    use crate::compiler::pressable::{State, press_of_objective};
     match step {
         Step::Interact {
             area: Some((lo, hi)),
@@ -936,50 +919,10 @@ pub fn press_target(
                     Some(p.tag.clone()),
                 ))
             } else {
-                boxed(&p.tag).map(|t| ("interact", t, None))
+                boxed(plan, standing, &p.tag).map(|t| ("interact", t, None))
             }
         }
-        Step::Trigger { trigger_id, .. } => {
-            let t = plan
-                .emitted_triggers_unlocalized()
-                .into_iter()
-                .find(|t| t.id.as_str() == trigger_id)?;
-            if !t.on.is_click() {
-                return None;
-            }
-            let kind = t.on.kind();
-            if let Some(n) = t.on.npc_target() {
-                return boxed(&format!(
-                    "dw_npc_{}",
-                    crate::compiler::plan::safe_local(n.as_str())
-                ))
-                .map(|b| (kind, b, None));
-            }
-            if let Some(a) = t.on.actor_target() {
-                return boxed(&crate::compiler::bodies::answer_box_tag(a.as_str()))
-                    .map(|b| (kind, b, None));
-            }
-            if let Some(a) = t.on.assembly_target() {
-                return boxed(&format!(
-                    "dw_asm_{}",
-                    crate::compiler::plan::safe_local(a.as_str())
-                ))
-                .map(|b| (kind, b, None));
-            }
-            match trigger_body(plan, &t) {
-                Body::Block { cell, block } => Some((
-                    kind,
-                    if kind.starts_with("strike") {
-                        Target::block(cell)
-                    } else {
-                        Target::pressed(cell, &block)
-                    },
-                    press_of_trigger(plan, trigger_id).map(|p| p.tag.clone()),
-                )),
-                Body::Rides { tag, .. } => boxed(&tag).map(|b| (kind, b, None)),
-                Body::Nothing => None,
-            }
-        }
+        Step::Trigger { trigger_id, .. } => trigger_target(plan, standing, trigger_id),
         Step::Collect {
             objective_id,
             gathered: true,
@@ -988,6 +931,247 @@ pub fn press_target(
         } => gathered_target(plan, standing, objective_id)
             .map(|(b, aside)| ("collect", b, Some(aside))),
         _ => None,
+    }
+}
+
+/// The standing box that carries `tag`: a box of the engine's by its own
+/// tag, or the one press box whose summon carries it among its riders'.
+fn boxed(plan: &crate::compiler::plan::Plan<'_>, standing: &[Target], tag: &str) -> Option<Target> {
+    let own = |g: &str| {
+        standing
+            .iter()
+            .find(|t| matches!(&t.thing, Thing::Box { tag: h, .. } if h == g))
+            .cloned()
+    };
+    own(tag).or_else(|| {
+        plan.presses()
+            .iter()
+            .find(|q| {
+                own(&q.tag).is_some()
+                    && crate::compiler::pressable::box_tags(plan, q)
+                        .iter()
+                        .any(|t| t == tag)
+            })
+            .and_then(|q| own(&q.tag))
+    })
+}
+
+/// **What a click trigger is aimed at** (the trigger arm of
+/// [`press_target`]): its kind, the thing the press proofs say takes it, and
+/// the tag of a box that stands aside while it is made. `None` for a trigger
+/// that is no click or whose body nothing resolves. Read by the export, the
+/// route proof's keep-out stance and a link's stand cells alike.
+pub fn trigger_target(
+    plan: &crate::compiler::plan::Plan<'_>,
+    standing: &[Target],
+    trigger_id: &str,
+) -> Option<(&'static str, Target, Option<String>)> {
+    use crate::compiler::pressable::{Body, press_of_trigger, trigger_body};
+    let t = plan
+        .emitted_triggers_unlocalized()
+        .into_iter()
+        .find(|t| t.id.as_str() == trigger_id)?;
+    if !t.on.is_click() {
+        return None;
+    }
+    let kind = t.on.kind();
+    if let Some(n) = t.on.npc_target() {
+        return boxed(
+            plan,
+            standing,
+            &format!("dw_npc_{}", crate::compiler::plan::safe_local(n.as_str())),
+        )
+        .map(|b| (kind, b, None));
+    }
+    if let Some(a) = t.on.actor_target() {
+        return boxed(
+            plan,
+            standing,
+            &crate::compiler::bodies::answer_box_tag(a.as_str()),
+        )
+        .map(|b| (kind, b, None));
+    }
+    if let Some(a) = t.on.assembly_target() {
+        return boxed(
+            plan,
+            standing,
+            &format!("dw_asm_{}", crate::compiler::plan::safe_local(a.as_str())),
+        )
+        .map(|b| (kind, b, None));
+    }
+    match trigger_body(plan, &t) {
+        Body::Block { cell, block } => Some((
+            kind,
+            if kind.starts_with("strike") {
+                Target::block(cell)
+            } else {
+                Target::pressed(cell, &block)
+            },
+            press_of_trigger(plan, trigger_id).map(|p| p.tag.clone()),
+        )),
+        Body::Rides { tag, .. } => boxed(plan, standing, &tag).map(|b| (kind, b, None)),
+        Body::Nothing => None,
+    }
+}
+
+/// The input a press of `kind` is: a blow for a strike, a use otherwise.
+pub fn input_of(kind: &str) -> Input {
+    if kind.starts_with("strike") {
+        Input::Strike
+    } else {
+        Input::Use
+    }
+}
+
+/// **The scene a press is made in at the marks**: the world with everything
+/// `standing` stands, the box `aside` set aside (an answer box while its
+/// window is open, a press's own box over a block that reports its own use).
+pub fn scene_at<'w>(world: &'w World, standing: &[Target], aside: Option<&str>) -> Scene<'w> {
+    let mut scene = Scene::new(world);
+    for t in standing {
+        if !matches!((&t.thing, aside), (Thing::Box { tag, .. }, Some(a)) if tag == a) {
+            scene.stand(t.thing.clone(), t.bx);
+        }
+    }
+    scene
+}
+
+/// One press as the click question aims it: the target, the box that steps
+/// aside while it is made, and the input.
+pub type PressAim = (Target, Option<String>, Input);
+
+/// **What a path's presses are aimed at** — each step [`press_target`]
+/// aims, and each link's trigger ([`trigger_target`]) — with everything the
+/// engine stands at its mark ([`standing`]). Built once; judged in a world by
+/// [`PressReach`].
+#[derive(Clone, Debug, Default)]
+pub struct PressTargets {
+    standing: Vec<Target>,
+    steps: Vec<Option<PressAim>>,
+    links: std::collections::BTreeMap<String, PressAim>,
+}
+
+impl PressTargets {
+    /// No press at all.
+    pub const fn empty() -> Self {
+        PressTargets {
+            standing: Vec::new(),
+            steps: Vec::new(),
+            links: std::collections::BTreeMap::new(),
+        }
+    }
+
+    /// Presses stated outright: what stands, each step's press, each link's
+    /// — a fixture's, where no plan holds them.
+    pub fn from_parts(
+        standing: Vec<Target>,
+        steps: Vec<Option<PressAim>>,
+        links: std::collections::BTreeMap<String, PressAim>,
+    ) -> Self {
+        PressTargets {
+            standing,
+            steps,
+            links,
+        }
+    }
+
+    /// The presses of `steps` and of every link `plan` declares.
+    pub fn new(
+        plan: &crate::compiler::plan::Plan<'_>,
+        steps: &[crate::compiler::plan::Step],
+    ) -> Self {
+        let standing = standing(plan);
+        let steps = steps
+            .iter()
+            .map(|s| press_target(plan, &standing, s).map(|(k, t, aside)| (t, aside, input_of(k))))
+            .collect();
+        let links = plan
+            .links
+            .iter()
+            .filter_map(|l| {
+                trigger_target(plan, &standing, &l.trigger_id)
+                    .map(|(k, t, aside)| (l.trigger_id.clone(), (t, aside, input_of(k))))
+            })
+            .collect();
+        PressTargets {
+            standing,
+            steps,
+            links,
+        }
+    }
+
+    /// Step `i`'s press, where it is one.
+    pub fn step(&self, i: usize) -> Option<&PressAim> {
+        self.steps.get(i)?.as_ref()
+    }
+
+    /// A link's press, by its trigger.
+    pub fn link(&self, trigger: &str) -> Option<&PressAim> {
+        self.links.get(trigger)
+    }
+
+    /// These presses judged in `world`.
+    pub fn reach<'a>(&'a self, world: &'a World) -> PressReach<'a> {
+        PressReach { world, t: self }
+    }
+}
+
+/// **Whether a body standing in a cell makes a press** — the one answer
+/// every reader of "can the party make this press from here" asks: a click
+/// from the cell's eye that [`meets`] the target first among everything the
+/// engine stands at its mark, the target's aside box set aside.
+#[derive(Clone, Copy)]
+pub struct PressReach<'a> {
+    world: &'a World,
+    t: &'a PressTargets,
+}
+
+impl<'a> PressReach<'a> {
+    /// Whether a body in `cell` makes `aimed`.
+    pub fn makes_aimed(&self, aimed: &PressAim, cell: [i32; 3]) -> bool {
+        let (t, aside, input) = aimed;
+        let scene = scene_at(self.world, &self.t.standing, aside.as_deref());
+        meets(&scene, Eye::Foot(cell), t, *input).meets()
+    }
+
+    /// Whether step `i` is a press the question aims.
+    pub fn is_press(&self, i: usize) -> bool {
+        self.t.step(i).is_some()
+    }
+
+    /// Whether a body in `cell` makes step `i`'s press: `None` for a step
+    /// that is no press.
+    pub fn makes(&self, i: usize, cell: [i32; 3]) -> Option<bool> {
+        self.t.step(i).map(|a| self.makes_aimed(a, cell))
+    }
+
+    /// Whether an eye at `eye` (a rider's, a seat's) makes step `i`'s
+    /// press: `None` for a step that is no press.
+    pub fn makes_from(&self, i: usize, eye: Eye) -> Option<bool> {
+        let (t, aside, input) = self.t.step(i)?;
+        let scene = scene_at(self.world, &self.t.standing, aside.as_deref());
+        Some(meets(&scene, eye, t, *input).meets())
+    }
+
+    /// Whether a body in `cell` makes the press of link `trigger`: `None`
+    /// for a link whose trigger is no click the question aims.
+    pub fn makes_link(&self, trigger: &str, cell: [i32; 3]) -> Option<bool> {
+        self.t.link(trigger).map(|a| self.makes_aimed(a, cell))
+    }
+
+    /// **Whether a body in `cell` completes step `i` of `steps` without
+    /// walking further**: the press's own answer ([`Self::makes`]) for a
+    /// press, else [`crate::compiler::plan::Step::completes_from`].
+    pub fn completes_from(
+        &self,
+        steps: &[crate::compiler::plan::Step],
+        i: usize,
+        cell: [i32; 3],
+    ) -> bool {
+        match self.makes(i, cell) {
+            Some(m) => m,
+            None => steps.get(i).is_some_and(|s| s.completes_from(cell)),
+        }
     }
 }
 
@@ -1118,12 +1302,7 @@ pub fn agreement(
             if sight.meets() {
                 a.sighted += 1;
             }
-            let mut full = Scene::new(w);
-            for t in &standing {
-                if !matches!((&t.thing, &aside), (Thing::Box { tag, .. }, Some(a)) if tag == a) {
-                    full.stand(t.thing.clone(), t.bx);
-                }
-            }
+            let full = scene_at(w, &standing, aside.as_deref());
             let v = meets(&full, Eye::Foot(cell), &target, Input::Use);
             if v.meets() {
                 a.first += 1;
@@ -1160,6 +1339,31 @@ fn gap(eye: [f64; 3], bx: &BodyBox) -> f64 {
         gap(eye[2], bx.lo[2], bx.hi[2]),
     ];
     (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+}
+
+/// The points of an area over `lo..=hi` a click is aimed at, in the order
+/// they are tried: each cell of its top face, nearest the eye first (ties in
+/// cell order), at that cell's own aims ([`aims`]) — a use lands on the tile
+/// it enters wherever on the face it is aimed, so every top cell is a point
+/// the click can be made at, and the area's stance (`nav::area_click`) is
+/// chosen by these same aims.
+fn area_aims(lo: [i32; 3], hi: [i32; 3], eye: [f64; 3]) -> Vec<[f64; 3]> {
+    let mut cells: Vec<[i32; 3]> = Vec::new();
+    for x in lo[0]..=hi[0] {
+        for z in lo[2]..=hi[2] {
+            cells.push([x, hi[1], z]);
+        }
+    }
+    let d = |c: &[i32; 3]| -> f64 {
+        (0..3)
+            .map(|i| (f64::from(c[i]) + 0.5 - eye[i]).powi(2))
+            .sum::<f64>()
+    };
+    cells.sort_by(|a, b| d(a).total_cmp(&d(b)).then(a.cmp(b)));
+    cells
+        .into_iter()
+        .flat_map(|c| aims(&BodyBox::block(c)))
+        .collect()
 }
 
 /// The points of `bx` a click is aimed at, in the order they are tried: the
