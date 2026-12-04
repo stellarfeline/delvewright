@@ -193,6 +193,13 @@ fn effect_strings_deep(eff: &mut QuestEffect, keybase: &str, f: &mut dyn FnMut(&
     }
 }
 
+/// **Every player-visible string of one effect and of every effect nested in
+/// it**, the walk [`each_string`] takes over an effect, for a copy of an
+/// effect held outside the campaign (a plan's checkpoint bundle).
+pub fn each_effect_string(eff: &mut QuestEffect, f: &mut dyn FnMut(&str, &mut String)) {
+    effect_strings_deep(eff, "", f);
+}
+
 /// The l10n inventory key of `containers.decoration_notice` (spec-0105).
 pub const DECORATION_NOTICE_KEY: &str = "containers.decoration_notice";
 

@@ -118,6 +118,8 @@ pub struct Row {
     pub outcome: Outcome,
     /// Whether it read the whole plan.
     pub whole_plan: bool,
+    /// Whether it read a section of the world ([`crate::compiler::check::Checks::world_facts`]).
+    pub world: bool,
 }
 
 /// **The store of one campaign's proofs**: where it lives, which engine reads
@@ -253,18 +255,24 @@ impl Store {
                         .unwrap_or_default()
                 }
             });
-            traces.truncate(ordinal);
-            traces.resize(
-                ordinal,
-                Trace {
-                    reads: vec![Read {
-                        id: "absent".to_string(),
-                        print: None,
-                    }],
-                    yields: Yield::default(),
-                },
-            );
-            traces.push(trace);
+            // The trace of this run replaces the one at its ordinal and no
+            // other: a later run of the same check keeps its own trace, which
+            // its own reads verify.
+            if ordinal < traces.len() {
+                traces[ordinal] = trace;
+            } else {
+                traces.resize(
+                    ordinal,
+                    Trace {
+                        reads: vec![Read {
+                            id: "absent".to_string(),
+                            print: None,
+                        }],
+                        yields: Yield::default(),
+                    },
+                );
+                traces.push(trace);
+            }
             encode_traces(check, traces)
         };
         self.write(&self.file("check", check), &bytes);
@@ -314,9 +322,14 @@ impl Store {
             .count();
         let kept = rows.len() - ran;
         let whole = rows.iter().filter(|r| r.whole_plan).count();
+        let world = rows.iter().filter(|r| r.world).count();
+        let world_ran = rows
+            .iter()
+            .filter(|r| r.world && matches!(r.outcome, Outcome::Ran(_)))
+            .count();
         format!(
-            "proofs: {} check(s) — {ran} ran, {kept} kept; {whole} read the whole plan; store {} \
-             bytes",
+            "proofs: {} check(s) — {ran} ran, {kept} kept; {whole} read the whole plan; {world} \
+             read a world section, {world_ran} of them ran; store {} bytes",
             rows.len(),
             self.bytes()
         )
@@ -339,11 +352,13 @@ impl Store {
             "ran": ran,
             "kept": rows.len() - ran,
             "whole_plan": rows.iter().filter(|r| r.whole_plan).count(),
+            "world": rows.iter().filter(|r| r.world).count(),
             "rows": rows.iter().map(|r| {
                 let mut o = serde_json::json!({
                     "check": r.check,
                     "ordinal": r.ordinal,
                     "key": r.key.as_ref().map(fingerprint::hex),
+                    "world": r.world,
                 });
                 match &r.outcome {
                     Outcome::Kept => { o["outcome"] = "kept".into(); }
