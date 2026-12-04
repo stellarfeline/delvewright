@@ -438,8 +438,8 @@ fn on_talk(d: &Path, effect: Value) {
     });
 }
 
-/// `DW1113` (`bodies-true`): the keeper walked to the gate at a block a tick,
-/// faster than twice a sprint.
+/// `DW1113` (`bodies-true`): a herald walked to the gate at 1.3 blocks a
+/// tick, faster than twice a sprint.
 #[test]
 fn dw1113_a_body_walked_too_fast_both_ways() {
     proven(
@@ -448,10 +448,17 @@ fn dw1113_a_body_walked_too_fast_both_ways() {
         "bodies-true",
         "DW1113",
         |d| {
+            edit(d, "quests.json", |q| {
+                let anchor = q["content"]["waves"][0]["anchor"].clone();
+                q["content"]["actors"] = json!([{
+                    "id": "actor/herald", "entity": "minecraft:villager",
+                    "anchor": anchor, "offset": [1, 0, 0]
+                }]);
+            });
             on_talk(
                 d,
-                json!({"type": "move-npc", "npc": "npc/keeper",
-                       "to": {"anchor": "anchor/gate"}, "speed": 1.0}),
+                json!({"type": "move-actor", "actor": "actor/herald",
+                       "to": {"anchor": "anchor/gate"}, "speed": 1.3}),
             );
         },
     );
@@ -548,11 +555,38 @@ fn dw0983_a_name_tag_on_a_crowd_both_ways() {
     });
 }
 
-/// `DW0376` (`fights-have-retreat`): an ambush at the exit whose two husks
-/// stand in the keep's two-wide doorway — the only way from the exit's
-/// pocket back to the spawn.
+/// A stage-7 batch of `edits` (each `(name, min, max, block)` in the
+/// keep's piece-local frame), written to the campaign at `d`.
+fn batch(d: &Path, id: &str, note: &str, edits: &[(&str, [i32; 3], [i32; 3], &str)]) {
+    let mut list = Vec::new();
+    for (name, min, max, block) in edits {
+        list.push(json!({ "verb": "select", "name": name,
+            "shape": { "kind": "box", "min": min, "max": max,
+                       "frame": { "kind": "piece-local", "piece": 0,
+                                  "prefab": "prefab/hello-room" } } }));
+        list.push(json!({ "verb": "fill", "region": name,
+            "recipe": { "blocks": [ { "block": block, "weight": 1.0 } ] } }));
+    }
+    let doc = json!({
+        "dsl_version": delvewright_dsl::DSL_VERSION,
+        "campaign_id": "hello-world",
+        "stage": "world-edits",
+        "content": { "batches": [ { "id": id, "area": "area/keep", "note": note,
+                                    "edits": list } ] }
+    });
+    std::fs::write(
+        d.join("world-edits.json"),
+        serde_json::to_string_pretty(&doc).unwrap(),
+    )
+    .unwrap();
+}
+
+/// `DW0376` (`fights-have-retreat`): the exit's chamber walled down to a
+/// two-wide, two-high passage behind the door, and an ambush at the exit
+/// whose two husks stand in that passage — the only way back to the spawn,
+/// with no headroom to climb over them.
 #[test]
-fn dw0376_an_ambush_that_corks_the_door_both_ways() {
+fn dw0376_an_ambush_that_corks_the_passage_both_ways() {
     proven(&hello(), "dw0376", "fights-have-retreat", "DW0376", |d| {
         edit(d, "world.json", |w| {
             w["content"]["difficulty"] = json!("normal");
@@ -560,16 +594,27 @@ fn dw0376_an_ambush_that_corks_the_door_both_ways() {
         edit(d, "quests.json", |q| {
             q["content"]["actors"] = json!([
                 { "id": "actor/lurker-west", "entity": "minecraft:husk",
-                  "anchor": "anchor/door-leaf" },
+                  "anchor": "anchor/far-knock", "offset": [-1, 0, 0] },
                 { "id": "actor/lurker-east", "entity": "minecraft:husk",
-                  "anchor": "anchor/door-leaf-east" }
+                  "anchor": "anchor/far-knock" }
             ]);
             q["content"]["ambushes"] = json!([{
                 "id": "ambush/door-turn", "at": "anchor/exit",
                 "actors": ["actor/lurker-west", "actor/lurker-east"],
-                "trigger": { "on": "approach", "range": 1 }
+                "trigger": { "on": "approach", "range": 1 },
+                "happening": { "text": "two husks close the passage", "verb": "arrives" }
             }]);
         });
+        batch(
+            d,
+            "batch/the-passage",
+            "the exit's chamber walled down to a low passage behind the door",
+            &[
+                ("region/west-wall", [1, 1, 7], [3, 3, 7], "minecraft:stone"),
+                ("region/east-wall", [6, 1, 7], [9, 3, 7], "minecraft:stone"),
+                ("region/lintel", [4, 3, 7], [5, 3, 7], "minecraft:stone"),
+            ],
+        );
     });
 }
 
