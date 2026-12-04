@@ -53,6 +53,111 @@ const DEBT: &[(&str, &str)] = &[(
      check's once emission records the collision instead of judging it",
 )];
 
+/// **A code raised at two tiers**, `(code, the checks that list it, the
+/// derivation that stops at it, why both)`: the codes a check lists that
+/// `check::UNDERIVABLE` holds too. Each is one rule with two raise sites — a
+/// check that judges the input where the bench meets it, and a derivation
+/// that cannot derive from the same input where it meets it — and each site
+/// needs its entry: the bench stops a check that raises a code it does not
+/// list, and `Underivable::new` stops a code the list does not hold. The test
+/// holds this table to the overlap, code and checks, in both directions.
+const TWO_TIERS: &[(&str, &[&str], &str, &str)] = &[
+    (
+        "DW0853",
+        &["document/validate"],
+        "plan::surround::build_surround (`PlanError::new`)",
+        "the horizon's ranges are judged on the document; the valley generator restates the \
+         fence where it derives the surround, under the same code, for a caller that plans \
+         without validating",
+    ),
+    (
+        "DW0855",
+        &["document/validate"],
+        "plan::surround::build_surround (`PlanError::new`)",
+        "a surround with no stated extent is judged on the document; the plan has no rectangle \
+         to derive the surround around when it meets one",
+    ),
+    (
+        "DW1146",
+        &["document/conditions", "document/content", "tree/content"],
+        "plan::path (`PlanError::new`: a place or a block a wait names resolves nowhere)",
+        "a name the content writes is judged against the documents and against the built tree; \
+         the path stops at a name that resolves to no box or point, where it cannot place the \
+         wait",
+    ),
+    (
+        "DW1149",
+        &["document/components", "document/content"],
+        "sculk::solid_body_frames (`emit::underivable`)",
+        "an authored write that reaches a proof is judged on the content; a solid body whose \
+         reach nothing bounds is met only once the world is walked, and has no frame to derive",
+    ),
+];
+
+/// The overlap of the checks' codes and `underivable`: each code, with the
+/// ids of the checks that list it, in registry order.
+fn overlap<'a>(registry: &[&'a Check], underivable: &[&'a str]) -> Vec<(&'a str, Vec<&'a str>)> {
+    let mut out: Vec<(&str, Vec<&str>)> = underivable
+        .iter()
+        .map(|code| {
+            let mut by: Vec<&str> = registry
+                .iter()
+                .filter(|c| c.codes.contains(code))
+                .map(|c| c.id)
+                .collect();
+            by.sort_unstable();
+            (*code, by)
+        })
+        .filter(|(_, by)| !by.is_empty())
+        .collect();
+    out.sort_unstable();
+    out
+}
+
+/// **Every code both a check and a derivation raise is a code of two tiers,
+/// stated with why** — red on an overlap the table does not state, on a row
+/// the tree no longer has, and on a row whose checks are not the ones that
+/// list the code.
+#[test]
+fn every_code_a_check_and_a_derivation_both_raise_is_stated_with_why() {
+    let found = overlap(REGISTRY, UNDERIVABLE);
+    let stated: Vec<(&str, Vec<&str>)> = TWO_TIERS
+        .iter()
+        .map(|(code, by, derivation, why)| {
+            assert!(
+                !derivation.trim().is_empty() && !why.trim().is_empty(),
+                "`{code}` is stated with no derivation or no reason"
+            );
+            let mut by = by.to_vec();
+            by.sort_unstable();
+            (*code, by)
+        })
+        .collect();
+    let mut stated_sorted = stated.clone();
+    stated_sorted.sort_unstable();
+    eprintln!(
+        "two-tier binding: {} code(s) of {} in `UNDERIVABLE` are also listed by a check, {} \
+         stated",
+        found.len(),
+        UNDERIVABLE.len(),
+        stated.len()
+    );
+    assert_eq!(
+        found, stated_sorted,
+        "the codes a check lists that `UNDERIVABLE` also holds (left) are not the ones \
+         `TWO_TIERS` states (right)"
+    );
+    // Not vacuous: a code taken out of `UNDERIVABLE` leaves the overlap, and
+    // the table no longer equals it.
+    let first = TWO_TIERS[0].0;
+    let fewer: Vec<&str> = UNDERIVABLE
+        .iter()
+        .copied()
+        .filter(|c| *c != first)
+        .collect();
+    assert_ne!(overlap(REGISTRY, &fewer), stated_sorted);
+}
+
 /// One declared code of the binary's registry: whether it has an exit tier (a
 /// bare `&str` code belongs to a verb with its own exit table).
 struct Declared {
