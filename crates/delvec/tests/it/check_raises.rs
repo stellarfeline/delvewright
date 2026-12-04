@@ -295,13 +295,13 @@ fn read_checks(text: &str, runs: &mut BTreeMap<String, String>) {
                     .to_string()
             })
         };
-        if let (Some(id), Some(run)) = (field("id"), field("run")) {
-            if id.starts_with('"') {
-                runs.insert(
-                    id.trim_matches('"').to_string(),
-                    run.rsplit("::").next().unwrap_or("").to_string(),
-                );
-            }
+        if let (Some(id), Some(run)) = (field("id"), field("run"))
+            && id.starts_with('"')
+        {
+            runs.insert(
+                id.trim_matches('"').to_string(),
+                run.rsplit("::").next().unwrap_or("").to_string(),
+            );
         }
     }
 }
@@ -345,16 +345,7 @@ fn read_funcs(code: &str, funcs: &mut Vec<Func>) {
             continue;
         };
         let params = code[p + 1..].trim_start();
-        let method = ["self", "&self", "&mut self", "mut self", "&'"]
-            .iter()
-            .any(|s| params.starts_with(s))
-            && (params.starts_with("self")
-                || params.starts_with("&self")
-                || params.starts_with("&mut self")
-                || params.starts_with("mut self")
-                || params.split_once(' ').is_some_and(|(_, r)| {
-                    r.trim_start().starts_with("self") || r.starts_with("mut self")
-                }));
+        let method = takes_self(params);
         // The body: the first `{` before a `;` that ends a declaration.
         let mut depth = 0i32;
         let mut open = None;
@@ -379,6 +370,23 @@ fn read_funcs(code: &str, funcs: &mut Vec<Func>) {
             body: code[open..=close].to_string(),
         });
     }
+}
+
+/// Whether a parameter list (after its `(`) opens with a receiver: `self`,
+/// `mut self`, `&self`, `&mut self`, `&'a self`, `&'a mut self`.
+fn takes_self(params: &str) -> bool {
+    let mut p = params.trim_start();
+    if let Some(r) = p.strip_prefix('&') {
+        p = r.trim_start();
+        if let Some(r) = p.strip_prefix('\'') {
+            p = r.trim_start_matches(is_ident).trim_start();
+        }
+    }
+    if let Some(r) = p.strip_prefix("mut ") {
+        p = r.trim_start();
+    }
+    p.strip_prefix("self")
+        .is_some_and(|r| !r.starts_with(is_ident))
 }
 
 /// A call in a body.
@@ -437,10 +445,7 @@ fn calls(body: &str) -> Vec<Call<'_>> {
             // Walk the path back to its first segment.
             let mut end = before.len() - 2;
             let mut first = "";
-            loop {
-                let Some((s, seg)) = ident_before(body, end) else {
-                    break;
-                };
+            while let Some((s, seg)) = ident_before(body, end) {
                 first = seg;
                 let pre = body[..s].trim_end();
                 if pre.ends_with("::") {

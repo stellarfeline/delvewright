@@ -55,7 +55,10 @@ fn floor_with_a_pit() -> Vec<u8> {
     let entry = |name: &str| {
         let registry = delvewright_dsl::blocks::BlockRegistry::v1_21_11();
         let verdict = registry.validate(name, &std::collections::BTreeMap::new());
-        assert!(verdict.is_ok(), "the floor's `{name}` is not a block: {verdict:?}");
+        assert!(
+            verdict.is_ok(),
+            "the floor's `{name}` is not a block: {verdict:?}"
+        );
         let mut c = std::collections::HashMap::new();
         c.insert("Name".to_string(), Value::String(name.to_string()));
         Value::Compound(c)
