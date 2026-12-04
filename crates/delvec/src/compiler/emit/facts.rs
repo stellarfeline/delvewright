@@ -123,6 +123,19 @@ pub(super) const CONTAINER_BLOCKS: FactId<crate::compiler::blockstate::BlockMap>
 /// Each declared language's l10n sidecar, as the campaign's inputs hold it.
 pub(super) const SIDECARS: FactId<BTreeMap<String, delvewright_dsl::L10nDoc>> =
     FactId::new("sidecars");
+/// **The paths of the player tree** (spec-0151 §10.8): which files emission
+/// wrote, and none of their bytes. A check that asks only whether the tree
+/// ships a file reads this.
+pub(super) const PLAYER_PATHS: FactId<BTreeSet<String>> = FactId::new("player-paths");
+/// **What the functions' placing lines lay** (spec-0151 §10.8): the
+/// placements ledger emission wrote back ([`super::player::Emitted`]'s), and
+/// none of the functions' other bytes.
+pub(super) const PLACED: FactId<crate::compiler::placed::Ledger> = FactId::new("placed");
+/// **The player tree's lines the signal rule reads** (spec-0151 §10.8,
+/// [`crate::compiler::signal::space_lines`]): how many function lines there
+/// are, and each line that lays a block, by file.
+pub(super) const SPACE_LINES: FactId<crate::compiler::signal::SpaceLines> =
+    FactId::new("space-lines");
 /// How many frame cells a solid body the content makes may stand in.
 pub(super) const FRAME_COUNT: FactId<usize> = FactId::new("frame-count");
 // ------------------------------------------------------- demanded facts
@@ -241,6 +254,10 @@ pub(super) const PERFORM_BINDING: FactId<crate::compiler::plan::perform::Binding
 pub(super) const SKIPPED: FactId<Vec<(String, Vec<String>)>> = FactId::new("kept:skipped");
 /// The load world's arm of the attachment rule, its refusal.
 pub(super) const ATTACHED_REFUSAL: FactId<Option<String>> = FactId::new("kept:attached-refusal");
+/// The signal rule's ledger over the world, before the shipped lines join it
+/// (`validation/signal.json` as `build/signal` wrote it), or `None` where the
+/// build assembles no world.
+pub(super) const SIGNAL_LEDGER: FactId<Option<Value>> = FactId::new("kept:signal-ledger");
 /// The signal rule's coverage of the shipped lines.
 pub(super) const SIGNAL_COVERAGE: FactId<Option<crate::compiler::signal::EmittedCoverage>> =
     FactId::new("kept:signal-coverage");

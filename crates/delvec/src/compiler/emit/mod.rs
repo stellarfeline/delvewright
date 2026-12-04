@@ -522,6 +522,13 @@ fn emit_all(
         bench.erased_basis(crate::compiler::check::campaign_basis(e, language));
     }
     let ec = erased_campaign.as_ref();
+    // The campaign with its dialogue erased, and its basis: what a check that
+    // words its writing from the campaign's other strings reads.
+    let unspoken_campaign =
+        (mode == Mode::Proven).then(|| crate::compiler::check::erase_dialogue(plan.campaign));
+    if let Some(u) = &unspoken_campaign {
+        bench.unspoken_basis(crate::compiler::check::campaign_basis(u, language));
+    }
     let ep = erased(plan, ec);
     // What the plan could not derive (spec-0151 §3): refused first, as the
     // plan's own refusals are; a look build counts them.
@@ -1037,9 +1044,23 @@ fn emit_all(
         }
         m
     };
+    // The player tree's projections a check reads in place of its bytes
+    // (spec-0151 §10.8): its paths, and the lines the signal rule reads.
+    let player_paths: BTreeSet<String> = player_files.keys().cloned().collect();
+    let placed = emitted.ledger.clone();
+    let up = unspoken(plan, unspoken_campaign.as_ref());
+    let space_lines = if mode == Mode::Proven {
+        crate::compiler::signal::space_lines(&player_files, tree)
+    } else {
+        crate::compiler::signal::SpaceLines::default()
+    };
     let fin = || {
         after()
             .with_player(&player_files)
+            .with_unspoken(up.as_ref())
+            .with(PLAYER_PATHS, &player_paths)
+            .with(SPACE_LINES, &space_lines)
+            .with(PLACED, &placed)
             .with(EMITTED, &emitted)
             .with(INPUTS, input_bytes)
             .with(TREE, tree)
@@ -1139,6 +1160,23 @@ fn erased<'e>(
             ..plan.clone()
         };
         crate::compiler::check::erase_plan_words(&mut p);
+        p
+    })
+}
+
+/// **The plan of a stage with its dialogue unspoken** (spec-0151 §10.8): the
+/// same plan over the campaign [`crate::compiler::check::erase_dialogue`]
+/// made, or none where no check runs.
+fn unspoken<'e>(
+    plan: &Plan<'e>,
+    campaign: Option<&'e delvewright_dsl::Campaign>,
+) -> Option<Plan<'e>> {
+    campaign.map(|c| {
+        let mut p = Plan {
+            campaign: c,
+            ..plan.clone()
+        };
+        crate::compiler::check::erase_plan_dialogue(&mut p);
         p
     })
 }

@@ -526,6 +526,14 @@ pub const PLAN: &str = "plan";
 /// that judges no word reads it, and an edit to a line of dialogue does not
 /// move it.
 pub const ERASED_PLAN: &str = "erased-plan";
+/// **The plan with its dialogue unspoken** (spec-0151 §10.8): the plan of the
+/// build's current stage over the campaign with every string of its dialogue
+/// erased — each node's line, each option's label, tooltip and outcome
+/// ([`erase_dialogue`]) — and the plan's own copies of them, the prefix of
+/// its id (`unspoken-plan@<stage>`). A check that words what it writes from
+/// the campaign's other strings (a name, a hint) and judges no line of
+/// dialogue reads it, and an edit to a line of dialogue does not move it.
+pub const UNSPOKEN_PLAN: &str = "unspoken-plan";
 /// The player tree, a fact a check that reads the emitted bytes reads.
 pub const PLAYER: &str = "player-tree";
 /// The proving tree as the checks before this one wrote it, a fact a check
@@ -562,6 +570,7 @@ struct Lent<'b> {
     plan_id: &'static str,
     plan_basis: Option<Print>,
     erased_basis: Option<Print>,
+    unspoken_basis: Option<Print>,
     kept: &'b Kept,
     memos: &'b RefCell<Vec<Memo>>,
     store: Option<&'b Store>,
@@ -574,6 +583,7 @@ struct Lent<'b> {
 pub struct Reads<'f, 'c> {
     plan: Option<&'f Plan<'c>>,
     erased: Option<&'f Plan<'c>>,
+    unspoken: Option<&'f Plan<'c>>,
     facts: Vec<(&'static str, bool, &'f dyn FactValue)>,
     player: Option<&'f BuildOutput>,
     lent: Option<Lent<'f>>,
@@ -594,6 +604,7 @@ impl<'f, 'c> Reads<'f, 'c> {
         Reads {
             plan: None,
             erased: None,
+            unspoken: None,
             facts: Vec::new(),
             player: None,
             lent: None,
@@ -616,6 +627,14 @@ impl<'f, 'c> Reads<'f, 'c> {
         self
     }
 
+    /// Hand the check the plan with its dialogue unspoken ([`UNSPOKEN_PLAN`]):
+    /// the plan of the same stage over the campaign [`erase_dialogue`] made.
+    #[must_use]
+    pub fn with_unspoken(mut self, unspoken: Option<&'f Plan<'c>>) -> Self {
+        self.unspoken = unspoken;
+        self
+    }
+
     /// Hand the check the player tree.
     #[must_use]
     pub fn with_player(mut self, tree: &'f BuildOutput) -> Self {
@@ -628,6 +647,7 @@ impl<'f, 'c> Reads<'f, 'c> {
         Reads {
             plan: self.plan,
             erased: self.erased,
+            unspoken: self.unspoken,
             facts: self.facts.clone(),
             player: self.player,
             lent: self.lent.as_ref().map(|l| Lent {
@@ -636,6 +656,7 @@ impl<'f, 'c> Reads<'f, 'c> {
                 plan_id: l.plan_id,
                 plan_basis: l.plan_basis,
                 erased_basis: l.erased_basis,
+                unspoken_basis: l.unspoken_basis,
                 kept: l.kept,
                 memos: l.memos,
                 store: l.store,
@@ -698,6 +719,19 @@ impl<'f, 'c> Reads<'f, 'c> {
         })
     }
 
+    /// The id the unspoken plan is read under: `unspoken-plan@<stage>`.
+    fn unspoken_id(&self) -> &'static str {
+        let stage = self.plan_id().strip_prefix(PLAN).unwrap_or_default();
+        leak_id(&format!("{UNSPOKEN_PLAN}{stage}"))
+    }
+
+    fn unspoken_print(&self, unspoken: &Plan<'c>) -> Print {
+        let basis = self.lent.as_ref().and_then(|l| l.unspoken_basis);
+        self.print_by(self.unspoken_id(), false, || {
+            fingerprint::of(&(basis, unspoken))
+        })
+    }
+
     fn note(&self, id: &str, print: impl FnOnce() -> Option<Print>) {
         let mut asked = self.asked.borrow_mut();
         if asked.iter().any(|r| r.id == id) {
@@ -735,6 +769,20 @@ impl<'f, 'c> Reads<'f, 'c> {
             .expect("a check asked for the erased plan, which the bench was not handed");
         self.note(self.erased_id(), || Some(self.erased_print(erased)));
         erased
+    }
+
+    /// **The plan with its dialogue unspoken** ([`UNSPOKEN_PLAN`]): every field
+    /// the plan has, every word but the dialogue's. A check that judges no
+    /// line of dialogue reads this, and is kept across an edit to one.
+    ///
+    /// # Panics
+    /// When the bench was not handed it.
+    pub fn plan_unspoken(&self) -> &'f Plan<'c> {
+        let unspoken = self
+            .unspoken
+            .expect("a check asked for the unspoken plan, which the bench was not handed");
+        self.note(self.unspoken_id(), || Some(self.unspoken_print(unspoken)));
+        unspoken
     }
 
     /// The fact `id`.
@@ -858,6 +906,9 @@ impl<'f, 'c> Reads<'f, 'c> {
         }
         if id.starts_with(ERASED_PLAN) && id == self.erased_id() {
             return self.erased.map(|p| Some(self.erased_print(p)));
+        }
+        if id.starts_with(UNSPOKEN_PLAN) && id == self.unspoken_id() {
+            return self.unspoken.map(|p| Some(self.unspoken_print(p)));
         }
         if id == PLAYER {
             return self.player.map(|p| Some(self.print_of(PLAYER, false, p)));
@@ -1186,6 +1237,7 @@ pub struct Checks<'s> {
     plan_id: &'static str,
     plan_basis: Option<Print>,
     erased_basis: Option<Print>,
+    unspoken_basis: Option<Print>,
     world_ids: &'static [&'static str],
     memos: RefCell<Vec<Memo>>,
     file_prints: BTreeMap<String, Print>,
@@ -1224,6 +1276,7 @@ impl Checks<'static> {
             plan_id: PLAN,
             plan_basis: None,
             erased_basis: None,
+            unspoken_basis: None,
             world_ids: &[],
             memos: RefCell::new(Vec::new()),
             file_prints: BTreeMap::new(),
@@ -1261,6 +1314,13 @@ impl<'s> Checks<'s> {
     /// fingerprint [`campaign_basis`] takes of the erased campaign.
     pub fn erased_basis(&mut self, basis: Print) {
         self.erased_basis = Some(basis);
+    }
+
+    /// **What the unspoken plan is derived from, beside itself**: the
+    /// fingerprint [`campaign_basis`] takes of the campaign with its dialogue
+    /// erased.
+    pub fn unspoken_basis(&mut self, basis: Print) {
+        self.unspoken_basis = Some(basis);
     }
 
     /// **The plan of a new stage**: from here on the checks read the plan
@@ -1349,6 +1409,7 @@ impl<'s> Checks<'s> {
                 plan_id: self.plan_id,
                 plan_basis: self.plan_basis,
                 erased_basis: self.erased_basis,
+                unspoken_basis: self.unspoken_basis,
                 kept: &self.kept,
                 memos: &self.memos,
                 store,
@@ -1790,6 +1851,41 @@ fn erase_one(s: &mut String) {
         Some((key, _)) => delvewright_dsl::tag(key, ""),
         None => String::new(),
     };
+}
+
+/// The prefix of every inventory key of the dialogue's strings
+/// ([`delvewright_dsl::each_string`]): each node's line, each option's label,
+/// tooltip and outcome.
+const DIALOGUE_KEYS: &str = "dlg.";
+
+/// **The campaign with its dialogue erased** (spec-0151 §10.8): a copy of
+/// `c` with every string of the l10n inventory under a dialogue key erased as
+/// [`erase_words`] erases it, every other string kept. What the plan a check
+/// reads through [`Reads::plan_unspoken`] holds.
+pub fn erase_dialogue(c: &delvewright_dsl::Campaign) -> delvewright_dsl::Campaign {
+    let mut e = c.clone();
+    delvewright_dsl::each_string(&mut e, &mut |key, s| {
+        if key.starts_with(DIALOGUE_KEYS) {
+            erase_one(s);
+        }
+    });
+    e
+}
+
+/// **A plan's own copies of its dialogue, erased**: each dialogue option's
+/// label and tooltip, which the plan copies out of the campaign, erased as
+/// [`erase_dialogue`] erases the campaign's. A copy left here is not a hole:
+/// the unspoken plan's fingerprint carries it, and an edit to it moves the
+/// plan.
+pub fn erase_plan_dialogue(plan: &mut Plan<'_>) {
+    for n in &mut plan.npcs {
+        for o in &mut n.options {
+            erase_one(&mut o.label);
+            if let Some(t) = &mut o.tooltip {
+                erase_one(t);
+            }
+        }
+    }
 }
 
 /// **A plan's own copies of the campaign's words, erased**: the bundles the
